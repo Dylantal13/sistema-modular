@@ -1,0 +1,101 @@
+import { Router, Request, Response } from 'express';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma';
+import { authenticate, requireAdmin } from '../middleware/auth';
+import { tenantGuard } from '../middleware/tenant.middleware';
+
+const router = Router();
+router.use(authenticate, tenantGuard, requireAdmin);
+
+// ── Zod schema ────────────────────────────────────────────────────────────
+
+const afipConfigSchema = z.object({
+  cuit:        z.string().regex(/^\d{11}$/, 'CUIT debe tener 11 dígitos sin guiones'),
+  puntoVenta:  z.number().int().min(1).max(9999),
+  certContent: z.string().min(10, 'Certificado requerido'),
+  keyContent:  z.string().min(10, 'Clave privada requerida'),
+  production:  z.boolean().optional().default(false),
+});
+
+// ── GET /api/afip/config — Obtener config actual (sin exponer keys completas) ─
+
+router.get('/config', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const cfg = await prisma.afipConfig.findUnique({ where: { tenantId } });
+    if (!cfg) { res.json({ configured: false }); return; }
+
+    res.json({
+      configured:  true,
+      cuit:        cfg.cuit,
+      puntoVenta:  cfg.puntoVenta,
+      production:  cfg.production,
+      isActive:    cfg.isActive,
+      updatedAt:   cfg.updatedAt,
+      certPreview: `${cfg.certContent.slice(0, 60)}…`,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno' });
+  }
+});
+
+// ── POST /api/afip/config — Guardar / actualizar configuración AFIP ────────
+
+router.post('/config', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const parsed = afipConfigSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Datos inválidos' });
+      return;
+    }
+
+    const data = {
+      cuit:        parsed.data.cuit,
+      puntoVenta:  parsed.data.puntoVenta,
+      certContent: parsed.data.certContent,
+      keyContent:  parsed.data.keyContent,
+      production:  parsed.data.production,
+      isActive:    true,
+    };
+
+    const cfg = await prisma.afipConfig.upsert({
+      where:  { tenantId },
+      update: data,
+      create: { tenantId, ...data },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId, userId,
+        action:   'UPDATE',
+        entity:   'AfipConfig',
+        entityId: cfg.id,
+        newValues: { cuit: cfg.cuit, puntoVenta: cfg.puntoVenta, production: cfg.production },
+        ipAddress: req.ip,
+      },
+    });
+
+    res.json({ ok: true, cuit: cfg.cuit, puntoVenta: cfg.puntoVenta, production: cfg.production });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
+    console.error(err);
+    res.status(500).json({ error: 'Error interno' });
+  }
+});
+
+// ── DELETE /api/afip/config — Eliminar configuración AFIP ─────────────────
+
+router.delete('/config', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    await prisma.afipConfig.deleteMany({ where: { tenantId } });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno' });
+  }
+});
+
+export default router;

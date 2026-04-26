@@ -1,0 +1,284 @@
+import { Router, Request, Response } from 'express';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma';
+import { authenticate, requireAdmin } from '../middleware/auth';
+import { tenantGuard } from '../middleware/tenant.middleware';
+
+const router = Router();
+
+router.use(authenticate, tenantGuard);
+
+const productSchema = z.object({
+  categoryId:  z.string().cuid(),
+  name:        z.string().min(1),
+  description: z.string().optional(),
+  sku:         z.string().optional(),
+  price:       z.number().positive(),
+  costPrice:   z.number().nonnegative().optional(),
+  stock:       z.number().int().min(0).optional(),
+  minStock:    z.number().int().min(0).optional(),
+});
+
+// GET /api/products/export — Must be before /:id to avoid collision
+router.get('/export', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const products = await prisma.product.findMany({
+      where: { tenantId, isActive: true },
+      include: { category: { select: { name: true } } },
+      orderBy: { name: 'asc' },
+    });
+
+    const headers = ['SKU', 'Nombre', 'Descripción', 'Categoría', 'Precio Venta', 'Precio Costo', 'Stock', 'Stock Mínimo'];
+    const rows = products.map((p) => [
+      p.sku ?? '',
+      p.name,
+      p.description ?? '',
+      p.category.name,
+      Number(p.price).toFixed(2),
+      p.costPrice ? Number(p.costPrice).toFixed(2) : '',
+      p.stock,
+      p.minStock,
+    ]);
+
+    const csv = [headers, ...rows]
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+      .join('\r\n');
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="productos.csv"');
+    res.send('\uFEFF' + csv);
+  } catch (err: unknown) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// GET /api/products — Listar productos del tenant (con paginación + filtros server-side)
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const search   = String(req.query.search   ?? '').trim();
+    const category = String(req.query.category ?? '').trim();
+    const page     = Math.max(1, Number(req.query.page  ?? 1));
+    const limit    = req.query.limit ? Math.min(200, Math.max(1, Number(req.query.limit))) : undefined; // undefined = no limit
+    const orderBy  = String(req.query.orderBy ?? 'name') as 'name' | 'updatedAt';
+
+    const where = {
+      tenantId,
+      isActive: true,
+      ...(search   ? { name: { contains: search, mode: 'insensitive' as const } } : {}),
+      ...(category ? { categoryId: category } : {}),
+    };
+
+    if (!limit) {
+      // Legacy: return array (backward compatible for dashboard preview)
+      const products = await prisma.product.findMany({ where, include: { category: true }, orderBy: { [orderBy]: 'asc' } });
+      res.json(products); return;
+    }
+
+    const [total, products] = await prisma.$transaction([
+      prisma.product.count({ where }),
+      prisma.product.findMany({
+        where,
+        include:  { category: true },
+        orderBy:  { [orderBy]: orderBy === 'updatedAt' ? 'desc' : 'asc' },
+        skip:     (page - 1) * limit,
+        take:     limit,
+      }),
+    ]);
+
+    res.json({ data: products, meta: { total, page, limit, pages: Math.ceil(total / limit) } });
+  } catch (err) {
+    console.error(err); res.status(500).json({ error: 'Error interno' });
+  }
+});
+
+// GET /api/products/:id
+router.get('/:id', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const product = await prisma.product.findFirst({
+      where: { id: req.params.id, tenantId },
+      include: { category: true },
+    });
+    if (!product) { res.status(404).json({ error: 'Producto no encontrado' }); return; }
+    res.json(product);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// POST /api/products/import — Must be before /:id
+router.post('/import', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const rowSchema = z.object({
+      name:         z.string().min(1),
+      categoryName: z.string().min(1),
+      sku:          z.string().optional(),
+      price:        z.number().positive(),
+      costPrice:    z.number().nonnegative().optional(),
+      stock:        z.number().int().min(0).optional(),
+      minStock:     z.number().int().min(0).optional(),
+      description:  z.string().optional(),
+    });
+    const { rows } = z.object({ rows: z.array(rowSchema).min(1).max(500) }).parse(req.body);
+
+    const catNames = [...new Set(rows.map((r) => r.categoryName))];
+    await Promise.all(
+      catNames.map((name) =>
+        prisma.category.upsert({
+          where:  { tenantId_name: { tenantId, name } },
+          create: { tenantId, name },
+          update: {},
+        }),
+      ),
+    );
+    const cats = await prisma.category.findMany({ where: { tenantId, name: { in: catNames } } });
+    const catMap = new Map(cats.map((c) => [c.name, c.id]));
+
+    let created = 0; let updated = 0;
+    for (const row of rows) {
+      const categoryId = catMap.get(row.categoryName);
+      if (!categoryId) continue;
+      const existing = row.sku ? await prisma.product.findFirst({ where: { tenantId, sku: row.sku } }) : null;
+      if (existing) {
+        await prisma.product.update({ where: { id: existing.id }, data: { name: row.name, price: row.price, costPrice: row.costPrice, stock: row.stock, minStock: row.minStock, description: row.description, categoryId, isActive: true } });
+        updated++;
+      } else {
+        await prisma.product.create({ data: { tenantId, categoryId, name: row.name, sku: row.sku, price: row.price, costPrice: row.costPrice, stock: row.stock ?? 0, minStock: row.minStock ?? 0, description: row.description } });
+        created++;
+      }
+    }
+    await prisma.auditLog.create({ data: { tenantId, userId, action: 'CREATE', entity: 'Product', entityId: tenantId, newValues: { bulk_import: true, created, updated } as object } });
+    res.json({ created, updated });
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// POST /api/products
+router.post('/', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const data = productSchema.parse(req.body);
+    const product = await prisma.product.create({
+      data: { ...data, tenantId, price: data.price },
+    });
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'CREATE',
+        entity: 'Product',
+        entityId: product.id,
+        newValues: product as object,
+      },
+    });
+    res.status(201).json(product);
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: 'Datos inválidos', details: err.errors });
+      return;
+    }
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// PATCH /api/products/bulk-price — Must be before /:id
+router.patch('/bulk-price', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const schema = z.object({
+      categoryId: z.string().cuid(),
+      percentage: z.number().positive().max(1000),
+      operation:  z.enum(['increase', 'decrease']),
+      field:      z.enum(['price', 'both']).default('price'),
+    });
+    const { categoryId, percentage, operation, field } = schema.parse(req.body);
+
+    const products = await prisma.product.findMany({
+      where: { tenantId, categoryId, isActive: true },
+      select: { id: true, price: true, costPrice: true },
+    });
+    if (products.length === 0) { res.status(404).json({ error: 'No hay productos activos en esta categoría' }); return; }
+
+    const multiplier = operation === 'increase' ? 1 + percentage / 100 : 1 - percentage / 100;
+    await Promise.all(
+      products.map((p) => {
+        const newPrice     = Math.round(Number(p.price) * multiplier * 100) / 100;
+        const newCostPrice = p.costPrice && field === 'both' ? Math.round(Number(p.costPrice) * multiplier * 100) / 100 : undefined;
+        return prisma.product.update({ where: { id: p.id }, data: { price: newPrice, ...(newCostPrice != null ? { costPrice: newCostPrice } : {}) } });
+      }),
+    );
+    await prisma.auditLog.create({ data: { tenantId, userId, action: 'UPDATE', entity: 'Product', entityId: categoryId, newValues: { bulk: true, categoryId, percentage, operation, affectedCount: products.length } as object } });
+    res.json({ updated: products.length });
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// PATCH /api/products/:id
+router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.product.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!existing) {
+      res.status(404).json({ error: 'Producto no encontrado' });
+      return;
+    }
+    const data = productSchema.partial().parse(req.body);
+    const updated = await prisma.product.update({ where: { id: req.params.id }, data });
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'UPDATE',
+        entity: 'Product',
+        entityId: updated.id,
+        oldValues: existing as object,
+        newValues: updated as object,
+      },
+    });
+    res.json(updated);
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: 'Datos inválidos', details: err.errors });
+      return;
+    }
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// DELETE /api/products/:id — Soft delete
+router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.product.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!existing) { res.status(404).json({ error: 'Producto no encontrado' }); return; }
+    await prisma.product.update({ where: { id: req.params.id }, data: { isActive: false } });
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'DELETE',
+        entity: 'Product',
+        entityId: req.params.id,
+        oldValues: existing as object,
+      },
+    });
+    res.status(204).send();
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+
+export default router;

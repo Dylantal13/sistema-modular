@@ -1,0 +1,121 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Keyframe animations ── */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes slideInLeft {
+  from { opacity: 0; transform: translateX(-10px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@layer utilities {
+  .animate-fade-in-up  { animation: fadeInUp  0.25s ease-out both; }
+  .animate-fade-in     { animation: fadeIn    0.2s  ease-out both; }
+  .animate-scale-in    { animation: scaleIn   0.2s  ease-out both; }
+  .animate-slide-left  { animation: slideInLeft 0.2s ease-out both; }
+
+  /* Stagger helpers: add to parent, children get nth-child delays */
+  .stagger-children > *:nth-child(1) { animation-delay: 0ms;   }
+  .stagger-children > *:nth-child(2) { animation-delay: 50ms;  }
+  .stagger-children > *:nth-child(3) { animation-delay: 100ms; }
+  .stagger-children > *:nth-child(4) { animation-delay: 150ms; }
+  .stagger-children > *:nth-child(5) { animation-delay: 200ms; }
+  .stagger-children > *:nth-child(6) { animation-delay: 250ms; }
+
+  /* Skeleton shimmer */
+  .skeleton {
+    background: linear-gradient(90deg,
+      rgb(var(--color-navy-light)) 25%,
+      rgb(var(--color-navy-muted)) 50%,
+      rgb(var(--color-navy-light)) 75%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.4s infinite;
+  }
+}
+
+@layer base {
+  /* ── Dark theme (default) — RGB channel values (no rgb() wrapper) ── */
+  :root {
+    --color-navy:        0 0 39;
+    --color-navy-light:  10 10 58;
+    --color-navy-muted:  17 17 80;
+    --color-gold:        239 186 52;
+    --color-gold-dark:   114 89 25;
+    --color-gold-light:  245 207 110;
+    --color-maroon:      38 0 0;
+    --color-maroon-light: 64 0 0;
+    --color-ivory:       240 242 244;
+    --color-ivory-dark:  200 205 212;
+    --color-ivory-muted: 138 144 153;
+    color-scheme: dark;
+  }
+
+  /* ── Light theme — toggle via <html class="light"> ── */
+  html.light {
+    --color-navy:        248 247 242;
+    --color-navy-light:  238 234 224;
+    --color-navy-muted:  224 219 208;
+    --color-gold:        180 136 6;
+    --color-gold-dark:   120 92 4;
+    --color-gold-light:  210 166 20;
+    --color-maroon:      38 0 0;
+    --color-maroon-light: 64 0 0;
+    --color-ivory:       12 8 42;
+    --color-ivory-dark:  40 36 76;
+    --color-ivory-muted: 100 96 134;
+    color-scheme: light;
+  }
+
+  * {
+    border-color: rgb(var(--color-ivory) / 0.05);
+  }
+
+  body {
+    background-color: rgb(var(--color-navy));
+    color: rgb(var(--color-ivory));
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+
+  /* All bg/border/text props also transition on theme switch */
+  *, *::before, *::after {
+    transition-property: background-color, border-color, color, fill, stroke;
+    transition-duration: 0.2s;
+    transition-timing-function: ease;
+  }
+  /* Exclude elements that shouldn't transition (e.g. animated spinners) */
+  [data-no-transition], [data-no-transition] * {
+    transition: none !important;
+  }
+
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track {
+    background-color: rgb(var(--color-navy-light));
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--color-gold-dark) / 0.6);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(var(--color-gold-dark));
+    border-radius: 9999px;
+  }
+}

@@ -1,0 +1,459 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import { Wallet, Plus, Minus, Lock, Unlock, ClipboardList, X, Check, CreditCard, Banknote, ArrowLeftRight, RefreshCw, TrendingUp } from 'lucide-react';
+import { toast } from 'sonner';
+import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+
+interface SaleMethod { total: number; count: number; }
+
+interface CashRegister {
+  id: string;
+  openingAmount: string;
+  closingAmount: string | null;
+  expectedAmount: number | string | null;
+  difference: string | null;
+  notes: string | null;
+  status: 'OPEN' | 'CLOSED';
+  openedAt: string;
+  closedAt: string | null;
+  openedBy: { name: string };
+  closedBy: { name: string } | null;
+  movements: CashMovement[];
+  // enriched fields (OPEN only)
+  salesByMethod?: { CASH: SaleMethod; CARD: SaleMethod; TRANSFER: SaleMethod };
+  totalSales?: number;
+  totalSalesCount?: number;
+  movIn?: number;
+  movOut?: number;
+}
+
+interface CashMovement {
+  id: string;
+  type: 'IN' | 'OUT';
+  amount: string;
+  description: string;
+  createdAt: string;
+}
+
+const fmt = (n: string | number | null) =>
+  n == null ? '—' : `$${Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+export default function CajaPage() {
+  const { subscription } = useAuth();
+
+  const [register, setRegister]       = useState<CashRegister | null>(null);
+  const [history, setHistory]         = useState<CashRegister[]>([]);
+  const [isLoading, setIsLoading]     = useState(true);
+  const [tab, setTab]                 = useState<'current' | 'history'>('current');
+
+  // ── Open modal ────────────────────────────────────────────────────────────
+  const [openModal, setOpenModal]     = useState(false);
+  const [openAmount, setOpenAmount]   = useState('');
+  const [openNotes, setOpenNotes]     = useState('');
+
+  // ── Close modal ───────────────────────────────────────────────────────────
+  const [closeModal, setCloseModal]   = useState(false);
+  const [closeAmount, setCloseAmount] = useState('');
+  const [closeNotes, setCloseNotes]   = useState('');
+
+  // ── Movement modal ────────────────────────────────────────────────────────
+  const [movModal, setMovModal]       = useState<'IN' | 'OUT' | null>(null);
+  const [movAmount, setMovAmount]     = useState('');
+  const [movDesc, setMovDesc]         = useState('');
+
+  const [saving, setSaving]           = useState(false);
+  const [apiError, setApiError]       = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const [curRes, histRes] = await Promise.all([
+        api.get<CashRegister | null>('/caja/current').catch(() => ({ data: null })),
+        api.get<CashRegister[]>('/caja/history').catch(() => ({ data: [] })),
+      ]);
+      setRegister(curRes.data);
+      setHistory(histRes.data);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  // ── Open caja ─────────────────────────────────────────────────────────────
+  const handleOpen = async () => {
+    setSaving(true); setApiError(null);
+    try {
+      await api.post('/caja/open', { openingAmount: parseFloat(openAmount) || 0, notes: openNotes || undefined });
+      setOpenModal(false); setOpenAmount(''); setOpenNotes('');
+      toast.success('Caja abierta correctamente');
+      load();
+    } catch (err: unknown) {
+      setApiError((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al abrir caja.');
+    } finally { setSaving(false); }
+  };
+
+  // ── Close caja ────────────────────────────────────────────────────────────
+  const handleClose = async () => {
+    if (!register) return;
+    setSaving(true); setApiError(null);
+    try {
+      await api.post(`/caja/${register.id}/close`, { closingAmount: parseFloat(closeAmount) || 0, notes: closeNotes || undefined });
+      setCloseModal(false); setCloseAmount(''); setCloseNotes('');
+      toast.success('Caja cerrada correctamente');
+      load();
+    } catch (err: unknown) {
+      setApiError((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al cerrar caja.');
+    } finally { setSaving(false); }
+  };
+
+  // ── Add movement ──────────────────────────────────────────────────────────
+  const handleMovement = async () => {
+    if (!register || !movModal) return;
+    setSaving(true); setApiError(null);
+    try {
+      await api.post(`/caja/${register.id}/movement`, { type: movModal, amount: parseFloat(movAmount) || 0, description: movDesc });
+      setMovModal(null); setMovAmount(''); setMovDesc('');
+      toast.success(movModal === 'IN' ? 'Entrada registrada' : 'Salida registrada');
+      load();
+    } catch (err: unknown) {
+      setApiError((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al registrar movimiento.');
+    } finally { setSaving(false); }
+  };
+
+  if (!subscription?.hasCashRegister) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="text-center max-w-xs space-y-3">
+          <Wallet className="w-12 h-12 text-ivory/20 mx-auto" />
+          <p className="text-ivory/40 text-sm">El módulo de Control de Caja no está habilitado en tu plan.</p>
+        </div>
+      </div>
+    );
+  }
+
+  const fmtDate = (d: string) => new Date(d).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+  const liveExpected = register?.status === 'OPEN' && register.salesByMethod
+    ? Number(register.expectedAmount ?? 0)
+    : null;
+
+  return (
+    <div className="h-full flex flex-col p-6 gap-5">
+
+      {/* ── Header ── */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 bg-gold/10 border border-gold/20 rounded-2xl flex items-center justify-center">
+            <Wallet className="w-5 h-5 text-gold" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-ivory">Control de Caja</h2>
+            <p className="text-xs text-ivory/40">
+              {register?.status === 'OPEN' ? `Abierta desde ${fmtDate(register.openedAt)} · ${register.openedBy.name}` : 'No hay caja abierta'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button onClick={load} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors">
+            <RefreshCw className="w-4 h-4" />
+          </button>
+          {register?.status === 'OPEN' ? (
+            <>
+              <button onClick={() => setMovModal('IN')}  className="flex items-center gap-1.5 bg-green-500/10 hover:bg-green-500/20 text-green-400 border border-green-500/20 text-sm font-medium px-3 py-2 rounded-xl transition-colors">
+                <Plus className="w-4 h-4" /> Entrada
+              </button>
+              <button onClick={() => setMovModal('OUT')} className="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 text-sm font-medium px-3 py-2 rounded-xl transition-colors">
+                <Minus className="w-4 h-4" /> Salida
+              </button>
+              <button onClick={() => { setCloseModal(true); setApiError(null); }} className="flex items-center gap-2 bg-red-500 hover:bg-red-600 text-white text-sm font-bold px-4 py-2 rounded-xl transition-colors">
+                <Lock className="w-4 h-4" /> Cerrar Caja
+              </button>
+            </>
+          ) : (
+            <button onClick={() => { setOpenModal(true); setApiError(null); }} className="flex items-center gap-2 bg-gold hover:bg-gold-light text-navy text-sm font-bold px-4 py-2 rounded-xl transition-colors shadow-lg shadow-gold/20">
+              <Unlock className="w-4 h-4" /> Abrir Caja
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Tabs ── */}
+      <div className="flex gap-1 bg-navy-light border border-gold/10 rounded-xl p-1 w-fit">
+        {(['current', 'history'] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${tab === t ? 'bg-gold/15 text-gold' : 'text-ivory/40 hover:text-ivory'}`}
+          >
+            {t === 'current' ? 'Turno actual' : 'Historial'}
+          </button>
+        ))}
+      </div>
+
+      {isLoading ? (
+        <div className="flex items-center justify-center flex-1">
+          <div className="w-6 h-6 border-2 border-gold/30 border-t-gold rounded-full animate-spin" />
+        </div>
+      ) : tab === 'current' ? (
+        /* ── Current register ── */
+        register?.status === 'OPEN' ? (
+          <div className="flex-1 grid grid-cols-3 gap-4 overflow-auto">
+
+            {/* ── Left: Summary ── */}
+            <div className="col-span-1 space-y-3">
+
+              {/* Ventas totales del turno */}
+              <div className="bg-navy-light border border-gold/15 rounded-2xl p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <TrendingUp className="w-3.5 h-3.5 text-gold" />
+                  <p className="text-xs font-semibold text-ivory/50 uppercase tracking-wider">Ventas del turno</p>
+                </div>
+                <p className="text-2xl font-bold text-gold tabular-nums">{fmt(register.totalSales ?? 0)}</p>
+                <p className="text-xs text-ivory/30 mt-1">{register.totalSalesCount ?? 0} transacciones</p>
+              </div>
+
+              {/* Desglose por método de pago */}
+              <div className="bg-navy-light border border-gold/10 rounded-2xl p-4 space-y-2.5">
+                <p className="text-xs font-semibold text-ivory/40 uppercase tracking-wider mb-1">Por método</p>
+                {[
+                  { key: 'CASH',     label: 'Efectivo',       icon: Banknote,      color: 'text-green-400', bg: 'bg-green-500/10' },
+                  { key: 'CARD',     label: 'Tarjeta',        icon: CreditCard,    color: 'text-blue-400',  bg: 'bg-blue-500/10' },
+                  { key: 'TRANSFER', label: 'Transferencia',  icon: ArrowLeftRight, color: 'text-purple-400', bg: 'bg-purple-500/10' },
+                ].map(({ key, label, icon: Icon, color, bg }) => {
+                  const method = register.salesByMethod?.[key as 'CASH'|'CARD'|'TRANSFER'];
+                  return (
+                    <div key={key} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className={`w-6 h-6 ${bg} rounded-lg flex items-center justify-center flex-shrink-0`}>
+                          <Icon className={`w-3 h-3 ${color}`} />
+                        </div>
+                        <div>
+                          <p className="text-xs text-ivory">{label}</p>
+                          <p className="text-[10px] text-ivory/30">{method?.count ?? 0} venta{(method?.count ?? 0) !== 1 ? 's' : ''}</p>
+                        </div>
+                      </div>
+                      <span className={`text-sm font-bold tabular-nums ${color}`}>{fmt(method?.total ?? 0)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Arqueo en tiempo real */}
+              <div className="bg-navy-light border border-gold/10 rounded-2xl p-4 space-y-2">
+                <p className="text-xs font-semibold text-ivory/40 uppercase tracking-wider mb-1">Caja física</p>
+                {[
+                  { label: 'Apertura',         value: fmt(register.openingAmount),     muted: true },
+                  { label: 'Ventas efectivo',   value: `+${fmt(register.salesByMethod?.CASH.total ?? 0)}`, muted: true },
+                  ...(register.movIn ? [{ label: 'Entradas manuales', value: `+${fmt(register.movIn)}`, muted: true }] : []),
+                  ...(register.movOut ? [{ label: 'Salidas manuales', value: `-${fmt(register.movOut)}`, muted: true }] : []),
+                ].map(({ label, value, muted }) => (
+                  <div key={label} className="flex items-center justify-between">
+                    <span className="text-xs text-ivory/40">{label}</span>
+                    <span className={`text-xs tabular-nums ${muted ? 'text-ivory/60' : 'text-ivory font-bold'}`}>{value}</span>
+                  </div>
+                ))}
+                <div className="border-t border-gold/10 pt-2 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-ivory">Esperado en caja</span>
+                  <span className="text-sm font-bold text-gold tabular-nums">{fmt(liveExpected ?? 0)}</span>
+                </div>
+              </div>
+
+            </div>
+
+            {/* ── Right: Movements ── */}
+            <div className="col-span-2 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden flex flex-col">
+              <div className="px-5 py-3 border-b border-gold/10 flex items-center gap-2">
+                <ClipboardList className="w-4 h-4 text-gold" />
+                <span className="text-sm font-semibold text-ivory">Movimientos manuales</span>
+                {register.movements.length > 0 && (
+                  <span className="ml-auto text-xs text-ivory/30">{register.movements.length} registro{register.movements.length !== 1 ? 's' : ''}</span>
+                )}
+              </div>
+              {register.movements.length === 0 ? (
+                <div className="flex-1 flex items-center justify-center text-ivory/25 text-sm">Sin movimientos manuales en este turno</div>
+              ) : (
+                <div className="flex-1 overflow-y-auto divide-y divide-gold/5">
+                  {register.movements.map((m) => (
+                    <div key={m.id} className="flex items-center justify-between px-5 py-3 hover:bg-white/3 transition-colors">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 ${m.type === 'IN' ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
+                          {m.type === 'IN' ? <Plus className="w-3.5 h-3.5 text-green-400" /> : <Minus className="w-3.5 h-3.5 text-red-400" />}
+                        </div>
+                        <div>
+                          <p className="text-sm text-ivory">{m.description}</p>
+                          <p className="text-xs text-ivory/40">{fmtDate(m.createdAt)}</p>
+                        </div>
+                      </div>
+                      <span className={`text-sm font-bold tabular-nums ${m.type === 'IN' ? 'text-green-400' : 'text-red-400'}`}>
+                        {m.type === 'IN' ? '+' : '-'}{fmt(m.amount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center gap-4 text-ivory/30">
+            <Wallet className="w-14 h-14" />
+            <p className="text-base font-medium">No hay caja abierta</p>
+            <p className="text-sm">Abrí la caja para comenzar a registrar operaciones</p>
+            <button onClick={() => { setOpenModal(true); setApiError(null); }} className="mt-2 flex items-center gap-2 bg-gold hover:bg-gold-light text-navy text-sm font-bold px-5 py-2.5 rounded-xl transition-colors">
+              <Unlock className="w-4 h-4" /> Abrir Caja
+            </button>
+          </div>
+        )
+      ) : (
+        /* ── History ── */
+        <div className="flex-1 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+          {history.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-48 gap-3 text-ivory/25">
+              <ClipboardList className="w-10 h-10" />
+              <p className="text-sm">No hay cierres de caja registrados</p>
+            </div>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-gold/10">
+                  {['Apertura', 'Cierre', 'Cajero', 'Monto apertura', 'Monto cierre', 'Diferencia'].map((h) => (
+                    <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-ivory/40 uppercase tracking-wider">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gold/5">
+                {history.map((r) => (
+                  <tr key={r.id} className="hover:bg-white/3 transition-colors">
+                    <td className="px-5 py-3.5 text-ivory/70 text-xs">{fmtDate(r.openedAt)}</td>
+                    <td className="px-5 py-3.5 text-ivory/70 text-xs">{r.closedAt ? fmtDate(r.closedAt) : '—'}</td>
+                    <td className="px-5 py-3.5 text-ivory">{r.openedBy.name}</td>
+                    <td className="px-5 py-3.5 text-ivory tabular-nums">{fmt(r.openingAmount)}</td>
+                    <td className="px-5 py-3.5 text-ivory tabular-nums">{fmt(r.closingAmount)}</td>
+                    <td className={`px-5 py-3.5 font-bold tabular-nums ${parseFloat(r.difference ?? '0') < 0 ? 'text-red-400' : 'text-green-400'}`}>{fmt(r.difference)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {/* ── Open modal ── */}
+      {openModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-navy border border-gold/20 rounded-3xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-ivory">Abrir Caja</h3>
+              <button onClick={() => setOpenModal(false)} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-ivory/50 mb-1">Monto inicial en caja *</label>
+                <input type="number" min={0} value={openAmount} onChange={(e) => setOpenAmount(e.target.value)}
+                  placeholder="0.00" className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs text-ivory/50 mb-1">Notas <span className="text-ivory/30">(opcional)</span></label>
+                <input value={openNotes} onChange={(e) => setOpenNotes(e.target.value)} placeholder="Observaciones..."
+                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none" />
+              </div>
+            </div>
+            {apiError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2">{apiError}</p>}
+            <div className="flex gap-2">
+              <button onClick={() => setOpenModal(false)} className="flex-1 py-2.5 text-sm text-ivory/50 hover:text-ivory bg-white/5 border border-white/10 rounded-xl">Cancelar</button>
+              <button onClick={handleOpen} disabled={saving} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-sm font-bold rounded-xl">
+                {saving ? <div className="w-4 h-4 border-2 border-navy/30 border-t-navy rounded-full animate-spin" /> : <Unlock className="w-4 h-4" />}
+                Abrir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Close modal ── */}
+      {closeModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-navy border border-gold/20 rounded-3xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-ivory">Cerrar Caja</h3>
+              <button onClick={() => setCloseModal(false)} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl"><X className="w-4 h-4" /></button>
+            </div>
+
+            {/* Warning banner */}
+            <div className="flex items-start gap-2.5 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2.5">
+              <Lock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-300/80 space-y-0.5">
+                <p className="font-semibold text-amber-400">Esta operación es permanente</p>
+                <p>Se registrarán {register?.totalSalesCount ?? 0} ventas por {fmt(register?.totalSales ?? 0)}. No se puede reabrir el turno.</p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-ivory/50 mb-1">Monto contado en caja *</label>
+                <input type="number" min={0} value={closeAmount} onChange={(e) => setCloseAmount(e.target.value)}
+                  placeholder="0.00" className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs text-ivory/50 mb-1">Notas</label>
+                <input value={closeNotes} onChange={(e) => setCloseNotes(e.target.value)} placeholder="Observaciones del cierre..."
+                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none" />
+              </div>
+              {register && closeAmount && (
+                <div className={`rounded-xl p-3 text-sm ${Number(closeAmount) - Number(register.expectedAmount ?? 0) < 0 ? 'bg-red-500/10 border border-red-500/20 text-red-400' : 'bg-green-500/10 border border-green-500/20 text-green-400'}`}>
+                  Diferencia: {fmt(Number(closeAmount) - Number(register.expectedAmount ?? 0))}
+                </div>
+              )}
+            </div>
+            {apiError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2">{apiError}</p>}
+            <div className="flex gap-2">
+              <button onClick={() => setCloseModal(false)} className="flex-1 py-2.5 text-sm text-ivory/50 hover:text-ivory bg-white/5 border border-white/10 rounded-xl">Cancelar</button>
+              <button onClick={handleClose} disabled={saving || !closeAmount}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-red-500 hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold rounded-xl">
+                {saving ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Lock className="w-4 h-4" />}
+                Cerrar Caja
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Movement modal ── */}
+      {movModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-navy border border-gold/20 rounded-3xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-ivory">{movModal === 'IN' ? 'Registrar Entrada' : 'Registrar Salida'}</h3>
+              <button onClick={() => setMovModal(null)} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-ivory/50 mb-1">Monto *</label>
+                <input type="number" min={0} value={movAmount} onChange={(e) => setMovAmount(e.target.value)}
+                  placeholder="0.00" className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs text-ivory/50 mb-1">Descripción *</label>
+                <input value={movDesc} onChange={(e) => setMovDesc(e.target.value)}
+                  placeholder={movModal === 'IN' ? 'ej: Depósito inicial' : 'ej: Pago proveedor'}
+                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none" />
+              </div>
+            </div>
+            {apiError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2">{apiError}</p>}
+            <div className="flex gap-2">
+              <button onClick={() => setMovModal(null)} className="flex-1 py-2.5 text-sm text-ivory/50 hover:text-ivory bg-white/5 border border-white/10 rounded-xl">Cancelar</button>
+              <button onClick={handleMovement} disabled={saving || !movAmount || !movDesc.trim()}
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 disabled:opacity-50 text-white text-sm font-bold rounded-xl ${movModal === 'IN' ? 'bg-green-500 hover:bg-green-600' : 'bg-red-500 hover:bg-red-600'}`}>
+                {saving ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Check className="w-4 h-4" />}
+                Registrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

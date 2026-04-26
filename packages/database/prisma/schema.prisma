@@ -1,0 +1,602 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Prisma Schema — Sistema Modular SaaS Multitenant
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  EMPLOYEE
+}
+
+enum CashStatus {
+  OPEN
+  CLOSED
+}
+
+enum MovementType {
+  IN
+  OUT
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  TRANSFER
+}
+
+enum SubscriptionPlan {
+  FREE
+  BASIC
+  PRO
+  ENTERPRISE
+}
+
+enum ExpenseCategory {
+  RENT
+  UTILITIES
+  SALARIES
+  SUPPLIES
+  MAINTENANCE
+  MARKETING
+  OTHER
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+enum ReturnReason {
+  DEFECTIVE
+  WRONG_ITEM
+  CUSTOMER_CHANGE
+  OTHER
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TENANT  — Representa un comercio/negocio dentro del SaaS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Tenant {
+  id        String   @id @default(cuid())
+  /// Nombre comercial del negocio
+  name      String
+  /// Identificador único en URL (ej: "pesca-del-sur")
+  slug      String   @unique
+  email     String
+  phone     String?
+  address   String?
+  logoUrl   String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  users          User[]
+  subscription   Subscription?
+  categories     Category[]
+  products       Product[]
+  sales          Sale[]
+  saleDocuments  SaleDocument[]
+  auditLogs      AuditLog[]
+  afipConfig     AfipConfig?
+  suppliers      Supplier[]
+  cashRegisters  CashRegister[]
+  purchases      Purchase[]
+  expenses       Expense[]
+  quotes         Quote[]
+  returns        Return[]
+
+  @@map("tenants")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// USER  — Empleados y administradores de cada comercio
+// ─────────────────────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  tenantId     String
+  name         String
+  email        String
+  /// Contraseña hasheada con bcrypt (nunca almacenar en texto plano)
+  passwordHash String
+  role         Role     @default(EMPLOYEE)
+  /// PIN de 4 dígitos hasheado para acceso rápido en caja (opcional)
+  pin                String?
+  isActive           Boolean   @default(true)
+  /// Token UUID para reset de contraseña (expira en 1 hora)
+  resetToken         String?
+  resetTokenExpiry   DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sales            Sale[]
+  auditLogs        AuditLog[]
+  cashRegisters    CashRegister[] @relation("CashOpener")
+  closedRegisters  CashRegister[] @relation("CashCloser")
+  purchases        Purchase[]
+  expenses         Expense[]
+  quotes           Quote[]
+  returns          Return[]
+
+  /// Email único por tenant (distintos comercios pueden tener el mismo email)
+  @@unique([tenantId, email])
+  @@map("users")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SUBSCRIPTION  — Plan y feature flags habilitados para el tenant
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Subscription {
+  id       String           @id @default(cuid())
+  tenantId String           @unique
+  plan     SubscriptionPlan @default(FREE)
+
+  /// Feature flag: Punto de Venta (POS)
+  hasPOS           Boolean @default(false)
+  /// Feature flag: Módulo de facturación electrónica
+  hasBilling       Boolean @default(false)
+  /// Feature flag: Dashboard de estadísticas y reportes
+  hasStats         Boolean @default(false)
+  /// Feature flag: Control de caja (apertura/cierre/arqueo)
+  hasCashRegister  Boolean @default(false)
+  /// Feature flag: Gestión de proveedores y compras
+  hasSuppliers     Boolean @default(false)
+  /// Feature flag: Registro de gastos operativos
+  hasExpenses      Boolean @default(false)
+  /// Feature flag: Cotizaciones y presupuestos
+  hasQuotes        Boolean @default(false)
+  /// Feature flag: Devoluciones y notas de crédito
+  hasReturns       Boolean @default(false)
+
+  startsAt  DateTime  @default(now())
+  expiresAt DateTime?
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  // Relations
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CATEGORY  — Categorías de productos por tenant
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Category {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  /// Nombre de categoría único dentro del mismo tenant
+  @@unique([tenantId, name])
+  @@map("categories")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PRODUCT  — Inventario de productos del comercio
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Product {
+  id          String   @id @default(cuid())
+  tenantId    String
+  categoryId  String
+  name        String
+  description String?
+  /// Stock Keeping Unit — código interno de producto
+  sku         String?
+  /// Precio de venta al público
+  price       Decimal  @db.Decimal(10, 2)
+  /// Precio de costo (para calcular margen de ganancia)
+  costPrice   Decimal? @db.Decimal(10, 2)
+  /// Stock disponible en unidades
+  stock       Int      @default(0)
+  /// Stock mínimo — dispara alerta cuando stock cae por debajo
+  minStock    Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category      Category       @relation(fields: [categoryId], references: [id])
+  saleItems     SaleItem[]
+  purchaseItems PurchaseItem[]
+  quoteItems    QuoteItem[]
+  returnItems   ReturnItem[]
+
+  /// SKU único dentro del mismo tenant (puede ser null si no se asigna)
+  @@unique([tenantId, sku])
+  @@index([tenantId, isActive])
+  @@map("products")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SUPPLIER  — Proveedores del comercio
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Supplier {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  contact   String?
+  email     String?
+  phone     String?
+  address   String?
+  notes     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  purchases Purchase[]
+
+  @@map("suppliers")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CASH REGISTER  — Turnos de caja (apertura / cierre)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model CashRegister {
+  id              String       @id @default(cuid())
+  tenantId        String
+  openedById      String
+  closedById      String?
+  openingAmount   Decimal      @db.Decimal(12, 2)
+  closingAmount   Decimal?     @db.Decimal(12, 2)
+  expectedAmount  Decimal?     @db.Decimal(12, 2)
+  difference      Decimal?     @db.Decimal(12, 2)
+  notes           String?
+  status          CashStatus   @default(OPEN)
+  openedAt        DateTime     @default(now())
+  closedAt        DateTime?
+
+  // Relations
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  openedBy  User            @relation("CashOpener", fields: [openedById], references: [id])
+  closedBy  User?           @relation("CashCloser", fields: [closedById], references: [id])
+  movements CashMovement[]
+
+  @@map("cash_registers")
+}
+
+model CashMovement {
+  id             String       @id @default(cuid())
+  cashRegisterId String
+  type           MovementType
+  amount         Decimal      @db.Decimal(12, 2)
+  description    String
+  createdAt      DateTime     @default(now())
+
+  // Relations
+  cashRegister CashRegister @relation(fields: [cashRegisterId], references: [id], onDelete: Cascade)
+
+  @@map("cash_movements")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PURCHASE  — Orden de compra a un proveedor
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Purchase {
+  id         String   @id @default(cuid())
+  tenantId   String
+  supplierId String
+  userId     String
+  /// Costo total de la orden
+  total      Decimal  @db.Decimal(12, 2)
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  tenant   Tenant         @relation(fields: [tenantId],   references: [id], onDelete: Cascade)
+  supplier Supplier       @relation(fields: [supplierId], references: [id])
+  user     User           @relation(fields: [userId],     references: [id])
+  items    PurchaseItem[]
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, supplierId])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id         String  @id @default(cuid())
+  purchaseId String
+  productId  String
+  quantity   Int
+  /// Precio de costo unitario al momento de la compra
+  unitCost   Decimal @db.Decimal(12, 2)
+  subtotal   Decimal @db.Decimal(12, 2)
+
+  // Relations
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId],  references: [id])
+
+  @@index([purchaseId])
+  @@index([productId])
+  @@map("purchase_items")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SALE  — Cabecera de una venta del POS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Sale {
+  id            String        @id @default(cuid())
+  tenantId      String
+  userId        String
+  total         Decimal       @db.Decimal(10, 2)
+  discount      Decimal       @default(0) @db.Decimal(10, 2)
+  paymentMethod PaymentMethod @default(CASH)
+  notes         String?
+
+  /// Código de Autorización Electrónico emitido por ARCA/AFIP
+  cae           String?
+  /// Fecha de vencimiento del CAE (normalmente 10 días desde emisión)
+  caeExpiry     DateTime?
+  /// Número de comprobante AFIP (correlativo por punto de venta)
+  invoiceNumber Int?
+  /// Estado de facturación: ISSUED | ERROR  (null = sin facturar)
+  invoiceStatus String?
+  /// Tipo de documento: REMITO | MANUAL | AFIP_B | AFIP_C  (null = sin comprobante)
+  docType       String?
+  /// Nombre del receptor en el comprobante
+  recipientName String?
+  /// CUIT o DNI del receptor
+  recipientDoc  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id])
+  items     SaleItem[]
+  documents SaleDocument[]
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, userId])
+  @@map("sales")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SALE DOCUMENT — Comprobantes emitidos para una venta (múltiples por venta)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model SaleDocument {
+  id            String   @id @default(cuid())
+  tenantId      String
+  saleId        String
+  /// Tipo: REMITO | MANUAL | AFIP_B | AFIP_C
+  docType       String
+  invoiceNumber Int?
+  recipientName String?
+  recipientDoc  String?
+  /// CAE emitido por AFIP (solo para tipos AFIP_*)
+  cae           String?
+  caeExpiry     DateTime?
+  createdAt     DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sale   Sale   @relation(fields: [saleId],   references: [id], onDelete: Cascade)
+
+  @@index([tenantId, saleId])
+  @@index([tenantId, docType])
+  @@map("sale_documents")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SALE ITEM  — Línea de detalle dentro de una venta
+// ─────────────────────────────────────────────────────────────────────────────
+
+model SaleItem {
+  id        String  @id @default(cuid())
+  saleId    String
+  productId String
+  quantity  Int
+  /// Precio unitario al momento de la venta (snapshot para auditoría)
+  unitPrice Decimal @db.Decimal(10, 2)
+  subtotal  Decimal @db.Decimal(10, 2)
+
+  // Relations
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([saleId])
+  @@index([productId])
+  @@map("sale_items")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AUDIT LOG  — Registro de acciones para trazabilidad
+// ─────────────────────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id     String @id @default(cuid())
+  tenantId String
+  userId   String
+  /// Tipo de acción (CREATE, UPDATE, DELETE, LOGIN, etc.)
+  action   String
+  /// Nombre de la entidad afectada (Product, Sale, User, etc.)
+  entity   String
+  /// ID del registro afectado
+  entityId  String?
+  /// Estado anterior del registro (JSON snapshot)
+  oldValues Json?
+  /// Estado nuevo del registro (JSON snapshot)
+  newValues Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  // Relations
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, entity])
+  @@map("audit_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EXPENSE  — Gastos operativos del comercio
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Expense {
+  id          String          @id @default(cuid())
+  tenantId    String
+  userId      String
+  category    ExpenseCategory @default(OTHER)
+  description String
+  amount      Decimal         @db.Decimal(12, 2)
+  date        DateTime        @default(now())
+  notes       String?
+  receiptUrl  String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId],   references: [id])
+
+  @@index([tenantId, date])
+  @@index([tenantId, category])
+  @@map("expenses")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// QUOTE  — Presupuestos/cotizaciones a clientes
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Quote {
+  id             String      @id @default(cuid())
+  tenantId       String
+  userId         String
+  /// Nombre del cliente al que se le hace el presupuesto
+  clientName     String
+  clientEmail    String?
+  clientPhone    String?
+  status         QuoteStatus @default(DRAFT)
+  total          Decimal     @db.Decimal(12, 2)
+  discount       Decimal     @default(0) @db.Decimal(10, 2)
+  notes          String?
+  validUntil     DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId],   references: [id])
+  items  QuoteItem[]
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, status])
+  @@map("quotes")
+}
+
+model QuoteItem {
+  id        String  @id @default(cuid())
+  quoteId   String
+  productId String
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2)
+  subtotal  Decimal @db.Decimal(10, 2)
+
+  quote   Quote   @relation(fields: [quoteId],   references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([quoteId])
+  @@map("quote_items")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RETURN  — Devoluciones de ventas con reposición de stock
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Return {
+  id            String       @id @default(cuid())
+  tenantId      String
+  userId        String
+  saleId        String?
+  reason        ReturnReason @default(OTHER)
+  refundAmount  Decimal      @db.Decimal(12, 2)
+  notes         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User         @relation(fields: [userId],   references: [id])
+  items  ReturnItem[]
+
+  @@index([tenantId, createdAt])
+  @@map("returns")
+}
+
+model ReturnItem {
+  id        String  @id @default(cuid())
+  returnId  String
+  productId String
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2)
+  subtotal  Decimal @db.Decimal(10, 2)
+
+  return  Return  @relation(fields: [returnId],  references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([returnId])
+  @@map("return_items")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AFIP CONFIG  — Credenciales ARCA/AFIP por tenant para factura electrónica
+// ─────────────────────────────────────────────────────────────────────────────
+
+model AfipConfig {
+  id          String   @id @default(cuid())
+  tenantId    String   @unique
+  /// CUIT del emisor (solo dígitos, ej: 20123456789)
+  cuit        String
+  /// Punto de venta habilitado en AFIP (1–9999)
+  puntoVenta  Int      @default(1)
+  /// Contenido PEM del certificado X.509 emitido por AFIP
+  certContent String   @db.Text
+  /// Contenido PEM de la clave privada correspondiente al certificado
+  keyContent  String   @db.Text
+  /// true = producción ARCA · false = homologación (testing)
+  production  Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("afip_configs")
+}

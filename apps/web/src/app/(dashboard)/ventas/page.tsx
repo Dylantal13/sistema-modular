@@ -1,0 +1,359 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import { Receipt, Search, X, Printer, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
+import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+
+interface SaleItem {
+  id: string;
+  quantity: number;
+  unitPrice: string;
+  subtotal: string;
+  product: { name: string; sku: string | null };
+}
+
+interface Sale {
+  id: string;
+  total: string;
+  discount: string;
+  paymentMethod: 'CASH' | 'CARD' | 'TRANSFER';
+  notes: string | null;
+  createdAt: string;
+  user: { name: string; email: string };
+  items: SaleItem[];
+}
+
+interface SalesResponse {
+  data: Sale[];
+  meta: { total: number; page: number; limit: number; pages: number };
+}
+
+const PM_LABEL: Record<string, string> = { CASH: 'Efectivo', CARD: 'Tarjeta', TRANSFER: 'Transferencia' };
+const PM_COLOR: Record<string, string> = {
+  CASH:     'bg-green-500/10 text-green-400 border-green-500/20',
+  CARD:     'bg-blue-500/10 text-blue-400 border-blue-500/20',
+  TRANSFER: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
+};
+
+const fmt = (n: string | number) =>
+  new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2 }).format(Number(n));
+
+const fmtDate = (d: string) =>
+  new Date(d).toLocaleString('es-AR', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+
+function printTicket(sale: Sale, tenantName: string) {
+  const w = window.open('', '_blank', 'width=420,height=650');
+  if (!w) { alert('Habilitá los popups para imprimir el ticket.'); return; }
+
+  const itemRows = sale.items.map((it) => `
+    <tr>
+      <td style="padding:4px 0;border-bottom:1px dashed #ddd;">${it.product.name}${it.product.sku ? `<br><small style="color:#999">${it.product.sku}</small>` : ''}</td>
+      <td style="text-align:center;padding:4px 8px;border-bottom:1px dashed #ddd;">${it.quantity}</td>
+      <td style="text-align:right;padding:4px 0;border-bottom:1px dashed #ddd;">${fmt(it.unitPrice)}</td>
+      <td style="text-align:right;padding:4px 0;border-bottom:1px dashed #ddd;font-weight:600">${fmt(it.subtotal)}</td>
+    </tr>`).join('');
+
+  w.document.write(`<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Ticket ${sale.id.slice(-8).toUpperCase()}</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family: 'Courier New', monospace; font-size:13px; color:#111; background:#fff; padding:24px; max-width:380px; margin:0 auto; }
+    .center { text-align:center; }
+    .divider { border:none; border-top:1px dashed #aaa; margin:10px 0; }
+    .divider-solid { border:none; border-top:2px solid #111; margin:10px 0; }
+    h1 { font-size:18px; font-weight:800; letter-spacing:1px; }
+    .label { color:#666; font-size:11px; text-transform:uppercase; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th { text-align:left; font-size:10px; text-transform:uppercase; color:#666; padding:4px 0; border-bottom:2px solid #111; }
+    th:last-child { text-align:right; }
+    th:nth-child(2) { text-align:center; }
+    th:nth-child(3) { text-align:right; }
+    .total-row td { padding:6px 0; font-size:15px; font-weight:800; }
+    .footer { text-align:center; margin-top:16px; font-size:10px; color:#888; }
+    @media print {
+      body { padding:8px; }
+      button { display:none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <h1>${tenantName.toUpperCase()}</h1>
+    <p class="label">Ticket de Venta</p>
+  </div>
+  <hr class="divider-solid">
+  <p><span class="label">N°:</span> ${sale.id.slice(-8).toUpperCase()}</p>
+  <p><span class="label">Fecha:</span> ${fmtDate(sale.createdAt)}</p>
+  <p><span class="label">Cajero:</span> ${sale.user.name}</p>
+  <p><span class="label">Pago:</span> ${PM_LABEL[sale.paymentMethod]}</p>
+  <hr class="divider">
+  <table>
+    <thead>
+      <tr>
+        <th>Producto</th>
+        <th style="text-align:center">Cant.</th>
+        <th style="text-align:right">Precio</th>
+        <th style="text-align:right">Subtotal</th>
+      </tr>
+    </thead>
+    <tbody>${itemRows}</tbody>
+  </table>
+  <hr class="divider">
+  ${Number(sale.discount) > 0 ? `<table><tr><td class="label">Descuento</td><td style="text-align:right;color:#c00">- ${fmt(sale.discount)}</td></tr></table>` : ''}
+  <table>
+    <tr class="total-row">
+      <td>TOTAL</td>
+      <td style="text-align:right">${fmt(sale.total)}</td>
+    </tr>
+  </table>
+  ${sale.notes ? `<hr class="divider"><p class="label">Notas: <span style="color:#333;font-style:italic">${sale.notes}</span></p>` : ''}
+  <hr class="divider-solid">
+  <div class="footer">
+    <p>¡Gracias por su compra!</p>
+    <p style="margin-top:4px">Sistema Modular</p>
+  </div>
+  <script>window.onload = function(){ window.print(); };</script>
+</body>
+</html>`);
+  w.document.close();
+}
+
+export default function VentasPage() {
+  const { tenant } = useAuth();
+
+  const [sales,     setSales]     = useState<Sale[]>([]);
+  const [meta,      setMeta]      = useState({ total: 0, page: 1, pages: 1 });
+  const [isLoading, setIsLoading] = useState(true);
+  const [search,    setSearch]    = useState('');
+  const [page,      setPage]      = useState(1);
+  const [ticket,    setTicket]    = useState<Sale | null>(null);
+
+  const load = useCallback(async (p = 1) => {
+    setIsLoading(true);
+    try {
+      const res = await api.get<SalesResponse>(`/sales?page=${p}&limit=20`);
+      setSales(res.data.data);
+      setMeta({ total: res.data.meta.total, page: res.data.meta.page, pages: res.data.meta.pages });
+    } finally { setIsLoading(false); }
+  }, []);
+
+  useEffect(() => { load(page); }, [load, page]);
+
+  const q = search.toLowerCase();
+  const filtered = search
+    ? sales.filter((s) =>
+        s.id.toLowerCase().includes(q) ||
+        s.user.name.toLowerCase().includes(q) ||
+        PM_LABEL[s.paymentMethod].toLowerCase().includes(q) ||
+        s.items.some((i) => i.product.name.toLowerCase().includes(q)),
+      )
+    : sales;
+
+  return (
+    <div className="h-full flex flex-col p-6 gap-4">
+
+      {/* ── Header ── */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 bg-gold/10 border border-gold/20 rounded-2xl flex items-center justify-center">
+            <Receipt className="w-5 h-5 text-gold" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-ivory">Historial de Ventas</h2>
+            <p className="text-xs text-ivory/40">{meta.total} ventas registradas</p>
+          </div>
+        </div>
+        <button onClick={() => load(page)} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors">
+          <RefreshCw className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* ── Search ── */}
+      <div className="relative max-w-xs">
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ivory/30 pointer-events-none" />
+        <input value={search} onChange={(e) => setSearch(e.target.value)}
+          placeholder="Buscar por cajero, método o producto..."
+          className="w-full bg-navy-light border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl pl-10 pr-4 py-2 outline-none focus:border-gold/40 transition-colors" />
+      </div>
+
+      {/* ── Table ── */}
+      <div className="flex-1 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden flex flex-col">
+        {isLoading ? (
+          <div className="flex items-center justify-center flex-1">
+            <div className="w-6 h-6 border-2 border-gold/30 border-t-gold rounded-full animate-spin" />
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center flex-1 gap-3 text-ivory/25">
+            <Receipt className="w-10 h-10" />
+            <p className="text-sm">No se encontraron ventas</p>
+          </div>
+        ) : (
+          <>
+            <div className="overflow-auto flex-1">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-gold/10">
+                    {['Nro.', 'Fecha', 'Cajero', 'Método', 'Descuento', 'Total', ''].map((h) => (
+                      <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-ivory/40 uppercase tracking-wider whitespace-nowrap">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gold/5">
+                  {filtered.map((s) => (
+                    <tr key={s.id} className="hover:bg-white/3 transition-colors group">
+                      <td className="px-5 py-3.5 font-mono text-xs text-ivory/50">{s.id.slice(-8).toUpperCase()}</td>
+                      <td className="px-5 py-3.5 text-ivory/70 whitespace-nowrap text-xs">{fmtDate(s.createdAt)}</td>
+                      <td className="px-5 py-3.5 text-ivory font-medium">{s.user.name}</td>
+                      <td className="px-5 py-3.5">
+                        <span className={`px-2 py-0.5 text-xs font-medium rounded-lg border ${PM_COLOR[s.paymentMethod]}`}>
+                          {PM_LABEL[s.paymentMethod]}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-ivory/50 tabular-nums text-sm">
+                        {Number(s.discount) > 0 ? <span className="text-red-400">- {fmt(s.discount)}</span> : '—'}
+                      </td>
+                      <td className="px-5 py-3.5 font-bold text-gold tabular-nums">{fmt(s.total)}</td>
+                      <td className="px-5 py-3.5">
+                        <button
+                          onClick={() => setTicket(s)}
+                          className="opacity-0 group-hover:opacity-100 flex items-center gap-1.5 text-xs text-ivory/40 hover:text-gold transition-all"
+                        >
+                          <Receipt className="w-3.5 h-3.5" /> Ver ticket
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination */}
+            {meta.pages > 1 && (
+              <div className="flex items-center justify-between px-5 py-3 border-t border-gold/10">
+                <span className="text-xs text-ivory/40">Página {meta.page} de {meta.pages}</span>
+                <div className="flex gap-1">
+                  <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}
+                    className="p-1.5 text-ivory/40 hover:text-ivory disabled:opacity-30 rounded-lg hover:bg-white/5 transition-colors">
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button onClick={() => setPage((p) => Math.min(meta.pages, p + 1))} disabled={page === meta.pages}
+                    className="p-1.5 text-ivory/40 hover:text-ivory disabled:opacity-30 rounded-lg hover:bg-white/5 transition-colors">
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* ── Ticket modal ── */}
+      {ticket && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="bg-navy border border-gold/20 rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+
+            {/* Header */}
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-ivory">Ticket #{ticket.id.slice(-8).toUpperCase()}</h3>
+                <p className="text-xs text-ivory/40">{fmtDate(ticket.createdAt)}</p>
+              </div>
+              <button onClick={() => setTicket(null)} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Meta */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="bg-white/5 rounded-xl px-4 py-3">
+                <p className="text-xs text-ivory/40 mb-0.5">Cajero</p>
+                <p className="text-sm font-medium text-ivory">{ticket.user.name}</p>
+              </div>
+              <div className="bg-white/5 rounded-xl px-4 py-3">
+                <p className="text-xs text-ivory/40 mb-0.5">Método de pago</p>
+                <span className={`inline-flex px-2 py-0.5 text-xs font-medium rounded-lg border ${PM_COLOR[ticket.paymentMethod]}`}>
+                  {PM_LABEL[ticket.paymentMethod]}
+                </span>
+              </div>
+            </div>
+
+            {/* Items */}
+            <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-gold/10">
+                <p className="text-xs font-semibold text-ivory/50 uppercase tracking-wider">
+                  {ticket.items.length} producto{ticket.items.length !== 1 ? 's' : ''}
+                </p>
+              </div>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-gold/5">
+                    <th className="text-left px-4 py-2 text-xs text-ivory/30">Producto</th>
+                    <th className="text-center px-2 py-2 text-xs text-ivory/30">Cant.</th>
+                    <th className="text-right px-2 py-2 text-xs text-ivory/30">Precio</th>
+                    <th className="text-right px-4 py-2 text-xs text-ivory/30">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gold/5">
+                  {ticket.items.map((it) => (
+                    <tr key={it.id}>
+                      <td className="px-4 py-2.5">
+                        <p className="text-ivory text-sm">{it.product.name}</p>
+                        {it.product.sku && <p className="text-xs font-mono text-ivory/30">{it.product.sku}</p>}
+                      </td>
+                      <td className="px-2 py-2.5 text-center text-ivory/60 tabular-nums">{it.quantity}</td>
+                      <td className="px-2 py-2.5 text-right text-ivory/60 tabular-nums text-xs">{fmt(it.unitPrice)}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-ivory tabular-nums">{fmt(it.subtotal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Totals */}
+            <div className="space-y-1.5">
+              {Number(ticket.discount) > 0 && (
+                <div className="flex justify-between text-sm text-ivory/60">
+                  <span>Descuento</span>
+                  <span className="text-red-400 tabular-nums">- {fmt(ticket.discount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between items-center pt-1 border-t border-gold/10">
+                <span className="text-base font-bold text-ivory">Total</span>
+                <span className="text-xl font-bold text-gold tabular-nums">{fmt(ticket.total)}</span>
+              </div>
+            </div>
+
+            {ticket.notes && (
+              <div className="bg-white/3 border border-gold/10 rounded-xl px-4 py-2.5 text-xs text-ivory/50 italic">
+                {ticket.notes}
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="flex gap-2 pt-1">
+              <button onClick={() => setTicket(null)}
+                className="flex-1 py-2.5 text-sm text-ivory/50 bg-white/5 border border-white/10 rounded-xl hover:text-ivory transition-colors">
+                Cerrar
+              </button>
+              <button
+                onClick={() => printTicket(ticket, tenant?.name ?? 'Mi Comercio')}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gold hover:bg-gold-light text-navy text-sm font-bold rounded-xl transition-colors"
+              >
+                <Printer className="w-4 h-4" /> Imprimir / PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,411 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import {
+  Settings, Store, User, Shield, Package, CreditCard,
+  BarChart3, Wallet, Truck, Check, Eye, EyeOff, KeyRound,
+  DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
+  ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, Trash2,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+
+const PLAN_COLORS: Record<string, string> = {
+  FREE:       'bg-ivory/10 text-ivory/50 border-ivory/20',
+  BASIC:      'bg-blue-500/10 text-blue-400 border-blue-500/20',
+  PRO:        'bg-gold/10 text-gold border-gold/20',
+  ENTERPRISE: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
+};
+
+interface AfipConfigState {
+  configured: boolean;
+  cuit?:       string;
+  puntoVenta?: number;
+  production?: boolean;
+  certPreview?: string;
+  updatedAt?:  string;
+}
+
+export default function SettingsPage() {
+  const { user, tenant, subscription } = useAuth();
+
+  // ── Change password ──────────────────────────────────────────────────────
+  const [pwSection,    setPwSection]    = useState(false);
+  const [currentPw,   setCurrentPw]    = useState('');
+  const [newPw,        setNewPw]        = useState('');
+  const [confirmPw,   setConfirmPw]    = useState('');
+  const [showCurrent, setShowCurrent]  = useState(false);
+  const [showNew,     setShowNew]      = useState(false);
+  const [pwSaving,    setPwSaving]     = useState(false);
+
+  // ── AFIP config ──────────────────────────────────────────────────────
+  const [afipSection,  setAfipSection]  = useState(false);
+  const [afipConfig,   setAfipConfig]   = useState<AfipConfigState | null>(null);
+  const [afipLoading,  setAfipLoading]  = useState(false);
+  const [afipSaving,   setAfipSaving]   = useState(false);
+  const [afipForm,     setAfipForm]     = useState({
+    cuit: '', puntoVenta: '1', certContent: '', keyContent: '', production: false,
+  });
+
+  useEffect(() => {
+    if (user?.role !== 'ADMIN') return;
+    api.get<AfipConfigState>('/afip/config')
+      .then(({ data }) => {
+        setAfipConfig(data);
+        if (data.configured) {
+          setAfipForm((f) => ({
+            ...f,
+            cuit:       data.cuit ?? '',
+            puntoVenta: String(data.puntoVenta ?? 1),
+            production: data.production ?? false,
+          }));
+        }
+      })
+      .catch(() => { /* silent */ });
+  }, [user?.role]);
+
+  const handleSaveAfip = async () => {
+    if (!afipForm.cuit.match(/^\d{11}$/)) {
+      toast.error('CUIT debe tener 11 dígitos sin guiones'); return;
+    }
+    if (!afipForm.certContent.trim()) { toast.error('Pegue el certificado PEM'); return; }
+    if (!afipForm.keyContent.trim())  { toast.error('Pegue la clave privada PEM'); return; }
+    setAfipSaving(true);
+    try {
+      await api.post('/afip/config', {
+        cuit:        afipForm.cuit,
+        puntoVenta:  Number(afipForm.puntoVenta),
+        certContent: afipForm.certContent,
+        keyContent:  afipForm.keyContent,
+        production:  afipForm.production,
+      });
+      toast.success('Configuración AFIP guardada correctamente');
+      setAfipConfig({ configured: true, cuit: afipForm.cuit, puntoVenta: Number(afipForm.puntoVenta), production: afipForm.production });
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al guardar';
+      toast.error(msg);
+    } finally { setAfipSaving(false); }
+  };
+
+  const handleDeleteAfip = async () => {
+    if (!confirm('\u00bfEliminás la configuración AFIP? Los comprobantes quedarán en modo simulación.')) return;
+    setAfipLoading(true);
+    try {
+      await api.delete('/afip/config');
+      toast.success('Configuración AFIP eliminada');
+      setAfipConfig({ configured: false });
+      setAfipForm({ cuit: '', puntoVenta: '1', certContent: '', keyContent: '', production: false });
+    } catch { toast.error('Error al eliminar'); }
+    finally { setAfipLoading(false); }
+  };
+
+  const handleChangePassword = async () => {
+    if (!newPw || newPw.length < 6) {
+      toast.error('La contraseña nueva debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (newPw !== confirmPw) {
+      toast.error('Las contraseñas no coinciden.');
+      return;
+    }
+    setPwSaving(true);
+    try {
+      await api.post('/auth/change-password', { currentPassword: currentPw, newPassword: newPw });
+      toast.success('Contraseña actualizada correctamente.');
+      setCurrentPw(''); setNewPw(''); setConfirmPw('');
+      setPwSection(false);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al cambiar contraseña.';
+      toast.error(msg);
+    } finally {
+      setPwSaving(false);
+    }
+  };
+
+  const planLabel = subscription?.plan
+    ? subscription.plan.charAt(0) + subscription.plan.slice(1).toLowerCase()
+    : '—';
+
+  const modules = [
+    { key: 'hasPOS',         label: 'Punto de Venta',      icon: Package,       active: subscription?.hasPOS },
+    { key: 'hasBilling',     label: 'Facturación',         icon: CreditCard,    active: subscription?.hasBilling },
+    { key: 'hasStats',       label: 'Estadísticas',        icon: BarChart3,     active: subscription?.hasStats },
+    { key: 'hasCashRegister',label: 'Control de Caja',     icon: Wallet,        active: subscription?.hasCashRegister },
+    { key: 'hasSuppliers',   label: 'Proveedores',         icon: Truck,         active: subscription?.hasSuppliers },
+    { key: 'hasExpenses',    label: 'Gastos operativos',   icon: DollarSign,    active: subscription?.hasExpenses },
+    { key: 'hasQuotes',      label: 'Cotizaciones',        icon: ClipboardList, active: subscription?.hasQuotes },
+    { key: 'hasReturns',     label: 'Devoluciones',        icon: RotateCcw,     active: subscription?.hasReturns },
+  ];
+
+  return (
+    <div className="space-y-6 max-w-2xl animate-fade-in">
+
+      {/* Header */}
+      <div>
+        <h2 className="text-base font-semibold text-ivory flex items-center gap-2">
+          <Settings className="w-4 h-4 text-gold" /> Configuración
+        </h2>
+        <p className="text-sm text-ivory/40 mt-0.5">Gestioná tu cuenta y plan</p>
+      </div>
+
+      {/* ── Store info ─────────────────────────────────────────────────────── */}
+      <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
+          <Store className="w-3.5 h-3.5 text-gold/60" />
+          <h3 className="text-sm font-semibold text-ivory">Información del comercio</h3>
+        </div>
+        <div className="px-5 py-4 space-y-3">
+          <Row label="Nombre">{tenant?.name ?? '—'}</Row>
+          <Row label="Slug / URL">{tenant?.slug ?? '—'}</Row>
+          <Row label="Plan">
+            <span className={`px-2 py-0.5 rounded-lg border text-xs font-semibold ${PLAN_COLORS[subscription?.plan ?? ''] ?? PLAN_COLORS.FREE}`}>
+              {planLabel}
+            </span>
+          </Row>
+          <Row label="Estado">
+            <span className="px-2 py-0.5 bg-green-500/10 text-green-400 border border-green-500/20 rounded-lg text-xs font-semibold">
+              Activo
+            </span>
+          </Row>
+        </div>
+      </div>
+
+      {/* ── Active modules ─────────────────────────────────────────────────── */}
+      <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
+          <Package className="w-3.5 h-3.5 text-gold/60" />
+          <h3 className="text-sm font-semibold text-ivory">Módulos de tu plan</h3>
+        </div>
+        <div className="px-5 py-4 grid grid-cols-1 gap-2">
+          {modules.map(({ label, icon: Icon, active }) => (
+            <div key={label} className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border transition-colors ${
+              active
+                ? 'bg-gold/5 border-gold/15'
+                : 'bg-white/3 border-white/5 opacity-50'
+            }`}>
+              <div className="flex items-center gap-2.5">
+                <Icon className={`w-4 h-4 ${active ? 'text-gold' : 'text-ivory/30'}`} />
+                <span className={`text-sm font-medium ${active ? 'text-ivory' : 'text-ivory/40'}`}>{label}</span>
+              </div>
+              {active
+                ? <Check className="w-3.5 h-3.5 text-green-400" />
+                : <span className="text-xs text-ivory/30">No incluido</span>}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── User profile ───────────────────────────────────────────────────── */}
+      <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
+          <User className="w-3.5 h-3.5 text-gold/60" />
+          <h3 className="text-sm font-semibold text-ivory">Mi cuenta</h3>
+        </div>
+        <div className="px-5 py-4 space-y-3">
+          <Row label="Nombre">{user?.name ?? '—'}</Row>
+          <Row label="Email">{user?.email ?? '—'}</Row>
+          <Row label="Rol">
+            <span className={`px-2 py-0.5 rounded-lg border text-xs font-semibold ${
+              user?.role === 'ADMIN'
+                ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+            }`}>
+              {user?.role === 'ADMIN' ? 'Administrador' : 'Empleado'}
+            </span>
+          </Row>
+        </div>
+      </div>
+
+      {/* ── AFIP Config (admin only) ────────────────────────────────── */}
+      {user?.role === 'ADMIN' && subscription?.hasBilling && (
+        <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+          <button
+            onClick={() => setAfipSection((v) => !v)}
+            className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-white/3 transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <FileText className="w-3.5 h-3.5 text-gold/60" />
+              <h3 className="text-sm font-semibold text-ivory">Facturación ARCA</h3>
+              {afipConfig?.configured
+                ? <span className="ml-2 px-1.5 py-0.5 bg-green-500/10 text-green-400 border border-green-500/20 rounded text-[10px] font-semibold">Configurado</span>
+                : <span className="ml-2 px-1.5 py-0.5 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded text-[10px] font-semibold">Simulación</span>}
+            </div>
+            {afipSection
+              ? <ChevronUp className="w-3.5 h-3.5 text-ivory/30" />
+              : <ChevronDown className="w-3.5 h-3.5 text-ivory/30" />}
+          </button>
+
+          {afipSection && (
+            <div className="border-t border-gold/10 px-5 py-4 space-y-4">
+
+              {/* Status banner */}
+              {afipConfig?.configured ? (
+                <div className="flex items-start gap-2.5 p-3 bg-green-500/8 border border-green-500/20 rounded-xl">
+                  <CheckCircle2 className="w-4 h-4 text-green-400 flex-shrink-0 mt-0.5" />
+                  <div className="text-xs">
+                    <p className="text-green-300 font-semibold">ARCA configurado</p>
+                    <p className="text-ivory/50 mt-0.5">CUIT: {afipConfig.cuit} · Pto. Vta: {afipConfig.puntoVenta} · {afipConfig.production ? 'Producción' : 'Homologación'}</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-start gap-2.5 p-3 bg-amber-500/8 border border-amber-500/20 rounded-xl">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+                  <p className="text-xs text-amber-300/80">Sin configuración ARCA. Los comprobantes se emiten en <strong>modo simulación</strong> (CAE ficticio). Configurá tus credenciales para operar en homologación o producción real.</p>
+                </div>
+              )}
+
+              {/* Form */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="block text-xs text-ivory/50 mb-1">CUIT del emisor <span className="text-red-400">*</span></label>
+                  <input
+                    value={afipForm.cuit}
+                    onChange={(e) => setAfipForm((f) => ({ ...f, cuit: e.target.value.replace(/\D/g,'') }))}
+                    maxLength={11}
+                    placeholder="20123456789"
+                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3 py-2 outline-none font-mono"
+                  />
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="block text-xs text-ivory/50 mb-1">Punto de venta <span className="text-red-400">*</span></label>
+                  <input
+                    type="number" min={1} max={9999}
+                    value={afipForm.puntoVenta}
+                    onChange={(e) => setAfipForm((f) => ({ ...f, puntoVenta: e.target.value }))}
+                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory text-sm rounded-xl px-3 py-2 outline-none"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs text-ivory/50 mb-1">Certificado X.509 (PEM) <span className="text-red-400">*</span></label>
+                  <textarea
+                    value={afipForm.certContent}
+                    onChange={(e) => setAfipForm((f) => ({ ...f, certContent: e.target.value }))}
+                    rows={4}
+                    placeholder="-----BEGIN CERTIFICATE-----&#10;MIIDxTCCAq2gAwIBAgIRAJ...&#10;-----END CERTIFICATE-----"
+                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-xs rounded-xl px-3 py-2 outline-none font-mono resize-none"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs text-ivory/50 mb-1">Clave privada (PEM) <span className="text-red-400">*</span></label>
+                  <textarea
+                    value={afipForm.keyContent}
+                    onChange={(e) => setAfipForm((f) => ({ ...f, keyContent: e.target.value }))}
+                    rows={4}
+                    placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;MIIEowIBAAKCAQEA...&#10;-----END RSA PRIVATE KEY-----"
+                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-xs rounded-xl px-3 py-2 outline-none font-mono resize-none"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                    <div
+                      onClick={() => setAfipForm((f) => ({ ...f, production: !f.production }))}
+                      className={`relative w-10 h-5 rounded-full transition-colors ${ afipForm.production ? 'bg-red-500' : 'bg-white/15' }`}
+                    >
+                      <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${ afipForm.production ? 'translate-x-5' : '' }`} />
+                    </div>
+                    <span className="text-xs text-ivory/60">
+                      {afipForm.production
+                        ? <span className="text-red-400 font-semibold">PRODUCCIÓN (ARCA real)</span>
+                        : 'Homologación (ambiente de prueba)'}
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                {afipConfig?.configured && (
+                  <button
+                    onClick={handleDeleteAfip}
+                    disabled={afipLoading}
+                    className="flex items-center gap-1.5 text-xs text-red-400 hover:text-red-300 transition-colors"
+                  >
+                    {afipLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                    Eliminar configuración
+                  </button>
+                )}
+                <button
+                  onClick={handleSaveAfip}
+                  disabled={afipSaving}
+                  className="ml-auto flex items-center gap-1.5 px-4 py-2 bg-gold text-navy text-sm font-semibold rounded-xl hover:bg-gold-light disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                  Guardar configuración ARCA
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Change password ───────────────────────────────────────────────── */}
+      <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+        <button
+          onClick={() => setPwSection((v) => !v)}
+          className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-white/3 transition-colors"
+        >
+          <div className="flex items-center gap-2">
+            <KeyRound className="w-3.5 h-3.5 text-gold/60" />
+            <h3 className="text-sm font-semibold text-ivory">Cambiar contraseña</h3>
+          </div>
+          <Shield className={`w-3.5 h-3.5 transition-transform ${pwSection ? 'text-gold rotate-0' : 'text-ivory/30'}`} />
+        </button>
+
+        {pwSection && (
+          <div className="border-t border-gold/10 px-5 py-4 space-y-3">
+            <PwField label="Contraseña actual" value={currentPw} onChange={setCurrentPw} show={showCurrent} onToggle={() => setShowCurrent(v => !v)} />
+            <PwField label="Nueva contraseña" value={newPw} onChange={setNewPw} show={showNew} onToggle={() => setShowNew(v => !v)} />
+            <PwField label="Confirmar nueva contraseña" value={confirmPw} onChange={setConfirmPw} show={showNew} onToggle={() => setShowNew(v => !v)} />
+            <div className="flex justify-end pt-1">
+              <button
+                onClick={handleChangePassword}
+                disabled={pwSaving || !currentPw || !newPw || !confirmPw}
+                className="px-4 py-2 bg-gold text-navy text-sm font-semibold rounded-xl hover:bg-gold-light disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                {pwSaving ? 'Guardando…' : 'Actualizar contraseña'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+    </div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between py-1 border-b border-gold/5 last:border-0">
+      <span className="text-sm text-ivory/40">{label}</span>
+      <span className="text-sm font-medium text-ivory text-right">{children}</span>
+    </div>
+  );
+}
+
+function PwField({
+  label, value, onChange, show, onToggle,
+}: {
+  label: string; value: string; onChange: (v: string) => void;
+  show: boolean; onToggle: () => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <label className="text-xs text-ivory/50">{label}</label>
+      <div className="relative">
+        <input
+          type={show ? 'text' : 'password'}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-full bg-white/5 border border-gold/15 rounded-xl px-3 py-2 text-sm text-ivory placeholder-ivory/20 focus:outline-none focus:border-gold/40 pr-10"
+        />
+        <button
+          type="button"
+          onClick={onToggle}
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-ivory/30 hover:text-ivory/60"
+        >
+          {show ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+        </button>
+      </div>
+    </div>
+  );
+}

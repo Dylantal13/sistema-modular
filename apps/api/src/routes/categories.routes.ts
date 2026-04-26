@@ -1,0 +1,87 @@
+import { Router, Request, Response } from 'express';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma';
+import { authenticate, requireAdmin } from '../middleware/auth';
+import { tenantGuard } from '../middleware/tenant.middleware';
+
+const router = Router();
+router.use(authenticate, tenantGuard);
+
+const categorySchema = z.object({ name: z.string().min(1).max(60).trim() });
+
+// GET /api/categories — Lista de categorías del tenant con conteo de productos activos
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const categories = await prisma.category.findMany({
+      where: { tenantId },
+      orderBy: { name: 'asc' },
+      include: {
+        _count: {
+          select: { products: { where: { isActive: true, tenantId } } },
+        },
+      },
+    });
+    res.json(categories);
+  } catch (err: unknown) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// POST /api/categories
+router.post('/', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const { name } = categorySchema.parse(req.body);
+    const category = await prisma.category.create({ data: { tenantId, name } });
+    await prisma.auditLog.create({
+      data: { tenantId, userId, action: 'CREATE', entity: 'Category', entityId: category.id, newValues: category as object },
+    });
+    res.status(201).json(category);
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Nombre inválido' }); return; }
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// PATCH /api/categories/:id
+router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.category.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!existing) { res.status(404).json({ error: 'Categoría no encontrada' }); return; }
+    const { name } = categorySchema.parse(req.body);
+    const updated = await prisma.category.update({ where: { id: req.params.id }, data: { name } });
+    await prisma.auditLog.create({
+      data: { tenantId, userId, action: 'UPDATE', entity: 'Category', entityId: updated.id, oldValues: existing as object, newValues: updated as object },
+    });
+    res.json(updated);
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Nombre inválido' }); return; }
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// DELETE /api/categories/:id — solo si no tiene productos activos
+router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.category.findFirst({ where: { id: req.params.id, tenantId }, include: { _count: { select: { products: { where: { isActive: true } } } } } });
+    if (!existing) { res.status(404).json({ error: 'Categoría no encontrada' }); return; }
+    if (existing._count.products > 0) {
+      res.status(409).json({ error: `No se puede eliminar: tiene ${existing._count.products} producto(s) activo(s).` });
+      return;
+    }
+    await prisma.category.delete({ where: { id: req.params.id } });
+    await prisma.auditLog.create({
+      data: { tenantId, userId, action: 'DELETE', entity: 'Category', entityId: req.params.id, oldValues: existing as object },
+    });
+    res.status(204).send();
+  } catch (err: unknown) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+export default router;

@@ -1,0 +1,235 @@
+'use client';
+
+import { useState, FormEvent, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { Fish, Eye, EyeOff, Loader2, AlertCircle, Hash } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+
+export default function LoginPage() {
+  const { login, pinLogin, isAuthenticated } = useAuth();
+  const router = useRouter();
+
+  // ── Mode toggle ───────────────────────────────────────────────────────
+  const [mode, setMode] = useState<'email' | 'pin'>('email');
+
+  // ── Email login form ──────────────────────────────────────────────────
+  const [form, setForm] = useState({
+    tenantSlug: 'pesca-del-sur',
+    email: 'admin@pescadelsur.com',
+    password: '',
+  });
+  const [showPassword, setShowPassword] = useState(false);
+
+  // ── PIN login ─────────────────────────────────────────────────────────
+  const [pinSlug, setPinSlug]   = useState('pesca-del-sur');
+  const [pin,     setPin]       = useState('');
+  const pinRefs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
+
+  const [isLoading, setIsLoading] = useState(false);
+  const [error,     setError]     = useState<string | null>(null);
+
+  // Si ya está autenticado, redirige al dashboard
+  if (isAuthenticated) { router.push('/dashboard'); return null; }
+
+  const handleSwitchMode = (m: 'email' | 'pin') => {
+    setMode(m); setError(null); setPin('');
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setIsLoading(true);
+    try {
+      await login(form);
+      router.push('/dashboard');
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        'Error al iniciar sesión. Verificá tus credenciales.';
+      setError(msg);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handlePinDigit = (idx: number, val: string) => {
+    if (!/^\d?$/.test(val)) return;
+    const digits = pin.split('');
+    digits[idx] = val;
+    const next = digits.join('');
+    setPin(next);
+    if (val && idx < 3) pinRefs[idx + 1].current?.focus();
+    if (next.length === 4) handlePinSubmit(next);
+  };
+
+  const handlePinKeyDown = (idx: number, e: React.KeyboardEvent) => {
+    if (e.key === 'Backspace' && !pin[idx] && idx > 0) pinRefs[idx - 1].current?.focus();
+  };
+
+  const handlePinSubmit = async (pinValue: string) => {
+    if (pinValue.length !== 4 || !pinSlug) return;
+    setError(null);
+    setIsLoading(true);
+    try {
+      await pinLogin(pinValue, pinSlug);
+      router.push('/dashboard');
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        'PIN incorrecto.';
+      setError(msg);
+      setPin('');
+      pinRefs[0].current?.focus();
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-navy flex items-center justify-center p-4">
+      {/* Background glow */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] bg-gold/5 rounded-full blur-3xl" />
+      </div>
+
+      <div className="relative w-full max-w-sm">
+        {/* Card */}
+        <div className="bg-navy-light border border-gold/10 rounded-2xl shadow-2xl shadow-black/40 p-8 animate-scale-in">
+          {/* Logo */}
+          <div className="flex flex-col items-center mb-8">
+            <div className="w-12 h-12 bg-gold rounded-2xl flex items-center justify-center shadow-lg shadow-gold/30 mb-4">
+              <Fish className="w-6 h-6 text-navy" />
+            </div>
+            <h1 className="text-xl font-bold text-ivory">Sistema Modular</h1>
+            <p className="text-sm text-ivory/40 mt-1">Ingresá a tu comercio</p>
+          </div>
+
+          {/* Mode tabs */}
+          <div className="flex bg-white/5 rounded-xl p-1 mb-6">
+            <button
+              onClick={() => handleSwitchMode('email')}
+              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${mode === 'email' ? 'bg-gold text-navy shadow' : 'text-ivory/40 hover:text-ivory'}`}
+            >
+              Email
+            </button>
+            <button
+              onClick={() => handleSwitchMode('pin')}
+              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 ${mode === 'pin' ? 'bg-gold text-navy shadow' : 'text-ivory/40 hover:text-ivory'}`}
+            >
+              <Hash className="w-3 h-3" /> PIN rápido
+            </button>
+          </div>
+
+          {/* Error */}
+          {error && (
+            <div className="flex items-start gap-3 bg-red-500/10 border border-red-500/20 rounded-xl p-3 mb-5">
+              <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+              <p className="text-sm text-red-400">{error}</p>
+            </div>
+          )}
+
+          {/* ── Email form ─────────────────────────────────────────────────── */}
+          {mode === 'email' && (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-ivory/50 mb-1.5">Código del comercio</label>
+                <input type="text" value={form.tenantSlug} onChange={(e) => setForm((f) => ({ ...f, tenantSlug: e.target.value }))}
+                  placeholder="ej: mi-comercio" required
+                  className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/40 focus:ring-1 focus:ring-gold/30 transition-colors" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-ivory/50 mb-1.5">Email</label>
+                <input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                  placeholder="usuario@comercio.com" required
+                  className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/40 focus:ring-1 focus:ring-gold/30 transition-colors" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-ivory/50 mb-1.5">Contraseña</label>
+                <div className="relative">
+                  <input type={showPassword ? 'text' : 'password'} value={form.password}
+                    onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                    placeholder="••••••••" required
+                    className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 pr-10 outline-none focus:border-gold/40 focus:ring-1 focus:ring-gold/30 transition-colors" />
+                  <button type="button" onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ivory/30 hover:text-ivory transition-colors">
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <button type="submit" disabled={isLoading}
+                className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light disabled:bg-gold/50 disabled:cursor-not-allowed text-navy text-sm font-semibold rounded-xl py-2.5 transition-colors mt-2 shadow-lg shadow-gold/20">
+                {isLoading ? <><Loader2 className="w-4 h-4 animate-spin" />Ingresando...</> : 'Ingresar'}
+              </button>
+              <div className="flex items-center justify-between text-xs">
+                <Link href="/signup" className="text-ivory/30 hover:text-gold transition-colors">Registrar nuevo comercio</Link>
+                <Link href={`/forgot-password${form.tenantSlug ? `?slug=${form.tenantSlug}` : ''}`} className="text-ivory/30 hover:text-gold transition-colors">
+                  ¿Olvidaste tu contraseña?
+                </Link>
+              </div>
+            </form>
+          )}
+
+          {/* ── PIN form ───────────────────────────────────────────────────── */}
+          {mode === 'pin' && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-ivory/50 mb-1.5">Código del comercio</label>
+                <input type="text" value={pinSlug} onChange={(e) => setPinSlug(e.target.value)}
+                  placeholder="ej: mi-comercio"
+                  className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/40 focus:ring-1 focus:ring-gold/30 transition-colors" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-ivory/50 mb-3">PIN de 4 dígitos</label>
+                <div className="flex gap-3 justify-center">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <input
+                      key={idx}
+                      ref={pinRefs[idx]}
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={1}
+                      value={pin[idx] ?? ''}
+                      onChange={(e) => handlePinDigit(idx, e.target.value)}
+                      onKeyDown={(e) => handlePinKeyDown(idx, e)}
+                      className="w-14 h-14 text-center text-2xl font-bold bg-white/5 border border-gold/15 text-ivory rounded-2xl outline-none focus:border-gold/60 focus:ring-2 focus:ring-gold/30 transition-all"
+                    />
+                  ))}
+                </div>
+              </div>
+              {isLoading && (
+                <div className="flex justify-center">
+                  <Loader2 className="w-5 h-5 animate-spin text-gold" />
+                </div>
+              )}
+              <p className="text-xs text-ivory/30 text-center">El PIN es configurado por el administrador en la sección de empleados.</p>
+            </div>
+          )}
+
+          {/* Demo hint */}
+          <div className="mt-6 pt-5 border-t border-gold/10">
+            <p className="text-xs text-ivory/25 text-center mb-2">Credenciales de demo</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setForm({ tenantSlug: 'pesca-del-sur', email: 'admin@pescadelsur.com', password: 'Admin1234!' })}
+                className="text-xs bg-white/5 hover:bg-white/10 text-ivory/50 hover:text-ivory rounded-lg px-3 py-2 transition-colors text-left"
+              >
+                <span className="block font-medium text-gold">Admin</span>
+                <span className="text-ivory/30">Admin1234!</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setForm({ tenantSlug: 'pesca-del-sur', email: 'laura@pescadelsur.com', password: 'Empleado123!' })}
+                className="text-xs bg-white/5 hover:bg-white/10 text-ivory/50 hover:text-ivory rounded-lg px-3 py-2 transition-colors text-left"
+              >
+                <span className="block font-medium text-ivory/70">Empleado</span>
+                <span className="text-ivory/30">Empleado123!</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

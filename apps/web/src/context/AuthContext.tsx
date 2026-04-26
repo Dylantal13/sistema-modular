@@ -1,0 +1,152 @@
+'use client';
+
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import api from '@/lib/api';
+
+// ── Types ───────────────────────────────────────────────────────────────────
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: 'ADMIN' | 'EMPLOYEE';
+}
+
+export interface AuthTenant {
+  id: string;
+  name: string;
+  slug: string;
+  address?: string | null;
+  phone?: string | null;
+}
+
+export interface AuthSubscription {
+  plan: string;
+  hasPOS: boolean;
+  hasBilling: boolean;
+  hasStats: boolean;
+  hasCashRegister: boolean;
+  hasSuppliers: boolean;
+  hasExpenses: boolean;
+  hasQuotes: boolean;
+  hasReturns: boolean;
+  isActive: boolean;
+}
+
+interface AuthState {
+  user: AuthUser | null;
+  tenant: AuthTenant | null;
+  subscription: AuthSubscription | null;
+  isLoading: boolean;
+  isAuthenticated: boolean;
+}
+
+interface LoginCredentials {
+  email: string;
+  password: string;
+  tenantSlug: string;
+}
+
+interface AuthContextType extends AuthState {
+  login: (credentials: LoginCredentials) => Promise<void>;
+  pinLogin: (pin: string, tenantSlug: string) => Promise<void>;
+  logout: () => void;
+}
+
+// ── Context ─────────────────────────────────────────────────────────────────
+
+const AuthContext = createContext<AuthContextType | null>(null);
+
+// ── Provider ─────────────────────────────────────────────────────────────────
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AuthState>({
+    user: null,
+    tenant: null,
+    subscription: null,
+    isLoading: true,
+    isAuthenticated: false,
+  });
+
+  /** Restaura sesión desde /api/auth/me usando el token en localStorage */
+  const restoreSession = useCallback(async () => {
+    try {
+      const { data } = await api.get<{ user: AuthUser; tenant: AuthTenant; subscription: AuthSubscription }>('/auth/me');
+      setState({ user: data.user, tenant: data.tenant, subscription: data.subscription, isLoading: false, isAuthenticated: true });
+    } catch {
+      localStorage.removeItem('auth_token');
+      setState({ user: null, tenant: null, subscription: null, isLoading: false, isAuthenticated: false });
+    }
+  }, []);
+
+  useEffect(() => {
+    const token = localStorage.getItem('auth_token');
+    if (token) {
+      restoreSession();
+    } else {
+      setState((s) => ({ ...s, isLoading: false }));
+    }
+  }, [restoreSession]);
+
+  /** Login: POST /api/auth/login → guarda token y actualiza estado */
+  const login = async (credentials: LoginCredentials) => {
+    const { data } = await api.post<{
+      token: string;
+      user: AuthUser;
+      tenant: AuthTenant;
+      subscription: AuthSubscription;
+    }>('/auth/login', credentials);
+
+    localStorage.setItem('auth_token', data.token);
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `auth_token=${data.token}; path=/; max-age=${8 * 60 * 60}; SameSite=Lax${secure}`;
+
+    setState({
+      user: data.user,
+      tenant: data.tenant,
+      subscription: data.subscription,
+      isLoading: false,
+      isAuthenticated: true,
+    });
+  };
+
+  /** Logout: limpia estado + almacenamiento + redirige */
+  const logout = () => {
+    localStorage.removeItem('auth_token');
+    document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    setState({ user: null, tenant: null, subscription: null, isLoading: false, isAuthenticated: false });
+    window.location.href = '/login';
+  };
+
+  /** PIN login: POST /api/auth/pin-login */
+  const pinLogin = async (pin: string, tenantSlug: string) => {
+    const { data } = await api.post<{
+      token: string;
+      user: AuthUser;
+      tenant: AuthTenant;
+      subscription: AuthSubscription;
+    }>('/auth/pin-login', { pin, tenantSlug });
+
+    localStorage.setItem('auth_token', data.token);
+    const securePin = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `auth_token=${data.token}; path=/; max-age=${8 * 60 * 60}; SameSite=Lax${securePin}`;
+
+    setState({
+      user: data.user,
+      tenant: data.tenant,
+      subscription: data.subscription,
+      isLoading: false,
+      isAuthenticated: true,
+    });
+  };
+
+  return <AuthContext.Provider value={{ ...state, login, pinLogin, logout }}>{children}</AuthContext.Provider>;
+}
+
+// ── Hook ─────────────────────────────────────────────────────────────────────
+
+export function useAuth(): AuthContextType {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth debe usarse dentro de <AuthProvider>');
+  return ctx;
+}

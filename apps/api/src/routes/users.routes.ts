@@ -1,0 +1,99 @@
+import { Router, Request, Response } from 'express';
+import { z } from 'zod';
+import bcrypt from 'bcryptjs';
+import { prisma } from '../lib/prisma';
+import { authenticate, requireAdmin } from '../middleware/auth';
+import { tenantGuard } from '../middleware/tenant.middleware';
+
+const router = Router();
+router.use(authenticate, tenantGuard, requireAdmin);
+
+const createSchema = z.object({
+  name:     z.string().min(1).trim(),
+  email:    z.string().email().toLowerCase(),
+  password: z.string().min(6),
+  role:     z.enum(['ADMIN', 'EMPLOYEE']).default('EMPLOYEE'),
+  pin:      z.string().length(4).regex(/^\d{4}$/).optional(),
+});
+
+const updateSchema = z.object({
+  name:     z.string().min(1).trim().optional(),
+  role:     z.enum(['ADMIN', 'EMPLOYEE']).optional(),
+  isActive: z.boolean().optional(),
+  pin:      z.string().length(4).regex(/^\d{4}$/).nullable().optional(),
+});
+
+// GET /api/users — List users for the tenant
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const users = await prisma.user.findMany({
+      where: { tenantId },
+      select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    res.json(users);
+  } catch (err: unknown) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// POST /api/users — Create a new user in the tenant
+router.post('/', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const data = createSchema.parse(req.body);
+    const passwordHash = await bcrypt.hash(data.password, 10);
+    const pinHash = data.pin ? await bcrypt.hash(data.pin, 10) : undefined;
+    const user = await prisma.user.create({
+      data: {
+        tenantId,
+        name:         data.name,
+        email:        data.email,
+        passwordHash,
+        role:         data.role,
+        ...(pinHash ? { pin: pinHash } : {}),
+      },
+      select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
+    });
+    await prisma.auditLog.create({
+      data: { tenantId, userId, action: 'CREATE', entity: 'User', entityId: user.id, newValues: { name: user.name, email: user.email, role: user.role } },
+    });
+    res.status(201).json(user);
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// PATCH /api/users/:id — Update name, role, active status or PIN
+router.patch('/:id', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId: actorId } = req.user!;
+    const existing = await prisma.user.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!existing) { res.status(404).json({ error: 'Usuario no encontrado' }); return; }
+    const data = updateSchema.parse(req.body);
+    const updateData: Record<string, unknown> = {};
+    if (data.name !== undefined) updateData.name = data.name;
+    if (data.role !== undefined) updateData.role = data.role;
+    if (data.isActive !== undefined) updateData.isActive = data.isActive;
+    if (data.pin !== undefined) {
+      updateData.pin = data.pin ? await bcrypt.hash(data.pin, 10) : null;
+    }
+    const updated = await prisma.user.update({
+      where: { id: req.params.id },
+      data: updateData,
+      select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
+    });
+    await prisma.auditLog.create({
+      data: { tenantId, userId: actorId, action: 'UPDATE', entity: 'User', entityId: updated.id, newValues: updateData as object },
+    });
+    res.json(updated);
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+export default router;

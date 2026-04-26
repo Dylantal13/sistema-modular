@@ -1,0 +1,1 @@
+UPDATE subscriptions SET "hasCashRegister" = true, "hasSuppliers" = true;
