@@ -1,136 +1,150 @@
 # ============================================================
-#  demo.ps1 — Lanzar Sistema Modular con tunnel público
+#  demo.ps1 — Lanzar Sistema Modular con ngrok
 #  Uso: .\demo.ps1
-#  Requisitos: Node.js, npm, conexión a internet
+#  Requisitos: ngrok instalado y configurado con tu cuenta
 # ============================================================
 
 $ErrorActionPreference = "Continue"
-$envPath   = "$PSScriptRoot\.env"
-$origEnv   = Get-Content $envPath -Raw
-$processes = @()
+$envPath          = "$PSScriptRoot\.env"
+$ngrokTunnelsCfg  = "$PSScriptRoot\ngrok-demo-tunnels.yml"
+$origEnv          = Get-Content $envPath -Raw
+$processes        = @()
 
 function Cleanup {
-    Write-Host "`n`n🛑 Cerrando todo..." -ForegroundColor Yellow
+    Write-Host "`n`n Cerrando todo..." -ForegroundColor Yellow
     foreach ($p in $processes) {
         try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
     }
-    # Restaurar .env original
     Set-Content $envPath $origEnv -NoNewline
+    if (Test-Path $ngrokTunnelsCfg) { Remove-Item $ngrokTunnelsCfg -Force }
     Write-Host "✅ .env restaurado. Hasta luego!" -ForegroundColor Green
 }
 
-# Capturar Ctrl+C
-$null = Register-EngineEvent -SourceIdentifier PowerShell.Exiting -Action { Cleanup }
 trap { Cleanup; break }
 
 Clear-Host
 Write-Host "╔══════════════════════════════════════════════╗" -ForegroundColor Cyan
-Write-Host "║   Sistema Modular — Demo con tunnel público  ║" -ForegroundColor Cyan
+Write-Host "║   Sistema Modular — Demo con ngrok           ║" -ForegroundColor Cyan
 Write-Host "╚══════════════════════════════════════════════╝`n" -ForegroundColor Cyan
 
-# ── 1. Verificar que el .env existe ────────────────────────────────────────
+# ── 1. Verificar ngrok ─────────────────────────────────────────────────────
+if (-not (Get-Command ngrok -ErrorAction SilentlyContinue)) {
+    Write-Host "❌ ngrok no encontrado. Instalalo desde https://ngrok.com/download" -ForegroundColor Red
+    exit 1
+}
+Write-Host "✅ ngrok encontrado`n" -ForegroundColor Green
+
+# ── 2. Verificar .env ──────────────────────────────────────────────────────
 if (-not (Test-Path $envPath)) {
     Write-Host "❌ No se encontró .env. Copiá .env.example a .env primero." -ForegroundColor Red
     exit 1
 }
 
-# ── 2. Instalar localtunnel si no está disponible ─────────────────────────
-Write-Host "📦 Verificando localtunnel..." -ForegroundColor Yellow
-npx --yes localtunnel --version 2>&1 | Out-Null
-Write-Host "   localtunnel OK`n" -ForegroundColor DarkGray
+# ── 3. Crear config de túneles para ngrok ─────────────────────────────────
+@"
+tunnels:
+  sistema-api:
+    proto: http
+    addr: 4000
+  sistema-web:
+    proto: http
+    addr: 3001
+"@ | Set-Content $ngrokTunnelsCfg
 
-# ── 3. Iniciar API (puerto 4000) ───────────────────────────────────────────
+# Detectar config principal de ngrok (tiene el authtoken)
+$ngrokDefaultCfg = "$env:LOCALAPPDATA\ngrok\ngrok.yml"
+if (-not (Test-Path $ngrokDefaultCfg)) {
+    $ngrokDefaultCfg = "$env:USERPROFILE\.config\ngrok\ngrok.yml"
+}
+
+# ── 4. Iniciar API (puerto 4000) ───────────────────────────────────────────
 Write-Host "⚙️  Iniciando API en puerto 4000..." -ForegroundColor Yellow
 $apiProc = Start-Process powershell `
     -ArgumentList "-NoExit -Command `"cd '$PSScriptRoot'; npm run dev --workspace=apps/api`"" `
     -PassThru -WindowStyle Minimized
 $processes += $apiProc
-Write-Host "   Esperando que la API arranque..." -ForegroundColor DarkGray
+Write-Host "   Esperando que la API arranque (6s)..." -ForegroundColor DarkGray
 Start-Sleep 6
 
-# ── 4. Tunnel para la API ─────────────────────────────────────────────────
-Write-Host "🌐 Abriendo tunnel para API..." -ForegroundColor Yellow
-$apiTmpFile = [System.IO.Path]::GetTempFileName()
-$apiLtProc  = Start-Process npx `
-    -ArgumentList "localtunnel --port 4000" `
-    -RedirectStandardOutput $apiTmpFile `
-    -PassThru -NoNewWindow -WindowStyle Hidden
-$processes += $apiLtProc
+# ── 5. Iniciar ngrok con ambos túneles ────────────────────────────────────
+Write-Host "🌐 Iniciando ngrok (API:4000 + Web:3001)..." -ForegroundColor Yellow
+if (Test-Path $ngrokDefaultCfg) {
+    $ngrokArgs = "start --all --config `"$ngrokDefaultCfg`" --config `"$ngrokTunnelsCfg`""
+} else {
+    $ngrokArgs = "start --all --config `"$ngrokTunnelsCfg`""
+}
+$ngrokProc = Start-Process ngrok -ArgumentList $ngrokArgs -PassThru -WindowStyle Hidden
+$processes += $ngrokProc
+Write-Host "   Esperando que ngrok establezca los túneles (8s)..." -ForegroundColor DarkGray
 Start-Sleep 8
 
-$apiLtOut = Get-Content $apiTmpFile -Raw 2>$null
-if ($apiLtOut -match "(https://[^\s]+\.loca\.lt)") {
-    $apiTunnelUrl = $Matches[1].Trim()
-} else {
-    Write-Host "❌ No se pudo obtener la URL del tunnel de la API." -ForegroundColor Red
-    Write-Host "   Salida obtenida: $apiLtOut" -ForegroundColor DarkGray
+# ── 6. Obtener URLs desde la API local de ngrok ───────────────────────────
+try {
+    $tunnelData = Invoke-RestMethod "http://127.0.0.1:4040/api/tunnels" -ErrorAction Stop
+} catch {
+    Write-Host "❌ No se pudo conectar a la API local de ngrok (http://127.0.0.1:4040)." -ForegroundColor Red
+    Write-Host "   Verificá que ngrok esté corriendo y el authtoken esté configurado." -ForegroundColor Yellow
     Cleanup; exit 1
 }
-Write-Host "   ✅ API tunnel: $apiTunnelUrl" -ForegroundColor Green
 
-# ── 5. Actualizar NEXT_PUBLIC_API_URL en .env ─────────────────────────────
-Write-Host "`n📝 Actualizando NEXT_PUBLIC_API_URL en .env..." -ForegroundColor Yellow
+$apiTunnelUrl = ($tunnelData.tunnels |
+    Where-Object { $_.name -like "*api*" -and $_.public_url -match "^https" }
+).public_url
+
+$webTunnelUrl = ($tunnelData.tunnels |
+    Where-Object { $_.name -like "*web*" -and $_.public_url -match "^https" }
+).public_url
+
+if (-not $apiTunnelUrl -or -not $webTunnelUrl) {
+    Write-Host "❌ No se encontraron las URLs de los túneles." -ForegroundColor Red
+    Write-Host "   Túneles detectados:" -ForegroundColor DarkGray
+    $tunnelData.tunnels | ForEach-Object { Write-Host "     $($_.name) → $($_.public_url)" -ForegroundColor DarkGray }
+    Cleanup; exit 1
+}
+
+Write-Host "   ✅ API tunnel: $apiTunnelUrl" -ForegroundColor Green
+Write-Host "   ✅ Web tunnel: $webTunnelUrl" -ForegroundColor Green
+
+# ── 7. Actualizar NEXT_PUBLIC_API_URL en .env ─────────────────────────────
+Write-Host "`n📝 Actualizando NEXT_PUBLIC_API_URL..." -ForegroundColor Yellow
 $newEnv = $origEnv -replace "NEXT_PUBLIC_API_URL=.+", "NEXT_PUBLIC_API_URL=$apiTunnelUrl/api"
 Set-Content $envPath $newEnv -NoNewline
-Write-Host "   ✅ NEXT_PUBLIC_API_URL=$apiTunnelUrl/api" -ForegroundColor Green
 
-# ── 6. Iniciar Web (puerto 3001) ───────────────────────────────────────────
-Write-Host "`n🖥️  Iniciando Web en puerto 3001..." -ForegroundColor Yellow
+# ── 8. Iniciar Web (puerto 3001) con la URL de API correcta ───────────────
+Write-Host "🖥️  Iniciando Web en puerto 3001..." -ForegroundColor Yellow
 $webProc = Start-Process powershell `
     -ArgumentList "-NoExit -Command `"cd '$PSScriptRoot'; npm run dev --workspace=apps/web`"" `
     -PassThru -WindowStyle Minimized
 $processes += $webProc
-Write-Host "   Compilando Next.js (puede demorar ~20 segundos)..." -ForegroundColor DarkGray
-Start-Sleep 20
+Write-Host "   Compilando Next.js (~20 segundos)..." -ForegroundColor DarkGray
+Start-Sleep 22
 
-# ── 7. Tunnel para la Web ─────────────────────────────────────────────────
-Write-Host "🌐 Abriendo tunnel para Web..." -ForegroundColor Yellow
-$webTmpFile = [System.IO.Path]::GetTempFileName()
-$webLtProc  = Start-Process npx `
-    -ArgumentList "localtunnel --port 3001" `
-    -RedirectStandardOutput $webTmpFile `
-    -PassThru -NoNewWindow -WindowStyle Hidden
-$processes += $webLtProc
-Start-Sleep 8
-
-$webLtOut = Get-Content $webTmpFile -Raw 2>$null
-if ($webLtOut -match "(https://[^\s]+\.loca\.lt)") {
-    $webTunnelUrl = $Matches[1].Trim()
-} else {
-    Write-Host "❌ No se pudo obtener la URL del tunnel de la Web." -ForegroundColor Red
-    Write-Host "   Salida obtenida: $webLtOut" -ForegroundColor DarkGray
-    Cleanup; exit 1
-}
-
-# ── 8. Mostrar resultado ───────────────────────────────────────────────────
-Write-Host "`n"
-Write-Host "╔══════════════════════════════════════════════════════════════╗" -ForegroundColor Green
-Write-Host "║                  ✅  DEMO LISTA PARA COMPARTIR              ║" -ForegroundColor Green
-Write-Host "╠══════════════════════════════════════════════════════════════╣" -ForegroundColor Green
-Write-Host "║                                                              ║" -ForegroundColor Green
-Write-Host "║  🔗 Link para compartir con tu cliente:                     ║" -ForegroundColor Green
-Write-Host "║                                                              ║" -ForegroundColor Green
-Write-Host "║  $webTunnelUrl" -ForegroundColor White
-Write-Host "║                                                              ║" -ForegroundColor Green
-Write-Host "║  ⚠️  NOTA: Al abrir el link, el visitante verá una         ║" -ForegroundColor Yellow
-Write-Host "║  pantalla de localtunnel — debe hacer clic en              ║" -ForegroundColor Yellow
-Write-Host "║  'Click to Continue' para acceder al sistema.              ║" -ForegroundColor Yellow
-Write-Host "║                                                              ║" -ForegroundColor Green
-Write-Host "║  Credenciales de demo:                                       ║" -ForegroundColor Green
-Write-Host "║    Slug:  pesca-del-sur                                      ║" -ForegroundColor Cyan
-Write-Host "║    Email: admin@pescadelsur.com                              ║" -ForegroundColor Cyan
-Write-Host "║    Pass:  Admin1234!                                         ║" -ForegroundColor Cyan
-Write-Host "║                                                              ║" -ForegroundColor Green
-Write-Host "╠══════════════════════════════════════════════════════════════╣" -ForegroundColor Green
-Write-Host "║  Presioná ENTER para cerrar la demo y restaurar .env        ║" -ForegroundColor DarkGray
-Write-Host "╚══════════════════════════════════════════════════════════════╝" -ForegroundColor Green
-
-# Copiar URL al portapapeles
+# ── 9. Mostrar resultado ───────────────────────────────────────────────────
 $webTunnelUrl | Set-Clipboard
-Write-Host "`n📋 URL copiada al portapapeles!" -ForegroundColor Cyan
-
-# Abrir en navegador local también
 Start-Process $webTunnelUrl
 
-Read-Host "`nPresioná ENTER para terminar la demo"
+Write-Host "`n"
+Write-Host "╔════════════════════════════════════════════════════════════╗" -ForegroundColor Green
+Write-Host "║              ✅  DEMO LISTA PARA COMPARTIR                ║" -ForegroundColor Green
+Write-Host "╠════════════════════════════════════════════════════════════╣" -ForegroundColor Green
+Write-Host "║                                                            ║" -ForegroundColor Green
+Write-Host "║  🔗 Link para compartir:                                  ║" -ForegroundColor Green
+Write-Host "║                                                            ║" -ForegroundColor Green
+$pad = 60 - $webTunnelUrl.Length
+Write-Host "║  $webTunnelUrl$(' ' * [Math]::Max(0,$pad))║" -ForegroundColor White
+Write-Host "║                                                            ║" -ForegroundColor Green
+Write-Host "║  📋 URL copiada al portapapeles                           ║" -ForegroundColor Cyan
+Write-Host "║  🌐 Abierta en tu navegador                               ║" -ForegroundColor Cyan
+Write-Host "║                                                            ║" -ForegroundColor Green
+Write-Host "║  Credenciales de demo:                                     ║" -ForegroundColor Green
+Write-Host "║    Slug:  pesca-del-sur                                    ║" -ForegroundColor Yellow
+Write-Host "║    Email: admin@pescadelsur.com                            ║" -ForegroundColor Yellow
+Write-Host "║    Pass:  Admin1234!                                       ║" -ForegroundColor Yellow
+Write-Host "║                                                            ║" -ForegroundColor Green
+Write-Host "║  Panel ngrok → http://127.0.0.1:4040                      ║" -ForegroundColor DarkGray
+Write-Host "╠════════════════════════════════════════════════════════════╣" -ForegroundColor Green
+Write-Host "║  Presioná ENTER para cerrar la demo                       ║" -ForegroundColor DarkGray
+Write-Host "╚════════════════════════════════════════════════════════════╝" -ForegroundColor Green
+
+Read-Host
 Cleanup
