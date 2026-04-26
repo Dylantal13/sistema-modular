@@ -50,3 +50,4 @@ packages/database/generated/
 coverage/
 .turbo/
 .cache/
+update_flags.sql
