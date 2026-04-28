@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { LogOut, Sun, Moon } from 'lucide-react';
+import { LogOut, Sun, Moon, Menu } from 'lucide-react';
 import NotificationsDropdown from './NotificationsDropdown';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -23,7 +23,11 @@ const PAGE_TITLES: Record<string, string> = {
   '/settings':    'Configuración',
 };
 
-export default function Topbar() {
+interface TopbarProps {
+  onMenuToggle: () => void;
+}
+
+export default function Topbar({ onMenuToggle }: TopbarProps) {
   const pathname = usePathname();
   const { user, tenant, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -31,9 +35,17 @@ export default function Topbar() {
   const title = PAGE_TITLES[pathname] ?? 'Sistema Modular';
 
   return (
-    <header className="h-14 flex-shrink-0 flex items-center justify-between px-6 bg-navy/95 backdrop-blur-sm border-b border-gold/10 relative z-[50]">
+    <header className="h-14 flex-shrink-0 flex items-center justify-between px-4 md:px-6 bg-navy/95 backdrop-blur-sm border-b border-gold/10 relative z-[50]">
       {/* ── Page title ──────────────────────────────────────── */}
       <div className="flex items-center gap-3">
+        {/* Hamburger — solo visible en mobile */}
+        <button
+          onClick={onMenuToggle}
+          className="md:hidden p-2 -ml-1 text-ivory/40 hover:text-ivory hover:bg-white/5 rounded-lg transition-colors"
+          aria-label="Abrir menú"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
         <div>
           <h1 className="text-sm font-semibold text-ivory leading-tight">{title}</h1>
           <p className="text-xs text-ivory/40 leading-tight">{tenant?.name}</p>

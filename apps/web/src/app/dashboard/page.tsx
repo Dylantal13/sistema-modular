@@ -88,7 +88,7 @@ function DashboardContent() {
       {/* Módulos activos */}
       <div className="bg-navy-light border border-gold/10 rounded-2xl p-5 animate-fade-in-up">
         <h3 className="text-sm font-semibold text-ivory mb-3">Módulos de tu plan</h3>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {modules.map(({ key, label, href, color }) => {
             const isActive = subscription?.[key] ?? false;
             const colorMap = {
@@ -121,7 +121,7 @@ function DashboardContent() {
       {/* Trend chart */}
       {trends.length > 0 && (
         <div className="bg-navy-light border border-gold/10 rounded-2xl p-5 animate-fade-in-up">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-semibold text-ivory">Ventas vs Compras — últimos 6 meses</h3>
             <div className="flex items-center gap-4 text-xs">
               <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-gold inline-block" />Ventas</span>
@@ -167,6 +167,7 @@ function DashboardContent() {
             Ver todo <ArrowRight className="w-3 h-3" />
           </Link>
         </div>
+        <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-gold/10">
@@ -200,6 +201,7 @@ function DashboardContent() {
             })}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );

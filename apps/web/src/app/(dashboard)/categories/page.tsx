@@ -164,6 +164,7 @@ export default function CategoriesPage() {
             <p className="text-sm">No hay categorías creadas</p>
           </div>
         ) : (
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gold/10">
@@ -237,6 +238,7 @@ export default function CategoriesPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>

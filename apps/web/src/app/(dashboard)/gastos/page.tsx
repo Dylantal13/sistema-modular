@@ -195,6 +195,7 @@ export default function GastosPage() {
         ) : !data?.expenses.length ? (
           <div className="px-5 py-8 text-center text-sm text-ivory/30">Sin gastos en el período</div>
         ) : (
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gold/5">
@@ -232,6 +233,7 @@ export default function GastosPage() {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>

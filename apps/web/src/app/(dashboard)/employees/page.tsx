@@ -154,6 +154,7 @@ export default function EmployeesPage() {
             <button onClick={openCreate} className="text-xs text-gold hover:underline">Crear primer empleado</button>
           </div>
         ) : (
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gold/10">
@@ -218,6 +219,7 @@ export default function EmployeesPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

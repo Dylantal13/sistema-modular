@@ -316,6 +316,7 @@ export default function CajaPage() {
               <p className="text-sm">No hay cierres de caja registrados</p>
             </div>
           ) : (
+            <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gold/10">
@@ -337,6 +338,7 @@ export default function CajaPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       )}

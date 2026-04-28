@@ -199,6 +199,9 @@ export default function POSPage() {
     loadCatalog();   // recarga stock actualizado
   };
 
+  // ── Mobile panel toggle ───────────────────────────────────────────────
+  const [showCart, setShowCart] = useState(false);
+
   // ── Feature flag guard ────────────────────────────────────────────────
   if (!subscription?.hasPOS) {
     return (
@@ -214,13 +217,16 @@ export default function POSPage() {
 
   // ══════════════════════════════════════════════════════════════════════
   return (
-    // -m-6 cancela el padding del main; h-[calc…] fija la altura exacta
-    <div className="flex -m-6 h-[calc(100vh-3.5rem)] overflow-hidden">
+    // -m-4 md:-m-6 cancela el padding del main; h-[calc…] fija la altura exacta
+    <div className="flex -m-4 md:-m-6 h-[calc(100vh-3.5rem)] overflow-hidden">
 
       {/* ══════════════════════════════════════════════════════════════
            LEFT — Catálogo de productos
          ══════════════════════════════════════════════════════════════ */}
-      <div className="flex-1 flex flex-col border-r border-gold/10 min-w-0 bg-navy">
+      <div className={clsx(
+        'relative flex-col border-r border-gold/10 min-w-0 bg-navy',
+        showCart ? 'hidden md:flex' : 'flex flex-1',
+      )}>
 
         {/* Search + category tabs */}
         <div className="flex-shrink-0 px-5 pt-5 pb-3 space-y-3 border-b border-gold/10">
@@ -360,12 +366,39 @@ export default function POSPage() {
             </div>
           )}
         </div>
+
+        {/* Mobile — botón flotante para ver el ticket */}
+        {cart.length > 0 && (
+          <div className="md:hidden absolute bottom-4 left-4 right-4 z-20">
+            <button
+              onClick={() => setShowCart(true)}
+              className="w-full flex items-center justify-between bg-gold hover:bg-gold-light active:bg-gold-dark text-navy font-bold px-5 py-3.5 rounded-2xl shadow-xl shadow-gold/30 transition-colors"
+            >
+              <div className="flex items-center gap-2">
+                <ShoppingCart className="w-5 h-5" />
+                <span>{cart.reduce((s, i) => s + i.qty, 0)} {cart.reduce((s, i) => s + i.qty, 0) === 1 ? 'ítem' : 'ítems'}</span>
+              </div>
+              <span>{fmt(total)}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ══════════════════════════════════════════════════════════════
            RIGHT — Ticket de venta
          ══════════════════════════════════════════════════════════════ */}
-      <div className="w-[360px] xl:w-96 flex-shrink-0 flex flex-col bg-navy-light">
+      <div className={clsx(
+        'flex-col bg-navy-light',
+        showCart ? 'flex flex-1' : 'hidden md:flex md:w-[360px] xl:w-96 md:flex-shrink-0',
+      )}>
+
+        {/* Mobile — back to catalog */}
+        <button
+          onClick={() => setShowCart(false)}
+          className="md:hidden flex items-center gap-2 px-4 py-2.5 text-xs text-ivory/50 hover:text-ivory border-b border-gold/10 transition-colors"
+        >
+          ← Volver al catálogo
+        </button>
 
         {/* Ticket header */}
         <div className="flex-shrink-0 h-14 px-5 border-b border-gold/10 flex items-center justify-between">

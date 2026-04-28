@@ -27,6 +27,11 @@ import {
 import { useAuth, type AuthSubscription } from '@/context/AuthContext';
 import { clsx } from 'clsx';
 
+interface SidebarProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
 // ── Nav items definition ──────────────────────────────────────────────────
 
 interface NavItem {
@@ -59,7 +64,7 @@ const NAV_ITEMS: NavItem[] = [
 
 // ── Component ─────────────────────────────────────────────────────────────
 
-export default function Sidebar() {
+export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { user, tenant, subscription, logout } = useAuth();
   const pathname = usePathname();
 
@@ -75,7 +80,21 @@ export default function Sidebar() {
     : '—';
 
   return (
-    <aside className="w-64 flex-shrink-0 flex flex-col bg-navy border-r border-gold/10">
+    <>
+      {/* Backdrop mobile */}
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 md:hidden"
+          onClick={onClose}
+          aria-hidden
+        />
+      )}
+
+      <aside className={clsx(
+        'flex flex-col w-64 bg-navy border-r border-gold/10',
+        'md:relative md:flex md:flex-shrink-0',
+        isOpen ? 'fixed inset-y-0 left-0 z-50' : 'hidden md:flex',
+      )}>
 
       {/* ── Brand ─────────────────────────────────────────── */}
       <div className="h-16 flex items-center gap-3 px-5 border-b border-gold/10 flex-shrink-0">
@@ -166,5 +185,6 @@ export default function Sidebar() {
         </div>
       </div>
     </aside>
+    </>
   );
 }

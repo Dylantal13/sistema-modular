@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, ReactNode } from 'react';
+import { useState, useEffect, ReactNode } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
@@ -15,6 +15,12 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Cierra el sidebar en mobile al cambiar de ruta
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -38,10 +44,10 @@ export default function DashboardShell({ children }: DashboardShellProps) {
 
   return (
     <div className="flex h-screen bg-navy overflow-hidden">
-      <Sidebar />
+      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Topbar />
-        <main className="flex-1 overflow-y-auto p-6 bg-navy">
+        <Topbar onMenuToggle={() => setSidebarOpen((o) => !o)} />
+        <main className="flex-1 overflow-y-auto p-4 md:p-6 bg-navy">
           <AnimatePresence mode="wait">
             <motion.div
               key={pathname}
