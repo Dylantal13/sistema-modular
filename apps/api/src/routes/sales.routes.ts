@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { sanitizeTextOrNull } from '../lib/sanitize';
+import { validateIdempotencyKey } from '../lib/idempotency';
 
 const router = Router();
 
@@ -16,8 +18,14 @@ const saleItemSchema = z.object({
 const createSaleSchema = z.object({
   paymentMethod: z.enum(['CASH', 'CARD', 'TRANSFER']).default('CASH'),
   discount: z.number().min(0).default(0),
-  notes: z.string().optional(),
+  notes: z.string().max(500).optional(),
   items: z.array(saleItemSchema).min(1),
+  idempotencyKey: z.string().min(10).max(100).optional(),
+});
+
+const saleWhereClause = (tenantId: string) => ({
+  tenantId,
+  deletedAt: null,
 });
 
 // GET /api/sales — Listado paginado de ventas del tenant
@@ -28,10 +36,12 @@ router.get('/', async (req: Request, res: Response) => {
     const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 20)));
     const skip  = (page - 1) * limit;
 
+    const where = saleWhereClause(tenantId);
+
     const [total, sales] = await prisma.$transaction([
-      prisma.sale.count({ where: { tenantId } }),
+      prisma.sale.count({ where }),
       prisma.sale.findMany({
-        where: { tenantId },
+        where,
         include: { items: { include: { product: true } }, user: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
         skip,
@@ -51,7 +61,7 @@ router.get('/:id', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const sale = await prisma.sale.findFirst({
-      where: { id: req.params.id, tenantId },
+      where: { id: req.params.id, tenantId, deletedAt: null },
       include: { items: { include: { product: true } }, user: { select: { name: true, email: true } } },
     });
     if (!sale) { res.status(404).json({ error: 'Venta no encontrada' }); return; }
@@ -67,7 +77,6 @@ router.post('/', async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
 
-    // Verificar feature flag has_pos
     const subscription = await prisma.subscription.findUnique({ where: { tenantId } });
     if (!subscription?.hasPOS) {
       res.status(403).json({ error: 'El módulo POS no está habilitado en su plan' });
@@ -76,10 +85,20 @@ router.post('/', async (req: Request, res: Response) => {
 
     const body = createSaleSchema.parse(req.body);
 
-    // Obtener precios y stock actuales
+    if (body.idempotencyKey && validateIdempotencyKey(body.idempotencyKey)) {
+      const existingSale = await prisma.sale.findFirst({
+        where: { tenantId, idempotencyKey: body.idempotencyKey },
+      });
+
+      if (existingSale) {
+        res.status(200).json(existingSale);
+        return;
+      }
+    }
+
     const productIds = body.items.map((i) => i.productId);
     const products = await prisma.product.findMany({
-      where: { id: { in: productIds }, tenantId, isActive: true },
+      where: { id: { in: productIds }, tenantId, isActive: true, deletedAt: null },
     });
 
     if (products.length !== productIds.length) {
@@ -87,7 +106,6 @@ router.post('/', async (req: Request, res: Response) => {
       return;
     }
 
-    // Calcular subtotales y total
     let subtotalSum = 0;
     const itemsData = body.items.map((item) => {
       const product = products.find((p) => p.id === item.productId)!;
@@ -98,9 +116,9 @@ router.post('/', async (req: Request, res: Response) => {
     });
 
     const total = subtotalSum - body.discount;
+    const sanitizedNotes = sanitizeTextOrNull(body.notes ?? null);
 
     const sale = await prisma.$transaction(async (tx) => {
-      // Verificar stock suficiente en tiempo real (dentro de la transacción)
       for (const item of body.items) {
         const product = await tx.product.findUnique({
           where: { id: item.productId },
@@ -113,7 +131,6 @@ router.post('/', async (req: Request, res: Response) => {
         }
       }
 
-      // Descontar stock
       for (const item of body.items) {
         await tx.product.update({
           where: { id: item.productId },
@@ -127,8 +144,9 @@ router.post('/', async (req: Request, res: Response) => {
           userId,
           paymentMethod: body.paymentMethod,
           discount: body.discount,
-          notes: body.notes,
+          notes: sanitizedNotes,
           total,
+          idempotencyKey: body.idempotencyKey || null,
           items: { create: itemsData },
         },
         include: { items: true },
@@ -157,6 +175,57 @@ router.post('/', async (req: Request, res: Response) => {
       res.status(422).json({ error: err.message });
       return;
     }
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// DELETE /api/sales/:id — Soft delete (anular venta)
+router.delete('/:id', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const sale = await prisma.sale.findFirst({
+      where: { id: req.params.id, tenantId, deletedAt: null },
+    });
+
+    if (!sale) { res.status(404).json({ error: 'Venta no encontrada' }); return; }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.sale.update({
+        where: { id: req.params.id },
+        data: { deletedAt: new Date() },
+      });
+
+      await tx.saleItem.updateMany({
+        where: { saleId: req.params.id },
+        data: { deletedAt: new Date() },
+      });
+
+      for (const item of await tx.saleItem.findMany({
+        where: { saleId: req.params.id },
+        select: { productId: true, quantity: true },
+      })) {
+        await tx.product.update({
+          where: { id: item.productId },
+          data: { stock: { increment: item.quantity } },
+        });
+      }
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'DELETE',
+        entity: 'Sale',
+        entityId: req.params.id,
+        newValues: { deletedAt: new Date().toISOString() },
+        ipAddress: req.ip,
+      },
+    });
+
+    res.json({ message: 'Venta anulada exitosamente. Stock repuesto.' });
+  } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });
   }

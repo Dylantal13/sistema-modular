@@ -23,6 +23,22 @@ import quoteRoutes from './routes/quotes.routes';
 import returnRoutes from './routes/returns.routes';
 import tenantRoutes from './routes/tenants.routes';
 import afipConfigRoutes from './routes/afip-config.routes';
+import platformRoutes from './routes/platform.routes';
+import clientRoutes from './routes/clients.routes';
+import creditAccountRoutes from './routes/credit-accounts.routes';
+import financialRoutes from './routes/financial.routes';
+import notificationRoutes from './routes/notifications.routes';
+import autoPurchaseRoutes from './routes/auto-purchases.routes';
+import barcodeRoutes from './routes/barcode.routes';
+import paymentGatewayRoutes from './routes/payments.routes';
+import ecommerceRoutes from './routes/ecommerce.routes';
+import appointmentRoutes from './routes/appointments.routes';
+import liveRoutes from './routes/live.routes';
+import whatsappRoutes from './routes/whatsapp.routes';
+import syncRoutes from './routes/sync.routes';
+import expiryRoutes from './routes/expiry.routes';
+import ocrRoutes from './routes/ocr.routes';
+import plansRoutes from './routes/plans.routes';
 import { prisma } from './lib/prisma';
 
 // ── Global error handlers (prevent silent crashes in production) ─────────────
@@ -49,7 +65,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SMTP_HOST) {
 }
 
 const app = express();
-const PORT = process.env.API_PORT ?? 4000;
+const PORT = process.env.PORT ?? process.env.API_PORT ?? 4000;
 
 // Trust one hop of reverse proxy (needed for correct req.ip behind Nginx/Cloudflare)
 app.set('trust proxy', 1);
@@ -57,9 +73,7 @@ app.set('trust proxy', 1);
 // ── Middleware ─────────────────────────────────────────────────────────────
 app.use(helmet());
 app.use(cors({
-  origin: process.env.NODE_ENV === 'production'
-    ? process.env.ALLOWED_ORIGIN
-    : true,   // development: mirrors the request origin (allows all)
+  origin: true,   // reflect request origin — valid with credentials, avoids wildcard conflict
   credentials: true,
 }));
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
@@ -94,8 +108,24 @@ app.use('/api/purchases',  purchaseRoutes);
 app.use('/api/expenses',   expenseRoutes);
 app.use('/api/quotes',     quoteRoutes);
 app.use('/api/returns',    returnRoutes);
-app.use('/api/tenants',    tenantRoutes);
-app.use('/api/afip',       afipConfigRoutes);
+app.use('/api/tenants',       tenantRoutes);
+app.use('/api/afip',          afipConfigRoutes);
+app.use('/api/platform',      platformRoutes);
+app.use('/api/clients',       clientRoutes);
+app.use('/api/credit-accounts', creditAccountRoutes);
+app.use('/api/financial',     financialRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/auto-purchases', autoPurchaseRoutes);
+app.use('/api/barcode',       barcodeRoutes);
+app.use('/api/payments',      paymentGatewayRoutes);
+app.use('/api/ecommerce',     ecommerceRoutes);
+app.use('/api/appointments',  appointmentRoutes);
+app.use('/api/live',          liveRoutes);
+app.use('/api/whatsapp',     whatsappRoutes);
+app.use('/api/sync',         syncRoutes);
+app.use('/api/expiry',       expiryRoutes);
+app.use('/api/ocr',          ocrRoutes);
+app.use('/api/plans',        plansRoutes);
 
 // ── 404 handler ────────────────────────────────────────────────────────────
 app.use((_req, res) => {

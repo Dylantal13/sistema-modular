@@ -4,6 +4,9 @@ import type { NextRequest } from 'next/server';
 /** Rutas que NO requieren autenticación */
 const PUBLIC_PATHS = ['/login', '/signup', '/forgot-password', '/reset-password'];
 
+/** Rutas de plataforma que no requieren autenticación */
+const PUBLIC_PLATFORM_PATHS = ['/platform/login'];
+
 /** Rutas que SIEMPRE son accesibles (assets, etc.) */
 const ALWAYS_ALLOWED = ['/_next', '/favicon.ico', '/api'];
 
@@ -15,6 +18,22 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // ── Rutas de plataforma (Super Admin) ──────────────────────────────────
+  if (pathname.startsWith('/platform')) {
+    // Login de plataforma es público
+    if (PUBLIC_PLATFORM_PATHS.some((p) => pathname.startsWith(p))) {
+      return NextResponse.next();
+    }
+
+    const platformToken = request.cookies.get('platform_token')?.value;
+    if (!platformToken) {
+      const loginUrl = new URL('/platform/login', request.url);
+      return NextResponse.redirect(loginUrl);
+    }
+    return NextResponse.next();
+  }
+
+  // ── Rutas de tenant (comercios) ─────────────────────────────────────╌─
   const token = request.cookies.get('auth_token')?.value;
 
   // Raíz: autenticado → dashboard, anónimo → landing page (no redirigir)

@@ -181,7 +181,7 @@ router.post('/:id/movement', async (req: Request, res: Response) => {
     if (!register) { res.status(404).json({ error: 'Caja no encontrada o cerrada.' }); return; }
 
     const movement = await prisma.cashMovement.create({
-      data: { cashRegisterId: register.id, ...data },
+      data: { cashRegisterId: register.id, ...data } as any,
     });
 
     res.status(201).json(movement);

@@ -30,6 +30,20 @@ export interface AuthSubscription {
   hasExpenses: boolean;
   hasQuotes: boolean;
   hasReturns: boolean;
+  hasCRM: boolean;
+  hasCreditAccount: boolean;
+  hasFinancialReports: boolean;
+  hasAutoPurchases: boolean;
+  hasNotifications: boolean;
+  hasBarcodeScanner: boolean;
+  hasPaymentGateway: boolean;
+  hasEcommerce: boolean;
+  hasAppointments: boolean;
+  hasMobileApp: boolean;
+  hasLiveDashboard: boolean;
+  hasWhatsapp: boolean;
+  hasExpiry: boolean;
+  planName: string | null;
   isActive: boolean;
 }
 

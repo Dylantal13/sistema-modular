@@ -4,12 +4,14 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import { clsx } from 'clsx';
 import { toast } from 'sonner';
+import { db } from '@/lib/offline-db';
+import { syncManager } from '@/lib/sync-manager';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -99,15 +101,76 @@ export default function POSPage() {
   const loadCatalog = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
+
+    if (!navigator.onLine) {
+      try {
+        const cachedProducts = await db.products.toArray();
+        const cachedCategories = await db.categories.toArray();
+        if (cachedProducts.length > 0) {
+          setProducts(cachedProducts.map((p) => ({
+            id: p.id,
+            name: p.name,
+            sku: p.sku || null,
+            price: String(p.price),
+            stock: p.stock,
+            description: p.description || null,
+            isActive: p.isActive,
+            category: { id: p.categoryId, name: p.categoryName },
+          })));
+          setCategories(cachedCategories.map((c) => ({
+            id: c.id,
+            name: c.name,
+            _count: { products: c.productCount },
+          })));
+          setLoadError(null);
+          setIsLoading(false);
+          return;
+        } else {
+          setLoadError('Sin conexión y sin datos en caché. Conectate a internet para cargar el catálogo.');
+        }
+      } catch {
+        setLoadError('Error al acceder a los datos offline.');
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     try {
       const [prodRes, catRes] = await Promise.all([
-        api.get<Product[]>('/products'),
-        api.get<Category[]>('/categories'),
+        api.get('/products', { params: { limit: 9999 } }),
+        api.get('/categories'),
       ]);
-      setProducts(prodRes.data);
-      setCategories(catRes.data);
+
+      const productsData = Array.isArray(prodRes.data) ? prodRes.data : prodRes.data?.data ?? [];
+      const categoriesData = Array.isArray(catRes.data) ? catRes.data : [];
+
+      setProducts(productsData);
+      setCategories(categoriesData);
+
+      syncManager.syncCatalog().catch(() => {});
     } catch {
-      setLoadError('No se pudo cargar el catálogo. Verificá la conexión con la API.');
+      const cachedProducts = await db.products.toArray();
+      if (cachedProducts.length > 0) {
+        setProducts(cachedProducts.map((p) => ({
+          id: p.id,
+          name: p.name,
+          sku: p.sku || null,
+          price: String(p.price),
+          stock: p.stock,
+          description: p.description || null,
+          isActive: p.isActive,
+          category: { id: p.categoryId, name: p.categoryName },
+        })));
+        setCategories((await db.categories.toArray()).map((c) => ({
+          id: c.id,
+          name: c.name,
+          _count: { products: c.productCount },
+        })));
+        setLoadError(null);
+      } else {
+        setLoadError('No se pudo cargar el catálogo. Verificá la conexión con la API.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -169,19 +232,67 @@ export default function POSPage() {
     if (cart.length === 0 || isProcessing) return;
     setIsProcessing(true);
     setSubmitError(null);
+
+    const idempotencyKey = `ik_${crypto.randomUUID()}`;
+
+    if (!navigator.onLine) {
+      try {
+        const saleItems = cart.map((i) => ({
+          productId: i.productId,
+          quantity: i.qty,
+        }));
+
+        await syncManager.saveSaleOffline({
+          idempotencyKey,
+          paymentMethod,
+          discount: discountAmount,
+          notes: notes || '',
+          items: saleItems,
+          total,
+          createdAt: new Date().toISOString(),
+        });
+
+        for (const item of cart) {
+          const product = await db.products.get(item.productId);
+          if (product) {
+            await db.products.update(item.productId, {
+              stock: Math.max(0, product.stock - item.qty),
+            });
+          }
+        }
+
+        setProducts((prev) =>
+          prev.map((p) => {
+            const cartItem = cart.find((c) => c.productId === p.id);
+            if (!cartItem) return p;
+            return { ...p, stock: Math.max(0, p.stock - cartItem.qty) };
+          }),
+        );
+
+        setSaleResult({ id: idempotencyKey.slice(-10), total });
+        toast.success('Venta guardada localmente. Se sincronizará al volver a conectarse.');
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Error al guardar la venta offline';
+        setSubmitError(msg);
+      } finally {
+        setIsProcessing(false);
+      }
+      return;
+    }
+
     try {
       const { data } = await api.post<{ id: string; total: string }>('/sales', {
         paymentMethod,
         discount:  discountAmount,
         notes:     notes || undefined,
         items:     cart.map((i) => ({ productId: i.productId, quantity: i.qty })),
+        idempotencyKey,
       });
       setSaleResult({ id: data.id, total: parseFloat(data.total) });
       toast.success(`Venta registrada · ${fmt(parseFloat(data.total))}`);
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-        'Error al procesar la venta. Intentá de nuevo.';
+      const errData = (err as { response?: { data?: { error?: string } } })?.response?.data;
+      const msg = errData?.error ?? 'Error al procesar la venta. Intentá de nuevo.';
       setSubmitError(msg);
     } finally {
       setIsProcessing(false);
@@ -218,7 +329,14 @@ export default function POSPage() {
   // ══════════════════════════════════════════════════════════════════════
   return (
     // -m-4 md:-m-6 cancela el padding del main; h-[calc…] fija la altura exacta
-    <div className="flex -m-4 md:-m-6 h-[calc(100vh-3.5rem)] overflow-hidden">
+    <div className="flex flex-col -m-4 md:-m-6 h-[calc(100vh-3.5rem)] overflow-hidden">
+      {!navigator.onLine && (
+        <div className="flex-shrink-0 flex items-center gap-2 bg-red-500/10 border-b border-red-500/20 px-5 py-2 text-sm text-red-400">
+          <WifiOff className="w-3.5 h-3.5" />
+          <span>Sin conexión a internet — las ventas se guardarán localmente y se sincronizarán al reconectar.</span>
+        </div>
+      )}
+      <div className="flex flex-1 overflow-hidden">
 
       {/* ══════════════════════════════════════════════════════════════
            LEFT — Catálogo de productos
@@ -639,6 +757,7 @@ export default function POSPage() {
             )}
           </>
         )}
+      </div>
       </div>
     </div>
   );

@@ -1,0 +1,43 @@
+# ── Stage 1: Dependencies ──────────────────────────────────────────────
+FROM node:20-alpine AS deps
+WORKDIR /app
+
+# Root workspace config
+COPY package.json package-lock.json* ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY packages/database/package.json packages/database/
+
+RUN npm install --legacy-peer-deps
+
+# ── Stage 2: API Build ──────────────────────────────────────────────────
+FROM node:20-alpine AS api-builder
+WORKDIR /app
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/package.json ./
+
+# Copy source and build
+COPY apps/api ./apps/api
+COPY packages/database/prisma ./packages/database/prisma
+COPY packages/database/generated ./packages/database/generated
+COPY packages/database/package.json ./packages/database/
+COPY tsconfig.json* ./
+COPY .env .env
+
+RUN npx tsc --project apps/api/tsconfig.json
+
+# ── Stage 3: API Runtime ────────────────────────────────────────────────
+FROM node:20-alpine AS api
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+COPY --from=api-builder /app/node_modules ./node_modules
+COPY --from=api-builder /app/package.json ./
+COPY --from=api-builder /app/apps/api/dist ./apps/api/dist
+COPY --from=api-builder /app/apps/api/package.json ./apps/api/
+COPY --from=api-builder /app/packages/database ./packages/database
+
+EXPOSE 4000
+CMD ["node", "apps/api/dist/index.js"]

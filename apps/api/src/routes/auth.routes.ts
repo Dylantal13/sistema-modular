@@ -78,14 +78,17 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
 
     const subscription = await prisma.subscription.findUnique({
       where: { tenantId: tenant.id },
-      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, isActive: true },
+      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, isActive: true, planId: true },
     });
+    const planData = subscription?.planId
+      ? await prisma.plan.findUnique({ where: { id: subscription.planId }, select: { id: true, name: true } })
+      : null;
 
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role },
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
-      subscription,
+      subscription: { ...subscription, planName: planData?.name || null },
     });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
@@ -130,14 +133,17 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
 
     const subscription = await prisma.subscription.findUnique({
       where: { tenantId: tenant.id },
-      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, isActive: true },
+      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, isActive: true, planId: true },
     });
+    const planData2 = subscription?.planId
+      ? await prisma.plan.findUnique({ where: { id: subscription.planId }, select: { id: true, name: true } })
+      : null;
 
     res.json({
       token,
       user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role },
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
-      subscription,
+      subscription: { ...subscription, planName: planData2?.name || null },
     });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
@@ -190,7 +196,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
-        select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, isActive: true },
+        select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, isActive: true, planId: true },
       }),
     ]);
 
@@ -227,20 +233,21 @@ router.post('/forgot-password', forgotLimiter, async (req: Request, res: Respons
     });
 
     if (user && user.isActive) {
-      const token  = randomUUID();
+      const rawToken = randomUUID();
       const expiry = new Date(Date.now() + 60 * 60 * 1000); // 1 hora
+      const hashedToken = await bcrypt.hash(rawToken, 10);
+
       await prisma.user.update({
         where: { id: user.id },
-        data:  { resetToken: token, resetTokenExpiry: expiry },
+        data:  { resetToken: hashedToken, resetTokenExpiry: expiry },
       });
 
-      const resetUrl = `${process.env.WEB_URL ?? 'http://localhost:3001'}/reset-password?token=${token}&slug=${tenantSlug}`;
+      const resetUrl = `${process.env.WEB_URL ?? 'http://localhost:3001'}/reset-password?token=${rawToken}&slug=${tenantSlug}`;
       const { sendPasswordResetEmail } = await import('../services/email.service');
       await sendPasswordResetEmail(email, resetUrl, tenant.name);
 
-      // En desarrollo devolvemos el token para facilitar testing sin email
       if (process.env.NODE_ENV !== 'production') {
-        res.json({ ok: true, _dev_token: token, _dev_url: resetUrl }); return;
+        res.json({ ok: true, _dev_token: rawToken, _dev_url: resetUrl }); return;
       }
     }
     // Siempre responder ok para no revelar si el email existe
@@ -264,21 +271,43 @@ router.post('/reset-password', async (req: Request, res: Response) => {
     const tenant = await prisma.tenant.findUnique({ where: { slug: tenantSlug } });
     if (!tenant) { res.status(400).json({ error: 'Token inválido o expirado' }); return; }
 
-    const user = await prisma.user.findFirst({
+    const usersWithTokens = await prisma.user.findMany({
       where: {
         tenantId:          tenant.id,
-        resetToken:        token,
         resetTokenExpiry:  { gt: new Date() },
+        resetToken:        { not: null },
         isActive:          true,
+        deletedAt:         null,
       },
     });
-    if (!user) { res.status(400).json({ error: 'Token inválido o expirado' }); return; }
+
+    let matchedUser: typeof usersWithTokens[0] | null = null;
+    for (const u of usersWithTokens) {
+      if (u.resetToken && await bcrypt.compare(token, u.resetToken)) {
+        matchedUser = u;
+        break;
+      }
+    }
+
+    if (!matchedUser) { res.status(400).json({ error: 'Token inválido o expirado' }); return; }
 
     const passwordHash = await bcrypt.hash(newPassword, 12);
     await prisma.user.update({
-      where: { id: user.id },
+      where: { id: matchedUser.id },
       data:  { passwordHash, resetToken: null, resetTokenExpiry: null },
     });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId: tenant.id,
+        userId: matchedUser.id,
+        action: 'UPDATE',
+        entity: 'User',
+        entityId: matchedUser.id,
+        newValues: { passwordReset: true },
+      },
+    });
+
     res.json({ ok: true });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }

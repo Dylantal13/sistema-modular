@@ -2,6 +2,11 @@
   "name": "@sistema-modular/database",
   "version": "1.0.0",
   "private": true,
+  "main": "./generated/client/index.js",
+  "types": "./generated/client/index.d.ts",
+  "exports": {
+    "./generated/client": "./generated/client/index.js"
+  },
   "scripts": {
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev --name init",

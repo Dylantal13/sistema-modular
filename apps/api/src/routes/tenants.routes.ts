@@ -18,16 +18,15 @@ const signupLimiter = rateLimit({
 // ── POST /api/tenants/signup — Crear nuevo comercio + admin + suscripción ──
 
 const signupSchema = z.object({
-  // Tenant
   storeName:    z.string().min(2).max(80).trim(),
   slug:         z.string().min(2).max(40).trim().regex(/^[a-z0-9-]+$/, 'Solo minúsculas, números y guiones'),
   storeEmail:   z.string().email().trim(),
   storePhone:   z.string().trim().optional(),
   storeAddress: z.string().trim().optional(),
-  // Admin user
   adminName:    z.string().min(2).max(80).trim(),
   adminEmail:   z.string().email().trim(),
   adminPassword:z.string().min(8),
+  planId:       z.string().optional(),
 });
 
 router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
@@ -45,6 +44,41 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
 
     // 2. Create tenant + subscription + admin in one transaction
     const result = await prisma.$transaction(async (tx) => {
+      const plan = data.planId
+        ? await tx.plan.findUnique({ where: { id: data.planId, isActive: true } })
+        : await tx.plan.findFirst({ where: { isActive: true, isDefault: true }, orderBy: { sortOrder: 'asc' } });
+
+      const subsData: any = {
+        plan: SubscriptionPlan.FREE,
+        isActive: true,
+      };
+
+      if (plan) {
+        const PLAN_FEATURES = [
+          'hasPOS','hasBilling','hasStats','hasCashRegister','hasSuppliers',
+          'hasExpenses','hasQuotes','hasReturns','hasCRM','hasCreditAccount',
+          'hasFinancialReports','hasAutoPurchases','hasNotifications',
+          'hasBarcodeScanner','hasPaymentGateway','hasEcommerce',
+          'hasAppointments','hasMobileApp','hasLiveDashboard',
+          'hasWhatsapp','hasExpiry',
+        ];
+        for (const f of PLAN_FEATURES) {
+          subsData[f] = (plan as any)[f] === true;
+        }
+        subsData.planId = plan.id;
+      } else {
+        // Fallback: all features enabled
+        subsData.hasPOS = true; subsData.hasBilling = true; subsData.hasStats = true;
+        subsData.hasCashRegister = true; subsData.hasSuppliers = true;
+        subsData.hasExpenses = true; subsData.hasQuotes = true; subsData.hasReturns = true;
+        subsData.hasCRM = true; subsData.hasCreditAccount = true;
+        subsData.hasFinancialReports = true; subsData.hasAutoPurchases = true;
+        subsData.hasNotifications = true; subsData.hasBarcodeScanner = true;
+        subsData.hasPaymentGateway = true; subsData.hasEcommerce = true;
+        subsData.hasAppointments = true; subsData.hasMobileApp = true;
+        subsData.hasLiveDashboard = true; subsData.hasWhatsapp = true; subsData.hasExpiry = true;
+      }
+
       const tenant = await tx.tenant.create({
         data: {
           name:     data.storeName,
@@ -53,23 +87,12 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
           phone:    data.storePhone,
           address:  data.storeAddress,
           isActive: true,
+          planId:   plan?.id || null,
         },
       });
 
       await tx.subscription.create({
-        data: {
-          tenantId:       tenant.id,
-          plan:           SubscriptionPlan.BASIC,
-          hasPOS:         true,
-          hasBilling:     true,
-          hasStats:       true,
-          hasCashRegister:true,
-          hasSuppliers:   true,
-          hasExpenses:    true,
-          hasQuotes:      true,
-          hasReturns:     true,
-          isActive:       true,
-        },
+        data: { tenantId: tenant.id, ...subsData },
       });
 
       const admin = await tx.user.create({

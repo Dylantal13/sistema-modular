@@ -48,17 +48,38 @@ npm run dev
 # Web  → http://localhost:3001
 ```
 
-### 6. Prisma Studio
+### 6. Docker (alternativa rápida)
+```bash
+docker-compose up -d
+# API   → http://localhost:4000
+# Web   → http://localhost:3001
+# La DB se migra y seedea automáticamente
+```
+Para detener: `docker-compose down`
+Para reiniciar con datos limpios: `docker-compose down -v && docker-compose up -d`
+
+### 7. Prisma Studio
 ```bash
 npm run db:studio     # GUI visual de la base de datos
 ```
 
 ### Credenciales de ejemplo (seed)
-| Rol       | Email                        | Contraseña     |
-|-----------|------------------------------|----------------|
-| Admin     | admin@pescadelsur.com        | Admin1234!     |
-| Empleado  | laura@pescadelsur.com        | Empleado123!   |
-| Slug      | `pesca-del-sur`              |                |
+| Rol           | Email                     | Contraseña       |
+|---------------|---------------------------|------------------|
+| Admin (tenant)| admin@pescadelsur.com     | Admin1234!       |
+| Empleado      | laura@pescadelsur.com     | Empleado123!     |
+| Super Admin   | admin@plataforma.com      | SuperAdmin123!   |
+| Slug          | `pesca-del-sur`           |                  |
+
+### Panel de Administración de Plataforma (Super Admin)
+Acceso en: `http://localhost:3001/platform/login`
+
+Permite gestionar todos los tenants del SaaS:
+- Dashboard con KPIs globales (clientes, ingresos, pagos pendientes)
+- Listado de clientes con filtros (estado, plan, pago)
+- Detalle por cliente: editar datos, bloquear/activar cuenta
+- Gestionar suscripción: plan, precio, estado de pago, módulos habilitados
+- Ver ingresos por cliente (gráfico mensual)
 
 ---
 
@@ -188,10 +209,11 @@ Agregar las variables de entorno desde el panel del proveedor.
 
 ## Roles de usuario
 
-| Rol        | Permisos                                               |
-|------------|--------------------------------------------------------|
-| `ADMIN`    | Gestión completa: usuarios, config, reportes, facturación |
-| `EMPLOYEE` | Operaciones de POS, ventas y consulta                  |
+| Rol            | Permisos                                                    |
+|----------------|-------------------------------------------------------------|
+| `SUPER_ADMIN`  | Panel de plataforma: gestionar tenants, suscripciones, cobranza |
+| `ADMIN`        | Gestión completa: usuarios, config, reportes, facturación   |
+| `EMPLOYEE`     | Operaciones de POS, ventas y consulta                       |
 
 ## Facturación ARCA (Argentina)
 

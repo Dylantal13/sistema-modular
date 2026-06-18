@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { encryptSecret, decryptSecret } from '../lib/crypto';
 
 const router = Router();
 router.use(authenticate, tenantGuard, requireAdmin);
@@ -54,8 +55,8 @@ router.post('/config', async (req: Request, res: Response) => {
     const data = {
       cuit:        parsed.data.cuit,
       puntoVenta:  parsed.data.puntoVenta,
-      certContent: parsed.data.certContent,
-      keyContent:  parsed.data.keyContent,
+      certContent: encryptSecret(parsed.data.certContent),
+      keyContent:  encryptSecret(parsed.data.keyContent),
       production:  parsed.data.production,
       isActive:    true,
     };

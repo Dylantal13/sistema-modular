@@ -33,12 +33,12 @@ router.get('/', async (req: Request, res: Response) => {
 
     const [expenses, totalAgg] = await Promise.all([
       prisma.expense.findMany({
-        where: { tenantId, date: { gte: from, lte: to } },
+        where: { tenantId, deletedAt: null, date: { gte: from, lte: to } },
         include: { user: { select: { name: true } } },
         orderBy: { date: 'desc' },
       }),
       prisma.expense.aggregate({
-        where: { tenantId, date: { gte: from, lte: to } },
+        where: { tenantId, deletedAt: null, date: { gte: from, lte: to } },
         _sum: { amount: true },
       }),
     ]);
@@ -89,13 +89,16 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/expenses/:id
+// DELETE /api/expenses/:id — Soft delete
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
-    const existing = await prisma.expense.findFirst({ where: { id: req.params.id, tenantId } });
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.expense.findFirst({ where: { id: req.params.id, tenantId, deletedAt: null } });
     if (!existing) { res.status(404).json({ error: 'Gasto no encontrado' }); return; }
-    await prisma.expense.delete({ where: { id: req.params.id } });
+    await prisma.expense.update({ where: { id: req.params.id }, data: { deletedAt: new Date() } });
+    await prisma.auditLog.create({
+      data: { tenantId, userId, action: 'DELETE', entity: 'Expense', entityId: req.params.id, oldValues: { description: existing.description, amount: Number(existing.amount) } as object },
+    });
     res.json({ message: 'Gasto eliminado' });
   } catch (err) {
     console.error(err);

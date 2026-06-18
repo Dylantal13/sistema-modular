@@ -23,9 +23,22 @@ import {
   DollarSign,
   ClipboardList,
   RotateCcw,
+  UserRound,
+  CreditCard,
+  Bell,
+  ScanLine,
+  Globe,
+  CalendarCheck,
+  Radio,
+  Smartphone,
+  Calendar,
+  Camera,
+  Lock,
 } from 'lucide-react';
 import { useAuth, type AuthSubscription } from '@/context/AuthContext';
 import { clsx } from 'clsx';
+import UpgradeModal from './UpgradeModal';
+import { useState, useEffect } from 'react';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -53,11 +66,22 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/stats',       label: 'Estadísticas',      icon: BarChart3,       flag: 'hasStats' },
   { href: '/billing',     label: 'Facturación',       icon: FileText,        flag: 'hasBilling' },
   { href: '/compras',     label: 'Compras',           icon: ShoppingBag,     flag: 'hasSuppliers', adminOnly: true },
+  { href: '/compras/scan',label: 'Escanear Factura',    icon: Camera,          flag: 'hasSuppliers', adminOnly: true },
   { href: '/employees',   label: 'Empleados',         icon: Users,           flag: null, adminOnly: true },
   { href: '/reportes',    label: 'Reportes Avanzados', icon: TrendingUp,      flag: 'hasStats' },
   { href: '/gastos',      label: 'Gastos operativos', icon: DollarSign,      flag: 'hasExpenses', adminOnly: true },
   { href: '/cotizaciones',label: 'Cotizaciones',       icon: ClipboardList,   flag: 'hasQuotes' },
   { href: '/devoluciones',label: 'Devoluciones',       icon: RotateCcw,       flag: 'hasReturns' },
+  { href: '/clientes',    label: 'Clientes (CRM)',    icon: UserRound,       flag: 'hasCRM' },
+  { href: '/cuenta-corriente', label: 'Cta. Corriente', icon: CreditCard,    flag: 'hasCreditAccount', adminOnly: true },
+  { href: '/financiero',  label: 'Reportes Financieros', icon: TrendingUp,   flag: 'hasFinancialReports', adminOnly: true },
+  { href: '/pedidos-auto', label: 'Pedidos Automáticos', icon: ShoppingBag,   flag: 'hasAutoPurchases', adminOnly: true },
+  { href: '/notificaciones', label: 'Notificaciones', icon: Bell,             flag: 'hasNotifications', adminOnly: true },
+  { href: '/expiry',      label: 'Vencimientos',      icon: Calendar,        flag: 'hasExpiry' },
+  { href: '/pagos',       label: 'Cobranzas',         icon: DollarSign,       flag: 'hasPaymentGateway', adminOnly: true },
+  { href: '/ecommerce',   label: 'E-commerce',        icon: Globe,            flag: 'hasEcommerce', adminOnly: true },
+  { href: '/turnos',      label: 'Turnos / Agenda',   icon: CalendarCheck,    flag: 'hasAppointments' },
+  { href: '/live',        label: 'Panel en Vivo',     icon: Radio,            flag: 'hasLiveDashboard' },
   { href: '/audit',       label: 'Auditoría',         icon: ShieldCheck,     flag: null, adminOnly: true },
   { href: '/settings',    label: 'Configuración',     icon: Settings,        flag: null, adminOnly: true },
 ];
@@ -67,17 +91,21 @@ const NAV_ITEMS: NavItem[] = [
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { user, tenant, subscription, logout } = useAuth();
   const pathname = usePathname();
+  const [upgradeModal, setUpgradeModal] = useState<{ feature: string; planName: string } | null>(null);
 
-  /** Filtra ítems según feature flags y rol */
   const visibleItems = NAV_ITEMS.filter((item) => {
     if (item.adminOnly && user?.role !== 'ADMIN') return false;
-    if (item.flag && subscription && !subscription[item.flag]) return false;
     return true;
   });
 
-  const planLabel = subscription?.plan
-    ? subscription.plan.charAt(0) + subscription.plan.slice(1).toLowerCase()
-    : '—';
+  const isLocked = (item: typeof NAV_ITEMS[0]) => {
+    if (!item.flag || !subscription) return false;
+    return subscription[item.flag] !== true;
+  };
+
+  const planLabel = subscription?.planName || subscription?.plan
+    ? (subscription.planName || subscription.plan?.charAt(0) + subscription.plan?.slice(1).toLowerCase())
+    : 'Free';
 
   return (
     <>
@@ -113,12 +141,29 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
       {/* ── Navigation ────────────────────────────────────── */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
-        {visibleItems.map(({ href, label, icon: Icon }) => {
-          const isActive = pathname === href || (href !== '/dashboard' && pathname.startsWith(href));
+        {visibleItems.map((item) => {
+          const locked = isLocked(item);
+          const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
+          const Icon = item.icon;
+
+          if (locked) {
+            return (
+              <button
+                key={item.href}
+                onClick={() => setUpgradeModal({ feature: item.label, planName: 'superior' })}
+                className="group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 border w-full text-left text-ivory/25 border-transparent cursor-not-allowed hover:bg-white/3"
+              >
+                <Icon className="w-4 h-4 flex-shrink-0 text-ivory/15" />
+                <span className="flex-1 truncate">{item.label}</span>
+                <Lock className="w-3 h-3 text-ivory/20 flex-shrink-0" />
+              </button>
+            );
+          }
+
           return (
             <Link
-              key={href}
-              href={href}
+              key={item.href}
+              href={item.href}
               className={clsx(
                 'group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 border',
                 isActive
@@ -132,7 +177,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                   isActive ? 'text-gold' : 'text-ivory/30 group-hover:text-ivory/70',
                 )}
               />
-              <span className="flex-1 truncate">{label}</span>
+              <span className="flex-1 truncate">{item.label}</span>
               {isActive && <ChevronRight className="w-3 h-3 text-gold/40 flex-shrink-0" />}
             </Link>
           );
@@ -184,7 +229,14 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           </button>
         </div>
       </div>
-    </aside>
+      </aside>
+
+      <UpgradeModal
+        open={!!upgradeModal}
+        onClose={() => setUpgradeModal(null)}
+        featureName={upgradeModal?.feature || ''}
+        requiredPlanName={upgradeModal?.planName || ''}
+      />
     </>
   );
 }

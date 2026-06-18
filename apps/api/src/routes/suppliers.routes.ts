@@ -100,7 +100,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     const { tenantId, userId } = req.user!;
     const data = supplierSchema.parse(req.body);
     const supplier = await prisma.supplier.create({
-      data: { tenantId, ...data, email: data.email || undefined },
+      data: { tenantId, ...data, email: data.email || undefined } as any,
     });
     await prisma.auditLog.create({
       data: { tenantId, userId, action: 'CREATE', entity: 'Supplier', entityId: supplier.id, newValues: supplier as object },
@@ -119,7 +119,7 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
     const existing = await prisma.supplier.findFirst({ where: { id: req.params.id, tenantId } });
     if (!existing) { res.status(404).json({ error: 'Proveedor no encontrado' }); return; }
     const data = supplierSchema.partial().parse(req.body);
-    const updated = await prisma.supplier.update({ where: { id: req.params.id }, data });
+    const updated = await prisma.supplier.update({ where: { id: req.params.id, tenantId }, data });
     await prisma.auditLog.create({
       data: { tenantId, userId, action: 'UPDATE', entity: 'Supplier', entityId: updated.id, newValues: data as object },
     });

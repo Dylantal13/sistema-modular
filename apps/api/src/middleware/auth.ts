@@ -3,8 +3,9 @@ import jwt from 'jsonwebtoken';
 
 export interface JwtPayload {
   userId: string;
-  tenantId: string;
-  role: string;
+  tenantId?: string;
+  role?: string;
+  isSuperAdmin?: boolean;
 }
 
 declare global {
@@ -35,6 +36,14 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
 export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   if (req.user?.role !== 'ADMIN') {
     res.status(403).json({ error: 'Se requiere rol de administrador' });
+    return;
+  }
+  next();
+}
+
+export function requireSuperAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (!req.user?.isSuperAdmin) {
+    res.status(403).json({ error: 'Se requiere rol de super administrador de plataforma' });
     return;
   }
   next();

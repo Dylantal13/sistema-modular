@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { Store, ArrowLeft, CheckCircle2, Loader2, Eye, EyeOff, Info } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 
 function slugify(s: string) {
@@ -11,8 +11,22 @@ function slugify(s: string) {
     .replace(/[^a-z0-9\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 40);
 }
 
-export default function SignupPage() {
+export default function SignupPageWrapper() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-navy flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-gold animate-spin" />
+      </div>
+    }>
+      <SignupPage />
+    </Suspense>
+  );
+}
+
+function SignupPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const planId = searchParams.get('plan') || undefined;
 
   // Store
   const [storeName,    setStoreName]    = useState('');
@@ -43,6 +57,7 @@ export default function SignupPage() {
       await api.post('/tenants/signup', {
         storeName, slug, storeEmail, storePhone: storePhone || undefined,
         adminName, adminEmail, adminPassword: adminPw,
+        ...(planId ? { planId } : {}),
       });
       setDone(true);
       setTimeout(() => router.push(`/login?slug=${slug}`), 3500);

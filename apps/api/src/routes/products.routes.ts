@@ -24,7 +24,7 @@ router.get('/export', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const products = await prisma.product.findMany({
-      where: { tenantId, isActive: true },
+      where: { tenantId, isActive: true, deletedAt: null },
       include: { category: { select: { name: true } } },
       orderBy: { name: 'asc' },
     });
@@ -167,7 +167,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     const { tenantId, userId } = req.user!;
     const data = productSchema.parse(req.body);
     const product = await prisma.product.create({
-      data: { ...data, tenantId, price: data.price },
+      data: { ...data, tenantId, price: data.price } as any,
     });
     await prisma.auditLog.create({
       data: {

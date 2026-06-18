@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sm-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: sistema_modular
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: sm-app
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+      - "4000:4000"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/sistema_modular?schema=public
+      API_SECRET_KEY: ${API_SECRET_KEY:-super_secret_key_cambiar_en_produccion_32_chars_min}
+      API_PORT: "4000"
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api
+      WEB_URL: http://localhost:3001
+      ALLOWED_ORIGIN: http://localhost:3001
+      SMTP_HOST: ""
+      SMTP_PORT: "587"
+      SMTP_SECURE: "false"
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      SMTP_FROM_NAME: "Sistema Modular"
+      SMTP_FROM_EMAIL: "no-reply@sistema-modular.com"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./apps/api/src:/app/apps/api/src
+      - ./apps/web/src:/app/apps/web/src
+      - ./packages:/app/packages
+    command: sh -c "
+      npx prisma generate --schema packages/database/prisma/schema.prisma &&
+      npx prisma migrate deploy --schema packages/database/prisma/schema.prisma &&
+      npx prisma db seed --schema packages/database/prisma/schema.prisma 2>/dev/null;
+      echo 'Starting API (port 4000) + Web (port 3001)...' &&
+      npm run dev
+      "
+
+volumes:
+  pgdata:

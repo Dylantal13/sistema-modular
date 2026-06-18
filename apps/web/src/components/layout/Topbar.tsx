@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { LogOut, Sun, Moon, Menu } from 'lucide-react';
 import NotificationsDropdown from './NotificationsDropdown';
+import ConnectivityIndicator from './ConnectivityIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 
@@ -21,6 +22,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/caja':        'Control de Caja',
   '/proveedores': 'Proveedores',
   '/settings':    'Configuración',
+  '/expiry':      'Vencimientos',
+  '/compras/scan':'Escanear Factura',
 };
 
 interface TopbarProps {
@@ -62,6 +65,8 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
         >
           {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
+
+        <ConnectivityIndicator />
 
         <NotificationsDropdown />
 

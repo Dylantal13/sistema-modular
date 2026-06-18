@@ -8,15 +8,16 @@ const router = Router();
 router.use(authenticate, tenantGuard);
 
 const itemSchema = z.object({
-  productId: z.string().cuid(),
-  quantity:  z.number().int().positive(),
-  unitCost:  z.number().nonnegative(),
+  productId:  z.string().cuid(),
+  quantity:   z.number().int().positive(),
+  unitCost:   z.number().nonnegative(),
+  expiryDate: z.string().optional(),
 });
 
 const purchaseSchema = z.object({
-  supplierId: z.string().cuid(),
-  notes:      z.string().optional(),
-  items:      z.array(itemSchema).min(1),
+  supplierId:      z.string().cuid(),
+  notes:           z.string().optional(),
+  items:           z.array(itemSchema).min(1),
   updateCostPrice: z.boolean().default(true),
 });
 
@@ -25,7 +26,7 @@ router.get('/', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const purchases = await prisma.purchase.findMany({
-      where: { tenantId },
+      where: { tenantId, deletedAt: null },
       include: {
         supplier: { select: { id: true, name: true } },
         user:     { select: { id: true, name: true } },
@@ -91,10 +92,12 @@ router.post('/', async (req: Request, res: Response) => {
           notes,
           items: {
             create: items.map((i) => ({
-              productId: i.productId,
-              quantity:  i.quantity,
-              unitCost:  i.unitCost,
-              subtotal:  i.quantity * i.unitCost,
+              productId:        i.productId,
+              quantity:         i.quantity,
+              unitCost:         i.unitCost,
+              subtotal:         i.quantity * i.unitCost,
+              expiryDate:       i.expiryDate ? new Date(i.expiryDate) : null,
+              remainingQuantity: i.quantity,
             })),
           },
         },

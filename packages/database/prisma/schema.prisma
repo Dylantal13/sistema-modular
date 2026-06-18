@@ -3,8 +3,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 generator client {
-  provider = "prisma-client-js"
-  output   = "../generated/client"
+  provider      = "prisma-client-js"
+  output        = "../generated/client"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "debian-openssl-1.1.x", "linux-musl-openssl-3.0.x"]
 }
 
 datasource db {
@@ -19,6 +20,7 @@ datasource db {
 enum Role {
   ADMIN
   EMPLOYEE
+  SUPER_ADMIN
 }
 
 enum CashStatus {
@@ -84,24 +86,41 @@ model Tenant {
   address   String?
   logoUrl   String?
   isActive  Boolean  @default(true)
+  planId    String?
+  plan      Plan?     @relation(fields: [planId], references: [id])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations
-  users          User[]
-  subscription   Subscription?
-  categories     Category[]
-  products       Product[]
-  sales          Sale[]
-  saleDocuments  SaleDocument[]
-  auditLogs      AuditLog[]
-  afipConfig     AfipConfig?
-  suppliers      Supplier[]
-  cashRegisters  CashRegister[]
-  purchases      Purchase[]
-  expenses       Expense[]
-  quotes         Quote[]
-  returns        Return[]
+  users                User[]
+  subscription         Subscription?
+  categories           Category[]
+  products             Product[]
+  sales                Sale[]
+  saleDocuments        SaleDocument[]
+  auditLogs            AuditLog[]
+  afipConfig           AfipConfig?
+  suppliers            Supplier[]
+  cashRegisters        CashRegister[]
+  purchases            Purchase[]
+  expenses             Expense[]
+  quotes               Quote[]
+  returns              Return[]
+  clients              Client[]
+  creditAccounts       CreditAccount[]
+  payments             Payment[]
+  notificationRules    NotificationRule[]
+  notificationLogs     NotificationLog[]
+  paymentTransactions  PaymentTransaction[]
+  ecommerceConfigs     EcommerceConfig[]
+  syncLogs             SyncLog[]
+  services             Service[]
+  appointments         Appointment[]
+  whatsappSession      WhatsappSession?
+  expiryAlerts         ExpiryAlert[]
+  scannedInvoices      ScannedInvoice[]
+  invoiceSequences     InvoiceSequence[]
+  billingQueueItems    BillingQueueItem[]
 
   @@map("tenants")
 }
@@ -124,6 +143,7 @@ model User {
   /// Token UUID para reset de contraseña (expira en 1 hora)
   resetToken         String?
   resetTokenExpiry   DateTime?
+  deletedAt          DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -137,6 +157,8 @@ model User {
   expenses         Expense[]
   quotes           Quote[]
   returns          Return[]
+  payments         Payment[]
+  appointments     Appointment[]
 
   /// Email único por tenant (distintos comercios pueden tener el mismo email)
   @@unique([tenantId, email])
@@ -151,27 +173,63 @@ model Subscription {
   id       String           @id @default(cuid())
   tenantId String           @unique
   plan     SubscriptionPlan @default(FREE)
+  planId   String?
+  planRef  Plan?            @relation(fields: [planId], references: [id])
 
   /// Feature flag: Punto de Venta (POS)
-  hasPOS           Boolean @default(false)
+  hasPOS              Boolean @default(false)
   /// Feature flag: Módulo de facturación electrónica
-  hasBilling       Boolean @default(false)
+  hasBilling          Boolean @default(false)
   /// Feature flag: Dashboard de estadísticas y reportes
-  hasStats         Boolean @default(false)
+  hasStats            Boolean @default(false)
   /// Feature flag: Control de caja (apertura/cierre/arqueo)
-  hasCashRegister  Boolean @default(false)
+  hasCashRegister     Boolean @default(false)
   /// Feature flag: Gestión de proveedores y compras
-  hasSuppliers     Boolean @default(false)
+  hasSuppliers        Boolean @default(false)
   /// Feature flag: Registro de gastos operativos
-  hasExpenses      Boolean @default(false)
+  hasExpenses         Boolean @default(false)
   /// Feature flag: Cotizaciones y presupuestos
-  hasQuotes        Boolean @default(false)
+  hasQuotes           Boolean @default(false)
   /// Feature flag: Devoluciones y notas de crédito
-  hasReturns       Boolean @default(false)
+  hasReturns          Boolean @default(false)
+  /// Feature flag: CRM / Gestión de clientes
+  hasCRM              Boolean @default(false)
+  /// Feature flag: Cuenta corriente y ventas a crédito
+  hasCreditAccount    Boolean @default(false)
+  /// Feature flag: Reportes financieros (P&L, flujo de caja, márgenes)
+  hasFinancialReports Boolean @default(false)
+  /// Feature flag: Pedidos automáticos a proveedores (stock bajo)
+  hasAutoPurchases    Boolean @default(false)
+  /// Feature flag: Notificaciones inteligentes (stock bajo, cobros, resumen)
+  hasNotifications    Boolean @default(false)
+  /// Feature flag: Escáner de código de barras en POS
+  hasBarcodeScanner   Boolean @default(false)
+  /// Feature flag: Cobranzas integradas (MercadoPago)
+  hasPaymentGateway   Boolean @default(false)
+  /// Feature flag: Integración e-commerce (Tiendanube, Mercado Libre)
+  hasEcommerce        Boolean @default(false)
+  /// Feature flag: Turnos / Agenda
+  hasAppointments     Boolean @default(false)
+  /// Feature flag: App móvil PWA para empleados
+  hasMobileApp        Boolean @default(false)
+  /// Feature flag: Dashboard KPIs en tiempo real
+  hasLiveDashboard    Boolean @default(false)
+  /// Feature flag: Notificaciones por WhatsApp
+  hasWhatsapp         Boolean @default(false)
+  /// Feature flag: Control de vencimientos y lotes
+  hasExpiry           Boolean @default(false)
 
   startsAt  DateTime  @default(now())
   expiresAt DateTime?
   isActive  Boolean   @default(true)
+
+  // Billing / Cobranza
+  price           Decimal?  @db.Decimal(10, 2)
+  currency        String    @default("ARS")
+  paymentStatus   String    @default("pending")
+  lastPaymentDate DateTime?
+  paymentDueDate  DateTime?
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
@@ -213,6 +271,8 @@ model Product {
   description String?
   /// Stock Keeping Unit — código interno de producto
   sku         String?
+  /// Código de barras (EAN/UPC) para escáner
+  barcode     String?
   /// Precio de venta al público
   price       Decimal  @db.Decimal(10, 2)
   /// Precio de costo (para calcular margen de ganancia)
@@ -221,7 +281,10 @@ model Product {
   stock       Int      @default(0)
   /// Stock mínimo — dispara alerta cuando stock cae por debajo
   minStock    Int      @default(0)
+  /// IVA por defecto: IVA_21, IVA_105, IVA_27, IVA_0 (null = IVA_21 = 21%)
+  ivaRate     String?
   isActive    Boolean  @default(true)
+  deletedAt   DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -232,10 +295,12 @@ model Product {
   purchaseItems PurchaseItem[]
   quoteItems    QuoteItem[]
   returnItems   ReturnItem[]
+  expiryAlerts  ExpiryAlert[]
 
   /// SKU único dentro del mismo tenant (puede ser null si no se asigna)
   @@unique([tenantId, sku])
   @@index([tenantId, isActive])
+  @@index([tenantId, barcode])
   @@map("products")
 }
 
@@ -257,8 +322,9 @@ model Supplier {
   updatedAt DateTime @updatedAt
 
   // Relations
-  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   purchases Purchase[]
+  scannedInvoices ScannedInvoice[]
 
   @@map("suppliers")
 }
@@ -316,6 +382,7 @@ model Purchase {
   /// Costo total de la orden
   total      Decimal  @db.Decimal(12, 2)
   notes      String?
+  deletedAt  DateTime?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -324,6 +391,7 @@ model Purchase {
   supplier Supplier       @relation(fields: [supplierId], references: [id])
   user     User           @relation(fields: [userId],     references: [id])
   items    PurchaseItem[]
+  scannedInvoices ScannedInvoice[]
 
   @@index([tenantId, createdAt])
   @@index([tenantId, supplierId])
@@ -338,10 +406,17 @@ model PurchaseItem {
   /// Precio de costo unitario al momento de la compra
   unitCost   Decimal @db.Decimal(12, 2)
   subtotal   Decimal @db.Decimal(12, 2)
+  /// Fecha de vencimiento del lote comprado
+  expiryDate        DateTime?
+  /// Unidades que quedan de este lote (se decrementa al vender con FIFO)
+  remainingQuantity Int      @default(0)
+  /// Si el lote ya está agotado o vencido
+  isDepleted        Boolean  @default(false)
 
   // Relations
-  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
-  product  Product  @relation(fields: [productId],  references: [id])
+  purchase Purchase     @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product  Product      @relation(fields: [productId],  references: [id])
+  expiryAlerts ExpiryAlert[]
 
   @@index([purchaseId])
   @@index([productId])
@@ -376,17 +451,25 @@ model Sale {
   /// CUIT o DNI del receptor
   recipientDoc  String?
 
+  /// Clave de idempotencia para evitar duplicados en reintentos de red
+  idempotencyKey String?  @unique
+  /// Soft delete — si está seteado, la venta fue anulada
+  deletedAt      DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations
-  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user      User           @relation(fields: [userId], references: [id])
-  items     SaleItem[]
-  documents SaleDocument[]
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user               User                @relation(fields: [userId], references: [id])
+  items              SaleItem[]
+  documents          SaleDocument[]
+  paymentTransactions PaymentTransaction[]
+  billingQueueItems  BillingQueueItem[]
 
   @@index([tenantId, createdAt])
   @@index([tenantId, userId])
+  @@index([tenantId, idempotencyKey])
   @@map("sales")
 }
 
@@ -421,16 +504,17 @@ model SaleDocument {
 // ─────────────────────────────────────────────────────────────────────────────
 
 model SaleItem {
-  id        String  @id @default(cuid())
+  id        String   @id @default(cuid())
   saleId    String
   productId String
   quantity  Int
   /// Precio unitario al momento de la venta (snapshot para auditoría)
-  unitPrice Decimal @db.Decimal(10, 2)
-  subtotal  Decimal @db.Decimal(10, 2)
+  unitPrice Decimal  @db.Decimal(10, 2)
+  subtotal  Decimal  @db.Decimal(10, 2)
+  deletedAt DateTime?
 
   // Relations
-  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  sale    Sale    @relation(fields: [saleId], references: [id])
   product Product @relation(fields: [productId], references: [id])
 
   @@index([saleId])
@@ -482,6 +566,7 @@ model Expense {
   date        DateTime        @default(now())
   notes       String?
   receiptUrl  String?
+  deletedAt   DateTime?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
@@ -510,6 +595,7 @@ model Quote {
   discount       Decimal     @default(0) @db.Decimal(10, 2)
   notes          String?
   validUntil     DateTime?
+  deletedAt      DateTime?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
@@ -549,6 +635,7 @@ model Return {
   reason        ReturnReason @default(OTHER)
   refundAmount  Decimal      @db.Decimal(12, 2)
   notes         String?
+  deletedAt     DateTime?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
@@ -599,4 +686,407 @@ model AfipConfig {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@map("afip_configs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CLIENT — Clientes / CRM
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Client {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  email     String?
+  phone     String?
+  document  String?
+  address   String?
+  notes     String?
+  tags      String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  creditAccount   CreditAccount?
+  appointments    Appointment[]
+  payments        Payment[]
+
+  @@index([tenantId, name])
+  @@index([tenantId, isActive])
+  @@map("clients")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CREDIT ACCOUNT — Cuenta corriente de cliente
+// ─────────────────────────────────────────────────────────────────────────────
+
+model CreditAccount {
+  id        String   @id @default(cuid())
+  tenantId  String
+  clientId  String   @unique
+  limit     Decimal  @default(0) @db.Decimal(12, 2)
+  balance   Decimal  @default(0) @db.Decimal(12, 2)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client    Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  movements CreditMovement[]
+
+  @@map("credit_accounts")
+}
+
+model CreditMovement {
+  id              String   @id @default(cuid())
+  creditAccountId String
+  type            String
+  amount          Decimal  @db.Decimal(12, 2)
+  description     String?
+  saleId          String?
+  createdAt       DateTime @default(now())
+
+  creditAccount CreditAccount @relation(fields: [creditAccountId], references: [id], onDelete: Cascade)
+
+  @@index([creditAccountId, createdAt])
+  @@map("credit_movements")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PAYMENT — Cobros a clientes (cuenta corriente)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Payment {
+  id          String   @id @default(cuid())
+  tenantId    String
+  clientId    String
+  userId      String
+  amount      Decimal  @db.Decimal(12, 2)
+  method      String   @default("CASH")
+  reference   String?
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId],   references: [id])
+
+  @@index([tenantId, clientId])
+  @@index([tenantId, createdAt])
+  @@map("payments")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NOTIFICATION RULE — Reglas de notificación automática
+// ─────────────────────────────────────────────────────────────────────────────
+
+model NotificationRule {
+  id             String   @id @default(cuid())
+  tenantId       String
+  event          String
+  channel        String   @default("email")
+  recipientEmail String?
+  recipientPhone String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, event])
+  @@map("notification_rules")
+}
+
+model NotificationLog {
+  id       String   @id @default(cuid())
+  tenantId String
+  ruleId   String?
+  event    String
+  channel  String
+  status   String   @default("sent")
+  error    String?
+  sentAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, sentAt])
+  @@map("notification_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PAYMENT TRANSACTION — Transacciones de pasarela de pago (MercadoPago)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model PaymentTransaction {
+  id              String   @id @default(cuid())
+  tenantId        String
+  saleId          String?
+  creditAccountId String?
+  amount          Decimal  @db.Decimal(12, 2)
+  gateway         String   @default("mercadopago")
+  status          String   @default("pending")
+  externalId      String?
+  metadata        Json?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sale          Sale?          @relation(fields: [saleId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, externalId])
+  @@map("payment_transactions")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ECOMMERCE CONFIG — Configuración de integración e-commerce
+// ─────────────────────────────────────────────────────────────────────────────
+
+model EcommerceConfig {
+  id        String   @id @default(cuid())
+  tenantId  String
+  platform  String   @default("tiendanube")
+  apiKey    String
+  storeId   String?
+  isActive  Boolean  @default(true)
+  lastSync  DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  syncLogs SyncLog[]
+
+  @@unique([tenantId, platform])
+  @@map("ecommerce_configs")
+}
+
+model SyncLog {
+  id        String   @id @default(cuid())
+  tenantId  String
+  configId  String
+  action    String
+  status    String   @default("success")
+  details   String?
+  createdAt DateTime @default(now())
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  config EcommerceConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@map("sync_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SERVICE + APPOINTMENT — Turnos y agenda
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Service {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  duration  Int      @default(30)
+  price     Decimal  @db.Decimal(10, 2)
+  color     String   @default("#D4AF37")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@map("services")
+}
+
+model Appointment {
+  id        String   @id @default(cuid())
+  tenantId  String
+  clientId  String?
+  serviceId String
+  userId    String?
+  date      DateTime
+  status    String   @default("pending")
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client  Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  service Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, date])
+  @@index([tenantId, userId])
+  @@map("appointments")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PLATFORM ADMIN  — Super administradores de la plataforma SaaS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model PlatformAdmin {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("platform_admins")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WHATSAPP SESSION — Sesión de WhatsApp Web por tenant
+// ─────────────────────────────────────────────────────────────────────────────
+
+model WhatsappSession {
+  id            String   @id @default(cuid())
+  tenantId      String   @unique
+  status        String   @default("disconnected")
+  phoneNumber   String?
+  lastQrAt      DateTime?
+  lastActiveAt  DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("whatsapp_sessions")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EXPIRY ALERT — Alertas de productos próximos a vencer
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ExpiryAlert {
+  id          String   @id @default(cuid())
+  tenantId    String
+  productId   String
+  batchId     String?
+  expiryDate  DateTime
+  status      String   @default("active")
+  createdAt   DateTime @default(now())
+  resolvedAt  DateTime?
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product Product      @relation(fields: [productId], references: [id])
+  batch   PurchaseItem? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status])
+  @@index([tenantId, expiryDate])
+  @@map("expiry_alerts")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCANNED INVOICE — Factura escaneada por OCR
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ScannedInvoice {
+  id            String   @id @default(cuid())
+  tenantId      String
+  supplierId    String?
+  purchaseId    String?
+  rawOcrText    String?
+  parsedData    Json?
+  status        String   @default("pending_review")
+  imageBase64   String?  @db.Text
+  errorMessage  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  purchase Purchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@map("scanned_invoices")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PLAN — Definición de planes gestionables por el Super Admin
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Plan {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  description   String?
+  monthlyPrice  Decimal  @db.Decimal(10, 2)
+  annualPrice   Decimal  @db.Decimal(10, 2)
+  maxUsers      Int      @default(5)
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  isDefault     Boolean  @default(false)
+
+  hasPOS              Boolean @default(false)
+  hasBilling          Boolean @default(false)
+  hasStats            Boolean @default(false)
+  hasCashRegister     Boolean @default(false)
+  hasSuppliers        Boolean @default(false)
+  hasExpenses         Boolean @default(false)
+  hasQuotes           Boolean @default(false)
+  hasReturns          Boolean @default(false)
+  hasCRM              Boolean @default(false)
+  hasCreditAccount    Boolean @default(false)
+  hasFinancialReports Boolean @default(false)
+  hasAutoPurchases    Boolean @default(false)
+  hasNotifications    Boolean @default(false)
+  hasBarcodeScanner   Boolean @default(false)
+  hasPaymentGateway   Boolean @default(false)
+  hasEcommerce        Boolean @default(false)
+  hasAppointments     Boolean @default(false)
+  hasMobileApp        Boolean @default(false)
+  hasLiveDashboard    Boolean @default(false)
+  hasWhatsapp         Boolean @default(false)
+  hasExpiry           Boolean @default(false)
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenants       Tenant[]
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INVOICE SEQUENCE — Secuencia atómica de números de comprobante
+// ─────────────────────────────────────────────────────────────────────────────
+
+model InvoiceSequence {
+  id         String @id @default(cuid())
+  tenantId   String
+  docType    String
+  lastNumber Int    @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, docType])
+  @@map("invoice_sequences")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BILLING QUEUE ITEM — Cola de facturación pendiente ARCA
+// ─────────────────────────────────────────────────────────────────────────────
+
+model BillingQueueItem {
+  id            String    @id @default(cuid())
+  tenantId      String
+  saleId        String
+  docType       String
+  invoiceData   Json
+  status        String    @default("pending")
+  retryCount    Int       @default(0)
+  lastError     String?
+  nextRetryAt   DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sale   Sale   @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@index([status, nextRetryAt])
+  @@map("billing_queue_items")
 }

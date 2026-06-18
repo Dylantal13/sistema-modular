@@ -8,13 +8,13 @@ const router = Router();
 router.use(authenticate, tenantGuard);
 
 const itemSchema = z.object({
-  productId: z.string(),
+  productId: z.string().cuid(),
   quantity:  z.number().int().positive(),
   unitPrice: z.number().positive(),
 });
 
 const createSchema = z.object({
-  saleId:  z.string().optional(),
+  saleId:  z.string().cuid().optional(),
   reason:  z.enum(['DEFECTIVE','WRONG_ITEM','CUSTOMER_CHANGE','OTHER']).default('OTHER'),
   notes:   z.string().optional(),
   items:   z.array(itemSchema).min(1),
@@ -28,7 +28,7 @@ router.get('/', async (req: Request, res: Response) => {
     if (!sub?.hasReturns) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const returns = await prisma.return.findMany({
-      where: { tenantId },
+      where: { tenantId, deletedAt: null },
       include: {
         user:  { select: { name: true } },
         items: { include: { product: { select: { name: true, sku: true } } } },
@@ -48,6 +48,15 @@ router.post('/', async (req: Request, res: Response) => {
     if (!sub?.hasReturns) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const data = createSchema.parse(req.body);
+
+    if (data.saleId) {
+      const sale = await prisma.sale.findFirst({
+        where: { id: data.saleId, tenantId },
+        select: { id: true },
+      });
+      if (!sale) { res.status(400).json({ error: 'La venta referenciada no pertenece a este comercio' }); return; }
+    }
+
     const subtotals = data.items.map((i) => i.quantity * i.unitPrice);
     const refundAmount = subtotals.reduce((a, b) => a + b, 0);
 

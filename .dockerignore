@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+.next/
+dist/
+.env.local
+
+# Git
+.git/
+.gitignore
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Docker
+Dockerfile*
+docker-compose*
+.dockerignore
+
+# Prisma studio
+packages/database/prisma/*.db
+packages/database/prisma/*.db-journal
+
+# Misc
+*.md
+!README.md
+demo.ps1

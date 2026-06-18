@@ -3,7 +3,9 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
-import { emitirComprobante, AfipInvoiceType } from '../services/afip.service';
+import { emitirComprobante, AfipInvoiceType, calculateIvaBreakdown } from '../services/afip.service';
+import { decryptSecret } from '../lib/crypto';
+import { enqueueBilling, processBillingQueue } from '../services/billing-queue.service';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
@@ -53,10 +55,10 @@ router.get('/sales', async (req: Request, res: Response) => {
 // ── POST /api/billing/emit/:saleId — Emitir Factura AFIP (B o C) ──────────
 
 const emitSchema = z.object({
-  invoiceType:      z.enum(['AFIP_B', 'AFIP_C']).default('AFIP_C'),
+  invoiceType:      z.enum(['AFIP_A', 'AFIP_B', 'AFIP_C']).default('AFIP_C'),
   recipientName:    z.string().trim().optional(),
   recipientDoc:     z.string().trim().optional(),
-  recipientDocType: z.number().int().optional(), // 80=CUIT,86=CUIL,96=DNI,99=CF
+  recipientDocType: z.number().int().optional(),
 });
 
 router.post('/emit/:saleId', async (req: Request, res: Response) => {
@@ -94,31 +96,62 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
       ? {
           cuit:        afipCfg.cuit,
           puntoVenta:  afipCfg.puntoVenta,
-          certContent: afipCfg.certContent,
-          keyContent:  afipCfg.keyContent,
+          certContent: decryptSecret(afipCfg.certContent),
+          keyContent:  decryptSecret(afipCfg.keyContent),
           production:  afipCfg.production,
         }
-      : null; // null → modo simulación
+      : null;
 
-    // ── 5. Llamar al servicio AFIP ───────────────────────────────────────
-    const result = await emitirComprobante({
-      saleId:           sale.id,
-      total:            sale.total,
-      invoiceType:      invoiceType as AfipInvoiceType,
-      recipientCuit:    recipientDoc,
-      recipientDocType: recipientDocType,
-      config,
+    const saleItems = sale.items.map((item: any) => ({
+      subtotal: Number(item.subtotal),
+      ivaRate: item.product?.ivaRate || null,
+    }));
+    const ivaBreakdown = calculateIvaBreakdown(saleItems);
+
+    // Factura A requiere CUIT receptor
+    if (invoiceType === 'AFIP_A' && !recipientDoc) {
+      res.status(400).json({ error: 'La Factura A requiere CUIT del receptor' });
+      return;
+    }
+
+    // ── Emitir comprobante ───────────────────────────────────────
+    let result;
+    try {
+      result = await emitirComprobante({
+        saleId:           sale.id,
+        total:            sale.total,
+        invoiceType:      invoiceType as AfipInvoiceType,
+        recipientCuit:    recipientDoc,
+        recipientDocType,
+        config,
+        ivaBreakdown,
+      });
+    } catch (afipError: any) {
+      // Si ARCA falla, encolar para reintento
+      await enqueueBilling(tenantId, {
+        saleId: sale.id,
+        total: Number(sale.total),
+        invoiceType: invoiceType as AfipInvoiceType,
+        recipientCuit: recipientDoc,
+        recipientDocType,
+        recipientName,
+      });
+      res.status(202).json({
+        queued: true,
+        message: 'Factura encolada para reintento automático. ARCA no está disponible en este momento.',
+      });
+      return;
+    }
+
+    // ── Secuencia atómica de número de comprobante ──────────────
+    const seq = await prisma.invoiceSequence.upsert({
+      where: { tenantId_docType: { tenantId, docType: invoiceType } },
+      update: { lastNumber: { increment: 1 } },
+      create: { tenantId, docType: invoiceType, lastNumber: 1 },
     });
+    const nextDocNum = seq.lastNumber;
 
-    // ── 6. Obtener siguiente número de doc AFIP para SaleDocument ────────
-    const docNumber = await prisma.saleDocument.findFirst({
-      where:   { tenantId, docType: invoiceType },
-      orderBy: { invoiceNumber: 'desc' },
-      select:  { invoiceNumber: true },
-    });
-    const nextDocNum = (docNumber?.invoiceNumber ?? 0) + 1;
-
-    // ── 7. Crear SaleDocument + actualizar Sale en transacción ───────────
+    // ── Crear SaleDocument + actualizar Sale en transacción ─────
     const [doc, updatedSale] = await prisma.$transaction([
       prisma.saleDocument.create({
         data: {
@@ -178,12 +211,12 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
 
 // ── Helper: next document number for a docType (from SaleDocument table) ─
 async function nextDocNumber(tenantId: string, docType: string): Promise<number> {
-  const last = await prisma.saleDocument.findFirst({
-    where:   { tenantId, docType },
-    orderBy: { invoiceNumber: 'desc' },
-    select:  { invoiceNumber: true },
+  const seq = await prisma.invoiceSequence.upsert({
+    where: { tenantId_docType: { tenantId, docType } },
+    update: { lastNumber: { increment: 1 } },
+    create: { tenantId, docType, lastNumber: 1 },
   });
-  return (last?.invoiceNumber ?? 0) + 1;
+  return seq.lastNumber;
 }
 
 const recipientSchema = z.object({
@@ -262,6 +295,32 @@ router.post('/manual/:saleId', async (req: Request, res: Response) => {
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
     console.error(err); res.status(500).json({ error: 'Error interno' });
+  }
+});
+
+router.post('/retry-queue', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const result = await processBillingQueue(tenantId);
+    res.json(result);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno' });
+  }
+});
+
+router.get('/queue-status', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const [pending, failed, completed] = await Promise.all([
+      prisma.billingQueueItem.count({ where: { tenantId, status: 'pending' } }),
+      prisma.billingQueueItem.count({ where: { tenantId, status: 'failed' } }),
+      prisma.billingQueueItem.count({ where: { tenantId, status: 'completed' } }),
+    ]);
+    res.json({ pending, failed, completed });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno' });
   }
 });
 

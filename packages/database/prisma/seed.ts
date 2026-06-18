@@ -10,10 +10,74 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('🌱 Iniciando seed de base de datos...\n');
 
+  // ── 0. PLANES ──────────────────────────────────────────────────────────────
+  const plans = [
+    {
+      name: 'Inicial',
+      description: 'Lo esencial para arrancar tu comercio',
+      monthlyPrice: 18000,
+      annualPrice: 14400,
+      maxUsers: 3,
+      sortOrder: 0,
+      isDefault: true,
+      hasPOS: true, hasStats: true, hasCashRegister: true,
+    },
+    {
+      name: 'Profesional',
+      description: 'Gestión completa para crecer sin límites',
+      monthlyPrice: 32000,
+      annualPrice: 25600,
+      maxUsers: 10,
+      sortOrder: 1,
+      hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true,
+      hasSuppliers: true, hasExpenses: true, hasReturns: true,
+      hasCreditAccount: true, hasNotifications: true, hasExpiry: true,
+    },
+    {
+      name: 'Premium',
+      description: 'Todas las herramientas para dominar tu mercado',
+      monthlyPrice: 45000,
+      annualPrice: 36000,
+      maxUsers: 999,
+      sortOrder: 2,
+      hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true,
+      hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true,
+      hasCRM: true, hasCreditAccount: true, hasFinancialReports: true,
+      hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true,
+      hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true,
+      hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true,
+    },
+  ];
+
+  const createdPlans: Record<string, string> = {};
+  for (const planData of plans) {
+    const plan = await prisma.plan.upsert({
+      where: { name: planData.name },
+      update: {
+        monthlyPrice: planData.monthlyPrice,
+        annualPrice: planData.annualPrice,
+        maxUsers: planData.maxUsers,
+        ...Object.fromEntries(
+          ['hasPOS','hasBilling','hasStats','hasCashRegister','hasSuppliers','hasExpenses','hasQuotes','hasReturns','hasCRM','hasCreditAccount','hasFinancialReports','hasAutoPurchases','hasNotifications','hasBarcodeScanner','hasPaymentGateway','hasEcommerce','hasAppointments','hasMobileApp','hasLiveDashboard','hasWhatsapp','hasExpiry'].map((f) => [f, (planData as any)[f] || false]),
+        ),
+      },
+      create: {
+        ...planData,
+        ...Object.fromEntries(
+          ['hasPOS','hasBilling','hasStats','hasCashRegister','hasSuppliers','hasExpenses','hasQuotes','hasReturns','hasCRM','hasCreditAccount','hasFinancialReports','hasAutoPurchases','hasNotifications','hasBarcodeScanner','hasPaymentGateway','hasEcommerce','hasAppointments','hasMobileApp','hasLiveDashboard','hasWhatsapp','hasExpiry'].map((f) => [f, (planData as any)[f] || false]),
+        ),
+      },
+    });
+    createdPlans[planData.name.toLowerCase()] = plan.id;
+    console.log(`✅ Plan ${plan.name} creado ($${planData.monthlyPrice}/mes)`);
+  }
+
+  const premiumPlanId = createdPlans['premium'];
+
   // ── 1. TENANT ──────────────────────────────────────────────────────────────
   const tenant = await prisma.tenant.upsert({
     where: { slug: 'pesca-del-sur' },
-    update: {},
+    update: { planId: premiumPlanId },
     create: {
       name: 'Pesca del Sur',
       slug: 'pesca-del-sur',
@@ -21,16 +85,21 @@ async function main() {
       phone: '+54 9 11 5555-1234',
       address: 'Av. del Libertador 1420, Buenos Aires',
       isActive: true,
+      planId: premiumPlanId,
     },
   });
   console.log(`✅ Tenant creado: ${tenant.name} (id: ${tenant.id})`);
 
-  // ── 2. SUBSCRIPTION con todos los feature flags activos ───────────────────
   const subData = {
     plan: SubscriptionPlan.PRO,
+    planId: premiumPlanId,
     hasPOS: true, hasBilling: true, hasStats: true,
     hasCashRegister: true, hasSuppliers: true,
     hasExpenses: true, hasQuotes: true, hasReturns: true,
+    hasCRM: true, hasCreditAccount: true, hasFinancialReports: true,
+    hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true,
+    hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true,
+    hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true,
     isActive: true,
   };
   const subscription = await prisma.subscription.upsert({
@@ -251,6 +320,20 @@ async function main() {
     },
   });
   console.log('✅ AuditLog inicial registrado');
+
+  // ── 9. PLATFORM ADMIN por defecto ──────────────────────────────────────────
+  const platformPassword = await bcrypt.hash('SuperAdmin123!', 12);
+  const platformAdmin = await prisma.platformAdmin.upsert({
+    where: { email: 'admin@plataforma.com' },
+    update: {},
+    create: {
+      name: 'Administrador Plataforma',
+      email: 'admin@plataforma.com',
+      passwordHash: platformPassword,
+      isActive: true,
+    },
+  });
+  console.log(`✅ Platform Admin: ${platformAdmin.name} <${platformAdmin.email}>`);
 
   // ── RESUMEN ────────────────────────────────────────────────────────────────
   console.log(`

@@ -6,6 +6,7 @@ import {
   BarChart3, Wallet, Truck, Check, Eye, EyeOff, KeyRound,
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
   ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, Trash2,
+  MessageCircle, QrCode, Phone,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -38,6 +39,11 @@ export default function SettingsPage() {
   const [showCurrent, setShowCurrent]  = useState(false);
   const [showNew,     setShowNew]      = useState(false);
   const [pwSaving,    setPwSaving]     = useState(false);
+
+  const [whatsappSection, setWhatsappSection] = useState(false);
+  const [whatsappStatus,  setWhatsappStatus]  = useState<{ wsStatus: string; phoneNumber: string | null }>({ wsStatus: 'disconnected', phoneNumber: null });
+  const [whatsappQr,      setWhatsappQr]      = useState<string | null>(null);
+  const [whatsappLoading, setWhatsappLoading]  = useState(false);
 
   // ── AFIP config ──────────────────────────────────────────────────────
   const [afipSection,  setAfipSection]  = useState(false);
@@ -136,6 +142,9 @@ export default function SettingsPage() {
     { key: 'hasExpenses',    label: 'Gastos operativos',   icon: DollarSign,    active: subscription?.hasExpenses },
     { key: 'hasQuotes',      label: 'Cotizaciones',        icon: ClipboardList, active: subscription?.hasQuotes },
     { key: 'hasReturns',     label: 'Devoluciones',        icon: RotateCcw,     active: subscription?.hasReturns },
+    { key: 'hasWhatsapp',    label: 'WhatsApp Notificaciones', icon: MessageCircle, active: subscription?.hasWhatsapp },
+    { key: 'hasNotifications',label: 'Notificaciones',      icon: Shield,        active: subscription?.hasNotifications },
+    { key: 'hasExpiry',      label: 'Vencimientos',         icon: AlertTriangle,  active: subscription?.hasExpiry },
   ];
 
   return (
@@ -216,6 +225,126 @@ export default function SettingsPage() {
           </Row>
         </div>
       </div>
+
+      {/* ── WhatsApp Config (admin only) ────────────────────────────────── */}
+      {user?.role === 'ADMIN' && subscription?.hasWhatsapp && (
+        <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+          <button
+            onClick={() => {
+              setWhatsappSection((v) => !v);
+              if (!whatsappStatus.wsStatus || whatsappStatus.wsStatus === 'disconnected') {
+                setWhatsappLoading(true);
+                api.get('/whatsapp/status')
+                  .then(({ data }) => setWhatsappStatus({ wsStatus: data.wsStatus || data.dbStatus || 'disconnected', phoneNumber: data.phoneNumber || null }))
+                  .catch(() => {})
+                  .finally(() => setWhatsappLoading(false));
+              }
+            }}
+            className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-white/3 transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <MessageCircle className="w-3.5 h-3.5 text-gold/60" />
+              <h3 className="text-sm font-semibold text-ivory">Notificaciones WhatsApp</h3>
+              {whatsappStatus.wsStatus === 'connected'
+                ? <span className="ml-2 px-1.5 py-0.5 bg-green-500/10 text-green-400 border border-green-500/20 rounded text-[10px] font-semibold">Conectado</span>
+                : <span className="ml-2 px-1.5 py-0.5 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded text-[10px] font-semibold">No conectado</span>}
+            </div>
+            {whatsappSection
+              ? <ChevronUp className="w-3.5 h-3.5 text-ivory/30" />
+              : <ChevronDown className="w-3.5 h-3.5 text-ivory/30" />}
+          </button>
+
+          {whatsappSection && (
+            <div className="border-t border-gold/10 px-5 py-4 space-y-4">
+              <p className="text-xs text-ivory/50">
+                Vinculá tu WhatsApp para enviar remitos, avisos de deuda y notificaciones automáticas a tus clientes sin costo adicional.
+              </p>
+
+              {whatsappStatus.wsStatus === 'connected' && whatsappStatus.phoneNumber && (
+                <div className="flex items-center gap-3 p-3 bg-green-500/8 border border-green-500/20 rounded-xl">
+                  <Phone className="w-4 h-4 text-green-400 flex-shrink-0" />
+                  <div>
+                    <p className="text-xs text-green-300 font-semibold">WhatsApp conectado</p>
+                    <p className="text-xs text-ivory/50 font-mono">{whatsappStatus.phoneNumber}</p>
+                  </div>
+                </div>
+              )}
+
+              {whatsappQr && (
+                <div className="flex flex-col items-center gap-3 p-4 bg-white/5 border border-gold/15 rounded-xl">
+                  <div className="flex items-center gap-2 text-xs text-ivory/50">
+                    <QrCode className="w-3.5 h-3.5 text-gold" />
+                    Escaneá este código QR con tu WhatsApp
+                  </div>
+                  <div className="bg-white p-3 rounded-xl">
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(whatsappQr)}`}
+                      alt="QR Code de WhatsApp"
+                      width={200}
+                      height={200}
+                      className="rounded-lg"
+                    />
+                  </div>
+                  <p className="text-[10px] text-ivory/30">Abrí WhatsApp en tu teléfono {'>'} Dispositivos vinculados {'>'} Vincular dispositivo</p>
+                </div>
+              )}
+
+              <div className="flex gap-3">
+                <button
+                  onClick={async () => {
+                    setWhatsappLoading(true);
+                    try {
+                      const { data } = await api.post('/whatsapp/scan');
+                      if (data.qr) {
+                        setWhatsappQr(data.qr);
+                        setWhatsappStatus({ wsStatus: 'qr_pending', phoneNumber: null });
+                        toast.info('Escaneá el código QR con tu WhatsApp');
+                      }
+                      if (data.status === 'connected') {
+                        setWhatsappQr(null);
+                        setWhatsappStatus({ wsStatus: 'connected', phoneNumber: null });
+                        toast.success('WhatsApp ya está conectado');
+                      }
+                    } catch (err: any) {
+                      toast.error(err?.response?.data?.error || 'Error al iniciar WhatsApp');
+                    } finally {
+                      setWhatsappLoading(false);
+                    }
+                  }}
+                  disabled={whatsappLoading}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  {whatsappLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                  {whatsappStatus.wsStatus === 'connected' ? 'Reconectar WhatsApp' : 'Vincular WhatsApp'}
+                </button>
+
+                {whatsappStatus.wsStatus === 'connected' || whatsappStatus.wsStatus === 'qr_pending' ? (
+                  <button
+                    onClick={async () => {
+                      setWhatsappLoading(true);
+                      try {
+                        await api.post('/whatsapp/disconnect');
+                        setWhatsappQr(null);
+                        setWhatsappStatus({ wsStatus: 'disconnected', phoneNumber: null });
+                        toast.success('WhatsApp desconectado');
+                      } catch (err: any) {
+                        toast.error(err?.response?.data?.error || 'Error al desconectar');
+                      } finally {
+                        setWhatsappLoading(false);
+                      }
+                    }}
+                    disabled={whatsappLoading}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-red-500/10 border border-red-500/20 text-red-400 text-sm font-semibold rounded-xl hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Desconectar
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ── AFIP Config (admin only) ────────────────────────────────── */}
       {user?.role === 'ADMIN' && subscription?.hasBilling && (

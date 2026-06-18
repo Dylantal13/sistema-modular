@@ -1,0 +1,54 @@
+import Dexie, { type EntityTable } from 'dexie';
+
+interface OfflineProduct {
+  id: string;
+  name: string;
+  sku: string;
+  price: number;
+  stock: number;
+  categoryId: string;
+  categoryName: string;
+  description: string;
+  isActive: boolean;
+  cachedAt: number;
+}
+
+interface OfflineCategory {
+  id: string;
+  name: string;
+  productCount: number;
+  cachedAt: number;
+}
+
+interface PendingSaleItem {
+  productId: string;
+  quantity: number;
+}
+
+interface PendingSale {
+  localId?: number;
+  idempotencyKey: string;
+  paymentMethod: string;
+  discount: number;
+  notes: string;
+  items: PendingSaleItem[];
+  total: number;
+  createdAt: string;
+  syncStatus: 'pending' | 'syncing' | 'failed';
+  errorMessage?: string;
+}
+
+const db = new Dexie('SistemaModularOffline') as Dexie & {
+  products: EntityTable<OfflineProduct, 'id'>;
+  categories: EntityTable<OfflineCategory, 'id'>;
+  pendingSales: EntityTable<PendingSale, 'localId'>;
+};
+
+db.version(1).stores({
+  products: 'id, categoryId, name, sku',
+  categories: 'id, name',
+  pendingSales: '++localId, idempotencyKey, syncStatus, createdAt',
+});
+
+export { db };
+export type { OfflineProduct, OfflineCategory, PendingSale, PendingSaleItem };
