@@ -9,9 +9,10 @@ import {
   TrendingUp, ShoppingCart, Package, Wallet, Users,
   Truck, FileText, Calendar, Radio, WifiOff,
   CreditCard, ClipboardList, RotateCcw, Sparkles,
-  CheckCircle2, Phone, Mail, MapPin, Menu, X,
+  CheckCircle2, Phone, Mail, MapPin, Menu, X, Sun, Moon,
 } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
+import { useTheme } from '@/context/ThemeContext';
 
 interface PublicPlan {
   id: string;
@@ -119,6 +120,7 @@ const fadeUp = {
 };
 
 export default function LandingPage() {
+  const { theme, toggleTheme } = useTheme();
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -151,7 +153,15 @@ export default function LandingPage() {
             <a href="#faq" className="hover:text-ivory transition-colors">FAQ</a>
           </nav>
 
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-2.5">
+            <button
+              onClick={(e) => toggleTheme(e)}
+              title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="p-2 rounded-xl text-ivory/60 hover:text-gold hover:bg-ivory/5 transition-all active:scale-90"
+              aria-label="Cambiar tema"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
             <Link
               href="/login"
               className="text-sm font-medium text-ivory/75 hover:text-ivory px-3.5 py-2 rounded-xl hover:bg-ivory/5 transition-colors"
@@ -160,20 +170,29 @@ export default function LandingPage() {
             </Link>
             <Link
               href="/signup"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold bg-gold hover:bg-gold-light text-navy px-4 py-2 rounded-xl transition-all shadow-lg shadow-gold/20"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold bg-gold hover:bg-gold-light text-navy px-4 py-2 rounded-xl transition-all shadow-lg shadow-gold/20 active:scale-95"
             >
               Empezar gratis
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
 
-          <button
-            onClick={() => setMobileMenu((v) => !v)}
-            className="md:hidden p-2 rounded-xl text-ivory/70 hover:text-ivory hover:bg-ivory/5"
-            aria-label="Menú"
-          >
-            {mobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+          <div className="md:hidden flex items-center gap-1">
+            <button
+              onClick={(e) => toggleTheme(e)}
+              className="p-2 rounded-xl text-ivory/70 hover:text-gold hover:bg-ivory/5 active:scale-90 transition-all"
+              aria-label="Cambiar tema"
+            >
+              {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            </button>
+            <button
+              onClick={() => setMobileMenu((v) => !v)}
+              className="p-2 rounded-xl text-ivory/70 hover:text-ivory hover:bg-ivory/5"
+              aria-label="Menú"
+            >
+              {mobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
         </div>
 
         <AnimatePresence>

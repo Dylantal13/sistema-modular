@@ -94,12 +94,19 @@ export default function DashboardShell({ children }: DashboardShellProps) {
                   key={tab.href}
                   href={tab.href}
                   className={clsx(
-                    'flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] font-medium transition-colors',
-                    active ? 'text-gold bg-gold/10' : 'text-ivory/45 active:text-ivory',
+                    'relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] font-medium transition-colors active:scale-95',
+                    active ? 'text-gold' : 'text-ivory/45 active:text-ivory',
                   )}
                 >
-                  <Icon className="w-5 h-5" />
-                  <span>{tab.label}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="mobileNavPill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-xl bg-gold/12 border border-gold/20"
+                    />
+                  )}
+                  <Icon className="relative z-10 w-5 h-5" />
+                  <span className="relative z-10">{tab.label}</span>
                 </Link>
               );
             })}

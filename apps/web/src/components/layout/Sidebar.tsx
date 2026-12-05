@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useAuth, type AuthSubscription } from '@/context/AuthContext';
 import { clsx } from 'clsx';
+import { motion } from 'framer-motion';
 import UpgradeModal from './UpgradeModal';
 import BrandLogo from '@/components/ui/BrandLogo';
 import { useState } from 'react';
@@ -161,15 +162,22 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                         href={item.href}
                         onClick={onClose}
                         className={clsx(
-                          'group flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all duration-150 border',
+                          'relative group flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors duration-150',
                           isActive
-                            ? 'bg-gold/12 text-gold border-gold/25 shadow-sm'
-                            : 'text-ivory/60 hover:text-ivory hover:bg-white/5 border-transparent',
+                            ? 'text-gold'
+                            : 'text-ivory/60 hover:text-ivory hover:bg-white/5',
                         )}
                       >
-                        <Icon className={clsx('w-4 h-4 flex-shrink-0', isActive ? 'text-gold' : 'text-ivory/40 group-hover:text-ivory/80')} />
-                        <span className="flex-1 truncate">{item.label}</span>
-                        {isActive && <ChevronRight className="w-3.5 h-3.5 text-gold/60 flex-shrink-0" />}
+                        {isActive && (
+                          <motion.span
+                            layoutId="sidebarActivePill"
+                            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                            className="absolute inset-0 rounded-xl bg-gold/12 border border-gold/25 shadow-sm"
+                          />
+                        )}
+                        <Icon className={clsx('relative z-10 w-4 h-4 flex-shrink-0', isActive ? 'text-gold' : 'text-ivory/40 group-hover:text-ivory/80')} />
+                        <span className="relative z-10 flex-1 truncate">{item.label}</span>
+                        {isActive && <ChevronRight className="relative z-10 w-3.5 h-3.5 text-gold/60 flex-shrink-0" />}
                       </Link>
                     );
                   })}

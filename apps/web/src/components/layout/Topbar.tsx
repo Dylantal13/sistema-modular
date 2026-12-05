@@ -76,11 +76,11 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
             Abrir POS
           </Link>
         )}
-        {/* Theme toggle */}
+        {/* Theme toggle con transición circular expansiva */}
         <button
-          onClick={toggleTheme}
+          onClick={(e) => toggleTheme(e)}
           title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-          className="p-2 text-ivory/40 hover:text-ivory hover:bg-white/5 rounded-lg transition-colors"
+          className="p-2 text-ivory/50 hover:text-gold hover:bg-white/5 rounded-xl transition-all active:scale-90"
         >
           {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
