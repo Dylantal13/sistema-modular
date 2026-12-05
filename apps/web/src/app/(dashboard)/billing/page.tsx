@@ -53,7 +53,7 @@ interface Sale {
 }
 
 type DocType      = 'REMITO' | 'MANUAL';
-type AfipDocType  = 'AFIP_B' | 'AFIP_C';
+type AfipDocType  = 'AFIP_A' | 'AFIP_B' | 'AFIP_C';
 
 interface AfipMeta {
   cuit:       string | null;
@@ -109,41 +109,56 @@ function printArcaDoc(
   const w = window.open('', '_blank', 'width=860,height=1100');
   if (!w) { alert('Habilitá los popups para imprimir.'); return; }
 
-  const isC        = doc.docType === 'AFIP_C';
-  const letter     = isC ? 'C' : 'B';
-  const codNum     = isC ? '11' : '6';
+  const docMap: Record<string, { letter: string; cod: string; title: string; tipoCmp: number; isC: boolean; isA: boolean; isB: boolean }> = {
+    AFIP_A: { letter: 'A', cod: '01', title: 'FACTURA',         tipoCmp: 1,  isC: false, isA: true,  isB: false },
+    AFIP_B: { letter: 'B', cod: '06', title: 'FACTURA',         tipoCmp: 6,  isC: false, isA: false, isB: true  },
+    AFIP_C: { letter: 'C', cod: '11', title: 'FACTURA',         tipoCmp: 11, isC: true,  isA: false, isB: false },
+    NC_A:   { letter: 'A', cod: '03', title: 'NOTA DE CRÉDITO', tipoCmp: 3,  isC: false, isA: true,  isB: false },
+    NC_B:   { letter: 'B', cod: '08', title: 'NOTA DE CRÉDITO', tipoCmp: 8,  isC: false, isA: false, isB: true  },
+    NC_C:   { letter: 'C', cod: '13', title: 'NOTA DE CRÉDITO', tipoCmp: 13, isC: true,  isA: false, isB: false },
+  };
+  const info       = docMap[doc.docType] ?? docMap.AFIP_C;
+  const letter     = info.letter;
+  const codNum     = info.cod;
   const ptoFmt     = String(meta?.puntoVenta ?? 1).padStart(4, '0');
   const numFmt     = `${ptoFmt}-${String(doc.invoiceNumber ?? 1).padStart(8, '0')}`;
-  const fecha      = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(sale.createdAt));
+  const fecha      = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(doc.createdAt || sale.createdAt));
   const rawCuit    = meta?.cuit ?? '';
   const cuitFmt    = rawCuit.match(/^(\d{2})(\d{8})(\d{1})$/) ? rawCuit.replace(/(\d{2})(\d{8})(\d{1})/, '$1-$2-$3') : rawCuit;
   const expiry     = doc.caeExpiry ? new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(doc.caeExpiry)) : '—';
   const subtotal   = sale.items.reduce((s, i) => s + Number(i.subtotal), 0);
   const descuento  = Number(sale.discount);
-  const emisorIVA  = isC ? 'Responsable Monotributo' : 'Responsable Inscripto';
-  const receptIVA  = (isC || !doc.recipientDoc) ? 'Consumidor Final' : 'Responsable Inscripto';
+  const totalNum   = Number(sale.total);
+  const neto21     = totalNum / 1.21;
+  const iva21      = totalNum - neto21;
+  const emisorIVA  = info.isC ? 'Responsable Monotributo' : 'IVA Responsable Inscripto';
+  const receptIVA  = info.isA ? 'IVA Responsable Inscripto' : 'Consumidor Final';
+  const condVenta  = PAYMENT_LABEL[sale.paymentMethod] ?? 'Contado';
 
-  // QR ARCA (solo si hay datos reales)
-  let qrHtml = `<div style="width:80px;height:80px;border:1px dashed #bbb;display:flex;align-items:center;justify-content:center;font-size:8px;color:#aaa;text-align:center">QR<br>SIMULACIÓN</div>`;
+  // QR ARCA oficial (RG AFIP 4892)
+  let qrHtml = `<div style="width:92px;height:92px;border:1px dashed #bbb;display:flex;align-items:center;justify-content:center;font-size:8px;color:#888;text-align:center">QR ARCA<br>(SIMULACIÓN)</div>`;
   if (rawCuit && doc.cae && meta?.puntoVenta) {
-    const qrPayload = {
+    const cleanRecDoc = doc.recipientDoc ? parseInt(doc.recipientDoc.replace(/\D/g, ''), 10) : 0;
+    const qrPayload: Record<string, unknown> = {
       ver: 1,
-      fecha: new Date(sale.createdAt).toISOString().slice(0, 10),
-      cuit: parseInt(rawCuit),
+      fecha: new Date(doc.createdAt || sale.createdAt).toISOString().slice(0, 10),
+      cuit: parseInt(rawCuit, 10),
       ptoVta: meta.puntoVenta,
-      tipoCmp: isC ? 11 : 6,
+      tipoCmp: info.tipoCmp,
       nroCmp: doc.invoiceNumber ?? 1,
-      importe: Number(sale.total),
+      importe: Number(totalNum.toFixed(2)),
       moneda: 'PES',
       ctz: 1,
-      tipoDocRec: 99,
-      nroDocRec: 0,
       tipoCodAut: 'E',
-      codAut: parseInt(doc.cae),
+      codAut: parseInt(doc.cae, 10),
     };
+    if (cleanRecDoc > 0) {
+      qrPayload.tipoDocRec = String(cleanRecDoc).length === 11 ? 80 : 96;
+      qrPayload.nroDocRec  = cleanRecDoc;
+    }
     const arcaUrl  = `https://www.afip.gob.ar/fe/qr/?p=${btoa(JSON.stringify(qrPayload))}`;
-    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${encodeURIComponent(arcaUrl)}`;
-    qrHtml = `<img src="${qrApiUrl}" width="80" height="80" alt="QR ARCA" style="display:block" />`;
+    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=96x96&data=${encodeURIComponent(arcaUrl)}`;
+    qrHtml = `<img src="${qrApiUrl}" width="92" height="92" alt="QR ARCA" style="display:block" />`;
   }
 
   const rows = sale.items.map((it, idx) => `
@@ -208,7 +223,7 @@ body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#000;background
       <div class="origL">ORIGINAL</div>
     </div>
     <div class="hr">
-      <div class="doctitle">FACTURA</div>
+      <div class="doctitle">${info.title}</div>
       <div class="docnum">${numFmt}</div>
       <div class="kv">Fecha de Emisión: <b>${fecha}</b></div>
       ${cuitFmt ? `<div class="kv">CUIT: <b>${cuitFmt}</b></div>` : ''}
@@ -216,10 +231,10 @@ body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#000;background
     </div>
   </div>
   <div class="client">
-    <div class="cf"><b>Nombre:</b> ${doc.recipientName ?? 'Consumidor Final'}</div>
-    <div class="cf"><b>CUIT/DNI:</b> ${doc.recipientDoc ?? '—'}</div>
-    <div class="cf"><b>Cond. IVA:</b> ${receptIVA}</div>
-    <div class="cf"><b>Cond. Venta:</b> Contado</div>
+    <div class="cf"><b>Razón Social / Nombre:</b> ${doc.recipientName ?? 'Consumidor Final'}</div>
+    <div class="cf"><b>CUIT / DNI:</b> ${doc.recipientDoc ?? '—'}</div>
+    <div class="cf"><b>Cond. frente al IVA:</b> ${receptIVA}</div>
+    <div class="cf"><b>Cond. de Venta:</b> ${condVenta}</div>
   </div>
   <div class="items">
     <table>
@@ -233,10 +248,20 @@ body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#000;background
     </table>
   </div>
   <div class="totals">
-    <div class="trow"><span>Subtotal: $</span><span>${fmtNum(subtotal)}</span></div>
-    <div class="trow"><span>Dto./Recargo: $</span><span>${descuento > 0 ? `-${fmtNum(descuento)}` : '0,00'}</span></div>
-    <div class="trow grand"><span>Total: $</span><span>${fmtNum(Number(sale.total))}</span></div>
+    ${info.isA ? `
+      <div class="trow"><span>Importe Neto Gravado: $</span><span>${fmtNum(neto21)}</span></div>
+      <div class="trow"><span>IVA 21%: $</span><span>${fmtNum(iva21)}</span></div>
+    ` : `
+      <div class="trow"><span>Subtotal: $</span><span>${fmtNum(subtotal)}</span></div>
+      <div class="trow"><span>Dto./Recargo: $</span><span>${descuento > 0 ? `-${fmtNum(descuento)}` : '0,00'}</span></div>
+    `}
+    <div class="trow grand"><span>Total: $</span><span>${fmtNum(totalNum)}</span></div>
   </div>
+  ${info.isB ? `
+  <div style="border-top:1px solid #000;padding:7px 14px;background:#fafafa;font-size:9.5px;display:flex;justify-content:space-between;align-items:center">
+    <div><b>Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)</b></div>
+    <div style="font-family:monospace">IVA Contenido: <b>$${fmtNum(iva21)}</b> &nbsp;|&nbsp; Otros Imp. Nac. Indirectos: <b>$0,00</b></div>
+  </div>` : ''}
   <div class="footer">
     <div>${qrHtml}</div>
     <div>
@@ -409,6 +434,28 @@ export default function BillingPage() {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al emitir';
       toast.error(msg);
     } finally { setAfipSaving(false); }
+  };
+
+  const handleEmitCreditNote = async (sale: Sale, doc: SaleDocument) => {
+    if (!confirm(`¿Emitir Nota de Crédito para anular el comprobante #${String(doc.invoiceNumber ?? 0).padStart(6, '0')}?`)) return;
+    try {
+      const { data: updated } = await api.post<Sale & { newDocument: SaleDocument; simulated?: boolean }>(
+        `/billing/credit-note/${doc.id}`,
+      );
+      const ncDoc = updated.newDocument;
+      setResult((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          data: prev.data.map((s) => (s.id === sale.id ? { ...s, ...updated } : s)),
+        };
+      });
+      toast.success(updated.simulated ? 'Nota de Crédito emitida (simulación)' : 'Nota de Crédito emitida en ARCA');
+      printArcaDoc({ ...sale, ...updated }, ncDoc, tenant?.name ?? 'Mi Comercio', tenant?.address, tenant?.phone, afipMeta);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al emitir Nota de Crédito';
+      toast.error(msg);
+    }
   };
 
   const openAfipModal = (sale: Sale) => {
@@ -632,7 +679,13 @@ export default function BillingPage() {
                             </span>
                           )}
                           {docs.map((doc) => {
-                            const isAfipDoc = doc.docType === 'AFIP_B' || doc.docType === 'AFIP_C';
+                            const isAfipInvoice = doc.docType === 'AFIP_A' || doc.docType === 'AFIP_B' || doc.docType === 'AFIP_C';
+                            const isNcDoc = doc.docType === 'NC_A' || doc.docType === 'NC_B' || doc.docType === 'NC_C';
+                            const isAfipDoc = isAfipInvoice || isNcDoc;
+                            const docLabelMap: Record<string, string> = {
+                              AFIP_A: 'Fact. A', AFIP_B: 'Fact. B', AFIP_C: 'Fact. C',
+                              NC_A: 'NC A', NC_B: 'NC B', NC_C: 'NC C',
+                            };
                             return (
                               <div key={doc.id} className="flex items-center gap-1.5 flex-wrap">
                                 {doc.docType === 'REMITO' ? (
@@ -643,27 +696,40 @@ export default function BillingPage() {
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold border bg-purple-500/10 text-purple-400 border-purple-500/20">
                                     <FilePenLine className="w-2.5 h-2.5" /> Fact. int.
                                   </span>
+                                ) : isNcDoc ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold border bg-rose-500/10 text-rose-400 border-rose-500/20">
+                                    <AlertCircle className="w-2.5 h-2.5" /> {docLabelMap[doc.docType]}
+                                  </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold border bg-gold/10 text-gold border-gold/25">
-                                    <CheckCircle2 className="w-2.5 h-2.5" /> {doc.docType === 'AFIP_B' ? 'Fact. B' : 'Fact. C'}
+                                    <CheckCircle2 className="w-2.5 h-2.5" /> {docLabelMap[doc.docType] ?? doc.docType}
                                   </span>
                                 )}
-                                <span className="font-mono text-[9px] text-ivory/30">#{String(doc.invoiceNumber ?? 0).padStart(6,'0')}</span>
+                                <span className="font-mono text-[9px] text-ivory/40">#{String(doc.invoiceNumber ?? 0).padStart(6,'0')}</span>
                                 {isAfipDoc && doc.cae && (
-                                  <span className="font-mono text-[9px] text-ivory/20">CAE:{doc.cae.slice(-6)}</span>
+                                  <span className="font-mono text-[9px] text-ivory/30">CAE:{doc.cae.slice(-6)}</span>
                                 )}
                                 <button
                                   onClick={() => {
-                                    if (doc.docType === 'AFIP_B' || doc.docType === 'AFIP_C') {
+                                    if (isAfipDoc) {
                                       printArcaDoc(sale, doc, tenant?.name ?? 'Mi Comercio', tenant?.address, tenant?.phone, afipMeta);
                                     } else {
                                       printDoc(sale, doc, tenant?.name ?? 'Mi Comercio');
                                     }
                                   }}
-                                  className="p-0.5 text-ivory/20 hover:text-gold transition-colors" title="Reimprimir"
+                                  className="p-0.5 text-ivory/35 hover:text-gold transition-colors" title="Reimprimir"
                                 >
-                                  <Printer className="w-2.5 h-2.5" />
+                                  <Printer className="w-3 h-3" />
                                 </button>
+                                {isAfipInvoice && (
+                                  <button
+                                    onClick={() => handleEmitCreditNote(sale, doc)}
+                                    className="px-1.5 py-0.5 rounded text-[9px] font-semibold text-rose-400 hover:bg-rose-500/15 border border-rose-500/20 transition-colors"
+                                    title="Emitir Nota de Crédito"
+                                  >
+                                    + NC
+                                  </button>
+                                )}
                               </div>
                             );
                           })}
@@ -714,26 +780,28 @@ export default function BillingPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs text-ivory/50 mb-1.5">Tipo de comprobante</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['AFIP_C', 'AFIP_B'] as AfipDocType[]).map((t) => (
+                <div className="grid grid-cols-3 gap-2">
+                  {(['AFIP_C', 'AFIP_B', 'AFIP_A'] as AfipDocType[]).map((t) => (
                     <button
                       key={t}
                       onClick={() => setAfipInvoiceType(t)}
                       className={clsx(
-                        'py-2 text-sm font-semibold rounded-xl border transition-colors',
+                        'py-2 text-xs font-semibold rounded-xl border transition-colors',
                         afipInvoiceType === t
                           ? 'bg-gold text-navy border-gold'
-                          : 'bg-white/5 text-ivory/50 border-white/10 hover:border-gold/30'
+                          : 'bg-white/5 text-ivory/60 border-white/10 hover:border-gold/30'
                       )}
                     >
-                      {t === 'AFIP_C' ? 'Factura C' : 'Factura B'}
+                      {t === 'AFIP_C' ? 'Factura C' : t === 'AFIP_B' ? 'Factura B' : 'Factura A'}
                     </button>
                   ))}
                 </div>
-                <p className="text-[10px] text-ivory/30 mt-1.5">
+                <p className="text-[10px] text-ivory/40 mt-1.5">
                   {afipInvoiceType === 'AFIP_C'
-                    ? 'Monotributistas — IVA incluido, sin discriminar'
-                    : 'Resp. inscriptos — IVA discriminado (21%)'}
+                    ? 'Monotributistas — Cód. 11 (sin discriminar IVA)'
+                    : afipInvoiceType === 'AFIP_B'
+                      ? 'Resp. Inscripto a Cons. Final — Cód. 06 (Ley 27.743)'
+                      : 'Resp. Inscripto a Resp. Inscripto — Cód. 01 (requiere CUIT)'}
                 </p>
               </div>
               <div>

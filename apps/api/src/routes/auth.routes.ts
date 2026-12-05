@@ -87,7 +87,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone },
       subscription: { ...subscription, planName: planData?.name || null },
     });
   } catch (err: unknown) {
@@ -142,7 +142,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone },
       subscription: { ...subscription, planName: planData2?.name || null },
     });
   } catch (err: unknown) {

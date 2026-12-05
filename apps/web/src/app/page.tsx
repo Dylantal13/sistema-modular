@@ -126,7 +126,7 @@ export default function LandingPage() {
 
   useEffect(() => {
     const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
-    fetch(`${apiBase}/plans`)
+    fetch(`${apiBase}/plans/public`)
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => {
         if (Array.isArray(data)) setPlans(data);
