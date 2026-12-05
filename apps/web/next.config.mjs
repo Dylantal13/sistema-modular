@@ -13,7 +13,6 @@ const extraOrigins = (process.env.ALLOWED_ORIGIN ?? '')
   .filter(Boolean);
 
 const nextConfig = {
-  output: 'standalone',
   allowedDevOrigins: ['127.0.0.1'],
   experimental: {
     serverActions: {

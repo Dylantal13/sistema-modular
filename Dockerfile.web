@@ -27,22 +27,6 @@ COPY packages/database ./packages/database
 
 RUN npm run build --workspace=apps/web
 
-# Normalize standalone output regardless of whether Next.js nests under apps/web/ or root
-RUN mkdir -p /app/standalone-out && \
-    cp -r /app/apps/web/.next/standalone/. /app/standalone-out/ && \
-    if [ -f /app/standalone-out/apps/web/server.js ]; then \
-      mkdir -p /app/standalone-out/apps/web/.next && \
-      cp -r /app/apps/web/.next/static /app/standalone-out/apps/web/.next/static && \
-      cp -r /app/apps/web/public /app/standalone-out/apps/web/public && \
-      printf '#!/bin/sh\nexec node apps/web/server.js\n' > /app/standalone-out/start.sh; \
-    else \
-      mkdir -p /app/standalone-out/.next && \
-      cp -r /app/apps/web/.next/static /app/standalone-out/.next/static && \
-      cp -r /app/apps/web/public /app/standalone-out/public && \
-      printf '#!/bin/sh\nexec node server.js\n' > /app/standalone-out/start.sh; \
-    fi && \
-    chmod +x /app/standalone-out/start.sh
-
 # ── Stage 3: Runtime ────────────────────────────────────────────────────
 FROM node:20-alpine AS runner
 WORKDIR /app
@@ -52,12 +36,14 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3001
 ENV HOSTNAME="0.0.0.0"
 
-RUN addgroup --system --gid 1001 nodejs \
-    && adduser --system --uid 1001 nextjs
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/package.json ./
+COPY --from=builder /app/apps/web/package.json ./apps/web/package.json
+COPY --from=builder /app/apps/web/next.config.mjs ./apps/web/next.config.mjs
+COPY --from=builder /app/apps/web/public ./apps/web/public
+COPY --from=builder /app/apps/web/.next ./apps/web/.next
 
-COPY --from=builder --chown=nextjs:nodejs /app/standalone-out ./
-
-USER nextjs
 EXPOSE 3001
 
-CMD ["sh", "./start.sh"]
+WORKDIR /app/apps/web
+CMD ["/app/node_modules/.bin/next", "start", "-H", "0.0.0.0", "-p", "3001"]
