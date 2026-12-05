@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Store, MessageCircle, Phone, Mail, MapPin, ArrowRight } from 'lucide-react';
+import BrandLogo from '@/components/ui/BrandLogo';
 
 const SALES_CTA = 'https://wa.me/5492215951728?text=Hola%2C%20quiero%20contratar%20un%20plan%20de%20Sistema%20Modular';
 
@@ -9,9 +10,8 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       {/* Navbar */}
       <nav className="sticky top-0 z-50 bg-navy/95 backdrop-blur-sm border-b border-gold/10">
         <div className="flex items-center justify-between px-6 py-3 max-w-6xl mx-auto">
-          <Link href="/" className="flex items-center gap-2">
-            <img src="/logo.svg" alt="Sistema Modular" className="w-7 h-7 object-contain" />
-            <span className="font-bold text-ivory text-xs">Sistema Modular</span>
+          <Link href="/" className="hover:opacity-95 transition-opacity">
+            <BrandLogo size="sm" showText />
           </Link>
           <div className="flex items-center gap-2 sm:gap-4">
             <Link href="/#planes" className="text-xs text-ivory/50 hover:text-ivory transition-colors hidden sm:inline">Planes</Link>
@@ -33,9 +33,8 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
         <div className="max-w-5xl mx-auto px-4 py-10">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
             <div>
-              <div className="flex items-center gap-2 mb-3">
-                <img src="/logo.svg" alt="Sistema Modular" className="w-7 h-7 object-contain" />
-                <span className="font-bold text-ivory text-xs">Sistema Modular</span>
+              <div className="mb-3">
+                <BrandLogo size="sm" showText />
               </div>
               <p className="text-[10px] text-ivory/30 leading-relaxed">Plataforma de gestión integral para comercios argentinos.</p>
             </div>

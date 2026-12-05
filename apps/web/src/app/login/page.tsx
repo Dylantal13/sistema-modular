@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Layers, Eye, EyeOff, Loader2, AlertCircle, Hash } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import BrandLogo from '@/components/ui/BrandLogo';
 
 export default function LoginPage() {
   const { login, pinLogin, isAuthenticated } = useAuth();
@@ -114,8 +115,8 @@ export default function LoginPage() {
         <div className="bg-navy-light border border-gold/10 rounded-2xl shadow-2xl shadow-black/40 p-8 animate-scale-in">
           {/* Logo */}
           <div className="flex flex-col items-center mb-8">
-            <div className="w-14 h-14 bg-white/5 border border-gold/20 rounded-2xl flex items-center justify-center p-2.5 shadow-lg shadow-black/20 mb-4">
-              <img src="/logo.svg" alt="Sistema Modular" className="w-full h-full object-contain" />
+            <div className="mb-4">
+              <BrandLogo size="lg" />
             </div>
             <h1 className="text-xl font-bold text-ivory">Sistema Modular</h1>
             <p className="text-sm text-ivory/40 mt-1">Ingresá a tu comercio</p>

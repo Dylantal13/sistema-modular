@@ -38,6 +38,7 @@ import {
 import { useAuth, type AuthSubscription } from '@/context/AuthContext';
 import { clsx } from 'clsx';
 import UpgradeModal from './UpgradeModal';
+import BrandLogo from '@/components/ui/BrandLogo';
 import { useState, useEffect } from 'react';
 
 interface SidebarProps {
@@ -122,15 +123,13 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       )}>
 
       {/* ── Brand ─────────────────────────────────────────── */}
-      <div className="h-16 flex items-center gap-3 px-5 border-b border-gold/10 flex-shrink-0">
-        <div className="w-8 h-8 bg-white/5 border border-gold/20 rounded-xl flex items-center justify-center p-1 flex-shrink-0">
-          <img src="/logo.svg" alt="Sistema Modular" className="w-full h-full object-contain" />
-        </div>
+      <div className="h-16 flex items-center gap-3 px-5 border-b border-ivory/10 flex-shrink-0">
+        <BrandLogo size="sm" />
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ivory truncate leading-tight">
             {tenant?.name ?? 'Sistema Modular'}
           </p>
-          <span className="inline-block px-1.5 py-0.5 bg-gold/15 text-gold text-[10px] font-semibold rounded leading-tight tracking-wide uppercase">
+          <span className="inline-block mt-0.5 px-1.5 py-0.5 bg-gold/15 text-gold text-[10px] font-semibold rounded leading-tight tracking-wide uppercase">
             {planLabel}
           </span>
         </div>

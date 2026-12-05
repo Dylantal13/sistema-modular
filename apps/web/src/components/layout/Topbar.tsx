@@ -1,29 +1,39 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { LogOut, Sun, Moon, Menu } from 'lucide-react';
+import Link from 'next/link';
+import { LogOut, Sun, Moon, Menu, ShoppingCart } from 'lucide-react';
 import NotificationsDropdown from './NotificationsDropdown';
 import ConnectivityIndicator from './ConnectivityIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 
 const PAGE_TITLES: Record<string, string> = {
-  '/dashboard':   'Dashboard',
-  '/pos':         'Punto de Venta',
-  '/ventas':      'Historial de Ventas',
-  '/inventory':   'Inventario',
-  '/categories':  'Categorías',
-  '/stats':       'Estadísticas',
-  '/billing':     'Facturación',
-  '/audit':       'Auditoría',
-  '/compras':     'Compras',
-  '/reportes':    'Reportes Avanzados',
-  '/employees':   'Empleados',
-  '/caja':        'Control de Caja',
-  '/proveedores': 'Proveedores',
-  '/settings':    'Configuración',
-  '/expiry':      'Vencimientos',
-  '/compras/scan':'Escanear Factura',
+  '/dashboard':        'Dashboard',
+  '/pos':              'Punto de Venta',
+  '/ventas':           'Historial de Ventas',
+  '/inventory':        'Inventario',
+  '/categories':       'Categorías',
+  '/stats':            'Estadísticas',
+  '/billing':          'Facturación ARCA',
+  '/audit':            'Auditoría',
+  '/compras':          'Compras',
+  '/reportes':         'Reportes Avanzados',
+  '/employees':        'Empleados',
+  '/caja':             'Control de Caja',
+  '/proveedores':      'Proveedores',
+  '/gastos':           'Gastos Operativos',
+  '/cotizaciones':     'Cotizaciones',
+  '/devoluciones':     'Devoluciones',
+  '/clientes':         'Clientes (CRM)',
+  '/cuenta-corriente': 'Cuenta Corriente',
+  '/financiero':       'Reportes Financieros',
+  '/pedidos-auto':     'Pedidos Automáticos',
+  '/notificaciones':   'Notificaciones',
+  '/turnos':           'Turnos y Agenda',
+  '/live':             'Panel en Vivo',
+  '/settings':         'Configuración',
+  '/expiry':           'Vencimientos',
 };
 
 interface TopbarProps {
@@ -32,31 +42,40 @@ interface TopbarProps {
 
 export default function Topbar({ onMenuToggle }: TopbarProps) {
   const pathname = usePathname();
-  const { user, tenant, logout } = useAuth();
+  const { user, tenant, subscription, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
 
   const title = PAGE_TITLES[pathname] ?? 'Sistema Modular';
 
   return (
-    <header className="h-14 flex-shrink-0 flex items-center justify-between px-4 md:px-6 bg-navy/95 backdrop-blur-sm border-b border-gold/10 relative z-[50]">
+    <header className="h-14 flex-shrink-0 flex items-center justify-between px-4 md:px-6 bg-navy-light/80 backdrop-blur-xl border-b border-ivory/10 relative z-[50]">
       {/* ── Page title ──────────────────────────────────────── */}
       <div className="flex items-center gap-3">
         {/* Hamburger — solo visible en mobile */}
         <button
           onClick={onMenuToggle}
-          className="md:hidden p-2 -ml-1 text-ivory/40 hover:text-ivory hover:bg-white/5 rounded-lg transition-colors"
+          className="md:hidden p-2 -ml-1 text-ivory/50 hover:text-ivory hover:bg-ivory/5 rounded-xl transition-colors"
           aria-label="Abrir menú"
         >
           <Menu className="w-5 h-5" />
         </button>
         <div>
           <h1 className="text-sm font-semibold text-ivory leading-tight">{title}</h1>
-          <p className="text-xs text-ivory/40 leading-tight">{tenant?.name}</p>
+          <p className="text-[11px] text-ivory/45 leading-tight">{tenant?.name}</p>
         </div>
       </div>
 
       {/* ── Right actions ────────────────────────────────────── */}
       <div className="flex items-center gap-2">
+        {subscription?.hasPOS && pathname !== '/pos' && (
+          <Link
+            href="/pos"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-semibold transition-colors"
+          >
+            <ShoppingCart className="w-3.5 h-3.5" />
+            Abrir POS
+          </Link>
+        )}
         {/* Theme toggle */}
         <button
           onClick={toggleTheme}

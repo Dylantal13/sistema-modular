@@ -93,17 +93,25 @@
 
   /* Glass effect */
   .glass {
-    background: rgba(10, 10, 58, 0.7);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgb(var(--color-navy-light) / 0.72);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+
+  /* Subtle architectural grid background */
+  .bg-grid-subtle {
+    background-image:
+      linear-gradient(to right, rgb(var(--color-ivory) / 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--color-ivory) / 0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
   }
 
   /* Glow effect on hover */
   .glow-hover {
-    transition: box-shadow 0.3s ease;
+    transition: box-shadow 0.3s ease, transform 0.25s ease, border-color 0.25s ease;
   }
   .glow-hover:hover {
-    box-shadow: 0 0 30px rgba(239, 186, 52, 0.4);
+    box-shadow: 0 12px 40px -10px rgb(var(--color-gold) / 0.25);
   }
 
   /* Smooth scroll */
@@ -113,40 +121,45 @@
 }
 
 @layer base {
-  /* ── Dark theme (default) — RGB channel values (no rgb() wrapper) ── */
+  /* ── Dark theme (default) — Obsidian Slate + Refined Amber/Gold ── */
   :root {
-    --color-navy:        0 0 39;
-    --color-navy-light:  10 10 58;
-    --color-navy-muted:  17 17 80;
-    --color-gold:        239 186 52;
-    --color-gold-dark:   114 89 25;
-    --color-gold-light:  245 207 110;
-    --color-maroon:      38 0 0;
-    --color-maroon-light: 64 0 0;
-    --color-ivory:       240 242 244;
-    --color-ivory-dark:  200 205 212;
-    --color-ivory-muted: 138 144 153;
+    --color-navy:         9 13 22;
+    --color-navy-light:   15 21 35;
+    --color-navy-muted:   24 33 52;
+    --color-gold:         245 184 65;
+    --color-gold-dark:    194 128 24;
+    --color-gold-light:   252 211 117;
+    --color-maroon:       48 12 20;
+    --color-maroon-light: 76 18 30;
+    --color-ivory:        248 250 252;
+    --color-ivory-dark:   203 213 225;
+    --color-ivory-muted:  148 163 184;
     color-scheme: dark;
   }
 
-  /* ── Light theme — toggle via <html class="light"> ── */
+  /* ── Light theme — Crisp Pearl White + Slate + Rich Amber ── */
   html.light {
-    --color-navy:        248 247 242;
-    --color-navy-light:  238 234 224;
-    --color-navy-muted:  224 219 208;
-    --color-gold:        180 136 6;
-    --color-gold-dark:   120 92 4;
-    --color-gold-light:  210 166 20;
-    --color-maroon:      38 0 0;
-    --color-maroon-light: 64 0 0;
-    --color-ivory:       12 8 42;
-    --color-ivory-dark:  40 36 76;
-    --color-ivory-muted: 100 96 134;
+    --color-navy:         248 250 252;
+    --color-navy-light:   255 255 255;
+    --color-navy-muted:   241 245 249;
+    --color-gold:         202 138 4;
+    --color-gold-dark:    161 98 7;
+    --color-gold-light:   234 179 8;
+    --color-maroon:       64 12 20;
+    --color-maroon-light: 96 18 30;
+    --color-ivory:        15 23 42;
+    --color-ivory-dark:   51 65 85;
+    --color-ivory-muted:  100 116 139;
     color-scheme: light;
   }
 
   * {
-    border-color: rgb(var(--color-ivory) / 0.05);
+    border-color: rgb(var(--color-ivory) / 0.08);
+  }
+
+  ::selection {
+    background-color: rgb(var(--color-gold) / 0.25);
+    color: rgb(var(--color-ivory));
   }
 
   body {
@@ -154,30 +167,19 @@
     color: rgb(var(--color-ivory));
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    transition: background-color 0.3s ease, color 0.3s ease;
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
 
-  /* All bg/border/text props also transition on theme switch */
-  *, *::before, *::after {
-    transition-property: background-color, border-color, color, fill, stroke;
-    transition-duration: 0.2s;
-    transition-timing-function: ease;
-  }
-  /* Exclude elements that shouldn't transition (e.g. animated spinners) */
-  [data-no-transition], [data-no-transition] * {
-    transition: none !important;
-  }
-
-  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track {
-    background-color: rgb(var(--color-navy-light));
+    background-color: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background-color: rgb(var(--color-gold-dark) / 0.6);
+    background-color: rgb(var(--color-ivory) / 0.14);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background-color: rgb(var(--color-gold-dark));
+    background-color: rgb(var(--color-gold) / 0.5);
     border-radius: 9999px;
   }
 }

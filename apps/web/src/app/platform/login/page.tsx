@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Shield, Eye, EyeOff } from 'lucide-react';
+import BrandLogo from '@/components/ui/BrandLogo';
 import { usePlatformAuth } from '@/context/PlatformAuthContext';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
@@ -41,8 +42,8 @@ export default function PlatformLoginPage() {
       >
         {/* Logo */}
         <div className="text-center mb-8">
-          <div className="w-14 h-14 bg-white/5 border border-gold/20 rounded-2xl flex items-center justify-center p-2.5 mx-auto mb-4 shadow-lg shadow-black/20">
-            <img src="/logo.svg" alt="Sistema Modular" className="w-full h-full object-contain" />
+          <div className="flex justify-center mb-4">
+            <BrandLogo size="lg" />
           </div>
           <h1 className="text-xl font-bold text-ivory">Panel de Administración</h1>
           <p className="text-sm text-ivory/40 mt-1">Acceso exclusivo para administradores de la plataforma</p>
