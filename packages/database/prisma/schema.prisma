@@ -121,6 +121,7 @@ model Tenant {
   scannedInvoices      ScannedInvoice[]
   invoiceSequences     InvoiceSequence[]
   billingQueueItems    BillingQueueItem[]
+  promotions           Promotion[]
 
   @@map("tenants")
 }
@@ -1089,4 +1090,32 @@ model BillingQueueItem {
   @@index([tenantId, status])
   @@index([status, nextRetryAt])
   @@map("billing_queue_items")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PROMOTION — Promociones y campañas de descuento (Navidad, categorías, etc.)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Promotion {
+  id            String    @id @default(cuid())
+  tenantId      String
+  name          String
+  description   String?
+  type          String    @default("PERCENTAGE") // PERCENTAGE | FIXED
+  value         Decimal   @db.Decimal(12, 2)
+  scope         String    @default("ALL")        // ALL | CATEGORY | PRODUCTS
+  categoryId    String?
+  productIds    String[]  @default([])
+  paymentMethod String?                          // null = todos, o CASH | CARD | TRANSFER
+  minPurchase   Decimal?  @db.Decimal(12, 2)
+  startsAt      DateTime?
+  endsAt        DateTime?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, isActive])
+  @@map("promotions")
 }

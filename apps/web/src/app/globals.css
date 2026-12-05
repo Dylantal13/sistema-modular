@@ -156,19 +156,19 @@ html.theme-transitioning *::after {
     color-scheme: dark;
   }
 
-  /* ── Light theme — Warm Alabaster + Crisp White Cards + Rich Gold ── */
+  /* ── Light theme — Crisp Daylight Editorial (High Legibility WCAG AA) ── */
   html.light {
-    --color-navy:         247 245 240;
+    --color-navy:         244 246 249;
     --color-navy-light:   255 255 255;
-    --color-navy-muted:   238 234 226;
-    --color-gold:         176 116 10;
-    --color-gold-dark:    138 88 6;
-    --color-gold-light:   214 148 22;
+    --color-navy-muted:   232 236 242;
+    --color-gold:         161 98 7;
+    --color-gold-dark:    120 72 4;
+    --color-gold-light:   194 120 12;
     --color-maroon:       127 29 29;
     --color-maroon-light: 153 27 27;
-    --color-ivory:        18 24 38;
-    --color-ivory-dark:   51 65 85;
-    --color-ivory-muted:  92 106 128;
+    --color-ivory:        15 23 42;
+    --color-ivory-dark:   30 41 59;
+    --color-ivory-muted:  71 85 105;
     color-scheme: light;
   }
 
@@ -188,37 +188,56 @@ html.theme-transitioning *::after {
       0 8px 28px -8px rgb(0 0 0 / 0.45);
   }
 
-  /* Premium depth & contrast in Light mode */
+  /* Premium depth & high-contrast legibility in Light mode */
   html.light body {
-    background-image: radial-gradient(ellipse 80% 50% at 50% -15%, rgb(var(--color-gold) / 0.09), transparent 60%);
+    background-image: radial-gradient(ellipse 80% 50% at 50% -15%, rgb(217 150 18 / 0.08), transparent 60%);
+  }
+  html.light .bg-gold.text-navy {
+    color: #ffffff !important;
   }
   html.light .bg-white\/5,
   html.light .bg-white\/3 {
-    background-color: rgb(18 24 38 / 0.045) !important;
+    background-color: rgb(15 23 42 / 0.04) !important;
   }
   html.light .bg-white\/10,
   html.light .hover\:bg-white\/10:hover,
   html.light .hover\:bg-white\/5:hover {
-    background-color: rgb(18 24 38 / 0.085) !important;
+    background-color: rgb(15 23 42 / 0.08) !important;
   }
   html.light .bg-navy-light {
+    border-color: rgb(15 23 42 / 0.1) !important;
     box-shadow:
-      0 1px 2px 0 rgb(18 24 38 / 0.05),
-      0 8px 24px -6px rgb(18 24 38 / 0.07);
+      0 1px 2px 0 rgb(15 23 42 / 0.05),
+      0 6px 20px -6px rgb(15 23 42 / 0.08);
   }
   html.light .border-gold\/10,
   html.light .border-gold\/15,
-  html.light .border-ivory\/10 {
-    border-color: rgb(18 24 38 / 0.11) !important;
+  html.light .border-ivory\/10,
+  html.light .border-white\/10 {
+    border-color: rgb(15 23 42 / 0.13) !important;
   }
+  html.light .text-ivory\/20,
+  html.light .text-ivory\/25,
   html.light .text-ivory\/30,
   html.light .text-ivory\/35,
-  html.light .text-ivory\/40 {
-    color: rgb(71 85 105 / 0.85) !important;
+  html.light .text-ivory\/40,
+  html.light .text-ivory\/45 {
+    color: rgb(71 85 105) !important;
+  }
+  html.light .text-ivory\/50,
+  html.light .text-ivory\/55,
+  html.light .text-ivory\/60,
+  html.light .text-ivory\/65 {
+    color: rgb(51 65 85) !important;
+  }
+  html.light .text-ivory\/70,
+  html.light .text-ivory\/75,
+  html.light .text-ivory\/80 {
+    color: rgb(30 41 59) !important;
   }
   html.light .placeholder-ivory\/20::placeholder,
   html.light .placeholder\:text-ivory\/25::placeholder {
-    color: rgb(100 116 139 / 0.8) !important;
+    color: rgb(100 116 139) !important;
   }
 
   /* Better focus ring for accessibility across all ages */

@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
@@ -30,6 +30,18 @@ interface Category {
   id: string;
   name: string;
   _count: { products: number };
+}
+
+interface ActivePromotion {
+  id: string;
+  name: string;
+  type: 'PERCENTAGE' | 'FIXED';
+  value: string;
+  scope: 'ALL' | 'CATEGORY' | 'PRODUCTS';
+  categoryId: string | null;
+  productIds: string[];
+  paymentMethod: PaymentMethod | null;
+  minPurchase: string | null;
 }
 
 interface CartItem {
@@ -80,6 +92,8 @@ export default function POSPage() {
   // ── Remote data ───────────────────────────────────────────────────────
   const [products,   setProducts]   = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [promotions, setPromotions] = useState<ActivePromotion[]>([]);
+  const [appliedPromoId, setAppliedPromoId] = useState<string>('');
   const [isLoading,  setIsLoading]  = useState(true);
   const [loadError,  setLoadError]  = useState<string | null>(null);
 
@@ -146,16 +160,19 @@ export default function POSPage() {
     }
 
     try {
-      const [prodRes, catRes] = await Promise.all([
+      const [prodRes, catRes, promoRes] = await Promise.all([
         api.get('/products', { params: { limit: 9999 } }),
         api.get('/categories'),
+        api.get<ActivePromotion[]>('/promotions/active').catch(() => ({ data: [] as ActivePromotion[] })),
       ]);
 
       const productsData = Array.isArray(prodRes.data) ? prodRes.data : prodRes.data?.data ?? [];
       const categoriesData = Array.isArray(catRes.data) ? catRes.data : [];
+      const promosData = Array.isArray(promoRes.data) ? promoRes.data : [];
 
       setProducts(productsData);
       setCategories(categoriesData);
+      setPromotions(promosData);
 
       syncManager.syncCatalog().catch(() => {});
     } catch {
@@ -308,9 +325,56 @@ export default function POSPage() {
     }
   };
 
+  const applyPromotion = (promoId: string) => {
+    setAppliedPromoId(promoId);
+    if (!promoId) {
+      setDiscount('');
+      return;
+    }
+    const promo = promotions.find((p) => p.id === promoId);
+    if (!promo) return;
+
+    if (promo.minPurchase && subtotal < Number(promo.minPurchase)) {
+      toast.error(`Esta promoción requiere una compra mínima de ${fmt(Number(promo.minPurchase))}`);
+      setAppliedPromoId('');
+      return;
+    }
+    if (promo.paymentMethod && promo.paymentMethod !== paymentMethod) {
+      setPaymentMethod(promo.paymentMethod);
+    }
+
+    const eligibleSubtotal = cart.reduce((sum, item) => {
+      if (promo.scope === 'ALL') return sum + item.price * item.qty;
+      if (promo.scope === 'PRODUCTS') {
+        return promo.productIds.includes(item.productId) ? sum + item.price * item.qty : sum;
+      }
+      if (promo.scope === 'CATEGORY') {
+        const prod = products.find((p) => p.id === item.productId);
+        return prod?.category?.id === promo.categoryId ? sum + item.price * item.qty : sum;
+      }
+      return sum;
+    }, 0);
+
+    if (eligibleSubtotal <= 0) {
+      toast.error('Ningún producto del carrito aplica para esta promoción');
+      setAppliedPromoId('');
+      return;
+    }
+
+    const val = Number(promo.value);
+    const calcDiscount = promo.type === 'PERCENTAGE'
+      ? Math.round((eligibleSubtotal * val) / 100)
+      : Math.min(val, eligibleSubtotal);
+
+    setDiscount(String(calcDiscount));
+    setNotes((prev) => (prev ? prev : `Promo: ${promo.name}`));
+    toast.success(`Promoción "${promo.name}" aplicada (-${fmt(calcDiscount)})`);
+  };
+
   const startNewSale = () => {
     setCart([]);
     setDiscount('');
+    setAppliedPromoId('');
     setNotes('');
     setPaymentMethod('CASH');
     setCashReceived('');
@@ -677,6 +741,27 @@ export default function POSPage() {
                     <span className="text-ivory/40">Subtotal</span>
                     <span className="text-ivory tabular-nums">{fmt(subtotal)}</span>
                   </div>
+
+                  {/* Promociones activas (1 clic) */}
+                  {promotions.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-medium text-gold flex items-center gap-1 flex-shrink-0">
+                        <Percent className="w-3.5 h-3.5" /> Promo
+                      </label>
+                      <select
+                        value={appliedPromoId}
+                        onChange={(e) => applyPromotion(e.target.value)}
+                        className="flex-1 bg-white/5 border border-gold/25 focus:border-gold text-ivory text-xs rounded-xl px-2.5 py-1.5 outline-none"
+                      >
+                        <option value="" className="bg-navy text-ivory">Sin promoción</option>
+                        {promotions.map((p) => (
+                          <option key={p.id} value={p.id} className="bg-navy text-ivory">
+                            {p.name} ({p.type === 'PERCENTAGE' ? `${Number(p.value)}%` : fmt(Number(p.value))})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
                   {/* Discount row */}
                   <div className="flex items-center gap-2">

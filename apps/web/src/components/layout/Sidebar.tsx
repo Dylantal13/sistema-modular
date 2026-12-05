@@ -31,6 +31,7 @@ import {
   Calendar,
   Lock,
   Sparkles,
+  Percent,
 } from 'lucide-react';
 import { useAuth, type AuthSubscription } from '@/context/AuthContext';
 import { clsx } from 'clsx';
@@ -64,6 +65,7 @@ const NAV_ITEMS: NavItem[] = [
   // Operación
   { href: '/dashboard',    label: 'Inicio',           icon: LayoutDashboard, flag: null,              group: 'operacion' },
   { href: '/pos',          label: 'Punto de Venta',   icon: ShoppingCart,    flag: 'hasPOS',          group: 'operacion' },
+  { href: '/promociones',  label: 'Promociones',      icon: Percent,         flag: 'hasPOS',          group: 'operacion' },
   { href: '/ventas',       label: 'Ventas',           icon: Receipt,         flag: 'hasPOS',          group: 'operacion' },
   { href: '/caja',         label: 'Caja',             icon: Wallet,          flag: 'hasCashRegister', group: 'operacion' },
   { href: '/turnos',       label: 'Turnos',           icon: CalendarCheck,   flag: 'hasAppointments', group: 'operacion' },

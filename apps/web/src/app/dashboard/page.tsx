@@ -6,8 +6,9 @@ import api from '@/lib/api';
 import { useQuery } from '@tanstack/react-query';
 import {
   Package, ShoppingCart, TrendingUp, Users,
-  ArrowRight, AlertTriangle,
+  ArrowRight, AlertTriangle, Percent, FileText,
 } from 'lucide-react';
+import { motion } from 'framer-motion';
 import Link from 'next/link';
 import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis,
@@ -52,69 +53,83 @@ function DashboardContent() {
     { label: 'Usuarios',          value: stats ? String(stats.userCount)     : '—',        icon: Users,       color: 'text-orange-400', bg: 'bg-orange-500/10' },
   ];
 
-  const modules = [
-    { key: 'hasPOS',     label: 'Punto de Venta', href: '/pos',       color: 'blue'   },
-    { key: 'hasStats',   label: 'Estadísticas',   href: '/stats',     color: 'purple' },
-    { key: 'hasBilling', label: 'Facturación',    href: '/billing',   color: 'amber'  },
-  ] as const;
+  const quickActions = [
+    { label: 'Punto de Venta',   desc: 'Cobrar nueva venta',    href: '/pos',         icon: ShoppingCart, enabled: !!subscription?.hasPOS },
+    { label: 'Promociones',      desc: 'Campañas y descuentos', href: '/promociones', icon: Percent,      enabled: !!subscription?.hasPOS },
+    { label: 'Inventario',       desc: 'Productos y stock',     href: '/inventory',   icon: Package,      enabled: true },
+    { label: 'Facturación ARCA', desc: 'Facturas A, B, C y NC', href: '/billing',     icon: FileText,     enabled: !!subscription?.hasBilling },
+  ].filter((a) => a.enabled);
 
   return (
-    <div className="space-y-6 max-w-6xl animate-fade-in">
-      {/* Welcome */}
-      <div>
-        <h2 className="text-lg font-semibold text-ivory">
-          Bienvenido, {user?.name?.split(' ')[0]} 👋
-        </h2>
-        <p className="text-sm text-ivory/40 mt-0.5">
-          {tenant?.name} · {new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}
-        </p>
+    <div className="space-y-6 max-w-6xl mx-auto">
+      {/* Welcome header + primary CTA */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-ivory">
+            Hola, {user?.name?.split(' ')[0]}
+          </h2>
+          <p className="text-sm text-ivory/55 mt-0.5 capitalize">
+            {tenant?.name} · {new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}
+          </p>
+        </div>
+        {subscription?.hasPOS && (
+          <Link
+            href="/pos"
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm shadow-lg shadow-gold/20 transition-all hover:-translate-y-0.5 active:scale-95"
+          >
+            <ShoppingCart className="w-4 h-4" />
+            Nueva Venta (POS)
+          </Link>
+        )}
       </div>
 
       {/* KPI cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 stagger-children">
-        {kpis.map(({ label, value, icon: Icon, color, bg }) => (
-          <div key={label} className="bg-navy-light border border-gold/10 rounded-2xl p-5 animate-fade-in-up">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {kpis.map(({ label, value, icon: Icon, color, bg }, i) => (
+          <motion.div
+            key={label}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: i * 0.05 }}
+            className="bg-navy-light border border-ivory/10 hover:border-gold/30 rounded-2xl p-5 transition-colors"
+          >
             <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-medium text-ivory/40">{label}</p>
+              <p className="text-xs font-semibold text-ivory/55">{label}</p>
               <div className={`p-2 ${bg} rounded-xl`}>
                 <Icon className={`w-4 h-4 ${color}`} />
               </div>
             </div>
-            <p className="text-2xl font-bold text-ivory">{value}</p>
-          </div>
+            <p className="text-2xl sm:text-3xl font-extrabold text-ivory tabular-nums">{value}</p>
+          </motion.div>
         ))}
       </div>
 
-      {/* Módulos activos */}
-      <div className="bg-navy-light border border-gold/10 rounded-2xl p-5 animate-fade-in-up">
-        <h3 className="text-sm font-semibold text-ivory mb-3">Módulos de tu plan</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {modules.map(({ key, label, href, color }) => {
-            const isActive = subscription?.[key] ?? false;
-            const colorMap = {
-              blue:   { badge: 'bg-blue-500/10 border-blue-500/20 text-blue-400',   dot: 'bg-blue-500'   },
-              purple: { badge: 'bg-purple-500/10 border-purple-500/20 text-purple-400', dot: 'bg-purple-500' },
-              amber:  { badge: 'bg-amber-500/10 border-amber-500/20 text-amber-400',  dot: 'bg-amber-500'  },
-            } as const;
-            const styles = colorMap[color];
-            return (
+      {/* Accesos rápidos grandes y claros */}
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-ivory/45 mb-3">Accesos rápidos</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {quickActions.map(({ label, desc, href, icon: Icon }, i) => (
+            <motion.div
+              key={href}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, delay: 0.15 + i * 0.04 }}
+            >
               <Link
-                key={key}
-                href={isActive ? href : '#'}
-                className={`flex items-center justify-between p-3.5 rounded-xl border transition-all ${
-                  isActive
-                    ? `${styles.badge} hover:opacity-90`
-                    : 'bg-white/5 border-gold/10 text-ivory/30 cursor-not-allowed'
-                }`}
+                href={href}
+                className="group flex items-center gap-3.5 p-4 rounded-2xl bg-navy-light border border-ivory/10 hover:border-gold/40 transition-all hover:-translate-y-0.5 active:scale-[0.98]"
               >
-                <div className="flex items-center gap-2">
-                  <span className={`w-1.5 h-1.5 rounded-full ${isActive ? styles.dot : 'bg-ivory/20'}`} />
-                  <span className="text-sm font-medium">{label}</span>
+                <div className="w-11 h-11 rounded-xl bg-gold/12 border border-gold/25 flex items-center justify-center flex-shrink-0 group-hover:bg-gold/20 transition-colors">
+                  <Icon className="w-5 h-5 text-gold" />
                 </div>
-                {isActive && <ArrowRight className="w-3.5 h-3.5 opacity-60" />}
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-ivory group-hover:text-gold transition-colors truncate">{label}</p>
+                  <p className="text-xs text-ivory/50 truncate">{desc}</p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-ivory/30 group-hover:text-gold group-hover:translate-x-0.5 transition-all flex-shrink-0" />
               </Link>
-            );
-          })}
+            </motion.div>
+          ))}
         </div>
       </div>
 
