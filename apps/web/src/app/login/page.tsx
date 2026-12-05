@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, FormEvent, useRef } from 'react';
+import { useState, useEffect, FormEvent, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Fish, Eye, EyeOff, Loader2, AlertCircle, Hash } from 'lucide-react';
+import { Layers, Eye, EyeOff, Loader2, AlertCircle, Hash } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
 export default function LoginPage() {
@@ -15,19 +15,33 @@ export default function LoginPage() {
 
   // ── Email login form ──────────────────────────────────────────────────
   const [form, setForm] = useState({
-    tenantSlug: 'pesca-del-sur',
-    email: 'admin@pescadelsur.com',
+    tenantSlug: '',
+    email: '',
     password: '',
   });
   const [showPassword, setShowPassword] = useState(false);
 
   // ── PIN login ─────────────────────────────────────────────────────────
-  const [pinSlug, setPinSlug]   = useState('pesca-del-sur');
+  const [pinSlug, setPinSlug]   = useState('');
   const [pin,     setPin]       = useState('');
   const pinRefs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
 
   const [isLoading, setIsLoading] = useState(false);
   const [error,     setError]     = useState<string | null>(null);
+
+  // Leer ?slug=... de la URL o recordar el último comercio usado
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlSlug = params.get('slug')?.trim();
+      const savedSlug = localStorage.getItem('sm_last_slug') || '';
+      const initialSlug = urlSlug || savedSlug;
+      if (initialSlug) {
+        setForm((f) => ({ ...f, tenantSlug: initialSlug }));
+        setPinSlug(initialSlug);
+      }
+    } catch { /* ignore */ }
+  }, []);
 
   // Si ya está autenticado, redirige al dashboard
   if (isAuthenticated) { router.push('/dashboard'); return null; }
@@ -42,6 +56,7 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await login(form);
+      try { localStorage.setItem('sm_last_slug', form.tenantSlug.trim()); } catch { /* ignore */ }
       router.push('/dashboard');
     } catch (err: unknown) {
       const msg =
@@ -73,6 +88,7 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await pinLogin(pinValue, pinSlug);
+      try { localStorage.setItem('sm_last_slug', pinSlug.trim()); } catch { /* ignore */ }
       router.push('/dashboard');
     } catch (err: unknown) {
       const msg =
@@ -99,7 +115,7 @@ export default function LoginPage() {
           {/* Logo */}
           <div className="flex flex-col items-center mb-8">
             <div className="w-12 h-12 bg-gold rounded-2xl flex items-center justify-center shadow-lg shadow-gold/30 mb-4">
-              <Fish className="w-6 h-6 text-navy" />
+              <Layers className="w-6 h-6 text-navy" />
             </div>
             <h1 className="text-xl font-bold text-ivory">Sistema Modular</h1>
             <p className="text-sm text-ivory/40 mt-1">Ingresá a tu comercio</p>
@@ -206,27 +222,14 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* Demo hint */}
-          <div className="mt-6 pt-5 border-t border-gold/10">
-            <p className="text-xs text-ivory/25 text-center mb-2">Credenciales de demo</p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setForm({ tenantSlug: 'pesca-del-sur', email: 'admin@pescadelsur.com', password: 'Admin1234!' })}
-                className="text-xs bg-white/5 hover:bg-white/10 text-ivory/50 hover:text-ivory rounded-lg px-3 py-2 transition-colors text-left"
-              >
-                <span className="block font-medium text-gold">Admin</span>
-                <span className="text-ivory/30">Admin1234!</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setForm({ tenantSlug: 'pesca-del-sur', email: 'laura@pescadelsur.com', password: 'Empleado123!' })}
-                className="text-xs bg-white/5 hover:bg-white/10 text-ivory/50 hover:text-ivory rounded-lg px-3 py-2 transition-colors text-left"
-              >
-                <span className="block font-medium text-ivory/70">Empleado</span>
-                <span className="text-ivory/30">Empleado123!</span>
-              </button>
-            </div>
+          {/* Registro de nuevo comercio */}
+          <div className="mt-6 pt-5 border-t border-gold/10 text-center">
+            <p className="text-xs text-ivory/40">
+              ¿Todavía no tenés cuenta para tu negocio?{' '}
+              <Link href="/signup" className="text-gold hover:underline font-medium">
+                Creá tu comercio gratis
+              </Link>
+            </p>
           </div>
         </div>
       </div>

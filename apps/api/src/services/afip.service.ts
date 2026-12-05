@@ -1,10 +1,12 @@
 /**
- * Servicio de integración ARCA/AFIP — Factura Electrónica Argentina
+ * Servicio de integración ARCA/AFIP — Factura Electrónica Argentina (WSFEv1)
  *
- * Soporta Factura A (tipo 1, B2B), Factura B (tipo 6, Consumidor Final)
- * y Factura C (tipo 11, Monotributista).
- *
- * Soporta IVA 21%, 10.5%, 27%, 0% (exento) por producto.
+ * Soporta:
+ *  - Factura A (1), Factura B (6), Factura C (11)
+ *  - Nota de Crédito A (3), Nota de Crédito B (8), Nota de Crédito C (13) con CbtesAsoc
+ *  - Alícuotas de IVA: 21%, 10.5%, 27% y 0% (exento) por producto
+ *  - CondicionIVAReceptorId obligatorio (RG ARCA 5616)
+ *  - Generación de URL de Código QR oficial (RG AFIP 4892)
  *
  * Modos de operación:
  *  ► SIMULACIÓN  — cuando no hay AfipConfig en DB para el tenant.
@@ -13,7 +15,7 @@
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
-export type AfipInvoiceType = 'AFIP_A' | 'AFIP_B' | 'AFIP_C';
+export type AfipInvoiceType = 'AFIP_A' | 'AFIP_B' | 'AFIP_C' | 'NC_A' | 'NC_B' | 'NC_C';
 
 export interface AfipTenantConfig {
   cuit:        string;
@@ -28,16 +30,25 @@ export interface AfipEmitResult {
   caeExpiry:     Date;
   invoiceNumber: number;
   invoiceType:   AfipInvoiceType;
+  cbteType:      number;
+}
+
+export interface AfipAssociatedVoucher {
+  tipo:   number;
+  ptoVta: number;
+  nro:    number;
 }
 
 export interface AfipEmitParams {
-  saleId:      string;
-  total:       number | { toString(): string };
-  invoiceType: AfipInvoiceType;
-  recipientCuit?: string;
-  recipientDocType?: number;
-  config:      AfipTenantConfig | null;
-  ivaBreakdown?: Array<{ rate: number; baseAmount: number; taxAmount: number }>;
+  saleId:                string;
+  total:                 number | { toString(): string };
+  invoiceType:           AfipInvoiceType;
+  recipientCuit?:        string;
+  recipientDocType?:     number;
+  condicionIvaReceptor?: number;
+  associatedVoucher?:    AfipAssociatedVoucher;
+  config:                AfipTenantConfig | null;
+  ivaBreakdown?:         Array<{ rate: number; baseAmount: number; taxAmount: number }>;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -57,10 +68,22 @@ function todayAfipInt(): number {
   return parseInt(`${y}${m}${dd}`, 10);
 }
 
-function cbteTypeForInvoice(type: AfipInvoiceType): number {
-  if (type === 'AFIP_A') return 1;
-  if (type === 'AFIP_B') return 6;
-  return 11;
+export function cbteTypeForInvoice(type: AfipInvoiceType): number {
+  switch (type) {
+    case 'AFIP_A': return 1;
+    case 'AFIP_B': return 6;
+    case 'AFIP_C': return 11;
+    case 'NC_A':   return 3;
+    case 'NC_B':   return 8;
+    case 'NC_C':   return 13;
+  }
+}
+
+export function creditNoteTypeFor(docType: string): AfipInvoiceType | null {
+  if (docType === 'AFIP_A') return 'NC_A';
+  if (docType === 'AFIP_B') return 'NC_B';
+  if (docType === 'AFIP_C') return 'NC_C';
+  return null;
 }
 
 function afipIvaId(rate: number): number {
@@ -68,6 +91,50 @@ function afipIvaId(rate: number): number {
   if (rate === 10.5) return 4;
   if (rate === 27) return 6;
   return 3;
+}
+
+/**
+ * Construye la URL oficial del Código QR de ARCA/AFIP (RG 4892).
+ */
+export function buildAfipQrUrl(params: {
+  cuit:          string | number;
+  puntoVenta:    number;
+  cbteType:      number;
+  invoiceNumber: number;
+  total:         number;
+  date:          Date;
+  cae:           string;
+  recipientDocType?: number;
+  recipientDoc?:     string | null;
+}): string {
+  const y = params.date.getFullYear();
+  const m = String(params.date.getMonth() + 1).padStart(2, '0');
+  const d = String(params.date.getDate()).padStart(2, '0');
+
+  const payload: Record<string, unknown> = {
+    ver:      1,
+    fecha:    `${y}-${m}-${d}`,
+    cuit:     Number(String(params.cuit).replace(/\D/g, '')),
+    ptoVta:   params.puntoVenta,
+    tipoCmp:  params.cbteType,
+    nroCmp:   params.invoiceNumber,
+    importe:  Number(params.total.toFixed(2)),
+    moneda:   'PES',
+    ctz:      1,
+    tipoCodAut: 'E',
+    codAut:   Number(params.cae),
+  };
+
+  if (params.recipientDoc) {
+    const cleanDoc = Number(params.recipientDoc.replace(/\D/g, ''));
+    if (cleanDoc > 0) {
+      payload.tipoDocRec = params.recipientDocType ?? (String(cleanDoc).length === 11 ? 80 : 96);
+      payload.nroDocRec  = cleanDoc;
+    }
+  }
+
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64');
+  return `https://www.afip.gob.ar/fe/qr/?p=${encoded}`;
 }
 
 // ── Mock emission ─────────────────────────────────────────────────────────
@@ -79,13 +146,16 @@ function mockEmission(type: AfipInvoiceType, saleId: string): AfipEmitResult {
   const invoiceNumber = Math.floor(Date.now() / 1000) % 100000 + 1;
 
   console.warn(`[AFIP] SIMULACIÓN — saleId=${saleId} tipo=${type} CAE=${cae}`);
-  return { cae, caeExpiry, invoiceNumber, invoiceType: type };
+  return { cae, caeExpiry, invoiceNumber, invoiceType: type, cbteType: cbteTypeForInvoice(type) };
 }
 
 // ── Real emission via WSFE (@afipsdk/afip.js) ────────────────────────────
 
 async function realEmission(params: AfipEmitParams & { config: AfipTenantConfig }): Promise<AfipEmitResult> {
-  const { config, total, invoiceType, recipientCuit, recipientDocType, ivaBreakdown } = params;
+  const {
+    config, total, invoiceType, recipientCuit, recipientDocType,
+    condicionIvaReceptor, associatedVoucher, ivaBreakdown,
+  } = params;
 
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const AfipLib = require('@afipsdk/afip.js');
@@ -101,88 +171,108 @@ async function realEmission(params: AfipEmitParams & { config: AfipTenantConfig 
   const ptovta      = config.puntoVenta;
   const lastVoucher = await afip.ElectronicBilling.getLastVoucher(ptovta, cbteType) as number;
   const nextVoucher = lastVoucher + 1;
-  const totalNum    = Number(total.toString());
+  const totalNum    = parseFloat(Number(total.toString()).toFixed(2));
 
-  const isFacturaA = invoiceType === 'AFIP_A';
-  const isFacturaB = invoiceType === 'AFIP_B';
-  const discriminaIVA = isFacturaA || isFacturaB;
+  const isTypeA = invoiceType === 'AFIP_A' || invoiceType === 'NC_A';
+  const isTypeB = invoiceType === 'AFIP_B' || invoiceType === 'NC_B';
+  const discriminaIVA = isTypeA || isTypeB;
 
-  // Receptor: Factura A requiere CUIT obligatorio
-  const docTipo = isFacturaA
-    ? (recipientDocType ?? 80)
-    : (recipientDocType ?? 99);
-  const docNro = recipientCuit
-    ? Number(recipientCuit.replace(/\D/g, ''))
-    : (isFacturaA ? 0 : 0);
+  const cleanDocNro = recipientCuit ? Number(recipientCuit.replace(/\D/g, '')) : 0;
+  const docTipo = recipientDocType ?? (
+    isTypeA ? 80 : (cleanDocNro > 0 ? (String(cleanDocNro).length === 11 ? 80 : 96) : 99)
+  );
+  const docNro = docTipo === 99 ? 0 : cleanDocNro;
 
-  let impNeto: number;
-  let impIVA: number;
-  let ivaArray: any;
+  // RG ARCA 5616 — CondicionIVAReceptorId obligatorio (1=RI, 4=Exento, 5=Consumidor Final, 6=Monotributo)
+  const condIvaRec = condicionIvaReceptor ?? (isTypeA ? 1 : 5);
+
+  let impNeto = 0;
+  let impIVA = 0;
+  let impOpEx = 0;
+  let ivaArray: Array<{ Id: number; BaseImp: number; Importe: number }> | undefined;
 
   if (discriminaIVA && ivaBreakdown && ivaBreakdown.length > 0) {
-    impNeto = 0;
-    impIVA = 0;
     ivaArray = [];
 
     for (const group of ivaBreakdown) {
-      if (group.taxAmount > 0) {
+      if (group.rate === 0) {
+        impOpEx += group.baseAmount;
+      } else {
         ivaArray.push({
-          AlicIva: {
-            Id:      afipIvaId(group.rate),
-            BaseImp: group.baseAmount,
-            Importe: group.taxAmount,
-          },
+          Id:      afipIvaId(group.rate),
+          BaseImp: parseFloat(group.baseAmount.toFixed(2)),
+          Importe: parseFloat(group.taxAmount.toFixed(2)),
         });
+        impNeto += group.baseAmount;
+        impIVA  += group.taxAmount;
       }
-      impNeto += group.baseAmount + group.taxAmount;
-      impIVA += group.taxAmount;
     }
 
     impNeto = parseFloat(impNeto.toFixed(2));
-    impIVA = parseFloat(impIVA.toFixed(2));
+    impIVA  = parseFloat(impIVA.toFixed(2));
+    impOpEx = parseFloat(impOpEx.toFixed(2));
+
+    // Compensar diferencia de centavos por redondeo para cumplir ImpTotal == ImpNeto + ImpIVA + ImpOpEx
+    const diff = parseFloat((totalNum - (impNeto + impIVA + impOpEx)).toFixed(2));
+    if (diff !== 0) {
+      if (ivaArray.length > 0) {
+        impNeto = parseFloat((impNeto + diff).toFixed(2));
+        ivaArray[0].BaseImp = parseFloat((ivaArray[0].BaseImp + diff).toFixed(2));
+      } else {
+        impOpEx = parseFloat((impOpEx + diff).toFixed(2));
+      }
+    }
 
     if (ivaArray.length === 0) {
-      impNeto = totalNum;
-      impIVA = 0;
+      ivaArray = undefined;
     }
   } else if (discriminaIVA) {
-    impIVA  = parseFloat((totalNum - totalNum / 1.21).toFixed(2));
     impNeto = parseFloat((totalNum / 1.21).toFixed(2));
+    impIVA  = parseFloat((totalNum - impNeto).toFixed(2));
     ivaArray = [{
-      AlicIva: {
-        Id: 5,
-        BaseImp: impNeto,
-        Importe: impIVA,
-      },
+      Id:      5,
+      BaseImp: impNeto,
+      Importe: impIVA,
     }];
   } else {
+    // Factura C / NC C (Monotributo): no discrimina IVA
     impNeto = totalNum;
-    impIVA = 0;
+    impIVA  = 0;
+    impOpEx = 0;
     ivaArray = undefined;
   }
 
   const invoiceData: Record<string, unknown> = {
-    CantReg:    1,
-    PtoVta:     ptovta,
-    CbteTipo:   cbteType,
-    Concepto:   1,
-    DocTipo:    docTipo,
-    DocNro:     docNro,
-    CbteDesde:  nextVoucher,
-    CbteHasta:  nextVoucher,
-    CbteFch:    todayAfipInt(),
-    ImpTotal:   totalNum,
-    ImpTotConc: 0,
-    ImpNeto:    impNeto,
-    ImpOpEx:    0,
-    ImpIVA:     impIVA,
-    ImpTrib:    0,
-    MonId:      'PES',
-    MonCotiz:   1,
+    CantReg:               1,
+    PtoVta:                ptovta,
+    CbteTipo:              cbteType,
+    Concepto:              1,
+    DocTipo:               docTipo,
+    DocNro:                docNro,
+    CondicionIVAReceptorId: condIvaRec,
+    CbteDesde:             nextVoucher,
+    CbteHasta:             nextVoucher,
+    CbteFch:               todayAfipInt(),
+    ImpTotal:              totalNum,
+    ImpTotConc:            0,
+    ImpNeto:               impNeto,
+    ImpOpEx:               impOpEx,
+    ImpIVA:                impIVA,
+    ImpTrib:               0,
+    MonId:                 'PES',
+    MonCotiz:              1,
   };
 
   if (ivaArray) {
     invoiceData.Iva = ivaArray;
+  }
+
+  if (associatedVoucher) {
+    invoiceData.CbtesAsoc = [{
+      Tipo:   associatedVoucher.tipo,
+      PtoVta: associatedVoucher.ptoVta,
+      Nro:    associatedVoucher.nro,
+    }];
   }
 
   const result = await afip.ElectronicBilling.createVoucher(invoiceData) as {
@@ -194,6 +284,7 @@ async function realEmission(params: AfipEmitParams & { config: AfipTenantConfig 
     caeExpiry:     parseAfipDate(result.CAEFchVto),
     invoiceNumber: nextVoucher,
     invoiceType,
+    cbteType,
   };
 }
 
@@ -240,7 +331,12 @@ export async function emitirComprobante(params: AfipEmitParams): Promise<AfipEmi
   return realEmissionWithRetry({ ...params, config: params.config });
 }
 
-export async function validateAfipCredentials(config: AfipTenantConfig): Promise<{ valid: boolean; error?: string }> {
+export async function validateAfipCredentials(config: AfipTenantConfig): Promise<{
+  valid: boolean;
+  lastVoucherC?: number;
+  lastVoucherB?: number;
+  error?: string;
+}> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const AfipLib = require('@afipsdk/afip.js');
@@ -250,10 +346,16 @@ export async function validateAfipCredentials(config: AfipTenantConfig): Promise
       key:        config.keyContent,
       production: config.production,
     });
-    await afip.ElectronicBilling.getLastVoucher(config.puntoVenta, 6);
-    return { valid: true };
+    const [lastB, lastC] = await Promise.all([
+      afip.ElectronicBilling.getLastVoucher(config.puntoVenta, 6).catch(() => undefined),
+      afip.ElectronicBilling.getLastVoucher(config.puntoVenta, 11).catch(() => undefined),
+    ]);
+    if (lastB === undefined && lastC === undefined) {
+      throw new Error('No se pudo consultar el último comprobante en ARCA');
+    }
+    return { valid: true, lastVoucherB: lastB, lastVoucherC: lastC };
   } catch (err: any) {
-    return { valid: false, error: err.message || 'Error al validar credenciales' };
+    return { valid: false, error: err?.message || 'Error al validar credenciales con ARCA' };
   }
 }
 

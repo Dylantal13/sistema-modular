@@ -50,6 +50,7 @@ export default function SettingsPage() {
   const [afipConfig,   setAfipConfig]   = useState<AfipConfigState | null>(null);
   const [afipLoading,  setAfipLoading]  = useState(false);
   const [afipSaving,   setAfipSaving]   = useState(false);
+  const [afipTesting,  setAfipTesting]  = useState(false);
   const [afipForm,     setAfipForm]     = useState({
     cuit: '', puntoVenta: '1', certContent: '', keyContent: '', production: false,
   });
@@ -92,6 +93,22 @@ export default function SettingsPage() {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al guardar';
       toast.error(msg);
     } finally { setAfipSaving(false); }
+  };
+
+  const handleTestAfip = async () => {
+    setAfipTesting(true);
+    try {
+      const { data } = await api.post('/afip/test');
+      const detail = data.lastVoucherC != null
+        ? `Última Factura C: #${data.lastVoucherC}`
+        : data.lastVoucherB != null
+          ? `Última Factura B: #${data.lastVoucherB}`
+          : '';
+      toast.success(`Conexión con ARCA (${data.environment}) exitosa. ${detail}`.trim());
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'No se pudo conectar con ARCA';
+      toast.error(msg);
+    } finally { setAfipTesting(false); }
   };
 
   const handleDeleteAfip = async () => {
@@ -442,16 +459,26 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 {afipConfig?.configured && (
-                  <button
-                    onClick={handleDeleteAfip}
-                    disabled={afipLoading}
-                    className="flex items-center gap-1.5 text-xs text-red-400 hover:text-red-300 transition-colors"
-                  >
-                    {afipLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                    Eliminar configuración
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={handleDeleteAfip}
+                      disabled={afipLoading}
+                      className="flex items-center gap-1.5 text-xs text-red-400 hover:text-red-300 transition-colors"
+                    >
+                      {afipLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                      Eliminar
+                    </button>
+                    <button
+                      onClick={handleTestAfip}
+                      disabled={afipTesting}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-gold/20 text-ivory text-xs font-medium rounded-xl disabled:opacity-40 transition-colors"
+                    >
+                      {afipTesting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Shield className="w-3.5 h-3.5 text-gold" />}
+                      Probar conexión ARCA
+                    </button>
+                  </div>
                 )}
                 <button
                   onClick={handleSaveAfip}

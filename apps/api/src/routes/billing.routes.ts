@@ -3,7 +3,14 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
-import { emitirComprobante, AfipInvoiceType, calculateIvaBreakdown } from '../services/afip.service';
+import {
+  emitirComprobante,
+  AfipInvoiceType,
+  calculateIvaBreakdown,
+  buildAfipQrUrl,
+  cbteTypeForInvoice,
+  creditNoteTypeFor,
+} from '../services/afip.service';
 import { decryptSecret } from '../lib/crypto';
 import { enqueueBilling, processBillingQueue } from '../services/billing-queue.service';
 
@@ -55,10 +62,11 @@ router.get('/sales', async (req: Request, res: Response) => {
 // ── POST /api/billing/emit/:saleId — Emitir Factura AFIP (B o C) ──────────
 
 const emitSchema = z.object({
-  invoiceType:      z.enum(['AFIP_A', 'AFIP_B', 'AFIP_C']).default('AFIP_C'),
-  recipientName:    z.string().trim().optional(),
-  recipientDoc:     z.string().trim().optional(),
-  recipientDocType: z.number().int().optional(),
+  invoiceType:          z.enum(['AFIP_A', 'AFIP_B', 'AFIP_C']).default('AFIP_C'),
+  recipientName:        z.string().trim().optional(),
+  recipientDoc:         z.string().trim().optional(),
+  recipientDocType:     z.number().int().optional(),
+  condicionIvaReceptor: z.number().int().optional(),
 });
 
 router.post('/emit/:saleId', async (req: Request, res: Response) => {
@@ -78,13 +86,13 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
       res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Datos inválidos' });
       return;
     }
-    const { invoiceType, recipientName, recipientDoc, recipientDocType } = parsed.data;
+    const { invoiceType, recipientName, recipientDoc, recipientDocType, condicionIvaReceptor } = parsed.data;
 
     // ── 3. Obtener venta ─────────────────────────────────────────────────
     const sale = await prisma.sale.findFirst({
       where:   { id: req.params.saleId, tenantId },
       include: {
-        items: { include: { product: { select: { name: true, sku: true } } } },
+        items: { include: { product: { select: { name: true, sku: true, ivaRate: true } } } },
         user:  { select: { name: true } },
       },
     });
@@ -118,11 +126,12 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
     let result;
     try {
       result = await emitirComprobante({
-        saleId:           sale.id,
-        total:            sale.total,
-        invoiceType:      invoiceType as AfipInvoiceType,
-        recipientCuit:    recipientDoc,
+        saleId:               sale.id,
+        total:                sale.total,
+        invoiceType:          invoiceType as AfipInvoiceType,
+        recipientCuit:        recipientDoc,
         recipientDocType,
+        condicionIvaReceptor,
         config,
         ivaBreakdown,
       });
@@ -135,7 +144,9 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
         recipientCuit: recipientDoc,
         recipientDocType,
         recipientName,
-      });
+        condicionIvaReceptor,
+        ivaBreakdown,
+      } as any);
       res.status(202).json({
         queued: true,
         message: 'Factura encolada para reintento automático. ARCA no está disponible en este momento.',
@@ -143,13 +154,18 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
       return;
     }
 
-    // ── Secuencia atómica de número de comprobante ──────────────
-    const seq = await prisma.invoiceSequence.upsert({
-      where: { tenantId_docType: { tenantId, docType: invoiceType } },
-      update: { lastNumber: { increment: 1 } },
-      create: { tenantId, docType: invoiceType, lastNumber: 1 },
-    });
-    const nextDocNum = seq.lastNumber;
+    // ── Número de comprobante: real de ARCA si hay config, secuencia local si es simulación ──
+    let nextDocNum: number;
+    if (config) {
+      nextDocNum = result.invoiceNumber;
+    } else {
+      const seq = await prisma.invoiceSequence.upsert({
+        where: { tenantId_docType: { tenantId, docType: invoiceType } },
+        update: { lastNumber: { increment: 1 } },
+        create: { tenantId, docType: invoiceType, lastNumber: 1 },
+      });
+      nextDocNum = seq.lastNumber;
+    }
 
     // ── Crear SaleDocument + actualizar Sale en transacción ─────
     const [doc, updatedSale] = await prisma.$transaction([
@@ -201,11 +217,143 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
     const afipMeta = config
       ? { cuit: config.cuit, puntoVenta: config.puntoVenta }
       : { cuit: null, puntoVenta: null };
-    res.status(200).json({ ...updatedSale, newDocument: doc, simulated: !config, afipMeta });
+    const qrUrl = buildAfipQrUrl({
+      cuit:             config?.cuit ?? '20000000001',
+      puntoVenta:       config?.puntoVenta ?? 1,
+      cbteType:         result.cbteType,
+      invoiceNumber:    nextDocNum,
+      total:            Number(sale.total),
+      date:             new Date(),
+      cae:              result.cae,
+      recipientDocType,
+      recipientDoc,
+    });
+    res.status(200).json({ ...updatedSale, newDocument: { ...doc, qrUrl }, simulated: !config, afipMeta });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Error al procesar la solicitud AFIP';
     console.error('[AFIP emit error]', err);
     res.status(502).json({ error: `Error al comunicarse con ARCA/AFIP: ${message}` });
+  }
+});
+
+// ── POST /api/billing/credit-note/:documentId — Emitir Nota de Crédito A/B/C ─
+
+router.post('/credit-note/:documentId', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+
+    const subscription = await prisma.subscription.findUnique({ where: { tenantId } });
+    if (!subscription?.hasBilling) {
+      res.status(403).json({ error: 'El módulo de facturación no está habilitado en su plan' });
+      return;
+    }
+
+    const origDoc = await prisma.saleDocument.findFirst({
+      where: { id: req.params.documentId, tenantId },
+      include: {
+        sale: {
+          include: {
+            items: { include: { product: { select: { name: true, sku: true, ivaRate: true } } } },
+          },
+        },
+      },
+    });
+    if (!origDoc) { res.status(404).json({ error: 'Comprobante original no encontrado' }); return; }
+
+    const ncType = creditNoteTypeFor(origDoc.docType);
+    if (!ncType) {
+      res.status(400).json({ error: 'Solo se puede emitir Nota de Crédito sobre Facturas AFIP A, B o C' });
+      return;
+    }
+
+    const afipCfg = await prisma.afipConfig.findUnique({ where: { tenantId } });
+    const config = afipCfg?.isActive
+      ? {
+          cuit:        afipCfg.cuit,
+          puntoVenta:  afipCfg.puntoVenta,
+          certContent: decryptSecret(afipCfg.certContent),
+          keyContent:  decryptSecret(afipCfg.keyContent),
+          production:  afipCfg.production,
+        }
+      : null;
+
+    const saleItems = origDoc.sale.items.map((item: any) => ({
+      subtotal: Number(item.subtotal),
+      ivaRate:  item.product?.ivaRate || null,
+    }));
+    const ivaBreakdown = calculateIvaBreakdown(saleItems);
+
+    const result = await emitirComprobante({
+      saleId:        origDoc.saleId,
+      total:         origDoc.sale.total,
+      invoiceType:   ncType,
+      recipientCuit: origDoc.recipientDoc ?? undefined,
+      associatedVoucher: {
+        tipo:   cbteTypeForInvoice(origDoc.docType as AfipInvoiceType),
+        ptoVta: config?.puntoVenta ?? 1,
+        nro:    origDoc.invoiceNumber,
+      },
+      config,
+      ivaBreakdown,
+    });
+
+    const nextDocNum = config ? result.invoiceNumber : await nextDocNumber(tenantId, ncType);
+
+    const ncDoc = await prisma.saleDocument.create({
+      data: {
+        tenantId,
+        saleId:        origDoc.saleId,
+        docType:       ncType,
+        invoiceNumber: nextDocNum,
+        recipientName: origDoc.recipientName,
+        recipientDoc:  origDoc.recipientDoc,
+        cae:           result.cae,
+        caeExpiry:     result.caeExpiry,
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId, userId,
+        action:   'CREATE',
+        entity:   'SaleDocument',
+        entityId: ncDoc.id,
+        newValues: {
+          docType:         ncType,
+          invoiceNumber:   nextDocNum,
+          associatedDocId: origDoc.id,
+          cae:             result.cae,
+          simulated:       !config,
+        },
+        ipAddress: req.ip,
+      },
+    });
+
+    const updated = await prisma.sale.findFirst({
+      where: { id: origDoc.saleId },
+      include: {
+        items:     { include: { product: { select: { name: true, sku: true } } } },
+        user:      { select: { name: true, email: true } },
+        documents: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+
+    const qrUrl = buildAfipQrUrl({
+      cuit:          config?.cuit ?? '20000000001',
+      puntoVenta:    config?.puntoVenta ?? 1,
+      cbteType:      result.cbteType,
+      invoiceNumber: nextDocNum,
+      total:         Number(origDoc.sale.total),
+      date:          new Date(),
+      cae:           result.cae,
+      recipientDoc:  origDoc.recipientDoc,
+    });
+
+    res.status(200).json({ ...updated, newDocument: { ...ncDoc, qrUrl }, simulated: !config });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Error al emitir Nota de Crédito';
+    console.error('[AFIP credit-note error]', err);
+    res.status(502).json({ error: `Error al emitir Nota de Crédito: ${message}` });
   }
 });
 

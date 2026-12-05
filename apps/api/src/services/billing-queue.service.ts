@@ -74,16 +74,23 @@ export async function processBillingQueue(tenantId?: string): Promise<{
         invoiceType: invData.invoiceType as AfipInvoiceType,
         recipientCuit: invData.recipientCuit,
         recipientDocType: invData.recipientDocType,
+        condicionIvaReceptor: invData.condicionIvaReceptor,
+        ivaBreakdown: invData.ivaBreakdown,
         config,
       });
 
-      const seq = await prisma.invoiceSequence.upsert({
-        where: { tenantId_docType: { tenantId: item.tenantId, docType: item.docType } },
-        update: { lastNumber: { increment: 1 } },
-        create: { tenantId: item.tenantId, docType: item.docType, lastNumber: 1 },
-      });
-
-      const nextDocNum = seq.lastNumber;
+      let nextDocNum: number;
+      if (config) {
+        // Usar el número real autorizado por ARCA/AFIP
+        nextDocNum = result.invoiceNumber;
+      } else {
+        const seq = await prisma.invoiceSequence.upsert({
+          where: { tenantId_docType: { tenantId: item.tenantId, docType: item.docType } },
+          update: { lastNumber: { increment: 1 } },
+          create: { tenantId: item.tenantId, docType: item.docType, lastNumber: 1 },
+        });
+        nextDocNum = seq.lastNumber;
+      }
 
       await prisma.$transaction([
         prisma.saleDocument.create({

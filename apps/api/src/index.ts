@@ -40,6 +40,8 @@ import expiryRoutes from './routes/expiry.routes';
 import ocrRoutes from './routes/ocr.routes';
 import plansRoutes from './routes/plans.routes';
 import { prisma } from './lib/prisma';
+import { processBillingQueue } from './services/billing-queue.service';
+import { runExpiryCheck } from './services/expiry-cron';
 
 // ── Global error handlers (prevent silent crashes in production) ─────────────
 process.on('uncaughtException', (err) => {
@@ -153,6 +155,19 @@ async function start() {
     app.listen(PORT, () => {
       console.log(`🚀 API corriendo en http://localhost:${PORT}`);
       console.log(`   Health → http://localhost:${PORT}/health`);
+
+      // ── Background jobs (cola de facturación ARCA + alertas de vencimiento) ──
+      setInterval(() => {
+        processBillingQueue().catch((err) => console.error('[BillingQueue] Error:', err));
+      }, 5 * 60 * 1000);
+
+      // Chequeo inicial de vencimientos a los 30s y luego cada 12 horas
+      setTimeout(() => {
+        runExpiryCheck().catch((err) => console.error('[ExpiryCron] Error:', err));
+      }, 30 * 1000);
+      setInterval(() => {
+        runExpiryCheck().catch((err) => console.error('[ExpiryCron] Error:', err));
+      }, 12 * 60 * 60 * 1000);
     });
   } catch (err) {
     console.error('❌ Error al conectar a la base de datos:', err);

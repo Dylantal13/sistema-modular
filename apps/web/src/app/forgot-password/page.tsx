@@ -55,7 +55,7 @@ export default function ForgotPasswordPage() {
             <div>
               <label className="block text-xs text-ivory/50 mb-1.5">Identificador del comercio</label>
               <input value={slug} onChange={(e) => setSlug(e.target.value)} required
-                placeholder="ej: pesca-del-sur"
+                placeholder="ej: mi-comercio"
                 className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors" />
             </div>
             <div>

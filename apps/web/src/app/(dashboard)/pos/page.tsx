@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
@@ -50,15 +50,19 @@ const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; icon: React.Compon
   { value: 'TRANSFER', label: 'Transferencia',   icon: ArrowLeftRight },
 ];
 
-const CATEGORY_COLORS: Record<string, string> = {
-  'Cañas':      'text-blue-400   bg-blue-500/10   border-blue-500/20',
-  'Reeles':     'text-purple-400 bg-purple-500/10 border-purple-500/20',
-  'Señuelos':   'text-green-400  bg-green-500/10  border-green-500/20',
-  'Accesorios': 'text-amber-400  bg-amber-500/10  border-amber-500/20',
-};
+const CATEGORY_PALETTE = [
+  'text-blue-400   bg-blue-500/10   border-blue-500/20',
+  'text-purple-400 bg-purple-500/10 border-purple-500/20',
+  'text-green-400  bg-green-500/10  border-green-500/20',
+  'text-amber-400  bg-amber-500/10  border-amber-500/20',
+  'text-cyan-400   bg-cyan-500/10   border-cyan-500/20',
+  'text-rose-400   bg-rose-500/10   border-rose-500/20',
+];
 
 function catStyle(name: string) {
-  return CATEGORY_COLORS[name] ?? 'text-ivory/50 bg-white/5 border-white/10';
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  return CATEGORY_PALETTE[Math.abs(hash) % CATEGORY_PALETTE.length];
 }
 
 const fmt = (n: number) =>
@@ -71,7 +75,7 @@ const fmt = (n: number) =>
 // ══════════════════════════════════════════════════════════════════════════
 
 export default function POSPage() {
-  const { subscription } = useAuth();
+  const { subscription, tenant } = useAuth();
 
   // ── Remote data ───────────────────────────────────────────────────────
   const [products,   setProducts]   = useState<Product[]>([]);
@@ -91,7 +95,12 @@ export default function POSPage() {
 
   // ── Submit state ──────────────────────────────────────────────────────
   const [isProcessing, setIsProcessing] = useState(false);
-  const [saleResult,   setSaleResult]   = useState<{ id: string; total: number } | null>(null);
+  const [saleResult,   setSaleResult]   = useState<{
+    id: string;
+    total: number;
+    items: CartItem[];
+    paymentMethod: PaymentMethod;
+  } | null>(null);
   const [submitError,  setSubmitError]  = useState<string | null>(null);
 
   // ── Cash change calculator ────────────────────────────────────────────
@@ -269,7 +278,7 @@ export default function POSPage() {
           }),
         );
 
-        setSaleResult({ id: idempotencyKey.slice(-10), total });
+        setSaleResult({ id: idempotencyKey.slice(-10), total, items: [...cart], paymentMethod });
         toast.success('Venta guardada localmente. Se sincronizará al volver a conectarse.');
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Error al guardar la venta offline';
@@ -288,7 +297,7 @@ export default function POSPage() {
         items:     cart.map((i) => ({ productId: i.productId, quantity: i.qty })),
         idempotencyKey,
       });
-      setSaleResult({ id: data.id, total: parseFloat(data.total) });
+      setSaleResult({ id: data.id, total: parseFloat(data.total), items: [...cart], paymentMethod });
       toast.success(`Venta registrada · ${fmt(parseFloat(data.total))}`);
     } catch (err: unknown) {
       const errData = (err as { response?: { data?: { error?: string } } })?.response?.data;
@@ -560,13 +569,36 @@ export default function POSPage() {
                 <p className="text-2xl font-bold text-green-400">{fmt(change)}</p>
               </div>
             )}
-            <button
-              onClick={startNewSale}
-              className="flex items-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark text-navy text-sm font-bold px-6 py-2.5 rounded-xl transition-colors shadow-lg shadow-gold/20"
-            >
-              <RefreshCw className="w-4 h-4" />
-              Nueva Venta
-            </button>
+            <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full justify-center">
+              <button
+                onClick={() => {
+                  const methodLabel = PAYMENT_OPTIONS.find((p) => p.value === saleResult.paymentMethod)?.label ?? saleResult.paymentMethod;
+                  const lines = [
+                    `*${tenant?.name ?? 'Comprobante de Venta'}*`,
+                    `Ticket #${saleResult.id.slice(-10).toUpperCase()}`,
+                    `Fecha: ${new Date().toLocaleString('es-AR')}`,
+                    '────────────────────',
+                    ...saleResult.items.map((i) => `${i.qty}x ${i.name} — ${fmt(i.price * i.qty)}`),
+                    '────────────────────',
+                    `*Total: ${fmt(saleResult.total)}*`,
+                    `Pago: ${methodLabel}`,
+                    '¡Gracias por tu compra!',
+                  ];
+                  window.open(`https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener,noreferrer');
+                }}
+                className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-500 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
+              >
+                <Share2 className="w-4 h-4" />
+                Enviar por WhatsApp
+              </button>
+              <button
+                onClick={startNewSale}
+                className="flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark text-navy text-sm font-bold px-6 py-2.5 rounded-xl transition-colors shadow-lg shadow-gold/20"
+              >
+                <RefreshCw className="w-4 h-4" />
+                Nueva Venta
+              </button>
+            </div>
           </div>
 
         ) : (
@@ -709,6 +741,26 @@ export default function POSPage() {
                           className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm font-semibold rounded-xl pl-7 pr-3 py-1.5 outline-none text-right transition-colors tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         />
                       </div>
+                    </div>
+                    {/* Botones rápidos de billetes */}
+                    <div className="grid grid-cols-4 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setCashReceived(String(total))}
+                        className="text-[11px] font-medium py-1 rounded-lg bg-white/5 hover:bg-gold/15 text-ivory/60 hover:text-gold border border-gold/10 transition-colors"
+                      >
+                        Exacto
+                      </button>
+                      {[5000, 10000, 20000].map((bill) => (
+                        <button
+                          key={bill}
+                          type="button"
+                          onClick={() => setCashReceived(String((parseFloat(cashReceived) || 0) + bill))}
+                          className="text-[11px] font-medium py-1 rounded-lg bg-white/5 hover:bg-gold/15 text-ivory/60 hover:text-gold border border-gold/10 transition-colors tabular-nums"
+                        >
+                          +{bill / 1000}k
+                        </button>
+                      ))}
                     </div>
                     {change !== null && (
                       <div className={`flex items-center justify-between px-1 ${change < 0 ? 'text-red-400' : 'text-green-400'}`}>

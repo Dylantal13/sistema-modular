@@ -103,7 +103,7 @@ function SignupPage() {
               <div className="col-span-2">
                 <label className="block text-xs text-ivory/50 mb-1.5">Nombre del comercio *</label>
                 <input value={storeName} onChange={(e) => handleStoreName(e.target.value)} required
-                  placeholder="ej: Pesca del Sur"
+                  placeholder="ej: Mi Comercio"
                   className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors" />
               </div>
 

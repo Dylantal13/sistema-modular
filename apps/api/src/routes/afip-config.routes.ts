@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { encryptSecret, decryptSecret } from '../lib/crypto';
+import { validateAfipCredentials } from '../services/afip.service';
 
 const router = Router();
 router.use(authenticate, tenantGuard, requireAdmin);
@@ -83,6 +84,36 @@ router.post('/config', async (req: Request, res: Response) => {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
     console.error(err);
     res.status(500).json({ error: 'Error interno' });
+  }
+});
+
+// ── POST /api/afip/test — Probar conexión real contra ARCA/AFIP ──────────
+
+router.post('/test', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const cfg = await prisma.afipConfig.findUnique({ where: { tenantId } });
+    if (!cfg || !cfg.isActive) {
+      res.status(400).json({ valid: false, error: 'Primero guardá tu CUIT, Punto de Venta, Certificado y Clave privada.' });
+      return;
+    }
+
+    const result = await validateAfipCredentials({
+      cuit:        cfg.cuit,
+      puntoVenta:  cfg.puntoVenta,
+      certContent: decryptSecret(cfg.certContent),
+      keyContent:  decryptSecret(cfg.keyContent),
+      production:  cfg.production,
+    });
+
+    res.status(result.valid ? 200 : 400).json({
+      ...result,
+      environment: cfg.production ? 'production' : 'homologacion',
+      puntoVenta:  cfg.puntoVenta,
+    });
+  } catch (err: any) {
+    console.error('[AFIP test error]', err);
+    res.status(500).json({ valid: false, error: err?.message || 'Error al probar conexión con ARCA' });
   }
 });
 

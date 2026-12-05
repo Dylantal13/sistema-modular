@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   LogOut,
   ChevronRight,
-  Fish,
+  Layers,
   Tag,
   Users,
   Wallet,
@@ -66,7 +66,6 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/stats',       label: 'Estadísticas',      icon: BarChart3,       flag: 'hasStats' },
   { href: '/billing',     label: 'Facturación',       icon: FileText,        flag: 'hasBilling' },
   { href: '/compras',     label: 'Compras',           icon: ShoppingBag,     flag: 'hasSuppliers', adminOnly: true },
-  { href: '/compras/scan',label: 'Escanear Factura',    icon: Camera,          flag: 'hasSuppliers', adminOnly: true },
   { href: '/employees',   label: 'Empleados',         icon: Users,           flag: null, adminOnly: true },
   { href: '/reportes',    label: 'Reportes Avanzados', icon: TrendingUp,      flag: 'hasStats' },
   { href: '/gastos',      label: 'Gastos operativos', icon: DollarSign,      flag: 'hasExpenses', adminOnly: true },
@@ -78,8 +77,6 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/pedidos-auto', label: 'Pedidos Automáticos', icon: ShoppingBag,   flag: 'hasAutoPurchases', adminOnly: true },
   { href: '/notificaciones', label: 'Notificaciones', icon: Bell,             flag: 'hasNotifications', adminOnly: true },
   { href: '/expiry',      label: 'Vencimientos',      icon: Calendar,        flag: 'hasExpiry' },
-  { href: '/pagos',       label: 'Cobranzas',         icon: DollarSign,       flag: 'hasPaymentGateway', adminOnly: true },
-  { href: '/ecommerce',   label: 'E-commerce',        icon: Globe,            flag: 'hasEcommerce', adminOnly: true },
   { href: '/turnos',      label: 'Turnos / Agenda',   icon: CalendarCheck,    flag: 'hasAppointments' },
   { href: '/live',        label: 'Panel en Vivo',     icon: Radio,            flag: 'hasLiveDashboard' },
   { href: '/audit',       label: 'Auditoría',         icon: ShieldCheck,     flag: null, adminOnly: true },
@@ -127,7 +124,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       {/* ── Brand ─────────────────────────────────────────── */}
       <div className="h-16 flex items-center gap-3 px-5 border-b border-gold/10 flex-shrink-0">
         <div className="w-8 h-8 bg-gold/15 border border-gold/30 rounded-xl flex items-center justify-center shadow-lg shadow-gold/10">
-          <Fish className="w-4 h-4 text-gold" />
+          <Layers className="w-4 h-4 text-gold" />
         </div>
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ivory truncate leading-tight">
@@ -164,6 +161,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             <Link
               key={item.href}
               href={item.href}
+              onClick={onClose}
               className={clsx(
                 'group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 border',
                 isActive
