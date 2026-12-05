@@ -2,19 +2,31 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 /** Rutas que NO requieren autenticación */
-const PUBLIC_PATHS = ['/login', '/signup', '/forgot-password', '/reset-password'];
+const PUBLIC_PATHS = [
+  '/login',
+  '/signup',
+  '/forgot-password',
+  '/reset-password',
+  '/pos-por-rubro',
+  '/pricing',
+  '/contacto',
+  '/sobre-nosotros',
+  '/terminos',
+  '/privacidad',
+];
 
 /** Rutas de plataforma que no requieren autenticación */
 const PUBLIC_PLATFORM_PATHS = ['/platform/login'];
 
-/** Rutas que SIEMPRE son accesibles (assets, etc.) */
-const ALWAYS_ALLOWED = ['/_next', '/favicon.ico', '/api'];
+/** Rutas que SIEMPRE son accesibles (assets, PWA, etc.) */
+const ALWAYS_ALLOWED = ['/_next', '/favicon.ico', '/api', '/icons', '/manifest.webmanifest', '/sw.js'];
+const STATIC_ASSET_RE = /\.(png|jpe?g|gif|webp|svg|ico|js|css|json|webmanifest|woff2?|ttf|map)$/i;
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Permitir siempre los recursos estáticos y la API
-  if (ALWAYS_ALLOWED.some((p) => pathname.startsWith(p))) {
+  if (ALWAYS_ALLOWED.some((p) => pathname.startsWith(p)) || STATIC_ASSET_RE.test(pathname)) {
     return NextResponse.next();
   }
 
@@ -47,8 +59,9 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/dashboard', request.url));
   }
 
-  // Rutas protegidas: requieren token
-  const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
+  // Rutas protegidas: requieren token (las páginas /pos/<rubro> de marketing son públicas; /pos es privado)
+  const isRubroMarketing = pathname.startsWith('/pos/') && pathname.length > 5;
+  const isPublic = isRubroMarketing || PUBLIC_PATHS.some((p) => pathname.startsWith(p));
   if (!isPublic && !token) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('from', pathname);
@@ -59,5 +72,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon\\.ico|icons/|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|webmanifest)$).*)'],
 };
