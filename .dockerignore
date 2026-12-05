@@ -2,7 +2,11 @@
 node_modules/
 .next/
 dist/
-.env.local
+
+# Environment — NEVER bake into Docker images
+.env
+.env.*
+!.env.example
 
 # Git
 .git/
@@ -25,11 +29,17 @@ Dockerfile*
 docker-compose*
 .dockerignore
 
-# Prisma studio
+# Runtime / generated
+packages/database/generated/
 packages/database/prisma/*.db
 packages/database/prisma/*.db-journal
+apps/api/whatsapp_sessions/
+whatsapp_sessions/
 
-# Misc
+# Misc (non-runtime scripts & docs)
 *.md
 !README.md
 demo.ps1
+generate-pdfs.js
+pdfs/
+update_flags.sql

@@ -38,6 +38,10 @@ desktop.ini
 # ── Prisma generated client ───────────────────────────────────────────────────
 packages/database/generated/
 
+# ── WhatsApp sessions (Baileys) ───────────────────────────────────────────────
+whatsapp_sessions/
+apps/api/whatsapp_sessions/
+
 # ── Certs / keys (never commit) ──────────────────────────────────────────────
 *.pem
 *.key

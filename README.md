@@ -85,7 +85,42 @@ Permite gestionar todos los tenants del SaaS:
 
 ## Despliegue en producción
 
-### Opción A — VPS con PM2 (recomendado)
+### Opción A — Dokploy / Docker Compose (recomendado)
+
+El proyecto incluye `docker-compose.prod.yml` listo para levantar **PostgreSQL 16 + API + Web** en contenedores aislados (sin colisionar puertos con otros proyectos en el mismo VPS). Las migraciones de Prisma se ejecutan automáticamente al iniciar la API.
+
+#### Pasos en Dokploy
+1. Crear un nuevo servicio de tipo **Compose** y conectarlo al repositorio de GitHub (`main`).
+2. Configurar **Compose Path** en `./docker-compose.prod.yml`.
+3. En la pestaña **Environment**, cargar las variables:
+   ```env
+   POSTGRES_USER=postgres
+   POSTGRES_PASSWORD=<password-segura>
+   POSTGRES_DB=sistema_modular
+   API_SECRET_KEY=<clave-aleatoria-min-32-chars>
+   NEXT_PUBLIC_API_URL=https://api.tu-dominio.com/api
+   ALLOWED_ORIGIN=https://tu-dominio.com
+   WEB_URL=https://tu-dominio.com
+   SMTP_HOST=smtp.resend.com
+   SMTP_PORT=465
+   SMTP_SECURE=true
+   SMTP_USER=resend
+   SMTP_PASS=<tu-api-key>
+   SMTP_FROM_NAME=Sistema Modular
+   SMTP_FROM_EMAIL=no-reply@tu-dominio.com
+   ```
+4. En la pestaña **Domains**, agregar dos dominios con HTTPS (Let's Encrypt):
+   - `tu-dominio.com` → servicio **`web`**, puerto **`3001`**
+   - `api.tu-dominio.com` → servicio **`api`**, puerto **`4000`**
+5. Hacer clic en **Deploy**.
+6. *(Opcional, solo primera vez si querés cargar el usuario Super Admin y datos iniciales)*: abrir la terminal del contenedor `api` en Dokploy y ejecutar:
+   ```bash
+   npx prisma db seed --schema packages/database/prisma/schema.prisma
+   ```
+
+---
+
+### Opción B — VPS con PM2 + Nginx
 
 #### Requisitos
 - Ubuntu 22.04 / Debian 12
@@ -104,14 +139,15 @@ git clone <repo> sistema-modular && cd sistema-modular
 cp .env.example .env
 nano .env   # completar TODOS los campos (ver sección Variables)
 
-# 3. Instalar dependencias
-npm install --legacy-peer-deps --omit=dev
+# 3. Instalar dependencias (incluye devDependencies necesarias para compilar)
+npm install --legacy-peer-deps
 
-# 4. Build
+# 4. Generar cliente Prisma y aplicar migraciones de producción
+npm run db:generate
+npm run db:migrate:deploy
+
+# 5. Build
 npm run build           # compila API (TypeScript → JS) y Web (Next.js)
-
-# 5. Migraciones de base de datos
-npm run db:migrate
 
 # 6. Iniciar con PM2
 pm2 start ecosystem.config.js --env production

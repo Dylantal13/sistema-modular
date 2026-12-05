@@ -2,7 +2,6 @@
 FROM node:20-alpine AS deps
 WORKDIR /app
 
-# Root workspace config
 COPY package.json package-lock.json* ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
@@ -14,24 +13,25 @@ RUN npm install --legacy-peer-deps
 FROM node:20-alpine AS api-builder
 WORKDIR /app
 
+RUN apk add --no-cache openssl
+
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/package.json ./
 
-# Copy source and build
 COPY apps/api ./apps/api
-COPY packages/database/prisma ./packages/database/prisma
-COPY packages/database/generated ./packages/database/generated
-COPY packages/database/package.json ./packages/database/
-COPY tsconfig.json* ./
-COPY .env .env
+COPY packages/database ./packages/database
 
+RUN npx prisma generate --schema packages/database/prisma/schema.prisma
 RUN npx tsc --project apps/api/tsconfig.json
 
 # ── Stage 3: API Runtime ────────────────────────────────────────────────
 FROM node:20-alpine AS api
 WORKDIR /app
 
+RUN apk add --no-cache openssl
+
 ENV NODE_ENV=production
+ENV API_PORT=4000
 
 COPY --from=api-builder /app/node_modules ./node_modules
 COPY --from=api-builder /app/package.json ./
@@ -39,5 +39,8 @@ COPY --from=api-builder /app/apps/api/dist ./apps/api/dist
 COPY --from=api-builder /app/apps/api/package.json ./apps/api/
 COPY --from=api-builder /app/packages/database ./packages/database
 
+RUN mkdir -p /app/apps/api/whatsapp_sessions
+
 EXPOSE 4000
-CMD ["node", "apps/api/dist/index.js"]
+
+CMD ["sh", "-c", "npx prisma migrate deploy --schema packages/database/prisma/schema.prisma && node apps/api/dist/index.js"]

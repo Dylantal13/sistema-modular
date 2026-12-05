@@ -14,8 +14,8 @@ module.exports = {
       name:      'sistema-api',
       script:    'dist/index.js',
       cwd:       './apps/api',
-      instances: 'max',          // usa todos los CPUs disponibles
-      exec_mode: 'cluster',
+      instances: 1,              // 1 instancia para no duplicar sesiones de WhatsApp (Baileys)
+      exec_mode: 'fork',
       watch:     false,
 
       env_production: {
@@ -38,7 +38,7 @@ module.exports = {
     // ── Web (Next.js) ──────────────────────────────────────────────────────
     {
       name:   'sistema-web',
-      script: 'node_modules/.bin/next',
+      script: '../../node_modules/.bin/next',
       args:   'start -p 3001',
       cwd:    './apps/web',
       watch:  false,

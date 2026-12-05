@@ -1,0 +1,89 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Producción — Sistema Modular (compatible con Dokploy y Docker Compose)
+#
+# En Dokploy:
+#   - Tipo de servicio: Compose
+#   - Compose Path: ./docker-compose.prod.yml
+#   - Dominio Web → servicio "web", puerto 3001
+#   - Dominio API → servicio "api", puerto 4000
+#   - Cargar variables de entorno en la pestaña Environment (ver .env.example)
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-sistema_modular}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-sistema_modular}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    expose:
+      - "4000"
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sistema_modular}?schema=public"
+      API_SECRET_KEY: "${API_SECRET_KEY:?Definir API_SECRET_KEY}"
+      API_PORT: "4000"
+      NODE_ENV: production
+      ALLOWED_ORIGIN: "${ALLOWED_ORIGIN:?Definir ALLOWED_ORIGIN}"
+      WEB_URL: "${WEB_URL:?Definir WEB_URL}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_SECURE: "${SMTP_SECURE:-false}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASS: "${SMTP_PASS:-}"
+      SMTP_FROM_NAME: "${SMTP_FROM_NAME:-Sistema Modular}"
+      SMTP_FROM_EMAIL: "${SMTP_FROM_EMAIL:-no-reply@tu-dominio.com}"
+    volumes:
+      - whatsapp_sessions:/app/apps/api/whatsapp_sessions
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:?Definir NEXT_PUBLIC_API_URL}"
+        ALLOWED_ORIGIN: "${ALLOWED_ORIGIN:-}"
+    restart: unless-stopped
+    expose:
+      - "3001"
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      HOSTNAME: "0.0.0.0"
+      NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:?Definir NEXT_PUBLIC_API_URL}"
+      ALLOWED_ORIGIN: "${ALLOWED_ORIGIN:-}"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  pgdata:
+  whatsapp_sessions:

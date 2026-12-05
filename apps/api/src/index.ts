@@ -72,8 +72,22 @@ app.set('trust proxy', 1);
 
 // ── Middleware ─────────────────────────────────────────────────────────────
 app.use(helmet());
+
+const allowedOrigins = (process.env.ALLOWED_ORIGIN ?? '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 app.use(cors({
-  origin: true,   // reflect request origin — valid with credentials, avoids wildcard conflict
+  origin: (origin, callback) => {
+    // Allow non-browser requests (healthchecks, curl, server-to-server)
+    if (!origin) return callback(null, true);
+    if (process.env.NODE_ENV !== 'production') return callback(null, true);
+    if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`Origen no permitido por CORS: ${origin}`));
+  },
   credentials: true,
 }));
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));

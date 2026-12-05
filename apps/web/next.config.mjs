@@ -7,10 +7,18 @@ const withSerwist = withSerwistInit({
 });
 
 /** @type {import('next').NextConfig} */
+const extraOrigins = (process.env.ALLOWED_ORIGIN ?? '')
+  .split(',')
+  .map((o) => o.trim().replace(/^https?:\/\//, ''))
+  .filter(Boolean);
+
 const nextConfig = {
+  output: 'standalone',
   allowedDevOrigins: ['127.0.0.1'],
   experimental: {
-    serverActions: { allowedOrigins: ['localhost:3001', '127.0.0.1'] },
+    serverActions: {
+      allowedOrigins: ['localhost:3001', '127.0.0.1', ...extraOrigins],
+    },
   },
   async headers() {
     return [
