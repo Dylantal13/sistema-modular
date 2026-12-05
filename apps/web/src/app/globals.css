@@ -125,6 +125,7 @@
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+  will-change: clip-path;
 }
 ::view-transition-old(root) {
   z-index: 1;
@@ -132,61 +133,101 @@
 ::view-transition-new(root) {
   z-index: 9999;
 }
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition: none !important;
+}
 
 @layer base {
-  /* ── Dark theme (default) — Obsidian Slate + Refined Amber/Gold ── */
+  /* ── Dark theme (default) — Midnight Velvet + Champagne Gold ── */
   :root {
-    --color-navy:         9 13 22;
-    --color-navy-light:   15 21 35;
-    --color-navy-muted:   24 33 52;
-    --color-gold:         245 184 65;
-    --color-gold-dark:    194 128 24;
-    --color-gold-light:   252 211 117;
-    --color-maroon:       48 12 20;
-    --color-maroon-light: 76 18 30;
+    --color-navy:         10 13 20;
+    --color-navy-light:   17 22 34;
+    --color-navy-muted:   27 35 53;
+    --color-gold:         245 186 70;
+    --color-gold-dark:    196 134 26;
+    --color-gold-light:   253 216 128;
+    --color-maroon:       54 14 24;
+    --color-maroon-light: 82 20 34;
     --color-ivory:        248 250 252;
-    --color-ivory-dark:   203 213 225;
-    --color-ivory-muted:  148 163 184;
+    --color-ivory-dark:   214 222 234;
+    --color-ivory-muted:  162 176 196;
     color-scheme: dark;
   }
 
-  /* ── Light theme — Clean Slate Surface + Pure White Cards + Crisp Contrast ── */
+  /* ── Light theme — Warm Alabaster + Crisp White Cards + Rich Gold ── */
   html.light {
-    --color-navy:         241 245 249;
+    --color-navy:         247 245 240;
     --color-navy-light:   255 255 255;
-    --color-navy-muted:   226 232 240;
-    --color-gold:         180 120 8;
-    --color-gold-dark:    146 92 6;
-    --color-gold-light:   217 150 18;
+    --color-navy-muted:   238 234 226;
+    --color-gold:         176 116 10;
+    --color-gold-dark:    138 88 6;
+    --color-gold-light:   214 148 22;
     --color-maroon:       127 29 29;
     --color-maroon-light: 153 27 27;
-    --color-ivory:        15 23 42;
+    --color-ivory:        18 24 38;
     --color-ivory-dark:   51 65 85;
-    --color-ivory-muted:  100 116 139;
+    --color-ivory-muted:  92 106 128;
     color-scheme: light;
   }
 
-  /* Light mode contrast fixes for dark-first utility classes */
+  /* Premium depth & cards in Dark mode */
+  body {
+    background-color: rgb(var(--color-navy));
+    background-image: radial-gradient(ellipse 80% 50% at 50% -15%, rgb(var(--color-gold) / 0.08), transparent 60%);
+    background-attachment: fixed;
+    color: rgb(var(--color-ivory));
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html:not(.light) .bg-navy-light {
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.05),
+      0 8px 28px -8px rgb(0 0 0 / 0.45);
+  }
+
+  /* Premium depth & contrast in Light mode */
+  html.light body {
+    background-image: radial-gradient(ellipse 80% 50% at 50% -15%, rgb(var(--color-gold) / 0.09), transparent 60%);
+  }
   html.light .bg-white\/5,
   html.light .bg-white\/3 {
-    background-color: rgb(15 23 42 / 0.04) !important;
+    background-color: rgb(18 24 38 / 0.045) !important;
   }
   html.light .bg-white\/10,
   html.light .hover\:bg-white\/10:hover,
   html.light .hover\:bg-white\/5:hover {
-    background-color: rgb(15 23 42 / 0.08) !important;
+    background-color: rgb(18 24 38 / 0.085) !important;
   }
   html.light .bg-navy-light {
-    box-shadow: 0 1px 3px 0 rgb(15 23 42 / 0.06), 0 1px 2px -1px rgb(15 23 42 / 0.04);
+    box-shadow:
+      0 1px 2px 0 rgb(18 24 38 / 0.05),
+      0 8px 24px -6px rgb(18 24 38 / 0.07);
   }
   html.light .border-gold\/10,
   html.light .border-gold\/15,
   html.light .border-ivory\/10 {
-    border-color: rgb(15 23 42 / 0.12) !important;
+    border-color: rgb(18 24 38 / 0.11) !important;
+  }
+  html.light .text-ivory\/30,
+  html.light .text-ivory\/35,
+  html.light .text-ivory\/40 {
+    color: rgb(71 85 105 / 0.85) !important;
   }
   html.light .placeholder-ivory\/20::placeholder,
   html.light .placeholder\:text-ivory\/25::placeholder {
-    color: rgb(100 116 139 / 0.75) !important;
+    color: rgb(100 116 139 / 0.8) !important;
+  }
+
+  /* Better focus ring for accessibility across all ages */
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  button:focus-visible {
+    outline: 2px solid rgb(var(--color-gold) / 0.45);
+    outline-offset: 2px;
   }
 
   * {
@@ -196,14 +237,6 @@
   ::selection {
     background-color: rgb(var(--color-gold) / 0.25);
     color: rgb(var(--color-ivory));
-  }
-
-  body {
-    background-color: rgb(var(--color-navy));
-    color: rgb(var(--color-ivory));
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    transition: background-color 0.25s ease, color 0.25s ease;
   }
 
   ::-webkit-scrollbar { width: 6px; height: 6px; }

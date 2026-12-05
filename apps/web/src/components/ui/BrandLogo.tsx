@@ -8,9 +8,9 @@ interface BrandLogoProps {
 }
 
 const SIZES = {
-  sm: { img: 'w-8 h-8', title: 'text-sm' },
-  md: { img: 'w-10 h-10', title: 'text-base' },
-  lg: { img: 'w-14 h-14', title: 'text-xl' },
+  sm: { img: 'w-9 h-9', title: 'text-sm' },
+  md: { img: 'w-11 h-11', title: 'text-base' },
+  lg: { img: 'w-16 h-16', title: 'text-xl' },
 };
 
 export default function BrandLogo({
@@ -24,9 +24,9 @@ export default function BrandLogo({
   return (
     <div className={clsx('inline-flex items-center gap-2.5 select-none', className)}>
       <img
-        src="/logo-mark.png"
+        src="/LogoTransparente.svg"
         alt="Sistema Modular"
-        className={clsx(s.img, 'object-contain flex-shrink-0 drop-shadow-sm')}
+        className={clsx(s.img, 'object-contain flex-shrink-0')}
       />
 
       {showText && (
@@ -35,7 +35,7 @@ export default function BrandLogo({
             Sistema <span className="text-gold">Modular</span>
           </span>
           {subtitle && (
-            <span className="text-[11px] text-ivory/50 block truncate">{subtitle}</span>
+            <span className="text-[11px] text-ivory/60 block truncate">{subtitle}</span>
           )}
         </div>
       )}

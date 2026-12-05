@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 type Theme = 'dark' | 'light';
 
@@ -27,14 +28,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const next: Theme = theme === 'dark' ? 'light' : 'dark';
 
     const applyTheme = () => {
-      setTheme(next);
+      flushSync(() => {
+        setTheme(next);
+      });
       localStorage.setItem('theme', next);
       document.documentElement.classList.toggle('light', next === 'light');
     };
 
-    // View Transitions API: onda circular expansiva desde el punto exacto del clic
     const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+      startViewTransition?: (cb: () => void) => { ready: Promise<void>; finished: Promise<void> };
     };
 
     const prefersReduced =
@@ -64,6 +66,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       Math.max(y, window.innerHeight - y),
     );
 
+    // Desactivar transiciones CSS durante el snapshot para evitar cortes de color
+    document.documentElement.classList.add('theme-transitioning');
+
     const transition = doc.startViewTransition(() => {
       applyTheme();
     });
@@ -77,12 +82,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           ],
         },
         {
-          duration: 580,
+          duration: 850,
           easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           pseudoElement: '::view-transition-new(root)',
         },
       );
-    }).catch(() => { /* ignore if transition aborted */ });
+    }).catch(() => { /* ignore */ });
+
+    transition.finished.finally(() => {
+      document.documentElement.classList.remove('theme-transitioning');
+    });
   };
 
   return (
