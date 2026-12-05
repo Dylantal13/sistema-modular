@@ -114,8 +114,8 @@ export default function LoginPage() {
         <div className="bg-navy-light border border-gold/10 rounded-2xl shadow-2xl shadow-black/40 p-8 animate-scale-in">
           {/* Logo */}
           <div className="flex flex-col items-center mb-8">
-            <div className="w-12 h-12 bg-gold rounded-2xl flex items-center justify-center shadow-lg shadow-gold/30 mb-4">
-              <Layers className="w-6 h-6 text-navy" />
+            <div className="w-14 h-14 bg-white/5 border border-gold/20 rounded-2xl flex items-center justify-center p-2.5 shadow-lg shadow-black/20 mb-4">
+              <img src="/logo.svg" alt="Sistema Modular" className="w-full h-full object-contain" />
             </div>
             <h1 className="text-xl font-bold text-ivory">Sistema Modular</h1>
             <p className="text-sm text-ivory/40 mt-1">Ingresá a tu comercio</p>

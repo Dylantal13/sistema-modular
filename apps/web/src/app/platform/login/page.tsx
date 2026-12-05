@@ -41,8 +41,8 @@ export default function PlatformLoginPage() {
       >
         {/* Logo */}
         <div className="text-center mb-8">
-          <div className="w-14 h-14 bg-gold/15 border-2 border-gold/30 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-gold/10">
-            <Shield className="w-7 h-7 text-gold" />
+          <div className="w-14 h-14 bg-white/5 border border-gold/20 rounded-2xl flex items-center justify-center p-2.5 mx-auto mb-4 shadow-lg shadow-black/20">
+            <img src="/logo.svg" alt="Sistema Modular" className="w-full h-full object-contain" />
           </div>
           <h1 className="text-xl font-bold text-ivory">Panel de Administración</h1>
           <p className="text-sm text-ivory/40 mt-1">Acceso exclusivo para administradores de la plataforma</p>

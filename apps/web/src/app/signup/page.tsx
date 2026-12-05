@@ -86,8 +86,8 @@ function SignupPage() {
 
         {/* Header */}
         <div className="text-center space-y-2">
-          <div className="w-14 h-14 bg-gold/10 border border-gold/20 rounded-3xl flex items-center justify-center mx-auto">
-            <Store className="w-7 h-7 text-gold" />
+          <div className="w-14 h-14 bg-white/5 border border-gold/20 rounded-2xl flex items-center justify-center p-2.5 mx-auto shadow-lg shadow-black/20">
+            <img src="/logo.svg" alt="Sistema Modular" className="w-full h-full object-contain" />
           </div>
           <h1 className="text-2xl font-bold text-ivory">Registrá tu comercio</h1>
           <p className="text-sm text-ivory/40">Creá tu cuenta en minutos, sin tarjeta de crédito</p>

@@ -10,9 +10,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       <nav className="sticky top-0 z-50 bg-navy/95 backdrop-blur-sm border-b border-gold/10">
         <div className="flex items-center justify-between px-6 py-3 max-w-6xl mx-auto">
           <Link href="/" className="flex items-center gap-2">
-            <div className="w-7 h-7 bg-gold/15 border border-gold/30 rounded-lg flex items-center justify-center">
-              <Store className="w-3.5 h-3.5 text-gold" />
-            </div>
+            <img src="/logo.svg" alt="Sistema Modular" className="w-7 h-7 object-contain" />
             <span className="font-bold text-ivory text-xs">Sistema Modular</span>
           </Link>
           <div className="flex items-center gap-2 sm:gap-4">
@@ -36,9 +34,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <div className="w-7 h-7 bg-gold/15 border border-gold/30 rounded-lg flex items-center justify-center">
-                  <Store className="w-3.5 h-3.5 text-gold" />
-                </div>
+                <img src="/logo.svg" alt="Sistema Modular" className="w-7 h-7 object-contain" />
                 <span className="font-bold text-ivory text-xs">Sistema Modular</span>
               </div>
               <p className="text-[10px] text-ivory/30 leading-relaxed">Plataforma de gestión integral para comercios argentinos.</p>
