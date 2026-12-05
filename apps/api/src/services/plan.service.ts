@@ -6,10 +6,19 @@ const FEATURE_FLAGS = [
   'hasFinancialReports','hasAutoPurchases','hasNotifications',
   'hasBarcodeScanner','hasPaymentGateway','hasEcommerce',
   'hasAppointments','hasMobileApp','hasLiveDashboard',
-  'hasWhatsapp','hasExpiry',
+  'hasWhatsapp','hasExpiry','hasMenu',
 ] as const;
 
 type FeatureFlag = typeof FEATURE_FLAGS[number];
+
+function inferPlanEnum(planName: string): 'FREE' | 'BASIC' | 'PRO' | 'ENTERPRISE' | undefined {
+  const upper = planName.toUpperCase();
+  if (upper.includes('ENTERPRISE') || upper.includes('EMPRESA')) return 'ENTERPRISE';
+  if (upper.includes('PRO') || upper.includes('PREMIUM')) return 'PRO';
+  if (upper.includes('BASIC') || upper.includes('BÁSICO') || upper.includes('BASICO') || upper.includes('CARTA') || upper.includes('INICIAL')) return 'BASIC';
+  if (upper.includes('FREE') || upper.includes('GRATIS')) return 'FREE';
+  return undefined;
+}
 
 export async function getPlanFeatures(planId: string): Promise<Record<FeatureFlag, boolean> | null> {
   const plan = await prisma.plan.findUnique({
@@ -28,16 +37,27 @@ export async function applyPlanToTenant(tenantId: string, planId: string): Promi
   const plan = await prisma.plan.findUnique({ where: { id: planId } });
   if (!plan) throw new Error('Plan no encontrado');
 
-  const updateData: Record<string, any> = { planId };
+  const inferredEnum = inferPlanEnum(plan.name);
+  const updateData: Record<string, any> = {
+    planId,
+    price: plan.monthlyPrice,
+    ...(inferredEnum ? { plan: inferredEnum } : {}),
+  };
   for (const flag of FEATURE_FLAGS) {
     updateData[flag] = (plan as any)[flag] === true;
   }
 
   await prisma.$transaction([
     prisma.tenant.update({ where: { id: tenantId }, data: { planId } }),
-    prisma.subscription.update({
+    prisma.subscription.upsert({
       where: { tenantId },
-      data: updateData,
+      update: updateData,
+      create: {
+        tenantId,
+        plan: inferredEnum ?? 'BASIC',
+        isActive: true,
+        ...updateData,
+      },
     }),
   ]);
 }
@@ -46,6 +66,7 @@ export async function syncAllTenantFeatures(planId: string): Promise<number> {
   const plan = await prisma.plan.findUnique({ where: { id: planId } });
   if (!plan) throw new Error('Plan no encontrado');
 
+  const inferredEnum = inferPlanEnum(plan.name);
   const updateData: Record<string, any> = {};
   for (const flag of FEATURE_FLAGS) {
     updateData[flag] = (plan as any)[flag] === true;
@@ -58,9 +79,17 @@ export async function syncAllTenantFeatures(planId: string): Promise<number> {
 
   let count = 0;
   for (const tenant of tenants) {
-    await prisma.subscription.update({
+    await prisma.subscription.upsert({
       where: { tenantId: tenant.id },
-      data: updateData,
+      update: updateData,
+      create: {
+        tenantId: tenant.id,
+        planId,
+        plan: inferredEnum ?? 'BASIC',
+        price: plan.monthlyPrice,
+        isActive: true,
+        ...updateData,
+      },
     });
     count++;
   }

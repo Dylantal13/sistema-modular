@@ -5,6 +5,7 @@ import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireSuperAdmin } from '../middleware/auth';
+import { FEATURE_FLAGS, applyPlanToTenant, syncAllTenantFeatures } from '../services/plan.service';
 
 const router = Router();
 
@@ -15,6 +16,76 @@ const platformLoginLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Demasiados intentos de login. Intenta de nuevo en 15 minutos.' },
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers de validación resilientes
+// ─────────────────────────────────────────────────────────────────────────────
+
+const SUBSCRIPTION_SELECT = {
+  id: true,
+  plan: true,
+  planId: true,
+  isActive: true,
+  price: true,
+  currency: true,
+  paymentStatus: true,
+  lastPaymentDate: true,
+  paymentDueDate: true,
+  hasPOS: true,
+  hasBilling: true,
+  hasStats: true,
+  hasCashRegister: true,
+  hasSuppliers: true,
+  hasExpenses: true,
+  hasQuotes: true,
+  hasReturns: true,
+  hasCRM: true,
+  hasCreditAccount: true,
+  hasFinancialReports: true,
+  hasAutoPurchases: true,
+  hasNotifications: true,
+  hasBarcodeScanner: true,
+  hasPaymentGateway: true,
+  hasEcommerce: true,
+  hasAppointments: true,
+  hasMobileApp: true,
+  hasLiveDashboard: true,
+  hasWhatsapp: true,
+  hasExpiry: true,
+  hasMenu: true,
+  startsAt: true,
+  expiresAt: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+const flexibleDateSchema = z.preprocess((val) => {
+  if (val === undefined) return undefined;
+  if (val === null || val === '') return null;
+  if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    // Soporta "YYYY-MM-DD" o ISO datetime completo
+    const parsed = new Date(trimmed.length === 10 ? `${trimmed}T12:00:00.000Z` : trimmed);
+    if (!isNaN(parsed.getTime())) return parsed;
+  }
+  return val;
+}, z.date().nullable().optional());
+
+const nullableNumberSchema = z.preprocess((val) => {
+  if (val === undefined) return undefined;
+  if (val === null || val === '') return null;
+  const num = Number(val);
+  return isNaN(num) ? val : num;
+}, z.number().min(0).nullable().optional());
+
+function formatZodError(err: z.ZodError): string {
+  const first = err.errors[0];
+  if (!first) return 'Datos inválidos';
+  const field = first.path.join('.');
+  return field ? `Campo inválido (${field}): ${first.message}` : `Datos inválidos: ${first.message}`;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/platform/login — Login de super admin de plataforma
@@ -53,7 +124,7 @@ router.post('/login', platformLoginLimiter, async (req: Request, res: Response) 
     });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
-      res.status(400).json({ error: 'Datos inválidos', details: err.errors });
+      res.status(400).json({ error: formatZodError(err), details: err.errors });
       return;
     }
     console.error(err);
@@ -83,11 +154,14 @@ router.get('/me', authenticate, requireSuperAdmin, async (req: Request, res: Res
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// GET /api/platform/stats — Estadísticas globales de la plataforma
+// GET /api/platform/stats — Estadísticas globales + MRR + salud del sistema
 // ─────────────────────────────────────────────────────────────────────────────
 
 router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res: Response) => {
   try {
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
     const [
       totalTenants,
       activeTenants,
@@ -95,39 +169,107 @@ router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res:
       totalRevenue,
       revenueThisMonth,
       pendingPayments,
+      mrrAggregate,
+      totalUsers,
+      totalProducts,
+      totalSales,
+      totalMenuOrders,
+      totalAuditLogs,
       recentTenants,
+      monthSalesByTenant,
     ] = await Promise.all([
       prisma.tenant.count(),
       prisma.tenant.count({ where: { isActive: true } }),
       prisma.subscription.groupBy({ by: ['plan'], _count: { plan: true } }),
-      prisma.sale.aggregate({ _sum: { total: true } }),
+      prisma.sale.aggregate({ _sum: { total: true }, where: { deletedAt: null } }),
       prisma.sale.aggregate({
         _sum: { total: true },
-        where: { createdAt: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) } },
+        where: { createdAt: { gte: startOfMonth }, deletedAt: null },
       }),
       prisma.subscription.count({
-        where: { paymentStatus: 'pending', paymentDueDate: { lt: new Date() } },
+        where: {
+          OR: [
+            { paymentStatus: 'overdue' },
+            { paymentStatus: 'pending', paymentDueDate: { lt: now } },
+          ],
+        },
       }),
+      prisma.subscription.aggregate({
+        _sum: { price: true },
+        where: { isActive: true, tenant: { isActive: true } },
+      }),
+      prisma.user.count({ where: { deletedAt: null } }),
+      prisma.product.count({ where: { deletedAt: null } }),
+      prisma.sale.count({ where: { deletedAt: null } }),
+      prisma.menuOrder.count(),
+      prisma.auditLog.count(),
       prisma.tenant.findMany({
-        take: 5,
+        take: 8,
         orderBy: { createdAt: 'desc' },
         include: {
+          plan: { select: { id: true, name: true } },
           subscription: {
-            select: { plan: true, paymentStatus: true, price: true, isActive: true },
+            select: { plan: true, paymentStatus: true, price: true, isActive: true, hasMenu: true },
           },
           _count: { select: { users: true, products: true, sales: true } },
         },
       }),
+      prisma.sale.groupBy({
+        by: ['tenantId'],
+        where: { createdAt: { gte: startOfMonth }, deletedAt: null },
+        _sum: { total: true },
+        _count: { id: true },
+        orderBy: { _sum: { total: 'desc' } },
+        take: 5,
+      }),
     ]);
+
+    // Enriquecer topTenants con nombres
+    const topIds = monthSalesByTenant.map((m) => m.tenantId);
+    const topTenantRecords = topIds.length > 0
+      ? await prisma.tenant.findMany({
+          where: { id: { in: topIds } },
+          select: { id: true, name: true, slug: true },
+        })
+      : [];
+    const topMap = new Map(topTenantRecords.map((t) => [t.id, t]));
+
+    const mem = process.memoryUsage();
 
     res.json({
       totalTenants,
       activeTenants,
       inactiveTenants: totalTenants - activeTenants,
       tenantCountByPlan: tenantCountByPlan.map((g) => ({ plan: g.plan, count: g._count.plan })),
-      totalRevenue: totalRevenue._sum.total ?? 0,
-      revenueThisMonth: revenueThisMonth._sum.total ?? 0,
+      totalRevenue: Number(totalRevenue._sum.total ?? 0),
+      revenueThisMonth: Number(revenueThisMonth._sum.total ?? 0),
+      mrr: Number(mrrAggregate._sum.price ?? 0),
       pendingPayments,
+      globalCounts: {
+        users: totalUsers,
+        products: totalProducts,
+        sales: totalSales,
+        menuOrders: totalMenuOrders,
+        auditLogs: totalAuditLogs,
+      },
+      systemHealth: {
+        status: 'ok',
+        uptimeSeconds: Math.floor(process.uptime()),
+        memoryRssMb: Math.round(mem.rss / 1024 / 1024),
+        heapUsedMb: Math.round(mem.heapUsed / 1024 / 1024),
+        nodeVersion: process.version,
+        serverTime: new Date().toISOString(),
+      },
+      topTenants: monthSalesByTenant.map((m) => {
+        const t = topMap.get(m.tenantId);
+        return {
+          tenantId: m.tenantId,
+          name: t?.name ?? 'Desconocido',
+          slug: t?.slug ?? '',
+          salesCount: m._count.id,
+          monthRevenue: Number(m._sum.total ?? 0),
+        };
+      }),
       recentTenants: recentTenants.map((t) => ({
         id: t.id,
         name: t.name,
@@ -135,9 +277,9 @@ router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res:
         email: t.email,
         isActive: t.isActive,
         createdAt: t.createdAt,
-        plan: t.subscription?.plan ?? 'FREE',
+        plan: t.plan?.name ?? t.subscription?.plan ?? 'FREE',
         paymentStatus: t.subscription?.paymentStatus ?? 'pending',
-        price: t.subscription?.price ?? 0,
+        price: Number(t.subscription?.price ?? 0),
         subscriptionActive: t.subscription?.isActive ?? false,
         userCount: t._count.users,
         productCount: t._count.products,
@@ -157,7 +299,7 @@ router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res:
 router.get('/tenants', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
   try {
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
-    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 10));
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 15));
     const search = (req.query.search as string) || '';
     const status = req.query.status as string | undefined;
     const plan = req.query.plan as string | undefined;
@@ -186,38 +328,8 @@ router.get('/tenants', authenticate, requireSuperAdmin, async (req: Request, res
         take: limit,
         orderBy: { createdAt: 'desc' },
         include: {
-          subscription: {
-            select: {
-              plan: true,
-              isActive: true,
-              price: true,
-              currency: true,
-              paymentStatus: true,
-              lastPaymentDate: true,
-              paymentDueDate: true,
-              hasPOS: true,
-              hasBilling: true,
-              hasStats: true,
-              hasCashRegister: true,
-              hasSuppliers: true,
-              hasExpenses: true,
-              hasQuotes: true,
-              hasReturns: true,
-              hasCRM: true,
-              hasCreditAccount: true,
-              hasFinancialReports: true,
-              hasAutoPurchases: true,
-              hasNotifications: true,
-              hasBarcodeScanner: true,
-              hasPaymentGateway: true,
-              hasEcommerce: true,
-              hasAppointments: true,
-              hasMobileApp: true,
-              hasLiveDashboard: true,
-              startsAt: true,
-              expiresAt: true,
-            },
-          },
+          plan: { select: { id: true, name: true, monthlyPrice: true } },
+          subscription: { select: SUBSCRIPTION_SELECT },
           _count: { select: { users: true, products: true, sales: true } },
         },
       }),
@@ -232,8 +344,12 @@ router.get('/tenants', authenticate, requireSuperAdmin, async (req: Request, res
       phone: t.phone,
       address: t.address,
       isActive: t.isActive,
+      planId: t.planId,
+      planName: t.plan?.name ?? null,
       createdAt: t.createdAt,
-      subscription: t.subscription,
+      subscription: t.subscription
+        ? { ...t.subscription, price: t.subscription.price != null ? Number(t.subscription.price) : null }
+        : null,
       stats: {
         users: t._count.users,
         products: t._count.products,
@@ -249,6 +365,113 @@ router.get('/tenants', authenticate, requireSuperAdmin, async (req: Request, res
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// POST /api/platform/tenants — Crear nuevo cliente + admin inicial desde Super Admin
+// ─────────────────────────────────────────────────────────────────────────────
+
+const createTenantSchema = z.object({
+  name: z.string().min(2, 'El nombre debe tener al menos 2 caracteres').max(120),
+  slug: z.string().min(2).max(80).regex(/^[a-z0-9-]+$/, 'El slug solo puede tener minúsculas, números y guiones'),
+  email: z.string().email('Email de negocio inválido'),
+  phone: z.string().optional().nullable(),
+  address: z.string().optional().nullable(),
+  adminName: z.string().min(2, 'Nombre del administrador requerido'),
+  adminEmail: z.string().email('Email del administrador inválido'),
+  adminPassword: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres'),
+  planId: z.string().optional().nullable(),
+  preset: z.enum(['FULL', 'MENU_ONLY', 'BASIC_POS']).optional(),
+  price: nullableNumberSchema,
+});
+
+router.post('/tenants', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const parsed = createTenantSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error), details: parsed.error.errors });
+      return;
+    }
+
+    const d = parsed.data;
+    const existingSlug = await prisma.tenant.findUnique({ where: { slug: d.slug } });
+    if (existingSlug) {
+      res.status(409).json({ error: `Ya existe un cliente con el slug "${d.slug}"` });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(d.adminPassword, 10);
+
+    // Determinar flags iniciales
+    let subFlags: Record<string, boolean> = {};
+    let subPrice: number | null = d.price ?? null;
+    let planEnum: 'FREE' | 'BASIC' | 'PRO' | 'ENTERPRISE' = 'BASIC';
+
+    if (d.planId) {
+      const plan = await prisma.plan.findUnique({ where: { id: d.planId } });
+      if (plan) {
+        for (const f of FEATURE_FLAGS) subFlags[f] = (plan as any)[f] === true;
+        if (subPrice === null) subPrice = Number(plan.monthlyPrice);
+      }
+    } else if (d.preset === 'MENU_ONLY') {
+      subFlags = { hasMenu: true };
+      planEnum = 'BASIC';
+    } else if (d.preset === 'FULL') {
+      for (const f of FEATURE_FLAGS) subFlags[f] = true;
+      planEnum = 'ENTERPRISE';
+    } else {
+      subFlags = { hasPOS: true, hasCashRegister: true, hasStats: true };
+      planEnum = 'BASIC';
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      const tenant = await tx.tenant.create({
+        data: {
+          name: d.name.trim(),
+          slug: d.slug.trim().toLowerCase(),
+          email: d.email.trim(),
+          phone: d.phone?.trim() || null,
+          address: d.address?.trim() || null,
+          planId: d.planId || null,
+          isActive: true,
+        },
+      });
+
+      await tx.user.create({
+        data: {
+          tenantId: tenant.id,
+          name: d.adminName.trim(),
+          email: d.adminEmail.trim().toLowerCase(),
+          passwordHash,
+          role: 'ADMIN',
+          isActive: true,
+        },
+      });
+
+      await tx.subscription.create({
+        data: {
+          tenantId: tenant.id,
+          plan: planEnum,
+          planId: d.planId || null,
+          isActive: true,
+          price: subPrice,
+          paymentStatus: 'paid',
+          ...subFlags,
+        },
+      });
+
+      return tenant;
+    });
+
+    res.status(201).json(created);
+  } catch (err: any) {
+    if (err?.code === 'P2002') {
+      res.status(409).json({ error: 'Ya existe un registro con esos datos únicos (slug o email)' });
+      return;
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Error al crear el cliente' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // GET /api/platform/tenants/:id — Detalle completo de un tenant
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -257,42 +480,20 @@ router.get('/tenants/:id', authenticate, requireSuperAdmin, async (req: Request,
     const tenant = await prisma.tenant.findUnique({
       where: { id: req.params.id },
       include: {
-        subscription: {
+        plan: { select: { id: true, name: true, monthlyPrice: true } },
+        subscription: { select: SUBSCRIPTION_SELECT },
+        _count: {
           select: {
-            id: true,
-            plan: true,
-            isActive: true,
-            price: true,
-            currency: true,
-            paymentStatus: true,
-            lastPaymentDate: true,
-            paymentDueDate: true,
-            hasPOS: true,
-            hasBilling: true,
-            hasStats: true,
-            hasCashRegister: true,
-            hasSuppliers: true,
-            hasExpenses: true,
-            hasQuotes: true,
-            hasReturns: true,
-            hasCRM: true,
-            hasCreditAccount: true,
-            hasFinancialReports: true,
-            hasAutoPurchases: true,
-            hasNotifications: true,
-            hasBarcodeScanner: true,
-            hasPaymentGateway: true,
-            hasEcommerce: true,
-            hasAppointments: true,
-            hasMobileApp: true,
-            hasLiveDashboard: true,
-            startsAt: true,
-            expiresAt: true,
-            createdAt: true,
-            updatedAt: true,
+            users: true,
+            products: true,
+            sales: true,
+            purchases: true,
+            expenses: true,
+            menuOrders: true,
+            promotions: true,
+            auditLogs: true,
           },
         },
-        _count: { select: { users: true, products: true, sales: true, purchases: true, expenses: true } },
       },
     });
 
@@ -301,46 +502,218 @@ router.get('/tenants/:id', authenticate, requireSuperAdmin, async (req: Request,
       return;
     }
 
-    // Obtener ingresos del tenant
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+
     const [revenueTotal, revenueThisMonth, revenueLastMonth, lastSales] = await Promise.all([
-      prisma.sale.aggregate({ where: { tenantId: tenant.id }, _sum: { total: true } }),
+      prisma.sale.aggregate({ where: { tenantId: tenant.id, deletedAt: null }, _sum: { total: true } }),
       prisma.sale.aggregate({
-        where: {
-          tenantId: tenant.id,
-          createdAt: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) },
-        },
+        where: { tenantId: tenant.id, createdAt: { gte: startOfMonth }, deletedAt: null },
         _sum: { total: true },
       }),
       prisma.sale.aggregate({
         where: {
           tenantId: tenant.id,
-          createdAt: {
-            gte: new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1),
-            lt: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
-          },
+          createdAt: { gte: startOfLastMonth, lt: startOfMonth },
+          deletedAt: null,
         },
         _sum: { total: true },
       }),
       prisma.sale.findMany({
-        where: { tenantId: tenant.id },
-        take: 5,
+        where: { tenantId: tenant.id, deletedAt: null },
+        take: 15,
         orderBy: { createdAt: 'desc' },
-        select: { id: true, total: true, paymentMethod: true, createdAt: true },
+        select: {
+          id: true,
+          total: true,
+          paymentMethod: true,
+          docType: true,
+          invoiceStatus: true,
+          createdAt: true,
+          user: { select: { name: true } },
+          _count: { select: { items: true } },
+        },
       }),
     ]);
 
     res.json({
       ...tenant,
+      subscription: tenant.subscription
+        ? {
+            ...tenant.subscription,
+            price: tenant.subscription.price != null ? Number(tenant.subscription.price) : null,
+          }
+        : null,
       revenue: {
-        total: revenueTotal._sum.total ?? 0,
-        thisMonth: revenueThisMonth._sum.total ?? 0,
-        lastMonth: revenueLastMonth._sum.total ?? 0,
+        total: Number(revenueTotal._sum.total ?? 0),
+        thisMonth: Number(revenueThisMonth._sum.total ?? 0),
+        lastMonth: Number(revenueLastMonth._sum.total ?? 0),
       },
-      lastSales,
+      lastSales: lastSales.map((s) => ({
+        id: s.id,
+        total: Number(s.total),
+        paymentMethod: s.paymentMethod,
+        docType: s.docType,
+        invoiceStatus: s.invoiceStatus,
+        createdAt: s.createdAt,
+        userName: s.user?.name ?? '—',
+        itemCount: s._count.items,
+      })),
     });
   } catch (err: unknown) {
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/platform/tenants/:id/activity — Usuarios, movimientos y logs de un cliente
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/tenants/:id/activity', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const tenantId = req.params.id;
+    const [users, auditLogs, recentSales, openRegisters, afipConfig] = await Promise.all([
+      prisma.user.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
+      }),
+      prisma.auditLog.findMany({
+        where: { tenantId },
+        take: 60,
+        orderBy: { createdAt: 'desc' },
+        include: { user: { select: { name: true, email: true } } },
+      }),
+      prisma.sale.findMany({
+        where: { tenantId, deletedAt: null },
+        take: 30,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          total: true,
+          discount: true,
+          paymentMethod: true,
+          docType: true,
+          invoiceStatus: true,
+          createdAt: true,
+          user: { select: { name: true } },
+          _count: { select: { items: true } },
+        },
+      }),
+      prisma.cashRegister.count({ where: { tenantId, status: 'OPEN' } }),
+      prisma.afipConfig.findUnique({
+        where: { tenantId },
+        select: { cuit: true, production: true },
+      }),
+    ]);
+
+    res.json({
+      users,
+      auditLogs: auditLogs.map((l) => ({
+        id: l.id,
+        action: l.action,
+        entity: l.entity,
+        entityId: l.entityId,
+        ipAddress: l.ipAddress,
+        createdAt: l.createdAt,
+        userName: l.user?.name ?? 'Sistema',
+        userEmail: l.user?.email ?? '',
+        newValues: l.newValues,
+      })),
+      recentSales: recentSales.map((s) => ({
+        id: s.id,
+        total: Number(s.total),
+        discount: Number(s.discount),
+        paymentMethod: s.paymentMethod,
+        docType: s.docType,
+        invoiceStatus: s.invoiceStatus,
+        createdAt: s.createdAt,
+        userName: s.user?.name ?? '—',
+        itemCount: s._count.items,
+      })),
+      openRegisters,
+      afipConfig,
+    });
+  } catch (err: unknown) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al cargar actividad del cliente' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/platform/audit — Explorador global de logs de auditoría
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/audit', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 25));
+    const tenantId = (req.query.tenantId as string) || undefined;
+    const action = (req.query.action as string) || undefined;
+    const entity = (req.query.entity as string) || undefined;
+    const search = (req.query.search as string) || undefined;
+
+    const where: any = {};
+    if (tenantId) where.tenantId = tenantId;
+    if (action) where.action = action;
+    if (entity) where.entity = entity;
+    if (search) {
+      where.OR = [
+        { action: { contains: search, mode: 'insensitive' } },
+        { entity: { contains: search, mode: 'insensitive' } },
+        { entityId: { contains: search, mode: 'insensitive' } },
+        { user: { name: { contains: search, mode: 'insensitive' } } },
+        { tenant: { name: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
+
+    const [logs, total, distinctActions, distinctEntities, tenantsList] = await Promise.all([
+      prisma.auditLog.findMany({
+        where,
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          tenant: { select: { id: true, name: true, slug: true } },
+          user: { select: { id: true, name: true, email: true } },
+        },
+      }),
+      prisma.auditLog.count({ where }),
+      prisma.auditLog.findMany({ distinct: ['action'], select: { action: true }, take: 50 }),
+      prisma.auditLog.findMany({ distinct: ['entity'], select: { entity: true }, take: 50 }),
+      prisma.tenant.findMany({ select: { id: true, name: true, slug: true }, orderBy: { name: 'asc' } }),
+    ]);
+
+    res.json({
+      logs: logs.map((l) => ({
+        id: l.id,
+        tenantId: l.tenantId,
+        tenantName: l.tenant?.name ?? '—',
+        tenantSlug: l.tenant?.slug ?? '',
+        userName: l.user?.name ?? 'Sistema',
+        userEmail: l.user?.email ?? '',
+        action: l.action,
+        entity: l.entity,
+        entityId: l.entityId,
+        ipAddress: l.ipAddress,
+        newValues: l.newValues,
+        createdAt: l.createdAt,
+      })),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      filters: {
+        actions: distinctActions.map((a) => a.action).sort(),
+        entities: distinctEntities.map((e) => e.entity).sort(),
+        tenants: tenantsList,
+      },
+    });
+  } catch (err: unknown) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al cargar logs globales' });
   }
 });
 
@@ -351,8 +724,8 @@ router.get('/tenants/:id', authenticate, requireSuperAdmin, async (req: Request,
 const tenantUpdateSchema = z.object({
   name: z.string().min(1).optional(),
   email: z.string().email().optional(),
-  phone: z.string().optional(),
-  address: z.string().optional(),
+  phone: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -366,7 +739,7 @@ router.put('/tenants/:id', authenticate, requireSuperAdmin, async (req: Request,
     res.json(tenant);
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
-      res.status(400).json({ error: 'Datos inválidos', details: err.errors });
+      res.status(400).json({ error: formatZodError(err), details: err.errors });
       return;
     }
     console.error(err);
@@ -378,67 +751,65 @@ router.put('/tenants/:id', authenticate, requireSuperAdmin, async (req: Request,
 // PUT /api/platform/tenants/:id/subscription — Actualizar suscripción/módulos/billing
 // ─────────────────────────────────────────────────────────────────────────────
 
+const subscriptionFeatureShape = Object.fromEntries(
+  FEATURE_FLAGS.map((f) => [f, z.boolean().optional()]),
+) as Record<(typeof FEATURE_FLAGS)[number], z.ZodOptional<z.ZodBoolean>>;
+
 const subscriptionUpdateSchema = z.object({
   plan: z.enum(['FREE', 'BASIC', 'PRO', 'ENTERPRISE']).optional(),
+  planId: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
-  price: z.number().min(0).optional(),
+  price: nullableNumberSchema,
   currency: z.string().optional(),
   paymentStatus: z.enum(['paid', 'pending', 'overdue', 'cancelled']).optional(),
-  lastPaymentDate: z.string().datetime().nullable().optional(),
-  paymentDueDate: z.string().datetime().nullable().optional(),
-  startsAt: z.string().datetime().optional(),
-  expiresAt: z.string().datetime().nullable().optional(),
-  hasPOS: z.boolean().optional(),
-  hasBilling: z.boolean().optional(),
-  hasStats: z.boolean().optional(),
-  hasCashRegister: z.boolean().optional(),
-  hasSuppliers: z.boolean().optional(),
-  hasExpenses: z.boolean().optional(),
-  hasQuotes: z.boolean().optional(),
-  hasReturns: z.boolean().optional(),
-  hasCRM: z.boolean().optional(),
-  hasCreditAccount: z.boolean().optional(),
-  hasFinancialReports: z.boolean().optional(),
-  hasAutoPurchases: z.boolean().optional(),
-  hasNotifications: z.boolean().optional(),
-  hasBarcodeScanner: z.boolean().optional(),
-  hasPaymentGateway: z.boolean().optional(),
-  hasEcommerce: z.boolean().optional(),
-  hasAppointments: z.boolean().optional(),
-  hasMobileApp: z.boolean().optional(),
-  hasLiveDashboard: z.boolean().optional(),
+  lastPaymentDate: flexibleDateSchema,
+  paymentDueDate: flexibleDateSchema,
+  startsAt: flexibleDateSchema,
+  expiresAt: flexibleDateSchema,
+  ...subscriptionFeatureShape,
 });
 
 router.put('/tenants/:id/subscription', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
   try {
-    const data = subscriptionUpdateSchema.parse(req.body);
+    const parsed = subscriptionUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error), details: parsed.error.errors });
+      return;
+    }
 
-    const cleanData: any = { ...data };
-    if (cleanData.lastPaymentDate !== undefined) {
-      cleanData.lastPaymentDate = cleanData.lastPaymentDate ? new Date(cleanData.lastPaymentDate) : null;
+    const data = parsed.data;
+    const cleanData: Record<string, any> = {};
+    for (const [k, v] of Object.entries(data)) {
+      if (v !== undefined) cleanData[k] = v;
     }
-    if (cleanData.paymentDueDate !== undefined) {
-      cleanData.paymentDueDate = cleanData.paymentDueDate ? new Date(cleanData.paymentDueDate) : null;
-    }
-    if (cleanData.startsAt) cleanData.startsAt = new Date(cleanData.startsAt);
-    if (cleanData.expiresAt !== undefined) {
-      cleanData.expiresAt = cleanData.expiresAt ? new Date(cleanData.expiresAt) : null;
-    }
+    // startsAt no es nullable en Prisma; si vino null, no lo pisamos
+    if (cleanData.startsAt === null) delete cleanData.startsAt;
 
     const subscription = await prisma.subscription.upsert({
       where: { tenantId: req.params.id },
       update: cleanData,
-      create: { tenantId: req.params.id, ...cleanData, plan: cleanData.plan || 'FREE' },
+      create: {
+        tenantId: req.params.id,
+        ...cleanData,
+        plan: cleanData.plan || 'FREE',
+      },
+      select: SUBSCRIPTION_SELECT,
     });
 
-    res.json(subscription);
-  } catch (err: unknown) {
-    if (err instanceof z.ZodError) {
-      res.status(400).json({ error: 'Datos inválidos', details: err.errors });
-      return;
+    if (data.planId !== undefined) {
+      await prisma.tenant.update({
+        where: { id: req.params.id },
+        data: { planId: data.planId },
+      });
     }
+
+    res.json({
+      ...subscription,
+      price: subscription.price != null ? Number(subscription.price) : null,
+    });
+  } catch (err: unknown) {
     console.error(err);
-    res.status(500).json({ error: 'Error interno del servidor' });
+    res.status(500).json({ error: 'Error interno al guardar la suscripción' });
   }
 });
 
@@ -456,12 +827,12 @@ router.get('/tenants/:id/revenue', authenticate, requireSuperAdmin, async (req: 
       where: {
         tenantId: req.params.id,
         createdAt: { gte: startDate },
+        deletedAt: null,
       },
       select: { total: true, createdAt: true },
       orderBy: { createdAt: 'asc' },
     });
 
-    // Agrupar por mes
     const monthlyRevenue: Record<string, number> = {};
     for (let i = 0; i < months; i++) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -487,49 +858,50 @@ router.get('/tenants/:id/revenue', authenticate, requireSuperAdmin, async (req: 
   }
 });
 
-const FEATURE_FLAGS_ARRAY = [
-  'hasPOS','hasBilling','hasStats','hasCashRegister','hasSuppliers',
-  'hasExpenses','hasQuotes','hasReturns','hasCRM','hasCreditAccount',
-  'hasFinancialReports','hasAutoPurchases','hasNotifications',
-  'hasBarcodeScanner','hasPaymentGateway','hasEcommerce',
-  'hasAppointments','hasMobileApp','hasLiveDashboard',
-  'hasWhatsapp','hasExpiry',
-] as const;
+// ─────────────────────────────────────────────────────────────────────────────
+// CRUD DE PLANES
+// ─────────────────────────────────────────────────────────────────────────────
 
 const planSchema = z.object({
-  name:          z.string().min(1).max(80),
-  description:   z.string().max(500).optional(),
-  monthlyPrice:  z.number().min(0),
-  annualPrice:   z.number().min(0),
-  maxUsers:      z.number().int().min(1).default(5),
-  isActive:      z.boolean().default(true),
-  sortOrder:     z.number().int().default(0),
-  isDefault:     z.boolean().default(false),
-  ...Object.fromEntries(FEATURE_FLAGS_ARRAY.map((f) => [f, z.boolean().default(false)])),
+  name: z.string().min(1, 'El nombre es obligatorio').max(80),
+  description: z.string().max(500).nullable().optional(),
+  monthlyPrice: z.coerce.number().min(0),
+  annualPrice: z.coerce.number().min(0),
+  maxUsers: z.coerce.number().int().min(1).default(5),
+  isActive: z.boolean().default(true),
+  sortOrder: z.coerce.number().int().default(0),
+  isDefault: z.boolean().default(false),
+  ...Object.fromEntries(FEATURE_FLAGS.map((f) => [f, z.boolean().default(false)])),
 });
 
 const planUpdateSchema = z.object({
-  name:          z.string().min(1).max(80).optional(),
-  description:   z.string().max(500).nullable().optional(),
-  monthlyPrice:  z.number().min(0).optional(),
-  annualPrice:   z.number().min(0).optional(),
-  maxUsers:      z.number().int().min(1).optional(),
-  isActive:      z.boolean().optional(),
-  sortOrder:     z.number().int().optional(),
-  isDefault:     z.boolean().optional(),
-  ...Object.fromEntries(FEATURE_FLAGS_ARRAY.map((f) => [f, z.boolean().optional()])),
+  name: z.string().min(1).max(80).optional(),
+  description: z.string().max(500).nullable().optional(),
+  monthlyPrice: z.coerce.number().min(0).optional(),
+  annualPrice: z.coerce.number().min(0).optional(),
+  maxUsers: z.coerce.number().int().min(1).optional(),
+  isActive: z.boolean().optional(),
+  sortOrder: z.coerce.number().int().optional(),
+  isDefault: z.boolean().optional(),
+  ...Object.fromEntries(FEATURE_FLAGS.map((f) => [f, z.boolean().optional()])),
 });
 
 const assignPlanSchema = z.object({
-  planId: z.string().min(1),
+  planId: z.string().min(1, 'Seleccioná un plan válido'),
 });
 
-router.get('/plans', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+router.get('/plans', authenticate, requireSuperAdmin, async (_req: Request, res: Response) => {
   try {
     const plans = await prisma.plan.findMany({
       orderBy: { sortOrder: 'asc' },
+      include: { _count: { select: { tenants: true } } },
     });
-    res.json(plans);
+    res.json(plans.map((p) => ({
+      ...p,
+      monthlyPrice: Number(p.monthlyPrice),
+      annualPrice: Number(p.annualPrice),
+      tenantCount: p._count.tenants,
+    })));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error interno' });
@@ -540,14 +912,16 @@ router.post('/plans', authenticate, requireSuperAdmin, async (req: Request, res:
   try {
     const parsed = planSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
+      res.status(400).json({ error: formatZodError(parsed.error), details: parsed.error.flatten() });
       return;
     }
-    const data = parsed.data;
-    const plan = await prisma.plan.create({ data: data as any });
+    const plan = await prisma.plan.create({ data: parsed.data as any });
     res.status(201).json(plan);
   } catch (err: any) {
-    if (err?.code === 'P2002') { res.status(409).json({ error: 'Ya existe un plan con ese nombre' }); return; }
+    if (err?.code === 'P2002') {
+      res.status(409).json({ error: 'Ya existe un plan con ese nombre' });
+      return;
+    }
     console.error(err);
     res.status(500).json({ error: 'Error interno' });
   }
@@ -557,7 +931,7 @@ router.put('/plans/:id', authenticate, requireSuperAdmin, async (req: Request, r
   try {
     const parsed = planUpdateSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
+      res.status(400).json({ error: formatZodError(parsed.error), details: parsed.error.flatten() });
       return;
     }
     const plan = await prisma.plan.update({
@@ -565,7 +939,11 @@ router.put('/plans/:id', authenticate, requireSuperAdmin, async (req: Request, r
       data: parsed.data as any,
     });
     res.json(plan);
-  } catch (err) {
+  } catch (err: any) {
+    if (err?.code === 'P2002') {
+      res.status(409).json({ error: 'Ya existe otro plan con ese nombre' });
+      return;
+    }
     console.error(err);
     res.status(500).json({ error: 'Error interno' });
   }
@@ -574,11 +952,14 @@ router.put('/plans/:id', authenticate, requireSuperAdmin, async (req: Request, r
 router.delete('/plans/:id', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
   try {
     const plan = await prisma.plan.findUnique({ where: { id: req.params.id } });
-    if (!plan) { res.status(404).json({ error: 'Plan no encontrado' }); return; }
+    if (!plan) {
+      res.status(404).json({ error: 'Plan no encontrado' });
+      return;
+    }
 
     const tenantsWithPlan = await prisma.tenant.count({ where: { planId: req.params.id } });
     if (tenantsWithPlan > 0) {
-      res.status(409).json({ error: `No se puede eliminar: ${tenantsWithPlan} tenant(s) usan este plan` });
+      res.status(409).json({ error: `No se puede eliminar: ${tenantsWithPlan} cliente(s) usan este plan` });
       return;
     }
     await prisma.plan.delete({ where: { id: req.params.id } });
@@ -591,27 +972,47 @@ router.delete('/plans/:id', authenticate, requireSuperAdmin, async (req: Request
 
 router.put('/tenants/:id/plan', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
   try {
-    const { planId } = assignPlanSchema.parse(req.body);
+    const parsed = assignPlanSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+    const { planId } = parsed.data;
     const plan = await prisma.plan.findUnique({ where: { id: planId } });
-    if (!plan) { res.status(404).json({ error: 'Plan no encontrado' }); return; }
+    if (!plan) {
+      res.status(404).json({ error: 'Plan no encontrado' });
+      return;
+    }
 
     const tenant = await prisma.tenant.findUnique({ where: { id: req.params.id } });
-    if (!tenant) { res.status(404).json({ error: 'Tenant no encontrado' }); return; }
+    if (!tenant) {
+      res.status(404).json({ error: 'Cliente no encontrado' });
+      return;
+    }
 
-    const { applyPlanToTenant } = await import('../services/plan.service');
     await applyPlanToTenant(req.params.id, planId);
 
-    res.json({ ok: true, planName: plan.name });
+    const updatedSub = await prisma.subscription.findUnique({
+      where: { tenantId: req.params.id },
+      select: SUBSCRIPTION_SELECT,
+    });
+
+    res.json({
+      ok: true,
+      planId: plan.id,
+      planName: plan.name,
+      subscription: updatedSub
+        ? { ...updatedSub, price: updatedSub.price != null ? Number(updatedSub.price) : null }
+        : null,
+    });
   } catch (err) {
-    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
     console.error(err);
-    res.status(500).json({ error: 'Error interno' });
+    res.status(500).json({ error: 'Error interno al aplicar el plan' });
   }
 });
 
 router.post('/plans/:id/sync', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
   try {
-    const { syncAllTenantFeatures } = await import('../services/plan.service');
     const count = await syncAllTenantFeatures(req.params.id);
     res.json({ ok: true, syncedTenants: count });
   } catch (err) {
