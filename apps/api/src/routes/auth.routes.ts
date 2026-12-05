@@ -78,7 +78,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
 
     const subscription = await prisma.subscription.findUnique({
       where: { tenantId: tenant.id },
-      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, isActive: true, planId: true },
+      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, isActive: true, planId: true },
     });
     const planData = subscription?.planId
       ? await prisma.plan.findUnique({ where: { id: subscription.planId }, select: { id: true, name: true } })
@@ -133,7 +133,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
 
     const subscription = await prisma.subscription.findUnique({
       where: { tenantId: tenant.id },
-      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, isActive: true, planId: true },
+      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, isActive: true, planId: true },
     });
     const planData2 = subscription?.planId
       ? await prisma.plan.findUnique({ where: { id: subscription.planId }, select: { id: true, name: true } })
@@ -196,7 +196,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
-        select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, isActive: true, planId: true },
+        select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, isActive: true, planId: true },
       }),
     ]);
 

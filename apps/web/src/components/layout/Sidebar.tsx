@@ -66,7 +66,7 @@ const NAV_ITEMS: NavItem[] = [
   // Operación
   { href: '/dashboard',    label: 'Inicio',           icon: LayoutDashboard, flag: null,              group: 'operacion' },
   { href: '/pos',          label: 'Punto de Venta',   icon: ShoppingCart,    flag: 'hasPOS',          group: 'operacion' },
-  { href: '/carta',        label: 'Carta Digital QR', icon: UtensilsCrossed, flag: 'hasPOS',          group: 'operacion' },
+  { href: '/carta',        label: 'Carta Digital QR', icon: UtensilsCrossed, flag: 'hasMenu',         group: 'operacion' },
   { href: '/promociones',  label: 'Promociones',      icon: Percent,         flag: 'hasPOS',          group: 'operacion' },
   { href: '/ventas',       label: 'Ventas',           icon: Receipt,         flag: 'hasPOS',          group: 'operacion' },
   { href: '/caja',         label: 'Caja',             icon: Wallet,          flag: 'hasCashRegister', group: 'operacion' },
@@ -104,7 +104,13 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const [upgradeModal, setUpgradeModal] = useState<{ feature: string; planName: string } | null>(null);
   const [showLocked, setShowLocked] = useState(false);
 
-  const roleFiltered = NAV_ITEMS.filter((item) => !(item.adminOnly && user?.role !== 'ADMIN'));
+  // Si el comercio contrató SOLO Carta Digital (hasMenu sin hasPOS), ocultar Inventario/Categorías redundantes
+  const isMenuOnly = Boolean(subscription?.hasMenu && !subscription?.hasPOS);
+  const roleFiltered = NAV_ITEMS.filter((item) => {
+    if (item.adminOnly && user?.role !== 'ADMIN') return false;
+    if (isMenuOnly && (item.href === '/inventory' || item.href === '/categories')) return false;
+    return true;
+  });
 
   const isLocked = (item: NavItem) => {
     if (!item.flag || !subscription) return false;

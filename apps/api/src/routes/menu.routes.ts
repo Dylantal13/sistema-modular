@@ -31,11 +31,14 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       }),
       prisma.product.findMany({
         where: { tenantId: tenant.id, isActive: true, deletedAt: null },
-        orderBy: { name: 'asc' },
+        orderBy: [{ featured: 'desc' }, { name: 'asc' }],
         select: {
           id: true,
           name: true,
           description: true,
+          imageUrl: true,
+          menuTags: true,
+          featured: true,
           price: true,
           stock: true,
           categoryId: true,
@@ -153,6 +156,158 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 router.use(authenticate, tenantGuard);
+
+// ── Gestión de Platos / Menú (funciona incluso si contrató SOLO la Carta) ───
+
+const menuItemSchema = z.object({
+  name:            z.string().trim().min(2, 'Nombre requerido'),
+  description:     z.string().trim().max(500).optional().nullable(),
+  price:           z.number().nonnegative('Precio inválido'),
+  categoryId:      z.string().optional(),
+  newCategoryName: z.string().trim().min(2).max(60).optional(),
+  imageUrl:        z.string().max(1_500_000).optional().nullable(),
+  menuTags:        z.array(z.string().trim().max(30)).optional().default([]),
+  featured:        z.boolean().optional().default(false),
+  isActive:        z.boolean().optional().default(true),
+});
+
+// GET /api/menu/items — Listar categorías y platos del menú
+router.get('/items', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const [categories, items] = await Promise.all([
+      prisma.category.findMany({
+        where: { tenantId },
+        orderBy: { name: 'asc' },
+        select: { id: true, name: true },
+      }),
+      prisma.product.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: [{ featured: 'desc' }, { name: 'asc' }],
+        select: {
+          id: true, name: true, description: true, imageUrl: true,
+          menuTags: true, featured: true, price: true, isActive: true,
+          categoryId: true, category: { select: { id: true, name: true } },
+        },
+      }),
+    ]);
+    res.json({ categories, items });
+  } catch (err) {
+    console.error('[Menu items GET]', err);
+    res.status(500).json({ error: 'Error al cargar el menú' });
+  }
+});
+
+// POST /api/menu/items — Crear plato en la Carta
+router.post('/items', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const data = menuItemSchema.parse(req.body);
+
+    let categoryId = data.categoryId;
+    if (data.newCategoryName) {
+      const cat = await prisma.category.upsert({
+        where: { tenantId_name: { tenantId, name: data.newCategoryName } },
+        update: {},
+        create: { tenantId, name: data.newCategoryName },
+      });
+      categoryId = cat.id;
+    }
+    if (!categoryId) {
+      const first = await prisma.category.findFirst({ where: { tenantId } });
+      if (first) {
+        categoryId = first.id;
+      } else {
+        const created = await prisma.category.create({ data: { tenantId, name: 'Menú Principal' } });
+        categoryId = created.id;
+      }
+    }
+
+    const item = await prisma.product.create({
+      data: {
+        tenantId,
+        categoryId,
+        name:        data.name,
+        description: data.description || null,
+        imageUrl:    data.imageUrl || null,
+        menuTags:    data.menuTags,
+        featured:    data.featured,
+        price:       data.price,
+        stock:       999,
+        isActive:    data.isActive,
+      },
+      include: { category: { select: { id: true, name: true } } },
+    });
+
+    res.status(201).json(item);
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' });
+      return;
+    }
+    console.error('[Menu items POST]', err);
+    res.status(500).json({ error: 'Error al crear plato' });
+  }
+});
+
+// PATCH /api/menu/items/:id — Editar plato / foto / disponibilidad
+router.patch('/items/:id', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const existing = await prisma.product.findFirst({ where: { id: req.params.id, tenantId, deletedAt: null } });
+    if (!existing) { res.status(404).json({ error: 'Plato no encontrado' }); return; }
+
+    const data = menuItemSchema.partial().parse(req.body);
+    let categoryId = data.categoryId;
+    if (data.newCategoryName) {
+      const cat = await prisma.category.upsert({
+        where: { tenantId_name: { tenantId, name: data.newCategoryName } },
+        update: {},
+        create: { tenantId, name: data.newCategoryName },
+      });
+      categoryId = cat.id;
+    }
+
+    const updated = await prisma.product.update({
+      where: { id: existing.id },
+      data: {
+        ...(data.name !== undefined && { name: data.name }),
+        ...(data.description !== undefined && { description: data.description || null }),
+        ...(data.imageUrl !== undefined && { imageUrl: data.imageUrl || null }),
+        ...(data.menuTags !== undefined && { menuTags: data.menuTags }),
+        ...(data.featured !== undefined && { featured: data.featured }),
+        ...(data.price !== undefined && { price: data.price }),
+        ...(data.isActive !== undefined && { isActive: data.isActive }),
+        ...(categoryId !== undefined && { categoryId }),
+      },
+      include: { category: { select: { id: true, name: true } } },
+    });
+
+    res.json(updated);
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' });
+      return;
+    }
+    console.error('[Menu items PATCH]', err);
+    res.status(500).json({ error: 'Error al actualizar plato' });
+  }
+});
+
+// DELETE /api/menu/items/:id — Eliminar plato de la Carta
+router.delete('/items/:id', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    await prisma.product.updateMany({
+      where: { id: req.params.id, tenantId },
+      data: { deletedAt: new Date(), isActive: false },
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[Menu items DELETE]', err);
+    res.status(500).json({ error: 'Error al eliminar plato' });
+  }
+});
 
 // GET /api/menu/orders — Listar pedidos de la Carta Digital
 router.get('/orders', async (req: Request, res: Response) => {

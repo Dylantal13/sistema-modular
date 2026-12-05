@@ -43,6 +43,7 @@ export interface AuthSubscription {
   hasLiveDashboard: boolean;
   hasWhatsapp: boolean;
   hasExpiry: boolean;
+  hasMenu?: boolean;
   planName: string | null;
   isActive: boolean;
 }
