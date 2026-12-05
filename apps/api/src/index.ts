@@ -40,6 +40,7 @@ import expiryRoutes from './routes/expiry.routes';
 import ocrRoutes from './routes/ocr.routes';
 import plansRoutes from './routes/plans.routes';
 import promotionRoutes from './routes/promotions.routes';
+import menuRoutes from './routes/menu.routes';
 import { prisma } from './lib/prisma';
 import { processBillingQueue } from './services/billing-queue.service';
 import { runExpiryCheck } from './services/expiry-cron';
@@ -144,6 +145,7 @@ app.use('/api/expiry',       expiryRoutes);
 app.use('/api/ocr',          ocrRoutes);
 app.use('/api/plans',        plansRoutes);
 app.use('/api/promotions',   promotionRoutes);
+app.use('/api/menu',         menuRoutes);
 
 // ── 404 handler ────────────────────────────────────────────────────────────
 app.use((_req, res) => {

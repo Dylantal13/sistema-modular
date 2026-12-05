@@ -66,6 +66,24 @@ export default function CajaPage() {
   const [saving, setSaving]           = useState(false);
   const [apiError, setApiError]       = useState<string | null>(null);
 
+  // ── Sales breakdown modal for a cash register shift ───────────────────────
+  const [salesModal, setSalesModal] = useState<{
+    register: CashRegister;
+    loading: boolean;
+    sales: Array<{ id: string; total: string; paymentMethod: string; createdAt: string; user: { name: string }; items: Array<{ quantity: number; subtotal: string; product: { name: string } }> }>;
+    summary: { count: number; total: number; cash: number; card: number; transfer: number } | null;
+  } | null>(null);
+
+  const openRegisterSales = async (r: CashRegister) => {
+    setSalesModal({ register: r, loading: true, sales: [], summary: null });
+    try {
+      const { data } = await api.get(`/caja/${r.id}/sales`);
+      setSalesModal({ register: r, loading: false, sales: data.sales ?? [], summary: data.summary ?? null });
+    } catch {
+      setSalesModal(null);
+    }
+  };
+
   const load = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -320,7 +338,7 @@ export default function CajaPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gold/10">
-                  {['Apertura', 'Cierre', 'Cajero', 'Monto apertura', 'Monto cierre', 'Diferencia'].map((h) => (
+                  {['Apertura', 'Cierre', 'Cajero', 'Monto apertura', 'Monto cierre', 'Diferencia', 'Ventas'].map((h) => (
                     <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-ivory/40 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
@@ -334,12 +352,76 @@ export default function CajaPage() {
                     <td className="px-5 py-3.5 text-ivory tabular-nums">{fmt(r.openingAmount)}</td>
                     <td className="px-5 py-3.5 text-ivory tabular-nums">{fmt(r.closingAmount)}</td>
                     <td className={`px-5 py-3.5 font-bold tabular-nums ${parseFloat(r.difference ?? '0') < 0 ? 'text-red-400' : 'text-green-400'}`}>{fmt(r.difference)}</td>
+                    <td className="px-5 py-3.5">
+                      <button
+                        onClick={() => openRegisterSales(r)}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-gold/15 hover:bg-gold/25 text-gold border border-gold/30 transition-colors"
+                      >
+                        Ver ventas
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
             </div>
           )}
+        </div>
+      )}
+
+      {/* ── Sales breakdown modal ── */}
+      {salesModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+          <div className="bg-navy-light border border-ivory/15 rounded-3xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 border-b border-ivory/10 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-ivory">Ventas de la Caja</h3>
+                <p className="text-xs text-ivory/55">
+                  {fmtDate(salesModal.register.openedAt)} → {salesModal.register.closedAt ? fmtDate(salesModal.register.closedAt) : 'Abierta'} · {salesModal.register.openedBy.name}
+                </p>
+              </div>
+              <button onClick={() => setSalesModal(null)} className="p-2 text-ivory/50 hover:text-ivory hover:bg-white/5 rounded-xl">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {salesModal.summary && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 px-6 py-3 bg-white/3 border-b border-ivory/10">
+                <div><p className="text-[10px] text-ivory/50 uppercase">Total ({salesModal.summary.count})</p><p className="text-sm font-extrabold text-gold tabular-nums">{fmt(salesModal.summary.total)}</p></div>
+                <div><p className="text-[10px] text-ivory/50 uppercase">Efectivo</p><p className="text-sm font-bold text-ivory tabular-nums">{fmt(salesModal.summary.cash)}</p></div>
+                <div><p className="text-[10px] text-ivory/50 uppercase">Tarjeta</p><p className="text-sm font-bold text-ivory tabular-nums">{fmt(salesModal.summary.card)}</p></div>
+                <div><p className="text-[10px] text-ivory/50 uppercase">Transferencia</p><p className="text-sm font-bold text-ivory tabular-nums">{fmt(salesModal.summary.transfer)}</p></div>
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-2.5">
+              {salesModal.loading ? (
+                <div className="flex justify-center py-12"><div className="w-6 h-6 border-2 border-gold border-t-transparent rounded-full animate-spin" /></div>
+              ) : salesModal.sales.length === 0 ? (
+                <p className="text-sm text-ivory/50 text-center py-10">No hubo ventas registradas en este turno de caja.</p>
+              ) : (
+                salesModal.sales.map((s) => (
+                  <div key={s.id} className="rounded-xl bg-white/5 border border-ivory/10 p-3.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-mono font-bold text-gold">
+                          {new Date(s.createdAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                        </span>
+                        <span className="text-xs text-ivory/60">· {s.user?.name}</span>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-gold/10 text-gold font-semibold">
+                          {s.paymentMethod === 'CASH' ? 'Efectivo' : s.paymentMethod === 'CARD' ? 'Tarjeta' : 'Transferencia'}
+                        </span>
+                      </div>
+                      <span className="text-sm font-extrabold text-ivory tabular-nums">{fmt(s.total)}</span>
+                    </div>
+                    <div className="text-xs text-ivory/60">
+                      {s.items.map((it, idx) => `${it.quantity}× ${it.product.name}`).join(' · ')}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         </div>
       )}
 

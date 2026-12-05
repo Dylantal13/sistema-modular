@@ -122,6 +122,7 @@ model Tenant {
   invoiceSequences     InvoiceSequence[]
   billingQueueItems    BillingQueueItem[]
   promotions           Promotion[]
+  menuOrders           MenuOrder[]
 
   @@map("tenants")
 }
@@ -1118,4 +1119,29 @@ model Promotion {
 
   @@index([tenantId, isActive])
   @@map("promotions")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MENU ORDER — Pedidos desde la Carta Digital / Menú QR (mesas, barra, delivery)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model MenuOrder {
+  id           String   @id @default(cuid())
+  tenantId     String
+  orderNumber  Int
+  tableNumber  String?
+  customerName String?
+  orderType    String   @default("TABLE")   // TABLE | TAKEAWAY | DELIVERY
+  status       String   @default("PENDING") // PENDING | PREPARING | READY | DELIVERED | CANCELLED
+  items        Json
+  total        Decimal  @db.Decimal(12, 2)
+  notes        String?
+  saleId       String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, createdAt])
+  @@map("menu_orders")
 }

@@ -59,9 +59,10 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/dashboard', request.url));
   }
 
-  // Rutas protegidas: requieren token (las páginas /pos/<rubro> de marketing son públicas; /pos es privado)
+  // Rutas protegidas: requieren token (/pos/<rubro> y /carta/<slug> son públicas; /pos y /carta son privadas)
   const isRubroMarketing = pathname.startsWith('/pos/') && pathname.length > 5;
-  const isPublic = isRubroMarketing || PUBLIC_PATHS.some((p) => pathname.startsWith(p));
+  const isPublicCarta    = pathname.startsWith('/carta/') && pathname.length > 7;
+  const isPublic = isRubroMarketing || isPublicCarta || PUBLIC_PATHS.some((p) => pathname.startsWith(p));
   if (!isPublic && !token) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('from', pathname);

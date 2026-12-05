@@ -17,8 +17,8 @@ export const metadata: Metadata = {
     title: 'Sistema Modular',
   },
   icons: {
-    icon: [{ url: '/favicon.ico', type: 'image/x-icon' }],
-    shortcut: ['/favicon.ico'],
+    icon: [{ url: '/favicon-clean.png', sizes: '64x64', type: 'image/png' }],
+    shortcut: ['/favicon-clean.png'],
     apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
 };

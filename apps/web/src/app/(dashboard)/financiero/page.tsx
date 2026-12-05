@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { TrendingUp, TrendingDown, DollarSign } from 'lucide-react';
+import { TrendingUp, TrendingDown, DollarSign, Save, Loader2 } from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
 
@@ -17,6 +17,47 @@ export default function FinancialPage() {
   const [tab, setTab] = useState<'pnl' | 'margins' | 'cashflow'>('pnl');
   const [cashflow, setCashflow] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [edits, setEdits] = useState<Record<string, { cost: string; price: string; margin: string }>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+
+  const getRowEdit = (m: Margin) =>
+    edits[m.id] ?? { cost: String(m.cost), price: String(m.price), margin: String(m.margin) };
+
+  const updateRowField = (m: Margin, field: 'cost' | 'price' | 'margin', val: string) => {
+    const cur = getRowEdit(m);
+    const next = { ...cur, [field]: val };
+    const costNum = parseFloat(next.cost) || 0;
+    const priceNum = parseFloat(next.price) || 0;
+    const marginNum = parseFloat(next.margin);
+
+    if (field === 'margin' && costNum > 0 && !isNaN(marginNum)) {
+      next.price = String(Math.round(costNum * (1 + marginNum / 100)));
+    } else if ((field === 'cost' || field === 'price') && costNum > 0) {
+      next.margin = String(Math.round(((priceNum - costNum) / costNum) * 10000) / 100);
+    }
+    setEdits((prev) => ({ ...prev, [m.id]: next }));
+  };
+
+  const saveMarginRow = async (m: Margin) => {
+    const row = getRowEdit(m);
+    const costPrice = parseFloat(row.cost);
+    const price = parseFloat(row.price);
+    if (isNaN(costPrice) || costPrice < 0 || isNaN(price) || price <= 0) {
+      toast.error('Ingresá un costo y precio válidos');
+      return;
+    }
+    setSavingId(m.id);
+    try {
+      const { data } = await api.patch(`/financial/margins/${m.id}`, { costPrice, price });
+      setMargins((prev) => prev.map((x) => (x.id === m.id ? { ...x, cost: data.cost, price: data.price, margin: data.margin } : x)));
+      setEdits((prev) => { const cp = { ...prev }; delete cp[m.id]; return cp; });
+      toast.success(`Precio y margen de "${m.name}" actualizados`);
+    } catch {
+      toast.error('Error al guardar cambios');
+    } finally {
+      setSavingId(null);
+    }
+  };
 
   useEffect(() => {
     Promise.all([
@@ -79,27 +120,70 @@ export default function FinancialPage() {
       )}
 
       {tab === 'margins' && (
-        <div className="bg-navy-light border border-gold/10 rounded-xl overflow-hidden">
+        <div className="bg-navy-light border border-gold/10 rounded-xl overflow-x-auto">
+          <div className="px-5 py-3 border-b border-ivory/10 text-xs text-ivory/55">
+            El costo proviene del campo <b>Costo</b> del producto (se actualiza en compras o podés editarlo directamente acá). Si cambiás el <b>Margen %</b>, se recalcula el precio de venta automáticamente.
+          </div>
           <table className="w-full text-sm">
-            <thead><tr className="border-b border-gold/5">
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">Producto</th>
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">Categoría</th>
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">Precio</th>
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">Costo</th>
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">Margen</th>
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">Vendido</th>
+            <thead><tr className="border-b border-gold/10">
+              <th className="text-left px-4 py-3 text-ivory/50 text-xs">Producto</th>
+              <th className="text-left px-4 py-3 text-ivory/50 text-xs">Categoría</th>
+              <th className="text-left px-4 py-3 text-ivory/50 text-xs">Costo ($)</th>
+              <th className="text-left px-4 py-3 text-ivory/50 text-xs">Precio ($)</th>
+              <th className="text-left px-4 py-3 text-ivory/50 text-xs">Margen (%)</th>
+              <th className="text-left px-4 py-3 text-ivory/50 text-xs">Vendido</th>
+              <th className="text-right px-4 py-3 text-ivory/50 text-xs">Guardar</th>
             </tr></thead>
             <tbody>
-              {margins.map(m => (
-                <tr key={m.id} className="border-b border-gold/5">
-                  <td className="px-5 py-2 text-ivory/80 text-xs">{m.name}</td>
-                  <td className="px-5 py-2 text-ivory/40 text-xs">{m.category}</td>
-                  <td className="px-5 py-2 text-ivory/60 text-xs">{formatCurrency(m.price)}</td>
-                  <td className="px-5 py-2 text-ivory/40 text-xs">{formatCurrency(m.cost)}</td>
-                  <td className={`px-5 py-2 text-xs font-semibold ${m.margin >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{m.margin}%</td>
-                  <td className="px-5 py-2 text-ivory/40 text-xs">{m.sold} u.</td>
-                </tr>
-              ))}
+              {margins.map(m => {
+                const row = getRowEdit(m);
+                const dirty = !!edits[m.id];
+                const marginVal = parseFloat(row.margin) || 0;
+                return (
+                  <tr key={m.id} className="border-b border-ivory/10 hover:bg-white/3">
+                    <td className="px-4 py-2.5 text-ivory font-medium text-xs">{m.name}</td>
+                    <td className="px-4 py-2.5 text-ivory/55 text-xs">{m.category}</td>
+                    <td className="px-4 py-2.5">
+                      <input
+                        type="number"
+                        min="0"
+                        value={row.cost}
+                        onChange={(e) => updateRowField(m, 'cost', e.target.value)}
+                        className="w-24 bg-white/5 border border-ivory/15 focus:border-gold rounded-lg px-2 py-1 text-xs text-ivory tabular-nums outline-none"
+                      />
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <input
+                        type="number"
+                        min="1"
+                        value={row.price}
+                        onChange={(e) => updateRowField(m, 'price', e.target.value)}
+                        className="w-24 bg-white/5 border border-ivory/15 focus:border-gold rounded-lg px-2 py-1 text-xs text-ivory font-semibold tabular-nums outline-none"
+                      />
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <input
+                        type="number"
+                        step="0.5"
+                        value={row.margin}
+                        onChange={(e) => updateRowField(m, 'margin', e.target.value)}
+                        className={`w-20 bg-white/5 border border-ivory/15 focus:border-gold rounded-lg px-2 py-1 text-xs font-bold tabular-nums outline-none ${marginVal >= 0 ? 'text-emerald-500' : 'text-red-400'}`}
+                      />
+                    </td>
+                    <td className="px-4 py-2.5 text-ivory/55 text-xs tabular-nums">{m.sold} u.</td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        onClick={() => saveMarginRow(m)}
+                        disabled={!dirty || savingId === m.id}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-gold text-navy hover:bg-gold-light disabled:opacity-25 disabled:cursor-not-allowed transition-all"
+                      >
+                        {savingId === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                        Guardar
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

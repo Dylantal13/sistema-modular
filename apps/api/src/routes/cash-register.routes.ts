@@ -166,6 +166,44 @@ router.post('/:id/close', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/caja/:id/sales — Todas las ventas realizadas durante ese turno de caja
+router.get('/:id/sales', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const register = await prisma.cashRegister.findFirst({
+      where: { id: req.params.id, tenantId },
+      select: { id: true, openedAt: true, closedAt: true, status: true },
+    });
+    if (!register) { res.status(404).json({ error: 'Caja no encontrada' }); return; }
+
+    const endAt = register.closedAt ?? new Date();
+    const sales = await prisma.sale.findMany({
+      where: {
+        tenantId,
+        createdAt: { gte: register.openedAt, lte: endAt },
+      },
+      include: {
+        user:  { select: { name: true } },
+        items: { include: { product: { select: { name: true } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const summary = {
+      count: sales.length,
+      total: sales.reduce((s, v) => s + Number(v.total), 0),
+      cash: sales.filter((v) => v.paymentMethod === 'CASH').reduce((s, v) => s + Number(v.total), 0),
+      card: sales.filter((v) => v.paymentMethod === 'CARD').reduce((s, v) => s + Number(v.total), 0),
+      transfer: sales.filter((v) => v.paymentMethod === 'TRANSFER').reduce((s, v) => s + Number(v.total), 0),
+    };
+
+    res.json({ sales, summary });
+  } catch (err) {
+    console.error('[Caja sales GET]', err);
+    res.status(500).json({ error: 'Error al cargar ventas de la caja' });
+  }
+});
+
 // POST /api/caja/:id/movement — Registrar movimiento manual (entrada/salida)
 router.post('/:id/movement', async (req: Request, res: Response) => {
   try {

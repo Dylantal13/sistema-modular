@@ -11,6 +11,7 @@ import { useTheme } from '@/context/ThemeContext';
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard':        'Dashboard',
   '/pos':              'Punto de Venta',
+  '/carta':            'Carta Digital & Mesas',
   '/promociones':      'Promociones y Descuentos',
   '/ventas':           'Historial de Ventas',
   '/inventory':        'Inventario',

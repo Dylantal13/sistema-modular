@@ -86,6 +86,44 @@ router.get('/margins', async (req: Request, res: Response) => {
   } catch (err) { console.error(err); res.status(500).json({ error: 'Error interno' }); }
 });
 
+// PATCH /api/financial/margins/:productId — Editar costo y/o precio de venta directo desde Márgenes
+router.patch('/margins/:productId', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
+    if (!sub?.hasFinancialReports) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
+
+    const body = z.object({
+      costPrice: z.number().nonnegative().optional(),
+      price:     z.number().positive().optional(),
+    }).parse(req.body);
+
+    const product = await prisma.product.findFirst({
+      where: { id: req.params.productId, tenantId, deletedAt: null },
+    });
+    if (!product) { res.status(404).json({ error: 'Producto no encontrado' }); return; }
+
+    const updated = await prisma.product.update({
+      where: { id: product.id },
+      data: {
+        ...(body.costPrice !== undefined && { costPrice: body.costPrice }),
+        ...(body.price !== undefined && { price: body.price }),
+      },
+      select: { id: true, name: true, price: true, costPrice: true },
+    });
+
+    const cost = Number(updated.costPrice || 0);
+    const price = Number(updated.price);
+    const margin = cost > 0 ? Math.round(((price - cost) / cost) * 10000) / 100 : 0;
+
+    res.json({ id: updated.id, price, cost, margin });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Valores inválidos' }); return; }
+    console.error('[Financial margins PATCH]', err);
+    res.status(500).json({ error: 'Error al actualizar costo/precio' });
+  }
+});
+
 // GET /api/financial/cashflow — flujo de caja
 router.get('/cashflow', async (req: Request, res: Response) => {
   try {

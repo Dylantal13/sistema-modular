@@ -24,7 +24,7 @@ export default function BrandLogo({
   return (
     <div className={clsx('inline-flex items-center gap-2.5 select-none', className)}>
       <img
-        src="/logo-mark.png"
+        src="/brand-logo.png"
         alt="Sistema Modular"
         className={clsx(s.img, 'object-contain flex-shrink-0')}
       />
