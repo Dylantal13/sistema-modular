@@ -25,12 +25,12 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     const now = new Date();
     const [categories, products, promotions] = await Promise.all([
       prisma.category.findMany({
-        where: { tenantId: tenant.id },
+        where: { tenantId: tenant.id, scope: 'MENU' },
         orderBy: { name: 'asc' },
         select: { id: true, name: true },
       }),
       prisma.product.findMany({
-        where: { tenantId: tenant.id, isActive: true, deletedAt: null },
+        where: { tenantId: tenant.id, scope: 'MENU', isActive: true, deletedAt: null },
         orderBy: [{ featured: 'desc' }, { name: 'asc' }],
         select: {
           id: true,
@@ -92,7 +92,7 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
     const body = publicOrderSchema.parse(req.body);
     const productIds = [...new Set(body.items.map((i) => i.productId))];
     const dbProducts = await prisma.product.findMany({
-      where: { tenantId: tenant.id, id: { in: productIds }, isActive: true, deletedAt: null },
+      where: { tenantId: tenant.id, scope: 'MENU', id: { in: productIds }, isActive: true, deletedAt: null },
       select: { id: true, name: true, price: true },
     });
     const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
@@ -177,12 +177,12 @@ router.get('/items', async (req: Request, res: Response) => {
     const { tenantId } = req.user!;
     const [categories, items] = await Promise.all([
       prisma.category.findMany({
-        where: { tenantId },
+        where: { tenantId, scope: 'MENU' },
         orderBy: { name: 'asc' },
         select: { id: true, name: true },
       }),
       prisma.product.findMany({
-        where: { tenantId, deletedAt: null },
+        where: { tenantId, scope: 'MENU', deletedAt: null },
         orderBy: [{ featured: 'desc' }, { name: 'asc' }],
         select: {
           id: true, name: true, description: true, imageUrl: true,
@@ -207,18 +207,18 @@ router.post('/items', async (req: Request, res: Response) => {
     let categoryId = data.categoryId;
     if (data.newCategoryName) {
       const cat = await prisma.category.upsert({
-        where: { tenantId_name: { tenantId, name: data.newCategoryName } },
+        where: { tenantId_name_scope: { tenantId, name: data.newCategoryName, scope: 'MENU' } },
         update: {},
-        create: { tenantId, name: data.newCategoryName },
+        create: { tenantId, name: data.newCategoryName, scope: 'MENU' },
       });
       categoryId = cat.id;
     }
     if (!categoryId) {
-      const first = await prisma.category.findFirst({ where: { tenantId } });
+      const first = await prisma.category.findFirst({ where: { tenantId, scope: 'MENU' } });
       if (first) {
         categoryId = first.id;
       } else {
-        const created = await prisma.category.create({ data: { tenantId, name: 'Menú Principal' } });
+        const created = await prisma.category.create({ data: { tenantId, name: 'Menú Principal', scope: 'MENU' } });
         categoryId = created.id;
       }
     }
@@ -227,6 +227,8 @@ router.post('/items', async (req: Request, res: Response) => {
       data: {
         tenantId,
         categoryId,
+        scope:       'MENU',
+        isService:   true,
         name:        data.name,
         description: data.description || null,
         imageUrl:    data.imageUrl || null,
@@ -254,16 +256,16 @@ router.post('/items', async (req: Request, res: Response) => {
 router.patch('/items/:id', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
-    const existing = await prisma.product.findFirst({ where: { id: req.params.id, tenantId, deletedAt: null } });
+    const existing = await prisma.product.findFirst({ where: { id: req.params.id, tenantId, scope: 'MENU', deletedAt: null } });
     if (!existing) { res.status(404).json({ error: 'Plato no encontrado' }); return; }
 
     const data = menuItemSchema.partial().parse(req.body);
     let categoryId = data.categoryId;
     if (data.newCategoryName) {
       const cat = await prisma.category.upsert({
-        where: { tenantId_name: { tenantId, name: data.newCategoryName } },
+        where: { tenantId_name_scope: { tenantId, name: data.newCategoryName, scope: 'MENU' } },
         update: {},
-        create: { tenantId, name: data.newCategoryName },
+        create: { tenantId, name: data.newCategoryName, scope: 'MENU' },
       });
       categoryId = cat.id;
     }

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
-import { authenticate } from '../middleware/auth';
+import { authenticate, requireAdmin } from '../middleware/auth';
 
 const router = Router();
 
@@ -38,7 +38,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
 
     const tenant = await prisma.tenant.findUnique({
       where: { slug: tenantSlug },
-      select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true },
+      select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Comercio no encontrado' });
@@ -87,7 +87,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules },
       subscription: { ...subscription, planName: planData?.name || null },
     });
   } catch (err: unknown) {
@@ -142,7 +142,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules },
       subscription: { ...subscription, planName: planData2?.name || null },
     });
   } catch (err: unknown) {
@@ -192,7 +192,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true },
+        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true },
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
@@ -213,6 +213,67 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
   } catch (err: unknown) {
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// PATCH /api/auth/tenant — Editar datos del comercio y módulos activos del negocio (ADMIN)
+const updateTenantSelfSchema = z.object({
+  name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(120).optional(),
+  slug: z.string().trim().min(2).max(80).regex(/^[a-z0-9-]+$/, 'El slug solo puede contener minúsculas, números y guiones').optional(),
+  phone: z.string().trim().max(40).nullable().optional(),
+  address: z.string().trim().max(200).nullable().optional(),
+  disabledModules: z.array(z.string()).optional(),
+});
+
+router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const parsed = updateTenantSelfSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Datos inválidos' });
+      return;
+    }
+
+    const d = parsed.data;
+    if (d.slug) {
+      const existing = await prisma.tenant.findFirst({
+        where: { slug: d.slug, id: { not: tenantId } },
+        select: { id: true },
+      });
+      if (existing) {
+        res.status(409).json({ error: `El slug "${d.slug}" ya está en uso por otro comercio` });
+        return;
+      }
+    }
+
+    const updated = await prisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        ...(d.name !== undefined ? { name: d.name } : {}),
+        ...(d.slug !== undefined ? { slug: d.slug } : {}),
+        ...(d.phone !== undefined ? { phone: d.phone || null } : {}),
+        ...(d.address !== undefined ? { address: d.address || null } : {}),
+        ...(d.disabledModules !== undefined ? { disabledModules: d.disabledModules } : {}),
+      },
+      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'UPDATE',
+        entity: 'Tenant',
+        entityId: tenantId,
+        newValues: d as object,
+        ipAddress: req.ip,
+      },
+    });
+
+    res.json({ tenant: updated });
+  } catch (err: unknown) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al actualizar el comercio' });
   }
 });
 

@@ -21,6 +21,8 @@ interface Product {
   sku: string | null;
   price: string;           // Decimal → string desde Prisma
   stock: number;
+  isService?: boolean;
+  durationMin?: number | null;
   description: string | null;
   isActive: boolean;
   category: { id: string; name: string };
@@ -216,8 +218,8 @@ export default function POSPage() {
 
   // ── Cart operations ───────────────────────────────────────────────────
   const addToCart = useCallback((product: Product) => {
-    const maxStock = product.stock;
-    if (maxStock === 0) return;
+    const maxStock = product.isService ? 9999 : product.stock;
+    if (!product.isService && maxStock === 0) return;
     setCart((prev) => {
       const existing = prev.find((i) => i.productId === product.id);
       if (existing) {
@@ -489,7 +491,7 @@ export default function POSPage() {
             <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
               {filtered.map((product) => {
                 const inCart      = cart.find((i) => i.productId === product.id);
-                const isOutOfStock = product.stock === 0;
+                const isOutOfStock = !product.isService && product.stock === 0;
                 const cs          = catStyle(product.category.name);
 
                 return (
@@ -531,13 +533,15 @@ export default function POSPage() {
                       </span>
                       <span className={clsx(
                         'text-[10px] font-semibold px-1.5 py-0.5 rounded-md',
-                        product.stock === 0
-                          ? 'bg-red-500/10 text-red-400'
-                          : product.stock <= 5
-                            ? 'bg-amber-500/10 text-amber-400'
-                            : 'bg-green-500/10 text-green-400',
+                        product.isService
+                          ? 'bg-purple-500/15 text-purple-300'
+                          : product.stock === 0
+                            ? 'bg-red-500/10 text-red-400'
+                            : product.stock <= 5
+                              ? 'bg-amber-500/10 text-amber-400'
+                              : 'bg-green-500/10 text-green-400',
                       )}>
-                        {product.stock === 0 ? 'Sin stock' : `${product.stock} u.`}
+                        {product.isService ? 'Servicio' : product.stock === 0 ? 'Sin stock' : `${product.stock} u.`}
                       </span>
                     </div>
 

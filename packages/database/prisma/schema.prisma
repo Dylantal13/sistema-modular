@@ -85,8 +85,9 @@ model Tenant {
   phone     String?
   address   String?
   logoUrl   String?
-  isActive  Boolean  @default(true)
-  planId    String?
+  isActive        Boolean  @default(true)
+  disabledModules String[] @default([])
+  planId          String?
   plan      Plan?     @relation(fields: [planId], references: [id])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -123,6 +124,8 @@ model Tenant {
   billingQueueItems    BillingQueueItem[]
   promotions           Promotion[]
   menuOrders           MenuOrder[]
+  clientSubscriptions  ClientSubscription[]
+  clientSubPayments    ClientSubscriptionPayment[]
 
   @@map("tenants")
 }
@@ -251,6 +254,8 @@ model Category {
   id        String   @id @default(cuid())
   tenantId  String
   name      String
+  /// INVENTORY | MENU — separa categorías de Inventario de las de Carta Digital
+  scope     String   @default("INVENTORY")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -258,8 +263,9 @@ model Category {
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   products Product[]
 
-  /// Nombre de categoría único dentro del mismo tenant
-  @@unique([tenantId, name])
+  /// Nombre de categoría único dentro del mismo tenant y scope
+  @@unique([tenantId, name, scope])
+  @@index([tenantId, scope])
   @@map("categories")
 }
 
@@ -273,6 +279,12 @@ model Product {
   categoryId  String
   name        String
   description String?
+  /// INVENTORY | MENU — separa ítems de Inventario de platos de Carta Digital
+  scope       String   @default("INVENTORY")
+  /// true = servicio (sin control de stock físico)
+  isService   Boolean  @default(false)
+  /// Duración estimada en minutos (opcional, para servicios)
+  durationMin Int?
   /// Foto del plato/producto (URL o data-URL liviana)
   imageUrl    String?
   /// Etiquetas para Carta Digital (Destacado, Veggie, Sin TACC, Picante, etc.)
@@ -720,6 +732,7 @@ model Client {
   creditAccount   CreditAccount?
   appointments    Appointment[]
   payments        Payment[]
+  subscriptions   ClientSubscription[]
 
   @@index([tenantId, name])
   @@index([tenantId, isActive])
@@ -1153,4 +1166,57 @@ model MenuOrder {
 
   @@index([tenantId, status, createdAt])
   @@map("menu_orders")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CLIENT SUBSCRIPTION — Control de abonos/cuotas mensuales para negocios de servicios
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ClientSubscription {
+  id              String    @id @default(cuid())
+  tenantId        String
+  clientId        String
+  /// Nombre del abono o servicio recurrente (ej: "Pase Libre Mensual", "Mantenimiento Web")
+  name            String
+  amount          Decimal   @db.Decimal(12, 2)
+  /// Día de vencimiento del mes (1-31)
+  billingDay      Int       @default(1)
+  /// MONTHLY | QUARTERLY | ANNUAL
+  frequency       String    @default("MONTHLY")
+  /// ACTIVE | PAUSED | CANCELLED
+  status          String    @default("ACTIVE")
+  nextDueDate     DateTime
+  lastPaidAt      DateTime?
+  /// Días previos al vencimiento para mostrar alerta/aviso
+  alertDaysBefore Int       @default(5)
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tenant   Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client   Client                      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  payments ClientSubscriptionPayment[]
+
+  @@index([tenantId, status, nextDueDate])
+  @@index([tenantId, clientId])
+  @@map("client_subscriptions")
+}
+
+model ClientSubscriptionPayment {
+  id             String   @id @default(cuid())
+  tenantId       String
+  subscriptionId String
+  amount         Decimal  @db.Decimal(12, 2)
+  /// Etiqueta del período abonado (ej: "2026-12")
+  periodLabel    String
+  paymentMethod  String   @default("TRANSFER")
+  notes          String?
+  paidAt         DateTime @default(now())
+
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscription ClientSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, paidAt])
+  @@index([subscriptionId])
+  @@map("client_subscription_payments")
 }

@@ -13,6 +13,7 @@ router.use(authenticate, tenantGuard);
 const saleItemSchema = z.object({
   productId: z.string().cuid(),
   quantity: z.number().int().positive(),
+  customPrice: z.number().nonnegative().optional(),
 });
 
 const createSaleSchema = z.object({
@@ -109,7 +110,7 @@ router.post('/', async (req: Request, res: Response) => {
     let subtotalSum = 0;
     const itemsData = body.items.map((item) => {
       const product = products.find((p) => p.id === item.productId)!;
-      const unitPrice = Number(product.price);
+      const unitPrice = item.customPrice !== undefined ? item.customPrice : Number(product.price);
       const subtotal = unitPrice * item.quantity;
       subtotalSum += subtotal;
       return { productId: item.productId, quantity: item.quantity, unitPrice, subtotal };
@@ -122,20 +123,27 @@ router.post('/', async (req: Request, res: Response) => {
       for (const item of body.items) {
         const product = await tx.product.findUnique({
           where: { id: item.productId },
-          select: { stock: true, name: true },
+          select: { stock: true, name: true, isService: true },
         });
-        if (!product || product.stock < item.quantity) {
+        if (!product) {
+          throw new Error(`Producto o servicio no encontrado: ${item.productId}`);
+        }
+        // Los servicios no tienen stock físico
+        if (!product.isService && product.stock < item.quantity) {
           throw new Error(
-            `Stock insuficiente para "${product?.name ?? item.productId}". Disponible: ${product?.stock ?? 0}`,
+            `Stock insuficiente para "${product.name}". Disponible: ${product.stock}`,
           );
         }
       }
 
       for (const item of body.items) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { stock: { decrement: item.quantity } },
-        });
+        const prod = products.find((p) => p.id === item.productId);
+        if (prod && !prod.isService) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { stock: { decrement: item.quantity } },
+          });
+        }
       }
 
       return tx.sale.create({

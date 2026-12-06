@@ -6,7 +6,7 @@ import {
   BarChart3, Wallet, Truck, Check, Eye, EyeOff, KeyRound,
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
   ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, Trash2,
-  MessageCircle, QrCode, Phone,
+  MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -29,7 +29,68 @@ interface AfipConfigState {
 }
 
 export default function SettingsPage() {
-  const { user, tenant, subscription } = useAuth();
+  const { user, tenant, subscription, refreshSession } = useAuth();
+
+  // ── Store info editing (item 07) ─────────────────────────────────────────
+  const [editingStore, setEditingStore] = useState(false);
+  const [storeSaving,  setStoreSaving]  = useState(false);
+  const [storeForm,    setStoreForm]    = useState({
+    name: tenant?.name ?? '',
+    slug: tenant?.slug ?? '',
+    phone: tenant?.phone ?? '',
+    address: tenant?.address ?? '',
+  });
+  const [togglingMod, setTogglingMod] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (tenant) {
+      setStoreForm({
+        name: tenant.name ?? '',
+        slug: tenant.slug ?? '',
+        phone: tenant.phone ?? '',
+        address: tenant.address ?? '',
+      });
+    }
+  }, [tenant]);
+
+  const handleSaveStore = async () => {
+    if (!storeForm.name.trim()) { toast.error('El nombre del comercio es obligatorio'); return; }
+    const cleanSlug = storeForm.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/(^-|-$)/g, '');
+    if (!cleanSlug) { toast.error('El slug / URL no puede estar vacío'); return; }
+    setStoreSaving(true);
+    try {
+      await api.patch('/auth/tenant', {
+        name: storeForm.name.trim(),
+        slug: cleanSlug,
+        phone: storeForm.phone.trim() || null,
+        address: storeForm.address.trim() || null,
+      });
+      await refreshSession();
+      setEditingStore(false);
+      toast.success('Información del comercio actualizada');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al guardar los datos del comercio');
+    } finally {
+      setStoreSaving(false);
+    }
+  };
+
+  const handleToggleModule = async (flagKey: string) => {
+    if (user?.role !== 'ADMIN') return;
+    setTogglingMod(flagKey);
+    try {
+      const current = new Set(tenant?.disabledModules ?? []);
+      if (current.has(flagKey)) current.delete(flagKey);
+      else current.add(flagKey);
+      await api.patch('/auth/tenant', { disabledModules: Array.from(current) });
+      await refreshSession();
+      toast.success(current.has(flagKey) ? 'Módulo ocultado del panel' : 'Módulo activado en tu panel');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al actualizar módulo');
+    } finally {
+      setTogglingMod(null);
+    }
+  };
 
   // ── Change password ──────────────────────────────────────────────────────
   const [pwSection,    setPwSection]    = useState(false);
@@ -150,75 +211,196 @@ export default function SettingsPage() {
     ? subscription.plan.charAt(0) + subscription.plan.slice(1).toLowerCase()
     : '—';
 
+  const disabledSet = new Set(tenant?.disabledModules ?? []);
+
   const modules = [
-    { key: 'hasPOS',         label: 'Punto de Venta',      icon: Package,       active: subscription?.hasPOS },
-    { key: 'hasBilling',     label: 'Facturación',         icon: CreditCard,    active: subscription?.hasBilling },
-    { key: 'hasStats',       label: 'Estadísticas',        icon: BarChart3,     active: subscription?.hasStats },
-    { key: 'hasCashRegister',label: 'Control de Caja',     icon: Wallet,        active: subscription?.hasCashRegister },
-    { key: 'hasSuppliers',   label: 'Proveedores',         icon: Truck,         active: subscription?.hasSuppliers },
-    { key: 'hasExpenses',    label: 'Gastos operativos',   icon: DollarSign,    active: subscription?.hasExpenses },
-    { key: 'hasQuotes',      label: 'Cotizaciones',        icon: ClipboardList, active: subscription?.hasQuotes },
-    { key: 'hasReturns',     label: 'Devoluciones',        icon: RotateCcw,     active: subscription?.hasReturns },
-    { key: 'hasWhatsapp',    label: 'WhatsApp Notificaciones', icon: MessageCircle, active: subscription?.hasWhatsapp },
-    { key: 'hasNotifications',label: 'Notificaciones',      icon: Shield,        active: subscription?.hasNotifications },
-    { key: 'hasExpiry',      label: 'Vencimientos',         icon: AlertTriangle,  active: subscription?.hasExpiry },
+    { key: 'hasPOS',              label: 'Punto de Venta',          icon: Package,         active: subscription?.hasPOS },
+    { key: 'hasMenu',             label: 'Carta Digital QR',        icon: UtensilsCrossed, active: subscription?.hasMenu },
+    { key: 'hasBilling',          label: 'Facturación ARCA',        icon: CreditCard,      active: subscription?.hasBilling },
+    { key: 'hasStats',            label: 'Estadísticas',            icon: BarChart3,       active: subscription?.hasStats },
+    { key: 'hasCashRegister',     label: 'Control de Caja',         icon: Wallet,          active: subscription?.hasCashRegister },
+    { key: 'hasCRM',              label: 'Clientes y Abonos',       icon: UserRound,       active: subscription?.hasCRM },
+    { key: 'hasAppointments',     label: 'Turnos / Agenda',         icon: CalendarCheck,   active: subscription?.hasAppointments },
+    { key: 'hasSuppliers',        label: 'Proveedores y Compras',   icon: Truck,           active: subscription?.hasSuppliers },
+    { key: 'hasExpenses',         label: 'Gastos operativos',       icon: DollarSign,      active: subscription?.hasExpenses },
+    { key: 'hasQuotes',           label: 'Presupuestos',            icon: ClipboardList,   active: subscription?.hasQuotes },
+    { key: 'hasReturns',          label: 'Devoluciones',            icon: RotateCcw,       active: subscription?.hasReturns },
+    { key: 'hasCreditAccount',    label: 'Cuenta Corriente',        icon: CreditCard,      active: subscription?.hasCreditAccount },
+    { key: 'hasFinancialReports', label: 'Reportes Financieros',    icon: TrendingUp,      active: subscription?.hasFinancialReports },
+    { key: 'hasLiveDashboard',    label: 'Panel en Vivo',           icon: Radio,           active: subscription?.hasLiveDashboard },
+    { key: 'hasWhatsapp',         label: 'WhatsApp Notificaciones', icon: MessageCircle,   active: subscription?.hasWhatsapp },
+    { key: 'hasNotifications',    label: 'Alertas y Notificaciones',icon: Shield,          active: subscription?.hasNotifications },
+    { key: 'hasExpiry',           label: 'Vencimientos',            icon: AlertTriangle,   active: subscription?.hasExpiry },
   ];
 
   return (
-    <div className="space-y-6 max-w-2xl animate-fade-in">
+    <div className="space-y-6 max-w-2xl pb-24 md:pb-16 animate-fade-in">
 
       {/* Header */}
       <div>
         <h2 className="text-base font-semibold text-ivory flex items-center gap-2">
           <Settings className="w-4 h-4 text-gold" /> Configuración
         </h2>
-        <p className="text-sm text-ivory/40 mt-0.5">Gestioná tu cuenta y plan</p>
+        <p className="text-sm text-ivory/40 mt-0.5">Gestioná tu comercio, módulos activos y cuenta</p>
       </div>
 
-      {/* ── Store info ─────────────────────────────────────────────────────── */}
+      {/* ── Store info (editable por ADMIN) ─────────────────────────────────── */}
       <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
-          <Store className="w-3.5 h-3.5 text-gold/60" />
-          <h3 className="text-sm font-semibold text-ivory">Información del comercio</h3>
+        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Store className="w-3.5 h-3.5 text-gold/60" />
+            <h3 className="text-sm font-semibold text-ivory">Información del comercio</h3>
+          </div>
+          {user?.role === 'ADMIN' && !editingStore && (
+            <button
+              type="button"
+              onClick={() => setEditingStore(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
+            >
+              <Pencil className="w-3 h-3" /> Editar
+            </button>
+          )}
         </div>
         <div className="px-5 py-4 space-y-3">
-          <Row label="Nombre">{tenant?.name ?? '—'}</Row>
-          <Row label="Slug / URL">{tenant?.slug ?? '—'}</Row>
-          <Row label="Plan">
-            <span className={`px-2 py-0.5 rounded-lg border text-xs font-semibold ${PLAN_COLORS[subscription?.plan ?? ''] ?? PLAN_COLORS.FREE}`}>
-              {planLabel}
-            </span>
-          </Row>
-          <Row label="Estado">
-            <span className="px-2 py-0.5 bg-green-500/10 text-green-400 border border-green-500/20 rounded-lg text-xs font-semibold">
-              Activo
-            </span>
-          </Row>
+          {editingStore ? (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-ivory/50 mb-1">Nombre del comercio *</label>
+                <input
+                  value={storeForm.name}
+                  onChange={(e) => setStoreForm({ ...storeForm, name: e.target.value })}
+                  className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-ivory/50 mb-1">Slug / URL (minúsculas y guiones) *</label>
+                <input
+                  value={storeForm.slug}
+                  onChange={(e) => setStoreForm({ ...storeForm, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })}
+                  className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory font-mono outline-none"
+                />
+                <p className="text-[11px] text-ivory/35 mt-1">Se usa para el acceso al sistema y tu Carta Digital QR (/carta/{storeForm.slug || 'tu-slug'})</p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-ivory/50 mb-1">Teléfono</label>
+                  <input
+                    value={storeForm.phone}
+                    onChange={(e) => setStoreForm({ ...storeForm, phone: e.target.value })}
+                    placeholder="+54 9 11 ..."
+                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-ivory/50 mb-1">Dirección</label>
+                  <input
+                    value={storeForm.address}
+                    onChange={(e) => setStoreForm({ ...storeForm, address: e.target.value })}
+                    placeholder="Calle y altura"
+                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingStore(false);
+                    if (tenant) setStoreForm({ name: tenant.name ?? '', slug: tenant.slug ?? '', phone: tenant.phone ?? '', address: tenant.address ?? '' });
+                  }}
+                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white/5 text-ivory/60 hover:text-ivory text-xs font-medium"
+                >
+                  <X className="w-3.5 h-3.5" /> Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveStore}
+                  disabled={storeSaving}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-40"
+                >
+                  {storeSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  Guardar cambios
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <Row label="Nombre">{tenant?.name ?? '—'}</Row>
+              <Row label="Slug / URL"><span className="font-mono text-xs">{tenant?.slug ?? '—'}</span></Row>
+              <Row label="Teléfono">{tenant?.phone || '—'}</Row>
+              <Row label="Dirección">{tenant?.address || '—'}</Row>
+              <Row label="Plan">
+                <span className={`px-2 py-0.5 rounded-lg border text-xs font-semibold ${PLAN_COLORS[subscription?.plan ?? ''] ?? PLAN_COLORS.FREE}`}>
+                  {subscription?.planName || planLabel}
+                </span>
+              </Row>
+              <Row label="Estado">
+                <span className="px-2 py-0.5 bg-green-500/10 text-green-400 border border-green-500/20 rounded-lg text-xs font-semibold">
+                  Activo
+                </span>
+              </Row>
+            </>
+          )}
         </div>
       </div>
 
-      {/* ── Active modules ─────────────────────────────────────────────────── */}
+      {/* ── Active modules (personalizable dentro del plan) ─────────────────── */}
       <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
-          <Package className="w-3.5 h-3.5 text-gold/60" />
-          <h3 className="text-sm font-semibold text-ivory">Módulos de tu plan</h3>
+        <div className="px-5 py-3.5 border-b border-gold/10">
+          <div className="flex items-center gap-2">
+            <Package className="w-3.5 h-3.5 text-gold/60" />
+            <h3 className="text-sm font-semibold text-ivory">Módulos de tu plan</h3>
+          </div>
+          <p className="text-xs text-ivory/40 mt-0.5">
+            Activá o desactivá los módulos incluidos en tu plan para personalizar tu menú lateral
+          </p>
         </div>
         <div className="px-5 py-4 grid grid-cols-1 gap-2">
-          {modules.map(({ label, icon: Icon, active }) => (
-            <div key={label} className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border transition-colors ${
-              active
-                ? 'bg-gold/5 border-gold/15'
-                : 'bg-white/3 border-white/5 opacity-50'
-            }`}>
-              <div className="flex items-center gap-2.5">
-                <Icon className={`w-4 h-4 ${active ? 'text-gold' : 'text-ivory/30'}`} />
-                <span className={`text-sm font-medium ${active ? 'text-ivory' : 'text-ivory/40'}`}>{label}</span>
+          {modules.map(({ key, label, icon: Icon, active }) => {
+            const isEnabledByUser = active && !disabledSet.has(key);
+            return (
+              <div key={key} className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border transition-colors ${
+                isEnabledByUser
+                  ? 'bg-gold/5 border-gold/20'
+                  : active
+                    ? 'bg-white/[3%] border-ivory/10 opacity-75'
+                    : 'bg-white/3 border-white/5 opacity-45'
+              }`}>
+                <div className="flex items-center gap-2.5">
+                  <Icon className={`w-4 h-4 ${isEnabledByUser ? 'text-gold' : 'text-ivory/35'}`} />
+                  <div>
+                    <span className={`text-sm font-medium ${isEnabledByUser ? 'text-ivory' : 'text-ivory/50'}`}>{label}</span>
+                    {active && !isEnabledByUser && (
+                      <span className="ml-2 text-[10px] text-ivory/40">(oculto)</span>
+                    )}
+                  </div>
+                </div>
+                {active ? (
+                  user?.role === 'ADMIN' ? (
+                    <button
+                      type="button"
+                      disabled={togglingMod === key}
+                      onClick={() => handleToggleModule(key)}
+                      aria-label={`Alternar ${label}`}
+                      className={`relative w-11 h-6 rounded-full transition-colors ${
+                        isEnabledByUser ? 'bg-gold' : 'bg-white/15'
+                      } disabled:opacity-50`}
+                    >
+                      <span
+                        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
+                          isEnabledByUser ? 'translate-x-5' : ''
+                        }`}
+                      />
+                    </button>
+                  ) : (
+                    <Check className="w-3.5 h-3.5 text-green-400" />
+                  )
+                ) : (
+                  <span className="text-xs text-ivory/30">No incluido</span>
+                )}
               </div>
-              {active
-                ? <Check className="w-3.5 h-3.5 text-green-400" />
-                : <span className="text-xs text-ivory/30">No incluido</span>}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

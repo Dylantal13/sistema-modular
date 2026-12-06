@@ -17,6 +17,8 @@ const productSchema = z.object({
   costPrice:   z.number().nonnegative().optional(),
   stock:       z.number().int().min(0).optional(),
   minStock:    z.number().int().min(0).optional(),
+  isService:   z.boolean().optional(),
+  durationMin: z.number().int().positive().nullable().optional(),
 });
 
 // GET /api/products/export — Must be before /:id to avoid collision
@@ -24,7 +26,7 @@ router.get('/export', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const products = await prisma.product.findMany({
-      where: { tenantId, isActive: true, deletedAt: null },
+      where: { tenantId, scope: 'INVENTORY', isActive: true, deletedAt: null },
       include: { category: { select: { name: true } } },
       orderBy: { name: 'asc' },
     });
@@ -64,11 +66,16 @@ router.get('/', async (req: Request, res: Response) => {
     const limit    = req.query.limit ? Math.min(200, Math.max(1, Number(req.query.limit))) : undefined; // undefined = no limit
     const orderBy  = String(req.query.orderBy ?? 'name') as 'name' | 'updatedAt';
 
+    const typeFilter = String(req.query.type ?? '').toUpperCase();
+
     const where = {
       tenantId,
+      scope: 'INVENTORY',
       isActive: true,
+      deletedAt: null,
       ...(search   ? { name: { contains: search, mode: 'insensitive' as const } } : {}),
       ...(category ? { categoryId: category } : {}),
+      ...(typeFilter === 'SERVICE' ? { isService: true } : typeFilter === 'PRODUCT' ? { isService: false } : {}),
     };
 
     if (!limit) {
@@ -130,13 +137,13 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
     await Promise.all(
       catNames.map((name) =>
         prisma.category.upsert({
-          where:  { tenantId_name: { tenantId, name } },
-          create: { tenantId, name },
+          where:  { tenantId_name_scope: { tenantId, name, scope: 'INVENTORY' } },
+          create: { tenantId, name, scope: 'INVENTORY' },
           update: {},
         }),
       ),
     );
-    const cats = await prisma.category.findMany({ where: { tenantId, name: { in: catNames } } });
+    const cats = await prisma.category.findMany({ where: { tenantId, scope: 'INVENTORY', name: { in: catNames } } });
     const catMap = new Map(cats.map((c) => [c.name, c.id]));
 
     let created = 0; let updated = 0;
@@ -167,7 +174,14 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     const { tenantId, userId } = req.user!;
     const data = productSchema.parse(req.body);
     const product = await prisma.product.create({
-      data: { ...data, tenantId, price: data.price } as any,
+      data: {
+        ...data,
+        tenantId,
+        scope: 'INVENTORY',
+        price: data.price,
+        stock: data.isService ? 0 : (data.stock ?? 0),
+        minStock: data.isService ? 0 : (data.minStock ?? 0),
+      } as any,
     });
     await prisma.auditLog.create({
       data: {

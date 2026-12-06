@@ -14,11 +14,11 @@ router.get('/', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const categories = await prisma.category.findMany({
-      where: { tenantId },
+      where: { tenantId, scope: 'INVENTORY' },
       orderBy: { name: 'asc' },
       include: {
         _count: {
-          select: { products: { where: { isActive: true, tenantId } } },
+          select: { products: { where: { isActive: true, tenantId, scope: 'INVENTORY', deletedAt: null } } },
         },
       },
     });
@@ -34,7 +34,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const { name } = categorySchema.parse(req.body);
-    const category = await prisma.category.create({ data: { tenantId, name } });
+    const category = await prisma.category.create({ data: { tenantId, name, scope: 'INVENTORY' } });
     await prisma.auditLog.create({
       data: { tenantId, userId, action: 'CREATE', entity: 'Category', entityId: category.id, newValues: category as object },
     });
@@ -49,7 +49,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
-    const existing = await prisma.category.findFirst({ where: { id: req.params.id, tenantId } });
+    const existing = await prisma.category.findFirst({ where: { id: req.params.id, tenantId, scope: 'INVENTORY' } });
     if (!existing) { res.status(404).json({ error: 'Categoría no encontrada' }); return; }
     const { name } = categorySchema.parse(req.body);
     const updated = await prisma.category.update({ where: { id: req.params.id }, data: { name } });
@@ -67,7 +67,7 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
-    const existing = await prisma.category.findFirst({ where: { id: req.params.id, tenantId }, include: { _count: { select: { products: { where: { isActive: true } } } } } });
+    const existing = await prisma.category.findFirst({ where: { id: req.params.id, tenantId, scope: 'INVENTORY' }, include: { _count: { select: { products: { where: { isActive: true, deletedAt: null } } } } } });
     if (!existing) { res.status(404).json({ error: 'Categoría no encontrada' }); return; }
     if (existing._count.products > 0) {
       res.status(409).json({ error: `No se puede eliminar: tiene ${existing._count.products} producto(s) activo(s).` });

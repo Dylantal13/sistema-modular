@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { UserRound, Search, Plus, X, Mail, Phone, FileText, CreditCard, ChevronLeft, ChevronRight } from 'lucide-react';
+import { UserRound, Search, Plus, X, Mail, Phone, FileText, CreditCard, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
 
@@ -113,36 +113,47 @@ export default function ClientsPage() {
               <th className="text-left px-5 py-3 text-ivory/40 font-medium text-xs">Contacto</th>
               <th className="text-left px-5 py-3 text-ivory/40 font-medium text-xs">Documento</th>
               <th className="text-left px-5 py-3 text-ivory/40 font-medium text-xs">Cta. Cte.</th>
-              <th className="text-left px-5 py-3 text-ivory/40 font-medium text-xs"></th>
+              <th className="text-left px-5 py-3 text-ivory/40 font-medium text-xs">Estado</th>
+              <th className="text-right px-5 py-3 text-ivory/40 font-medium text-xs">Acciones</th>
             </tr></thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={5} className="px-5 py-8 text-center">
+                <tr><td colSpan={6} className="px-5 py-8 text-center">
                   <div className="w-6 h-6 border-2 border-gold border-t-transparent rounded-full animate-spin mx-auto" />
                 </td></tr>
               ) : clients.length === 0 ? (
-                <tr><td colSpan={5} className="px-5 py-8 text-center text-ivory/30 text-sm">No se encontraron clientes</td></tr>
+                <tr><td colSpan={6} className="px-5 py-8 text-center text-ivory/30 text-sm">No se encontraron clientes</td></tr>
               ) : clients.map((c) => (
-                <tr key={c.id} className="border-b border-gold/5 hover:bg-white/[2%] cursor-pointer" onClick={() => openEdit(c)}>
+                <tr key={c.id} className="group border-b border-gold/5 hover:bg-white/[4%] transition-colors cursor-pointer" onClick={() => openEdit(c)}>
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-2.5">
                       <div className="w-7 h-7 bg-gold/10 border border-gold/15 rounded-lg flex items-center justify-center">
                         <UserRound className="w-3.5 h-3.5 text-gold/70" />
                       </div>
-                      <p className="font-medium text-ivory/80">{c.name}</p>
+                      <p className="font-medium text-ivory/90 group-hover:text-gold transition-colors">{c.name}</p>
                     </div>
                   </td>
-                  <td className="px-5 py-3"><p className="text-ivory/50 text-xs">{c.email || '—'}</p><p className="text-ivory/30 text-xs">{c.phone || '—'}</p></td>
-                  <td className="px-5 py-3 text-ivory/40 text-xs">{c.document || '—'}</td>
+                  <td className="px-5 py-3"><p className="text-ivory/60 text-xs">{c.email || '—'}</p><p className="text-ivory/35 text-xs">{c.phone || '—'}</p></td>
+                  <td className="px-5 py-3 text-ivory/45 text-xs">{c.document || '—'}</td>
                   <td className="px-5 py-3">
                     {c.creditAccount ? (
                       <span className={`px-2 py-0.5 text-xs rounded border ${Number(c.creditAccount.balance) > 0 ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'}`}>
                         ${Number(c.creditAccount.balance).toLocaleString('es-AR')}
                       </span>
-                    ) : <span className="text-ivory/20 text-xs">—</span>}
+                    ) : <span className="text-ivory/25 text-xs">—</span>}
                   </td>
                   <td className="px-5 py-3">
-                    <span className={`text-xs ${c.isActive ? 'text-emerald-400' : 'text-red-400'}`}>{c.isActive ? 'Activo' : 'Inactivo'}</span>
+                    <span className={`text-xs font-medium ${c.isActive ? 'text-emerald-400' : 'text-red-400'}`}>{c.isActive ? 'Activo' : 'Inactivo'}</span>
+                  </td>
+                  <td className="px-5 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); openEdit(c); }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      Editar
+                    </button>
                   </td>
                 </tr>
               ))}

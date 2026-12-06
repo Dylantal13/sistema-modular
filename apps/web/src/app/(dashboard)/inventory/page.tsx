@@ -18,11 +18,11 @@ interface ProductsResponse {
 interface Category { id: string; name: string; }
 interface Product {
   id: string; name: string; sku: string | null; description: string | null;
-  price: string; stock: number; isActive: boolean;
+  price: string; stock: number; isActive: boolean; isService?: boolean; durationMin?: number | null;
   category: Category;
 }
 
-const EMPTY_FORM = { name: '', sku: '', description: '', price: '', stock: '0', categoryId: '' };
+const EMPTY_FORM = { name: '', sku: '', description: '', price: '', stock: '0', categoryId: '', isService: false, durationMin: '' };
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
@@ -109,6 +109,7 @@ export default function InventoryPage() {
     setForm({
       name: p.name, sku: p.sku ?? '', description: p.description ?? '',
       price: String(parseFloat(p.price)), stock: String(p.stock), categoryId: p.category.id,
+      isService: Boolean(p.isService), durationMin: p.durationMin ? String(p.durationMin) : '',
     });
     setFormError(null);
     setModalOpen(true);
@@ -127,8 +128,10 @@ export default function InventoryPage() {
         sku:         form.sku.trim() || undefined,
         description: form.description.trim() || undefined,
         price:       parseFloat(form.price),
-        stock:       parseInt(form.stock) || 0,
+        stock:       form.isService ? 0 : (parseInt(form.stock) || 0),
         categoryId:  form.categoryId,
+        isService:   form.isService,
+        durationMin: form.isService && form.durationMin ? parseInt(form.durationMin) : null,
       };
       if (editTarget) {
         await api.patch(`/products/${editTarget.id}`, payload);
@@ -335,12 +338,18 @@ export default function InventoryPage() {
                   </td>
                   <td className="px-5 py-3.5 font-semibold text-gold tabular-nums">{fmt(parseFloat(p.price))}</td>
                   <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-2">
-                      {p.stock <= LOW_STOCK && <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
-                      <span className={`font-semibold ${p.stock === 0 ? 'text-red-400' : p.stock <= LOW_STOCK ? 'text-amber-400' : 'text-green-400'}`}>
-                        {p.stock} u.
+                    {p.isService ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/25">
+                        Servicio{p.durationMin ? ` · ${p.durationMin}m` : ''}
                       </span>
-                    </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        {p.stock <= LOW_STOCK && <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
+                        <span className={`font-semibold ${p.stock === 0 ? 'text-red-400' : p.stock <= LOW_STOCK ? 'text-amber-400' : 'text-green-400'}`}>
+                          {p.stock} u.
+                        </span>
+                      </div>
+                    )}
                   </td>
                   <td className="px-5 py-3.5 text-right">
                     {isAdmin && (
@@ -472,6 +481,35 @@ export default function InventoryPage() {
 
             {/* Form */}
             <div className="space-y-3.5">
+              {/* Tipo: Producto físico vs Servicio */}
+              <div>
+                <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Tipo de ítem</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, isService: false }))}
+                    className={`py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                      !form.isService
+                        ? 'bg-gold/15 border-gold/40 text-gold'
+                        : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
+                    }`}
+                  >
+                    Producto físico
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, isService: true }))}
+                    className={`py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                      form.isService
+                        ? 'bg-purple-500/15 border-purple-500/40 text-purple-300'
+                        : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
+                    }`}
+                  >
+                    Servicio (sin stock)
+                  </button>
+                </div>
+              </div>
+
               {/* Name */}
               <div>
                 <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Nombre *</label>
@@ -524,15 +562,28 @@ export default function InventoryPage() {
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Stock</label>
-                  <input
-                    type="number" min={0}
-                    value={form.stock}
-                    onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
-                    className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/50 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  />
-                </div>
+                {form.isService ? (
+                  <div>
+                    <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Duración (min)</label>
+                    <input
+                      type="number" min={1}
+                      value={form.durationMin}
+                      onChange={(e) => setForm((f) => ({ ...f, durationMin: e.target.value }))}
+                      placeholder="Ej: 45 (opcional)"
+                      className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/50 transition-colors"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Stock</label>
+                    <input
+                      type="number" min={0}
+                      value={form.stock}
+                      onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
+                      className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/50 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Description */}

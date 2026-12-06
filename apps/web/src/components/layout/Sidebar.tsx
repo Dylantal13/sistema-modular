@@ -84,6 +84,7 @@ const NAV_ITEMS: NavItem[] = [
   // Facturación y Finanzas
   { href: '/billing',          label: 'Facturación ARCA', icon: FileText,      flag: 'hasBilling',          group: 'finanzas' },
   { href: '/clientes',         label: 'Clientes',         icon: UserRound,     flag: 'hasCRM',              group: 'finanzas' },
+  { href: '/abonos',           label: 'Abonos / Cuotas',  icon: CalendarCheck, flag: 'hasCRM',              group: 'finanzas' },
   { href: '/cuenta-corriente', label: 'Cta. Corriente',   icon: CreditCard,    flag: 'hasCreditAccount',    adminOnly: true, group: 'finanzas' },
   { href: '/cotizaciones',     label: 'Presupuestos',     icon: ClipboardList, flag: 'hasQuotes',           group: 'finanzas' },
   { href: '/devoluciones',     label: 'Devoluciones',     icon: RotateCcw,     flag: 'hasReturns',          group: 'finanzas' },
@@ -104,11 +105,15 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const [upgradeModal, setUpgradeModal] = useState<{ feature: string; planName: string } | null>(null);
   const [showLocked, setShowLocked] = useState(false);
 
+  const disabledSet = new Set(tenant?.disabledModules ?? []);
+
   // Si el comercio contrató SOLO Carta Digital (hasMenu sin hasPOS), ocultar Inventario/Categorías redundantes
   const isMenuOnly = Boolean(subscription?.hasMenu && !subscription?.hasPOS);
   const roleFiltered = NAV_ITEMS.filter((item) => {
     if (item.adminOnly && user?.role !== 'ADMIN') return false;
     if (isMenuOnly && (item.href === '/inventory' || item.href === '/categories')) return false;
+    // Ocultar módulos que el propio comercio desactivó en Configuración > Módulos de tu plan
+    if (item.flag && disabledSet.has(String(item.flag))) return false;
     return true;
   });
 

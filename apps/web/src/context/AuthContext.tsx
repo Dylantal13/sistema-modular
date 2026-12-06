@@ -18,6 +18,7 @@ export interface AuthTenant {
   slug: string;
   address?: string | null;
   phone?: string | null;
+  disabledModules?: string[];
 }
 
 export interface AuthSubscription {
@@ -66,6 +67,7 @@ interface AuthContextType extends AuthState {
   login: (credentials: LoginCredentials) => Promise<void>;
   pinLogin: (pin: string, tenantSlug: string) => Promise<void>;
   logout: () => void;
+  refreshSession: () => Promise<void>;
 }
 
 // ── Context ─────────────────────────────────────────────────────────────────
@@ -155,7 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  return <AuthContext.Provider value={{ ...state, login, pinLogin, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ ...state, login, pinLogin, logout, refreshSession: restoreSession }}>{children}</AuthContext.Provider>;
 }
 
 // ── Hook ─────────────────────────────────────────────────────────────────────

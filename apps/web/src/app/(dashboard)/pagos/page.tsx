@@ -35,7 +35,16 @@ export default function PaymentsPage() {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
-      <h1 className="text-xl font-bold text-ivory">Cobranzas</h1>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <h1 className="text-xl font-bold text-ivory">Cobranzas</h1>
+        <a
+          href="/abonos"
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors self-start sm:self-auto"
+        >
+          <DollarSign className="w-3.5 h-3.5" />
+          Ir a Abonos y Cuotas Mensuales →
+        </a>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-navy-light border border-gold/10 rounded-xl p-5">
