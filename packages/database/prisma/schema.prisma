@@ -85,9 +85,11 @@ model Tenant {
   phone     String?
   address   String?
   logoUrl   String?
-  isActive        Boolean  @default(true)
-  disabledModules String[] @default([])
-  planId          String?
+  isActive           Boolean  @default(true)
+  disabledModules    String[] @default([])
+  operatesWithTables Boolean  @default(true)
+  deliveryModes      String[] @default(["TABLE", "TAKEAWAY", "DELIVERY"])
+  planId             String?
   plan      Plan?     @relation(fields: [planId], references: [id])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -126,6 +128,8 @@ model Tenant {
   menuOrders           MenuOrder[]
   clientSubscriptions  ClientSubscription[]
   clientSubPayments    ClientSubscriptionPayment[]
+  subscriptionPlans    ClientSubscriptionPlan[]
+  clientAttendances    ClientAttendance[]
 
   @@map("tenants")
 }
@@ -148,6 +152,10 @@ model User {
   /// Token UUID para reset de contraseña (expira en 1 hora)
   resetToken         String?
   resetTokenExpiry   DateTime?
+  hideOnboardingTour Boolean   @default(false)
+  emailChangeCode    String?
+  emailChangePending String?
+  emailChangeExpiry  DateTime?
   deletedAt          DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -282,7 +290,9 @@ model Product {
   /// INVENTORY | MENU — separa ítems de Inventario de platos de Carta Digital
   scope       String   @default("INVENTORY")
   /// true = servicio (sin control de stock físico)
-  isService   Boolean  @default(false)
+  isService        Boolean  @default(false)
+  /// true = insumo de uso interno / mantenimiento (oculto en POS, Carta Digital y Devoluciones)
+  isInternalSupply Boolean  @default(false)
   /// Duración estimada en minutos (opcional, para servicios)
   durationMin Int?
   /// Foto del plato/producto (URL o data-URL liviana)
@@ -339,9 +349,10 @@ model Supplier {
   phone     String?
   address   String?
   notes     String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  isActive  Boolean   @default(true)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   // Relations
   tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -724,15 +735,17 @@ model Client {
   address   String?
   notes     String?
   tags      String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  isActive  Boolean   @default(true)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
-  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   creditAccount   CreditAccount?
   appointments    Appointment[]
   payments        Payment[]
   subscriptions   ClientSubscription[]
+  attendances     ClientAttendance[]
 
   @@index([tenantId, name])
   @@index([tenantId, isActive])
@@ -927,6 +940,7 @@ model Appointment {
   serviceId String
   userId    String?
   date      DateTime
+  duration  Int?
   status    String   @default("pending")
   notes     String?
   createdAt DateTime @default(now())
@@ -1176,6 +1190,7 @@ model ClientSubscription {
   id              String    @id @default(cuid())
   tenantId        String
   clientId        String
+  planId          String?
   /// Nombre del abono o servicio recurrente (ej: "Pase Libre Mensual", "Mantenimiento Web")
   name            String
   amount          Decimal   @db.Decimal(12, 2)
@@ -1183,6 +1198,10 @@ model ClientSubscription {
   billingDay      Int       @default(1)
   /// MONTHLY | QUARTERLY | ANNUAL
   frequency       String    @default("MONTHLY")
+  /// Límite semanal de asistencias/clases (null = Pase Libre / ilimitado)
+  weeklyLimit     Int?
+  /// Límite mensual de asistencias/clases (null = ilimitado)
+  monthlyLimit    Int?
   /// ACTIVE | PAUSED | CANCELLED
   status          String    @default("ACTIVE")
   nextDueDate     DateTime
@@ -1193,9 +1212,11 @@ model ClientSubscription {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  tenant   Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  client   Client                      @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  payments ClientSubscriptionPayment[]
+  tenant      Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client      Client                      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  plan        ClientSubscriptionPlan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  payments    ClientSubscriptionPayment[]
+  attendances ClientAttendance[]
 
   @@index([tenantId, status, nextDueDate])
   @@index([tenantId, clientId])
@@ -1219,4 +1240,53 @@ model ClientSubscriptionPayment {
   @@index([tenantId, paidAt])
   @@index([subscriptionId])
   @@map("client_subscription_payments")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CLIENT SUBSCRIPTION PLAN — Catálogo reutilizable de planes de abonos/cuotas
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ClientSubscriptionPlan {
+  id           String   @id @default(cuid())
+  tenantId     String
+  name         String
+  description  String?
+  amount       Decimal  @db.Decimal(12, 2)
+  /// MONTHLY | QUARTERLY | ANNUAL
+  frequency    String   @default("MONTHLY")
+  /// Límite semanal de ingresos/clases (null = Pase Libre)
+  weeklyLimit  Int?
+  /// Límite mensual de ingresos/clases (null = ilimitado)
+  monthlyLimit Int?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant        Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscriptions ClientSubscription[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId, isActive])
+  @@map("client_subscription_plans")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CLIENT ATTENDANCE — Registro de asistencias / check-in de abonos
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ClientAttendance {
+  id             String   @id @default(cuid())
+  tenantId       String
+  clientId       String
+  subscriptionId String
+  checkedInAt    DateTime @default(now())
+  notes          String?
+
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client       Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  subscription ClientSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, checkedInAt])
+  @@index([subscriptionId, checkedInAt])
+  @@map("client_attendances")
 }

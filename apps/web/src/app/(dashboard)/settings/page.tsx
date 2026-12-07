@@ -39,8 +39,36 @@ export default function SettingsPage() {
     slug: tenant?.slug ?? '',
     phone: tenant?.phone ?? '',
     address: tenant?.address ?? '',
+    operatesWithTables: tenant?.operatesWithTables !== false,
+    deliveryModes: (tenant?.deliveryModes && tenant.deliveryModes.length > 0 ? tenant.deliveryModes : ['TABLE', 'TAKEAWAY', 'DELIVERY']) as string[],
   });
   const [togglingMod, setTogglingMod] = useState<string | null>(null);
+  const [savingDelivery, setSavingDelivery] = useState(false);
+
+  // ── Profile editing with security verification (#18) ─────────────────────
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [sendingEmailCode, setSendingEmailCode] = useState(false);
+  const [emailCodeSent, setEmailCodeSent] = useState(false);
+  const [devEmailCode, setDevEmailCode] = useState<string | null>(null);
+  const [profileForm, setProfileForm] = useState({
+    name: user?.name ?? '',
+    email: user?.email ?? '',
+    newPassword: '',
+    pin: '',
+    currentPassword: '',
+    emailVerificationCode: '',
+  });
+
+  useEffect(() => {
+    if (user) {
+      setProfileForm((prev) => ({
+        ...prev,
+        name: user.name ?? '',
+        email: user.email ?? '',
+      }));
+    }
+  }, [user]);
 
   useEffect(() => {
     if (tenant) {
@@ -49,9 +77,80 @@ export default function SettingsPage() {
         slug: tenant.slug ?? '',
         phone: tenant.phone ?? '',
         address: tenant.address ?? '',
+        operatesWithTables: tenant.operatesWithTables !== false,
+        deliveryModes: tenant.deliveryModes && tenant.deliveryModes.length > 0 ? tenant.deliveryModes : ['TABLE', 'TAKEAWAY', 'DELIVERY'],
       });
     }
   }, [tenant]);
+
+  const handleSaveDeliveryConfig = async (nextOperates: boolean, nextModes: string[]) => {
+    if (user?.role !== 'ADMIN') return;
+    let modes = nextModes.filter((m) => (nextOperates ? true : m !== 'TABLE'));
+    if (modes.length === 0) modes = ['TAKEAWAY'];
+    setSavingDelivery(true);
+    try {
+      await api.patch('/auth/tenant', {
+        operatesWithTables: nextOperates,
+        deliveryModes: modes,
+      });
+      await refreshSession();
+      toast.success('Modalidades de entrega actualizadas');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al guardar modalidades');
+    } finally {
+      setSavingDelivery(false);
+    }
+  };
+
+  const handleRequestEmailCode = async () => {
+    if (!profileForm.currentPassword) {
+      toast.error('Ingresá tu contraseña actual antes de solicitar el código');
+      return;
+    }
+    setSendingEmailCode(true);
+    try {
+      const { data } = await api.post('/auth/profile/request-email-code', {
+        newEmail: profileForm.email.trim(),
+        currentPassword: profileForm.currentPassword,
+      });
+      setEmailCodeSent(true);
+      setDevEmailCode(data._dev_code ?? null);
+      toast.success(data.message ?? 'Código de verificación enviado');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al solicitar código');
+    } finally {
+      setSendingEmailCode(false);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profileForm.currentPassword) {
+      toast.error('Debés ingresar tu contraseña actual para confirmar los cambios');
+      return;
+    }
+    setProfileSaving(true);
+    try {
+      await api.patch('/auth/profile', {
+        name: profileForm.name.trim(),
+        email: profileForm.email.trim(),
+        ...(profileForm.newPassword ? { newPassword: profileForm.newPassword } : {}),
+        ...(profileForm.pin ? { pin: profileForm.pin } : {}),
+        currentPassword: profileForm.currentPassword,
+        ...(profileForm.emailVerificationCode ? { emailVerificationCode: profileForm.emailVerificationCode.trim() } : {}),
+      });
+      await refreshSession();
+      toast.success('Perfil y credenciales actualizados');
+      setEditingProfile(false);
+      setEmailCodeSent(false);
+      setDevEmailCode(null);
+      setProfileForm((p) => ({ ...p, newPassword: '', pin: '', currentPassword: '', emailVerificationCode: '' }));
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al actualizar el perfil');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
 
   const handleSaveStore = async () => {
     if (!storeForm.name.trim()) { toast.error('El nombre del comercio es obligatorio'); return; }
@@ -213,24 +312,49 @@ export default function SettingsPage() {
 
   const disabledSet = new Set(tenant?.disabledModules ?? []);
 
-  const modules = [
-    { key: 'hasPOS',              label: 'Punto de Venta',          icon: Package,         active: subscription?.hasPOS },
-    { key: 'hasMenu',             label: 'Carta Digital QR',        icon: UtensilsCrossed, active: subscription?.hasMenu },
-    { key: 'hasBilling',          label: 'Facturación ARCA',        icon: CreditCard,      active: subscription?.hasBilling },
-    { key: 'hasStats',            label: 'Estadísticas',            icon: BarChart3,       active: subscription?.hasStats },
-    { key: 'hasCashRegister',     label: 'Control de Caja',         icon: Wallet,          active: subscription?.hasCashRegister },
-    { key: 'hasCRM',              label: 'Clientes y Abonos',       icon: UserRound,       active: subscription?.hasCRM },
-    { key: 'hasAppointments',     label: 'Turnos / Agenda',         icon: CalendarCheck,   active: subscription?.hasAppointments },
-    { key: 'hasSuppliers',        label: 'Proveedores y Compras',   icon: Truck,           active: subscription?.hasSuppliers },
-    { key: 'hasExpenses',         label: 'Gastos operativos',       icon: DollarSign,      active: subscription?.hasExpenses },
-    { key: 'hasQuotes',           label: 'Presupuestos',            icon: ClipboardList,   active: subscription?.hasQuotes },
-    { key: 'hasReturns',          label: 'Devoluciones',            icon: RotateCcw,       active: subscription?.hasReturns },
-    { key: 'hasCreditAccount',    label: 'Cuenta Corriente',        icon: CreditCard,      active: subscription?.hasCreditAccount },
-    { key: 'hasFinancialReports', label: 'Reportes Financieros',    icon: TrendingUp,      active: subscription?.hasFinancialReports },
-    { key: 'hasLiveDashboard',    label: 'Panel en Vivo',           icon: Radio,           active: subscription?.hasLiveDashboard },
-    { key: 'hasWhatsapp',         label: 'WhatsApp Notificaciones', icon: MessageCircle,   active: subscription?.hasWhatsapp },
-    { key: 'hasNotifications',    label: 'Alertas y Notificaciones',icon: Shield,          active: subscription?.hasNotifications },
-    { key: 'hasExpiry',           label: 'Vencimientos',            icon: AlertTriangle,   active: subscription?.hasExpiry },
+  const moduleGroups = [
+    {
+      title: 'Operación / Ventas',
+      items: [
+        { key: 'hasPOS',          label: 'Punto de Venta (POS)',   desc: 'Cobro rápido, promociones acumulables y tickets.',           icon: Package,         active: subscription?.hasPOS },
+        { key: 'hasMenu',         label: 'Carta Digital QR',       desc: 'Catálogo público QR, pedidos y Monitor de Cocina.',         icon: UtensilsCrossed, active: subscription?.hasMenu },
+        { key: 'hasCashRegister', label: 'Control de Caja',        desc: 'Apertura, cierre, arqueo y movimientos diarios.',           icon: Wallet,          active: subscription?.hasCashRegister },
+        { key: 'hasReturns',      label: 'Devoluciones',           desc: 'Reintegros y reposición automática de stock.',              icon: RotateCcw,       active: subscription?.hasReturns },
+      ],
+    },
+    {
+      title: 'Catálogo y Stock',
+      items: [
+        { key: 'hasSuppliers', label: 'Proveedores y Compras', desc: 'Gestión de proveedores, órdenes de compra e historial.',    icon: Truck,         active: subscription?.hasSuppliers },
+        { key: 'hasExpiry',    label: 'Vencimientos y Lotes',  desc: 'Alertas anticipadas de productos próximos a vencer.',       icon: AlertTriangle, active: subscription?.hasExpiry },
+      ],
+    },
+    {
+      title: 'Finanzas y Facturación',
+      items: [
+        { key: 'hasBilling',          label: 'Facturación ARCA / AFIP', desc: 'Emisión de comprobantes electrónicos y remitos.',         icon: CreditCard,    active: subscription?.hasBilling },
+        { key: 'hasCreditAccount',    label: 'Cuenta Corriente',        desc: 'Ventas a crédito, saldos y pagos de clientes.',          icon: CreditCard,    active: subscription?.hasCreditAccount },
+        { key: 'hasQuotes',           label: 'Presupuestos',            desc: 'Cotizaciones formales convertibles en venta.',           icon: ClipboardList, active: subscription?.hasQuotes },
+        { key: 'hasExpenses',         label: 'Gastos Operativos',       desc: 'Registro de egresos por categoría (alquiler, insumos).', icon: DollarSign,    active: subscription?.hasExpenses },
+        { key: 'hasFinancialReports', label: 'Reportes Financieros',    desc: 'P&L, márgenes y flujo de caja consolidado.',             icon: TrendingUp,    active: subscription?.hasFinancialReports },
+      ],
+    },
+    {
+      title: 'Clientes y Agenda',
+      items: [
+        { key: 'hasCRM',          label: 'Clientes y Abonos', desc: 'Base CRM, planes recurrentes y control de asistencias.',  icon: UserRound,     active: subscription?.hasCRM },
+        { key: 'hasAppointments', label: 'Turnos / Agenda',   desc: 'Calendario diario/semanal con reservas por servicio.',    icon: CalendarCheck, active: subscription?.hasAppointments },
+      ],
+    },
+    {
+      title: 'Analítica y Comunicaciones',
+      items: [
+        { key: 'hasStats',         label: 'Estadísticas',            desc: 'Métricas de ventas, productos top y tendencias.',         icon: BarChart3,     active: subscription?.hasStats },
+        { key: 'hasLiveDashboard', label: 'Panel en Vivo',           desc: 'KPIs y actividad operativa en tiempo real.',              icon: Radio,         active: subscription?.hasLiveDashboard },
+        { key: 'hasWhatsapp',      label: 'WhatsApp Notificaciones', desc: 'Envío de remitos y avisos de cuotas por WhatsApp.',       icon: MessageCircle, active: subscription?.hasWhatsapp },
+        { key: 'hasNotifications', label: 'Alertas y Notificaciones',desc: 'Reglas automáticas de stock bajo y vencimientos.',        icon: Shield,        active: subscription?.hasNotifications },
+      ],
+    },
   ];
 
   return (
@@ -306,7 +430,14 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => {
                     setEditingStore(false);
-                    if (tenant) setStoreForm({ name: tenant.name ?? '', slug: tenant.slug ?? '', phone: tenant.phone ?? '', address: tenant.address ?? '' });
+                    if (tenant) setStoreForm({
+                      name: tenant.name ?? '',
+                      slug: tenant.slug ?? '',
+                      phone: tenant.phone ?? '',
+                      address: tenant.address ?? '',
+                      operatesWithTables: tenant.operatesWithTables !== false,
+                      deliveryModes: tenant.deliveryModes && tenant.deliveryModes.length > 0 ? tenant.deliveryModes : ['TABLE', 'TAKEAWAY', 'DELIVERY'],
+                    });
                   }}
                   className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white/5 text-ivory/60 hover:text-ivory text-xs font-medium"
                 >
@@ -344,7 +475,90 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* ── Active modules (personalizable dentro del plan) ─────────────────── */}
+      {/* ── Modalidades de entrega / Operación con mesas (#04) ─────────────── */}
+      {user?.role === 'ADMIN' && (
+        <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-gold/10">
+            <div className="flex items-center gap-2">
+              <UtensilsCrossed className="w-3.5 h-3.5 text-gold/60" />
+              <h3 className="text-sm font-semibold text-ivory">Modalidades de entrega y mesas</h3>
+            </div>
+            <p className="text-xs text-ivory/45 mt-0.5">
+              Definí si tu comercio opera con mesas y qué modalidades ven tus clientes al hacer pedidos.
+            </p>
+          </div>
+          <div className="px-5 py-4 space-y-4">
+            <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-white/[3%] border border-ivory/10">
+              <div>
+                <p className="text-sm font-medium text-ivory">¿Tu comercio opera con mesas?</p>
+                <p className="text-xs text-ivory/45 mt-0.5">
+                  Si lo desactivás, la opción &quot;En mesa&quot;, el campo N° de Mesa y la grilla de QRs de mesas se ocultarán automáticamente.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingDelivery}
+                onClick={() => {
+                  const nextOp = !storeForm.operatesWithTables;
+                  const nextModes = nextOp
+                    ? Array.from(new Set(['TABLE', ...storeForm.deliveryModes]))
+                    : storeForm.deliveryModes.filter((m) => m !== 'TABLE');
+                  handleSaveDeliveryConfig(nextOp, nextModes.length ? nextModes : ['TAKEAWAY']);
+                }}
+                className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                  storeForm.operatesWithTables ? 'bg-gold' : 'bg-white/15'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
+                    storeForm.operatesWithTables ? 'translate-x-5' : ''
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold text-ivory/60 mb-2">Modalidades activas para clientes</p>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: 'TABLE',    label: 'En mesa',  disabled: !storeForm.operatesWithTables },
+                  { id: 'TAKEAWAY', label: 'Retiro',   disabled: false },
+                  { id: 'DELIVERY', label: 'Delivery', disabled: false },
+                ].map((m) => {
+                  const active = storeForm.deliveryModes.includes(m.id) && !m.disabled;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      disabled={m.disabled || savingDelivery}
+                      onClick={() => {
+                        const next = active
+                          ? storeForm.deliveryModes.filter((x) => x !== m.id)
+                          : [...storeForm.deliveryModes, m.id];
+                        if (next.length === 0) {
+                          toast.error('Debe quedar al menos una modalidad activa');
+                          return;
+                        }
+                        handleSaveDeliveryConfig(storeForm.operatesWithTables, next);
+                      }}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all flex items-center justify-center gap-1.5 ${
+                        active
+                          ? 'bg-gold/15 border-gold/40 text-gold'
+                          : 'bg-white/5 border-ivory/10 text-ivory/45 hover:text-ivory'
+                      } disabled:opacity-35 disabled:cursor-not-allowed`}
+                    >
+                      {active && <Check className="w-3.5 h-3.5" />}
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Active modules agrupados por categoría (#17) ────────────────────── */}
       <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-gold/10">
           <div className="flex items-center gap-2">
@@ -352,76 +566,220 @@ export default function SettingsPage() {
             <h3 className="text-sm font-semibold text-ivory">Módulos de tu plan</h3>
           </div>
           <p className="text-xs text-ivory/40 mt-0.5">
-            Activá o desactivá los módulos incluidos en tu plan para personalizar tu menú lateral
+            Activá o desactivá los módulos incluidos en tu plan organizados por área funcional
           </p>
         </div>
-        <div className="px-5 py-4 grid grid-cols-1 gap-2">
-          {modules.map(({ key, label, icon: Icon, active }) => {
-            const isEnabledByUser = active && !disabledSet.has(key);
-            return (
-              <div key={key} className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border transition-colors ${
-                isEnabledByUser
-                  ? 'bg-gold/5 border-gold/20'
-                  : active
-                    ? 'bg-white/[3%] border-ivory/10 opacity-75'
-                    : 'bg-white/3 border-white/5 opacity-45'
-              }`}>
-                <div className="flex items-center gap-2.5">
-                  <Icon className={`w-4 h-4 ${isEnabledByUser ? 'text-gold' : 'text-ivory/35'}`} />
-                  <div>
-                    <span className={`text-sm font-medium ${isEnabledByUser ? 'text-ivory' : 'text-ivory/50'}`}>{label}</span>
-                    {active && !isEnabledByUser && (
-                      <span className="ml-2 text-[10px] text-ivory/40">(oculto)</span>
-                    )}
-                  </div>
-                </div>
-                {active ? (
-                  user?.role === 'ADMIN' ? (
-                    <button
-                      type="button"
-                      disabled={togglingMod === key}
-                      onClick={() => handleToggleModule(key)}
-                      aria-label={`Alternar ${label}`}
-                      className={`relative w-11 h-6 rounded-full transition-colors ${
-                        isEnabledByUser ? 'bg-gold' : 'bg-white/15'
-                      } disabled:opacity-50`}
-                    >
-                      <span
-                        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
-                          isEnabledByUser ? 'translate-x-5' : ''
-                        }`}
-                      />
-                    </button>
-                  ) : (
-                    <Check className="w-3.5 h-3.5 text-green-400" />
-                  )
-                ) : (
-                  <span className="text-xs text-ivory/30">No incluido</span>
-                )}
+        <div className="px-5 py-4 space-y-5">
+          {moduleGroups.map((group) => (
+            <div key={group.title} className="space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-gold/80 border-b border-gold/10 pb-1.5">
+                {group.title}
+              </p>
+              <div className="grid grid-cols-1 gap-2">
+                {group.items.map(({ key, label, desc, icon: Icon, active }) => {
+                  const isEnabledByUser = active && !disabledSet.has(key);
+                  return (
+                    <div key={key} className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border transition-colors ${
+                      isEnabledByUser
+                        ? 'bg-gold/5 border-gold/20'
+                        : active
+                          ? 'bg-white/[3%] border-ivory/10 opacity-75'
+                          : 'bg-white/3 border-white/5 opacity-45'
+                    }`}>
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <Icon className={`w-4 h-4 mt-0.5 flex-shrink-0 ${isEnabledByUser ? 'text-gold' : 'text-ivory/35'}`} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`text-sm font-medium ${isEnabledByUser ? 'text-ivory' : 'text-ivory/50'}`}>{label}</span>
+                            {active && !isEnabledByUser && (
+                              <span className="text-[10px] text-ivory/40">(oculto)</span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-ivory/45 leading-snug mt-0.5">{desc}</p>
+                        </div>
+                      </div>
+                      {active ? (
+                        user?.role === 'ADMIN' ? (
+                          <button
+                            type="button"
+                            disabled={togglingMod === key}
+                            onClick={() => handleToggleModule(key)}
+                            aria-label={`Alternar ${label}`}
+                            className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                              isEnabledByUser ? 'bg-gold' : 'bg-white/15'
+                            } disabled:opacity-50`}
+                          >
+                            <span
+                              className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
+                                isEnabledByUser ? 'translate-x-5' : ''
+                              }`}
+                            />
+                          </button>
+                        ) : (
+                          <Check className="w-3.5 h-3.5 text-green-400 flex-shrink-0" />
+                        )
+                      ) : (
+                        <span className="text-xs text-ivory/30 flex-shrink-0">No incluido</span>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* ── User profile ───────────────────────────────────────────────────── */}
+      {/* ── User profile editable con verificación de seguridad (#18) ───────── */}
       <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
-          <User className="w-3.5 h-3.5 text-gold/60" />
-          <h3 className="text-sm font-semibold text-ivory">Mi cuenta</h3>
+        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <User className="w-3.5 h-3.5 text-gold/60" />
+            <h3 className="text-sm font-semibold text-ivory">Mi cuenta</h3>
+          </div>
+          {!editingProfile && (
+            <button
+              type="button"
+              onClick={() => setEditingProfile(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
+            >
+              <Pencil className="w-3 h-3" /> Editar perfil y seguridad
+            </button>
+          )}
         </div>
         <div className="px-5 py-4 space-y-3">
-          <Row label="Nombre">{user?.name ?? '—'}</Row>
-          <Row label="Email">{user?.email ?? '—'}</Row>
-          <Row label="Rol">
-            <span className={`px-2 py-0.5 rounded-lg border text-xs font-semibold ${
-              user?.role === 'ADMIN'
-                ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
-                : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-            }`}>
-              {user?.role === 'ADMIN' ? 'Administrador' : 'Empleado'}
-            </span>
-          </Row>
+          {editingProfile ? (
+            <form onSubmit={handleSaveProfile} className="space-y-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-ivory/55 mb-1">Nombre *</label>
+                  <input
+                    required
+                    value={profileForm.name}
+                    onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-ivory/55 mb-1">Email *</label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="email"
+                      required
+                      value={profileForm.email}
+                      onChange={(e) => {
+                        setProfileForm({ ...profileForm, email: e.target.value });
+                        setEmailCodeSent(false);
+                      }}
+                      className="flex-1 bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                    />
+                    {profileForm.email.trim().toLowerCase() !== (user?.email ?? '').toLowerCase() && (
+                      <button
+                        type="button"
+                        disabled={sendingEmailCode}
+                        onClick={handleRequestEmailCode}
+                        className="px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-[11px] font-semibold whitespace-nowrap disabled:opacity-50"
+                      >
+                        {sendingEmailCode ? 'Enviando...' : 'Enviar código'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {emailCodeSent && (
+                <div className="p-3 rounded-xl bg-gold/10 border border-gold/25 space-y-2">
+                  <label className="block text-xs font-semibold text-gold">
+                    Código de verificación enviado al nuevo correo
+                  </label>
+                  <input
+                    value={profileForm.emailVerificationCode}
+                    onChange={(e) => setProfileForm({ ...profileForm, emailVerificationCode: e.target.value })}
+                    placeholder="Ingresá los 6 dígitos"
+                    className="w-full bg-navy border border-gold/30 rounded-xl px-3 py-2 text-sm text-ivory font-mono tracking-widest outline-none"
+                  />
+                  {devEmailCode && (
+                    <p className="text-[11px] text-ivory/60">Modo desarrollo · Código: <strong className="text-gold">{devEmailCode}</strong></p>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-ivory/55 mb-1">Nueva contraseña (opcional)</label>
+                  <input
+                    type="password"
+                    value={profileForm.newPassword}
+                    onChange={(e) => setProfileForm({ ...profileForm, newPassword: e.target.value })}
+                    placeholder="Dejar vacío para no cambiar"
+                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-ivory/55 mb-1">PIN operativo de 4 dígitos (opcional)</label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={profileForm.pin}
+                    onChange={(e) => setProfileForm({ ...profileForm, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+                    placeholder="••••"
+                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory tracking-[0.4em] text-center outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-1.5">
+                <label className="block text-xs font-semibold text-amber-300">
+                  Verificación de seguridad: ingresá tu contraseña actual *
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={profileForm.currentPassword}
+                  onChange={(e) => setProfileForm({ ...profileForm, currentPassword: e.target.value })}
+                  placeholder="Tu contraseña actual para confirmar cambios"
+                  className="w-full bg-navy border border-amber-500/30 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingProfile(false);
+                    setEmailCodeSent(false);
+                    setDevEmailCode(null);
+                  }}
+                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white/5 text-ivory/60 hover:text-ivory text-xs font-medium"
+                >
+                  <X className="w-3.5 h-3.5" /> Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={profileSaving}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                >
+                  {profileSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  Confirmar y guardar
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <Row label="Nombre">{user?.name ?? '—'}</Row>
+              <Row label="Email">{user?.email ?? '—'}</Row>
+              <Row label="Rol">
+                <span className={`px-2 py-0.5 rounded-lg border text-xs font-semibold ${
+                  user?.role === 'ADMIN'
+                    ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                    : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                }`}>
+                  {user?.role === 'ADMIN' ? 'Administrador' : 'Empleado'}
+                </span>
+              </Row>
+            </>
+          )}
         </div>
       </div>
 

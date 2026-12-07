@@ -5,9 +5,11 @@ import { motion } from 'framer-motion';
 import {
   CalendarCheck, Plus, Search, AlertTriangle, CheckCircle2, Clock,
   DollarSign, MessageCircle, X, Save, Loader2, History, Pause, Play, Trash2, Pencil,
+  Layers, UserCheck, ShieldAlert,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface ClientOption {
   id: string;
@@ -25,13 +27,33 @@ interface PaymentRecord {
   notes: string | null;
 }
 
+interface SubscriptionPlanItem {
+  id: string;
+  name: string;
+  description: string | null;
+  amount: number;
+  frequency: 'MONTHLY' | 'QUARTERLY' | 'ANNUAL';
+  weeklyLimit: number | null;
+  monthlyLimit: number | null;
+  _count?: { subscriptions: number };
+}
+
+interface AttendanceRecord {
+  id: string;
+  checkedInAt: string;
+  notes: string | null;
+}
+
 interface ClientSub {
   id: string;
   clientId: string;
+  planId?: string | null;
   name: string;
   amount: number;
   billingDay: number;
   frequency: 'MONTHLY' | 'QUARTERLY' | 'ANNUAL';
+  weeklyLimit?: number | null;
+  monthlyLimit?: number | null;
   status: 'ACTIVE' | 'PAUSED' | 'CANCELLED';
   nextDueDate: string;
   lastPaidAt: string | null;
@@ -39,6 +61,10 @@ interface ClientSub {
   notes: string | null;
   dueStatus: 'OVERDUE' | 'DUE_SOON' | 'UP_TO_DATE' | 'PAUSED' | 'CANCELLED';
   daysUntilDue: number | null;
+  weekCheckIns?: number;
+  monthCheckIns?: number;
+  checkedInToday?: boolean;
+  lastCheckInAt?: string | null;
   client: ClientOption;
   payments: PaymentRecord[];
 }
@@ -68,27 +94,53 @@ const DUE_BADGE: Record<string, { label: string; cls: string }> = {
 };
 
 export default function AbonosPage() {
+  const [activeTab, setActiveTab] = useState<'subs' | 'plans'>('subs');
   const [subs, setSubs] = useState<ClientSub[]>([]);
+  const [plans, setPlans] = useState<SubscriptionPlanItem[]>([]);
   const [summary, setSummary] = useState<Summary>({ totalActive: 0, overdueCount: 0, dueSoonCount: 0, monthlyRecurring: 0 });
   const [clients, setClients] = useState<ClientOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('ALL');
   const [search, setSearch] = useState('');
 
-  // Create / Edit modal
+  // Create / Edit Abono modal
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ClientSub | null>(null);
   const [saving, setSaving] = useState(false);
+  const [planSuggestOpen, setPlanSuggestOpen] = useState(false);
   const [form, setForm] = useState({
     clientId: '',
+    planId: '',
     name: '',
     amount: '',
     billingDay: '10',
     frequency: 'MONTHLY' as 'MONTHLY' | 'QUARTERLY' | 'ANNUAL',
+    weeklyLimit: '',
+    monthlyLimit: '',
     nextDueDate: new Date().toISOString().slice(0, 10),
     alertDaysBefore: '5',
     notes: '',
   });
+
+  // Plan ABM modal
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<SubscriptionPlanItem | null>(null);
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [planForm, setPlanForm] = useState({
+    name: '',
+    description: '',
+    amount: '',
+    frequency: 'MONTHLY' as 'MONTHLY' | 'QUARTERLY' | 'ANNUAL',
+    weeklyLimit: '',
+    monthlyLimit: '',
+  });
+
+  // Attendance / Check-in modal
+  const [checkInSub, setCheckInSub] = useState<ClientSub | null>(null);
+  const [attendances, setAttendances] = useState<AttendanceRecord[]>([]);
+  const [loadingAtt, setLoadingAtt] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
+  const [checkInNotes, setCheckInNotes] = useState('');
 
   // Pay modal
   const [payingSub, setPayingSub] = useState<ClientSub | null>(null);
@@ -105,13 +157,15 @@ export default function AbonosPage() {
     try {
       const params = new URLSearchParams({ filter });
       if (search.trim()) params.set('search', search.trim());
-      const [subRes, cliRes] = await Promise.all([
+      const [subRes, cliRes, planRes] = await Promise.all([
         api.get(`/abonos?${params.toString()}`),
         api.get('/clients?limit=200'),
+        api.get<SubscriptionPlanItem[]>('/abonos/plans').catch(() => ({ data: [] as SubscriptionPlanItem[] })),
       ]);
       setSubs(subRes.data.subscriptions || []);
       setSummary(subRes.data.summary || { totalActive: 0, overdueCount: 0, dueSoonCount: 0, monthlyRecurring: 0 });
       setClients(cliRes.data.clients || []);
+      setPlans(Array.isArray(planRes.data) ? planRes.data : []);
     } catch {
       toast.error('Error al cargar abonos y cuotas');
     } finally {
@@ -127,10 +181,13 @@ export default function AbonosPage() {
     setEditing(null);
     setForm({
       clientId: clients[0]?.id ?? '',
+      planId: '',
       name: '',
       amount: '',
       billingDay: '10',
       frequency: 'MONTHLY',
+      weeklyLimit: '',
+      monthlyLimit: '',
       nextDueDate: new Date().toISOString().slice(0, 10),
       alertDaysBefore: '5',
       notes: '',
@@ -142,15 +199,146 @@ export default function AbonosPage() {
     setEditing(s);
     setForm({
       clientId: s.clientId,
+      planId: s.planId ?? '',
       name: s.name,
       amount: String(s.amount),
       billingDay: String(s.billingDay),
       frequency: s.frequency,
+      weeklyLimit: s.weeklyLimit ? String(s.weeklyLimit) : '',
+      monthlyLimit: s.monthlyLimit ? String(s.monthlyLimit) : '',
       nextDueDate: String(s.nextDueDate).slice(0, 10),
       alertDaysBefore: String(s.alertDaysBefore),
       notes: s.notes ?? '',
     });
     setModalOpen(true);
+  };
+
+  const selectCatalogPlan = (plan: SubscriptionPlanItem) => {
+    setForm((prev) => ({
+      ...prev,
+      planId: plan.id,
+      name: plan.name,
+      amount: String(plan.amount),
+      frequency: plan.frequency,
+      weeklyLimit: plan.weeklyLimit ? String(plan.weeklyLimit) : '',
+      monthlyLimit: plan.monthlyLimit ? String(plan.monthlyLimit) : '',
+    }));
+    setPlanSuggestOpen(false);
+  };
+
+  const openCreatePlan = () => {
+    setEditingPlan(null);
+    setPlanForm({ name: '', description: '', amount: '', frequency: 'MONTHLY', weeklyLimit: '', monthlyLimit: '' });
+    setPlanModalOpen(true);
+  };
+
+  const openEditPlan = (p: SubscriptionPlanItem) => {
+    setEditingPlan(p);
+    setPlanForm({
+      name: p.name,
+      description: p.description ?? '',
+      amount: String(p.amount),
+      frequency: p.frequency,
+      weeklyLimit: p.weeklyLimit ? String(p.weeklyLimit) : '',
+      monthlyLimit: p.monthlyLimit ? String(p.monthlyLimit) : '',
+    });
+    setPlanModalOpen(true);
+  };
+
+  const handleSavePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPlan(true);
+    try {
+      const payload = {
+        name: planForm.name.trim(),
+        description: planForm.description.trim() || null,
+        amount: Number(planForm.amount),
+        frequency: planForm.frequency,
+        weeklyLimit: planForm.weeklyLimit ? Number(planForm.weeklyLimit) : null,
+        monthlyLimit: planForm.monthlyLimit ? Number(planForm.monthlyLimit) : null,
+      };
+      if (editingPlan) {
+        await api.patch(`/abonos/plans/${editingPlan.id}`, payload);
+        toast.success('Plan actualizado');
+      } else {
+        await api.post('/abonos/plans', payload);
+        toast.success('Plan agregado al catálogo');
+      }
+      setPlanModalOpen(false);
+      loadData();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al guardar el plan');
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
+  const handleDeletePlan = async (p: SubscriptionPlanItem) => {
+    if (!confirm(`¿Eliminar el plan "${p.name}" del catálogo? Los abonos ya asignados no se borrarán.`)) return;
+    try {
+      await api.delete(`/abonos/plans/${p.id}`);
+      toast.success('Plan eliminado del catálogo');
+      loadData();
+    } catch {
+      toast.error('Error al eliminar plan');
+    }
+  };
+
+  const openCheckInModal = async (s: ClientSub) => {
+    setCheckInSub(s);
+    setCheckInNotes('');
+    setLoadingAtt(true);
+    try {
+      const { data } = await api.get<AttendanceRecord[]>(`/abonos/${s.id}/attendances`);
+      setAttendances(Array.isArray(data) ? data : []);
+    } catch {
+      setAttendances([]);
+    } finally {
+      setLoadingAtt(false);
+    }
+  };
+
+  const handleCheckIn = async () => {
+    if (!checkInSub) return;
+    setCheckingIn(true);
+    try {
+      const { data } = await api.post(`/abonos/${checkInSub.id}/check-in`, { notes: checkInNotes || undefined });
+      if (data.warnings?.length > 0) {
+        toast.warning(`Ingreso registrado con aviso: ${data.warnings.join(' · ')}`);
+      } else {
+        toast.success(`Check-in registrado para ${checkInSub.client.name}`);
+      }
+      setCheckInNotes('');
+      const attRes = await api.get<AttendanceRecord[]>(`/abonos/${checkInSub.id}/attendances`);
+      setAttendances(Array.isArray(attRes.data) ? attRes.data : []);
+      setCheckInSub((prev) =>
+        prev
+          ? {
+              ...prev,
+              weekCheckIns: data.weekCheckIns,
+              monthCheckIns: data.monthCheckIns,
+              checkedInToday: true,
+            }
+          : null,
+      );
+      loadData();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al registrar asistencia');
+    } finally {
+      setCheckingIn(false);
+    }
+  };
+
+  const handleDeleteAttendance = async (attendanceId: string) => {
+    if (!checkInSub) return;
+    try {
+      await api.delete(`/abonos/attendances/${attendanceId}`);
+      setAttendances((prev) => prev.filter((a) => a.id !== attendanceId));
+      toast.success('Asistencia eliminada');
+      loadData();
+    } catch {
+      toast.error('No se pudo eliminar');
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -159,13 +347,17 @@ export default function AbonosPage() {
     try {
       const payload = {
         clientId: form.clientId,
+        planId: form.planId || null,
         name: form.name.trim(),
         amount: Number(form.amount),
         billingDay: Number(form.billingDay) || 1,
         frequency: form.frequency,
+        weeklyLimit: form.weeklyLimit ? Number(form.weeklyLimit) : null,
+        monthlyLimit: form.monthlyLimit ? Number(form.monthlyLimit) : null,
         nextDueDate: form.nextDueDate,
         alertDaysBefore: Number(form.alertDaysBefore) || 5,
         notes: form.notes.trim() || null,
+        autoCreatePlan: true,
       };
       if (editing) {
         await api.patch(`/abonos/${editing.id}`, payload);
@@ -250,13 +442,104 @@ export default function AbonosPage() {
             Controlá vencimientos, cobros recurrentes y avisos a clientes de servicios
           </p>
         </div>
-        <button
-          onClick={openCreate}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-gold hover:bg-gold-light text-navy font-bold text-sm rounded-xl transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Nuevo Abono
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="inline-flex p-1 rounded-xl bg-navy-light border border-ivory/10">
+            <button
+              type="button"
+              onClick={() => setActiveTab('subs')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeTab === 'subs' ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory'}`}
+            >
+              Abonos ({subs.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('plans')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeTab === 'plans' ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory'}`}
+            >
+              <Layers className="w-3.5 h-3.5" /> Catálogo de Planes ({plans.length})
+            </button>
+          </div>
+          {activeTab === 'plans' ? (
+            <button
+              onClick={openCreatePlan}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-gold hover:bg-gold-light text-navy font-bold text-sm rounded-xl transition-colors"
+            >
+              <Plus className="w-4 h-4" /> Nuevo Plan
+            </button>
+          ) : (
+            <button
+              onClick={openCreate}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-gold hover:bg-gold-light text-navy font-bold text-sm rounded-xl transition-colors"
+            >
+              <Plus className="w-4 h-4" /> Nuevo Abono
+            </button>
+          )}
+        </div>
       </div>
+
+      {activeTab === 'plans' ? (
+        <div className="space-y-4">
+          <div className="bg-navy-light border border-gold/15 rounded-2xl p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-sm font-bold text-ivory">Planes reutilizables</h2>
+                <p className="text-xs text-ivory/50">Definí precios, frecuencia y límite de clases (ej. 3x semana o Pase Libre) para reutilizar al crear abonos.</p>
+              </div>
+            </div>
+            {plans.length === 0 ? (
+              <div className="text-center py-12 space-y-2">
+                <Layers className="w-9 h-9 text-ivory/20 mx-auto" />
+                <p className="text-sm text-ivory/45">Todavía no creaste planes en el catálogo.</p>
+                <button onClick={openCreatePlan} className="px-4 py-2 rounded-xl bg-gold/15 border border-gold/30 text-gold text-xs font-semibold">
+                  Crear primer plan
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {plans.map((p) => (
+                  <div key={p.id} className="rounded-2xl bg-navy border border-ivory/10 hover:border-gold/30 p-4 flex flex-col justify-between gap-3 transition-colors">
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-sm font-bold text-ivory">{p.name}</h3>
+                        <span className="text-sm font-extrabold text-gold tabular-nums">{fmt(p.amount)}</span>
+                      </div>
+                      {p.description && <p className="text-xs text-ivory/50 mt-1">{p.description}</p>}
+                      <div className="flex flex-wrap gap-1.5 mt-3">
+                        <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-ivory/10 text-[11px] text-ivory/70">
+                          {FREQ_LABEL[p.frequency]}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-gold/10 border border-gold/25 text-[11px] text-gold font-medium">
+                          {p.weeklyLimit ? `${p.weeklyLimit}x semana` : p.monthlyLimit ? `${p.monthlyLimit}x mes` : 'Pase Libre'}
+                        </span>
+                        {p._count && (
+                          <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-[11px] text-emerald-300">
+                            {p._count.subscriptions} cliente(s)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-ivory/10">
+                      <button
+                        onClick={() => openEditPlan(p)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 text-xs text-ivory/70 hover:text-gold"
+                      >
+                        <Pencil className="w-3 h-3" /> Editar
+                      </button>
+                      <button
+                        onClick={() => handleDeletePlan(p)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-xs text-red-400"
+                      >
+                        <Trash2 className="w-3 h-3" /> Eliminar
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -348,6 +631,7 @@ export default function AbonosPage() {
                 <th className="text-left px-5 py-3 font-medium">Cliente / Abono</th>
                 <th className="text-right px-5 py-3 font-medium">Cuota</th>
                 <th className="text-left px-5 py-3 font-medium">Próximo Vencimiento</th>
+                <th className="text-left px-5 py-3 font-medium">Asistencias</th>
                 <th className="text-left px-5 py-3 font-medium">Estado</th>
                 <th className="text-right px-5 py-3 font-medium">Acciones</th>
               </tr>
@@ -355,13 +639,13 @@ export default function AbonosPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-10 text-center">
+                  <td colSpan={6} className="px-5 py-10 text-center">
                     <div className="w-6 h-6 border-2 border-gold border-t-transparent rounded-full animate-spin mx-auto" />
                   </td>
                 </tr>
               ) : subs.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-10 text-center text-ivory/40 text-sm">
+                  <td colSpan={6} className="px-5 py-10 text-center text-ivory/40 text-sm">
                     No hay abonos registrados con este filtro. Creá el primero con &quot;Nuevo Abono&quot;.
                   </td>
                 </tr>
@@ -394,12 +678,35 @@ export default function AbonosPage() {
                         )}
                       </td>
                       <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-2">
+                          <div className="text-xs">
+                            <p className="text-ivory/80 font-semibold tabular-nums">
+                              {s.weeklyLimit
+                                ? `${s.weekCheckIns ?? 0}/${s.weeklyLimit} sem`
+                                : s.monthlyLimit
+                                  ? `${s.monthCheckIns ?? 0}/${s.monthlyLimit} mes`
+                                  : `Pase Libre (${s.monthCheckIns ?? 0} mes)`}
+                            </p>
+                            {s.checkedInToday && (
+                              <span className="text-[10px] text-emerald-400 font-medium">Ingresó hoy ✓</span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5">
                         <span className={`px-2 py-0.5 text-xs rounded-lg border font-medium ${badge.cls}`}>
                           {badge.label}
                         </span>
                       </td>
                       <td className="px-5 py-3.5">
                         <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                          <button
+                            onClick={() => openCheckInModal(s)}
+                            title="Registrar asistencia / check-in"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-semibold"
+                          >
+                            <UserCheck className="w-3.5 h-3.5" /> Check-in
+                          </button>
                           <button
                             onClick={() => { setPayingSub(s); setPayAmount(String(s.amount)); }}
                             className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold"
@@ -455,6 +762,8 @@ export default function AbonosPage() {
           </table>
         </div>
       </div>
+        </>
+      )}
 
       {/* Modal Crear/Editar Abono */}
       {modalOpen && (
@@ -477,28 +786,54 @@ export default function AbonosPage() {
               <div className="space-y-3">
                 <div>
                   <label className="block text-xs text-ivory/50 mb-1">Cliente *</label>
-                  <select
-                    required
+                  <CustomSelect
                     disabled={!!editing}
                     value={form.clientId}
-                    onChange={(e) => setForm({ ...form, clientId: e.target.value })}
-                    className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50 disabled:opacity-60"
-                  >
-                    <option value="">Seleccionar cliente...</option>
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name} {c.phone ? `(${c.phone})` : ''}</option>
-                    ))}
-                  </select>
+                    onChange={(val) => setForm({ ...form, clientId: val })}
+                    placeholder="Seleccionar cliente..."
+                    searchable
+                    options={clients.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                      sublabel: c.phone ?? undefined,
+                    }))}
+                  />
                 </div>
-                <div>
-                  <label className="block text-xs text-ivory/50 mb-1">Nombre del abono / servicio *</label>
+                <div className="relative">
+                  <label className="block text-xs text-ivory/50 mb-1">
+                    Plan / Nombre del abono * <span className="text-gold/70">(elegí del catálogo o escribí uno nuevo)</span>
+                  </label>
                   <input
                     required
                     value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    placeholder="Ej: Pase Libre Mensual, Abono Mantenimiento, Clases 3x semana"
-                    className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
+                    onFocus={() => setPlanSuggestOpen(true)}
+                    onBlur={() => setTimeout(() => setPlanSuggestOpen(false), 160)}
+                    onChange={(e) => setForm({ ...form, name: e.target.value, planId: '' })}
+                    placeholder="Ej: Pase Libre Mensual, Clases 3x semana..."
+                    className="w-full px-3 py-2.5 bg-navy-light border border-gold/20 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
                   />
+                  {planSuggestOpen && plans.length > 0 && (
+                    <div className="absolute z-40 mt-1 w-full rounded-xl bg-navy-light border border-gold/25 shadow-2xl max-h-48 overflow-y-auto p-1">
+                      {plans
+                        .filter((p) => !form.name.trim() || p.name.toLowerCase().includes(form.name.toLowerCase()))
+                        .map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onMouseDown={() => selectCatalogPlan(p)}
+                            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left text-xs hover:bg-gold/15 text-ivory"
+                          >
+                            <div>
+                              <p className="font-semibold text-ivory">{p.name}</p>
+                              <p className="text-[10px] text-ivory/45">
+                                {FREQ_LABEL[p.frequency]} · {p.weeklyLimit ? `${p.weeklyLimit}x semana` : p.monthlyLimit ? `${p.monthlyLimit}x mes` : 'Pase Libre'}
+                              </p>
+                            </div>
+                            <span className="font-bold text-gold tabular-nums">{fmt(p.amount)}</span>
+                          </button>
+                        ))}
+                    </div>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -515,15 +850,39 @@ export default function AbonosPage() {
                   </div>
                   <div>
                     <label className="block text-xs text-ivory/50 mb-1">Frecuencia</label>
-                    <select
+                    <CustomSelect
                       value={form.frequency}
-                      onChange={(e) => setForm({ ...form, frequency: e.target.value as any })}
+                      onChange={(val) => setForm({ ...form, frequency: val as any })}
+                      options={[
+                        { value: 'MONTHLY', label: 'Mensual' },
+                        { value: 'QUARTERLY', label: 'Trimestral' },
+                        { value: 'ANNUAL', label: 'Anual' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-ivory/50 mb-1">Límite semanal (vacío = Pase Libre)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={form.weeklyLimit}
+                      onChange={(e) => setForm({ ...form, weeklyLimit: e.target.value })}
+                      placeholder="Ej: 3"
                       className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-                    >
-                      <option value="MONTHLY">Mensual</option>
-                      <option value="QUARTERLY">Trimestral</option>
-                      <option value="ANNUAL">Anual</option>
-                    </select>
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-ivory/50 mb-1">Límite mensual (opcional)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={form.monthlyLimit}
+                      onChange={(e) => setForm({ ...form, monthlyLimit: e.target.value })}
+                      placeholder="Ej: 12"
+                      className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
+                    />
                   </div>
                   <div>
                     <label className="block text-xs text-ivory/50 mb-1">Día de vencimiento (1-31)</label>
@@ -583,6 +942,210 @@ export default function AbonosPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </>
+      )}
+
+      {/* Modal Cobrar Cuota */}
+      {planModalOpen && (
+        <>
+          <div className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm" onClick={() => setPlanModalOpen(false)} />
+          <div className="fixed inset-0 z-[101] flex items-center justify-center p-4">
+            <form
+              onSubmit={handleSavePlan}
+              className="bg-navy border border-gold/20 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-ivory">{editingPlan ? 'Editar Plan' : 'Nuevo Plan Reutilizable'}</h3>
+                <button type="button" onClick={() => setPlanModalOpen(false)} className="text-ivory/40 hover:text-ivory">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs text-ivory/50 mb-1">Nombre del plan *</label>
+                  <input
+                    required
+                    value={planForm.name}
+                    onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
+                    placeholder="Ej: Pase Libre, Musculación 3x semana"
+                    className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory outline-none focus:border-gold"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-ivory/50 mb-1">Monto (ARS) *</label>
+                    <input
+                      required
+                      type="number"
+                      min={1}
+                      value={planForm.amount}
+                      onChange={(e) => setPlanForm({ ...planForm, amount: e.target.value })}
+                      className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory outline-none focus:border-gold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-ivory/50 mb-1">Frecuencia</label>
+                    <CustomSelect
+                      value={planForm.frequency}
+                      onChange={(val) => setPlanForm({ ...planForm, frequency: val as any })}
+                      options={[
+                        { value: 'MONTHLY', label: 'Mensual' },
+                        { value: 'QUARTERLY', label: 'Trimestral' },
+                        { value: 'ANNUAL', label: 'Anual' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-ivory/50 mb-1">Límite semanal</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={planForm.weeklyLimit}
+                      onChange={(e) => setPlanForm({ ...planForm, weeklyLimit: e.target.value })}
+                      placeholder="Vacío = Libre"
+                      className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory outline-none focus:border-gold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-ivory/50 mb-1">Límite mensual</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={planForm.monthlyLimit}
+                      onChange={(e) => setPlanForm({ ...planForm, monthlyLimit: e.target.value })}
+                      placeholder="Opcional"
+                      className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory outline-none focus:border-gold"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs text-ivory/50 mb-1">Descripción (opcional)</label>
+                  <input
+                    value={planForm.description}
+                    onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })}
+                    placeholder="Detalle de lo que incluye el plan"
+                    className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory outline-none focus:border-gold"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-gold/10">
+                <button type="button" onClick={() => setPlanModalOpen(false)} className="px-4 py-2 rounded-xl bg-white/5 text-ivory/60 text-sm">
+                  Cancelar
+                </button>
+                <button type="submit" disabled={savingPlan} className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gold text-navy font-bold text-sm disabled:opacity-50">
+                  {savingPlan ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  Guardar Plan
+                </button>
+              </div>
+            </form>
+          </div>
+        </>
+      )}
+
+      {/* Modal Control de Asistencias / Check-in (#01) */}
+      {checkInSub && (
+        <>
+          <div className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm" onClick={() => setCheckInSub(null)} />
+          <div className="fixed inset-0 z-[101] flex items-center justify-center p-4">
+            <div className="bg-navy border border-gold/25 rounded-3xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl space-y-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-bold text-ivory flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-gold" /> Control de Asistencias
+                  </h3>
+                  <p className="text-xs text-ivory/55 mt-0.5">{checkInSub.client.name} · {checkInSub.name}</p>
+                </div>
+                <button type="button" onClick={() => setCheckInSub(null)} className="text-ivory/40 hover:text-ivory">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Validación visual del estado de la cuota */}
+              <div
+                className={`rounded-2xl p-3.5 border flex items-center justify-between gap-3 ${
+                  checkInSub.dueStatus === 'OVERDUE'
+                    ? 'bg-red-500/15 border-red-500/35 text-red-200'
+                    : checkInSub.dueStatus === 'DUE_SOON'
+                      ? 'bg-amber-500/15 border-amber-500/35 text-amber-200'
+                      : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-200'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  {checkInSub.dueStatus === 'OVERDUE' ? (
+                    <ShieldAlert className="w-5 h-5 text-red-400 flex-shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+                  )}
+                  <div className="text-xs">
+                    <p className="font-bold">
+                      Estado de cuota: {(DUE_BADGE[checkInSub.dueStatus] ?? DUE_BADGE.UP_TO_DATE).label}
+                    </p>
+                    <p className="opacity-80">
+                      Vence: {new Date(checkInSub.nextDueDate).toLocaleDateString('es-AR')}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right text-xs">
+                  <p className="font-bold tabular-nums">
+                    {checkInSub.weeklyLimit
+                      ? `${checkInSub.weekCheckIns ?? 0}/${checkInSub.weeklyLimit} sem`
+                      : `${checkInSub.monthCheckIns ?? 0} este mes`}
+                  </p>
+                  <p className="text-[10px] opacity-75">{checkInSub.weeklyLimit ? 'Límite semanal' : 'Pase Libre'}</p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <input
+                  value={checkInNotes}
+                  onChange={(e) => setCheckInNotes(e.target.value)}
+                  placeholder="Nota opcional (ej: Clase 19hs, Musculación)..."
+                  className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-xs text-ivory outline-none focus:border-gold"
+                />
+                <button
+                  type="button"
+                  disabled={checkingIn}
+                  onClick={handleCheckIn}
+                  className="w-full py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {checkingIn ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserCheck className="w-4 h-4" />}
+                  Registrar Check-in de hoy
+                </button>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-ivory/10">
+                <p className="text-xs font-semibold text-ivory/60">Últimos ingresos registrados</p>
+                {loadingAtt ? (
+                  <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-gold" /></div>
+                ) : attendances.length === 0 ? (
+                  <p className="text-xs text-ivory/40 text-center py-4">Sin asistencias registradas aún</p>
+                ) : (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    {attendances.map((a) => (
+                      <div key={a.id} className="flex items-center justify-between gap-2 bg-white/5 rounded-xl px-3 py-2 text-xs">
+                        <div>
+                          <p className="text-ivory font-medium">
+                            {new Date(a.checkedInAt).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}
+                          </p>
+                          {a.notes && <p className="text-[11px] text-ivory/45">{a.notes}</p>}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAttendance(a.id)}
+                          className="p-1 text-ivory/35 hover:text-red-400"
+                          title="Eliminar ingreso"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </>
       )}

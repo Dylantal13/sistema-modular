@@ -23,7 +23,7 @@ const updateSchema = z.object({
   pin:      z.string().length(4).regex(/^\d{4}$/).nullable().optional(),
 });
 
-// GET /api/users — List users for the tenant
+// GET /api/users — List users for the tenant (identifying primary owner/admin)
 router.get('/', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
@@ -32,7 +32,8 @@ router.get('/', async (req: Request, res: Response) => {
       select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
       orderBy: { createdAt: 'asc' },
     });
-    res.json(users);
+    const firstAdminId = users.find((u) => u.role === 'ADMIN')?.id ?? null;
+    res.json(users.map((u) => ({ ...u, isOwner: u.id === firstAdminId })));
   } catch (err: unknown) {
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });
@@ -102,18 +103,51 @@ router.patch('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/users/:id — Soft delete
+// DELETE /api/users/:id — Soft delete with immediate credential revocation & history preservation
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const existing = await prisma.user.findFirst({ where: { id: req.params.id, tenantId, deletedAt: null } });
     if (!existing) { res.status(404).json({ error: 'Usuario no encontrado' }); return; }
     if (existing.id === userId) { res.status(400).json({ error: 'No podés eliminar tu propio usuario' }); return; }
-    await prisma.user.update({ where: { id: req.params.id }, data: { deletedAt: new Date(), isActive: false } });
+    const firstAdmin = await prisma.user.findFirst({
+      where: { tenantId, role: 'ADMIN', deletedAt: null },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    if (firstAdmin && existing.id === firstAdmin.id) {
+      res.status(400).json({ error: 'No se puede eliminar al titular/administrador principal del comercio' });
+      return;
+    }
+    await prisma.user.update({
+      where: { id: req.params.id },
+      data: { deletedAt: new Date(), isActive: false, pin: null },
+    });
     await prisma.auditLog.create({
       data: { tenantId, userId, action: 'DELETE', entity: 'User', entityId: req.params.id, oldValues: { name: existing.name, email: existing.email } as object },
     });
-    res.json({ message: 'Usuario eliminado' });
+    res.json({ message: 'Empleado eliminado y credenciales revocadas. El historial de operaciones quedó resguardado.' });
+  } catch (err: unknown) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// POST /api/users/:id/restore — Restaurar empleado (Undo)
+router.post('/:id/restore', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.user.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!existing) { res.status(404).json({ error: 'Usuario no encontrado' }); return; }
+    const restored = await prisma.user.update({
+      where: { id: req.params.id },
+      data: { deletedAt: null, isActive: true },
+      select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
+    });
+    await prisma.auditLog.create({
+      data: { tenantId, userId, action: 'RESTORE', entity: 'User', entityId: restored.id },
+    });
+    res.json(restored);
   } catch (err: unknown) {
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });

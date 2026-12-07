@@ -15,7 +15,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
   try {
     const tenant = await prisma.tenant.findUnique({
       where: { slug: req.params.slug },
-      select: { id: true, name: true, slug: true, address: true, phone: true, isActive: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, isActive: true, operatesWithTables: true, deliveryModes: true },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Carta no encontrada' });
@@ -30,7 +30,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         select: { id: true, name: true },
       }),
       prisma.product.findMany({
-        where: { tenantId: tenant.id, scope: 'MENU', isActive: true, deletedAt: null },
+        where: { tenantId: tenant.id, scope: 'MENU', isActive: true, isInternalSupply: false, deletedAt: null },
         orderBy: [{ featured: 'desc' }, { name: 'asc' }],
         select: {
           id: true,
@@ -82,7 +82,7 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
   try {
     const tenant = await prisma.tenant.findUnique({
       where: { slug: req.params.slug },
-      select: { id: true, name: true, isActive: true },
+      select: { id: true, name: true, isActive: true, operatesWithTables: true, deliveryModes: true },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Comercio no encontrado' });
@@ -90,6 +90,15 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
     }
 
     const body = publicOrderSchema.parse(req.body);
+    const allowedModes = (tenant.deliveryModes && tenant.deliveryModes.length > 0
+      ? tenant.deliveryModes
+      : ['TABLE', 'TAKEAWAY', 'DELIVERY']
+    ).filter((m) => (tenant.operatesWithTables ? true : m !== 'TABLE'));
+
+    if (!allowedModes.includes(body.orderType)) {
+      res.status(400).json({ error: 'La modalidad de entrega seleccionada no está habilitada para este comercio' });
+      return;
+    }
     const productIds = [...new Set(body.items.map((i) => i.productId))];
     const dbProducts = await prisma.product.findMany({
       where: { tenantId: tenant.id, scope: 'MENU', id: { in: productIds }, isActive: true, deletedAt: null },

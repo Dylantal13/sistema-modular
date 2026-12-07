@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Truck, Plus, Pencil, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp } from 'lucide-react';
+import { Truck, Plus, Pencil, Trash2, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { useUndoRedo } from '@/context/UndoRedoContext';
 
 interface LastPurchase { id: string; total: number; createdAt: string; }
 interface YearPurchases { total: number; count: number; }
@@ -36,6 +37,7 @@ const EMPTY: SupplierForm = { name: '', contact: '', email: '', phone: '', addre
 
 export default function ProveedoresPage() {
   const { subscription, user } = useAuth();
+  const { pushAction } = useUndoRedo();
   const isAdmin = user?.role === 'ADMIN';
 
   const [suppliers, setSuppliers]   = useState<Supplier[]>([]);
@@ -44,6 +46,8 @@ export default function ProveedoresPage() {
   const [search, setSearch]         = useState('');
 
   const [modal, setModal]           = useState<'create' | { id: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Supplier | null>(null);
+  const [deleting, setDeleting]     = useState(false);
   const [historyModal, setHistoryModal] = useState<string | null>(null);
   const [historyData, setHistoryData]   = useState<{ supplier: Supplier; history: YearGroup[] } | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -96,6 +100,32 @@ export default function ProveedoresPage() {
     } catch (err: unknown) {
       setFormError((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al guardar.');
     } finally { setSaving(false); }
+  };
+
+  const handleDeleteSupplier = async (supplier: Supplier) => {
+    setDeleting(true);
+    try {
+      const { data } = await api.delete<{ message?: string }>(`/suppliers/${supplier.id}`);
+      toast.success(data?.message ?? `Proveedor "${supplier.name}" eliminado`);
+      setDeleteTarget(null);
+      setModal(null);
+      await load();
+      pushAction({
+        label: `Eliminar proveedor "${supplier.name}"`,
+        undo: async () => {
+          await api.post(`/suppliers/${supplier.id}/restore`);
+          await load();
+        },
+        redo: async () => {
+          await api.delete(`/suppliers/${supplier.id}`);
+          await load();
+        },
+      });
+    } catch (err: unknown) {
+      toast.error((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al eliminar proveedor');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const filtered = suppliers.filter((s) =>
@@ -218,16 +248,24 @@ export default function ProveedoresPage() {
                     {s.notes && <p className="text-xs text-ivory/30 mt-1.5 italic">{s.notes}</p>}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0">
+                <div className="flex items-center gap-1.5 flex-shrink-0">
                   <button onClick={() => openHistory(s.id)}
-                    className="p-1.5 text-ivory/40 hover:text-gold hover:bg-gold/10 rounded-lg transition-colors" title="Historial de compras">
+                    className="p-2 text-ivory/50 hover:text-gold bg-white/5 hover:bg-gold/10 rounded-lg transition-colors" title="Historial de compras">
                     <History className="w-3.5 h-3.5" />
                   </button>
                   {isAdmin && (
-                    <button onClick={() => openEdit(s)}
-                      className="p-1.5 text-ivory/40 hover:text-ivory hover:bg-white/5 rounded-lg transition-colors">
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
+                    <>
+                      <button onClick={() => openEdit(s)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 rounded-lg transition-colors"
+                        title="Editar proveedor">
+                        <Pencil className="w-3.5 h-3.5" /> Editar
+                      </button>
+                      <button onClick={() => setDeleteTarget(s)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-400/85 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-lg transition-colors"
+                        title="Eliminar proveedor">
+                        <Trash2 className="w-3.5 h-3.5" /> Eliminar
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -345,11 +383,66 @@ export default function ProveedoresPage() {
             {formError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2">{formError}</p>}
 
             <div className="flex gap-2 pt-1">
+              {modal !== 'create' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = suppliers.find((s) => s.id === modal.id);
+                    if (target) setDeleteTarget(target);
+                  }}
+                  className="px-3.5 py-2.5 text-sm font-semibold text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-xl inline-flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-4 h-4" /> Eliminar
+                </button>
+              )}
               <button onClick={() => setModal(null)} className="flex-1 py-2.5 text-sm text-ivory/50 hover:text-ivory bg-white/5 border border-white/10 rounded-xl">Cancelar</button>
               <button onClick={handleSubmit} disabled={saving || !form.name.trim()}
                 className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-sm font-bold rounded-xl">
                 {saving ? <div className="w-4 h-4 border-2 border-navy/30 border-t-navy rounded-full animate-spin" /> : <Check className="w-4 h-4" />}
                 {modal === 'create' ? 'Crear' : 'Guardar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Confirmación de eliminación con validación de integridad (#12) ── */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="bg-navy-light border border-red-500/30 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4 animate-scale-in">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-ivory">Eliminar proveedor</h3>
+                <p className="text-xs text-ivory/50">Validación de integridad y resguardo de compras</p>
+              </div>
+            </div>
+            <p className="text-sm text-ivory/75 leading-relaxed">
+              ¿Seguro que querés eliminar a <strong className="text-ivory">{deleteTarget.name}</strong>?
+              {deleteTarget.lastPurchase && (
+                <span className="block mt-2 text-xs text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
+                  Este proveedor tiene compras registradas. Se aplicará una baja lógica para preservar el historial contable.
+                </span>
+              )}
+            </p>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 py-2.5 text-sm text-ivory/60 hover:text-ivory bg-white/5 border border-white/10 rounded-xl"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => handleDeleteSupplier(deleteTarget)}
+                className="flex-1 py-2.5 text-sm font-bold text-white bg-red-600 hover:bg-red-500 disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-1.5"
+              >
+                {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                Confirmar eliminación
               </button>
             </div>
           </div>

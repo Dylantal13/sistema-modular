@@ -10,6 +10,7 @@ export interface AuthUser {
   name: string;
   email: string;
   role: 'ADMIN' | 'EMPLOYEE';
+  hideOnboardingTour?: boolean;
 }
 
 export interface AuthTenant {
@@ -19,6 +20,8 @@ export interface AuthTenant {
   address?: string | null;
   phone?: string | null;
   disabledModules?: string[];
+  operatesWithTables?: boolean;
+  deliveryModes?: string[];
 }
 
 export interface AuthSubscription {

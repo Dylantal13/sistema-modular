@@ -9,16 +9,17 @@ const router = Router();
 router.use(authenticate, tenantGuard);
 
 const productSchema = z.object({
-  categoryId:  z.string().cuid(),
-  name:        z.string().min(1),
-  description: z.string().optional(),
-  sku:         z.string().optional(),
-  price:       z.number().positive(),
-  costPrice:   z.number().nonnegative().optional(),
-  stock:       z.number().int().min(0).optional(),
-  minStock:    z.number().int().min(0).optional(),
-  isService:   z.boolean().optional(),
-  durationMin: z.number().int().positive().nullable().optional(),
+  categoryId:       z.string().cuid(),
+  name:             z.string().min(1),
+  description:      z.string().optional(),
+  sku:              z.string().optional(),
+  price:            z.number().nonnegative(),
+  costPrice:        z.number().nonnegative().optional(),
+  stock:            z.number().int().min(0).optional(),
+  minStock:         z.number().int().min(0).optional(),
+  isService:        z.boolean().optional(),
+  isInternalSupply: z.boolean().optional(),
+  durationMin:      z.number().int().positive().nullable().optional(),
 });
 
 // GET /api/products/export — Must be before /:id to avoid collision
@@ -67,6 +68,8 @@ router.get('/', async (req: Request, res: Response) => {
     const orderBy  = String(req.query.orderBy ?? 'name') as 'name' | 'updatedAt';
 
     const typeFilter = String(req.query.type ?? '').toUpperCase();
+    const supplyFilter = String(req.query.supplyFilter ?? '').toUpperCase(); // ALL | SALE | INTERNAL
+    const forSale = String(req.query.forSale ?? '').toLowerCase() === 'true';
 
     const where = {
       tenantId,
@@ -76,6 +79,11 @@ router.get('/', async (req: Request, res: Response) => {
       ...(search   ? { name: { contains: search, mode: 'insensitive' as const } } : {}),
       ...(category ? { categoryId: category } : {}),
       ...(typeFilter === 'SERVICE' ? { isService: true } : typeFilter === 'PRODUCT' ? { isService: false } : {}),
+      ...(forSale || supplyFilter === 'SALE'
+        ? { isInternalSupply: false }
+        : supplyFilter === 'INTERNAL'
+          ? { isInternalSupply: true }
+          : {}),
     };
 
     if (!limit) {
@@ -276,7 +284,7 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
     const { tenantId, userId } = req.user!;
     const existing = await prisma.product.findFirst({ where: { id: req.params.id, tenantId } });
     if (!existing) { res.status(404).json({ error: 'Producto no encontrado' }); return; }
-    await prisma.product.update({ where: { id: req.params.id }, data: { isActive: false } });
+    await prisma.product.update({ where: { id: req.params.id }, data: { isActive: false, deletedAt: new Date() } });
     await prisma.auditLog.create({
       data: {
         tenantId,
@@ -288,6 +296,27 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
       },
     });
     res.status(204).send();
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// POST /api/products/:id/restore — Restaurar producto eliminado (Undo)
+router.post('/:id/restore', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.product.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!existing) { res.status(404).json({ error: 'Producto no encontrado' }); return; }
+    const restored = await prisma.product.update({
+      where: { id: req.params.id },
+      data: { isActive: true, deletedAt: null },
+      include: { category: true },
+    });
+    await prisma.auditLog.create({
+      data: { tenantId, userId, action: 'RESTORE', entity: 'Product', entityId: restored.id },
+    });
+    res.json(restored);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });

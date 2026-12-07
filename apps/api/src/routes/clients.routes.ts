@@ -28,8 +28,8 @@ router.get('/', async (req: Request, res: Response) => {
     const search = (req.query.search as string) || '';
     const active = req.query.active as string;
 
-    const where: any = { tenantId, isActive: true };
-    if (active === 'inactive') where.isActive = false;
+    const where: any = { tenantId, isActive: true, deletedAt: null };
+    if (active === 'inactive') { where.isActive = false; delete where.deletedAt; }
     if (search) {
       where.OR = [
         { name: { contains: search, mode: 'insensitive' } },
@@ -125,15 +125,62 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/clients/:id (soft delete)
+// DELETE /api/clients/:id — Baja lógica con validación de integridad y resguardo de historial
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
-    await prisma.client.updateMany({ where: { id: req.params.id, tenantId }, data: { isActive: false } as any });
-    await prisma.auditLog.create({
-      data: { tenantId, userId, action: 'DELETE', entity: 'Client', entityId: req.params.id, ipAddress: req.ip } as any,
+    const existing = await prisma.client.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!existing) { res.status(404).json({ error: 'Cliente no encontrado' }); return; }
+
+    const [salesCount, appointmentsCount, subscriptionsCount, paymentsCount] = await Promise.all([
+      prisma.sale.count({ where: { tenantId, recipientName: existing.name } }),
+      prisma.appointment.count({ where: { tenantId, clientId: existing.id } }),
+      prisma.clientSubscription.count({ where: { tenantId, clientId: existing.id } }),
+      prisma.payment.count({ where: { tenantId, clientId: existing.id } }),
+    ]);
+
+    const historyTotal = salesCount + appointmentsCount + subscriptionsCount + paymentsCount;
+    await prisma.client.update({
+      where: { id: existing.id },
+      data: { isActive: false, deletedAt: new Date() },
     });
-    res.json({ ok: true });
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'DELETE',
+        entity: 'Client',
+        entityId: existing.id,
+        oldValues: { name: existing.name, historyTotal } as object,
+        ipAddress: req.ip,
+      } as any,
+    });
+    res.json({
+      ok: true,
+      softDeleted: true,
+      hasHistory: historyTotal > 0,
+      history: { salesCount, appointmentsCount, subscriptionsCount, paymentsCount },
+      message: historyTotal > 0
+        ? 'Cliente dado de baja lógica. Su historial de ventas, turnos y abonos quedó resguardado.'
+        : 'Cliente eliminado correctamente.',
+    });
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Error interno' }); }
+});
+
+// POST /api/clients/:id/restore — Restaurar cliente (Undo)
+router.post('/:id/restore', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.client.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!existing) { res.status(404).json({ error: 'Cliente no encontrado' }); return; }
+    const restored = await prisma.client.update({
+      where: { id: existing.id },
+      data: { isActive: true, deletedAt: null },
+    });
+    await prisma.auditLog.create({
+      data: { tenantId, userId, action: 'RESTORE', entity: 'Client', entityId: restored.id } as any,
+    });
+    res.json(restored);
   } catch (err) { console.error(err); res.status(500).json({ error: 'Error interno' }); }
 });
 

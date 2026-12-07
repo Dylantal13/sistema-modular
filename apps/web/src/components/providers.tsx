@@ -4,6 +4,8 @@ import { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
+import { UndoRedoProvider } from '@/context/UndoRedoContext';
+import { TourProvider } from '@/context/TourContext';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -20,7 +22,11 @@ export default function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <UndoRedoProvider>
+            <TourProvider>{children}</TourProvider>
+          </UndoRedoProvider>
+        </AuthProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

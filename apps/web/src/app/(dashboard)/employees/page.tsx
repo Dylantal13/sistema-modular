@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Users, Plus, Pencil, X, Check, ShieldCheck, User as UserIcon, Power } from 'lucide-react';
+import { Users, Plus, Pencil, Trash2, X, Check, ShieldCheck, User as UserIcon, Power, Crown, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { useUndoRedo } from '@/context/UndoRedoContext';
 
 interface Employee {
   id: string;
@@ -11,6 +13,7 @@ interface Employee {
   email: string;
   role: 'ADMIN' | 'EMPLOYEE';
   isActive: boolean;
+  isOwner?: boolean;
   createdAt: string;
 }
 
@@ -18,6 +21,7 @@ const EMPTY_FORM = { name: '', email: '', password: '', role: 'EMPLOYEE' as 'ADM
 
 export default function EmployeesPage() {
   const { user: me } = useAuth();
+  const { pushAction } = useUndoRedo();
 
   const [employees, setEmployees]   = useState<Employee[]>([]);
   const [isLoading, setIsLoading]   = useState(true);
@@ -25,6 +29,8 @@ export default function EmployeesPage() {
 
   // ── Modal ─────────────────────────────────────────────────────────────────
   const [modal, setModal]           = useState<'create' | { id: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
+  const [deleting, setDeleting]     = useState(false);
   const [form, setForm]             = useState(EMPTY_FORM);
   const [saving, setSaving]         = useState(false);
   const [formError, setFormError]   = useState<string | null>(null);
@@ -84,14 +90,45 @@ export default function EmployeesPage() {
   const toggleActive = async (emp: Employee) => {
     try {
       await api.patch(`/users/${emp.id}`, { isActive: !emp.isActive });
+      toast.success(emp.isActive ? `${emp.name} desactivado` : `${emp.name} reactivado`);
       load();
     } catch {
-      alert('Error al cambiar estado.');
+      toast.error('Error al cambiar estado.');
     }
   };
 
+  const handleDeleteEmployee = async (emp: Employee) => {
+    setDeleting(true);
+    try {
+      const { data } = await api.delete<{ message?: string }>(`/users/${emp.id}`);
+      toast.success(data?.message ?? `Empleado "${emp.name}" eliminado`);
+      setDeleteTarget(null);
+      setModal(null);
+      await load();
+      pushAction({
+        label: `Eliminar empleado "${emp.name}"`,
+        undo: async () => {
+          await api.post(`/users/${emp.id}/restore`);
+          await load();
+        },
+        redo: async () => {
+          await api.delete(`/users/${emp.id}`);
+          await load();
+        },
+      });
+    } catch (err: unknown) {
+      toast.error((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'No se pudo eliminar el empleado');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  // Separación clara entre Titular/Admin principal y Empleados (#09)
+  const ownerUser = employees.find((e) => e.isOwner) ?? employees.find((e) => e.id === me?.id && e.role === 'ADMIN') ?? null;
+  const staffList = employees.filter((e) => e.id !== ownerUser?.id);
+
   const admins    = employees.filter((e) => e.role === 'ADMIN').length;
-  const activos   = employees.filter((e) => e.isActive).length;
+  const activos   = staffList.filter((e) => e.isActive).length;
 
   const fmt = (d: string) => new Date(d).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 
@@ -121,9 +158,9 @@ export default function EmployeesPage() {
       {/* ── KPI strip ── */}
       <div className="grid grid-cols-3 gap-4">
         {[
-          { label: 'Total',   value: employees.length, icon: Users },
-          { label: 'Activos', value: activos,          icon: Power },
-          { label: 'Admins',  value: admins,           icon: ShieldCheck },
+          { label: 'Empleados', value: staffList.length, icon: Users },
+          { label: 'Activos',   value: activos,          icon: Power },
+          { label: 'Admins',    value: admins,           icon: ShieldCheck },
         ].map(({ label, value, icon: Icon }) => (
           <div key={label} className="bg-navy-light border border-gold/10 rounded-2xl p-4 flex items-center gap-3">
             <div className="w-9 h-9 bg-gold/10 rounded-xl flex items-center justify-center flex-shrink-0">
@@ -137,7 +174,30 @@ export default function EmployeesPage() {
         ))}
       </div>
 
-      {/* ── Table ── */}
+      {/* ── Bloque separado: Titular / Administrador Principal (#09) ── */}
+      {ownerUser && (
+        <div className="bg-gradient-to-r from-gold/10 via-navy-light to-navy-light border border-gold/30 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-gold to-gold-dark flex items-center justify-center text-navy font-extrabold text-sm flex-shrink-0">
+              {ownerUser.name.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <p className="text-sm font-bold text-ivory">{ownerUser.name}</p>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-gold/20 text-gold border border-gold/35">
+                  <Crown className="w-3 h-3" /> Titular / Administrador Principal
+                </span>
+              </div>
+              <p className="text-xs text-ivory/50 mt-0.5">{ownerUser.email}</p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-ivory/10 text-[11px] text-ivory/60 flex-shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5 text-gold" /> Cuenta protegida · Gestionable en Configuración
+          </span>
+        </div>
+      )}
+
+      {/* ── Table (solo empleados reales) ── */}
       <div className="flex-1 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
         {isLoading ? (
           <div className="flex items-center justify-center h-48">
@@ -147,10 +207,10 @@ export default function EmployeesPage() {
           <div className="flex items-center justify-center h-48">
             <p className="text-sm text-red-400">{error}</p>
           </div>
-        ) : employees.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-48 gap-3 text-ivory/25">
+        ) : staffList.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-48 gap-3 text-ivory/35">
             <Users className="w-10 h-10" />
-            <p className="text-sm">No hay empleados registrados</p>
+            <p className="text-sm">No hay empleados cargados aún</p>
             <button onClick={openCreate} className="text-xs text-gold hover:underline">Crear primer empleado</button>
           </div>
         ) : (
@@ -159,12 +219,12 @@ export default function EmployeesPage() {
             <thead>
               <tr className="border-b border-gold/10">
                 {['Empleado', 'PIN', 'Rol', 'Estado', 'Alta', 'Acciones'].map((h) => (
-                  <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-ivory/40 uppercase tracking-wider first:pl-5">{h}</th>
+                  <th key={h} className={`px-5 py-3 text-xs font-semibold text-ivory/40 uppercase tracking-wider first:pl-5 ${h === 'Acciones' ? 'text-right' : 'text-left'}`}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-gold/5">
-              {employees.map((emp) => (
+              {staffList.map((emp) => (
                 <tr key={emp.id} className="hover:bg-white/3 transition-colors group">
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-2.5">
@@ -196,22 +256,30 @@ export default function EmployeesPage() {
                     </span>
                   </td>
                   <td className="px-5 py-3.5 text-xs text-ivory/40">{fmt(emp.createdAt)}</td>
-                  <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <td className="px-5 py-3.5 text-right">
+                    <div className="inline-flex items-center justify-end gap-1.5">
                       <button
                         onClick={() => openEdit(emp)}
-                        className="p-1.5 text-ivory/40 hover:text-ivory hover:bg-white/5 rounded-lg transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 transition-colors"
                       >
-                        <Pencil className="w-3.5 h-3.5" />
+                        <Pencil className="w-3.5 h-3.5" /> Editar
                       </button>
                       {emp.id !== me?.id && (
-                        <button
-                          onClick={() => toggleActive(emp)}
-                          className={`p-1.5 rounded-lg transition-colors ${emp.isActive ? 'text-ivory/40 hover:text-red-400 hover:bg-red-500/10' : 'text-ivory/40 hover:text-green-400 hover:bg-green-500/10'}`}
-                          title={emp.isActive ? 'Desactivar' : 'Activar'}
-                        >
-                          <Power className="w-3.5 h-3.5" />
-                        </button>
+                        <>
+                          <button
+                            onClick={() => toggleActive(emp)}
+                            className={`p-1.5 rounded-lg border transition-colors ${emp.isActive ? 'text-ivory/50 hover:text-amber-400 bg-white/5 border-ivory/10' : 'text-ivory/50 hover:text-green-400 bg-white/5 border-ivory/10'}`}
+                            title={emp.isActive ? 'Desactivar temporalmente' : 'Reactivar'}
+                          >
+                            <Power className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => setDeleteTarget(emp)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-400/90 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Eliminar
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>
@@ -314,6 +382,47 @@ export default function EmployeesPage() {
               >
                 {saving ? <div className="w-4 h-4 border-2 border-navy/30 border-t-navy rounded-full animate-spin" /> : <Check className="w-4 h-4" />}
                 {modal === 'create' ? 'Crear' : 'Guardar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Confirmación de eliminación de empleado (#09) ── */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="bg-navy-light border border-red-500/30 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4 animate-scale-in">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-ivory">Eliminar empleado</h3>
+                <p className="text-xs text-ivory/50">Revocación inmediata de acceso y resguardo de historial</p>
+              </div>
+            </div>
+            <p className="text-sm text-ivory/75 leading-relaxed">
+              ¿Seguro que querés eliminar a <strong className="text-ivory">{deleteTarget.name}</strong> ({deleteTarget.email})?
+              <span className="block mt-2 text-xs text-ivory/55 bg-white/5 border border-ivory/10 rounded-xl px-3 py-2">
+                Sus credenciales y PIN quedarán revocados de inmediato. Todas las ventas y operaciones que registró permanecerán resguardadas.
+              </span>
+            </p>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 py-2.5 text-sm text-ivory/60 hover:text-ivory bg-white/5 border border-white/10 rounded-xl"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => handleDeleteEmployee(deleteTarget)}
+                className="flex-1 py-2.5 text-sm font-bold text-white bg-red-600 hover:bg-red-500 disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-1.5"
+              >
+                {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                Eliminar empleado
               </button>
             </div>
           </div>

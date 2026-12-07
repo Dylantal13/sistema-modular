@@ -68,6 +68,7 @@ const appointmentSchema = z.object({
   serviceId: z.string().min(1),
   userId: z.string().optional().nullable(),
   date: z.string().datetime(),
+  duration: z.number().int().min(5).max(480).optional().nullable(),
   status: z.enum(['pending', 'confirmed', 'cancelled', 'completed']).default('pending'),
   notes: z.string().optional().nullable(),
 });
@@ -110,6 +111,7 @@ router.post('/appointments', async (req: Request, res: Response) => {
         tenantId,
         serviceId: data.serviceId,
         date: new Date(data.date),
+        duration: data.duration ?? service.duration,
         status: data.status,
         clientId: data.clientId || null,
         userId: data.userId || null,
@@ -146,6 +148,7 @@ router.put('/appointments/:id', async (req: Request, res: Response) => {
     if (data.status) updateData.status = data.status;
     if (data.notes !== undefined) updateData.notes = data.notes || null;
     if (data.date) updateData.date = new Date(data.date);
+    if (data.duration !== undefined) updateData.duration = data.duration;
 
     await prisma.appointment.updateMany({ where: { id: req.params.id, tenantId }, data: updateData as any });
     res.json({ ok: true });

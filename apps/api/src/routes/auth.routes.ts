@@ -38,7 +38,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
 
     const tenant = await prisma.tenant.findUnique({
       where: { slug: tenantSlug },
-      select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true },
+      select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Comercio no encontrado' });
@@ -86,8 +86,8 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
 
     res.json({
       token,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules },
+      user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes },
       subscription: { ...subscription, planName: planData?.name || null },
     });
   } catch (err: unknown) {
@@ -141,8 +141,8 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
 
     res.json({
       token,
-      user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules },
+      user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes },
       subscription: { ...subscription, planName: planData2?.name || null },
     });
   } catch (err: unknown) {
@@ -188,11 +188,11 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
     const [user, tenant, subscription] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
-        select: { id: true, name: true, email: true, role: true, isActive: true },
+        select: { id: true, name: true, email: true, role: true, isActive: true, hideOnboardingTour: true },
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true },
+        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true },
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
@@ -223,6 +223,8 @@ const updateTenantSelfSchema = z.object({
   phone: z.string().trim().max(40).nullable().optional(),
   address: z.string().trim().max(200).nullable().optional(),
   disabledModules: z.array(z.string()).optional(),
+  operatesWithTables: z.boolean().optional(),
+  deliveryModes: z.array(z.enum(['TABLE', 'TAKEAWAY', 'DELIVERY'])).min(1, 'Debe haber al menos una modalidad activa').optional(),
 });
 
 router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Response) => {
@@ -246,6 +248,12 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
       }
     }
 
+    let nextDeliveryModes = d.deliveryModes;
+    if (d.operatesWithTables === false && nextDeliveryModes) {
+      nextDeliveryModes = nextDeliveryModes.filter((m) => m !== 'TABLE');
+      if (nextDeliveryModes.length === 0) nextDeliveryModes = ['TAKEAWAY'];
+    }
+
     const updated = await prisma.tenant.update({
       where: { id: tenantId },
       data: {
@@ -254,8 +262,10 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.phone !== undefined ? { phone: d.phone || null } : {}),
         ...(d.address !== undefined ? { address: d.address || null } : {}),
         ...(d.disabledModules !== undefined ? { disabledModules: d.disabledModules } : {}),
+        ...(d.operatesWithTables !== undefined ? { operatesWithTables: d.operatesWithTables } : {}),
+        ...(nextDeliveryModes !== undefined ? { deliveryModes: nextDeliveryModes } : {}),
       },
-      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true },
     });
 
     await prisma.auditLog.create({
@@ -373,6 +383,174 @@ router.post('/reset-password', async (req: Request, res: Response) => {
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
     console.error(err); res.status(500).json({ error: 'Error interno' });
+  }
+});
+
+// ── POST /api/auth/profile/request-email-code — Código de verificación para cambio de email ──
+router.post('/profile/request-email-code', authenticate, async (req: Request, res: Response) => {
+  try {
+    const { userId, tenantId } = req.user!;
+    const { newEmail, currentPassword } = z.object({
+      newEmail: z.string().email('Ingresá un email válido').toLowerCase().trim(),
+      currentPassword: z.string().min(1, 'Ingresá tu contraseña actual'),
+    }).parse(req.body);
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) { res.status(404).json({ error: 'Usuario no encontrado' }); return; }
+
+    const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!valid) { res.status(401).json({ error: 'Contraseña actual incorrecta' }); return; }
+
+    if (newEmail === user.email) {
+      res.status(400).json({ error: 'El nuevo email es igual al actual' });
+      return;
+    }
+
+    const exists = await prisma.user.findUnique({
+      where: { tenantId_email: { tenantId, email: newEmail } },
+    });
+    if (exists) {
+      res.status(409).json({ error: 'Ya existe otro usuario con ese email en este comercio' });
+      return;
+    }
+
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const codeHash = await bcrypt.hash(code, 8);
+    const expiry = new Date(Date.now() + 15 * 60 * 1000);
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        emailChangeCode: codeHash,
+        emailChangePending: newEmail,
+        emailChangeExpiry: expiry,
+      },
+    });
+
+    console.log(`[PROFILE] Código de verificación para cambio de email (${newEmail}): ${code}`);
+
+    res.json({
+      ok: true,
+      message: `Código de verificación enviado a ${newEmail}`,
+      ...(process.env.NODE_ENV !== 'production' ? { _dev_code: code } : {}),
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' }); return; }
+    console.error(err); res.status(500).json({ error: 'Error al generar código de verificación' });
+  }
+});
+
+// ── PATCH /api/auth/profile — Editar perfil, credenciales y preferencias del usuario ──
+const updateProfileSchema = z.object({
+  name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(80).optional(),
+  email: z.string().email('Email inválido').toLowerCase().trim().optional(),
+  newPassword: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres').optional(),
+  pin: z.string().length(4, 'El PIN debe tener 4 dígitos').regex(/^\d{4}$/, 'El PIN debe ser numérico').nullable().optional(),
+  currentPassword: z.string().optional(),
+  emailVerificationCode: z.string().trim().optional(),
+  hideOnboardingTour: z.boolean().optional(),
+});
+
+router.patch('/profile', authenticate, async (req: Request, res: Response) => {
+  try {
+    const { userId, tenantId } = req.user!;
+    const parsed = updateProfileSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Datos inválidos' });
+      return;
+    }
+    const d = parsed.data;
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) { res.status(404).json({ error: 'Usuario no encontrado' }); return; }
+
+    const isSensitiveChange =
+      d.name !== undefined ||
+      d.email !== undefined ||
+      d.newPassword !== undefined ||
+      d.pin !== undefined;
+
+    if (isSensitiveChange) {
+      if (!d.currentPassword) {
+        res.status(400).json({ error: 'Debés ingresar tu contraseña actual para confirmar cambios en tu cuenta' });
+        return;
+      }
+      const valid = await bcrypt.compare(d.currentPassword, user.passwordHash);
+      if (!valid) {
+        res.status(401).json({ error: 'Contraseña actual incorrecta' });
+        return;
+      }
+    }
+
+    const updateData: Record<string, unknown> = {};
+    if (d.hideOnboardingTour !== undefined) updateData.hideOnboardingTour = d.hideOnboardingTour;
+    if (d.name !== undefined) updateData.name = d.name;
+
+    if (d.email !== undefined && d.email !== user.email) {
+      const exists = await prisma.user.findUnique({
+        where: { tenantId_email: { tenantId, email: d.email } },
+      });
+      if (exists && exists.id !== userId) {
+        res.status(409).json({ error: 'Ya existe otro usuario con ese email en este comercio' });
+        return;
+      }
+      if (user.emailChangeCode && user.emailChangePending === d.email) {
+        if (!d.emailVerificationCode) {
+          res.status(400).json({ error: 'Ingresá el código de verificación enviado al nuevo correo' });
+          return;
+        }
+        if (!user.emailChangeExpiry || user.emailChangeExpiry < new Date()) {
+          res.status(400).json({ error: 'El código de verificación expiró. Solicitá uno nuevo.' });
+          return;
+        }
+        const codeOk = await bcrypt.compare(d.emailVerificationCode, user.emailChangeCode);
+        if (!codeOk) {
+          res.status(400).json({ error: 'Código de verificación incorrecto' });
+          return;
+        }
+      }
+      updateData.email = d.email;
+      updateData.emailChangeCode = null;
+      updateData.emailChangePending = null;
+      updateData.emailChangeExpiry = null;
+    }
+
+    if (d.newPassword) {
+      updateData.passwordHash = await bcrypt.hash(d.newPassword, 10);
+    }
+    if (d.pin !== undefined) {
+      updateData.pin = d.pin ? await bcrypt.hash(d.pin, 10) : null;
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: updateData,
+      select: { id: true, name: true, email: true, role: true, isActive: true, hideOnboardingTour: true },
+    });
+
+    if (isSensitiveChange) {
+      await prisma.auditLog.create({
+        data: {
+          tenantId,
+          userId,
+          action: 'UPDATE',
+          entity: 'User',
+          entityId: userId,
+          newValues: {
+            ...(d.name !== undefined ? { name: d.name } : {}),
+            ...(d.email !== undefined ? { email: d.email } : {}),
+            ...(d.newPassword ? { passwordChanged: true } : {}),
+            ...(d.pin !== undefined ? { pinUpdated: true } : {}),
+          },
+          ipAddress: req.ip,
+        },
+      });
+    }
+
+    res.json({ user: updated });
+  } catch (err) {
+    console.error('[Profile PATCH]', err);
+    res.status(500).json({ error: 'Error al actualizar el perfil' });
   }
 });
 

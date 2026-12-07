@@ -2,16 +2,20 @@
 
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { LogOut, Sun, Moon, Menu, ShoppingCart } from 'lucide-react';
+import { LogOut, Sun, Moon, Menu, ShoppingCart, Undo2, Redo2, HelpCircle } from 'lucide-react';
 import NotificationsDropdown from './NotificationsDropdown';
 import ConnectivityIndicator from './ConnectivityIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
+import { useUndoRedo } from '@/context/UndoRedoContext';
+import { useTour } from '@/context/TourContext';
 
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard':        'Dashboard',
   '/pos':              'Punto de Venta',
-  '/carta':            'Carta Digital & Mesas',
+  '/carta':            'Carta Digital QR',
+  '/pedidos':          'Monitor de Pedidos / Cocina',
+  '/abonos':           'Abonos y Cuotas',
   '/promociones':      'Promociones y Descuentos',
   '/ventas':           'Historial de Ventas',
   '/inventory':        'Inventario',
@@ -46,11 +50,16 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
   const pathname = usePathname();
   const { user, tenant, subscription, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { canUndo, canRedo, undo, redo, undoLabel, redoLabel } = useUndoRedo();
+  const { startModuleTour } = useTour();
 
   const title = PAGE_TITLES[pathname] ?? 'Sistema Modular';
 
   return (
-    <header className="h-14 flex-shrink-0 flex items-center justify-between px-4 md:px-6 bg-navy-light/80 backdrop-blur-xl border-b border-ivory/10 relative z-[50]">
+    <header
+      data-tour="topbar"
+      className="h-14 flex-shrink-0 flex items-center justify-between px-4 md:px-6 bg-navy-light/80 backdrop-blur-xl border-b border-ivory/10 relative z-[50]"
+    >
       {/* ── Page title ──────────────────────────────────────── */}
       <div className="flex items-center gap-3">
         {/* Hamburger — solo visible en mobile */}
@@ -68,7 +77,42 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
       </div>
 
       {/* ── Right actions ────────────────────────────────────── */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 sm:gap-2">
+        {/* Global Undo / Redo controls (Ctrl+Z / Ctrl+Y) */}
+        <div className="hidden sm:flex items-center gap-0.5 bg-white/[0.03] border border-ivory/10 rounded-xl p-0.5">
+          <button
+            type="button"
+            onClick={undo}
+            disabled={!canUndo}
+            title={undoLabel ? `Deshacer: ${undoLabel} (Ctrl+Z)` : 'Deshacer (Ctrl+Z)'}
+            className="p-1.5 rounded-lg text-ivory/50 hover:text-gold hover:bg-white/5 disabled:opacity-25 disabled:hover:text-ivory/50 disabled:hover:bg-transparent transition-colors"
+            aria-label="Deshacer"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={redo}
+            disabled={!canRedo}
+            title={redoLabel ? `Rehacer: ${redoLabel} (Ctrl+Y)` : 'Rehacer (Ctrl+Y)'}
+            className="p-1.5 rounded-lg text-ivory/50 hover:text-gold hover:bg-white/5 disabled:opacity-25 disabled:hover:text-ivory/50 disabled:hover:bg-transparent transition-colors"
+            aria-label="Rehacer"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Guided Module Tour (?) */}
+        <button
+          type="button"
+          onClick={() => startModuleTour(pathname)}
+          title="Guía interactiva de esta pantalla (?)"
+          aria-label="Abrir tutorial guiado"
+          className="p-2 text-ivory/55 hover:text-gold hover:bg-gold/10 rounded-xl transition-colors"
+        >
+          <HelpCircle className="w-4 h-4" />
+        </button>
+
         {subscription?.hasPOS && pathname !== '/pos' && (
           <Link
             href="/pos"

@@ -1,11 +1,13 @@
 'use client';
 
-import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, Pencil, Trash2, ShoppingBag, Wrench } from 'lucide-react';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { useUndoRedo } from '@/context/UndoRedoContext';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 const LOW_STOCK = 8;
 const PAGE_SIZE  = 25;
@@ -18,17 +20,18 @@ interface ProductsResponse {
 interface Category { id: string; name: string; }
 interface Product {
   id: string; name: string; sku: string | null; description: string | null;
-  price: string; stock: number; isActive: boolean; isService?: boolean; durationMin?: number | null;
+  price: string; stock: number; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; durationMin?: number | null;
   category: Category;
 }
 
-const EMPTY_FORM = { name: '', sku: '', description: '', price: '', stock: '0', categoryId: '', isService: false, durationMin: '' };
+const EMPTY_FORM = { name: '', sku: '', description: '', price: '', stock: '0', categoryId: '', isService: false, isInternalSupply: false, durationMin: '' };
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
 export default function InventoryPage() {
   const { user } = useAuth();
+  const { pushAction } = useUndoRedo();
   const isAdmin = user?.role === 'ADMIN';
 
   const [products,   setProducts]   = useState<Product[]>([]);
@@ -36,6 +39,9 @@ export default function InventoryPage() {
   const [isLoading,  setIsLoading]  = useState(true);
   const [search,     setSearch]     = useState('');
   const [catFilter,  setCatFilter]  = useState('');
+  const [supplyTab,  setSupplyTab]  = useState<'ALL' | 'SALE' | 'INTERNAL'>('ALL');
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [deleting,     setDeleting]     = useState(false);
   const [page,       setPage]       = useState(1);
   const [total,      setTotal]      = useState(0);
   const [pages,      setPages]      = useState(1);
@@ -62,12 +68,13 @@ export default function InventoryPage() {
   const [importResult, setImportResult] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(async (p = 1, s = search, cat = catFilter) => {
+  const load = useCallback(async (p = 1, s = search, cat = catFilter, supply = supplyTab) => {
     setIsLoading(true);
     try {
       const params = new URLSearchParams({ page: String(p), limit: String(PAGE_SIZE) });
       if (s)   params.set('search',   s);
       if (cat) params.set('category', cat);
+      if (supply !== 'ALL') params.set('supplyFilter', supply);
       const [pRes, cRes] = await Promise.all([
         api.get<ProductsResponse>(`/products?${params}`),
         categories.length ? Promise.resolve({ data: categories }) : api.get<Category[]>('/categories'),
@@ -84,17 +91,22 @@ export default function InventoryPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => { load(1, '', ''); }, [load]);
+  useEffect(() => { load(1, '', '', 'ALL'); }, [load]);
 
   const handleSearch = (v: string) => {
     setSearch(v);
     if (searchTimer.current) clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => load(1, v, catFilter), 350);
+    searchTimer.current = setTimeout(() => load(1, v, catFilter, supplyTab), 350);
   };
 
   const handleCat = (v: string) => {
     setCatFilter(v);
-    load(1, search, v);
+    load(1, search, v, supplyTab);
+  };
+
+  const handleSupplyTab = (tab: 'ALL' | 'SALE' | 'INTERNAL') => {
+    setSupplyTab(tab);
+    load(1, search, catFilter, tab);
   };
 
   const openCreate = () => {
@@ -109,14 +121,41 @@ export default function InventoryPage() {
     setForm({
       name: p.name, sku: p.sku ?? '', description: p.description ?? '',
       price: String(parseFloat(p.price)), stock: String(p.stock), categoryId: p.category.id,
-      isService: Boolean(p.isService), durationMin: p.durationMin ? String(p.durationMin) : '',
+      isService: Boolean(p.isService), isInternalSupply: Boolean(p.isInternalSupply),
+      durationMin: p.durationMin ? String(p.durationMin) : '',
     });
     setFormError(null);
     setModalOpen(true);
   };
 
+  const handleDeleteProduct = async (product: Product) => {
+    setDeleting(true);
+    try {
+      await api.delete(`/products/${product.id}`);
+      toast.success(`"${product.name}" eliminado`);
+      setDeleteTarget(null);
+      setModalOpen(false);
+      await load(page, search, catFilter, supplyTab);
+      pushAction({
+        label: `Eliminar producto "${product.name}"`,
+        undo: async () => {
+          await api.post(`/products/${product.id}/restore`);
+          await load(page, search, catFilter, supplyTab);
+        },
+        redo: async () => {
+          await api.delete(`/products/${product.id}`);
+          await load(page, search, catFilter, supplyTab);
+        },
+      });
+    } catch (err: unknown) {
+      toast.error((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al eliminar el producto');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleSave = async () => {
-    if (!form.name.trim() || !form.categoryId || !form.price) {
+    if (!form.name.trim() || !form.categoryId || (!form.isInternalSupply && !form.price)) {
       setFormError('Nombre, categoría y precio son obligatorios.');
       return;
     }
@@ -124,24 +163,48 @@ export default function InventoryPage() {
     setFormError(null);
     try {
       const payload = {
-        name:        form.name.trim(),
-        sku:         form.sku.trim() || undefined,
-        description: form.description.trim() || undefined,
-        price:       parseFloat(form.price),
-        stock:       form.isService ? 0 : (parseInt(form.stock) || 0),
-        categoryId:  form.categoryId,
-        isService:   form.isService,
-        durationMin: form.isService && form.durationMin ? parseInt(form.durationMin) : null,
+        name:             form.name.trim(),
+        sku:              form.sku.trim() || undefined,
+        description:      form.description.trim() || undefined,
+        price:            form.price ? parseFloat(form.price) : 0,
+        stock:            form.isService ? 0 : (parseInt(form.stock) || 0),
+        categoryId:       form.categoryId,
+        isService:        form.isService,
+        isInternalSupply: form.isInternalSupply,
+        durationMin:      form.isService && form.durationMin ? parseInt(form.durationMin) : null,
       };
       if (editTarget) {
-        await api.patch(`/products/${editTarget.id}`, payload);
+        const prevSnapshot = {
+          name: editTarget.name,
+          sku: editTarget.sku ?? undefined,
+          description: editTarget.description ?? undefined,
+          price: parseFloat(editTarget.price),
+          stock: editTarget.stock,
+          categoryId: editTarget.category.id,
+          isService: Boolean(editTarget.isService),
+          isInternalSupply: Boolean(editTarget.isInternalSupply),
+          durationMin: editTarget.durationMin ?? null,
+        };
+        const targetId = editTarget.id;
+        await api.patch(`/products/${targetId}`, payload);
         toast.success('Producto actualizado');
+        pushAction({
+          label: `Editar "${payload.name}"`,
+          undo: async () => {
+            await api.patch(`/products/${targetId}`, prevSnapshot);
+            await load(page, search, catFilter, supplyTab);
+          },
+          redo: async () => {
+            await api.patch(`/products/${targetId}`, payload);
+            await load(page, search, catFilter, supplyTab);
+          },
+        });
       } else {
         await api.post('/products', payload);
         toast.success('Producto creado');
       }
       setModalOpen(false);
-      await load();
+      await load(page, search, catFilter, supplyTab);
     } catch (err: unknown) {
       setFormError(
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
@@ -277,6 +340,31 @@ export default function InventoryPage() {
         </div>
       </div>
 
+      {/* Tabs: Productos de Venta vs Insumos Internos (#16) */}
+      <div data-tour="inventory-tabs" className="flex flex-wrap items-center gap-2">
+        {[
+          { key: 'ALL' as const,      label: 'Todos los artículos', icon: Package },
+          { key: 'SALE' as const,     label: 'Productos de Venta',  icon: ShoppingBag },
+          { key: 'INTERNAL' as const, label: 'Insumos de Uso Interno / Mantenimiento', icon: Wrench },
+        ].map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => handleSupplyTab(key)}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+              supplyTab === key
+                ? key === 'INTERNAL'
+                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                  : 'bg-gold/15 border-gold/40 text-gold'
+                : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" />
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* Filters */}
       <div className="flex items-center gap-3 flex-wrap">
         <div className="relative flex-1 min-w-48">
@@ -308,7 +396,7 @@ export default function InventoryPage() {
       </div>
 
       {/* Table */}
-      <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+      <div data-tour="inventory-table" className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
         {isLoading ? (
           <div className="flex items-center justify-center py-16">
             <Loader2 className="w-6 h-6 text-gold animate-spin" />
@@ -318,8 +406,8 @@ export default function InventoryPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gold/10">
-                {['SKU', 'Producto', 'Categoría', 'Precio', 'Stock', ''].map((h) => (
-                  <th key={h} className="text-left px-5 py-3 text-xs font-medium text-ivory/30 uppercase tracking-wide">{h}</th>
+                {['SKU', 'Producto', 'Tipo', 'Categoría', 'Precio', 'Stock', 'Acciones'].map((h) => (
+                  <th key={h} className={`px-5 py-3 text-xs font-medium text-ivory/35 uppercase tracking-wide ${h === 'Acciones' ? 'text-right' : 'text-left'}`}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -329,9 +417,24 @@ export default function InventoryPage() {
                   <td className="px-5 py-3.5 font-mono text-xs text-ivory/30">{p.sku ?? '—'}</td>
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-2">
-                      <Package className="w-4 h-4 text-ivory/20 flex-shrink-0" />
+                      {p.isInternalSupply ? (
+                        <Wrench className="w-4 h-4 text-amber-400/70 flex-shrink-0" />
+                      ) : (
+                        <Package className="w-4 h-4 text-ivory/25 flex-shrink-0" />
+                      )}
                       <span className="font-medium text-ivory">{p.name}</span>
                     </div>
+                  </td>
+                  <td className="px-5 py-3.5">
+                    {p.isInternalSupply ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/25">
+                        <Wrench className="w-3 h-3" /> Insumo Interno
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                        <ShoppingBag className="w-3 h-3" /> Venta
+                      </span>
+                    )}
                   </td>
                   <td className="px-5 py-3.5">
                     <span className="px-2 py-0.5 bg-white/5 text-ivory/50 text-xs rounded-lg">{p.category.name}</span>
@@ -353,12 +456,22 @@ export default function InventoryPage() {
                   </td>
                   <td className="px-5 py-3.5 text-right">
                     {isAdmin && (
-                      <button
-                        onClick={() => openEdit(p)}
-                        className="opacity-0 group-hover:opacity-100 text-xs text-ivory/40 hover:text-gold transition-all"
-                      >
-                        Editar
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => openEdit(p)}
+                          title="Editar producto"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 hover:border-gold/30 transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" /> Editar
+                        </button>
+                        <button
+                          onClick={() => setDeleteTarget(p)}
+                          title="Eliminar producto"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-400/80 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Eliminar
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -419,10 +532,13 @@ export default function InventoryPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Categoría</label>
-                <select value={bulkCatId} onChange={(e) => setBulkCatId(e.target.value)}
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory text-sm rounded-xl px-4 py-2.5 outline-none">
-                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                <CustomSelect
+                  value={bulkCatId}
+                  onChange={setBulkCatId}
+                  placeholder="Seleccionar categoría..."
+                  searchable={categories.length > 5}
+                  options={categories.map((c) => ({ value: c.id, label: c.name }))}
+                />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {(['increase', 'decrease'] as const).map((op) => (
@@ -521,20 +637,51 @@ export default function InventoryPage() {
                 />
               </div>
 
+              {/* Destino: Producto de Venta vs Insumo Interno (#16) */}
+              <div>
+                <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Clasificación comercial</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, isInternalSupply: false }))}
+                    className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
+                      !form.isInternalSupply
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                        : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
+                    }`}
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5" /> Producto de Venta
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, isInternalSupply: true }))}
+                    className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
+                      form.isInternalSupply
+                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                        : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
+                    }`}
+                  >
+                    <Wrench className="w-3.5 h-3.5" /> Insumo Interno
+                  </button>
+                </div>
+                {form.isInternalSupply && (
+                  <p className="text-[11px] text-amber-300/80 mt-1">
+                    Los insumos internos (limpieza, papelería, herramientas) se ocultan automáticamente en POS, Carta Digital y Devoluciones.
+                  </p>
+                )}
+              </div>
+
               {/* Category + SKU row */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Categoría *</label>
-                  <select
+                  <CustomSelect
                     value={form.categoryId}
-                    onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
-                    className="w-full bg-navy-light border border-gold/20 text-ivory text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/50 transition-colors"
-                  >
-                    <option value="">Seleccionar...</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
+                    onChange={(val) => setForm((f) => ({ ...f, categoryId: val }))}
+                    placeholder="Seleccionar..."
+                    searchable={categories.length > 5}
+                    options={categories.map((c) => ({ value: c.id, label: c.name }))}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">SKU</label>
@@ -605,7 +752,16 @@ export default function InventoryPage() {
             )}
 
             {/* Actions */}
-            <div className="flex gap-3 pt-1">
+            <div className="flex gap-2.5 pt-1">
+              {editTarget && (
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(editTarget)}
+                  className="px-3.5 py-2.5 text-sm font-semibold text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-xl transition-colors inline-flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-4 h-4" /> Eliminar
+                </button>
+              )}
               <button
                 onClick={() => setModalOpen(false)}
                 className="flex-1 py-2.5 text-sm font-medium text-ivory/50 hover:text-ivory bg-white/5 hover:bg-white/10 rounded-xl transition-colors"
@@ -619,6 +775,44 @@ export default function InventoryPage() {
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                 {saving ? 'Guardando...' : editTarget ? 'Guardar cambios' : 'Crear producto'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Confirmación de eliminación de producto (#02) ─────────────── */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="bg-navy-light border border-red-500/30 rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4 animate-scale-in">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-ivory">Eliminar producto</h3>
+                <p className="text-xs text-ivory/50">Esta acción se puede deshacer con Ctrl+Z</p>
+              </div>
+            </div>
+            <p className="text-sm text-ivory/75">
+              ¿Seguro que querés eliminar <strong className="text-ivory">{deleteTarget.name}</strong> del inventario?
+            </p>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 py-2.5 text-sm text-ivory/60 hover:text-ivory bg-white/5 border border-white/10 rounded-xl"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => handleDeleteProduct(deleteTarget)}
+                className="flex-1 py-2.5 text-sm font-bold text-white bg-red-600 hover:bg-red-500 disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-1.5"
+              >
+                {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                Eliminar
               </button>
             </div>
           </div>

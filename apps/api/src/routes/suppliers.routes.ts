@@ -23,7 +23,7 @@ router.get('/', async (req: Request, res: Response) => {
     const yearStart = new Date(new Date().getFullYear(), 0, 1);
 
     const [suppliers, lastPurchases, yearAgg] = await Promise.all([
-      prisma.supplier.findMany({ where: { tenantId }, orderBy: { name: 'asc' } }),
+      prisma.supplier.findMany({ where: { tenantId, isActive: true, deletedAt: null }, orderBy: { name: 'asc' } }),
       // Last purchase per supplier (distinct on supplierId, ordered by date desc)
       prisma.purchase.findMany({
         where: { tenantId },
@@ -126,6 +126,64 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
     res.json(updated);
   } catch (err: unknown) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// DELETE /api/suppliers/:id — Eliminar proveedor con validación de integridad
+router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.supplier.findFirst({ where: { id: req.params.id, tenantId, deletedAt: null } });
+    if (!existing) { res.status(404).json({ error: 'Proveedor no encontrado' }); return; }
+
+    const purchaseCount = await prisma.purchase.count({ where: { supplierId: existing.id, tenantId } });
+    // Siempre aplicamos baja lógica para resguardar historial y permitir deshacer (Undo)
+    await prisma.supplier.update({
+      where: { id: existing.id },
+      data: { isActive: false, deletedAt: new Date() },
+    });
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'DELETE',
+        entity: 'Supplier',
+        entityId: existing.id,
+        oldValues: { name: existing.name, purchaseCount } as object,
+      },
+    });
+    res.json({
+      deleted: true,
+      softDeleted: true,
+      hasPurchases: purchaseCount > 0,
+      purchaseCount,
+      message: purchaseCount > 0
+        ? `Proveedor dado de baja lógica (se resguardaron ${purchaseCount} compra${purchaseCount === 1 ? '' : 's'} asociada${purchaseCount === 1 ? '' : 's'})`
+        : 'Proveedor eliminado',
+    });
+  } catch (err: unknown) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// POST /api/suppliers/:id/restore — Restaurar proveedor (Undo)
+router.post('/:id/restore', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.supplier.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!existing) { res.status(404).json({ error: 'Proveedor no encontrado' }); return; }
+    const restored = await prisma.supplier.update({
+      where: { id: existing.id },
+      data: { isActive: true, deletedAt: null },
+    });
+    await prisma.auditLog.create({
+      data: { tenantId, userId, action: 'RESTORE', entity: 'Supplier', entityId: restored.id },
+    });
+    res.json(restored);
+  } catch (err: unknown) {
+    console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });
   }
 });

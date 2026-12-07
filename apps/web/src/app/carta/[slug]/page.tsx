@@ -23,7 +23,15 @@ interface MenuProduct {
 }
 
 interface MenuData {
-  tenant: { id: string; name: string; slug: string; address: string | null; phone: string | null };
+  tenant: {
+    id: string;
+    name: string;
+    slug: string;
+    address: string | null;
+    phone: string | null;
+    operatesWithTables?: boolean;
+    deliveryModes?: string[];
+  };
   categories: Array<{ id: string; name: string }>;
   products: MenuProduct[];
   promotions: Array<{ id: string; name: string; description: string | null; type: string; value: string }>;
@@ -100,10 +108,37 @@ export default function PublicCartaPage() {
         if (!r.ok) throw new Error('Carta no disponible');
         return r.json();
       })
-      .then((json: MenuData) => setData(json))
+      .then((json: MenuData) => {
+        setData(json);
+        const operatesWithTables = json.tenant.operatesWithTables !== false;
+        const rawModes =
+          json.tenant.deliveryModes && json.tenant.deliveryModes.length > 0
+            ? json.tenant.deliveryModes
+            : ['TABLE', 'TAKEAWAY', 'DELIVERY'];
+        const allowed = rawModes.filter((m) => (operatesWithTables ? true : m !== 'TABLE')) as Array<'TABLE' | 'TAKEAWAY' | 'DELIVERY'>;
+        const firstAllowed = allowed[0] ?? 'TAKEAWAY';
+        setOrderType((prev) => (allowed.includes(prev) ? prev : firstAllowed));
+        if (!operatesWithTables) setTableNumber('');
+      })
       .catch(() => setError('No encontramos esta carta digital.'))
       .finally(() => setLoading(false));
   }, [slug]);
+
+  const operatesWithTables = data?.tenant.operatesWithTables !== false;
+  const availableDeliveryModes = useMemo(() => {
+    const raw =
+      data?.tenant.deliveryModes && data.tenant.deliveryModes.length > 0
+        ? data.tenant.deliveryModes
+        : ['TABLE', 'TAKEAWAY', 'DELIVERY'];
+    const filtered = raw.filter((m) => (operatesWithTables ? true : m !== 'TABLE'));
+    return (filtered.length > 0 ? filtered : ['TAKEAWAY']) as Array<'TABLE' | 'TAKEAWAY' | 'DELIVERY'>;
+  }, [data?.tenant.deliveryModes, operatesWithTables]);
+
+  const DELIVERY_LABELS: Record<'TABLE' | 'TAKEAWAY' | 'DELIVERY', string> = {
+    TABLE: 'En mesa',
+    TAKEAWAY: 'Retiro',
+    DELIVERY: 'Delivery',
+  };
 
   const featuredProducts = useMemo(
     () => (data?.products ?? []).filter((p) => p.featured),
@@ -250,7 +285,7 @@ export default function PublicCartaPage() {
                 )}
               </div>
             </div>
-            {tableNumber && (
+            {operatesWithTables && tableNumber && (
               <div className="px-4 py-2 rounded-2xl bg-gold text-navy font-extrabold text-sm shadow-lg shadow-gold/25 flex-shrink-0 text-center">
                 <span className="block text-[9px] uppercase tracking-wider opacity-75 leading-none">Mesa</span>
                 <span className="text-lg leading-tight">{tableNumber}</span>
@@ -636,29 +671,30 @@ export default function PublicCartaPage() {
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { v: 'TABLE', l: 'En mesa' },
-                      { v: 'TAKEAWAY', l: 'Retiro' },
-                      { v: 'DELIVERY', l: 'Delivery' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.v}
-                        type="button"
-                        onClick={() => setOrderType(opt.v as 'TABLE' | 'TAKEAWAY' | 'DELIVERY')}
-                        className={`py-2 rounded-xl text-xs font-bold border transition-colors ${
-                          orderType === opt.v
-                            ? 'bg-gold text-navy border-gold'
-                            : 'bg-white/5 text-ivory/65 border-ivory/10'
-                        }`}
-                      >
-                        {opt.l}
-                      </button>
-                    ))}
-                  </div>
+                  {availableDeliveryModes.length > 1 && (
+                    <div
+                      className="grid gap-2"
+                      style={{ gridTemplateColumns: `repeat(${availableDeliveryModes.length}, minmax(0, 1fr))` }}
+                    >
+                      {availableDeliveryModes.map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setOrderType(mode)}
+                          className={`py-2 rounded-xl text-xs font-bold border transition-colors ${
+                            orderType === mode
+                              ? 'bg-gold text-navy border-gold'
+                              : 'bg-white/5 text-ivory/65 border-ivory/10'
+                          }`}
+                        >
+                          {DELIVERY_LABELS[mode]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-2 gap-3">
-                    {orderType === 'TABLE' && (
+                    {operatesWithTables && orderType === 'TABLE' && (
                       <div>
                         <label className="block text-xs text-ivory/65 mb-1">Nº de Mesa *</label>
                         <input
@@ -670,7 +706,7 @@ export default function PublicCartaPage() {
                         />
                       </div>
                     )}
-                    <div className={orderType === 'TABLE' ? '' : 'col-span-2'}>
+                    <div className={operatesWithTables && orderType === 'TABLE' ? '' : 'col-span-2'}>
                       <label className="block text-xs text-ivory/65 mb-1">Tu nombre</label>
                       <input
                         value={customerName}

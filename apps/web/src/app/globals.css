@@ -118,6 +118,24 @@
   html {
     scroll-behavior: smooth;
   }
+
+  /* Homogeneización global de listas desplegables nativas como fallback visual */
+  select {
+    color-scheme: dark;
+    background-color: rgb(var(--color-navy-light));
+    color: rgb(var(--color-ivory));
+    border-radius: 0.75rem;
+  }
+  select option {
+    background-color: #131c31;
+    color: #f8f5ec;
+    padding: 0.5rem;
+  }
+  select option:checked,
+  select option:hover {
+    background-color: rgba(239, 186, 52, 0.22);
+    color: #efba34;
+  }
 }
 
 /* ── Circular expanding theme transition (View Transitions API) ── */

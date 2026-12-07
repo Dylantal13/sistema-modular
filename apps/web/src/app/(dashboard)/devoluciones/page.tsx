@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { RotateCcw, Plus, Package } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 const REASONS = [
   { value: 'DEFECTIVE',       label: 'Producto defectuoso',  color: 'text-red-400',    bg: 'bg-red-500/10' },
@@ -41,7 +42,7 @@ export default function DevolucionesPage() {
     try {
       const [r, p] = await Promise.all([
         api.get<ReturnRecord[]>('/returns'),
-        api.get<Product[]>('/products'),
+        api.get<Product[]>('/products', { params: { forSale: 'true' } }),
       ]);
       setReturns(r.data);
       setProducts(p.data);
@@ -107,10 +108,11 @@ export default function DevolucionesPage() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs text-ivory/40 mb-1 block">Motivo</label>
-              <select value={reason} onChange={(e) => setReason(e.target.value)}
-                className="w-full bg-white/5 border border-gold/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold/40">
-                {REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-              </select>
+              <CustomSelect
+                value={reason}
+                onChange={setReason}
+                options={REASONS.map((r) => ({ value: r.value, label: r.label }))}
+              />
             </div>
             <div>
               <label className="text-xs text-ivory/40 mb-1 block">N° Venta original (opcional)</label>
@@ -130,11 +132,18 @@ export default function DevolucionesPage() {
             {items.map((item, idx) => (
               <div key={idx} className="grid grid-cols-12 gap-2 items-center">
                 <div className="col-span-5">
-                  <select value={item.productId} onChange={(e) => updateItem(idx, 'productId', e.target.value)}
-                    className="w-full bg-white/5 border border-gold/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold/40">
-                    <option value="">Seleccioná producto</option>
-                    {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
+                  <CustomSelect
+                    value={item.productId}
+                    onChange={(val) => updateItem(idx, 'productId', val)}
+                    placeholder="Seleccioná producto de venta"
+                    searchable={products.length > 5}
+                    options={products.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                      sublabel: p.sku ? `SKU: ${p.sku}` : undefined,
+                      badge: fmt(Number(p.price)),
+                    }))}
+                  />
                 </div>
                 <div className="col-span-2">
                   <input type="number" min={1} value={item.quantity} onChange={(e) => updateItem(idx, 'quantity', parseInt(e.target.value) || 1)}

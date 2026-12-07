@@ -2,9 +2,10 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { UserRound, Search, Plus, X, Mail, Phone, FileText, CreditCard, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
+import { UserRound, Search, Plus, X, Mail, Phone, FileText, CreditCard, ChevronLeft, ChevronRight, Pencil, Trash2, Loader2 } from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
+import { useUndoRedo } from '@/context/UndoRedoContext';
 
 interface Client {
   id: string; name: string; email: string | null; phone: string | null;
@@ -13,6 +14,7 @@ interface Client {
 }
 
 export default function ClientsPage() {
+  const { pushAction } = useUndoRedo();
   const [clients, setClients] = useState<Client[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -20,6 +22,8 @@ export default function ClientsPage() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Client | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', phone: '', document: '', notes: '', tags: '' });
 
   const fetchClients = useCallback(async () => {
@@ -56,6 +60,32 @@ export default function ClientsPage() {
     setEditing(c);
     setForm({ name: c.name, email: c.email || '', phone: c.phone || '', document: c.document || '', notes: '', tags: c.tags || '' });
     setShowForm(true);
+  };
+
+  const handleDeleteClient = async (client: Client) => {
+    setDeleting(true);
+    try {
+      const { data } = await api.delete<{ message?: string }>(`/clients/${client.id}`);
+      toast.success(data?.message ?? `Cliente "${client.name}" eliminado`);
+      setDeleteTarget(null);
+      if (editing?.id === client.id) { setShowForm(false); setEditing(null); }
+      await fetchClients();
+      pushAction({
+        label: `Eliminar cliente "${client.name}"`,
+        undo: async () => {
+          await api.post(`/clients/${client.id}/restore`);
+          await fetchClients();
+        },
+        redo: async () => {
+          await api.delete(`/clients/${client.id}`);
+          await fetchClients();
+        },
+      });
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Error al eliminar el cliente');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const totalPages = Math.ceil(total / 20);
@@ -98,9 +128,20 @@ export default function ClientsPage() {
               <input value={form.document} onChange={(e) => setForm({ ...form, document: e.target.value })} placeholder="Documento"
                 className="px-3 py-2 bg-navy border border-gold/15 rounded-lg text-sm text-ivory focus:outline-none focus:border-gold/50" />
             </div>
-            <button type="submit" className="px-4 py-2 bg-gold/90 hover:bg-gold text-navy font-semibold text-sm rounded-lg">
-              {editing ? 'Actualizar' : 'Crear cliente'}
-            </button>
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button type="submit" className="px-4 py-2 bg-gold/90 hover:bg-gold text-navy font-semibold text-sm rounded-lg">
+                {editing ? 'Actualizar' : 'Crear cliente'}
+              </button>
+              {editing && (
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(editing)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 text-xs font-semibold transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Eliminar cliente
+                </button>
+              )}
+            </div>
           </form>
         </motion.div>
       )}
@@ -146,14 +187,24 @@ export default function ClientsPage() {
                     <span className={`text-xs font-medium ${c.isActive ? 'text-emerald-400' : 'text-red-400'}`}>{c.isActive ? 'Activo' : 'Inactivo'}</span>
                   </td>
                   <td className="px-5 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); openEdit(c); }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      Editar
-                    </button>
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); openEdit(c); }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setDeleteTarget(c); }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 text-xs font-semibold transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Eliminar
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -176,6 +227,47 @@ export default function ClientsPage() {
           </div>
         )}
       </div>
+
+      {/* Confirmación de eliminación con resguardo de historial (#14) */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="bg-navy-light border border-red-500/30 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4 animate-scale-in">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-ivory">Eliminar cliente</h3>
+                <p className="text-xs text-ivory/50">Baja lógica con resguardo de historial</p>
+              </div>
+            </div>
+            <p className="text-sm text-ivory/75 leading-relaxed">
+              ¿Seguro que querés eliminar a <strong className="text-ivory">{deleteTarget.name}</strong>?
+              <span className="block mt-2 text-xs text-ivory/55 bg-white/5 border border-ivory/10 rounded-xl px-3 py-2">
+                Si este cliente posee ventas, turnos, cuenta corriente o abonos asociados, su historial permanecerá resguardado intacto. Podés deshacer con Ctrl+Z.
+              </span>
+            </p>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 py-2.5 text-sm text-ivory/60 hover:text-ivory bg-white/5 border border-white/10 rounded-xl"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => handleDeleteClient(deleteTarget)}
+                className="flex-1 py-2.5 text-sm font-bold text-white bg-red-600 hover:bg-red-500 disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-1.5"
+              >
+                {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                Confirmar eliminación
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </motion.div>
   );
 }

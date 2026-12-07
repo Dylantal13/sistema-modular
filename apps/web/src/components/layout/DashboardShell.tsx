@@ -9,6 +9,7 @@ import { clsx } from 'clsx';
 import { useAuth } from '@/context/AuthContext';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
+import ProductTour from '@/components/onboarding/ProductTour';
 
 interface DashboardShellProps {
   children: ReactNode;
@@ -121,6 +122,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
           </div>
         </nav>
       </div>
+      <ProductTour />
     </div>
   );
 }

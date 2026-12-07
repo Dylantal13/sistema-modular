@@ -4,14 +4,16 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import { clsx } from 'clsx';
 import { toast } from 'sonner';
 import { db } from '@/lib/offline-db';
 import { syncManager } from '@/lib/sync-manager';
+import { CustomMultiSelect } from '@/components/ui/CustomSelect';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -95,9 +97,15 @@ export default function POSPage() {
   const [products,   setProducts]   = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [promotions, setPromotions] = useState<ActivePromotion[]>([]);
-  const [appliedPromoId, setAppliedPromoId] = useState<string>('');
+  const [appliedPromoIds, setAppliedPromoIds] = useState<string[]>([]);
   const [isLoading,  setIsLoading]  = useState(true);
   const [loadError,  setLoadError]  = useState<string | null>(null);
+
+  // ── Cash register check (#11) ─────────────────────────────────────────
+  const [cashOpen, setCashOpen] = useState<boolean | null>(null);
+  const [cashAlertOpen, setCashAlertOpen] = useState(false);
+  const [openingCashAmount, setOpeningCashAmount] = useState('0');
+  const [openingCashLoading, setOpeningCashLoading] = useState(false);
 
   // ── Filter state ──────────────────────────────────────────────────────
   const [search,          setSearch]          = useState('');
@@ -162,10 +170,13 @@ export default function POSPage() {
     }
 
     try {
-      const [prodRes, catRes, promoRes] = await Promise.all([
-        api.get('/products', { params: { limit: 9999 } }),
+      const [prodRes, catRes, promoRes, cashRes] = await Promise.all([
+        api.get('/products', { params: { limit: 9999, forSale: 'true' } }),
         api.get('/categories'),
         api.get<ActivePromotion[]>('/promotions/active').catch(() => ({ data: [] as ActivePromotion[] })),
+        subscription?.hasCashRegister
+          ? api.get('/caja/current').catch(() => ({ data: null }))
+          : Promise.resolve({ data: { status: 'OPEN' } }),
       ]);
 
       const productsData = Array.isArray(prodRes.data) ? prodRes.data : prodRes.data?.data ?? [];
@@ -175,6 +186,7 @@ export default function POSPage() {
       setProducts(productsData);
       setCategories(categoriesData);
       setPromotions(promosData);
+      setCashOpen(subscription?.hasCashRegister ? Boolean(cashRes.data && cashRes.data.status === 'OPEN') : true);
 
       syncManager.syncCatalog().catch(() => {});
     } catch {
@@ -248,16 +260,72 @@ export default function POSPage() {
     setCart((prev) => prev.filter((i) => i.productId !== productId));
   }, []);
 
-  // ── Totals ────────────────────────────────────────────────────────────
-  const subtotal       = cart.reduce((s, i) => s + i.price * i.qty, 0);
-  const discountAmount = Math.min(Math.max(parseFloat(discount) || 0, 0), subtotal);
+  // ── Totals & stackable promotions (#05 & #06) ─────────────────────────
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+
+  // Recalcula automáticamente el descuento acumulado de todas las promociones elegidas
+  const appliedPromos = useMemo(
+    () => promotions.filter((p) => appliedPromoIds.includes(p.id)),
+    [promotions, appliedPromoIds],
+  );
+
+  const promosDiscountTotal = useMemo(() => {
+    if (appliedPromos.length === 0 || cart.length === 0) return 0;
+    let remaining = subtotal;
+    let totalPromoDisc = 0;
+
+    for (const promo of appliedPromos) {
+      if (promo.minPurchase && subtotal < Number(promo.minPurchase)) continue;
+      const eligibleSubtotal = cart.reduce((sum, item) => {
+        if (promo.scope === 'ALL') return sum + item.price * item.qty;
+        if (promo.scope === 'PRODUCTS') {
+          return promo.productIds.includes(item.productId) ? sum + item.price * item.qty : sum;
+        }
+        if (promo.scope === 'CATEGORY') {
+          const prod = products.find((p) => p.id === item.productId);
+          return prod?.category?.id === promo.categoryId ? sum + item.price * item.qty : sum;
+        }
+        return sum;
+      }, 0);
+      if (eligibleSubtotal <= 0) continue;
+      const base = Math.min(eligibleSubtotal, remaining);
+      const val = Number(promo.value);
+      const disc = promo.type === 'PERCENTAGE' ? Math.round((base * val) / 100) : Math.min(val, base);
+      totalPromoDisc += disc;
+      remaining = Math.max(0, remaining - disc);
+    }
+    return Math.min(totalPromoDisc, subtotal);
+  }, [appliedPromos, cart, products, subtotal]);
+
+  const manualDiscount = Math.max(parseFloat(discount) || 0, 0);
+  const discountAmount = Math.min(promosDiscountTotal + manualDiscount, subtotal);
   const total          = subtotal - discountAmount;
   const cashNum        = parseFloat(cashReceived) || 0;
   const change         = cashNum > 0 ? cashNum - total : null;
 
+  // ── Quick open cash register from POS modal (#11) ─────────────────────
+  const handleQuickOpenCash = async () => {
+    setOpeningCashLoading(true);
+    try {
+      await api.post('/caja/open', { openingAmount: Math.max(0, Number(openingCashAmount) || 0) });
+      setCashOpen(true);
+      setCashAlertOpen(false);
+      toast.success('Caja abierta correctamente. Ya podés registrar ventas.');
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'No se pudo abrir la caja';
+      toast.error(msg);
+    } finally {
+      setOpeningCashLoading(false);
+    }
+  };
+
   // ── Process sale ──────────────────────────────────────────────────────
-  const handleProcessSale = async () => {
+  const handleProcessSale = async (bypassCashCheck = false) => {
     if (cart.length === 0 || isProcessing) return;
+    if (!bypassCashCheck && subscription?.hasCashRegister && cashOpen === false && navigator.onLine) {
+      setCashAlertOpen(true);
+      return;
+    }
     setIsProcessing(true);
     setSubmitError(null);
 
@@ -309,10 +377,12 @@ export default function POSPage() {
     }
 
     try {
+      const promoSummary = appliedPromos.length > 0 ? `Promos: ${appliedPromos.map((p) => p.name).join(' + ')}` : '';
+      const finalNotes = [notes.trim(), promoSummary].filter(Boolean).join(' · ') || undefined;
       const { data } = await api.post<{ id: string; total: string }>('/sales', {
         paymentMethod,
         discount:  discountAmount,
-        notes:     notes || undefined,
+        notes:     finalNotes,
         items:     cart.map((i) => ({ productId: i.productId, quantity: i.qty })),
         idempotencyKey,
       });
@@ -327,56 +397,27 @@ export default function POSPage() {
     }
   };
 
-  const applyPromotion = (promoId: string) => {
-    setAppliedPromoId(promoId);
-    if (!promoId) {
-      setDiscount('');
-      return;
-    }
-    const promo = promotions.find((p) => p.id === promoId);
-    if (!promo) return;
-
-    if (promo.minPurchase && subtotal < Number(promo.minPurchase)) {
-      toast.error(`Esta promoción requiere una compra mínima de ${fmt(Number(promo.minPurchase))}`);
-      setAppliedPromoId('');
-      return;
-    }
-    if (promo.paymentMethod && promo.paymentMethod !== paymentMethod) {
-      setPaymentMethod(promo.paymentMethod);
-    }
-
-    const eligibleSubtotal = cart.reduce((sum, item) => {
-      if (promo.scope === 'ALL') return sum + item.price * item.qty;
-      if (promo.scope === 'PRODUCTS') {
-        return promo.productIds.includes(item.productId) ? sum + item.price * item.qty : sum;
+  const handlePromosChange = (nextIds: string[]) => {
+    const validIds: string[] = [];
+    for (const id of nextIds) {
+      const promo = promotions.find((p) => p.id === id);
+      if (!promo) continue;
+      if (promo.minPurchase && subtotal < Number(promo.minPurchase)) {
+        toast.error(`"${promo.name}" requiere compra mínima de ${fmt(Number(promo.minPurchase))}`);
+        continue;
       }
-      if (promo.scope === 'CATEGORY') {
-        const prod = products.find((p) => p.id === item.productId);
-        return prod?.category?.id === promo.categoryId ? sum + item.price * item.qty : sum;
+      if (promo.paymentMethod && promo.paymentMethod !== paymentMethod && !appliedPromoIds.includes(id)) {
+        setPaymentMethod(promo.paymentMethod);
       }
-      return sum;
-    }, 0);
-
-    if (eligibleSubtotal <= 0) {
-      toast.error('Ningún producto del carrito aplica para esta promoción');
-      setAppliedPromoId('');
-      return;
+      validIds.push(id);
     }
-
-    const val = Number(promo.value);
-    const calcDiscount = promo.type === 'PERCENTAGE'
-      ? Math.round((eligibleSubtotal * val) / 100)
-      : Math.min(val, eligibleSubtotal);
-
-    setDiscount(String(calcDiscount));
-    setNotes((prev) => (prev ? prev : `Promo: ${promo.name}`));
-    toast.success(`Promoción "${promo.name}" aplicada (-${fmt(calcDiscount)})`);
+    setAppliedPromoIds(validIds);
   };
 
   const startNewSale = () => {
     setCart([]);
     setDiscount('');
-    setAppliedPromoId('');
+    setAppliedPromoIds([]);
     setNotes('');
     setPaymentMethod('CASH');
     setCashReceived('');
@@ -746,30 +787,37 @@ export default function POSPage() {
                     <span className="text-ivory tabular-nums">{fmt(subtotal)}</span>
                   </div>
 
-                  {/* Promociones activas (1 clic) */}
+                  {/* Promociones acumulables / múltiples (#05) */}
                   {promotions.length > 0 && (
-                    <div className="flex items-center gap-2">
-                      <label className="text-xs font-medium text-gold flex items-center gap-1 flex-shrink-0">
-                        <Percent className="w-3.5 h-3.5" /> Promo
-                      </label>
-                      <select
-                        value={appliedPromoId}
-                        onChange={(e) => applyPromotion(e.target.value)}
-                        className="flex-1 bg-white/5 border border-gold/25 focus:border-gold text-ivory text-xs rounded-xl px-2.5 py-1.5 outline-none"
-                      >
-                        <option value="" className="bg-navy text-ivory">Sin promoción</option>
-                        {promotions.map((p) => (
-                          <option key={p.id} value={p.id} className="bg-navy text-ivory">
-                            {p.name} ({p.type === 'PERCENTAGE' ? `${Number(p.value)}%` : fmt(Number(p.value))})
-                          </option>
-                        ))}
-                      </select>
+                    <div data-tour="pos-promos" className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-medium text-gold flex items-center gap-1">
+                          <Percent className="w-3.5 h-3.5" /> Promociones acumulables
+                        </label>
+                        {promosDiscountTotal > 0 && (
+                          <span className="text-xs font-semibold text-emerald-400 tabular-nums">
+                            -{fmt(promosDiscountTotal)}
+                          </span>
+                        )}
+                      </div>
+                      <CustomMultiSelect
+                        values={appliedPromoIds}
+                        onChange={handlePromosChange}
+                        placeholder="Agregar promociones al ticket..."
+                        searchable={promotions.length > 5}
+                        options={promotions.map((p) => ({
+                          value: p.id,
+                          label: p.name,
+                          badge: p.type === 'PERCENTAGE' ? `${Number(p.value)}%` : fmt(Number(p.value)),
+                          sublabel: p.minPurchase ? `Mín. ${fmt(Number(p.minPurchase))}` : undefined,
+                        }))}
+                      />
                     </div>
                   )}
 
-                  {/* Discount row */}
+                  {/* Discount row (descuento manual adicional) */}
                   <div className="flex items-center gap-2">
-                    <label className="text-sm text-ivory/40 flex-shrink-0">Descuento</label>
+                    <label className="text-sm text-ivory/40 flex-shrink-0">Desc. manual</label>
                     <div className="relative flex-1">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
                       <input
@@ -860,13 +908,33 @@ export default function POSPage() {
                   </div>
                 )}
 
-                {/* Notes */}
-                <input
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Nota interna (opcional)..."
-                  className="w-full bg-white/5 border border-gold/10 focus:border-gold/30 text-ivory/80 placeholder-ivory/20 text-xs rounded-xl px-3.5 py-2 outline-none transition-colors"
-                />
+                {/* Notes libres (#06 — sincronizado y limpio, sin pisar con promos) */}
+                <div className="space-y-1">
+                  <label className="text-[11px] text-ivory/45 block">Nota libre de la venta (opcional)</label>
+                  <input
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Ej: Cliente pidió factura, entrega a domicilio..."
+                    className="w-full bg-white/5 border border-gold/10 focus:border-gold/30 text-ivory/90 placeholder-ivory/25 text-xs rounded-xl px-3.5 py-2 outline-none transition-colors"
+                  />
+                </div>
+
+                {/* Alerta preventiva si caja cerrada (#11) */}
+                {subscription?.hasCashRegister && cashOpen === false && (
+                  <div className="flex items-center justify-between gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Wallet className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                      <p className="text-[11px] text-amber-300 leading-tight">La caja del día está cerrada.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCashAlertOpen(true)}
+                      className="text-[11px] font-bold text-amber-300 hover:text-amber-200 underline flex-shrink-0"
+                    >
+                      Abrir Caja
+                    </button>
+                  </div>
+                )}
 
                 {/* Error */}
                 {submitError && (
@@ -878,7 +946,8 @@ export default function POSPage() {
 
                 {/* Process button */}
                 <button
-                  onClick={handleProcessSale}
+                  data-tour="pos-checkout"
+                  onClick={() => handleProcessSale(false)}
                   disabled={isProcessing || cart.length === 0}
                   className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-bold py-3.5 rounded-xl transition-colors shadow-lg shadow-gold/20"
                 >
@@ -900,6 +969,77 @@ export default function POSPage() {
         )}
       </div>
       </div>
+
+      {/* ── MODAL PREVENTIVO: CAJA CERRADA (#11) ── */}
+      {cashAlertOpen && (
+        <div className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-navy-light border border-amber-500/30 rounded-2xl shadow-2xl p-6 space-y-4 animate-scale-in">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 flex-shrink-0">
+                  <Wallet className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-ivory">Caja cerrada</h3>
+                  <p className="text-xs text-ivory/55">Todavía no realizaste la apertura de caja del día.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCashAlertOpen(false)}
+                className="p-1.5 rounded-lg text-ivory/40 hover:text-ivory hover:bg-white/5"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-ivory/75 leading-relaxed">
+              Te recomendamos abrir la caja antes de cobrar para que tus ventas, arqueo y movimientos queden registrados correctamente en el turno de hoy.
+            </p>
+
+            <div className="bg-navy/70 border border-ivory/10 rounded-xl p-3.5 space-y-2">
+              <label className="text-xs font-medium text-ivory/70 block">Monto inicial en caja ($)</label>
+              <input
+                type="number"
+                min={0}
+                value={openingCashAmount}
+                onChange={(e) => setOpeningCashAmount(e.target.value)}
+                placeholder="0"
+                className="w-full bg-white/5 border border-gold/20 focus:border-gold rounded-xl px-3 py-2 text-sm text-ivory outline-none tabular-nums"
+              />
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+              <button
+                type="button"
+                disabled={openingCashLoading}
+                onClick={handleQuickOpenCash}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors disabled:opacity-50"
+              >
+                {openingCashLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wallet className="w-4 h-4" />}
+                Abrir Caja ahora
+              </button>
+              <Link
+                href="/caja"
+                className="inline-flex items-center justify-center px-3.5 py-2.5 rounded-xl border border-gold/25 text-gold text-xs font-semibold hover:bg-gold/10 transition-colors"
+              >
+                Ir a Caja
+              </Link>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCashAlertOpen(false);
+                handleProcessSale(true);
+              }}
+              className="w-full text-center text-[11px] text-ivory/40 hover:text-ivory/70 py-1 transition-colors"
+            >
+              Continuar y cobrar sin abrir caja
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

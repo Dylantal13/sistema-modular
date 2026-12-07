@@ -4,8 +4,9 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   UtensilsCrossed, QrCode, RefreshCw, CheckCircle2, ChefHat,
   Bell, DollarSign, ExternalLink, Copy, Printer, XCircle, Loader2,
-  Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Sparkles, Clock, X,
+  Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Sparkles, Clock, X, Info, Settings,
 } from 'lucide-react';
+import Link from 'next/link';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
@@ -91,7 +92,8 @@ async function compressImageFile(file: File): Promise<string> {
 
 export default function CartaAdminPage() {
   const { tenant, subscription } = useAuth();
-  const [tab, setTab] = useState<'kds' | 'menu' | 'qr'>('kds');
+  const [tab, setTab] = useState<'kds' | 'menu' | 'qr'>('menu');
+  const operatesWithTables = tenant?.operatesWithTables !== false;
   const [orders, setOrders] = useState<MenuOrder[]>([]);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -407,14 +409,26 @@ export default function CartaAdminPage() {
         <div>
           <h2 className="text-xl font-bold text-ivory flex items-center gap-2">
             <UtensilsCrossed className="w-5 h-5 text-gold" />
-            Carta Digital &amp; Monitor de Cocina
+            Carta Digital QR
           </h2>
           <p className="text-sm text-ivory/60 mt-0.5">
-            Gestioná tus platos con fotos, recibí pedidos de mesas en pantalla grande e imprimí los QR.
+            Gestioná tu catálogo de platos con fotos y generá los códigos QR de tu comercio.
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <Link
+            href="/pedidos"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-bold text-gold"
+          >
+            <ChefHat className="w-3.5 h-3.5" />
+            Abrir Monitor de Pedidos
+            {pendingOrders.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold">
+                {pendingOrders.length}
+              </span>
+            )}
+          </Link>
           {baseCartaUrl && (
             <a
               href={baseCartaUrl}
@@ -448,21 +462,6 @@ export default function CartaAdminPage() {
       {/* Tabs */}
       <div className="flex flex-wrap gap-2">
         <button
-          onClick={() => setTab('kds')}
-          className={clsx(
-            'inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-all',
-            tab === 'kds' ? 'bg-gold/15 text-gold border-gold/35' : 'bg-navy-light text-ivory/60 border-ivory/10 hover:text-ivory',
-          )}
-        >
-          <Bell className="w-4 h-4" />
-          Monitor de Pedidos
-          {pendingOrders.length > 0 && (
-            <span className="px-2 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold">
-              {pendingOrders.length}
-            </span>
-          )}
-        </button>
-        <button
           onClick={() => setTab('menu')}
           className={clsx(
             'inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-all',
@@ -480,8 +479,20 @@ export default function CartaAdminPage() {
           )}
         >
           <QrCode className="w-4 h-4" />
-          Códigos QR de Mesas
+          {operatesWithTables ? 'Códigos QR de Mesas' : 'Código QR de la Carta'}
         </button>
+        <Link
+          href="/pedidos"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border bg-navy-light text-ivory/70 border-ivory/10 hover:border-gold/35 hover:text-gold transition-all"
+        >
+          <Bell className="w-4 h-4" />
+          Ir al Monitor de Pedidos
+          {pendingOrders.length > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold">
+              {pendingOrders.length}
+            </span>
+          )}
+        </Link>
       </div>
 
       {/* ═══ TAB 1: MONITOR KANBAN (KDS) ═══ */}
@@ -600,21 +611,47 @@ export default function CartaAdminPage() {
         </div>
       )}
 
-      {/* ═══ TAB 3: CÓDIGOS QR POR MESA ═══ */}
+      {/* ═══ TAB 3: CÓDIGOS QR POR MESA / CARTA (#04 y #07) ═══ */}
       {tab === 'qr' && baseCartaUrl && (
         <div className="space-y-5">
+          {/* Explicación y contexto claro */}
+          <div className="rounded-2xl bg-gold/10 border border-gold/25 p-4 flex items-start gap-3">
+            <Info className="w-5 h-5 text-gold flex-shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs text-ivory/80 leading-relaxed">
+              <p className="font-bold text-gold">
+                {operatesWithTables ? '¿Cómo funcionan los Códigos QR de Mesas?' : 'Código QR de tu Carta Digital (Sin mesas)'}
+              </p>
+              {operatesWithTables ? (
+                <p>
+                  Cada código QR contiene un enlace único con el parámetro <code className="px-1.5 py-0.5 rounded bg-navy/70 text-gold">?mesa=N</code>.
+                  Cuando un cliente escanea el QR desde el salón, el sistema autocompleta automáticamente su número de mesa al enviar el pedido.
+                  Elegí la cantidad de mesas, imprimilos y colocalos en cada mesa del local.
+                </p>
+              ) : (
+                <p>
+                  Tu comercio tiene desactivada la modalidad <strong>En mesa</strong> (configurado solo para Retiro / Delivery).
+                  Podés compartir o imprimir este QR general en mostrador, vidriera o folletos para que tus clientes hagan pedidos directamente desde su celular.
+                </p>
+              )}
+            </div>
+          </div>
+
           <div className="rounded-2xl bg-navy-light border border-ivory/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <h3 className="text-sm font-bold text-ivory">Link de tu Carta Digital</h3>
               <p className="text-xs text-gold font-mono break-all">{baseCartaUrl}</p>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
-              <label className="text-xs text-ivory/60">Mesas:</label>
-              <input
-                type="number" min={1} max={40} value={tableCount}
-                onChange={(e) => setTableCount(Math.max(1, Math.min(40, Number(e.target.value) || 1)))}
-                className="w-16 bg-white/5 border border-ivory/15 rounded-xl px-2.5 py-1.5 text-sm text-ivory text-center"
-              />
+              {operatesWithTables && (
+                <>
+                  <label className="text-xs text-ivory/60">Cantidad de mesas:</label>
+                  <input
+                    type="number" min={1} max={40} value={tableCount}
+                    onChange={(e) => setTableCount(Math.max(1, Math.min(40, Number(e.target.value) || 1)))}
+                    className="w-16 bg-white/5 border border-ivory/15 rounded-xl px-2.5 py-1.5 text-sm text-ivory text-center"
+                  />
+                </>
+              )}
               <button
                 onClick={() => { navigator.clipboard.writeText(baseCartaUrl); toast.success('Link copiado'); }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
@@ -625,26 +662,53 @@ export default function CartaAdminPage() {
                 onClick={() => window.print()}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold text-navy text-xs font-bold"
               >
-                <Printer className="w-3.5 h-3.5" /> Imprimir QRs
+                <Printer className="w-3.5 h-3.5" /> {operatesWithTables ? 'Imprimir QRs' : 'Imprimir QR'}
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {Array.from({ length: tableCount }, (_, idx) => idx + 1).map((mesa) => {
-              const url = `${baseCartaUrl}?mesa=${mesa}`;
-              const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(url)}`;
-              return (
-                <div key={mesa} className="rounded-2xl bg-navy-light border border-ivory/10 p-4 flex flex-col items-center text-center gap-2.5">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-gold">Mesa {mesa}</span>
-                  <div className="bg-white p-2.5 rounded-xl">
-                    <img src={qrSrc} alt={`QR Mesa ${mesa}`} width={140} height={140} className="block" />
+          {operatesWithTables ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              {Array.from({ length: tableCount }, (_, idx) => idx + 1).map((mesa) => {
+                const url = `${baseCartaUrl}?mesa=${mesa}`;
+                const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(url)}`;
+                return (
+                  <div key={mesa} className="rounded-2xl bg-navy-light border border-ivory/10 p-4 flex flex-col items-center text-center gap-2.5">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-gold">Mesa {mesa}</span>
+                    <div className="bg-white p-2.5 rounded-xl">
+                      <img src={qrSrc} alt={`QR Mesa ${mesa}`} width={140} height={140} className="block" />
+                    </div>
+                    <p className="text-[11px] text-ivory/55">{tenant?.name}</p>
+                    <p className="text-[10px] text-ivory/35 font-mono">?mesa={mesa}</p>
                   </div>
-                  <p className="text-[11px] text-ivory/55">{tenant?.name}</p>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-navy-light border border-ivory/10 p-6 flex flex-col sm:flex-row items-center gap-6">
+              <div className="bg-white p-3 rounded-2xl flex-shrink-0">
+                <img
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(baseCartaUrl)}`}
+                  alt="QR Carta Digital"
+                  width={180}
+                  height={180}
+                  className="block"
+                />
+              </div>
+              <div className="space-y-2 text-center sm:text-left">
+                <h4 className="text-base font-bold text-ivory">QR General de Pedidos</h4>
+                <p className="text-xs text-ivory/60 max-w-md leading-relaxed">
+                  Al escanear este código, tus clientes accederán directamente a la carta con las modalidades de entrega activas de tu comercio.
+                </p>
+                <Link
+                  href="/settings"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold hover:underline pt-1"
+                >
+                  <Settings className="w-3.5 h-3.5" /> Configurar modalidades de entrega o activar mesas
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
