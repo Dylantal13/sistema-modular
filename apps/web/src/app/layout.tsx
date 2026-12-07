@@ -16,6 +16,9 @@ export const metadata: Metadata = {
     statusBarStyle: 'black-translucent',
     title: 'Sistema Modular',
   },
+  other: {
+    'mobile-web-app-capable': 'yes',
+  },
   icons: {
     icon: [{ url: '/favicon-clean.png', sizes: '64x64', type: 'image/png' }],
     shortcut: ['/favicon-clean.png'],

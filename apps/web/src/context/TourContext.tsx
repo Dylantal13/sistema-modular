@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useRef, ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
@@ -40,7 +40,17 @@ const WELCOME_TOUR: TourStep[] = [
 ];
 
 const MODULE_TOURS: Record<string, TourStep[]> = {
-  '/dashboard': WELCOME_TOUR,
+  '/dashboard': [
+    {
+      title: 'Panel Principal (Inicio)',
+      description: 'Acá ves el resumen general de tu comercio: ventas del día, alertas de stock bajo, accesos rápidos y actividad reciente.',
+    },
+    {
+      title: 'Navegación por Módulos',
+      description: 'Desde el menú lateral izquierdo entrás a cada módulo activo de tu plan. En cada pantalla podés volver a tocar ? para ver su guía específica.',
+      selector: '[data-tour="sidebar"]',
+    },
+  ],
   '/pos': [
     {
       title: 'Punto de Venta (POS)',
@@ -134,6 +144,124 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
       description: 'Definí si tu comercio trabaja con mesas, retiro o delivery, y activá/desactivá módulos organizados por categoría.',
     },
   ],
+  '/ventas': [
+    {
+      title: 'Historial de Ventas',
+      description: 'Consultá todas las ventas registradas, filtrá por fecha o medio de pago y revisá el detalle de cada ticket.',
+    },
+    {
+      title: 'Comprobantes y Facturación',
+      description: 'Desde cada venta podés ver o emitir comprobantes (remito, manual o factura electrónica ARCA) y reimprimir tickets.',
+    },
+  ],
+  '/caja': [
+    {
+      title: 'Apertura y Cierre de Caja',
+      description: 'Iniciá tu jornada abriendo la caja con el efectivo inicial. Al finalizar, cerrá el turno para comparar el monto esperado vs. el real.',
+    },
+    {
+      title: 'Ingresos y Egresos Manuales',
+      description: 'Registrá retiros de efectivo, pagos a proveedores o ingresos extra para mantener el arqueo siempre exacto.',
+    },
+  ],
+  '/promociones': [
+    {
+      title: 'Campañas y Descuentos',
+      description: 'Creá promociones por porcentaje o monto fijo aplicables a toda la venta, a una categoría o a productos puntuales.',
+    },
+    {
+      title: 'Acumulables en el POS',
+      description: 'Las promociones activas aparecen automáticamente en el Punto de Venta y pueden acumularse varias en un mismo ticket.',
+    },
+  ],
+  '/categories': [
+    {
+      title: 'Categorías de Inventario',
+      description: 'Organizá tus productos en categorías claras para filtrar más rápido en el POS, aplicar aumentos masivos y ver reportes por rubro.',
+    },
+  ],
+  '/compras': [
+    {
+      title: 'Órdenes de Compra',
+      description: 'Registrá ingresos de mercadería de tus proveedores para actualizar automáticamente el stock y los costos de tus productos.',
+    },
+    {
+      title: 'Escaneo de Facturas (OCR)',
+      description: 'También podés subir o fotografiar facturas de compra para acelerar la carga de ítems al inventario.',
+    },
+  ],
+  '/pedidos-auto': [
+    {
+      title: 'Reposición Automática',
+      description: 'Visualizá los productos que cayeron por debajo de su stock mínimo y generá pedidos de reposición a tus proveedores.',
+    },
+  ],
+  '/expiry': [
+    {
+      title: 'Control de Vencimientos y Lotes',
+      description: 'Monitoreá los lotes próximos a vencer para priorizar su venta (FIFO) y evitar pérdidas de mercadería.',
+    },
+  ],
+  '/billing': [
+    {
+      title: 'Facturación Electrónica ARCA / AFIP',
+      description: 'Emití facturas electrónicas con CAE y revisá el estado de la cola de comprobantes pendientes.',
+    },
+  ],
+  '/cuenta-corriente': [
+    {
+      title: 'Cuenta Corriente de Clientes',
+      description: 'Gestioná límites de crédito, saldos pendientes y registrá pagos parciales o totales con historial detallado.',
+    },
+  ],
+  '/cotizaciones': [
+    {
+      title: 'Presupuestos y Cotizaciones',
+      description: 'Armá presupuestos formales con fecha de validez, enviáselos al cliente y hacé seguimiento de su estado (Borrador, Enviado, Aceptado).',
+    },
+  ],
+  '/devoluciones': [
+    {
+      title: 'Devoluciones y Reposición de Stock',
+      description: 'Registrá devoluciones de productos de venta indicando el motivo y el N° de venta original: el stock se repone automáticamente.',
+    },
+  ],
+  '/gastos': [
+    {
+      title: 'Gastos Operativos',
+      description: 'Cargá egresos fijos y variables (alquiler, servicios, sueldos, insumos) para reflejar la rentabilidad real en tus reportes financieros.',
+    },
+  ],
+  '/stats': [
+    {
+      title: 'Estadísticas de Ventas',
+      description: 'Analizá la evolución de tus ingresos, medios de pago más usados y los productos con mayor rotación.',
+    },
+  ],
+  '/financiero': [
+    {
+      title: 'Reportes Financieros',
+      description: 'Consultá tu estado de resultados (P&L), márgenes brutos y flujo de caja consolidado entre ventas, compras y gastos.',
+    },
+  ],
+  '/live': [
+    {
+      title: 'Panel en Vivo',
+      description: 'Seguí las ventas, caja y actividad operativa del día en tiempo real desde un tablero centralizado.',
+    },
+  ],
+  '/notificaciones': [
+    {
+      title: 'Alertas y Notificaciones Automáticas',
+      description: 'Configurá reglas para recibir avisos automáticos por stock bajo, vencimientos o resúmenes diarios.',
+    },
+  ],
+  '/audit': [
+    {
+      title: 'Auditoría del Sistema',
+      description: 'Revisá el registro completo de acciones (creaciones, ediciones, eliminaciones e inicios de sesión) con usuario y fecha.',
+    },
+  ],
 };
 
 interface TourContextType {
@@ -161,13 +289,20 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const [steps, setSteps] = useState<TourStep[]>(WELCOME_TOUR);
   const [currentStep, setCurrentStep] = useState(0);
   const [dontShowAgain, setDontShowAgain] = useState(false);
-  const [welcomeCheckedForUser, setWelcomeCheckedForUser] = useState<string | null>(null);
+  const welcomeCheckedRef = useRef<string | null>(null);
 
   // Auto-open welcome tour on login/entry if user hasn't opted out
   useEffect(() => {
-    if (!isAuthenticated || !user) return;
-    if (welcomeCheckedForUser === user.id) return;
-    setWelcomeCheckedForUser(user.id);
+    if (!isAuthenticated || !user) {
+      welcomeCheckedRef.current = null;
+      return;
+    }
+    // No abrir sobre páginas públicas o de login
+    if (pathname === '/' || pathname === '/login' || pathname === '/signup' || pathname.startsWith('/carta/')) {
+      return;
+    }
+    if (welcomeCheckedRef.current === user.id) return;
+    welcomeCheckedRef.current = user.id;
 
     const localKey = `tour_hide_welcome_${user.id}`;
     const hiddenLocally = typeof window !== 'undefined' && localStorage.getItem(localKey) === '1';
@@ -176,15 +311,15 @@ export function TourProvider({ children }: { children: ReactNode }) {
       setIsWelcomeMode(true);
       setCurrentStep(0);
       setDontShowAgain(false);
-      // Slight delay so layout mounts cleanly
-      const t = setTimeout(() => setIsOpen(true), 600);
+      const t = setTimeout(() => setIsOpen(true), 450);
       return () => clearTimeout(t);
     }
-  }, [isAuthenticated, user, welcomeCheckedForUser]);
+  }, [isAuthenticated, user, pathname]);
 
   const startModuleTour = useCallback(
     (overridePath?: string) => {
-      const key = overridePath ?? pathname;
+      const raw = overridePath ?? pathname;
+      const key = raw.replace(/\/+$/, '') || '/dashboard';
       const matched =
         MODULE_TOURS[key] ??
         Object.entries(MODULE_TOURS).find(([k]) => k !== '/' && key.startsWith(k))?.[1] ??

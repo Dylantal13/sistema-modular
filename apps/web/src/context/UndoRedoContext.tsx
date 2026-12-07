@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useRef, ReactNode } from 'react';
 import { toast } from 'sonner';
 
 export interface UndoableAction {
@@ -30,61 +30,74 @@ export function UndoRedoProvider({ children }: { children: ReactNode }) {
   const [future, setFuture] = useState<UndoableAction[]>([]);
   const [isBusy, setIsBusy] = useState(false);
 
+  const pastRef = useRef<UndoableAction[]>([]);
+  const futureRef = useRef<UndoableAction[]>([]);
+  const busyRef = useRef(false);
+
+  const syncPast = (next: UndoableAction[]) => {
+    pastRef.current = next;
+    setPast(next);
+  };
+
+  const syncFuture = (next: UndoableAction[]) => {
+    futureRef.current = next;
+    setFuture(next);
+  };
+
   const pushAction = useCallback((action: UndoableAction) => {
-    setPast((prev) => [...prev.slice(-(MAX_HISTORY - 1)), action]);
-    setFuture([]);
+    syncPast([...pastRef.current.slice(-(MAX_HISTORY - 1)), action]);
+    syncFuture([]);
   }, []);
 
   const undo = useCallback(async () => {
-    if (isBusy) return;
-    let target: UndoableAction | undefined;
-    setPast((prev) => {
-      if (prev.length === 0) return prev;
-      target = prev[prev.length - 1];
-      return prev.slice(0, -1);
-    });
-    if (!target) return;
-    const action = target;
+    if (busyRef.current) return;
+    const currentPast = pastRef.current;
+    if (currentPast.length === 0) return;
+
+    const action = currentPast[currentPast.length - 1];
+    syncPast(currentPast.slice(0, -1));
+
+    busyRef.current = true;
     setIsBusy(true);
     try {
       await action.undo();
-      setFuture((prev) => [action, ...prev.slice(0, MAX_HISTORY - 1)]);
+      syncFuture([action, ...futureRef.current.slice(0, MAX_HISTORY - 1)]);
       toast.success(`Deshecho: ${action.label}`);
     } catch (err) {
-      // Restore back to past stack on failure
-      setPast((prev) => [...prev, action]);
+      syncPast([...pastRef.current, action]);
       toast.error(err instanceof Error ? err.message : `No se pudo deshacer: ${action.label}`);
     } finally {
+      busyRef.current = false;
       setIsBusy(false);
     }
-  }, [isBusy]);
+  }, []);
 
   const redo = useCallback(async () => {
-    if (isBusy) return;
-    let target: UndoableAction | undefined;
-    setFuture((prev) => {
-      if (prev.length === 0) return prev;
-      target = prev[0];
-      return prev.slice(1);
-    });
-    if (!target) return;
-    const action = target;
+    if (busyRef.current) return;
+    const currentFuture = futureRef.current;
+    if (currentFuture.length === 0) return;
+
+    const action = currentFuture[0];
+    syncFuture(currentFuture.slice(1));
+
+    busyRef.current = true;
     setIsBusy(true);
     try {
       await action.redo();
-      setPast((prev) => [...prev.slice(-(MAX_HISTORY - 1)), action]);
+      syncPast([...pastRef.current.slice(-(MAX_HISTORY - 1)), action]);
       toast.success(`Rehecho: ${action.label}`);
     } catch (err) {
-      setFuture((prev) => [action, ...prev]);
+      syncFuture([action, ...futureRef.current]);
       toast.error(err instanceof Error ? err.message : `No se pudo rehacer: ${action.label}`);
     } finally {
+      busyRef.current = false;
       setIsBusy(false);
     }
-  }, [isBusy]);
+  }, []);
 
   const clearHistory = useCallback(() => {
-    setPast([]);
-    setFuture([]);
+    syncPast([]);
+    syncFuture([]);
   }, []);
 
   // Global Ctrl+Z / Ctrl+Y (and Cmd+Z / Cmd+Shift+Z on macOS)

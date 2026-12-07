@@ -289,21 +289,28 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
         {/* User footer */}
         <div className={clsx('border-t border-ivory/10 flex-shrink-0', collapsed ? 'p-2' : 'p-3')}>
-          <div className={clsx('flex items-center rounded-xl bg-white/5', collapsed ? 'justify-center p-2' : 'gap-2.5 px-2 py-2')}>
-            <div
-              title={collapsed ? `${user?.name ?? ''} (${user?.role === 'ADMIN' ? 'Administrador' : 'Empleado'})` : undefined}
-              className="w-8 h-8 bg-gradient-to-br from-gold to-gold-dark rounded-full flex items-center justify-center text-navy text-xs font-bold flex-shrink-0"
+          <div className={clsx('flex items-center rounded-xl bg-white/5', collapsed ? 'justify-center p-2' : 'gap-2 px-2 py-1.5')}>
+            <Link
+              href="/settings#mi-cuenta"
+              onClick={onClose}
+              title={collapsed ? `${user?.name ?? ''} — Ir a Mi cuenta` : 'Ir a Mi cuenta y Configuración'}
+              className={clsx(
+                'flex items-center min-w-0 rounded-lg hover:bg-white/5 transition-colors group',
+                collapsed ? 'justify-center' : 'flex-1 gap-2.5 py-0.5 pr-1',
+              )}
             >
-              {user?.name?.charAt(0).toUpperCase() ?? '?'}
-            </div>
-            <div className={clsx('flex-1 min-w-0', collapsed && 'md:hidden')}>
-              <p className="text-xs font-semibold text-ivory truncate">{user?.name}</p>
-              <p className="text-[10px] text-ivory/45 truncate">{user?.role === 'ADMIN' ? 'Administrador' : 'Empleado'}</p>
-            </div>
+              <div className="w-8 h-8 bg-gradient-to-br from-gold to-gold-dark rounded-full flex items-center justify-center text-navy text-xs font-bold flex-shrink-0 group-hover:ring-2 group-hover:ring-gold/50 transition-all">
+                {user?.name?.charAt(0).toUpperCase() ?? '?'}
+              </div>
+              <div className={clsx('flex-1 min-w-0', collapsed && 'md:hidden')}>
+                <p className="text-xs font-semibold text-ivory group-hover:text-gold truncate transition-colors">{user?.name}</p>
+                <p className="text-[10px] text-ivory/45 truncate">{user?.role === 'ADMIN' ? 'Administrador' : 'Empleado'}</p>
+              </div>
+            </Link>
             <button
               onClick={logout}
               title="Cerrar sesión"
-              className={clsx('p-1.5 text-ivory/40 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors', collapsed && 'md:hidden')}
+              className={clsx('p-1.5 text-ivory/40 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors flex-shrink-0', collapsed && 'md:hidden')}
             >
               <LogOut className="w-4 h-4" />
             </button>

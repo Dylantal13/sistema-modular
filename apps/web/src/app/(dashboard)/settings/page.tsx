@@ -475,6 +475,159 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      {/* ── User profile editable con verificación de seguridad (#18) ───────── */}
+      <div id="mi-cuenta" className="scroll-mt-6 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <User className="w-3.5 h-3.5 text-gold/60" />
+            <h3 className="text-sm font-semibold text-ivory">Mi cuenta</h3>
+          </div>
+          {!editingProfile && (
+            <button
+              type="button"
+              onClick={() => setEditingProfile(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
+            >
+              <Pencil className="w-3 h-3" /> Editar perfil y seguridad
+            </button>
+          )}
+        </div>
+        <div className="px-5 py-4 space-y-3">
+          {editingProfile ? (
+            <form onSubmit={handleSaveProfile} className="space-y-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-ivory/55 mb-1">Nombre *</label>
+                  <input
+                    required
+                    value={profileForm.name}
+                    onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-ivory/55 mb-1">Email *</label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="email"
+                      required
+                      value={profileForm.email}
+                      onChange={(e) => {
+                        setProfileForm({ ...profileForm, email: e.target.value });
+                        setEmailCodeSent(false);
+                      }}
+                      className="flex-1 bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                    />
+                    {profileForm.email.trim().toLowerCase() !== (user?.email ?? '').toLowerCase() && (
+                      <button
+                        type="button"
+                        disabled={sendingEmailCode}
+                        onClick={handleRequestEmailCode}
+                        className="px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-[11px] font-semibold whitespace-nowrap disabled:opacity-50"
+                      >
+                        {sendingEmailCode ? 'Enviando...' : 'Enviar código'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {emailCodeSent && (
+                <div className="p-3 rounded-xl bg-gold/10 border border-gold/25 space-y-2">
+                  <label className="block text-xs font-semibold text-gold">
+                    Código de verificación enviado al nuevo correo
+                  </label>
+                  <input
+                    value={profileForm.emailVerificationCode}
+                    onChange={(e) => setProfileForm({ ...profileForm, emailVerificationCode: e.target.value })}
+                    placeholder="Ingresá los 6 dígitos"
+                    className="w-full bg-navy border border-gold/30 rounded-xl px-3 py-2 text-sm text-ivory font-mono tracking-widest outline-none"
+                  />
+                  {devEmailCode && (
+                    <p className="text-[11px] text-ivory/60">Modo desarrollo · Código: <strong className="text-gold">{devEmailCode}</strong></p>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-ivory/55 mb-1">Nueva contraseña (opcional)</label>
+                  <input
+                    type="password"
+                    value={profileForm.newPassword}
+                    onChange={(e) => setProfileForm({ ...profileForm, newPassword: e.target.value })}
+                    placeholder="Dejar vacío para no cambiar"
+                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-ivory/55 mb-1">PIN operativo de 4 dígitos (opcional)</label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={profileForm.pin}
+                    onChange={(e) => setProfileForm({ ...profileForm, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+                    placeholder="••••"
+                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory tracking-[0.4em] text-center outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-1.5">
+                <label className="block text-xs font-semibold text-amber-300">
+                  Verificación de seguridad: ingresá tu contraseña actual *
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={profileForm.currentPassword}
+                  onChange={(e) => setProfileForm({ ...profileForm, currentPassword: e.target.value })}
+                  placeholder="Tu contraseña actual para confirmar cambios"
+                  className="w-full bg-navy border border-amber-500/30 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingProfile(false);
+                    setEmailCodeSent(false);
+                    setDevEmailCode(null);
+                  }}
+                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white/5 text-ivory/60 hover:text-ivory text-xs font-medium"
+                >
+                  <X className="w-3.5 h-3.5" /> Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={profileSaving}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                >
+                  {profileSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  Confirmar y guardar
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <Row label="Nombre">{user?.name ?? '—'}</Row>
+              <Row label="Email">{user?.email ?? '—'}</Row>
+              <Row label="Rol">
+                <span className={`px-2 py-0.5 rounded-lg border text-xs font-semibold ${
+                  user?.role === 'ADMIN'
+                    ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                    : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                }`}>
+                  {user?.role === 'ADMIN' ? 'Administrador' : 'Empleado'}
+                </span>
+              </Row>
+            </>
+          )}
+        </div>
+      </div>
+
       {/* ── Modalidades de entrega / Operación con mesas (#04) ─────────────── */}
       {user?.role === 'ADMIN' && (
         <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
@@ -627,159 +780,6 @@ export default function SettingsPage() {
               </div>
             </div>
           ))}
-        </div>
-      </div>
-
-      {/* ── User profile editable con verificación de seguridad (#18) ───────── */}
-      <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <User className="w-3.5 h-3.5 text-gold/60" />
-            <h3 className="text-sm font-semibold text-ivory">Mi cuenta</h3>
-          </div>
-          {!editingProfile && (
-            <button
-              type="button"
-              onClick={() => setEditingProfile(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
-            >
-              <Pencil className="w-3 h-3" /> Editar perfil y seguridad
-            </button>
-          )}
-        </div>
-        <div className="px-5 py-4 space-y-3">
-          {editingProfile ? (
-            <form onSubmit={handleSaveProfile} className="space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-ivory/55 mb-1">Nombre *</label>
-                  <input
-                    required
-                    value={profileForm.name}
-                    onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-ivory/55 mb-1">Email *</label>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="email"
-                      required
-                      value={profileForm.email}
-                      onChange={(e) => {
-                        setProfileForm({ ...profileForm, email: e.target.value });
-                        setEmailCodeSent(false);
-                      }}
-                      className="flex-1 bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
-                    />
-                    {profileForm.email.trim().toLowerCase() !== (user?.email ?? '').toLowerCase() && (
-                      <button
-                        type="button"
-                        disabled={sendingEmailCode}
-                        onClick={handleRequestEmailCode}
-                        className="px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-[11px] font-semibold whitespace-nowrap disabled:opacity-50"
-                      >
-                        {sendingEmailCode ? 'Enviando...' : 'Enviar código'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {emailCodeSent && (
-                <div className="p-3 rounded-xl bg-gold/10 border border-gold/25 space-y-2">
-                  <label className="block text-xs font-semibold text-gold">
-                    Código de verificación enviado al nuevo correo
-                  </label>
-                  <input
-                    value={profileForm.emailVerificationCode}
-                    onChange={(e) => setProfileForm({ ...profileForm, emailVerificationCode: e.target.value })}
-                    placeholder="Ingresá los 6 dígitos"
-                    className="w-full bg-navy border border-gold/30 rounded-xl px-3 py-2 text-sm text-ivory font-mono tracking-widest outline-none"
-                  />
-                  {devEmailCode && (
-                    <p className="text-[11px] text-ivory/60">Modo desarrollo · Código: <strong className="text-gold">{devEmailCode}</strong></p>
-                  )}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-ivory/55 mb-1">Nueva contraseña (opcional)</label>
-                  <input
-                    type="password"
-                    value={profileForm.newPassword}
-                    onChange={(e) => setProfileForm({ ...profileForm, newPassword: e.target.value })}
-                    placeholder="Dejar vacío para no cambiar"
-                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-ivory/55 mb-1">PIN operativo de 4 dígitos (opcional)</label>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    value={profileForm.pin}
-                    onChange={(e) => setProfileForm({ ...profileForm, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
-                    placeholder="••••"
-                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory tracking-[0.4em] text-center outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-1.5">
-                <label className="block text-xs font-semibold text-amber-300">
-                  Verificación de seguridad: ingresá tu contraseña actual *
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={profileForm.currentPassword}
-                  onChange={(e) => setProfileForm({ ...profileForm, currentPassword: e.target.value })}
-                  placeholder="Tu contraseña actual para confirmar cambios"
-                  className="w-full bg-navy border border-amber-500/30 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingProfile(false);
-                    setEmailCodeSent(false);
-                    setDevEmailCode(null);
-                  }}
-                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white/5 text-ivory/60 hover:text-ivory text-xs font-medium"
-                >
-                  <X className="w-3.5 h-3.5" /> Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={profileSaving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
-                >
-                  {profileSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                  Confirmar y guardar
-                </button>
-              </div>
-            </form>
-          ) : (
-            <>
-              <Row label="Nombre">{user?.name ?? '—'}</Row>
-              <Row label="Email">{user?.email ?? '—'}</Row>
-              <Row label="Rol">
-                <span className={`px-2 py-0.5 rounded-lg border text-xs font-semibold ${
-                  user?.role === 'ADMIN'
-                    ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
-                    : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                }`}>
-                  {user?.role === 'ADMIN' ? 'Administrador' : 'Empleado'}
-                </span>
-              </Row>
-            </>
-          )}
         </div>
       </div>
 

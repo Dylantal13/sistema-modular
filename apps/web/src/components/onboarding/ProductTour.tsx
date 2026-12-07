@@ -33,13 +33,27 @@ export default function ProductTour() {
       return;
     }
 
+    const el = document.querySelector(step.selector);
+    if (!el) {
+      setRect(null);
+      return;
+    }
+
+    // Asegura que el elemento objetivo (ej. Configuración al fondo del sidebar) sea visible
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+
     const updateRect = () => {
-      const el = document.querySelector(step.selector!);
-      if (!el) {
+      const target = document.querySelector(step.selector!);
+      if (!target) {
         setRect(null);
         return;
       }
-      const r = el.getBoundingClientRect();
+      const r = target.getBoundingClientRect();
+      // Si el elemento quedó completamente fuera de la pantalla, mostrar tarjeta centrada
+      if (r.width === 0 || r.height === 0 || r.bottom < 0 || r.top > window.innerHeight) {
+        setRect(null);
+        return;
+      }
       setRect({
         top: Math.max(8, r.top - 6),
         left: Math.max(8, r.left - 6),
@@ -49,9 +63,13 @@ export default function ProductTour() {
     };
 
     updateRect();
+    const t1 = setTimeout(updateRect, 180);
+    const t2 = setTimeout(updateRect, 420);
     window.addEventListener('resize', updateRect);
     window.addEventListener('scroll', updateRect, true);
     return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
       window.removeEventListener('resize', updateRect);
       window.removeEventListener('scroll', updateRect, true);
     };
@@ -73,24 +91,32 @@ export default function ProductTour() {
   const isFirst = currentStep === 0;
   const isLast = currentStep === steps.length - 1;
 
-  // Position floating card near highlighted element or centered
+  // Position floating card near highlighted element, always clamped inside viewport
   const cardStyle: React.CSSProperties = rect
     ? (() => {
         const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
         const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-        const cardW = 380;
-        const cardH = 260;
+        const cardW = Math.min(380, vw - 32);
+        const cardH = 300;
+        const margin = 16;
 
-        let top = rect.top + rect.height + 16;
+        let top = rect.top + rect.height + margin;
         let left = rect.left;
 
-        if (top + cardH > vh - 16) {
-          top = Math.max(16, rect.top - cardH - 16);
+        // Si el elemento está a la izquierda (ej. sidebar o ítem del menú) y hay espacio a la derecha, ubicar a la derecha
+        if (rect.left + rect.width + margin + cardW <= vw - margin && rect.width < vw * 0.45) {
+          left = rect.left + rect.width + margin;
+          top = Math.min(Math.max(margin, rect.top), Math.max(margin, vh - cardH - margin));
+        } else {
+          // Sino intentar debajo; si no entra, arriba; y siempre clamplear dentro de la pantalla
+          if (top + cardH > vh - margin) {
+            top = rect.top - cardH - margin;
+          }
+          top = Math.min(Math.max(margin, top), Math.max(margin, vh - cardH - margin));
+          left = Math.min(Math.max(margin, left), Math.max(margin, vw - cardW - margin));
         }
-        if (left + cardW > vw - 16) {
-          left = Math.max(16, vw - cardW - 16);
-        }
-        return { position: 'fixed', top, left, width: Math.min(cardW, vw - 32) };
+
+        return { position: 'fixed', top, left, width: cardW, maxHeight: vh - margin * 2, overflowY: 'auto' };
       })()
     : {};
 

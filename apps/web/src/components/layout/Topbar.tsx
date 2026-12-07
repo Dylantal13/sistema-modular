@@ -108,9 +108,9 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
           onClick={() => startModuleTour(pathname)}
           title="Guía interactiva de esta pantalla (?)"
           aria-label="Abrir tutorial guiado"
-          className="p-2 text-ivory/55 hover:text-gold hover:bg-gold/10 rounded-xl transition-colors"
+          className="p-2 text-gold/85 hover:text-gold bg-gold/10 hover:bg-gold/20 border border-gold/25 rounded-xl transition-colors"
         >
-          <HelpCircle className="w-4 h-4" />
+          <HelpCircle className="w-5 h-5" />
         </button>
 
         {subscription?.hasPOS && pathname !== '/pos' && (
@@ -140,21 +140,27 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
 
         {/* User pill */}
         <div className="flex items-center gap-2.5 pl-1">
-          <div className="w-7 h-7 bg-gradient-to-br from-gold to-gold-dark rounded-full flex items-center justify-center text-navy text-xs font-bold flex-shrink-0">
-            {user?.name?.charAt(0).toUpperCase() ?? '?'}
-          </div>
-          <div className="hidden sm:block leading-tight">
-            <p className="text-sm font-medium text-ivory">{user?.name}</p>
-          </div>
-          <span
-            className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold tracking-wide ${
-              user?.role === 'ADMIN'
-                ? 'bg-gold/15 text-gold border border-gold/25'
-                : 'bg-white/5 text-ivory/50 border border-white/10'
-            }`}
+          <Link
+            href="/settings#mi-cuenta"
+            title="Ir a Mi cuenta y Configuración"
+            className="flex items-center gap-2.5 rounded-xl px-1.5 py-1 hover:bg-white/5 transition-colors group"
           >
-            {user?.role === 'ADMIN' ? 'Admin' : 'Empleado'}
-          </span>
+            <div className="w-7 h-7 bg-gradient-to-br from-gold to-gold-dark rounded-full flex items-center justify-center text-navy text-xs font-bold flex-shrink-0 group-hover:ring-2 group-hover:ring-gold/50 transition-all">
+              {user?.name?.charAt(0).toUpperCase() ?? '?'}
+            </div>
+            <div className="hidden sm:block leading-tight">
+              <p className="text-sm font-medium text-ivory group-hover:text-gold transition-colors">{user?.name}</p>
+            </div>
+            <span
+              className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold tracking-wide ${
+                user?.role === 'ADMIN'
+                  ? 'bg-gold/15 text-gold border border-gold/25'
+                  : 'bg-white/5 text-ivory/50 border border-white/10'
+              }`}
+            >
+              {user?.role === 'ADMIN' ? 'Admin' : 'Empleado'}
+            </span>
+          </Link>
 
           <button
             onClick={logout}
