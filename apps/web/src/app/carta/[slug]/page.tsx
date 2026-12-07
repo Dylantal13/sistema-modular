@@ -31,6 +31,9 @@ interface MenuData {
     phone: string | null;
     operatesWithTables?: boolean;
     deliveryModes?: string[];
+    menuBannerUrl?: string | null;
+    menuSubtitle?: string | null;
+    menuAccentColor?: string | null;
   };
   categories: Array<{ id: string; name: string }>;
   products: MenuProduct[];
@@ -263,30 +266,56 @@ export default function PublicCartaPage() {
 
   return (
     <div className="min-h-screen bg-navy text-ivory pb-32">
-      {/* ── HERO DEL LOCAL ── */}
+      {/* ── HERO DEL LOCAL (con foto de portada personalizable) ── */}
       <div className="relative overflow-hidden bg-gradient-to-br from-navy-light via-navy to-navy-muted border-b border-ivory/10">
-        <div aria-hidden className="pointer-events-none absolute -top-24 right-0 w-80 h-80 rounded-full bg-gold/15 blur-[100px]" />
-        <div className="relative max-w-4xl mx-auto px-4 sm:px-6 pt-7 pb-6">
-          <div className="flex items-start justify-between gap-4">
+        {data.tenant.menuBannerUrl ? (
+          <>
+            <img
+              src={data.tenant.menuBannerUrl}
+              alt={data.tenant.name}
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+            <div
+              aria-hidden
+              className="absolute inset-0 bg-gradient-to-t from-navy via-navy/75 to-navy/35"
+            />
+          </>
+        ) : (
+          <div aria-hidden className="pointer-events-none absolute -top-24 right-0 w-80 h-80 rounded-full bg-gold/15 blur-[100px]" />
+        )}
+        <div
+          className={`relative max-w-4xl mx-auto px-4 sm:px-6 ${
+            data.tenant.menuBannerUrl ? 'pt-20 sm:pt-28 pb-7' : 'pt-8 pb-6'
+          }`}
+        >
+          <div className="flex items-end justify-between gap-4">
             <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-semibold text-emerald-400 mb-2.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Carta Digital · Pedí desde tu celular
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-ivory">
+              <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-ivory drop-shadow">
                 {data.tenant.name}
               </h1>
-              <div className="flex items-center gap-4 text-xs text-ivory/60 mt-2 flex-wrap">
+              {data.tenant.menuSubtitle && (
+                <p className="text-xs sm:text-sm text-ivory/80 mt-1.5 max-w-xl leading-relaxed">
+                  {data.tenant.menuSubtitle}
+                </p>
+              )}
+              <div className="flex items-center gap-4 text-xs text-ivory/75 mt-2.5 flex-wrap">
                 {data.tenant.address && (
-                  <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-gold" /> {data.tenant.address}</span>
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5" style={{ color: data.tenant.menuAccentColor || '#efba34' }} /> {data.tenant.address}
+                  </span>
                 )}
                 {data.tenant.phone && (
-                  <span className="inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5 text-gold" /> {data.tenant.phone}</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Phone className="w-3.5 h-3.5" style={{ color: data.tenant.menuAccentColor || '#efba34' }} /> {data.tenant.phone}
+                  </span>
                 )}
               </div>
             </div>
             {operatesWithTables && tableNumber && (
-              <div className="px-4 py-2 rounded-2xl bg-gold text-navy font-extrabold text-sm shadow-lg shadow-gold/25 flex-shrink-0 text-center">
+              <div
+                className="px-4 py-2 rounded-2xl text-navy font-extrabold text-sm shadow-lg flex-shrink-0 text-center"
+                style={{ backgroundColor: data.tenant.menuAccentColor || '#efba34' }}
+              >
                 <span className="block text-[9px] uppercase tracking-wider opacity-75 leading-none">Mesa</span>
                 <span className="text-lg leading-tight">{tableNumber}</span>
               </div>

@@ -25,7 +25,17 @@ export default function ProductTour() {
   } = useTour();
 
   const [rect, setRect] = useState<HighlightRect | null>(null);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1024,
+  );
   const step = steps[currentStep];
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     if (!isOpen || !step?.selector) {
@@ -91,10 +101,13 @@ export default function ProductTour() {
   const isFirst = currentStep === 0;
   const isLast = currentStep === steps.length - 1;
 
-  // Position floating card near highlighted element, always clamped inside viewport
-  const cardStyle: React.CSSProperties = rect
+  const isMobile = viewportWidth < 768;
+  const useAnchoredPosition = Boolean(rect && !isMobile);
+
+  // Position floating card near highlighted element on desktop, always clamped inside viewport
+  const cardStyle: React.CSSProperties = useAnchoredPosition && rect
     ? (() => {
-        const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+        const vw = viewportWidth;
         const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
         const cardW = Math.min(380, vw - 32);
         const cardH = 300;
@@ -108,7 +121,6 @@ export default function ProductTour() {
           left = rect.left + rect.width + margin;
           top = Math.min(Math.max(margin, rect.top), Math.max(margin, vh - cardH - margin));
         } else {
-          // Sino intentar debajo; si no entra, arriba; y siempre clamplear dentro de la pantalla
           if (top + cardH > vh - margin) {
             top = rect.top - cardH - margin;
           }
@@ -120,6 +132,104 @@ export default function ProductTour() {
       })()
     : {};
 
+  const cardBody = (
+    <div
+      className={
+        useAnchoredPosition
+          ? 'z-[130] bg-navy-light border border-gold/35 rounded-2xl shadow-2xl shadow-black/60 p-5 animate-scale-in'
+          : 'pointer-events-auto w-full max-w-md max-h-[85vh] overflow-y-auto bg-navy-light border border-gold/35 rounded-2xl shadow-2xl shadow-black/60 p-5 sm:p-6 animate-scale-in'
+      }
+      style={cardStyle}
+    >
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center text-gold flex-shrink-0">
+            {isWelcomeMode ? <Sparkles className="w-4 h-4" /> : <Compass className="w-4 h-4" />}
+          </div>
+          <div className="min-w-0">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-gold">
+              {isWelcomeMode ? 'Guía de Bienvenida' : 'Tutorial del Módulo'} · Paso {currentStep + 1} de {steps.length}
+            </span>
+            <h3 className="text-sm font-bold text-ivory leading-snug">{step.title}</h3>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={closeTour}
+          className="p-1.5 rounded-lg text-ivory/40 hover:text-ivory hover:bg-white/5 transition-colors flex-shrink-0"
+          aria-label="Cerrar tutorial"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <p className="text-xs text-ivory/75 leading-relaxed mb-3">{step.description}</p>
+
+      {step.tip && (
+        <div className="px-3 py-2 rounded-xl bg-gold/10 border border-gold/20 text-[11px] text-gold/90 mb-3 leading-relaxed">
+          {step.tip}
+        </div>
+      )}
+
+      {/* Step dots */}
+      <div className="flex items-center gap-1.5 mb-4">
+        {steps.map((_, idx) => (
+          <span
+            key={idx}
+            className={
+              idx === currentStep
+                ? 'h-1.5 w-6 rounded-full bg-gold transition-all'
+                : 'h-1.5 w-1.5 rounded-full bg-ivory/20 transition-all'
+            }
+          />
+        ))}
+      </div>
+
+      {isWelcomeMode && (
+        <label className="flex items-center gap-2 text-xs text-ivory/65 mb-4 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={dontShowAgain}
+            onChange={(e) => setDontShowAgain(e.target.checked)}
+            className="w-4 h-4 rounded border-gold/30 bg-navy accent-gold cursor-pointer"
+          />
+          <span>No volver a mostrar al iniciar</span>
+        </label>
+      )}
+
+      <div className="flex items-center justify-between gap-2 pt-2 border-t border-ivory/10">
+        <button
+          type="button"
+          onClick={closeTour}
+          className="text-xs text-ivory/45 hover:text-ivory px-2 py-1.5 rounded-lg transition-colors"
+        >
+          Cerrar
+        </button>
+
+        <div className="flex items-center gap-2">
+          {!isFirst && (
+            <button
+              type="button"
+              onClick={prevStep}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-ivory/15 text-xs font-medium text-ivory/80 hover:bg-white/5 transition-colors"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              Anterior
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={nextStep}
+            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-semibold transition-colors"
+          >
+            {isLast ? 'Finalizar' : 'Siguiente'}
+            {!isLast && <ChevronRight className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="fixed inset-0 z-[120] pointer-events-auto">
       {/* Backdrop */}
@@ -129,7 +239,7 @@ export default function ProductTour() {
       />
 
       {/* Spotlight ring around target element */}
-      {rect && (
+      {rect && !isMobile && (
         <div
           className="fixed rounded-2xl border-2 border-gold shadow-[0_0_0_9999px_rgba(0,0,0,0.45),0_0_28px_rgba(239,186,52,0.45)] pointer-events-none transition-all duration-300"
           style={{
@@ -142,101 +252,13 @@ export default function ProductTour() {
       )}
 
       {/* Floating Tour Card */}
-      <div
-        className={
-          rect
-            ? 'z-[130] bg-navy-light border border-gold/35 rounded-2xl shadow-2xl shadow-black/60 p-5 animate-scale-in'
-            : 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[92vw] max-w-md z-[130] bg-navy-light border border-gold/35 rounded-2xl shadow-2xl shadow-black/60 p-6 animate-scale-in'
-        }
-        style={cardStyle}
-      >
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center text-gold flex-shrink-0">
-              {isWelcomeMode ? <Sparkles className="w-4 h-4" /> : <Compass className="w-4 h-4" />}
-            </div>
-            <div>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-gold">
-                {isWelcomeMode ? 'Guía de Bienvenida' : 'Tutorial del Módulo'} · Paso {currentStep + 1} de {steps.length}
-              </span>
-              <h3 className="text-sm font-bold text-ivory leading-snug">{step.title}</h3>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={closeTour}
-            className="p-1.5 rounded-lg text-ivory/40 hover:text-ivory hover:bg-white/5 transition-colors"
-            aria-label="Cerrar tutorial"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      {useAnchoredPosition ? (
+        cardBody
+      ) : (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 pointer-events-none">
+          {cardBody}
         </div>
-
-        <p className="text-xs text-ivory/75 leading-relaxed mb-3">{step.description}</p>
-
-        {step.tip && (
-          <div className="px-3 py-2 rounded-xl bg-gold/10 border border-gold/20 text-[11px] text-gold/90 mb-3">
-            {step.tip}
-          </div>
-        )}
-
-        {/* Step dots */}
-        <div className="flex items-center gap-1.5 mb-4">
-          {steps.map((_, idx) => (
-            <span
-              key={idx}
-              className={
-                idx === currentStep
-                  ? 'h-1.5 w-6 rounded-full bg-gold transition-all'
-                  : 'h-1.5 w-1.5 rounded-full bg-ivory/20 transition-all'
-              }
-            />
-          ))}
-        </div>
-
-        {isWelcomeMode && (
-          <label className="flex items-center gap-2 text-xs text-ivory/65 mb-4 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={dontShowAgain}
-              onChange={(e) => setDontShowAgain(e.target.checked)}
-              className="w-4 h-4 rounded border-gold/30 bg-navy accent-gold cursor-pointer"
-            />
-            <span>No volver a mostrar al iniciar</span>
-          </label>
-        )}
-
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-ivory/10">
-          <button
-            type="button"
-            onClick={closeTour}
-            className="text-xs text-ivory/45 hover:text-ivory px-2 py-1.5 rounded-lg transition-colors"
-          >
-            Cerrar
-          </button>
-
-          <div className="flex items-center gap-2">
-            {!isFirst && (
-              <button
-                type="button"
-                onClick={prevStep}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-ivory/15 text-xs font-medium text-ivory/80 hover:bg-white/5 transition-colors"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                Anterior
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={nextStep}
-              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-semibold transition-colors"
-            >
-              {isLast ? 'Finalizar' : 'Siguiente'}
-              {!isLast && <ChevronRight className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -90,6 +90,9 @@ model Tenant {
   disabledModules    String[] @default([])
   operatesWithTables Boolean  @default(true)
   deliveryModes      String[] @default(["TABLE", "TAKEAWAY", "DELIVERY"])
+  menuBannerUrl      String?  @db.Text
+  menuSubtitle       String?
+  menuAccentColor    String?
   planId             String?
   plan      Plan?     @relation(fields: [planId], references: [id])
   createdAt DateTime @default(now())

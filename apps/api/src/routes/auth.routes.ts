@@ -39,7 +39,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
 
     const tenant = await prisma.tenant.findUnique({
       where: { slug: tenantSlug },
-      select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true },
+      select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Comercio no encontrado' });
@@ -88,7 +88,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor },
       subscription: { ...subscription, planName: planData?.name || null },
     });
   } catch (err: unknown) {
@@ -143,7 +143,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour, avatarUrl: matched.avatarUrl },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor },
       subscription: { ...subscription, planName: planData2?.name || null },
     });
   } catch (err: unknown) {
@@ -193,7 +193,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true },
+        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true },
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
@@ -239,6 +239,9 @@ const updateTenantSelfSchema = z.object({
   disabledModules: z.array(z.string()).optional(),
   operatesWithTables: z.boolean().optional(),
   deliveryModes: z.array(z.enum(['TABLE', 'TAKEAWAY', 'DELIVERY'])).min(1, 'Debe haber al menos una modalidad activa').optional(),
+  menuBannerUrl: z.string().max(4_000_000, 'La imagen de portada es demasiado pesada').nullable().optional(),
+  menuSubtitle: z.string().trim().max(180).nullable().optional(),
+  menuAccentColor: z.string().trim().max(20).nullable().optional(),
 });
 
 router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Response) => {
@@ -278,8 +281,11 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.disabledModules !== undefined ? { disabledModules: d.disabledModules } : {}),
         ...(d.operatesWithTables !== undefined ? { operatesWithTables: d.operatesWithTables } : {}),
         ...(nextDeliveryModes !== undefined ? { deliveryModes: nextDeliveryModes } : {}),
+        ...(d.menuBannerUrl !== undefined ? { menuBannerUrl: d.menuBannerUrl || null } : {}),
+        ...(d.menuSubtitle !== undefined ? { menuSubtitle: d.menuSubtitle || null } : {}),
+        ...(d.menuAccentColor !== undefined ? { menuAccentColor: d.menuAccentColor || null } : {}),
       },
-      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true },
     });
 
     await prisma.auditLog.create({

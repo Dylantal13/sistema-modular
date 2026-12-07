@@ -23,6 +23,9 @@ export interface AuthTenant {
   disabledModules?: string[];
   operatesWithTables?: boolean;
   deliveryModes?: string[];
+  menuBannerUrl?: string | null;
+  menuSubtitle?: string | null;
+  menuAccentColor?: string | null;
 }
 
 export interface AuthSubscription {

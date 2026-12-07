@@ -31,7 +31,7 @@ export const PLAN_TIERS: PlanTierUI[] = [
     badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
     features: [
       'Hasta 2 usuarios (Titular + 1 empleado)',
-      'Punto de Venta (POS) offline + código de barras',
+      'Punto de Venta (POS) rápido para mostrador y celular',
       'Carta Digital QR + Monitor de Pedidos / Cocina',
       'Promociones acumulables y Control de Caja',
       'Inventario, Categorías e Insumos Internos',

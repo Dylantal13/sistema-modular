@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   UtensilsCrossed, QrCode, RefreshCw, CheckCircle2, ChefHat,
   Bell, DollarSign, ExternalLink, Copy, Printer, XCircle, Loader2,
-  Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Sparkles, Clock, X, Info, Settings,
+  Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Sparkles, Clock, X, Info, Settings, ArrowRight,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -419,15 +419,16 @@ export default function CartaAdminPage() {
         <div className="flex items-center gap-2 flex-wrap">
           <Link
             href="/pedidos"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-bold text-gold"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold shadow-md shadow-gold/20 transition-all"
           >
-            <ChefHat className="w-3.5 h-3.5" />
-            Abrir Monitor de Pedidos
+            <ChefHat className="w-4 h-4" />
+            Monitor de Pedidos
             {pendingOrders.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold">
+              <span className="px-1.5 py-0.5 rounded-full bg-navy text-gold text-[10px] font-extrabold">
                 {pendingOrders.length}
               </span>
             )}
+            <ArrowRight className="w-3.5 h-3.5" />
           </Link>
           {baseCartaUrl && (
             <a
@@ -481,18 +482,6 @@ export default function CartaAdminPage() {
           <QrCode className="w-4 h-4" />
           {operatesWithTables ? 'Códigos QR de Mesas' : 'Código QR de la Carta'}
         </button>
-        <Link
-          href="/pedidos"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border bg-navy-light text-ivory/70 border-ivory/10 hover:border-gold/35 hover:text-gold transition-all"
-        >
-          <Bell className="w-4 h-4" />
-          Ir al Monitor de Pedidos
-          {pendingOrders.length > 0 && (
-            <span className="px-2 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold">
-              {pendingOrders.length}
-            </span>
-          )}
-        </Link>
       </div>
 
       {/* ═══ TAB 1: MONITOR KANBAN (KDS) ═══ */}
@@ -712,6 +701,7 @@ export default function CartaAdminPage() {
         </div>
       )}
 
+      {/* ═══ TAB 4: PERSONALIZAR CARTA PÚBLICA ═══ */}
       {/* ═══ MODAL CREAR / EDITAR PLATO ═══ */}
       {dishModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">

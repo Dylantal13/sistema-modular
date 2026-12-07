@@ -7,6 +7,7 @@ import {
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
   ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, Trash2,
   MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio, Camera,
+  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -32,6 +33,43 @@ interface AfipConfigState {
   updatedAt?:  string;
 }
 
+const ACCENT_PRESETS = [
+  { label: 'Dorado',    value: '#efba34' },
+  { label: 'Esmeralda', value: '#10b981' },
+  { label: 'Terracota', value: '#f97316' },
+  { label: 'Rubí',      value: '#f43f5e' },
+  { label: 'Cielo',     value: '#38bdf8' },
+  { label: 'Violeta',   value: '#a855f7' },
+];
+
+async function compressBannerFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Imagen inválida'));
+      img.onload = () => {
+        const maxDim = 1280;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) { height = Math.round((height * maxDim) / width); width = maxDim; }
+          else { width = Math.round((width * maxDim) / height); height = maxDim; }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) { reject(new Error('Canvas error')); return; }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function SettingsPage() {
   const { user, tenant, subscription, refreshSession } = useAuth();
 
@@ -50,6 +88,17 @@ export default function SettingsPage() {
   const [savingDelivery, setSavingDelivery] = useState(false);
   const [upgradeBillingCycle, setUpgradeBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY');
   const [upgradeModalPlan, setUpgradeModalPlan] = useState<PlanTierUI | null>(null);
+
+  // ── Personalización de la Carta Pública ──────────────────────────────────
+  const [menuBannerUrl, setMenuBannerUrl] = useState(tenant?.menuBannerUrl ?? '');
+  const [menuSubtitle, setMenuSubtitle] = useState(tenant?.menuSubtitle ?? '');
+  const [menuAccentColor, setMenuAccentColor] = useState(tenant?.menuAccentColor || '#efba34');
+  const [savingDesign, setSavingDesign] = useState(false);
+  const [cartaOrigin, setCartaOrigin] = useState('');
+
+  useEffect(() => {
+    setCartaOrigin(window.location.origin);
+  }, []);
 
   // ── Profile editing with security verification (#18) ─────────────────────
   const [editingProfile, setEditingProfile] = useState(false);
@@ -134,8 +183,45 @@ export default function SettingsPage() {
         operatesWithTables: tenant.operatesWithTables !== false,
         deliveryModes: tenant.deliveryModes && tenant.deliveryModes.length > 0 ? tenant.deliveryModes : ['TABLE', 'TAKEAWAY', 'DELIVERY'],
       });
+      setMenuBannerUrl(tenant.menuBannerUrl ?? '');
+      setMenuSubtitle(tenant.menuSubtitle ?? '');
+      setMenuAccentColor(tenant.menuAccentColor || '#efba34');
     }
   }, [tenant]);
+
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Seleccioná un archivo de imagen (JPG, PNG, WebP)');
+      return;
+    }
+    try {
+      const dataUrl = await compressBannerFile(file);
+      setMenuBannerUrl(dataUrl);
+      toast.success('Imagen lista. Guardá los cambios para publicarla.');
+    } catch {
+      toast.error('No se pudo procesar la imagen');
+    }
+  };
+
+  const handleSaveDesign = async () => {
+    setSavingDesign(true);
+    try {
+      await api.patch('/auth/tenant', {
+        menuBannerUrl: menuBannerUrl.trim() || null,
+        menuSubtitle: menuSubtitle.trim() || null,
+        menuAccentColor: menuAccentColor || '#efba34',
+      });
+      await refreshSession();
+      toast.success('Personalización de la Carta Pública guardada');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al guardar la personalización');
+    } finally {
+      setSavingDesign(false);
+    }
+  };
 
   const handleSaveDeliveryConfig = async (nextOperates: boolean, nextModes: string[]) => {
     if (user?.role !== 'ADMIN') return;
@@ -1333,6 +1419,149 @@ export default function SettingsPage() {
           </div>
         )}
       </div>
+
+      {/* ── Personalizar Carta Pública ────────────────────────────────────── */}
+      {user?.role === 'ADMIN' && (
+        <div id="personalizar-carta" className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Palette className="w-4 h-4 text-gold" />
+              <div>
+                <h3 className="text-sm font-semibold text-ivory">Personalizar Carta Pública</h3>
+                <p className="text-[11px] text-ivory/45">
+                  Foto de portada del local, subtítulo y color de acento de tu carta digital QR.
+                </p>
+              </div>
+            </div>
+            {tenant?.slug && cartaOrigin && (
+              <a
+                href={`${cartaOrigin}/carta/${tenant.slug}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-gold hover:underline inline-flex items-center gap-1"
+              >
+                Ver Carta Pública <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+          </div>
+
+          <div className="p-5 space-y-5">
+            {/* Vista previa en vivo del encabezado */}
+            <div className="rounded-xl border border-ivory/15 overflow-hidden bg-navy">
+              <div className="relative overflow-hidden bg-gradient-to-br from-navy-light via-navy to-navy-muted">
+                {menuBannerUrl ? (
+                  <>
+                    <img src={menuBannerUrl} alt="Portada" className="absolute inset-0 w-full h-full object-cover" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-navy via-navy/75 to-navy/35" />
+                  </>
+                ) : (
+                  <div className="pointer-events-none absolute -top-24 right-0 w-72 h-72 rounded-full bg-gold/15 blur-[90px]" />
+                )}
+                <div className={`relative px-5 ${menuBannerUrl ? 'pt-16 pb-5' : 'pt-6 pb-5'}`}>
+                  <h4 className="text-xl font-extrabold text-ivory drop-shadow">{tenant?.name ?? 'Tu Comercio'}</h4>
+                  {menuSubtitle && <p className="text-xs text-ivory/80 mt-1 max-w-lg">{menuSubtitle}</p>}
+                  <div className="flex items-center gap-4 text-xs text-ivory/75 mt-2 flex-wrap">
+                    {tenant?.address && (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5" style={{ color: menuAccentColor }} /> {tenant.address}
+                      </span>
+                    )}
+                    {tenant?.phone && (
+                      <span className="inline-flex items-center gap-1">
+                        <Phone className="w-3.5 h-3.5" style={{ color: menuAccentColor }} /> {tenant.phone}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Foto de fondo */}
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-ivory/75">Foto de portada / fondo del comercio</label>
+              <p className="text-[11px] text-ivory/45">
+                Se muestra detrás del nombre de tu comercio en la Carta Pública con un degradado automático para mantener excelente lectura.
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold cursor-pointer transition-colors">
+                  <Upload className="w-3.5 h-3.5" /> Subir foto desde PC / celular
+                  <input type="file" accept="image/*" onChange={handleBannerUpload} className="hidden" />
+                </label>
+                {menuBannerUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setMenuBannerUrl('')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-xs font-semibold text-red-400"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Quitar foto
+                  </button>
+                )}
+              </div>
+              <input
+                value={menuBannerUrl.startsWith('data:') ? '' : menuBannerUrl}
+                onChange={(e) => setMenuBannerUrl(e.target.value)}
+                placeholder="O pegá una URL de imagen (https://...)"
+                className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-xs text-ivory placeholder:text-ivory/30 outline-none focus:border-gold"
+              />
+            </div>
+
+            {/* Subtítulo / horario */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ivory/75">Subtítulo / horario del local (opcional)</label>
+              <input
+                value={menuSubtitle}
+                onChange={(e) => setMenuSubtitle(e.target.value)}
+                maxLength={180}
+                placeholder="Ej: Cocina artesanal · Abierto de martes a domingo de 19 a 00 hs"
+                className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2.5 text-sm text-ivory placeholder:text-ivory/30 outline-none focus:border-gold"
+              />
+            </div>
+
+            {/* Color de acento */}
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-ivory/75">Color de acento</label>
+              <div className="flex flex-wrap items-center gap-2">
+                {ACCENT_PRESETS.map((c) => (
+                  <button
+                    key={c.value}
+                    type="button"
+                    onClick={() => setMenuAccentColor(c.value)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                      menuAccentColor === c.value
+                        ? 'border-gold bg-white/10 text-ivory'
+                        : 'border-ivory/10 bg-white/5 text-ivory/60 hover:text-ivory'
+                    }`}
+                  >
+                    <span className="w-3.5 h-3.5 rounded-full border border-white/20" style={{ backgroundColor: c.value }} />
+                    {c.label}
+                  </button>
+                ))}
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-ivory/10 bg-white/5 text-ivory/70 cursor-pointer">
+                  <ImageIcon className="w-3.5 h-3.5 text-ivory/50" /> Personalizado
+                  <input
+                    type="color"
+                    value={menuAccentColor}
+                    onChange={(e) => setMenuAccentColor(e.target.value)}
+                    className="w-5 h-5 bg-transparent border-0 cursor-pointer"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-ivory/10">
+              <button
+                type="button"
+                disabled={savingDesign}
+                onClick={handleSaveDesign}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50 transition-colors"
+              >
+                {savingDesign ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                Guardar personalización
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

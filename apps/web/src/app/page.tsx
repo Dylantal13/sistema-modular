@@ -14,6 +14,7 @@ import {
 import BrandLogo from '@/components/ui/BrandLogo';
 import { useTheme } from '@/context/ThemeContext';
 import BankTransferModal from '@/components/billing/BankTransferModal';
+import ScreenshotsShowcase from '@/components/landing/ScreenshotsShowcase';
 import { PLAN_TIERS, PlanTierUI } from '@/lib/plan-catalog';
 
 interface PublicPlan {
@@ -45,19 +46,92 @@ interface PublicPlan {
 
 const SALES_WA = 'https://wa.me/5492215951728?text=Hola%2C%20quiero%20conocer%20los%20planes%20de%20Sistema%20Modular';
 
-const MODULES = [
-  { icon: ShoppingCart, title: 'Punto de Venta Táctil', desc: 'Cobrá en segundos con efectivo, tarjeta o transferencia, vuelto rápido y ticket por WhatsApp.', tag: 'Core' },
-  { icon: FileText,     title: 'Facturación ARCA / AFIP', desc: 'Facturas A, B y C con CAE oficial, Notas de Crédito, QR ARCA y reintento automático.', tag: 'Argentina' },
-  { icon: WifiOff,      title: 'Modo Offline Real', desc: 'Si se corta internet en el local, seguís vendiendo igual y se sincroniza al volver.', tag: 'Resiliencia' },
-  { icon: Package,      title: 'Inventario & Stock', desc: 'Control por SKU, alertas de stock mínimo, importación masiva desde Excel y categorías.', tag: 'Core' },
-  { icon: Wallet,       title: 'Control de Caja', desc: 'Apertura, cierre, retiros, ingresos y arqueo por turno sin planillas sueltas.', tag: 'Control' },
-  { icon: Users,        title: 'Clientes & Cta. Corriente', desc: 'Base CRM, historial de compras, fiado y pagos parciales ordenados por cliente.', tag: 'Fidelización' },
-  { icon: Truck,        title: 'Proveedores & Compras', desc: 'Órdenes de compra, reposición sugerida e ingreso directo de mercadería al stock.', tag: 'Gestión' },
-  { icon: TrendingUp,   title: 'Estadísticas & Finanzas', desc: 'Rentabilidad real descontando gastos, gráficos interactivos y exportación a Excel.', tag: 'Decisión' },
-  { icon: ClipboardList,title: 'Presupuestos & Devoluciones', desc: 'Armá cotizaciones en segundos, convertilas en venta y gestioná cambios o devoluciones.', tag: 'Ventas' },
-  { icon: Calendar,     title: 'Turnos & Vencimientos', desc: 'Agenda de servicios con duración y alertas automáticas de lotes próximos a vencer.', tag: 'Rubros' },
-  { icon: Radio,        title: 'Panel en Vivo', desc: 'Mirá las ventas del día, caja abierta y alertas desde tu teléfono estés donde estés.', tag: 'Dueños' },
-  { icon: ShieldCheck,  title: 'Roles, PIN & Auditoría', desc: 'Acceso rápido con PIN de 4 dígitos para empleados y registro completo de cada acción.', tag: 'Seguridad' },
+const MODULE_SECTIONS = [
+  {
+    area: 'Ventas, Caja y Pedidos',
+    items: [
+      {
+        icon: ShoppingCart,
+        title: 'Punto de Venta (POS) y Promociones',
+        desc: 'Cobrá con efectivo, tarjeta o transferencia, calculá el vuelto en segundos y acumulá varias promociones en un mismo ticket.',
+      },
+      {
+        icon: Wallet,
+        title: 'Control de Caja',
+        desc: 'Apertura y cierre de turno con arqueo automático, registro de ingresos/retiros y alerta preventiva si intentás cobrar con la caja cerrada.',
+      },
+      {
+        icon: Receipt,
+        title: 'Carta Digital QR y Monitor de Pedidos',
+        desc: 'Publicá tu menú con fotos y precios por QR. Configurá si trabajás con mesas, retiro o delivery, y gestioná los pedidos en un tablero de cocina independiente.',
+      },
+      {
+        icon: RotateCcw,
+        title: 'Devoluciones y Presupuestos',
+        desc: 'Registrá devoluciones reponiendo el stock al instante y armá cotizaciones formales listas para convertir en venta.',
+      },
+    ],
+  },
+  {
+    area: 'Inventario, Compras y Vencimientos',
+    items: [
+      {
+        icon: Package,
+        title: 'Inventario, Categorías e Insumos Internos',
+        desc: 'Controlá stock por SKU, separá productos de venta de insumos de uso interno, actualizá precios masivamente por porcentaje e importá desde Excel.',
+      },
+      {
+        icon: Truck,
+        title: 'Proveedores, Compras y Reposición',
+        desc: 'Cargá órdenes de compra con historial anual por proveedor, escaneá facturas con OCR y generá pedidos automáticos cuando un producto llega al stock mínimo.',
+      },
+      {
+        icon: Calendar,
+        title: 'Control de Vencimientos y Lotes',
+        desc: 'Seguimiento FIFO de lotes con alertas anticipadas para vender primero lo próximo a vencer y evitar pérdidas de mercadería.',
+      },
+    ],
+  },
+  {
+    area: 'Clientes, Abonos y Agenda',
+    items: [
+      {
+        icon: Users,
+        title: 'CRM de Clientes y Cuenta Corriente',
+        desc: 'Guardá datos, historial completo de compras, límites de crédito, saldos pendientes y cobros parciales sin perder el seguimiento.',
+      },
+      {
+        icon: ClipboardList,
+        title: 'Abonos, Planes y Control de Asistencias',
+        desc: 'Creá planes reutilizables (mensuales, trimestrales o pase libre), controlá vencimientos, enviá recordatorios por WhatsApp y registrá check-ins diarios.',
+      },
+      {
+        icon: Calendar,
+        title: 'Turnos y Agenda Visual',
+        desc: 'Calendario diario y semanal con franjas libres y ocupadas: hacé clic en un horario para agendar cliente, servicio, duración y profesional.',
+      },
+    ],
+  },
+  {
+    area: 'Facturación, Finanzas y Control',
+    items: [
+      {
+        icon: FileText,
+        title: 'Facturación Electrónica ARCA / AFIP',
+        desc: 'Emití Facturas B y C con CAE oficial desde tu propio CUIT y punto de venta, con cola de reintentos automática si ARCA tiene demoras.',
+      },
+      {
+        icon: TrendingUp,
+        title: 'Gastos, Estadísticas y Reportes Financieros',
+        desc: 'Registrá egresos operativos y consultá rentabilidad real, márgenes, flujo de caja y evolución de ventas desde cualquier dispositivo.',
+      },
+      {
+        icon: ShieldCheck,
+        title: 'Empleados, PIN, WhatsApp y Auditoría',
+        desc: 'Definí roles y acceso rápido por PIN de 4 dígitos, enviá comprobantes por WhatsApp y revisá el historial de cada acción del equipo.',
+      },
+    ],
+  },
 ];
 
 const RUBROS = [
@@ -73,10 +147,6 @@ const FAQS = [
   {
     q: '¿Funciona en celular, tablet y computadora?',
     a: 'Sí. Es una aplicación web progresiva (PWA) pensada para todos los dispositivos. Podés usarla en el navegador o instalarla en la pantalla de inicio de tu Android, iPhone, tablet o PC sin pasar por tiendas.',
-  },
-  {
-    q: '¿Qué pasa si se corta internet en el local?',
-    a: 'El Punto de Venta sigue funcionando sin conexión. Guarda las ventas de forma segura en el dispositivo y las sincroniza automáticamente con la nube apenas vuelve internet.',
   },
   {
     q: '¿Cómo funciona la facturación electrónica ARCA / AFIP?',
@@ -149,10 +219,8 @@ export default function LandingPage() {
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-sm text-ivory/65">
-            <a href="#dispositivos" className="hover:text-ivory transition-colors">Dispositivos</a>
             <a href="#modulos" className="hover:text-ivory transition-colors">Módulos</a>
             <a href="#planes" className="hover:text-ivory transition-colors">Planes</a>
-            <Link href="/pos-por-rubro" className="hover:text-ivory transition-colors">Rubros</Link>
             <a href="#faq" className="hover:text-ivory transition-colors">FAQ</a>
           </nav>
 
@@ -232,16 +300,6 @@ export default function LandingPage() {
 
         <div className="relative max-w-6xl mx-auto px-4 sm:px-6">
           <div className="max-w-3xl mx-auto text-center">
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4 }}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-navy-light/90 border border-gold/25 text-xs font-medium text-ivory/80 mb-6 shadow-sm"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              Facturación ARCA / AFIP · Modo Offline · Celular, Tablet y PC
-            </motion.div>
-
             <motion.h1
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
@@ -295,201 +353,46 @@ export default function LandingPage() {
             </motion.div>
           </div>
 
-          {/* ── LIVE MULTI-DEVICE PREVIEW MOCKUP ── */}
-          <motion.div
-            initial={{ opacity: 0, y: 28 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            className="mt-14 relative max-w-5xl mx-auto"
-          >
-            <div className="rounded-2xl border border-ivory/10 bg-navy-light/90 backdrop-blur-xl shadow-2xl shadow-black/50 overflow-hidden">
-              {/* Browser topbar */}
-              <div className="h-10 px-4 border-b border-ivory/10 flex items-center justify-between bg-navy/70">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500/70" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400/70" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/70" />
-                </div>
-                <div className="text-[11px] text-ivory/40 font-mono bg-navy px-3 py-0.5 rounded-md border border-ivory/5">
-                  pos.sistemamodular · Punto de Venta & Gestión
-                </div>
-                <div className="flex items-center gap-1.5 text-[10px] text-emerald-400 font-medium">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> En línea
-                </div>
-              </div>
-
-              {/* Simulated Dashboard + POS Grid */}
-              <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-4">
-                {/* Left KPIs + Chart */}
-                <div className="lg:col-span-8 space-y-4">
-                  <div className="grid grid-cols-3 gap-3">
-                    {[
-                      { label: 'Ventas hoy', value: '$482.500', badge: '+18%' },
-                      { label: 'Tickets', value: '64', badge: 'Caja abierta' },
-                      { label: 'Facturas ARCA', value: '58 CAE', badge: '100% OK' },
-                    ].map((kpi) => (
-                      <div key={kpi.label} className="rounded-xl bg-navy/80 border border-ivory/10 p-3.5">
-                        <p className="text-[11px] text-ivory/45">{kpi.label}</p>
-                        <p className="text-lg sm:text-xl font-bold text-ivory mt-1 tabular-nums">{kpi.value}</p>
-                        <span className="inline-block mt-1.5 text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                          {kpi.badge}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Animated bars */}
-                  <div className="rounded-xl bg-navy/80 border border-ivory/10 p-4">
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-xs font-semibold text-ivory/80">Rendimiento semanal</span>
-                      <span className="text-[11px] text-gold font-medium">Tiempo real</span>
-                    </div>
-                    <div className="h-28 flex items-end gap-2 sm:gap-3">
-                      {[42, 65, 54, 82, 74, 96, 88].map((h, i) => (
-                        <div key={i} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
-                          <motion.div
-                            initial={{ height: 0 }}
-                            animate={{ height: `${h}%` }}
-                            transition={{ duration: 0.7, delay: 0.35 + i * 0.06, ease: 'easeOut' }}
-                            className={`w-full rounded-t-lg ${i === 5 ? 'bg-gradient-to-t from-gold/80 to-gold-light' : 'bg-ivory/10 hover:bg-gold/40 transition-colors'}`}
-                          />
-                          <span className="text-[10px] text-ivory/35">{['L', 'M', 'X', 'J', 'V', 'S', 'D'][i]}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right Mini POS Ticket */}
-                <div className="lg:col-span-4 rounded-xl bg-navy/90 border border-gold/20 p-4 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between pb-3 border-b border-ivory/10">
-                      <span className="text-xs font-semibold text-ivory flex items-center gap-1.5">
-                        <Receipt className="w-3.5 h-3.5 text-gold" /> Ticket POS #00412
-                      </span>
-                      <span className="text-[10px] text-gold bg-gold/10 px-2 py-0.5 rounded-full font-semibold">CAE OK</span>
-                    </div>
-                    <div className="py-3 space-y-2 text-xs">
-                      <div className="flex justify-between text-ivory/75">
-                        <span>2× Auricular Pro BT</span>
-                        <span className="tabular-nums font-medium">$44.000</span>
-                      </div>
-                      <div className="flex justify-between text-ivory/75">
-                        <span>1× Cargador USB-C 30W</span>
-                        <span className="tabular-nums font-medium">$18.500</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="pt-3 border-t border-ivory/10 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-ivory/50">Total cobrado</span>
-                      <span className="text-lg font-bold text-gold tabular-nums">$62.500</span>
-                    </div>
-                    <div className="w-full py-2 rounded-lg bg-gold text-navy text-center text-xs font-bold">
-                      Cobrado · WhatsApp enviado ✓
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </motion.div>
+          {/* ── CAPTURAS REALES DEL SOFTWARE CON LIGHTBOX Y ZOOM ── */}
+          <ScreenshotsShowcase />
         </div>
       </section>
 
-      {/* ═══ MULTI-DISPOSITIVO ═══ */}
-      <section id="dispositivos" className="py-20 border-t border-ivory/5">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="text-center max-w-2xl mx-auto mb-12">
-            <span className="text-xs font-semibold uppercase tracking-widest text-gold">En todos lados</span>
-            <h2 className="mt-2 text-3xl sm:text-4xl font-extrabold text-ivory tracking-tight">
-              Usalo en celular, tablet o PC
-            </h2>
-            <p className="mt-3 text-sm sm:text-base text-ivory/55">
-              Un solo sistema sincronizado en tiempo real. Atendé en el mostrador, controlá stock desde el depósito o revisá tus ventas desde casa.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {[
-              {
-                icon: Smartphone,
-                title: 'Teléfono (Android / iPhone)',
-                desc: 'Instalable como app nativa (PWA). Vendé en ferias, showrooms o pasillos, enviá tickets por WhatsApp y mirá tu Panel en Vivo.',
-                badge: 'App instalable',
-              },
-              {
-                icon: Tablet,
-                title: 'Tablet en Mostrador',
-                desc: 'Interfaz táctil rápida con acceso por PIN de 4 dígitos para empleados, billetes rápidos y control de caja por turno.',
-                badge: 'Táctil & PIN',
-              },
-              {
-                icon: Laptop,
-                title: 'PC & Notebook',
-                desc: 'Carga masiva de productos por Excel, lector de códigos de barras USB, facturación ARCA masiva y reportes financieros completos.',
-                badge: 'Gestión total',
-              },
-            ].map((d, i) => (
-              <motion.div
-                key={d.title}
-                variants={fadeUp}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, margin: '-40px' }}
-                transition={{ duration: 0.4, delay: i * 0.08 }}
-                className="rounded-2xl bg-navy-light border border-ivory/10 hover:border-gold/30 p-6 glow-hover"
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <div className="w-11 h-11 rounded-xl bg-gold/10 border border-gold/20 flex items-center justify-center">
-                    <d.icon className="w-5 h-5 text-gold" />
-                  </div>
-                  <span className="text-[11px] font-semibold text-gold/90 bg-gold/10 px-2.5 py-1 rounded-full">
-                    {d.badge}
-                  </span>
-                </div>
-                <h3 className="text-base font-bold text-ivory mb-2">{d.title}</h3>
-                <p className="text-sm text-ivory/55 leading-relaxed">{d.desc}</p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ═══ MÓDULOS ═══ */}
+      {/* ═══ MÓDULOS Y VENTAJAS ═══ */}
       <section id="modulos" className="py-20 bg-navy-light/40 border-y border-ivory/5">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="text-center max-w-2xl mx-auto mb-12">
-            <span className="text-xs font-semibold uppercase tracking-widest text-gold">Arquitectura Modular</span>
-            <h2 className="mt-2 text-3xl sm:text-4xl font-extrabold text-ivory tracking-tight">
-              Activá exactamente lo que tu comercio usa
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-12">
+          <div className="text-center max-w-2xl mx-auto">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-ivory tracking-tight">
+              Qué módulos incluye el sistema
             </h2>
             <p className="mt-3 text-sm sm:text-base text-ivory/55">
-              Sin pantallas innecesarias ni costos ocultos. Cada módulo funciona integrado con el resto del sistema.
+              Todas las herramientas funcionan integradas entre sí y podés activar o ocultar las que necesite tu negocio. Funciona en PC, tablet y celular.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {MODULES.map((m, i) => (
-              <motion.div
-                key={m.title}
-                variants={fadeUp}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, margin: '-30px' }}
-                transition={{ duration: 0.35, delay: (i % 6) * 0.04 }}
-                className="group rounded-2xl bg-navy border border-ivory/10 hover:border-gold/30 p-5 transition-all hover:-translate-y-0.5"
-              >
-                <div className="flex items-start justify-between mb-3">
-                  <div className="w-10 h-10 rounded-xl bg-ivory/5 group-hover:bg-gold/15 border border-ivory/10 group-hover:border-gold/30 flex items-center justify-center transition-colors">
-                    <m.icon className="w-5 h-5 text-gold" />
-                  </div>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-ivory/40 bg-ivory/5 px-2 py-0.5 rounded-md">
-                    {m.tag}
-                  </span>
+          <div className="space-y-10">
+            {MODULE_SECTIONS.map((section) => (
+              <div key={section.area} className="space-y-4">
+                <h3 className="text-sm font-bold text-gold border-b border-gold/15 pb-2">
+                  {section.area}
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {section.items.map((m) => (
+                    <div
+                      key={m.title}
+                      className="rounded-2xl bg-navy border border-ivory/10 hover:border-gold/30 p-5 flex items-start gap-4 transition-colors"
+                    >
+                      <div className="w-10 h-10 rounded-xl bg-gold/10 border border-gold/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <m.icon className="w-5 h-5 text-gold" />
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="text-sm font-bold text-ivory mb-1">{m.title}</h4>
+                        <p className="text-xs text-ivory/60 leading-relaxed">{m.desc}</p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                <h3 className="text-sm font-bold text-ivory mb-1.5">{m.title}</h3>
-                <p className="text-xs text-ivory/55 leading-relaxed">{m.desc}</p>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -499,8 +402,7 @@ export default function LandingPage() {
       <section id="planes" className="py-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="text-center max-w-2xl mx-auto mb-10">
-            <span className="text-xs font-semibold uppercase tracking-widest text-gold">Planes transparentes</span>
-            <h2 className="mt-2 text-3xl sm:text-4xl font-extrabold text-ivory tracking-tight">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-ivory tracking-tight">
               Elegí tu plan y escalá cuando quieras
             </h2>
             <p className="mt-3 text-sm sm:text-base text-ivory/55">
@@ -557,12 +459,7 @@ export default function LandingPage() {
                 >
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-lg font-bold text-ivory">{plan.name}</h3>
-                        <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${plan.badgeClass}`}>
-                          {plan.key}
-                        </span>
-                      </div>
+                      <h3 className="text-lg font-bold text-ivory">Plan {plan.name}</h3>
                       {featured && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-gold text-navy px-2.5 py-1 rounded-full">
                           <Sparkles className="w-3 h-3" /> Recomendado
@@ -622,43 +519,11 @@ export default function LandingPage() {
         />
       )}
 
-      {/* ═══ RUBROS ═══ */}
-      <section className="py-16 border-t border-ivory/5 bg-navy-light/30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-widest text-gold">Para tu rubro</span>
-              <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-ivory">Diseñado para comercios reales</h2>
-            </div>
-            <Link href="/pos-por-rubro" className="text-sm font-semibold text-gold hover:text-gold-light inline-flex items-center gap-1">
-              Ver todos los rubros <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {RUBROS.map((r) => (
-              <Link
-                key={r.name}
-                href={r.href}
-                className="group rounded-2xl bg-navy border border-ivory/10 hover:border-gold/30 p-5 flex items-center justify-between transition-all hover:-translate-y-0.5"
-              >
-                <div>
-                  <h3 className="text-sm font-bold text-ivory group-hover:text-gold transition-colors">{r.name}</h3>
-                  <p className="text-xs text-ivory/50 mt-1">{r.desc}</p>
-                </div>
-                <ArrowRight className="w-4 h-4 text-ivory/30 group-hover:text-gold group-hover:translate-x-1 transition-all flex-shrink-0" />
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* ═══ FAQ ═══ */}
-      <section id="faq" className="py-20">
+      <section id="faq" className="py-20 border-t border-ivory/5">
         <div className="max-w-3xl mx-auto px-4 sm:px-6">
           <div className="text-center mb-10">
-            <span className="text-xs font-semibold uppercase tracking-widest text-gold">Preguntas frecuentes</span>
-            <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold text-ivory">Todo claro desde el primer día</h2>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory">Preguntas frecuentes</h2>
           </div>
 
           <div className="space-y-3">
@@ -729,7 +594,16 @@ export default function LandingPage() {
             <div className="col-span-2 md:col-span-1">
               <BrandLogo size="sm" showText />
               <p className="mt-3 text-xs text-ivory/45 leading-relaxed">
-                Plataforma modular multitenant de gestión, punto de venta y facturación ARCA para comercios argentinos.
+                Plataforma modular de gestión, punto de venta y facturación ARCA desarrollada por{' '}
+                <a
+                  href="https://helmdevs.framer.website/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-gold hover:text-gold-light font-semibold transition-colors"
+                >
+                  Helm Devs
+                </a>
+                .
               </p>
             </div>
             <div>
@@ -737,13 +611,23 @@ export default function LandingPage() {
               <ul className="space-y-2 text-xs text-ivory/45">
                 <li><a href="#planes" className="hover:text-ivory transition-colors">Planes</a></li>
                 <li><a href="#modulos" className="hover:text-ivory transition-colors">Módulos</a></li>
-                <li><Link href="/pos-por-rubro" className="hover:text-ivory transition-colors">POS por Rubro</Link></li>
+                <li><a href="#faq" className="hover:text-ivory transition-colors">Preguntas frecuentes</a></li>
                 <li><Link href="/login" className="hover:text-ivory transition-colors">Ingresar</Link></li>
               </ul>
             </div>
             <div>
-              <h4 className="text-xs font-semibold text-ivory/80 mb-3">Empresa</h4>
+              <h4 className="text-xs font-semibold text-ivory/80 mb-3">Helm Devs</h4>
               <ul className="space-y-2 text-xs text-ivory/45">
+                <li>
+                  <a
+                    href="https://helmdevs.framer.website/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-gold/85 hover:text-gold font-medium transition-colors"
+                  >
+                    Sitio web de Helm Devs
+                  </a>
+                </li>
                 <li><Link href="/sobre-nosotros" className="hover:text-ivory transition-colors">Sobre Nosotros</Link></li>
                 <li><Link href="/contacto" className="hover:text-ivory transition-colors">Contacto</Link></li>
                 <li><Link href="/terminos" className="hover:text-ivory transition-colors">Términos</Link></li>
@@ -764,8 +648,19 @@ export default function LandingPage() {
               </ul>
             </div>
           </div>
-          <div className="border-t border-ivory/10 mt-10 pt-6 text-center text-xs text-ivory/30">
-            © {new Date().getFullYear()} Sistema Modular · Todos los derechos reservados.
+          <div className="border-t border-ivory/10 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ivory/35">
+            <span>© {new Date().getFullYear()} Sistema Modular · Todos los derechos reservados.</span>
+            <span>
+              Un producto desarrollado por{' '}
+              <a
+                href="https://helmdevs.framer.website/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-gold/80 hover:text-gold font-semibold transition-colors"
+              >
+                Helm Devs
+              </a>
+            </span>
           </div>
         </div>
       </footer>
