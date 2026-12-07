@@ -31,7 +31,7 @@ export default function PrivacidadPage() {
           </section>
           <section>
             <h2 className="text-lg font-semibold text-ivory mb-3">5. Retención y Eliminación</h2>
-            <p>Conservamos tus datos mientras tu cuenta esté activa. Al cancelar tu suscripción, tus datos se conservan por 90 días por si decidís reactivar. Podés solicitar la eliminación definitiva en cualquier momento escribiendo a hola@sistema-modular.com.</p>
+            <p>Conservamos tus datos mientras tu cuenta esté activa. Al cancelar tu suscripción, tus datos se conservan por 90 días por si decidís reactivar. Podés solicitar la eliminación definitiva en cualquier momento escribiendo a consultas@helmdevs.com.ar.</p>
           </section>
           <section>
             <h2 className="text-lg font-semibold text-ivory mb-3">6. Cookies</h2>
@@ -39,7 +39,7 @@ export default function PrivacidadPage() {
           </section>
           <section>
             <h2 className="text-lg font-semibold text-ivory mb-3">7. Contacto</h2>
-            <p>Para cualquier consulta sobre esta política de privacidad, escribinos a <a href="mailto:hola@sistema-modular.com" className="text-gold hover:text-gold-light transition-colors">hola@sistema-modular.com</a>.</p>
+            <p>Para cualquier consulta sobre esta política de privacidad, escribinos a <a href="mailto:consultas@helmdevs.com.ar" className="text-gold hover:text-gold-light transition-colors">consultas@helmdevs.com.ar</a>.</p>
           </section>
         </div>
       </div>

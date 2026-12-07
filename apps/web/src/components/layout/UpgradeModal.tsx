@@ -12,7 +12,7 @@ interface UpgradeModalProps {
 }
 
 export default function UpgradeModal({ open, onClose, featureName, requiredPlanName }: UpgradeModalProps) {
-  const supportLink = 'https://wa.me/5492215951728?text=Hola%2C%20quiero%20hacer%20un%20upgrade%20de%20plan';
+  const supportLink = 'https://wa.me/5491178149813?text=Hola%2C%20quiero%20hacer%20un%20upgrade%20de%20plan';
 
   return (
     <AnimatePresence>

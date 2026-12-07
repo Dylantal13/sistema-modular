@@ -14,9 +14,9 @@ export interface PlanTierUI {
 }
 
 export const BANK_TRANSFER_CONFIG = {
-  alias: process.env.NEXT_PUBLIC_BANK_ALIAS || 'TU.ALIAS.AQUI',
+  alias: process.env.NEXT_PUBLIC_BANK_ALIAS || 'tmolina.bru.6682',
   holder: process.env.NEXT_PUBLIC_BANK_HOLDER || 'Sistema Modular',
-  bank: process.env.NEXT_PUBLIC_BANK_NAME || 'Transferencia Bancaria / CBU-CVU',
+  bank: process.env.NEXT_PUBLIC_BANK_NAME || 'Brubank / Transferencia Bancaria',
 };
 
 export const PLAN_TIERS: PlanTierUI[] = [

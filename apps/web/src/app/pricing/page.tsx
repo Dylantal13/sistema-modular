@@ -53,7 +53,7 @@ const MODULE_META: Record<string, { label: string; icon: React.ComponentType<{ c
   hasExpiry: { label: 'Vencimientos', icon: Clock },
 };
 
-const SALES_CTA = 'https://wa.me/5492215951728?text=Hola%2C%20quiero%20contratar%20un%20plan%20de%20Sistema%20Modular';
+const SALES_CTA = 'https://wa.me/5491178149813?text=Hola%2C%20quiero%20contratar%20un%20plan%20de%20Sistema%20Modular';
 
 export default function PricingPage() {
   const [plans, setPlans] = useState<PlanData[]>([]);
@@ -234,13 +234,22 @@ export default function PricingPage() {
         </section>
       )}
 
-      <footer className="border-t border-gold/10 py-8 text-center">
-        <p className="text-xs text-ivory/20">
-          &copy; {new Date().getFullYear()} Sistema Modular &middot; Hecho en Argentina &nbsp;|&nbsp;
-          <a href="https://helmdevs.framer.website/" target="_blank" rel="noopener noreferrer" className="text-gold hover:text-gold-light transition-colors font-medium">
-            Helm devs
-          </a>
-        </p>
+      <footer className="border-t border-ivory/10 bg-navy">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <Link href="/" className="text-base font-extrabold tracking-tight text-ivory">Sistema Modular</Link>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-ivory/55">
+              <a href={SALES_CTA} target="_blank" rel="noopener noreferrer" className="hover:text-ivory transition-colors">WhatsApp</a>
+              <a href="mailto:consultas@helmdevs.com.ar" className="hover:text-ivory transition-colors">consultas@helmdevs.com.ar</a>
+              <a href="https://helmdevs.com.ar" target="_blank" rel="noopener noreferrer" className="text-ivory font-semibold hover:text-gold transition-colors">helmdevs.com.ar</a>
+            </div>
+          </div>
+          <div className="border-t border-ivory/10 my-6" />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 font-mono text-[11px] text-ivory/40">
+            <span>© Helm Devs {new Date().getFullYear()}. Todos los derechos reservados.</span>
+            <a href="https://helmdevs.com.ar" target="_blank" rel="noopener noreferrer" className="hover:text-ivory/75 transition-colors">https://helmdevs.com.ar</a>
+          </div>
+        </div>
       </footer>
     </div>
   );

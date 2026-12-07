@@ -22,7 +22,7 @@ export default function SobreNosotrosPage() {
           <h2 className="text-xl font-bold text-ivory mt-10 mb-4">Nuestra misión</h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[
-              { i: Store, t: 'Accesible', d: 'Planes desde $18.000/mes, primer mes gratis. Sin costos ocultos ni contratos forzosos.' },
+              { i: Store, t: 'Accesible', d: 'Planes desde $15.000/mes. Sin costos ocultos ni contratos forzosos.' },
               { i: Shield, t: 'Seguro', d: 'Tus datos están encriptados y aislados. Cumplimos con los más altos estándares de seguridad.' },
               { i: Zap, t: 'Rápido', d: 'Te registrás en 2 minutos. Interfaz intuitiva que no requiere capacitación.' },
             ].map(v => (
@@ -36,7 +36,7 @@ export default function SobreNosotrosPage() {
 
           <h2 className="text-xl font-bold text-ivory mt-10 mb-4">El equipo</h2>
           <p>
-            Somos <strong className="text-gold">Helm devs</strong>, un estudio de desarrollo de software argentino especializado en aplicaciones web modernas y soluciones SaaS. Trabajamos con tecnologías de última generación para construir productos que realmente marquen la diferencia en el día a día de nuestros clientes.
+            Somos <a href="https://helmdevs.com.ar" target="_blank" rel="noopener noreferrer" className="text-gold font-semibold hover:text-gold-light transition-colors">Helm Devs</a>, un estudio de desarrollo de software argentino especializado en aplicaciones web modernas y soluciones SaaS. Trabajamos con tecnologías de última generación para construir productos que realmente marquen la diferencia en el día a día de nuestros clientes.
           </p>
           <p>
             Creemos en el software bien hecho, en el soporte cercano y en construir relaciones de largo plazo con cada comercio que confía en nosotros.

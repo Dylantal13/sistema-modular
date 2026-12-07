@@ -44,7 +44,7 @@ interface PublicPlan {
   hasExpiry: boolean;
 }
 
-const SALES_WA = 'https://wa.me/5492215951728?text=Hola%2C%20quiero%20conocer%20los%20planes%20de%20Sistema%20Modular';
+const SALES_WA = 'https://wa.me/5491178149813?text=Hola%2C%20quiero%20conocer%20los%20planes%20de%20Sistema%20Modular';
 
 const MODULE_SECTIONS = [
   {
@@ -370,23 +370,26 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div className="space-y-10">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {MODULE_SECTIONS.map((section) => (
-              <div key={section.area} className="space-y-4">
-                <h3 className="text-sm font-bold text-gold border-b border-gold/15 pb-2">
+              <div
+                key={section.area}
+                className="rounded-2xl bg-navy border border-ivory/10 p-6 flex flex-col"
+              >
+                <h3 className="text-base font-bold text-gold pb-3 mb-4 border-b border-gold/15">
                   {section.area}
                 </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="divide-y divide-ivory/8 flex-1">
                   {section.items.map((m) => (
                     <div
                       key={m.title}
-                      className="rounded-2xl bg-navy border border-ivory/10 hover:border-gold/30 p-5 flex items-start gap-4 transition-colors"
+                      className="py-3.5 first:pt-0 last:pb-0 flex items-start gap-3.5"
                     >
-                      <div className="w-10 h-10 rounded-xl bg-gold/10 border border-gold/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <m.icon className="w-5 h-5 text-gold" />
+                      <div className="w-9 h-9 rounded-xl bg-gold/10 border border-gold/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <m.icon className="w-4 h-4 text-gold" />
                       </div>
                       <div className="min-w-0">
-                        <h4 className="text-sm font-bold text-ivory mb-1">{m.title}</h4>
+                        <h4 className="text-sm font-bold text-ivory mb-0.5">{m.title}</h4>
                         <p className="text-xs text-ivory/60 leading-relaxed">{m.desc}</p>
                       </div>
                     </div>
@@ -588,82 +591,67 @@ export default function LandingPage() {
       </section>
 
       {/* ═══ FOOTER ═══ */}
-      <footer className="border-t border-ivory/10 bg-navy-light/60">
+      <footer className="border-t border-ivory/10 bg-navy">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
-            <div className="col-span-2 md:col-span-1">
-              <BrandLogo size="sm" showText />
-              <p className="mt-3 text-xs text-ivory/45 leading-relaxed">
-                Plataforma modular de gestión, punto de venta y facturación ARCA desarrollada por{' '}
-                <a
-                  href="https://helmdevs.framer.website/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-gold hover:text-gold-light font-semibold transition-colors"
-                >
-                  Helm Devs
-                </a>
-                .
-              </p>
-            </div>
-            <div>
-              <h4 className="text-xs font-semibold text-ivory/80 mb-3">Producto</h4>
-              <ul className="space-y-2 text-xs text-ivory/45">
-                <li><a href="#planes" className="hover:text-ivory transition-colors">Planes</a></li>
-                <li><a href="#modulos" className="hover:text-ivory transition-colors">Módulos</a></li>
-                <li><a href="#faq" className="hover:text-ivory transition-colors">Preguntas frecuentes</a></li>
-                <li><Link href="/login" className="hover:text-ivory transition-colors">Ingresar</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="text-xs font-semibold text-ivory/80 mb-3">Helm Devs</h4>
-              <ul className="space-y-2 text-xs text-ivory/45">
-                <li>
-                  <a
-                    href="https://helmdevs.framer.website/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-gold/85 hover:text-gold font-medium transition-colors"
-                  >
-                    Sitio web de Helm Devs
-                  </a>
-                </li>
-                <li><Link href="/sobre-nosotros" className="hover:text-ivory transition-colors">Sobre Nosotros</Link></li>
-                <li><Link href="/contacto" className="hover:text-ivory transition-colors">Contacto</Link></li>
-                <li><Link href="/terminos" className="hover:text-ivory transition-colors">Términos</Link></li>
-                <li><Link href="/privacidad" className="hover:text-ivory transition-colors">Privacidad</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="text-xs font-semibold text-ivory/80 mb-3">Contacto</h4>
-              <ul className="space-y-2 text-xs text-ivory/45">
-                <li className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 text-ivory/30" /> +54 9 221 595-1728</li>
-                <li className="flex items-center gap-1.5"><Mail className="w-3.5 h-3.5 text-ivory/30" /> hola@sistema-modular.com</li>
-                <li className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-ivory/30" /> Buenos Aires, Argentina</li>
-                <li>
-                  <a href={SALES_WA} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-gold hover:text-gold-light font-medium">
-                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp Ventas
-                  </a>
-                </li>
-              </ul>
-            </div>
-          </div>
-          <div className="border-t border-ivory/10 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ivory/35">
-            <span>© {new Date().getFullYear()} Sistema Modular · Todos los derechos reservados.</span>
-            <span>
-              Un producto desarrollado por{' '}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <Link href="/" className="text-lg font-extrabold tracking-tight text-ivory hover:opacity-90 transition-opacity">
+              Sistema Modular
+            </Link>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-ivory/55">
+              <a href="#modulos" className="hover:text-ivory transition-colors">Módulos</a>
+              <a href="#planes" className="hover:text-ivory transition-colors">Planes</a>
+              <a href="#faq" className="hover:text-ivory transition-colors">FAQ</a>
               <a
-                href="https://helmdevs.framer.website/"
+                href={SALES_WA}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-gold/80 hover:text-gold font-semibold transition-colors"
+                className="hover:text-ivory transition-colors"
               >
-                Helm Devs
+                WhatsApp
               </a>
-            </span>
+              <a
+                href="mailto:consultas@helmdevs.com.ar"
+                className="hover:text-ivory transition-colors"
+              >
+                consultas@helmdevs.com.ar
+              </a>
+              <a
+                href="https://helmdevs.com.ar"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-ivory font-semibold hover:text-gold transition-colors"
+              >
+                helmdevs.com.ar
+              </a>
+            </div>
+          </div>
+
+          <div className="border-t border-ivory/10 my-7" />
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 font-mono text-[11px] text-ivory/40">
+            <span>© Helm Devs {new Date().getFullYear()}. Todos los derechos reservados.</span>
+            <a
+              href="https://helmdevs.com.ar"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-ivory/75 transition-colors"
+            >
+              https://helmdevs.com.ar
+            </a>
           </div>
         </div>
       </footer>
+
+      {/* Botón flotante de WhatsApp */}
+      <a
+        href={SALES_WA}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-navy-light/95 hover:bg-navy-light border border-ivory/15 text-xs font-semibold text-ivory shadow-xl shadow-black/40 backdrop-blur-md transition-all hover:border-emerald-500/40"
+      >
+        <MessageCircle className="w-4 h-4 text-emerald-400" />
+        <span>Contactanos por WhatsApp</span>
+      </a>
     </div>
   );
 }

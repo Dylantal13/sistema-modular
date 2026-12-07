@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Store, MessageCircle, Phone, Mail, MapPin, ArrowRight } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
 
-const SALES_CTA = 'https://wa.me/5492215951728?text=Hola%2C%20quiero%20contratar%20un%20plan%20de%20Sistema%20Modular';
+const SALES_CTA = 'https://wa.me/5491178149813?text=Hola%2C%20quiero%20contratar%20un%20plan%20de%20Sistema%20Modular';
 
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -29,53 +29,45 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       <main>{children}</main>
 
       {/* Footer */}
-      <footer className="border-t border-gold/10 bg-navy-light">
-        <div className="max-w-5xl mx-auto px-4 py-10">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
-            <div>
-              <div className="mb-3">
-                <BrandLogo size="sm" showText />
-              </div>
-              <p className="text-[10px] text-ivory/30 leading-relaxed">Plataforma de gestión integral para comercios argentinos.</p>
-            </div>
-            <div>
-              <h4 className="text-xs font-semibold text-ivory/60 mb-3">Producto</h4>
-              <ul className="space-y-1.5">
-                <li><Link href="/#planes" className="text-[11px] text-ivory/30 hover:text-ivory/60 transition-colors">Planes</Link></li>
-                <li><Link href="/pos-por-rubro" className="text-[11px] text-ivory/30 hover:text-ivory/60 transition-colors">POS por Rubro</Link></li>
-                <li><Link href="/#modulos" className="text-[11px] text-ivory/30 hover:text-ivory/60 transition-colors">Módulos</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="text-xs font-semibold text-ivory/60 mb-3">Empresa</h4>
-              <ul className="space-y-1.5">
-                <li><Link href="/sobre-nosotros" className="text-[11px] text-ivory/30 hover:text-ivory/60 transition-colors">Sobre Nosotros</Link></li>
-                <li><Link href="/contacto" className="text-[11px] text-ivory/30 hover:text-ivory/60 transition-colors">Contacto</Link></li>
-                <li><Link href="/terminos" className="text-[11px] text-ivory/30 hover:text-ivory/60 transition-colors">Términos</Link></li>
-                <li><Link href="/privacidad" className="text-[11px] text-ivory/30 hover:text-ivory/60 transition-colors">Privacidad</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="text-xs font-semibold text-ivory/60 mb-3">Contacto</h4>
-              <ul className="space-y-1.5">
-                <li className="flex items-center gap-1.5 text-[11px] text-ivory/30"><Phone className="w-3 h-3 text-ivory/20" /> +54 9 221 595-1728</li>
-                <li className="flex items-center gap-1.5 text-[11px] text-ivory/30"><Mail className="w-3 h-3 text-ivory/20" /> hola@sistema-modular.com</li>
-                <li className="flex items-center gap-1.5 text-[11px] text-ivory/30"><MapPin className="w-3 h-3 text-ivory/20" /> Buenos Aires, Argentina</li>
-                <li>
-                  <a href={SALES_CTA} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-[11px] text-gold hover:text-gold-light transition-colors">
-                    <MessageCircle className="w-3 h-3" /> WhatsApp
-                  </a>
-                </li>
-              </ul>
+      <footer className="border-t border-ivory/10 bg-navy">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <Link href="/" className="text-lg font-extrabold tracking-tight text-ivory hover:opacity-90 transition-opacity">
+              Sistema Modular
+            </Link>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-ivory/55">
+              <Link href="/#modulos" className="hover:text-ivory transition-colors">Módulos</Link>
+              <Link href="/#planes" className="hover:text-ivory transition-colors">Planes</Link>
+              <Link href="/#faq" className="hover:text-ivory transition-colors">FAQ</Link>
+              <a href={SALES_CTA} target="_blank" rel="noopener noreferrer" className="hover:text-ivory transition-colors">
+                WhatsApp
+              </a>
+              <a href="mailto:consultas@helmdevs.com.ar" className="hover:text-ivory transition-colors">
+                consultas@helmdevs.com.ar
+              </a>
+              <a
+                href="https://helmdevs.com.ar"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-ivory font-semibold hover:text-gold transition-colors"
+              >
+                helmdevs.com.ar
+              </a>
             </div>
           </div>
-          <div className="border-t border-gold/5 mt-8 pt-5 text-center">
-            <p className="text-[10px] text-ivory/15">
-              © {new Date().getFullYear()} Sistema Modular. Hecho en Argentina por{' '}
-              <a href="https://helmdevs.framer.website/" target="_blank" rel="noopener noreferrer" className="text-gold hover:text-gold-light transition-colors font-medium">
-                Helm devs
-              </a>
-            </p>
+
+          <div className="border-t border-ivory/10 my-7" />
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 font-mono text-[11px] text-ivory/40">
+            <span>© Helm Devs {new Date().getFullYear()}. Todos los derechos reservados.</span>
+            <a
+              href="https://helmdevs.com.ar"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-ivory/75 transition-colors"
+            >
+              https://helmdevs.com.ar
+            </a>
           </div>
         </div>
       </footer>
