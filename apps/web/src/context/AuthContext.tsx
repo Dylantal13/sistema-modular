@@ -11,6 +11,7 @@ export interface AuthUser {
   email: string;
   role: 'ADMIN' | 'EMPLOYEE';
   hideOnboardingTour?: boolean;
+  avatarUrl?: string | null;
 }
 
 export interface AuthTenant {
@@ -49,6 +50,8 @@ export interface AuthSubscription {
   hasExpiry: boolean;
   hasMenu?: boolean;
   planName: string | null;
+  paymentStatus?: string | null;
+  price?: number | string | null;
   isActive: boolean;
 }
 

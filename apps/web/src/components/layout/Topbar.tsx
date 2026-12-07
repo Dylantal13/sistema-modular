@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import { useTour } from '@/context/TourContext';
+import { getPlanTierMeta } from '@/lib/plan-catalog';
 
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard':        'Dashboard',
@@ -52,6 +53,7 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
   const { theme, toggleTheme } = useTheme();
   const { canUndo, canRedo, undo, redo, undoLabel, redoLabel } = useUndoRedo();
   const { startModuleTour } = useTour();
+  const activeTier = getPlanTierMeta(subscription?.planName || subscription?.plan);
 
   const title = PAGE_TITLES[pathname] ?? 'Sistema Modular';
 
@@ -71,7 +73,16 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
           <Menu className="w-5 h-5" />
         </button>
         <div>
-          <h1 className="text-sm font-semibold text-ivory leading-tight">{title}</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-sm font-semibold text-ivory leading-tight">{title}</h1>
+            <Link
+              href="/settings#plan"
+              title={`Plan activo: ${activeTier.name} — Ver o upgradear plan`}
+              className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider hover:opacity-90 transition-opacity ${activeTier.badgeClass}`}
+            >
+              Plan {activeTier.name}
+            </Link>
+          </div>
           <p className="text-[11px] text-ivory/45 leading-tight">{tenant?.name}</p>
         </div>
       </div>
@@ -145,8 +156,12 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
             title="Ir a Mi cuenta y Configuración"
             className="flex items-center gap-2.5 rounded-xl px-1.5 py-1 hover:bg-white/5 transition-colors group"
           >
-            <div className="w-7 h-7 bg-gradient-to-br from-gold to-gold-dark rounded-full flex items-center justify-center text-navy text-xs font-bold flex-shrink-0 group-hover:ring-2 group-hover:ring-gold/50 transition-all">
-              {user?.name?.charAt(0).toUpperCase() ?? '?'}
+            <div className="w-7 h-7 bg-gradient-to-br from-gold to-gold-dark rounded-full overflow-hidden flex items-center justify-center text-navy text-xs font-bold flex-shrink-0 group-hover:ring-2 group-hover:ring-gold/50 transition-all">
+              {user?.avatarUrl ? (
+                <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
+              ) : (
+                user?.name?.charAt(0).toUpperCase() ?? '?'
+              )}
             </div>
             <div className="hidden sm:block leading-tight">
               <p className="text-sm font-medium text-ivory group-hover:text-gold transition-colors">{user?.name}</p>

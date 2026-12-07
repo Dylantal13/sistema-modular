@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
 import { useTheme } from '@/context/ThemeContext';
+import BankTransferModal from '@/components/billing/BankTransferModal';
+import { PLAN_TIERS, PlanTierUI } from '@/lib/plan-catalog';
 
 interface PublicPlan {
   id: string;
@@ -123,6 +125,7 @@ export default function LandingPage() {
   const { theme, toggleTheme } = useTheme();
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
+  const [selectedPlanForPay, setSelectedPlanForPay] = useState<PlanTierUI | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [mobileMenu, setMobileMenu] = useState(false);
 
@@ -535,17 +538,12 @@ export default function LandingPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-            {(plans.length > 0 ? plans : [
-              { id: '1', name: 'Inicial', description: 'Lo esencial para arrancar tu comercio', monthlyPrice: 18000, annualPrice: 14400, maxUsers: 3, isDefault: true, hasPOS: true, hasBilling: false, hasStats: true, hasCashRegister: true, hasSuppliers: false, hasExpenses: false, hasQuotes: false, hasReturns: false, hasCRM: false, hasCreditAccount: false, hasFinancialReports: false, hasAutoPurchases: false, hasNotifications: false, hasBarcodeScanner: false, hasAppointments: false, hasLiveDashboard: false, hasExpiry: false },
-              { id: '2', name: 'Profesional', description: 'Gestión completa con ARCA y control total', monthlyPrice: 32000, annualPrice: 25600, maxUsers: 10, isDefault: false, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: false, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: false, hasAutoPurchases: false, hasNotifications: true, hasBarcodeScanner: true, hasAppointments: false, hasLiveDashboard: false, hasExpiry: true },
-              { id: '3', name: 'Premium', description: 'Todas las herramientas sin límites', monthlyPrice: 45000, annualPrice: 36000, maxUsers: 999, isDefault: false, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasAppointments: true, hasLiveDashboard: true, hasExpiry: true },
-            ]).map((plan, idx) => {
-              const featured = idx === 1;
+            {PLAN_TIERS.map((plan, idx) => {
+              const featured = Boolean(plan.recommended);
               const price = billing === 'monthly' ? plan.monthlyPrice : plan.annualPrice;
-              const features = planFeatures(plan);
               return (
                 <motion.div
-                  key={plan.id}
+                  key={plan.key}
                   variants={fadeUp}
                   initial="hidden"
                   whileInView="visible"
@@ -558,8 +556,13 @@ export default function LandingPage() {
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <h3 className="text-lg font-bold text-ivory">{plan.name}</h3>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-lg font-bold text-ivory">{plan.name}</h3>
+                        <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${plan.badgeClass}`}>
+                          {plan.key}
+                        </span>
+                      </div>
                       {featured && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-gold text-navy px-2.5 py-1 rounded-full">
                           <Sparkles className="w-3 h-3" /> Recomendado
@@ -571,10 +574,15 @@ export default function LandingPage() {
                     <div className="my-5 pb-5 border-b border-ivory/10">
                       <span className="text-3xl font-extrabold text-ivory tabular-nums">{fmtARS(price)}</span>
                       <span className="text-xs text-ivory/45"> / mes</span>
+                      {billing === 'annual' && (
+                        <p className="text-[11px] text-emerald-400 mt-1">
+                          Facturado anual ({fmtARS(price * 12)}/año)
+                        </p>
+                      )}
                     </div>
 
                     <ul className="space-y-2.5 mb-6">
-                      {features.map((f) => (
+                      {plan.features.map((f) => (
                         <li key={f} className="flex items-start gap-2 text-xs text-ivory/75">
                           <Check className="w-4 h-4 text-gold flex-shrink-0 mt-0.5" />
                           <span>{f}</span>
@@ -583,23 +591,36 @@ export default function LandingPage() {
                     </ul>
                   </div>
 
-                  <Link
-                    href="/signup"
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlanForPay(plan)}
                     className={`w-full inline-flex items-center justify-center gap-1.5 py-3 rounded-xl text-sm font-bold transition-all ${
                       featured
                         ? 'bg-gold hover:bg-gold-light text-navy shadow-lg shadow-gold/20'
                         : 'bg-ivory/5 hover:bg-ivory/10 border border-ivory/10 text-ivory'
                     }`}
                   >
-                    Empezar con {plan.name}
+                    Contratar Plan {plan.name}
                     <ArrowRight className="w-4 h-4" />
-                  </Link>
+                  </button>
                 </motion.div>
               );
             })}
           </div>
+          <p className="text-center text-xs text-ivory/45 mt-6">
+            Pagás por transferencia bancaria, subís el comprobante y tu cuenta queda creada y activa al instante.
+          </p>
         </div>
       </section>
+
+      {selectedPlanForPay && (
+        <BankTransferModal
+          mode="signup"
+          plan={selectedPlanForPay}
+          billingCycle={billing === 'annual' ? 'ANNUAL' : 'MONTHLY'}
+          onClose={() => setSelectedPlanForPay(null)}
+        />
+      )}
 
       {/* ═══ RUBROS ═══ */}
       <section className="py-16 border-t border-ivory/5 bg-navy-light/30">

@@ -1,32 +1,37 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
-import { SubscriptionPlan } from '../../../../packages/database/generated/client';
+import { resolvePlanTier } from '../lib/plan-catalog';
 
 const router = Router();
 
 const signupLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 3,
+  max: 10,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Demasiados registros desde esta IP. Intentá en 1 hora.' },
 });
 
-// ── POST /api/tenants/signup — Crear nuevo comercio + admin + suscripción ──
+// ── POST /api/tenants/signup — Crear nuevo comercio + admin + suscripción (+ comprobante opcional) ──
 
 const signupSchema = z.object({
-  storeName:    z.string().min(2).max(80).trim(),
-  slug:         z.string().min(2).max(40).trim().regex(/^[a-z0-9-]+$/, 'Solo minúsculas, números y guiones'),
-  storeEmail:   z.string().email().trim(),
-  storePhone:   z.string().trim().optional(),
-  storeAddress: z.string().trim().optional(),
-  adminName:    z.string().min(2).max(80).trim(),
-  adminEmail:   z.string().email().trim(),
-  adminPassword:z.string().min(8),
-  planId:       z.string().optional(),
+  storeName:       z.string().min(2).max(80).trim(),
+  slug:            z.string().min(2).max(40).trim().regex(/^[a-z0-9-]+$/, 'Solo minúsculas, números y guiones'),
+  storeEmail:      z.string().email().trim(),
+  storePhone:      z.string().trim().optional(),
+  storeAddress:    z.string().trim().optional(),
+  adminName:       z.string().min(2).max(80).trim(),
+  adminEmail:      z.string().email().trim().toLowerCase(),
+  adminPassword:   z.string().min(6),
+  planId:          z.string().optional(),
+  planKey:         z.enum(['BASIC', 'PLUS', 'PRO']).optional(),
+  billingCycle:    z.enum(['MONTHLY', 'ANNUAL']).optional().default('MONTHLY'),
+  receiptDataUrl:  z.string().max(5_000_000, 'El comprobante es demasiado pesado (máx 4MB)').optional(),
+  receiptFileName: z.string().max(180).optional(),
 });
 
 router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
@@ -42,42 +47,26 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
 
     const passwordHash = await bcrypt.hash(data.adminPassword, 12);
 
-    // 2. Create tenant + subscription + admin in one transaction
+    // 2. Create tenant + subscription + admin (+ transfer proof if provided) in one transaction
+    const tier = resolvePlanTier(data.planKey);
+    const amount = data.billingCycle === 'ANNUAL' ? tier.annualPrice * 12 : tier.monthlyPrice;
+
     const result = await prisma.$transaction(async (tx) => {
-      const plan = data.planId
+      const dbPlan = data.planId
         ? await tx.plan.findUnique({ where: { id: data.planId, isActive: true } })
-        : await tx.plan.findFirst({ where: { isActive: true, isDefault: true }, orderBy: { sortOrder: 'asc' } });
+        : await tx.plan.findFirst({
+            where: { name: { equals: tier.name, mode: 'insensitive' }, isActive: true },
+          });
 
       const subsData: any = {
-        plan: SubscriptionPlan.FREE,
+        plan: tier.enumValue,
         isActive: true,
+        price: amount,
+        currency: 'ARS',
+        paymentStatus: data.receiptDataUrl ? 'pending_review' : 'active',
+        planId: dbPlan?.id ?? null,
+        ...tier.features,
       };
-
-      if (plan) {
-        const PLAN_FEATURES = [
-          'hasPOS','hasBilling','hasStats','hasCashRegister','hasSuppliers',
-          'hasExpenses','hasQuotes','hasReturns','hasCRM','hasCreditAccount',
-          'hasFinancialReports','hasAutoPurchases','hasNotifications',
-          'hasBarcodeScanner','hasPaymentGateway','hasEcommerce',
-          'hasAppointments','hasMobileApp','hasLiveDashboard',
-          'hasWhatsapp','hasExpiry',
-        ];
-        for (const f of PLAN_FEATURES) {
-          subsData[f] = (plan as any)[f] === true;
-        }
-        subsData.planId = plan.id;
-      } else {
-        // Fallback: all features enabled
-        subsData.hasPOS = true; subsData.hasBilling = true; subsData.hasStats = true;
-        subsData.hasCashRegister = true; subsData.hasSuppliers = true;
-        subsData.hasExpenses = true; subsData.hasQuotes = true; subsData.hasReturns = true;
-        subsData.hasCRM = true; subsData.hasCreditAccount = true;
-        subsData.hasFinancialReports = true; subsData.hasAutoPurchases = true;
-        subsData.hasNotifications = true; subsData.hasBarcodeScanner = true;
-        subsData.hasPaymentGateway = true; subsData.hasEcommerce = true;
-        subsData.hasAppointments = true; subsData.hasMobileApp = true;
-        subsData.hasLiveDashboard = true; subsData.hasWhatsapp = true; subsData.hasExpiry = true;
-      }
 
       const tenant = await tx.tenant.create({
         data: {
@@ -87,11 +76,11 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
           phone:    data.storePhone,
           address:  data.storeAddress,
           isActive: true,
-          planId:   plan?.id || null,
+          planId:   dbPlan?.id || null,
         },
       });
 
-      await tx.subscription.create({
+      const subscription = await tx.subscription.create({
         data: { tenantId: tenant.id, ...subsData },
       });
 
@@ -106,15 +95,40 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
         },
       });
 
-      return { tenant, admin };
+      if (data.receiptDataUrl) {
+        await tx.subscriptionTransferProof.create({
+          data: {
+            tenantId: tenant.id,
+            targetPlan: tier.key,
+            billingCycle: data.billingCycle,
+            amount,
+            receiptDataUrl: data.receiptDataUrl,
+            receiptFileName: data.receiptFileName || 'comprobante',
+            type: 'SIGNUP',
+            status: 'PENDING',
+          },
+        });
+      }
+
+      return { tenant, admin, subscription };
     });
 
-    console.log(`[SIGNUP] Nuevo tenant: ${result.tenant.slug} — admin: ${result.admin.email}`);
+    const token = jwt.sign(
+      { userId: result.admin.id, tenantId: result.tenant.id, role: result.admin.role },
+      process.env.API_SECRET_KEY as string,
+      { expiresIn: '8h' },
+    );
+
+    console.log(`[SIGNUP] Nuevo tenant: ${result.tenant.slug} (Plan ${tier.name}) — admin: ${result.admin.email}`);
 
     res.status(201).json({
       ok:         true,
+      token,
       tenantSlug: result.tenant.slug,
-      message:    `Comercio "${data.storeName}" creado. Ya podés iniciar sesión en /login`,
+      user:       { id: result.admin.id, name: result.admin.name, email: result.admin.email, role: result.admin.role, hideOnboardingTour: false, avatarUrl: null },
+      tenant:     { id: result.tenant.id, name: result.tenant.name, slug: result.tenant.slug, address: result.tenant.address, phone: result.tenant.phone, disabledModules: result.tenant.disabledModules, operatesWithTables: result.tenant.operatesWithTables, deliveryModes: result.tenant.deliveryModes },
+      subscription: { ...result.subscription, planName: tier.name },
+      message:    `Comercio "${data.storeName}" creado con Plan ${tier.name}. Ya podés operar inmediatamente.`,
     });
   } catch (err) {
     if (err instanceof z.ZodError) {

@@ -36,13 +36,15 @@ import {
   ChefHat,
   PanelLeftClose,
   PanelLeftOpen,
+  GripVertical,
 } from 'lucide-react';
 import { useAuth, type AuthSubscription } from '@/context/AuthContext';
 import { clsx } from 'clsx';
 import { motion } from 'framer-motion';
 import UpgradeModal from './UpgradeModal';
 import BrandLogo from '@/components/ui/BrandLogo';
-import { useState, useEffect } from 'react';
+import { getPlanTierMeta } from '@/lib/plan-catalog';
+import { useState, useEffect, useMemo } from 'react';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -110,6 +112,25 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const [showLocked, setShowLocked] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
+  // ── Drag & Drop ordering for groups and items within each group ──────────
+  type GroupKey = NavItem['group'];
+  const defaultGroupOrder: GroupKey[] = ['operacion', 'catalogo', 'finanzas', 'sistema'];
+  const [groupOrder, setGroupOrder] = useState<GroupKey[]>(defaultGroupOrder);
+  const [itemOrders, setItemOrders] = useState<Partial<Record<GroupKey, string[]>>>({});
+
+  const [dragState, setDragState] = useState<
+    | { type: 'group'; groupKey: GroupKey }
+    | { type: 'item'; groupKey: GroupKey; href: string }
+    | null
+  >(null);
+  const [dropTarget, setDropTarget] = useState<
+    | { type: 'group'; groupKey: GroupKey }
+    | { type: 'item'; groupKey: GroupKey; href: string }
+    | null
+  >(null);
+
+  const storageKey = user?.id ? `sidebar_layout_${user.id}` : 'sidebar_layout_default';
+
   useEffect(() => {
     try {
       if (localStorage.getItem('sidebar_collapsed') === '1') {
@@ -117,6 +138,70 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       }
     } catch {}
   }, []);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        groupOrder?: GroupKey[];
+        itemOrders?: Partial<Record<GroupKey, string[]>>;
+      };
+      if (Array.isArray(parsed.groupOrder) && parsed.groupOrder.length > 0) {
+        const merged = [
+          ...parsed.groupOrder.filter((g) => defaultGroupOrder.includes(g)),
+          ...defaultGroupOrder.filter((g) => !parsed.groupOrder!.includes(g)),
+        ];
+        setGroupOrder(merged);
+      }
+      if (parsed.itemOrders && typeof parsed.itemOrders === 'object') {
+        setItemOrders(parsed.itemOrders);
+      }
+    } catch {}
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey]);
+
+  const persistLayout = (nextGroups: GroupKey[], nextItems: Partial<Record<GroupKey, string[]>>) => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ groupOrder: nextGroups, itemOrders: nextItems }));
+    } catch {}
+  };
+
+  const reorderArray = <T,>(arr: T[], fromItem: T, toItem: T): T[] => {
+    const fromIdx = arr.indexOf(fromItem);
+    const toIdx = arr.indexOf(toItem);
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return arr;
+    const copy = [...arr];
+    const [moved] = copy.splice(fromIdx, 1);
+    copy.splice(toIdx, 0, moved);
+    return copy;
+  };
+
+  const orderedGroups = useMemo(() => {
+    const map = new Map(GROUPS.map((g) => [g.key, g]));
+    return groupOrder.map((k) => map.get(k)!).filter(Boolean);
+  }, [groupOrder]);
+
+  const handleGroupDrop = (targetGroup: GroupKey) => {
+    if (!dragState || dragState.type !== 'group' || dragState.groupKey === targetGroup) return;
+    const nextGroups = reorderArray(groupOrder, dragState.groupKey, targetGroup);
+    setGroupOrder(nextGroups);
+    persistLayout(nextGroups, itemOrders);
+    setDragState(null);
+    setDropTarget(null);
+  };
+
+  const handleItemDrop = (groupKey: GroupKey, targetHref: string, currentGroupHrefs: string[]) => {
+    if (!dragState || dragState.type !== 'item' || dragState.groupKey !== groupKey || dragState.href === targetHref) {
+      return;
+    }
+    const nextHrefs = reorderArray(currentGroupHrefs, dragState.href, targetHref);
+    const nextItems = { ...itemOrders, [groupKey]: nextHrefs };
+    setItemOrders(nextItems);
+    persistLayout(groupOrder, nextItems);
+    setDragState(null);
+    setDropTarget(null);
+  };
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -148,9 +233,8 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const activeItems = roleFiltered.filter((i) => !isLocked(i));
   const lockedItems = roleFiltered.filter((i) => isLocked(i));
 
-  const planLabel = subscription?.planName || subscription?.plan
-    ? (subscription.planName || subscription.plan?.charAt(0) + subscription.plan?.slice(1).toLowerCase())
-    : 'Inicial';
+  const activeTier = getPlanTierMeta(subscription?.planName || subscription?.plan);
+  const planLabel = `Plan ${activeTier.name}`;
 
   return (
     <>
@@ -184,9 +268,16 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               <p className="text-sm font-semibold text-ivory truncate leading-tight">
                 {tenant?.name ?? 'Sistema Modular'}
               </p>
-              <span className="inline-block mt-0.5 px-1.5 py-0.5 bg-gold/15 text-gold text-[10px] font-semibold rounded leading-tight tracking-wide uppercase">
+              <Link
+                href="/settings#plan"
+                onClick={onClose}
+                className={clsx(
+                  'inline-block mt-0.5 px-1.5 py-0.5 border text-[10px] font-bold rounded leading-tight tracking-wide uppercase hover:opacity-90 transition-opacity',
+                  activeTier.badgeClass,
+                )}
+              >
                 {planLabel}
-              </span>
+              </Link>
             </div>
           </div>
           <button
@@ -200,17 +291,75 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           </button>
         </div>
 
-        {/* Navigation agrupada por secciones (solo módulos activos visibles por defecto) */}
+        {/* Navigation agrupada por secciones (arrastrable: grupos y módulos dentro de cada grupo) */}
         <nav className={clsx('flex-1 overflow-y-auto py-4 space-y-5', collapsed ? 'px-2' : 'px-3')}>
-          {GROUPS.map((group) => {
-            const items = activeItems.filter((i) => i.group === group.key);
-            if (items.length === 0) return null;
+          {orderedGroups.map((group) => {
+            const rawItems = activeItems.filter((i) => i.group === group.key);
+            if (rawItems.length === 0) return null;
+
+            const savedOrder = itemOrders[group.key] ?? [];
+            const items = [...rawItems].sort((a, b) => {
+              const ia = savedOrder.indexOf(a.href);
+              const ib = savedOrder.indexOf(b.href);
+              if (ia === -1 && ib === -1) return 0;
+              if (ia === -1) return 1;
+              if (ib === -1) return -1;
+              return ia - ib;
+            });
+            const currentHrefs = items.map((i) => i.href);
+
+            const isGroupDragging = dragState?.type === 'group' && dragState.groupKey === group.key;
+            const isGroupDropTarget =
+              dropTarget?.type === 'group' &&
+              dropTarget.groupKey === group.key &&
+              dragState?.type === 'group' &&
+              dragState.groupKey !== group.key;
+
             return (
-              <div key={group.key}>
+              <div
+                key={group.key}
+                onDragOver={(e) => {
+                  if (dragState?.type === 'group') {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dropTarget?.type !== 'group' || dropTarget.groupKey !== group.key) {
+                      setDropTarget({ type: 'group', groupKey: group.key });
+                    }
+                  }
+                }}
+                onDrop={(e) => {
+                  if (dragState?.type === 'group') {
+                    e.preventDefault();
+                    handleGroupDrop(group.key);
+                  }
+                }}
+                className={clsx(
+                  'rounded-xl transition-all',
+                  isGroupDragging && 'opacity-45',
+                  isGroupDropTarget && 'ring-1 ring-gold/50 bg-gold/5 pt-1',
+                )}
+              >
                 {!collapsed ? (
-                  <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-ivory/35">
-                    {group.title}
-                  </p>
+                  <div
+                    draggable
+                    onDragStart={(e) => {
+                      e.stopPropagation();
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', `group:${group.key}`);
+                      setDragState({ type: 'group', groupKey: group.key });
+                    }}
+                    onDragEnd={() => {
+                      setDragState(null);
+                      setDropTarget(null);
+                    }}
+                    title="Arrastrá para cambiar el orden de este grupo"
+                    className="group/hdr flex items-center justify-between px-2.5 py-1 mb-1 rounded-lg cursor-grab active:cursor-grabbing hover:bg-white/5 transition-colors select-none"
+                  >
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ivory/40 group-hover/hdr:text-gold/80 transition-colors">
+                      {group.title}
+                    </p>
+                    <GripVertical className="w-3 h-3 text-ivory/20 group-hover/hdr:text-gold/70 transition-colors" />
+                  </div>
                 ) : (
                   <div className="hidden md:block h-px bg-ivory/10 mx-2 mb-2" />
                 )}
@@ -218,32 +367,84 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                   {items.map((item) => {
                     const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
                     const Icon = item.icon;
+                    const isItemDragging =
+                      dragState?.type === 'item' &&
+                      dragState.groupKey === group.key &&
+                      dragState.href === item.href;
+                    const isItemDropTarget =
+                      dropTarget?.type === 'item' &&
+                      dropTarget.groupKey === group.key &&
+                      dropTarget.href === item.href &&
+                      dragState?.type === 'item' &&
+                      dragState.groupKey === group.key &&
+                      dragState.href !== item.href;
+
                     return (
-                      <Link
+                      <div
                         key={item.href}
-                        href={item.href}
-                        onClick={onClose}
-                        title={collapsed ? item.label : undefined}
-                        data-tour={item.href === '/settings' ? 'nav-settings' : undefined}
+                        draggable={!collapsed}
+                        onDragStart={(e) => {
+                          e.stopPropagation();
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', `item:${group.key}:${item.href}`);
+                          setDragState({ type: 'item', groupKey: group.key, href: item.href });
+                        }}
+                        onDragOver={(e) => {
+                          if (dragState?.type === 'item' && dragState.groupKey === group.key) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            e.dataTransfer.dropEffect = 'move';
+                            if (dropTarget?.type !== 'item' || dropTarget.href !== item.href) {
+                              setDropTarget({ type: 'item', groupKey: group.key, href: item.href });
+                            }
+                          }
+                        }}
+                        onDrop={(e) => {
+                          if (dragState?.type === 'item' && dragState.groupKey === group.key) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleItemDrop(group.key, item.href, currentHrefs);
+                          }
+                        }}
+                        onDragEnd={() => {
+                          setDragState(null);
+                          setDropTarget(null);
+                        }}
                         className={clsx(
-                          'relative group flex items-center rounded-xl text-sm font-medium transition-colors duration-150',
-                          collapsed ? 'justify-center px-2 py-2.5 md:gap-0 gap-3' : 'gap-3 px-3 py-2',
-                          isActive
-                            ? 'text-gold'
-                            : 'text-ivory/60 hover:text-ivory hover:bg-white/5',
+                          'relative rounded-xl transition-all',
+                          isItemDragging && 'opacity-40',
+                          isItemDropTarget && 'border-t-2 border-gold',
                         )}
                       >
-                        {isActive && (
-                          <motion.span
-                            layoutId="sidebarActivePill"
-                            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                            className="absolute inset-0 rounded-xl bg-gold/12 border border-gold/25 shadow-sm"
-                          />
-                        )}
-                        <Icon className={clsx('relative z-10 w-4 h-4 flex-shrink-0', isActive ? 'text-gold' : 'text-ivory/40 group-hover:text-ivory/80')} />
-                        <span className={clsx('relative z-10 flex-1 truncate', collapsed && 'md:hidden')}>{item.label}</span>
-                        {isActive && <ChevronRight className={clsx('relative z-10 w-3.5 h-3.5 text-gold/60 flex-shrink-0', collapsed && 'md:hidden')} />}
-                      </Link>
+                        <Link
+                          href={item.href}
+                          onClick={onClose}
+                          draggable={false}
+                          title={collapsed ? item.label : undefined}
+                          data-tour={item.href === '/settings' ? 'nav-settings' : undefined}
+                          className={clsx(
+                            'relative group flex items-center rounded-xl text-sm font-medium transition-colors duration-150',
+                            collapsed ? 'justify-center px-2 py-2.5 md:gap-0 gap-3' : 'gap-2.5 px-2.5 py-2',
+                            isActive
+                              ? 'text-gold'
+                              : 'text-ivory/60 hover:text-ivory hover:bg-white/5',
+                          )}
+                        >
+                          {isActive && (
+                            <motion.span
+                              layoutId="sidebarActivePill"
+                              transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                              className="absolute inset-0 rounded-xl bg-gold/12 border border-gold/25 shadow-sm"
+                            />
+                          )}
+                          {!collapsed && (
+                            <GripVertical className="relative z-10 w-3 h-3 text-ivory/0 group-hover:text-ivory/35 cursor-grab flex-shrink-0 transition-colors -ml-0.5" />
+                          )}
+                          <Icon className={clsx('relative z-10 w-4 h-4 flex-shrink-0', isActive ? 'text-gold' : 'text-ivory/40 group-hover:text-ivory/80')} />
+                          <span className={clsx('relative z-10 flex-1 truncate', collapsed && 'md:hidden')}>{item.label}</span>
+                          {isActive && <ChevronRight className={clsx('relative z-10 w-3.5 h-3.5 text-gold/60 flex-shrink-0', collapsed && 'md:hidden')} />}
+                        </Link>
+                      </div>
                     );
                   })}
                 </div>
@@ -299,8 +500,12 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                 collapsed ? 'justify-center' : 'flex-1 gap-2.5 py-0.5 pr-1',
               )}
             >
-              <div className="w-8 h-8 bg-gradient-to-br from-gold to-gold-dark rounded-full flex items-center justify-center text-navy text-xs font-bold flex-shrink-0 group-hover:ring-2 group-hover:ring-gold/50 transition-all">
-                {user?.name?.charAt(0).toUpperCase() ?? '?'}
+              <div className="w-8 h-8 bg-gradient-to-br from-gold to-gold-dark rounded-full overflow-hidden flex items-center justify-center text-navy text-xs font-bold flex-shrink-0 group-hover:ring-2 group-hover:ring-gold/50 transition-all">
+                {user?.avatarUrl ? (
+                  <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
+                ) : (
+                  user?.name?.charAt(0).toUpperCase() ?? '?'
+                )}
               </div>
               <div className={clsx('flex-1 min-w-0', collapsed && 'md:hidden')}>
                 <p className="text-xs font-semibold text-ivory group-hover:text-gold truncate transition-colors">{user?.name}</p>

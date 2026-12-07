@@ -1,22 +1,26 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Settings, Store, User, Shield, Package, CreditCard,
   BarChart3, Wallet, Truck, Check, Eye, EyeOff, KeyRound,
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
   ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, Trash2,
-  MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio,
+  MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio, Camera,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import AvatarCropModal from '@/components/ui/AvatarCropModal';
+import BankTransferModal from '@/components/billing/BankTransferModal';
+import { PLAN_TIERS, PLAN_TIER_RANK, PlanTierUI, getPlanTierMeta, fmtARS } from '@/lib/plan-catalog';
 
 const PLAN_COLORS: Record<string, string> = {
   FREE:       'bg-ivory/10 text-ivory/50 border-ivory/20',
-  BASIC:      'bg-blue-500/10 text-blue-400 border-blue-500/20',
-  PRO:        'bg-gold/10 text-gold border-gold/20',
-  ENTERPRISE: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
+  BASIC:      'bg-sky-500/15 text-sky-300 border-sky-500/30',
+  PLUS:       'bg-gold/15 text-gold border-gold/35',
+  PRO:        'bg-purple-500/15 text-purple-300 border-purple-500/30',
+  ENTERPRISE: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
 };
 
 interface AfipConfigState {
@@ -44,6 +48,8 @@ export default function SettingsPage() {
   });
   const [togglingMod, setTogglingMod] = useState<string | null>(null);
   const [savingDelivery, setSavingDelivery] = useState(false);
+  const [upgradeBillingCycle, setUpgradeBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY');
+  const [upgradeModalPlan, setUpgradeModalPlan] = useState<PlanTierUI | null>(null);
 
   // ── Profile editing with security verification (#18) ─────────────────────
   const [editingProfile, setEditingProfile] = useState(false);
@@ -51,6 +57,9 @@ export default function SettingsPage() {
   const [sendingEmailCode, setSendingEmailCode] = useState(false);
   const [emailCodeSent, setEmailCodeSent] = useState(false);
   const [devEmailCode, setDevEmailCode] = useState<string | null>(null);
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [avatarSaving, setAvatarSaving] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const [profileForm, setProfileForm] = useState({
     name: user?.name ?? '',
     email: user?.email ?? '',
@@ -59,6 +68,51 @@ export default function SettingsPage() {
     currentPassword: '',
     emailVerificationCode: '',
   });
+
+  const handleSelectAvatarFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Seleccioná un archivo de imagen (JPG, PNG, WebP)');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('La imagen no puede superar los 10 MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setCropSrc(String(reader.result));
+    reader.onerror = () => toast.error('No se pudo leer la imagen');
+    reader.readAsDataURL(file);
+  };
+
+  const handleConfirmAvatarCrop = async (croppedDataUrl: string) => {
+    setCropSrc(null);
+    setAvatarSaving(true);
+    try {
+      await api.patch('/auth/profile', { avatarUrl: croppedDataUrl });
+      await refreshSession();
+      toast.success('Foto de perfil actualizada');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al guardar la foto de perfil');
+    } finally {
+      setAvatarSaving(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setAvatarSaving(true);
+    try {
+      await api.patch('/auth/profile', { avatarUrl: null });
+      await refreshSession();
+      toast.success('Foto de perfil eliminada');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al quitar la foto');
+    } finally {
+      setAvatarSaving(false);
+    }
+  };
 
   useEffect(() => {
     if (user) {
@@ -191,6 +245,29 @@ export default function SettingsPage() {
     }
   };
 
+  const handleToggleModuleGroup = async (groupTitle: string, activeKeys: string[], shouldDisable: boolean) => {
+    if (user?.role !== 'ADMIN' || activeKeys.length === 0) return;
+    setTogglingMod(`group:${groupTitle}`);
+    try {
+      const current = new Set(tenant?.disabledModules ?? []);
+      for (const k of activeKeys) {
+        if (shouldDisable) current.add(k);
+        else current.delete(k);
+      }
+      await api.patch('/auth/tenant', { disabledModules: Array.from(current) });
+      await refreshSession();
+      toast.success(
+        shouldDisable
+          ? `Grupo "${groupTitle}" desactivado por completo`
+          : `Grupo "${groupTitle}" activado por completo`,
+      );
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al actualizar el grupo');
+    } finally {
+      setTogglingMod(null);
+    }
+  };
+
   // ── Change password ──────────────────────────────────────────────────────
   const [pwSection,    setPwSection]    = useState(false);
   const [currentPw,   setCurrentPw]    = useState('');
@@ -306,9 +383,9 @@ export default function SettingsPage() {
     }
   };
 
-  const planLabel = subscription?.plan
-    ? subscription.plan.charAt(0) + subscription.plan.slice(1).toLowerCase()
-    : '—';
+  const currentTier = getPlanTierMeta(subscription?.planName || subscription?.plan);
+  const currentTierRank = PLAN_TIER_RANK[currentTier.key];
+  const planLabel = currentTier.name;
 
   const disabledSet = new Set(tenant?.disabledModules ?? []);
 
@@ -492,7 +569,65 @@ export default function SettingsPage() {
             </button>
           )}
         </div>
-        <div className="px-5 py-4 space-y-3">
+        <div className="px-5 py-4 space-y-4">
+          {/* Foto de perfil con recorte interactivo */}
+          <div className="flex items-center justify-between gap-4 pb-3 border-b border-ivory/10">
+            <div className="flex items-center gap-3.5">
+              <div className="relative w-14 h-14 rounded-full overflow-hidden bg-gradient-to-br from-gold to-gold-dark flex items-center justify-center text-navy text-lg font-extrabold flex-shrink-0 ring-2 ring-gold/30">
+                {user?.avatarUrl ? (
+                  <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
+                ) : (
+                  user?.name?.charAt(0).toUpperCase() ?? '?'
+                )}
+                {avatarSaving && (
+                  <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+                    <Loader2 className="w-5 h-5 animate-spin text-gold" />
+                  </div>
+                )}
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-ivory">Foto de perfil</p>
+                <p className="text-xs text-ivory/45">JPG, PNG o WebP con recorte circular integrado</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleSelectAvatarFile}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={avatarSaving}
+                onClick={() => avatarInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                <Camera className="w-3.5 h-3.5" /> {user?.avatarUrl ? 'Cambiar foto' : 'Subir foto'}
+              </button>
+              {user?.avatarUrl && (
+                <button
+                  type="button"
+                  disabled={avatarSaving}
+                  onClick={handleRemoveAvatar}
+                  title="Quitar foto de perfil"
+                  className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {cropSrc && (
+            <AvatarCropModal
+              imageSrc={cropSrc}
+              onCancel={() => setCropSrc(null)}
+              onConfirm={handleConfirmAvatarCrop}
+            />
+          )}
+
           {editingProfile ? (
             <form onSubmit={handleSaveProfile} className="space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -628,6 +763,118 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      {/* ── Tu Plan Activo y Upgrade por Transferencia ──────────────────────── */}
+      <div id="plan" className="scroll-mt-6 bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-gold/10 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <CreditCard className="w-3.5 h-3.5 text-gold/70" />
+              <h3 className="text-sm font-semibold text-ivory">Tu plan y upgrade</h3>
+              <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${currentTier.badgeClass}`}>
+                Plan {currentTier.name}
+              </span>
+              {subscription?.paymentStatus === 'pending_review' && (
+                <span className="px-2 py-0.5 rounded-md border border-amber-500/30 bg-amber-500/15 text-amber-300 text-[10px] font-semibold">
+                  Comprobante en revisión
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-ivory/45 mt-0.5">
+              Cambiá a un plan superior por transferencia bancaria y desbloqueá nuevos módulos al instante.
+            </p>
+          </div>
+          {user?.role === 'ADMIN' && (
+            <div className="inline-flex p-0.5 rounded-xl bg-navy border border-ivory/10 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setUpgradeBillingCycle('MONTHLY')}
+                className={`px-2.5 py-1 rounded-lg transition-colors ${upgradeBillingCycle === 'MONTHLY' ? 'bg-gold text-navy' : 'text-ivory/55 hover:text-ivory'}`}
+              >
+                Mensual
+              </button>
+              <button
+                type="button"
+                onClick={() => setUpgradeBillingCycle('ANNUAL')}
+                className={`px-2.5 py-1 rounded-lg transition-colors ${upgradeBillingCycle === 'ANNUAL' ? 'bg-gold text-navy' : 'text-ivory/55 hover:text-ivory'}`}
+              >
+                Anual -20%
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          {PLAN_TIERS.map((tier) => {
+            const isCurrent = tier.key === currentTier.key;
+            const canUpgrade = PLAN_TIER_RANK[tier.key] > currentTierRank;
+            const price = upgradeBillingCycle === 'ANNUAL' ? tier.annualPrice : tier.monthlyPrice;
+            return (
+              <div
+                key={tier.key}
+                className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 ${
+                  isCurrent
+                    ? 'bg-gold/10 border-gold/45'
+                    : 'bg-navy border-ivory/10 hover:border-gold/25 transition-colors'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${tier.badgeClass}`}>
+                      Plan {tier.name}
+                    </span>
+                    {isCurrent && (
+                      <span className="text-[10px] font-bold text-emerald-400">● Activo</span>
+                    )}
+                  </div>
+                  <p className="text-xl font-extrabold text-ivory tabular-nums">
+                    {fmtARS(price)}<span className="text-[11px] font-normal text-ivory/45"> / mes</span>
+                  </p>
+                  <p className="text-[11px] text-ivory/55 leading-snug">{tier.tagline}</p>
+                  <ul className="space-y-1 pt-1">
+                    {tier.features.slice(0, 4).map((f) => (
+                      <li key={f} className="text-[11px] text-ivory/70 flex items-start gap-1.5">
+                        <Check className="w-3.5 h-3.5 text-gold flex-shrink-0 mt-0.5" />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {isCurrent ? (
+                  <div className="w-full py-2 text-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                    Plan actual
+                  </div>
+                ) : canUpgrade && user?.role === 'ADMIN' ? (
+                  <button
+                    type="button"
+                    onClick={() => setUpgradeModalPlan(tier)}
+                    className="w-full py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
+                  >
+                    Upgradear a {tier.name}
+                  </button>
+                ) : (
+                  <div className="w-full py-2 text-center rounded-xl bg-white/5 border border-ivory/10 text-ivory/40 text-xs font-medium">
+                    Incluido en tu plan
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {upgradeModalPlan && (
+        <BankTransferModal
+          mode="upgrade"
+          plan={upgradeModalPlan}
+          billingCycle={upgradeBillingCycle}
+          onClose={() => setUpgradeModalPlan(null)}
+          onSuccess={() => {
+            refreshSession();
+          }}
+        />
+      )}
+
       {/* ── Modalidades de entrega / Operación con mesas (#04) ─────────────── */}
       {user?.role === 'ADMIN' && (
         <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
@@ -723,11 +970,32 @@ export default function SettingsPage() {
           </p>
         </div>
         <div className="px-5 py-4 space-y-5">
-          {moduleGroups.map((group) => (
+          {moduleGroups.map((group) => {
+            const includedKeys = group.items.filter((m) => m.active).map((m) => m.key);
+            const anyEnabled = includedKeys.some((k) => !disabledSet.has(k));
+            const isGroupBusy = togglingMod === `group:${group.title}`;
+            return (
             <div key={group.title} className="space-y-2">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-gold/80 border-b border-gold/10 pb-1.5">
-                {group.title}
-              </p>
+              <div className="flex items-center justify-between gap-2 border-b border-gold/10 pb-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-gold/80">
+                  {group.title}
+                </p>
+                {user?.role === 'ADMIN' && includedKeys.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={isGroupBusy}
+                    onClick={() => handleToggleModuleGroup(group.title, includedKeys, anyEnabled)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors disabled:opacity-50 ${
+                      anyEnabled
+                        ? 'bg-white/5 hover:bg-red-500/15 border-ivory/15 hover:border-red-500/30 text-ivory/65 hover:text-red-300'
+                        : 'bg-gold/15 hover:bg-gold/25 border-gold/30 text-gold'
+                    }`}
+                  >
+                    {isGroupBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                    {anyEnabled ? 'Desactivar grupo' : 'Activar grupo'}
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-1 gap-2">
                 {group.items.map(({ key, label, desc, icon: Icon, active }) => {
                   const isEnabledByUser = active && !disabledSet.has(key);
@@ -755,7 +1023,7 @@ export default function SettingsPage() {
                         user?.role === 'ADMIN' ? (
                           <button
                             type="button"
-                            disabled={togglingMod === key}
+                            disabled={togglingMod === key || isGroupBusy}
                             onClick={() => handleToggleModule(key)}
                             aria-label={`Alternar ${label}`}
                             className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
@@ -779,7 +1047,8 @@ export default function SettingsPage() {
                 })}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

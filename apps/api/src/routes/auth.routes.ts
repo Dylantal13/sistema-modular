@@ -6,6 +6,7 @@ import { randomUUID } from 'crypto';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
+import { resolvePlanTier } from '../lib/plan-catalog';
 
 const router = Router();
 
@@ -86,7 +87,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
 
     res.json({
       token,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour },
+      user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl },
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes },
       subscription: { ...subscription, planName: planData?.name || null },
     });
@@ -141,7 +142,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
 
     res.json({
       token,
-      user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour },
+      user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour, avatarUrl: matched.avatarUrl },
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes },
       subscription: { ...subscription, planName: planData2?.name || null },
     });
@@ -188,7 +189,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
     const [user, tenant, subscription] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
-        select: { id: true, name: true, email: true, role: true, isActive: true, hideOnboardingTour: true },
+        select: { id: true, name: true, email: true, role: true, isActive: true, hideOnboardingTour: true, avatarUrl: true },
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
@@ -196,7 +197,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
-        select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, isActive: true, planId: true },
+        select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, isActive: true, planId: true, paymentStatus: true, price: true },
       }),
     ]);
 
@@ -209,7 +210,20 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       return;
     }
 
-    res.json({ user, tenant, subscription });
+    const planName =
+      subscription?.plan === 'PRO' || subscription?.plan === 'ENTERPRISE'
+        ? 'Pro'
+        : subscription?.plan === 'PLUS'
+          ? 'Plus'
+          : subscription?.plan === 'BASIC'
+            ? 'Básico'
+            : null;
+
+    res.json({
+      user,
+      tenant,
+      subscription: subscription ? { ...subscription, planName } : null,
+    });
   } catch (err: unknown) {
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });
@@ -446,6 +460,7 @@ const updateProfileSchema = z.object({
   email: z.string().email('Email inválido').toLowerCase().trim().optional(),
   newPassword: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres').optional(),
   pin: z.string().length(4, 'El PIN debe tener 4 dígitos').regex(/^\d{4}$/, 'El PIN debe ser numérico').nullable().optional(),
+  avatarUrl: z.string().max(600000, 'La imagen es demasiado pesada').nullable().optional(),
   currentPassword: z.string().optional(),
   emailVerificationCode: z.string().trim().optional(),
   hideOnboardingTour: z.boolean().optional(),
@@ -484,6 +499,7 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
 
     const updateData: Record<string, unknown> = {};
     if (d.hideOnboardingTour !== undefined) updateData.hideOnboardingTour = d.hideOnboardingTour;
+    if (d.avatarUrl !== undefined) updateData.avatarUrl = d.avatarUrl;
     if (d.name !== undefined) updateData.name = d.name;
 
     if (d.email !== undefined && d.email !== user.email) {
@@ -525,7 +541,7 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
     const updated = await prisma.user.update({
       where: { id: userId },
       data: updateData,
-      select: { id: true, name: true, email: true, role: true, isActive: true, hideOnboardingTour: true },
+      select: { id: true, name: true, email: true, role: true, isActive: true, hideOnboardingTour: true, avatarUrl: true },
     });
 
     if (isSensitiveChange) {
@@ -551,6 +567,103 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
   } catch (err) {
     console.error('[Profile PATCH]', err);
     res.status(500).json({ error: 'Error al actualizar el perfil' });
+  }
+});
+
+// ── POST /api/auth/upgrade-plan — Upgradear plan mediante transferencia bancaria + comprobante ──
+const upgradePlanSchema = z.object({
+  targetPlan:      z.enum(['BASIC', 'PLUS', 'PRO']),
+  billingCycle:    z.enum(['MONTHLY', 'ANNUAL']).default('MONTHLY'),
+  receiptDataUrl:  z.string().min(20, 'Subí el comprobante de transferencia').max(5_000_000, 'El comprobante supera el tamaño máximo (4MB)'),
+  receiptFileName: z.string().max(180).optional(),
+  notes:           z.string().max(300).optional(),
+});
+
+router.post('/upgrade-plan', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const parsed = upgradePlanSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Datos inválidos' });
+      return;
+    }
+    const d = parsed.data;
+    const tier = resolvePlanTier(d.targetPlan);
+    const amount = d.billingCycle === 'ANNUAL' ? tier.annualPrice * 12 : tier.monthlyPrice;
+
+    const [proof, updatedSub] = await prisma.$transaction([
+      prisma.subscriptionTransferProof.create({
+        data: {
+          tenantId,
+          targetPlan: tier.key,
+          billingCycle: d.billingCycle,
+          amount,
+          receiptDataUrl: d.receiptDataUrl,
+          receiptFileName: d.receiptFileName || 'comprobante',
+          type: 'UPGRADE',
+          status: 'PENDING',
+          notes: d.notes || null,
+        },
+      }),
+      prisma.subscription.update({
+        where: { tenantId },
+        data: {
+          plan: tier.enumValue,
+          price: amount,
+          paymentStatus: 'pending_review',
+          isActive: true,
+          ...tier.features,
+        },
+      }),
+    ]);
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'UPGRADE_PLAN',
+        entity: 'Subscription',
+        entityId: updatedSub.id,
+        newValues: { targetPlan: tier.key, billingCycle: d.billingCycle, amount, proofId: proof.id },
+        ipAddress: req.ip,
+      },
+    });
+
+    res.status(201).json({
+      ok: true,
+      proofId: proof.id,
+      subscription: { ...updatedSub, planName: tier.name },
+      message: `¡Plan actualizado a ${tier.name}! Recibimos tu comprobante y ya tenés todos los módulos habilitados.`,
+    });
+  } catch (err) {
+    console.error('[Upgrade Plan POST]', err);
+    res.status(500).json({ error: 'Error al procesar el cambio de plan' });
+  }
+});
+
+// ── GET /api/auth/transfer-proofs — Historial de comprobantes enviados por el comercio ──
+router.get('/transfer-proofs', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const proofs = await prisma.subscriptionTransferProof.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: {
+        id: true,
+        targetPlan: true,
+        billingCycle: true,
+        amount: true,
+        receiptFileName: true,
+        type: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+    res.json(proofs.map((p) => ({ ...p, amount: Number(p.amount) })));
+  } catch (err) {
+    console.error('[Transfer Proofs GET]', err);
+    res.status(500).json({ error: 'Error al cargar comprobantes' });
   }
 });
 
