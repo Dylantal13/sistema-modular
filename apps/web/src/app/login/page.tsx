@@ -45,8 +45,34 @@ export default function LoginPage() {
     } catch { /* ignore */ }
   }, []);
 
-  // Si ya está autenticado, redirige al dashboard
-  if (isAuthenticated) { router.push('/dashboard'); return null; }
+  // Si ya está autenticado, sincronizar cookie y redirigir de forma segura (nunca durante render)
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (token) {
+        const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = `auth_token=${token}; path=/; max-age=${8 * 60 * 60}; SameSite=Lax${secure}`;
+      }
+      const params = new URLSearchParams(window.location.search);
+      const from = params.get('from');
+      const target = from && from.startsWith('/') && !from.startsWith('/login') ? from : '/dashboard';
+      window.location.replace(target);
+    } catch {
+      router.replace('/dashboard');
+    }
+  }, [isAuthenticated, router]);
+
+  if (isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-navy flex items-center justify-center p-4">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="w-8 h-8 text-gold animate-spin" />
+          <p className="text-sm text-ivory/60">Ingresando al panel…</p>
+        </div>
+      </div>
+    );
+  }
 
   const handleSwitchMode = (m: 'email' | 'pin') => {
     setMode(m); setError(null); setPin('');
@@ -59,7 +85,10 @@ export default function LoginPage() {
     try {
       await login(form);
       try { localStorage.setItem('sm_last_slug', form.tenantSlug.trim()); } catch { /* ignore */ }
-      router.replace('/dashboard');
+      const params = new URLSearchParams(window.location.search);
+      const from = params.get('from');
+      const target = from && from.startsWith('/') && !from.startsWith('/login') ? from : '/dashboard';
+      window.location.replace(target);
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
@@ -91,7 +120,10 @@ export default function LoginPage() {
     try {
       await pinLogin(pinValue, pinSlug);
       try { localStorage.setItem('sm_last_slug', pinSlug.trim()); } catch { /* ignore */ }
-      router.replace('/dashboard');
+      const params = new URLSearchParams(window.location.search);
+      const from = params.get('from');
+      const target = from && from.startsWith('/') && !from.startsWith('/login') ? from : '/dashboard';
+      window.location.replace(target);
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??

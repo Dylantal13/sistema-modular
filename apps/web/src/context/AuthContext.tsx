@@ -96,13 +96,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: false,
   });
 
+  /** Sincroniza el token en cookie para que Next.js middleware siempre lo vea */
+  const syncAuthCookie = (token: string) => {
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `auth_token=${token}; path=/; max-age=${8 * 60 * 60}; SameSite=Lax${secure}`;
+  };
+
   /** Restaura sesión desde /api/auth/me usando el token en localStorage */
   const restoreSession = useCallback(async () => {
     try {
+      const token = localStorage.getItem('auth_token');
+      if (token) syncAuthCookie(token);
       const { data } = await api.get<{ user: AuthUser; tenant: AuthTenant; subscription: AuthSubscription }>('/auth/me');
       setState({ user: data.user, tenant: data.tenant, subscription: data.subscription, isLoading: false, isAuthenticated: true });
     } catch {
       localStorage.removeItem('auth_token');
+      document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
       setState({ user: null, tenant: null, subscription: null, isLoading: false, isAuthenticated: false });
     }
   }, []);
