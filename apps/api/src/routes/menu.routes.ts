@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { sendWhatsAppMessage } from '../services/whatsapp.service';
 
 const router = Router();
 
@@ -82,7 +83,15 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
   try {
     const tenant = await prisma.tenant.findUnique({
       where: { slug: req.params.slug },
-      select: { id: true, name: true, isActive: true, operatesWithTables: true, deliveryModes: true },
+      select: {
+        id: true,
+        name: true,
+        isActive: true,
+        operatesWithTables: true,
+        deliveryModes: true,
+        orderNotifyWhatsappEnabled: true,
+        orderNotifyWhatsappPhones: true,
+      },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Comercio no encontrado' });
@@ -149,6 +158,35 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
       },
     });
 
+    // Notificación automática vía bot de WhatsApp a los números configurados (fire-and-forget)
+    if (tenant.orderNotifyWhatsappEnabled && tenant.orderNotifyWhatsappPhones.length > 0) {
+      const modeLabel =
+        order.orderType === 'TABLE'
+          ? `Mesa ${order.tableNumber || 'S/N'}`
+          : order.orderType === 'DELIVERY'
+            ? 'Delivery'
+            : 'Retiro en local';
+      const itemsText = orderItems
+        .map((i) => `• ${i.quantity}x ${i.name}${i.notes ? ` (${i.notes})` : ''}`)
+        .join('\n');
+      const totalFormatted = new Intl.NumberFormat('es-AR', {
+        style: 'currency',
+        currency: 'ARS',
+        maximumFractionDigits: 0,
+      }).format(total);
+      const waMsg =
+        `🛎️ *Nuevo Pedido #${order.orderNumber}* — ${tenant.name}\n` +
+        `📍 *Modalidad:* ${modeLabel}\n` +
+        (order.customerName ? `👤 *Cliente:* ${order.customerName}\n` : '') +
+        `\n*Detalle:*\n${itemsText}\n` +
+        (order.notes ? `\n📝 *Nota:* ${order.notes}\n` : '') +
+        `\n💰 *Total:* ${totalFormatted}`;
+
+      Promise.allSettled(
+        tenant.orderNotifyWhatsappPhones.map((phone) => sendWhatsAppMessage(tenant.id, phone, waMsg)),
+      ).catch(() => {});
+    }
+
     res.status(201).json(order);
   } catch (err) {
     if (err instanceof z.ZodError) {
@@ -165,6 +203,37 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 router.use(authenticate, tenantGuard);
+
+// POST /api/menu/whatsapp-test — Enviar notificación de prueba al/los números configurados
+router.post('/whatsapp-test', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { name: true, orderNotifyWhatsappPhones: true },
+    });
+    if (!tenant || tenant.orderNotifyWhatsappPhones.length === 0) {
+      res.status(400).json({ error: 'Configurá al menos un número de WhatsApp primero' });
+      return;
+    }
+    const msg = `✅ *Prueba de Bot de Pedidos* — ${tenant.name}\nLas notificaciones automáticas de nuevos pedidos están activas.`;
+    const results = await Promise.all(
+      tenant.orderNotifyWhatsappPhones.map(async (phone) => ({
+        phone,
+        ...(await sendWhatsAppMessage(tenantId, phone, msg)),
+      })),
+    );
+    const failed = results.filter((r) => !r.success);
+    if (failed.length === results.length) {
+      res.status(400).json({ error: failed[0]?.error || 'WhatsApp no está conectado. Vinculá tu QR primero.' });
+      return;
+    }
+    res.json({ ok: true, sent: results.length - failed.length, total: results.length });
+  } catch (err) {
+    console.error('[Menu whatsapp-test]', err);
+    res.status(500).json({ error: 'Error al enviar mensaje de prueba' });
+  }
+});
 
 // ── Gestión de Platos / Menú (funciona incluso si contrató SOLO la Carta) ───
 

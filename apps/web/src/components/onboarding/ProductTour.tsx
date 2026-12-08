@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { X, ChevronLeft, ChevronRight, Sparkles, Compass } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTour } from '@/context/TourContext';
 
 interface HighlightRect {
@@ -109,8 +109,8 @@ export default function ProductTour() {
     ? (() => {
         const vw = viewportWidth;
         const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-        const cardW = Math.min(380, vw - 32);
-        const cardH = 300;
+        const cardW = Math.min(320, vw - 32);
+        const cardH = 210;
         const margin = 16;
 
         let top = rect.top + rect.height + margin;
@@ -136,93 +136,73 @@ export default function ProductTour() {
     <div
       className={
         useAnchoredPosition
-          ? 'z-[130] bg-navy-light border border-gold/35 rounded-2xl shadow-2xl shadow-black/60 p-5 animate-scale-in'
-          : 'pointer-events-auto w-full max-w-md max-h-[85vh] overflow-y-auto bg-navy-light border border-gold/35 rounded-2xl shadow-2xl shadow-black/60 p-5 sm:p-6 animate-scale-in'
+          ? 'z-[130] bg-navy-light/95 backdrop-blur-md border border-ivory/15 rounded-2xl shadow-xl shadow-black/40 p-4 animate-scale-in'
+          : 'pointer-events-auto w-full max-w-xs max-h-[85vh] overflow-y-auto bg-navy-light/95 backdrop-blur-md border border-ivory/15 rounded-2xl shadow-xl shadow-black/40 p-4 animate-scale-in'
       }
       style={cardStyle}
     >
-      <div className="flex items-start justify-between gap-3 mb-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center text-gold flex-shrink-0">
-            {isWelcomeMode ? <Sparkles className="w-4 h-4" /> : <Compass className="w-4 h-4" />}
-          </div>
-          <div className="min-w-0">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-gold">
-              {isWelcomeMode ? 'Guía de Bienvenida' : 'Tutorial del Módulo'} · Paso {currentStep + 1} de {steps.length}
-            </span>
-            <h3 className="text-sm font-bold text-ivory leading-snug">{step.title}</h3>
-          </div>
+      <div className="flex items-start justify-between gap-2 mb-1.5">
+        <div className="flex items-baseline gap-2 min-w-0">
+          <h3 className="text-sm font-semibold text-ivory leading-snug">{step.title}</h3>
+          <span className="text-[11px] text-ivory/40 tabular-nums flex-shrink-0">
+            {currentStep + 1}/{steps.length}
+          </span>
         </div>
         <button
           type="button"
           onClick={closeTour}
-          className="p-1.5 rounded-lg text-ivory/40 hover:text-ivory hover:bg-white/5 transition-colors flex-shrink-0"
+          className="p-1 -mr-1 -mt-0.5 rounded-lg text-ivory/40 hover:text-ivory transition-colors flex-shrink-0"
           aria-label="Cerrar tutorial"
         >
-          <X className="w-4 h-4" />
+          <X className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      <p className="text-xs text-ivory/75 leading-relaxed mb-3">{step.description}</p>
-
-      {step.tip && (
-        <div className="px-3 py-2 rounded-xl bg-gold/10 border border-gold/20 text-[11px] text-gold/90 mb-3 leading-relaxed">
-          {step.tip}
-        </div>
-      )}
-
-      {/* Step dots */}
-      <div className="flex items-center gap-1.5 mb-4">
-        {steps.map((_, idx) => (
-          <span
-            key={idx}
-            className={
-              idx === currentStep
-                ? 'h-1.5 w-6 rounded-full bg-gold transition-all'
-                : 'h-1.5 w-1.5 rounded-full bg-ivory/20 transition-all'
-            }
-          />
-        ))}
-      </div>
+      <p className="text-xs text-ivory/65 leading-relaxed mb-3">{step.description}</p>
 
       {isWelcomeMode && (
-        <label className="flex items-center gap-2 text-xs text-ivory/65 mb-4 cursor-pointer select-none">
+        <label className="flex items-center gap-2 text-[11px] text-ivory/55 mb-3 cursor-pointer select-none">
           <input
             type="checkbox"
             checked={dontShowAgain}
             onChange={(e) => setDontShowAgain(e.target.checked)}
-            className="w-4 h-4 rounded border-gold/30 bg-navy accent-gold cursor-pointer"
+            className="w-3.5 h-3.5 rounded border-ivory/25 bg-navy accent-gold cursor-pointer"
           />
-          <span>No volver a mostrar al iniciar</span>
+          <span>No volver a mostrar</span>
         </label>
       )}
 
-      <div className="flex items-center justify-between gap-2 pt-2 border-t border-ivory/10">
-        <button
-          type="button"
-          onClick={closeTour}
-          className="text-xs text-ivory/45 hover:text-ivory px-2 py-1.5 rounded-lg transition-colors"
-        >
-          Cerrar
-        </button>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          {steps.map((_, idx) => (
+            <span
+              key={idx}
+              className={
+                idx === currentStep
+                  ? 'h-1 w-4 rounded-full bg-gold transition-all'
+                  : 'h-1 w-1 rounded-full bg-ivory/20 transition-all'
+              }
+            />
+          ))}
+        </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {!isFirst && (
             <button
               type="button"
               onClick={prevStep}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-ivory/15 text-xs font-medium text-ivory/80 hover:bg-white/5 transition-colors"
+              className="inline-flex items-center gap-0.5 px-2.5 py-1 rounded-lg text-xs font-medium text-ivory/65 hover:text-ivory hover:bg-white/5 transition-colors"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
-              Anterior
+              Atrás
             </button>
           )}
           <button
             type="button"
             onClick={nextStep}
-            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-semibold transition-colors"
+            className="inline-flex items-center gap-0.5 px-3 py-1 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-semibold transition-colors"
           >
-            {isLast ? 'Finalizar' : 'Siguiente'}
+            {isLast ? 'Listo' : 'Siguiente'}
             {!isLast && <ChevronRight className="w-3.5 h-3.5" />}
           </button>
         </div>

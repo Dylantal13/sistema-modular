@@ -258,6 +258,28 @@ html.theme-transitioning *::after {
     color: rgb(100 116 139) !important;
   }
 
+  /* Alto contraste para badges y etiquetas de planes en modo claro */
+  html.light .text-sky-300,
+  html.light .text-sky-400 {
+    color: rgb(3 105 161) !important;
+  }
+  html.light .bg-sky-500\/15 {
+    background-color: rgb(2 132 199 / 0.14) !important;
+  }
+  html.light .border-sky-500\/30 {
+    border-color: rgb(2 132 199 / 0.38) !important;
+  }
+  html.light .text-purple-300,
+  html.light .text-purple-400 {
+    color: rgb(107 33 168) !important;
+  }
+  html.light .text-emerald-300 {
+    color: rgb(4 120 87) !important;
+  }
+  html.light .text-amber-300 {
+    color: rgb(180 83 9) !important;
+  }
+
   /* Better focus ring for accessibility across all ages */
   input:focus-visible,
   select:focus-visible,

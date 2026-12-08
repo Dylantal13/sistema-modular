@@ -26,6 +26,8 @@ export interface AuthTenant {
   menuBannerUrl?: string | null;
   menuSubtitle?: string | null;
   menuAccentColor?: string | null;
+  orderNotifyWhatsappEnabled?: boolean;
+  orderNotifyWhatsappPhones?: string[];
 }
 
 export interface AuthSubscription {

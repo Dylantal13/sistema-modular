@@ -54,6 +54,7 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
   const { canUndo, canRedo, undo, redo, undoLabel, redoLabel } = useUndoRedo();
   const { startModuleTour } = useTour();
   const activeTier = getPlanTierMeta(subscription?.planName || subscription?.plan);
+  const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
 
   const title = PAGE_TITLES[pathname] ?? 'Sistema Modular';
 
@@ -113,18 +114,18 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
           </button>
         </div>
 
-        {/* Guided Module Tour (?) */}
+        {/* Guided Module Tour (?) — misma proporción y estilo que el resto de controles */}
         <button
           type="button"
           onClick={() => startModuleTour(pathname)}
           title="Guía interactiva de esta pantalla (?)"
           aria-label="Abrir tutorial guiado"
-          className="p-1.5 sm:p-2 text-gold/85 hover:text-gold bg-gold/10 hover:bg-gold/20 border border-gold/25 rounded-xl transition-colors flex-shrink-0"
+          className="p-1.5 sm:p-2 text-ivory/50 hover:text-gold hover:bg-white/5 rounded-xl transition-colors flex-shrink-0"
         >
-          <HelpCircle className="w-4 h-4 sm:w-5 sm:h-5" />
+          <HelpCircle className="w-4 h-4" />
         </button>
 
-        {subscription?.hasPOS && pathname !== '/pos' && (
+        {posEnabled && pathname !== '/pos' && (
           <Link
             href="/pos"
             className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-semibold whitespace-nowrap flex-shrink-0 transition-colors"

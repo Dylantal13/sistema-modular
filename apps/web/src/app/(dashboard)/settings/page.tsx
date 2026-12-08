@@ -7,7 +7,7 @@ import {
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
   ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, Trash2,
   MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio, Camera,
-  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon,
+  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -186,8 +186,67 @@ export default function SettingsPage() {
       setMenuBannerUrl(tenant.menuBannerUrl ?? '');
       setMenuSubtitle(tenant.menuSubtitle ?? '');
       setMenuAccentColor(tenant.menuAccentColor || '#efba34');
+      setWaNotifyEnabled(Boolean(tenant.orderNotifyWhatsappEnabled));
+      setWaNotifyPhones(Array.isArray(tenant.orderNotifyWhatsappPhones) ? tenant.orderNotifyWhatsappPhones : []);
     }
   }, [tenant]);
+
+  // ── WhatsApp Order Notification Bot state (#11) ──────────────────────────
+  const [waNotifyEnabled, setWaNotifyEnabled] = useState(false);
+  const [waNotifyPhones, setWaNotifyPhones] = useState<string[]>([]);
+  const [waNewPhone, setWaNewPhone] = useState('');
+  const [waNotifySaving, setWaNotifySaving] = useState(false);
+  const [waNotifyTesting, setWaNotifyTesting] = useState(false);
+
+  const saveWaOrderNotify = async (enabled: boolean, phones: string[]) => {
+    setWaNotifySaving(true);
+    try {
+      await api.patch('/auth/tenant', {
+        orderNotifyWhatsappEnabled: enabled,
+        orderNotifyWhatsappPhones: phones,
+      });
+      await refreshSession();
+      toast.success('Notificaciones de pedidos por WhatsApp actualizadas');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al guardar notificaciones');
+    } finally {
+      setWaNotifySaving(false);
+    }
+  };
+
+  const handleAddWaPhone = () => {
+    const clean = waNewPhone.replace(/\D/g, '');
+    if (clean.length < 8) {
+      toast.error('Ingresá un número válido con código de país (ej: 5491155551234)');
+      return;
+    }
+    if (waNotifyPhones.includes(clean)) {
+      toast.info('Ese número ya está en la lista');
+      return;
+    }
+    const next = [...waNotifyPhones, clean];
+    setWaNotifyPhones(next);
+    setWaNewPhone('');
+    saveWaOrderNotify(waNotifyEnabled, next);
+  };
+
+  const handleRemoveWaPhone = (phone: string) => {
+    const next = waNotifyPhones.filter((p) => p !== phone);
+    setWaNotifyPhones(next);
+    saveWaOrderNotify(waNotifyEnabled, next);
+  };
+
+  const handleTestWaOrderBot = async () => {
+    setWaNotifyTesting(true);
+    try {
+      const { data } = await api.post('/menu/whatsapp-test');
+      toast.success(`Mensaje de prueba enviado (${data.sent}/${data.total})`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo enviar el mensaje de prueba');
+    } finally {
+      setWaNotifyTesting(false);
+    }
+  };
 
   const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -314,16 +373,41 @@ export default function SettingsPage() {
     }
   };
 
+  // Dependencias entre módulos acoplados (#06)
+  const MODULE_DEPS: Record<string, string[]> = {
+    'mod:pedidos':     ['hasMenu'],
+    'mod:promociones': ['hasPOS'],
+    'mod:ventas':      ['hasPOS'],
+    'mod:abonos':      ['hasCRM'],
+  };
+  const MODULE_DEPENDENTS: Record<string, string[]> = {
+    hasMenu: ['mod:pedidos'],
+    hasPOS:  ['mod:promociones', 'mod:ventas'],
+    hasCRM:  ['mod:abonos'],
+  };
+
   const handleToggleModule = async (flagKey: string) => {
     if (user?.role !== 'ADMIN') return;
     setTogglingMod(flagKey);
     try {
       const current = new Set(tenant?.disabledModules ?? []);
-      if (current.has(flagKey)) current.delete(flagKey);
-      else current.add(flagKey);
+      const willEnable = current.has(flagKey);
+      if (willEnable) {
+        current.delete(flagKey);
+        // Al activar un módulo dependiente, activar automáticamente su módulo padre
+        for (const reqKey of MODULE_DEPS[flagKey] ?? []) {
+          current.delete(reqKey);
+        }
+      } else {
+        current.add(flagKey);
+        // Al desactivar un módulo padre, desactivar automáticamente los dependientes
+        for (const depKey of MODULE_DEPENDENTS[flagKey] ?? []) {
+          current.add(depKey);
+        }
+      }
       await api.patch('/auth/tenant', { disabledModules: Array.from(current) });
       await refreshSession();
-      toast.success(current.has(flagKey) ? 'Módulo ocultado del panel' : 'Módulo activado en tu panel');
+      toast.success(willEnable ? 'Módulo activado en tu panel' : 'Módulo ocultado del panel');
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'Error al actualizar módulo');
     } finally {
@@ -479,34 +563,42 @@ export default function SettingsPage() {
     {
       title: 'Operación / Ventas',
       items: [
-        { key: 'hasPOS',          label: 'Punto de Venta (POS)',   desc: 'Cobro rápido, promociones acumulables y tickets.',           icon: Package,         active: subscription?.hasPOS },
-        { key: 'hasMenu',         label: 'Carta Digital QR',       desc: 'Catálogo público QR, pedidos y Monitor de Cocina.',         icon: UtensilsCrossed, active: subscription?.hasMenu },
-        { key: 'hasCashRegister', label: 'Control de Caja',        desc: 'Apertura, cierre, arqueo y movimientos diarios.',           icon: Wallet,          active: subscription?.hasCashRegister },
-        { key: 'hasReturns',      label: 'Devoluciones',           desc: 'Reintegros y reposición automática de stock.',              icon: RotateCcw,       active: subscription?.hasReturns },
+        { key: 'hasPOS',          label: 'Punto de Venta (POS)',    desc: 'Cobro rápido en mostrador y celular.',                       icon: Package,         active: subscription?.hasPOS },
+        { key: 'mod:promociones', label: 'Promociones y Descuentos',desc: 'Reglas de descuento por producto o rubro (requiere POS).',  icon: Percent,         active: subscription?.hasPOS },
+        { key: 'mod:ventas',      label: 'Historial de Ventas',     desc: 'Listado de tickets y comprobantes emitidos (requiere POS).', icon: Receipt,         active: subscription?.hasPOS },
+        { key: 'hasMenu',         label: 'Carta Digital QR',        desc: 'Catálogo público QR con fotos y códigos de mesa.',           icon: UtensilsCrossed, active: subscription?.hasMenu },
+        { key: 'mod:pedidos',     label: 'Monitor de Pedidos / KDS',desc: 'Tablero de cocina en tiempo real (requiere Carta Digital).', icon: ChefHat,         active: subscription?.hasMenu },
+        { key: 'hasCashRegister', label: 'Control de Caja',         desc: 'Apertura, cierre, arqueo y movimientos diarios.',            icon: Wallet,          active: subscription?.hasCashRegister },
+        { key: 'hasReturns',      label: 'Devoluciones',            desc: 'Reintegros y reposición automática de stock.',               icon: RotateCcw,       active: subscription?.hasReturns },
       ],
     },
     {
       title: 'Catálogo y Stock',
       items: [
-        { key: 'hasSuppliers', label: 'Proveedores y Compras', desc: 'Gestión de proveedores, órdenes de compra e historial.',    icon: Truck,         active: subscription?.hasSuppliers },
-        { key: 'hasExpiry',    label: 'Vencimientos y Lotes',  desc: 'Alertas anticipadas de productos próximos a vencer.',       icon: AlertTriangle, active: subscription?.hasExpiry },
+        { key: 'mod:inventory',    label: 'Inventario',             desc: 'Stock de productos físicos, servicios y costos.',            icon: Package,       active: true },
+        { key: 'mod:categories',   label: 'Categorías',             desc: 'Rubros y familias de productos del inventario.',             icon: Tag,           active: true },
+        { key: 'hasSuppliers',     label: 'Proveedores y Compras',  desc: 'Gestión de proveedores, órdenes de compra e historial.',     icon: Truck,         active: subscription?.hasSuppliers },
+        { key: 'hasAutoPurchases', label: 'Reposición Automática',  desc: 'Sugerencias de compra cuando cae el stock mínimo.',          icon: ShoppingBag,   active: subscription?.hasAutoPurchases },
+        { key: 'hasExpiry',        label: 'Vencimientos y Lotes',   desc: 'Alertas anticipadas de productos próximos a vencer.',        icon: AlertTriangle, active: subscription?.hasExpiry },
       ],
     },
     {
       title: 'Finanzas y Facturación',
       items: [
         { key: 'hasBilling',          label: 'Facturación ARCA / AFIP', desc: 'Emisión de comprobantes electrónicos y remitos.',         icon: CreditCard,    active: subscription?.hasBilling },
-        { key: 'hasCreditAccount',    label: 'Cuenta Corriente',        desc: 'Ventas a crédito, saldos y pagos de clientes.',          icon: CreditCard,    active: subscription?.hasCreditAccount },
-        { key: 'hasQuotes',           label: 'Presupuestos',            desc: 'Cotizaciones formales convertibles en venta.',           icon: ClipboardList, active: subscription?.hasQuotes },
-        { key: 'hasExpenses',         label: 'Gastos Operativos',       desc: 'Registro de egresos por categoría (alquiler, insumos).', icon: DollarSign,    active: subscription?.hasExpenses },
-        { key: 'hasFinancialReports', label: 'Reportes Financieros',    desc: 'P&L, márgenes y flujo de caja consolidado.',             icon: TrendingUp,    active: subscription?.hasFinancialReports },
+        { key: 'hasPaymentGateway',   label: 'Cobranzas / MercadoPago', desc: 'Links de pago y seguimiento de cobros online.',           icon: DollarSign,    active: subscription?.hasPaymentGateway },
+        { key: 'hasCreditAccount',    label: 'Cuenta Corriente',        desc: 'Ventas a crédito, saldos y pagos de clientes.',           icon: CreditCard,    active: subscription?.hasCreditAccount },
+        { key: 'hasQuotes',           label: 'Presupuestos',            desc: 'Cotizaciones formales convertibles en venta.',            icon: ClipboardList, active: subscription?.hasQuotes },
+        { key: 'hasExpenses',         label: 'Gastos Operativos',       desc: 'Registro de egresos por categoría (alquiler, insumos).',  icon: DollarSign,    active: subscription?.hasExpenses },
+        { key: 'hasFinancialReports', label: 'Reportes Financieros',    desc: 'P&L, márgenes y flujo de caja consolidado.',              icon: TrendingUp,    active: subscription?.hasFinancialReports },
       ],
     },
     {
       title: 'Clientes y Agenda',
       items: [
-        { key: 'hasCRM',          label: 'Clientes y Abonos', desc: 'Base CRM, planes recurrentes y control de asistencias.',  icon: UserRound,     active: subscription?.hasCRM },
-        { key: 'hasAppointments', label: 'Turnos / Agenda',   desc: 'Calendario diario/semanal con reservas por servicio.',    icon: CalendarCheck, active: subscription?.hasAppointments },
+        { key: 'hasCRM',          label: 'Clientes (CRM)',   desc: 'Base de clientes, historial de compras y etiquetas.',             icon: UserRound,     active: subscription?.hasCRM },
+        { key: 'mod:abonos',      label: 'Abonos y Cuotas',  desc: 'Planes mensuales, vencimientos y cobros (requiere CRM).',         icon: CalendarCheck, active: subscription?.hasCRM },
+        { key: 'hasAppointments', label: 'Turnos / Agenda',  desc: 'Calendario diario/semanal con reservas por servicio.',            icon: CalendarCheck, active: subscription?.hasAppointments },
       ],
     },
     {
@@ -514,8 +606,9 @@ export default function SettingsPage() {
       items: [
         { key: 'hasStats',         label: 'Estadísticas',            desc: 'Métricas de ventas, productos top y tendencias.',         icon: BarChart3,     active: subscription?.hasStats },
         { key: 'hasLiveDashboard', label: 'Panel en Vivo',           desc: 'KPIs y actividad operativa en tiempo real.',              icon: Radio,         active: subscription?.hasLiveDashboard },
-        { key: 'hasWhatsapp',      label: 'WhatsApp Notificaciones', desc: 'Envío de remitos y avisos de cuotas por WhatsApp.',       icon: MessageCircle, active: subscription?.hasWhatsapp },
+        { key: 'hasWhatsapp',      label: 'WhatsApp Notificaciones', desc: 'Bot de pedidos, envío de remitos y avisos por WhatsApp.', icon: MessageCircle, active: subscription?.hasWhatsapp },
         { key: 'hasNotifications', label: 'Alertas y Notificaciones',desc: 'Reglas automáticas de stock bajo y vencimientos.',        icon: Shield,        active: subscription?.hasNotifications },
+        { key: 'hasEcommerce',     label: 'E-commerce',              desc: 'Integración con tienda online y sincronización.',         icon: Store,         active: subscription?.hasEcommerce },
       ],
     },
   ];
@@ -961,84 +1054,53 @@ export default function SettingsPage() {
         />
       )}
 
-      {/* ── Modalidades de entrega / Operación con mesas (#04) ─────────────── */}
+      {/* ── Modalidades de entrega / atención (#03) ────────────────────────── */}
       {user?.role === 'ADMIN' && (
         <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
           <div className="px-5 py-3.5 border-b border-gold/10">
             <div className="flex items-center gap-2">
               <UtensilsCrossed className="w-3.5 h-3.5 text-gold/60" />
-              <h3 className="text-sm font-semibold text-ivory">Modalidades de entrega y mesas</h3>
+              <h3 className="text-sm font-semibold text-ivory">Modalidades de entrega</h3>
             </div>
             <p className="text-xs text-ivory/45 mt-0.5">
-              Definí si tu comercio opera con mesas y qué modalidades ven tus clientes al hacer pedidos.
+              Elegí qué modalidades ven tus clientes al hacer pedidos desde la Carta Digital.
             </p>
           </div>
-          <div className="px-5 py-4 space-y-4">
-            <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-white/[3%] border border-ivory/10">
-              <div>
-                <p className="text-sm font-medium text-ivory">¿Tu comercio opera con mesas?</p>
-                <p className="text-xs text-ivory/45 mt-0.5">
-                  Si lo desactivás, la opción &quot;En mesa&quot;, el campo N° de Mesa y la grilla de QRs de mesas se ocultarán automáticamente.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={savingDelivery}
-                onClick={() => {
-                  const nextOp = !storeForm.operatesWithTables;
-                  const nextModes = nextOp
-                    ? Array.from(new Set(['TABLE', ...storeForm.deliveryModes]))
-                    : storeForm.deliveryModes.filter((m) => m !== 'TABLE');
-                  handleSaveDeliveryConfig(nextOp, nextModes.length ? nextModes : ['TAKEAWAY']);
-                }}
-                className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
-                  storeForm.operatesWithTables ? 'bg-gold' : 'bg-white/15'
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
-                    storeForm.operatesWithTables ? 'translate-x-5' : ''
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div>
-              <p className="text-xs font-semibold text-ivory/60 mb-2">Modalidades activas para clientes</p>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'TABLE',    label: 'En mesa',  disabled: !storeForm.operatesWithTables },
-                  { id: 'TAKEAWAY', label: 'Retiro',   disabled: false },
-                  { id: 'DELIVERY', label: 'Delivery', disabled: false },
-                ].map((m) => {
-                  const active = storeForm.deliveryModes.includes(m.id) && !m.disabled;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      disabled={m.disabled || savingDelivery}
-                      onClick={() => {
-                        const next = active
-                          ? storeForm.deliveryModes.filter((x) => x !== m.id)
-                          : [...storeForm.deliveryModes, m.id];
-                        if (next.length === 0) {
-                          toast.error('Debe quedar al menos una modalidad activa');
-                          return;
-                        }
-                        handleSaveDeliveryConfig(storeForm.operatesWithTables, next);
-                      }}
-                      className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all flex items-center justify-center gap-1.5 ${
-                        active
-                          ? 'bg-gold/15 border-gold/40 text-gold'
-                          : 'bg-white/5 border-ivory/10 text-ivory/45 hover:text-ivory'
-                      } disabled:opacity-35 disabled:cursor-not-allowed`}
-                    >
-                      {active && <Check className="w-3.5 h-3.5" />}
-                      {m.label}
-                    </button>
-                  );
-                })}
-              </div>
+          <div className="px-5 py-4">
+            <p className="text-xs font-semibold text-ivory/60 mb-2">Modalidades activas para clientes</p>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: 'TABLE',    label: 'En mesa' },
+                { id: 'TAKEAWAY', label: 'Retiro' },
+                { id: 'DELIVERY', label: 'Delivery' },
+              ].map((m) => {
+                const active = storeForm.deliveryModes.includes(m.id);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={savingDelivery}
+                    onClick={() => {
+                      const next = active
+                        ? storeForm.deliveryModes.filter((x) => x !== m.id)
+                        : [...storeForm.deliveryModes, m.id];
+                      if (next.length === 0) {
+                        toast.error('Debe quedar al menos una modalidad activa');
+                        return;
+                      }
+                      handleSaveDeliveryConfig(next.includes('TABLE'), next);
+                    }}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all flex items-center justify-center gap-1.5 ${
+                      active
+                        ? 'bg-gold/15 border-gold/40 text-gold'
+                        : 'bg-white/5 border-ivory/10 text-ivory/45 hover:text-ivory'
+                    } disabled:opacity-35 disabled:cursor-not-allowed`}
+                  >
+                    {active && <Check className="w-3.5 h-3.5" />}
+                    {m.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -1138,8 +1200,8 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* ── WhatsApp Config (admin only) ────────────────────────────────── */}
-      {user?.role === 'ADMIN' && subscription?.hasWhatsapp && (
+      {/* ── WhatsApp Config & Bot de Pedidos (admin only) ───────────────── */}
+      {user?.role === 'ADMIN' && (subscription?.hasWhatsapp || subscription?.hasMenu) && (
         <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
           <button
             onClick={() => {
@@ -1252,6 +1314,87 @@ export default function SettingsPage() {
                     Desconectar
                   </button>
                 ) : null}
+              </div>
+
+              {/* Bot automático de notificación de nuevos pedidos (#11) */}
+              <div className="pt-4 border-t border-gold/10 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-ivory">Bot de avisos de nuevos pedidos</p>
+                    <p className="text-xs text-ivory/45 mt-0.5">
+                      Envía automáticamente un WhatsApp a los números configurados cada vez que entra un pedido nuevo.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={waNotifySaving}
+                    onClick={() => {
+                      const next = !waNotifyEnabled;
+                      setWaNotifyEnabled(next);
+                      saveWaOrderNotify(next, waNotifyPhones);
+                    }}
+                    className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                      waNotifyEnabled ? 'bg-gold' : 'bg-white/15'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
+                        waNotifyEnabled ? 'translate-x-5' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    value={waNewPhone}
+                    onChange={(e) => setWaNewPhone(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddWaPhone(); } }}
+                    placeholder="Ej: 5491155551234 (con código de país)"
+                    className="flex-1 bg-white/5 border border-gold/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs text-ivory placeholder:text-ivory/30 outline-none font-mono"
+                  />
+                  <button
+                    type="button"
+                    disabled={waNotifySaving}
+                    onClick={handleAddWaPhone}
+                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-semibold transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Agregar
+                  </button>
+                </div>
+
+                {waNotifyPhones.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {waNotifyPhones.map((phone) => (
+                      <span
+                        key={phone}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-ivory/15 text-xs font-mono text-ivory/80"
+                      >
+                        +{phone}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveWaPhone(phone)}
+                          className="text-ivory/40 hover:text-red-400"
+                          aria-label={`Quitar ${phone}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {waNotifyPhones.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={waNotifyTesting}
+                    onClick={handleTestWaOrderBot}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-gold/20 text-xs font-semibold text-ivory transition-colors disabled:opacity-40"
+                  >
+                    {waNotifyTesting ? <Loader2 className="w-3.5 h-3.5 animate-spin text-gold" /> : <Send className="w-3.5 h-3.5 text-gold" />}
+                    Enviar notificación de prueba
+                  </button>
+                )}
               </div>
             </div>
           )}

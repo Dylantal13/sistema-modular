@@ -30,8 +30,9 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error,     setError]     = useState<string | null>(null);
 
-  // Leer ?slug=... de la URL o recordar el último comercio usado
+  // Prefetch /dashboard y leer ?slug=... de la URL
   useEffect(() => {
+    router.prefetch('/dashboard');
     try {
       const params = new URLSearchParams(window.location.search);
       const urlSlug = params.get('slug')?.trim();
@@ -58,7 +59,7 @@ export default function LoginPage() {
     try {
       await login(form);
       try { localStorage.setItem('sm_last_slug', form.tenantSlug.trim()); } catch { /* ignore */ }
-      router.push('/dashboard');
+      router.replace('/dashboard');
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
@@ -90,7 +91,7 @@ export default function LoginPage() {
     try {
       await pinLogin(pinValue, pinSlug);
       try { localStorage.setItem('sm_last_slug', pinSlug.trim()); } catch { /* ignore */ }
-      router.push('/dashboard');
+      router.replace('/dashboard');
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??

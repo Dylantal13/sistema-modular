@@ -39,7 +39,23 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
 
     const tenant = await prisma.tenant.findUnique({
       where: { slug: tenantSlug },
-      select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true },
+      select: {
+        id: true, name: true, slug: true, isActive: true, address: true, phone: true,
+        disabledModules: true, operatesWithTables: true, deliveryModes: true,
+        menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true,
+        orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true,
+        plan: { select: { id: true, name: true } },
+        subscription: {
+          select: {
+            plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true,
+            hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true,
+            hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true,
+            hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true,
+            hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true,
+            hasExpiry: true, hasMenu: true, isActive: true, planId: true, paymentStatus: true,
+          },
+        },
+      },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Comercio no encontrado' });
@@ -66,7 +82,8 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
       { expiresIn: '8h' },
     );
 
-    await prisma.auditLog.create({
+    // Registrar LOGIN en auditoría sin bloquear la respuesta al cliente
+    prisma.auditLog.create({
       data: {
         tenantId: tenant.id,
         userId: user.id,
@@ -75,21 +92,15 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
         entityId: user.id,
         ipAddress: req.ip,
       },
-    });
+    }).catch(() => {});
 
-    const subscription = await prisma.subscription.findUnique({
-      where: { tenantId: tenant.id },
-      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, isActive: true, planId: true },
-    });
-    const planData = subscription?.planId
-      ? await prisma.plan.findUnique({ where: { id: subscription.planId }, select: { id: true, name: true } })
-      : null;
+    const subscription = tenant.subscription;
 
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor },
-      subscription: { ...subscription, planName: planData?.name || null },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones },
+      subscription: { ...subscription, planName: tenant.plan?.name || null },
     });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
@@ -193,7 +204,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true },
+        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
@@ -242,6 +253,8 @@ const updateTenantSelfSchema = z.object({
   menuBannerUrl: z.string().max(4_000_000, 'La imagen de portada es demasiado pesada').nullable().optional(),
   menuSubtitle: z.string().trim().max(180).nullable().optional(),
   menuAccentColor: z.string().trim().max(20).nullable().optional(),
+  orderNotifyWhatsappEnabled: z.boolean().optional(),
+  orderNotifyWhatsappPhones: z.array(z.string().trim().min(6).max(25)).max(10).optional(),
 });
 
 router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Response) => {
@@ -284,8 +297,10 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.menuBannerUrl !== undefined ? { menuBannerUrl: d.menuBannerUrl || null } : {}),
         ...(d.menuSubtitle !== undefined ? { menuSubtitle: d.menuSubtitle || null } : {}),
         ...(d.menuAccentColor !== undefined ? { menuAccentColor: d.menuAccentColor || null } : {}),
+        ...(d.orderNotifyWhatsappEnabled !== undefined ? { orderNotifyWhatsappEnabled: d.orderNotifyWhatsappEnabled } : {}),
+        ...(d.orderNotifyWhatsappPhones !== undefined ? { orderNotifyWhatsappPhones: d.orderNotifyWhatsappPhones.map((p) => p.replace(/\D/g, '')).filter(Boolean) } : {}),
       },
-      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
     });
 
     await prisma.auditLog.create({

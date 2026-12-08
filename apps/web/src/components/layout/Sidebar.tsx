@@ -44,7 +44,11 @@ import { motion } from 'framer-motion';
 import UpgradeModal from './UpgradeModal';
 import BrandLogo from '@/components/ui/BrandLogo';
 import { getPlanTierMeta } from '@/lib/plan-catalog';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+
+const SIDEBAR_MIN_WIDTH = 204;
+const SIDEBAR_MAX_WIDTH = 360;
+const SIDEBAR_DEFAULT_WIDTH = 248;
 
 interface SidebarProps {
   isOpen: boolean;
@@ -56,6 +60,7 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   flag: keyof AuthSubscription | null;
+  moduleKey?: string;
   adminOnly?: boolean;
   group: 'operacion' | 'catalogo' | 'finanzas' | 'sistema';
 }
@@ -72,16 +77,16 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard',    label: 'Inicio',           icon: LayoutDashboard, flag: null,              group: 'operacion' },
   { href: '/pos',          label: 'Punto de Venta',   icon: ShoppingCart,    flag: 'hasPOS',          group: 'operacion' },
   { href: '/carta',        label: 'Carta Digital QR', icon: UtensilsCrossed, flag: 'hasMenu',         group: 'operacion' },
-  { href: '/pedidos',      label: 'Monitor Pedidos',  icon: ChefHat,         flag: 'hasMenu',         group: 'operacion' },
-  { href: '/promociones',  label: 'Promociones',      icon: Percent,         flag: 'hasPOS',          group: 'operacion' },
-  { href: '/ventas',       label: 'Ventas',           icon: Receipt,         flag: 'hasPOS',          group: 'operacion' },
+  { href: '/pedidos',      label: 'Monitor Pedidos',  icon: ChefHat,         flag: 'hasMenu',         moduleKey: 'mod:pedidos', group: 'operacion' },
+  { href: '/promociones',  label: 'Promociones',      icon: Percent,         flag: 'hasPOS',          moduleKey: 'mod:promociones', group: 'operacion' },
+  { href: '/ventas',       label: 'Ventas',           icon: Receipt,         flag: 'hasPOS',          moduleKey: 'mod:ventas', group: 'operacion' },
   { href: '/caja',         label: 'Caja',             icon: Wallet,          flag: 'hasCashRegister', group: 'operacion' },
   { href: '/turnos',       label: 'Turnos',           icon: CalendarCheck,   flag: 'hasAppointments', group: 'operacion' },
   { href: '/live',         label: 'Panel en Vivo',    icon: Radio,           flag: 'hasLiveDashboard',group: 'operacion' },
 
   // Catálogo y Stock
-  { href: '/inventory',    label: 'Inventario',       icon: Package,         flag: null,              group: 'catalogo' },
-  { href: '/categories',   label: 'Categorías',       icon: Tag,             flag: null,              adminOnly: true, group: 'catalogo' },
+  { href: '/inventory',    label: 'Inventario',       icon: Package,         flag: null,              moduleKey: 'mod:inventory', group: 'catalogo' },
+  { href: '/categories',   label: 'Categorías',       icon: Tag,             flag: null,              moduleKey: 'mod:categories', adminOnly: true, group: 'catalogo' },
   { href: '/proveedores',  label: 'Proveedores',      icon: Truck,           flag: 'hasSuppliers',    adminOnly: true, group: 'catalogo' },
   { href: '/compras',      label: 'Compras',          icon: ShoppingBag,     flag: 'hasSuppliers',    adminOnly: true, group: 'catalogo' },
   { href: '/pedidos-auto', label: 'Reposición',       icon: ShoppingBag,     flag: 'hasAutoPurchases',adminOnly: true, group: 'catalogo' },
@@ -90,7 +95,7 @@ const NAV_ITEMS: NavItem[] = [
   // Facturación y Finanzas
   { href: '/billing',          label: 'Facturación ARCA', icon: FileText,      flag: 'hasBilling',          group: 'finanzas' },
   { href: '/clientes',         label: 'Clientes',         icon: UserRound,     flag: 'hasCRM',              group: 'finanzas' },
-  { href: '/abonos',           label: 'Abonos / Cuotas',  icon: CalendarCheck, flag: 'hasCRM',              group: 'finanzas' },
+  { href: '/abonos',           label: 'Abonos / Cuotas',  icon: CalendarCheck, flag: 'hasCRM',              moduleKey: 'mod:abonos', group: 'finanzas' },
   { href: '/cuenta-corriente', label: 'Cta. Corriente',   icon: CreditCard,    flag: 'hasCreditAccount',    adminOnly: true, group: 'finanzas' },
   { href: '/cotizaciones',     label: 'Presupuestos',     icon: ClipboardList, flag: 'hasQuotes',           group: 'finanzas' },
   { href: '/devoluciones',     label: 'Devoluciones',     icon: RotateCcw,     flag: 'hasReturns',          group: 'finanzas' },
@@ -111,6 +116,9 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const [upgradeModal, setUpgradeModal] = useState<{ feature: string; planName: string } | null>(null);
   const [showLocked, setShowLocked] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(SIDEBAR_DEFAULT_WIDTH);
+  const [isResizing, setIsResizing] = useState(false);
+  const resizeStartRef = useRef<{ x: number; w: number } | null>(null);
 
   // ── Drag & Drop ordering for groups and items within each group ──────────
   type GroupKey = NavItem['group'];
@@ -136,8 +144,37 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       if (localStorage.getItem('sidebar_collapsed') === '1') {
         setCollapsed(true);
       }
+      const savedW = Number(localStorage.getItem('sidebar_width'));
+      if (savedW && savedW >= SIDEBAR_MIN_WIDTH && savedW <= SIDEBAR_MAX_WIDTH) {
+        setSidebarWidth(savedW);
+      }
     } catch {}
   }, []);
+
+  useEffect(() => {
+    if (!isResizing) return;
+    const onMove = (e: MouseEvent) => {
+      if (!resizeStartRef.current) return;
+      const delta = e.clientX - resizeStartRef.current.x;
+      const next = Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, resizeStartRef.current.w + delta));
+      setSidebarWidth(next);
+    };
+    const onUp = () => {
+      setIsResizing(false);
+      resizeStartRef.current = null;
+      try { localStorage.setItem('sidebar_width', String(sidebarWidth)); } catch {}
+    };
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'col-resize';
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [isResizing, sidebarWidth]);
 
   useEffect(() => {
     try {
@@ -222,6 +259,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     if (isMenuOnly && (item.href === '/inventory' || item.href === '/categories')) return false;
     // Ocultar módulos que el propio comercio desactivó en Configuración > Módulos de tu plan
     if (item.flag && disabledSet.has(String(item.flag))) return false;
+    if (item.moduleKey && disabledSet.has(item.moduleKey)) return false;
     return true;
   });
 
@@ -248,13 +286,37 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
       <aside
         data-tour="sidebar"
+        style={!collapsed ? { width: undefined, ['--sidebar-w' as string]: `${sidebarWidth}px` } : undefined}
         className={clsx(
-          'flex flex-col bg-navy-light/95 border-r border-ivory/10 transition-all duration-200',
-          collapsed ? 'w-64 md:w-[76px]' : 'w-64',
+          'flex flex-col bg-navy-light/95 border-r border-ivory/10 relative',
+          !isResizing && 'transition-all duration-200',
+          collapsed ? 'w-64 md:w-[76px]' : 'w-64 md:w-[var(--sidebar-w)]',
           'md:relative md:flex md:flex-shrink-0',
           isOpen ? 'fixed inset-y-0 left-0 z-50 shadow-2xl' : 'hidden md:flex',
         )}
       >
+        {/* Borde arrastrable para redimensionar la barra lateral en escritorio */}
+        {!collapsed && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Redimensionar barra lateral"
+            title="Arrastrá para ajustar el ancho (doble clic para restablecer)"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              resizeStartRef.current = { x: e.clientX, w: sidebarWidth };
+              setIsResizing(true);
+            }}
+            onDoubleClick={() => {
+              setSidebarWidth(SIDEBAR_DEFAULT_WIDTH);
+              try { localStorage.setItem('sidebar_width', String(SIDEBAR_DEFAULT_WIDTH)); } catch {}
+            }}
+            className={clsx(
+              'hidden md:block absolute top-0 right-0 w-1.5 h-full cursor-col-resize z-30 transition-colors',
+              isResizing ? 'bg-gold/60' : 'hover:bg-gold/40',
+            )}
+          />
+        )}
         {/* Brand + Collapse Toggle */}
         <div
           className={clsx(

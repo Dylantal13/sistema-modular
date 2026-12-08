@@ -43,7 +43,19 @@ function SignupPage() {
 
   const [loading,  setLoading]  = useState(false);
   const [done,     setDone]     = useState(false);
+  const [countdown, setCountdown] = useState(3);
   const [error,    setError]    = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!done) return;
+    router.prefetch(`/login?slug=${slug}`);
+    if (countdown <= 0) {
+      router.replace(`/login?slug=${slug}`);
+      return;
+    }
+    const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [done, countdown, router, slug]);
 
   const handleStoreName = (v: string) => {
     setStoreName(v);
@@ -60,8 +72,8 @@ function SignupPage() {
         adminName, adminEmail, adminPassword: adminPw,
         ...(planId ? { planId } : {}),
       });
+      setCountdown(3);
       setDone(true);
-      setTimeout(() => router.push(`/login?slug=${slug}`), 3500);
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al crear el comercio.';
       setError(msg);
@@ -74,8 +86,17 @@ function SignupPage() {
         <div className="w-full max-w-sm text-center space-y-4">
           <CheckCircle2 className="w-14 h-14 text-green-400 mx-auto" />
           <h2 className="text-xl font-bold text-ivory">¡Comercio creado!</h2>
-          <p className="text-sm text-ivory/50">Redirigiendo al login en 3 segundos…</p>
-          <p className="text-xs text-ivory/30">Slug: <span className="text-gold font-mono">{slug}</span></p>
+          <p className="text-sm text-ivory/60">
+            Redirigiendo al login en <span className="text-gold font-bold tabular-nums">{countdown}</span> {countdown === 1 ? 'segundo' : 'segundos'}…
+          </p>
+          <p className="text-xs text-ivory/35">Slug: <span className="text-gold font-mono">{slug}</span></p>
+          <button
+            type="button"
+            onClick={() => router.replace(`/login?slug=${slug}`)}
+            className="mt-2 inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
+          >
+            Ir al login ahora
+          </button>
         </div>
       </div>
     );

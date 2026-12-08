@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface MenuOrderItem {
   productId: string;
@@ -369,7 +370,7 @@ export default function CartaAdminPage() {
         )}
 
         {order.status === 'READY' && (
-          subscription?.hasPOS ? (
+          subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS') ? (
             <div className="space-y-1.5">
               <p className="text-[10px] font-bold uppercase tracking-wider text-ivory/50 text-center">Cobrar y registrar venta</p>
               <div className="grid grid-cols-3 gap-1.5">
@@ -781,13 +782,13 @@ export default function CartaAdminPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-ivory/70 mb-1">Sección / Categoría</label>
-                <select
+                <CustomSelect
                   value={dishForm.categoryId}
-                  onChange={(e) => setDishForm({ ...dishForm, categoryId: e.target.value })}
-                  className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                >
-                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                  onChange={(val) => setDishForm({ ...dishForm, categoryId: val })}
+                  options={categories.map((c) => ({ value: c.id, label: c.name }))}
+                  placeholder="Elegir sección..."
+                  emptyText="Sin secciones aún — creá una al lado"
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-ivory/70 mb-1">O crear nueva sección</label>

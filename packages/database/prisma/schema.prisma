@@ -93,6 +93,8 @@ model Tenant {
   menuBannerUrl      String?  @db.Text
   menuSubtitle       String?
   menuAccentColor    String?
+  orderNotifyWhatsappEnabled Boolean  @default(false)
+  orderNotifyWhatsappPhones  String[] @default([])
   planId             String?
   plan      Plan?     @relation(fields: [planId], references: [id])
   createdAt DateTime @default(now())

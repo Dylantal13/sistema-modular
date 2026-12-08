@@ -43,7 +43,8 @@ function minsAgo(iso: string) {
 }
 
 export default function MonitorPedidosPage() {
-  const { subscription } = useAuth();
+  const { subscription, tenant } = useAuth();
+  const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
   const [orders, setOrders] = useState<MenuOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [chargingId, setChargingId] = useState<string | null>(null);
@@ -184,7 +185,7 @@ export default function MonitorPedidosPage() {
         )}
         {order.status === 'READY' && (
           <>
-            {subscription?.hasPOS && !order.saleId ? (
+            {posEnabled && !order.saleId ? (
               <button
                 disabled={chargingId === order.id}
                 onClick={() => convertToSale(order, 'CASH')}
@@ -235,7 +236,7 @@ export default function MonitorPedidosPage() {
           >
             <UtensilsCrossed className="w-3.5 h-3.5 text-gold" /> Editar Carta y QRs
           </Link>
-          {subscription?.hasPOS && (
+          {posEnabled && (
             <Link
               href="/pos"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold"
