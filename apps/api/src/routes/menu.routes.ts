@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
@@ -144,6 +145,8 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
       where: { tenantId: tenant.id, createdAt: { gte: today } },
     });
 
+    const claimToken = randomUUID().replace(/-/g, '').slice(0, 16);
+
     const order = await prisma.menuOrder.create({
       data: {
         tenantId:     tenant.id,
@@ -155,10 +158,11 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
         items:        orderItems as any,
         total,
         notes:        body.notes || null,
+        claimToken,
       },
     });
 
-    // Notificación automática vía bot de WhatsApp a los números configurados (fire-and-forget)
+    // Notificación automática vía bot de WhatsApp a TODOS los números configurados (fire-and-forget)
     if (tenant.orderNotifyWhatsappEnabled && tenant.orderNotifyWhatsappPhones.length > 0) {
       const modeLabel =
         order.orderType === 'TABLE'
@@ -174,13 +178,16 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
         currency: 'ARS',
         maximumFractionDigits: 0,
       }).format(total);
+      const baseWeb = (process.env.WEB_URL ?? 'https://pos.crmprisma.com.ar').replace(/\/$/, '');
+      const claimUrl = `${baseWeb}/pedido-rapido/${claimToken}`;
       const waMsg =
         `🛎️ *Nuevo Pedido #${order.orderNumber}* — ${tenant.name}\n` +
         `📍 *Modalidad:* ${modeLabel}\n` +
         (order.customerName ? `👤 *Cliente:* ${order.customerName}\n` : '') +
         `\n*Detalle:*\n${itemsText}\n` +
         (order.notes ? `\n📝 *Nota:* ${order.notes}\n` : '') +
-        `\n💰 *Total:* ${totalFormatted}`;
+        `\n💰 *Total:* ${totalFormatted}\n\n` +
+        `✋ *Tomar este pedido (evita duplicados):*\n${claimUrl}`;
 
       Promise.allSettled(
         tenant.orderNotifyWhatsappPhones.map((phone) => sendWhatsAppMessage(tenant.id, phone, waMsg)),
@@ -195,6 +202,150 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
     }
     console.error('[Menu public order POST]', err);
     res.status(500).json({ error: 'Error al enviar el pedido' });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RUTAS PÚBLICAS POR TOKEN — Tomar pedido en 1 toque desde WhatsApp (multi-empleado)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// GET /api/menu/public/claim/:token — Ver estado y detalle del pedido
+router.get('/public/claim/:token', async (req: Request, res: Response) => {
+  try {
+    const order = await prisma.menuOrder.findUnique({
+      where: { claimToken: req.params.token },
+      include: { tenant: { select: { name: true, slug: true } } },
+    });
+    if (!order) {
+      res.status(404).json({ error: 'Pedido no encontrado o enlace vencido' });
+      return;
+    }
+    res.json({
+      id: order.id,
+      orderNumber: order.orderNumber,
+      tableNumber: order.tableNumber,
+      customerName: order.customerName,
+      orderType: order.orderType,
+      status: order.status,
+      items: order.items,
+      total: Number(order.total),
+      notes: order.notes,
+      claimedByName: order.claimedByName,
+      claimedAt: order.claimedAt,
+      createdAt: order.createdAt,
+      tenantName: order.tenant.name,
+    });
+  } catch (err) {
+    console.error('[Menu claim GET]', err);
+    res.status(500).json({ error: 'Error al consultar el pedido' });
+  }
+});
+
+// POST /api/menu/public/claim/:token — Tomar pedido atómicamente y avisar al resto por WhatsApp
+router.post('/public/claim/:token', async (req: Request, res: Response) => {
+  try {
+    const { employeeName } = z.object({
+      employeeName: z.string().trim().min(2, 'Ingresá tu nombre para tomar el pedido').max(60),
+    }).parse(req.body);
+
+    const existing = await prisma.menuOrder.findUnique({
+      where: { claimToken: req.params.token },
+      include: {
+        tenant: {
+          select: { id: true, name: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+        },
+      },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Pedido no encontrado' });
+      return;
+    }
+
+    // Actualización atómica: solo 1 empleado puede tomar el pedido aunque 2 toquen al mismo tiempo
+    const result = await prisma.menuOrder.updateMany({
+      where: { id: existing.id, claimedAt: null, status: 'PENDING' },
+      data: {
+        claimedByName: employeeName,
+        claimedAt: new Date(),
+        status: 'PREPARING',
+      },
+    });
+
+    if (result.count === 0) {
+      const fresh = await prisma.menuOrder.findUnique({ where: { id: existing.id } });
+      res.status(409).json({
+        error: fresh?.claimedByName
+          ? `Este pedido ya fue tomado por ${fresh.claimedByName}`
+          : 'Este pedido ya está en curso o finalizado',
+        claimedByName: fresh?.claimedByName ?? null,
+        status: fresh?.status ?? existing.status,
+      });
+      return;
+    }
+
+    // Avisar por WhatsApp a TODOS los números configurados que el pedido ya fue tomado
+    if (existing.tenant.orderNotifyWhatsappEnabled && existing.tenant.orderNotifyWhatsappPhones.length > 0) {
+      const modeLabel =
+        existing.orderType === 'TABLE'
+          ? `Mesa ${existing.tableNumber || 'S/N'}`
+          : existing.orderType === 'DELIVERY'
+            ? 'Delivery'
+            : 'Retiro';
+      const notice =
+        `✅ *Pedido #${existing.orderNumber} (${modeLabel}) TOMADO por ${employeeName}*\n` +
+        `Ya está en preparación — el resto del equipo no hace falta prepararlo.`;
+      Promise.allSettled(
+        existing.tenant.orderNotifyWhatsappPhones.map((phone) => sendWhatsAppMessage(existing.tenant.id, phone, notice)),
+      ).catch(() => {});
+    }
+
+    res.json({ ok: true, claimedByName: employeeName, status: 'PREPARING' });
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: err.errors[0]?.message ?? 'Nombre inválido' });
+      return;
+    }
+    console.error('[Menu claim POST]', err);
+    res.status(500).json({ error: 'Error al tomar el pedido' });
+  }
+});
+
+// PATCH /api/menu/public/claim/:token/status — Marcar Listo o Entregado desde el celular
+router.patch('/public/claim/:token/status', async (req: Request, res: Response) => {
+  try {
+    const { status } = z.object({
+      status: z.enum(['READY', 'DELIVERED']),
+    }).parse(req.body);
+
+    const existing = await prisma.menuOrder.findUnique({
+      where: { claimToken: req.params.token },
+      include: {
+        tenant: {
+          select: { id: true, name: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+        },
+      },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Pedido no encontrado' });
+      return;
+    }
+
+    const updated = await prisma.menuOrder.update({
+      where: { id: existing.id },
+      data: { status },
+    });
+
+    if (status === 'READY' && existing.tenant.orderNotifyWhatsappEnabled && existing.tenant.orderNotifyWhatsappPhones.length > 0) {
+      const readyMsg = `🍽️ *Pedido #${existing.orderNumber} LISTO*${existing.claimedByName ? ` (preparado por ${existing.claimedByName})` : ''} — Listo para entregar.`;
+      Promise.allSettled(
+        existing.tenant.orderNotifyWhatsappPhones.map((phone) => sendWhatsAppMessage(existing.tenant.id, phone, readyMsg)),
+      ).catch(() => {});
+    }
+
+    res.json({ ok: true, status: updated.status });
+  } catch (err) {
+    console.error('[Menu claim status PATCH]', err);
+    res.status(500).json({ error: 'Error al actualizar estado' });
   }
 });
 

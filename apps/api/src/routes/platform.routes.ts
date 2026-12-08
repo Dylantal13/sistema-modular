@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { randomUUID } from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
@@ -1018,6 +1019,75 @@ router.post('/plans/:id/sync', authenticate, requireSuperAdmin, async (req: Requ
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error interno' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SOPORTE / SOLICITUDES DE RECUPERO DE CONTRASEÑA
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/reset-requests', authenticate, requireSuperAdmin, async (_req: Request, res: Response) => {
+  try {
+    const requests = await prisma.passwordResetRequest.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    res.json({ requests });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al cargar solicitudes de soporte' });
+  }
+});
+
+router.patch('/reset-requests/:id', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const { status, notes } = z.object({
+      status: z.enum(['PENDING', 'AUTO_SENT', 'COMPLETED', 'CANCELLED']).optional(),
+      notes: z.string().max(400).nullable().optional(),
+    }).parse(req.body);
+
+    const updated = await prisma.passwordResetRequest.update({
+      where: { id: req.params.id },
+      data: {
+        ...(status ? { status, resolvedAt: status === 'COMPLETED' || status === 'CANCELLED' ? new Date() : null } : {}),
+        ...(notes !== undefined ? { notes } : {}),
+      },
+    });
+    res.json(updated);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al actualizar ticket' });
+  }
+});
+
+router.post('/reset-requests/:id/regenerate', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const reqRow = await prisma.passwordResetRequest.findUnique({ where: { id: req.params.id } });
+    if (!reqRow || !reqRow.userId) {
+      res.status(404).json({ error: 'Usuario no asociado a esta solicitud' });
+      return;
+    }
+    const rawToken = randomUUID();
+    const hashedToken = await bcrypt.hash(rawToken, 10);
+    const expiry = new Date(Date.now() + 60 * 60 * 1000);
+
+    await prisma.user.update({
+      where: { id: reqRow.userId },
+      data: { resetToken: hashedToken, resetTokenExpiry: expiry },
+    });
+
+    const baseWeb = (process.env.WEB_URL ?? 'https://pos.crmprisma.com.ar').replace(/\/$/, '');
+    const resetUrl = `${baseWeb}/reset-password?token=${rawToken}&slug=${reqRow.tenantSlug}`;
+
+    const updated = await prisma.passwordResetRequest.update({
+      where: { id: reqRow.id },
+      data: { resetUrl, status: 'AUTO_SENT' },
+    });
+
+    res.json({ ok: true, resetUrl, request: updated });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al regenerar enlace' });
   }
 });
 

@@ -324,22 +324,32 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
 
 // ── POST /api/auth/forgot-password ─────────────────────────────────────────
 const forgotSchema = z.object({
-  email:      z.string().email(),
-  tenantSlug: z.string().min(1),
+  email:        z.string().email(),
+  tenantSlug:   z.string().min(1),
+  contactPhone: z.string().trim().max(30).optional().nullable(),
+  notes:        z.string().trim().max(300).optional().nullable(),
 });
 
 router.post('/forgot-password', forgotLimiter, async (req: Request, res: Response) => {
   try {
-    const { email, tenantSlug } = forgotSchema.parse(req.body);
-    const tenant = await prisma.tenant.findUnique({ where: { slug: tenantSlug } });
-    if (!tenant) { res.json({ ok: true }); return; } // no revelar si el tenant existe
-
-    const user = await prisma.user.findUnique({
-      where: { tenantId_email: { tenantId: tenant.id, email } },
+    const { email, tenantSlug, contactPhone, notes } = forgotSchema.parse(req.body);
+    const ticketCode = `SUP-${Math.floor(1000 + Math.random() * 9000)}`;
+    const tenant = await prisma.tenant.findUnique({
+      where: { slug: tenantSlug },
+      select: { id: true, name: true, slug: true, phone: true },
     });
 
-    if (user && user.isActive) {
-      const rawToken = randomUUID();
+    const user = tenant
+      ? await prisma.user.findUnique({
+          where: { tenantId_email: { tenantId: tenant.id, email } },
+        })
+      : null;
+
+    let resetUrl: string | null = null;
+    let rawToken: string | null = null;
+
+    if (tenant && user && user.isActive) {
+      rawToken = randomUUID();
       const expiry = new Date(Date.now() + 60 * 60 * 1000); // 1 hora
       const hashedToken = await bcrypt.hash(rawToken, 10);
 
@@ -348,16 +358,66 @@ router.post('/forgot-password', forgotLimiter, async (req: Request, res: Respons
         data:  { resetToken: hashedToken, resetTokenExpiry: expiry },
       });
 
-      const resetUrl = `${process.env.WEB_URL ?? 'http://localhost:3001'}/reset-password?token=${rawToken}&slug=${tenantSlug}`;
-      const { sendPasswordResetEmail } = await import('../services/email.service');
-      await sendPasswordResetEmail(email, resetUrl, tenant.name);
+      const baseWeb = (process.env.WEB_URL ?? 'https://pos.crmprisma.com.ar').replace(/\/$/, '');
+      resetUrl = `${baseWeb}/reset-password?token=${rawToken}&slug=${tenantSlug}`;
 
-      if (process.env.NODE_ENV !== 'production') {
-        res.json({ ok: true, _dev_token: rawToken, _dev_url: resetUrl }); return;
+      // Envío automático por email sin bloquear la respuesta
+      import('../services/email.service')
+        .then(({ sendPasswordResetEmail }) => sendPasswordResetEmail(email, resetUrl!, tenant.name))
+        .catch(() => {});
+
+      // Envío automático tipo "soporte humano" por WhatsApp tras breve pausa natural (12s)
+      const targetPhone = (contactPhone || tenant.phone || '').replace(/\D/g, '');
+      if (targetPhone.length >= 8) {
+        const waUserMsg =
+          `Hola ${user.name}! 👋 Recibimos tu solicitud en *Soporte Técnico* (Ticket ${ticketCode}) para *${tenant.name}*.\n\n` +
+          `Ya te habilitamos un enlace seguro para crear tu nueva contraseña (válido por 1 hora):\n${resetUrl}\n\n` +
+          `Si necesitás asistencia adicional, respondeme por acá.`;
+        setTimeout(() => {
+          import('../services/whatsapp.service')
+            .then(({ sendWhatsAppMessage }) => sendWhatsAppMessage(tenant.id, targetPhone, waUserMsg))
+            .catch(() => {});
+        }, 12000);
       }
     }
-    // Siempre responder ok para no revelar si el email existe
-    res.json({ ok: true });
+
+    // Registrar ticket en SuperAdmin (/platform/support) siempre
+    await prisma.passwordResetRequest.create({
+      data: {
+        ticketCode,
+        tenantId: tenant?.id ?? null,
+        tenantSlug,
+        tenantName: tenant?.name ?? null,
+        userId: user?.id ?? null,
+        userEmail: email,
+        userName: user?.name ?? null,
+        contactPhone: contactPhone?.trim() || tenant?.phone || null,
+        status: resetUrl ? 'AUTO_SENT' : 'PENDING',
+        resetUrl,
+        notes: notes?.trim() || null,
+      },
+    });
+
+    // Avisar al WhatsApp de Soporte del SuperAdmin (si está configurado en env)
+    const supportNumber = (process.env.SUPPORT_WHATSAPP_NUMBER ?? '').replace(/\D/g, '');
+    if (supportNumber.length >= 8 && tenant) {
+      const adminAlert =
+        `🔐 *Solicitud de Recuperación (${ticketCode})*\n` +
+        `🏪 *Comercio:* ${tenant.name} (${tenant.slug})\n` +
+        `📧 *Usuario:* ${email}\n` +
+        (contactPhone ? `📱 *WhatsApp cliente:* ${contactPhone}\n` : '') +
+        `⚡ *Estado:* ${resetUrl ? 'Enlace generado y auto-enviado' : 'Requiere revisión manual'}`;
+      import('../services/whatsapp.service')
+        .then(({ sendWhatsAppMessage }) => sendWhatsAppMessage(tenant.id, supportNumber, adminAlert))
+        .catch(() => {});
+    }
+
+    res.json({
+      ok: true,
+      ticketCode,
+      supportWhatsapp: supportNumber || null,
+      ...(process.env.NODE_ENV !== 'production' && resetUrl ? { _dev_token: rawToken, _dev_url: resetUrl } : {}),
+    });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
     console.error(err); res.status(500).json({ error: 'Error interno' });
@@ -412,6 +472,11 @@ router.post('/reset-password', async (req: Request, res: Response) => {
         entityId: matchedUser.id,
         newValues: { passwordReset: true },
       },
+    });
+
+    await prisma.passwordResetRequest.updateMany({
+      where: { tenantId: tenant.id, userEmail: matchedUser.email, status: { in: ['PENDING', 'AUTO_SENT'] } },
+      data: { status: 'COMPLETED', resolvedAt: new Date() },
     });
 
     res.json({ ok: true });

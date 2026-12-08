@@ -1180,15 +1180,47 @@ model MenuOrder {
   status       String   @default("PENDING") // PENDING | PREPARING | READY | DELIVERED | CANCELLED
   items        Json
   total        Decimal  @db.Decimal(12, 2)
-  notes        String?
-  saleId       String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  notes         String?
+  saleId        String?
+  /// Token único para tomar el pedido con 1 toque desde WhatsApp (evita duplicados entre empleados)
+  claimToken    String?   @unique
+  /// Nombre del empleado que tomó el pedido
+  claimedByName String?
+  /// Momento en que fue tomado
+  claimedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, status, createdAt])
   @@map("menu_orders")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PASSWORD RESET REQUEST — Tickets de recuperación para SuperAdmin + soporte automatizado
+// ─────────────────────────────────────────────────────────────────────────────
+
+model PasswordResetRequest {
+  id           String    @id @default(cuid())
+  ticketCode   String
+  tenantId     String?
+  tenantSlug   String
+  tenantName   String?
+  userId       String?
+  userEmail    String
+  userName     String?
+  contactPhone String?
+  /// PENDING | AUTO_SENT | COMPLETED | CANCELLED
+  status       String    @default("AUTO_SENT")
+  resetUrl     String?
+  notes        String?
+  createdAt    DateTime  @default(now())
+  resolvedAt   DateTime?
+
+  @@index([status, createdAt])
+  @@index([tenantSlug, createdAt])
+  @@map("password_reset_requests")
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
