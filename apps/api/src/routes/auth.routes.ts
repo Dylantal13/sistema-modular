@@ -398,8 +398,8 @@ router.post('/forgot-password', forgotLimiter, async (req: Request, res: Respons
       },
     });
 
-    // Avisar al WhatsApp de Soporte del SuperAdmin (si está configurado en env)
-    const supportNumber = (process.env.SUPPORT_WHATSAPP_NUMBER ?? '').replace(/\D/g, '');
+    // Avisar al WhatsApp de Soporte del SuperAdmin
+    const supportNumber = (process.env.SUPPORT_WHATSAPP_NUMBER ?? '5491178149813').replace(/\D/g, '');
     if (supportNumber.length >= 8 && tenant) {
       const adminAlert =
         `🔐 *Solicitud de Recuperación (${ticketCode})*\n` +

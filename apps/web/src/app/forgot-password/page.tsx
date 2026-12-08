@@ -5,7 +5,7 @@ import { KeyRound, ArrowLeft, CheckCircle2, Loader2, MessageCircle, ShieldCheck 
 import Link from 'next/link';
 import api from '@/lib/api';
 
-const DEFAULT_SUPPORT_WA = (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? '').replace(/\D/g, '');
+const DEFAULT_SUPPORT_WA = (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? '5491178149813').replace(/\D/g, '');
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');

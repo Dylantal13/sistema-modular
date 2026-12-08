@@ -51,6 +51,7 @@ services:
       SMTP_PASS: "${SMTP_PASS:-}"
       SMTP_FROM_NAME: "${SMTP_FROM_NAME:-Sistema Modular}"
       SMTP_FROM_EMAIL: "${SMTP_FROM_EMAIL:-no-reply@tu-dominio.com}"
+      SUPPORT_WHATSAPP_NUMBER: "${SUPPORT_WHATSAPP_NUMBER:-5491178149813}"
     volumes:
       - whatsapp_sessions:/app/apps/api/whatsapp_sessions
     depends_on:
