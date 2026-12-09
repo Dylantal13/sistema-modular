@@ -76,7 +76,23 @@ const PORT = process.env.PORT ?? process.env.API_PORT ?? 4000;
 app.set('trust proxy', 1);
 
 // ── Middleware ─────────────────────────────────────────────────────────────
-app.use(helmet());
+app.disable('x-powered-by');
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+    },
+  },
+  frameguard: { action: 'deny' },
+  noSniff: true,
+}));
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 
 const allowedOrigins = (process.env.ALLOWED_ORIGIN ?? '')
   .split(',')
