@@ -12,6 +12,49 @@ const extraOrigins = (process.env.ALLOWED_ORIGIN ?? '')
   .map((o) => o.trim().replace(/^https?:\/\//, ''))
   .filter(Boolean);
 
+// Extraer origen de la API externa (ej: https://api-pos.crmprisma.com.ar) para connect-src
+let apiOrigin = '';
+try {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    apiOrigin = new URL(process.env.NEXT_PUBLIC_API_URL).origin;
+  }
+} catch {
+  apiOrigin = '';
+}
+
+const connectSources = Array.from(
+  new Set([
+    "'self'",
+    'https://api-pos.crmprisma.com.ar',
+    apiOrigin,
+    'https://api.qrserver.com',
+    ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:4000', 'http://127.0.0.1:4000'] : []),
+  ].filter(Boolean)),
+).join(' ');
+
+const cspHeader = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  `connect-src ${connectSources}`,
+  "worker-src 'self' blob:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join('; ');
+
+const securityHeaders = [
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
+  { key: 'Content-Security-Policy', value: cspHeader },
+];
+
 const nextConfig = {
   compress: true,
   poweredByHeader: false,
@@ -24,6 +67,10 @@ const nextConfig = {
   },
   async headers() {
     return [
+      {
+        source: '/(.*)',
+        headers: securityHeaders,
+      },
       {
         source: '/sw.js',
         headers: [

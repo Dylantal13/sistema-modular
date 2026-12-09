@@ -25,8 +25,9 @@ const ICON_MAP: Record<string, React.ComponentType<any>> = {
   RotateCcw: require('lucide-react').RotateCcw,
 };
 
-export default function RubroPage({ params }: { params: { rubro: string } }) {
-  const rubro = RUBROS[params.rubro];
+export default async function RubroPage({ params }: { params: Promise<{ rubro: string }> }) {
+  const { rubro: rubroSlug } = await params;
+  const rubro = RUBROS[rubroSlug];
 
   if (!rubro) {
     notFound();
