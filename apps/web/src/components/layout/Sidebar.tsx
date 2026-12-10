@@ -46,9 +46,9 @@ import BrandLogo from '@/components/ui/BrandLogo';
 import { getPlanTierMeta } from '@/lib/plan-catalog';
 import { useState, useEffect, useMemo, useRef } from 'react';
 
-const SIDEBAR_MIN_WIDTH = 204;
-const SIDEBAR_MAX_WIDTH = 360;
-const SIDEBAR_DEFAULT_WIDTH = 248;
+const SIDEBAR_MIN_WIDTH = 216;
+const SIDEBAR_MAX_WIDTH = 340;
+const SIDEBAR_DEFAULT_WIDTH = 236;
 
 interface SidebarProps {
   isOpen: boolean;
@@ -76,7 +76,6 @@ const NAV_ITEMS: NavItem[] = [
   // Operación
   { href: '/dashboard',    label: 'Inicio',           icon: LayoutDashboard, flag: null,              group: 'operacion' },
   { href: '/pos',          label: 'Punto de Venta',   icon: ShoppingCart,    flag: 'hasPOS',          group: 'operacion' },
-  { href: '/carta',        label: 'Carta Digital QR', icon: UtensilsCrossed, flag: 'hasMenu',         group: 'operacion' },
   { href: '/pedidos',      label: 'Monitor Pedidos',  icon: ChefHat,         flag: 'hasMenu',         moduleKey: 'mod:pedidos', group: 'operacion' },
   { href: '/promociones',  label: 'Promociones',      icon: Percent,         flag: 'hasPOS',          moduleKey: 'mod:promociones', group: 'operacion' },
   { href: '/ventas',       label: 'Ventas',           icon: Receipt,         flag: 'hasPOS',          moduleKey: 'mod:ventas', group: 'operacion' },
@@ -86,7 +85,7 @@ const NAV_ITEMS: NavItem[] = [
 
   // Catálogo y Stock
   { href: '/inventory',    label: 'Inventario',       icon: Package,         flag: null,              moduleKey: 'mod:inventory', group: 'catalogo' },
-  { href: '/categories',   label: 'Categorías',       icon: Tag,             flag: null,              moduleKey: 'mod:categories', adminOnly: true, group: 'catalogo' },
+  { href: '/carta',        label: 'Carta Digital QR', icon: UtensilsCrossed, flag: 'hasMenu',         group: 'catalogo' },
   { href: '/proveedores',  label: 'Proveedores',      icon: Truck,           flag: 'hasSuppliers',    adminOnly: true, group: 'catalogo' },
   { href: '/compras',      label: 'Compras',          icon: ShoppingBag,     flag: 'hasSuppliers',    adminOnly: true, group: 'catalogo' },
   { href: '/pedidos-auto', label: 'Reposición',       icon: ShoppingBag,     flag: 'hasAutoPurchases',adminOnly: true, group: 'catalogo' },
@@ -324,9 +323,9 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             collapsed ? 'justify-center px-2 md:gap-1' : 'justify-between gap-2 px-4',
           )}
         >
-          <div className={clsx('flex items-center gap-3 min-w-0', collapsed && 'md:hidden')}>
+          <div className={clsx('flex items-center gap-2.5 min-w-0 flex-1', collapsed && 'md:hidden')}>
             <BrandLogo size="sm" />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-ivory truncate leading-tight">
                 {tenant?.name ?? 'Sistema Modular'}
               </p>
@@ -334,7 +333,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                 href="/settings#plan"
                 onClick={onClose}
                 className={clsx(
-                  'inline-block mt-0.5 px-1.5 py-0.5 border text-[10px] font-bold rounded leading-tight tracking-wide uppercase hover:opacity-90 transition-opacity',
+                  'inline-flex items-center mt-0.5 px-1.5 py-0.5 border text-[10px] font-bold rounded leading-none tracking-wide uppercase whitespace-nowrap flex-shrink-0 hover:opacity-90 transition-opacity',
                   activeTier.badgeClass,
                 )}
               >
@@ -415,12 +414,12 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                       setDropTarget(null);
                     }}
                     title="Arrastrá para cambiar el orden de este grupo"
-                    className="group/hdr flex items-center justify-between px-2.5 py-1 mb-1 rounded-lg cursor-grab active:cursor-grabbing hover:bg-white/5 transition-colors select-none"
+                    className="group/hdr flex items-center justify-between px-2 py-1 mb-1 rounded-lg md:cursor-grab md:active:cursor-grabbing hover:bg-white/5 transition-colors select-none"
                   >
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ivory/40 group-hover/hdr:text-gold/80 transition-colors">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ivory/40 group-hover/hdr:text-gold/80 transition-colors truncate">
                       {group.title}
                     </p>
-                    <GripVertical className="w-3 h-3 text-ivory/20 group-hover/hdr:text-gold/70 transition-colors" />
+                    <GripVertical className="hidden md:block w-3 h-3 text-gold/70 opacity-0 group-hover/hdr:opacity-100 transition-opacity flex-shrink-0" />
                   </div>
                 ) : (
                   <div className="hidden md:block h-px bg-ivory/10 mx-2 mb-2" />
@@ -499,11 +498,11 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                               className="absolute inset-0 rounded-xl bg-gold/12 border border-gold/25 shadow-sm"
                             />
                           )}
-                          {!collapsed && (
-                            <GripVertical className="relative z-10 w-3 h-3 text-ivory/0 group-hover:text-ivory/35 cursor-grab flex-shrink-0 transition-colors -ml-0.5" />
-                          )}
                           <Icon className={clsx('relative z-10 w-4 h-4 flex-shrink-0', isActive ? 'text-gold' : 'text-ivory/40 group-hover:text-ivory/80')} />
                           <span className={clsx('relative z-10 flex-1 truncate', collapsed && 'md:hidden')}>{item.label}</span>
+                          {!collapsed && (
+                            <GripVertical className="hidden md:block relative z-10 w-3 h-3 text-ivory/40 opacity-0 group-hover:opacity-100 cursor-grab flex-shrink-0 transition-opacity" />
+                          )}
                           {isActive && <ChevronRight className={clsx('relative z-10 w-3.5 h-3.5 text-gold/60 flex-shrink-0', collapsed && 'md:hidden')} />}
                         </Link>
                       </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, Pencil, Trash2, ShoppingBag, Wrench } from 'lucide-react';
+import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check } from 'lucide-react';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
@@ -17,7 +17,7 @@ interface ProductsResponse {
   meta: { total: number; page: number; limit: number; pages: number };
 }
 
-interface Category { id: string; name: string; }
+interface Category { id: string; name: string; _count?: { products: number }; }
 interface Product {
   id: string; name: string; sku: string | null; description: string | null;
   price: string; stock: number; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; durationMin?: number | null;
@@ -62,6 +62,71 @@ export default function InventoryPage() {
   const [bulkField,    setBulkField]    = useState<'price' | 'both'>('price');
   const [bulkSaving,   setBulkSaving]   = useState(false);
   const [bulkResult,   setBulkResult]   = useState<string | null>(null);
+
+  // ── Categories manager integrated inside Inventory (#04) ──────────────
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [newCatName,   setNewCatName]   = useState('');
+  const [catSaving,    setCatSaving]    = useState(false);
+  const [editCatId,    setEditCatId]    = useState<string | null>(null);
+  const [editCatName,  setEditCatName]  = useState('');
+
+  const reloadCategories = async (): Promise<Category[]> => {
+    const { data } = await api.get<Category[]>('/categories');
+    const list = Array.isArray(data) ? data : [];
+    setCategories(list);
+    return list;
+  };
+
+  const handleCreateCategory = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const clean = newCatName.trim();
+    if (!clean) return;
+    setCatSaving(true);
+    try {
+      const { data: created } = await api.post<Category>('/categories', { name: clean });
+      setNewCatName('');
+      await reloadCategories();
+      if (modalOpen) {
+        setForm((f) => ({ ...f, categoryId: created.id }));
+      }
+      toast.success(`Categoría "${created.name}" creada`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Error al crear la categoría');
+    } finally {
+      setCatSaving(false);
+    }
+  };
+
+  const handleRenameCategory = async (id: string) => {
+    const clean = editCatName.trim();
+    if (!clean) return;
+    setCatSaving(true);
+    try {
+      await api.patch(`/categories/${id}`, { name: clean });
+      setEditCatId(null);
+      await reloadCategories();
+      toast.success('Categoría actualizada');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Error al renombrar');
+    } finally {
+      setCatSaving(false);
+    }
+  };
+
+  const handleDeleteCategory = async (c: Category) => {
+    if (!confirm(`¿Eliminar la categoría "${c.name}"?`)) return;
+    setCatSaving(true);
+    try {
+      await api.delete(`/categories/${c.id}`);
+      await reloadCategories();
+      if (catFilter === c.id) handleCat('');
+      toast.success('Categoría eliminada');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'No se puede eliminar (tiene productos activos)');
+    } finally {
+      setCatSaving(false);
+    }
+  };
 
   // ── Import/Export state ───────────────────────────────────────────────
   const [importing,    setImporting]    = useState(false);
@@ -324,6 +389,10 @@ export default function InventoryPage() {
                 className="flex items-center gap-1.5 text-xs font-medium text-ivory/60 hover:text-ivory bg-white/5 hover:bg-white/8 border border-gold/10 px-3 py-2 rounded-xl transition-colors disabled:opacity-50">
                 {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                 Importar
+              </button>
+              <button onClick={() => { reloadCategories(); setCatModalOpen(true); }}
+                className="flex items-center gap-1.5 text-xs font-medium text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-gold/15 px-3 py-2 rounded-xl transition-colors">
+                <Tag className="w-3.5 h-3.5 text-gold" /> Categorías ({categories.length})
               </button>
               <button onClick={() => { setBulkCatId(categories[0]?.id ?? ''); setBulkResult(null); setBulkOpen(true); }}
                 className="flex items-center gap-1.5 text-xs font-medium text-ivory/60 hover:text-ivory bg-white/5 hover:bg-white/8 border border-gold/10 px-3 py-2 rounded-xl transition-colors">
@@ -674,14 +743,35 @@ export default function InventoryPage() {
               {/* Category + SKU row */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Categoría *</label>
-                  <CustomSelect
-                    value={form.categoryId}
-                    onChange={(val) => setForm((f) => ({ ...f, categoryId: val }))}
-                    placeholder="Seleccionar..."
-                    searchable={categories.length > 5}
-                    options={categories.map((c) => ({ value: c.id, label: c.name }))}
-                  />
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-medium text-ivory/50 uppercase tracking-wide">Categoría *</label>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => { reloadCategories(); setCatModalOpen(true); }}
+                        className="text-[11px] font-semibold text-gold hover:underline"
+                      >
+                        + Nueva
+                      </button>
+                    )}
+                  </div>
+                  {categories.length === 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setCatModalOpen(true)}
+                      className="w-full py-2.5 px-3 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-gold text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Crear primera categoría
+                    </button>
+                  ) : (
+                    <CustomSelect
+                      value={form.categoryId}
+                      onChange={(val) => setForm((f) => ({ ...f, categoryId: val }))}
+                      placeholder="Seleccionar..."
+                      searchable={categories.length > 5}
+                      options={categories.map((c) => ({ value: c.id, label: c.name }))}
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">SKU</label>
@@ -782,6 +872,97 @@ export default function InventoryPage() {
       )}
 
       {/* ── Confirmación de eliminación de producto (#02) ─────────────── */}
+      {/* ── Modal Gestión de Categorías integrado en Inventario (#04) ── */}
+      {catModalOpen && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="bg-navy-light border border-gold/25 rounded-2xl shadow-2xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden animate-scale-in">
+            <div className="px-5 py-4 border-b border-gold/10 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Tag className="w-4 h-4 text-gold" />
+                <h3 className="text-sm font-bold text-ivory">Categorías de Inventario</h3>
+              </div>
+              <button type="button" onClick={() => setCatModalOpen(false)} className="p-1 text-ivory/40 hover:text-ivory">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCategory} className="p-4 border-b border-gold/10 flex gap-2">
+              <input
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                placeholder="Ej: Bebidas, Limpieza, Accesorios..."
+                className="flex-1 bg-navy border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory placeholder-ivory/30 outline-none"
+              />
+              <button
+                type="submit"
+                disabled={catSaving || !newCatName.trim()}
+                className="px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-40 inline-flex items-center gap-1"
+              >
+                {catSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                Crear
+              </button>
+            </form>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-2">
+              {categories.length === 0 ? (
+                <p className="text-xs text-ivory/45 text-center py-6">
+                  Todavía no hay categorías. Creá la primera arriba para organizar tus productos.
+                </p>
+              ) : (
+                categories.map((c) => (
+                  <div key={c.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-navy border border-ivory/10">
+                    {editCatId === c.id ? (
+                      <div className="flex-1 flex items-center gap-1.5">
+                        <input
+                          value={editCatName}
+                          onChange={(e) => setEditCatName(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') handleRenameCategory(c.id); }}
+                          className="flex-1 bg-white/5 border border-gold/30 rounded-lg px-2 py-1 text-xs text-ivory outline-none"
+                          autoFocus
+                        />
+                        <button type="button" onClick={() => handleRenameCategory(c.id)} className="p-1 text-emerald-400 hover:bg-emerald-500/15 rounded-lg">
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                        <button type="button" onClick={() => setEditCatId(null)} className="p-1 text-ivory/40 hover:text-ivory rounded-lg">
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-ivory truncate">{c.name}</p>
+                          {c._count && (
+                            <p className="text-[11px] text-ivory/40">{c._count.products} producto(s)</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1 flex-shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => { setEditCatId(c.id); setEditCatName(c.name); }}
+                            className="p-1.5 text-ivory/45 hover:text-gold hover:bg-white/5 rounded-lg"
+                            title="Renombrar"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCategory(c)}
+                            className="p-1.5 text-ivory/45 hover:text-red-400 hover:bg-red-500/10 rounded-lg"
+                            title="Eliminar"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {deleteTarget && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
           <div className="bg-navy-light border border-red-500/30 rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4 animate-scale-in">

@@ -174,26 +174,21 @@ export default function EmployeesPage() {
         ))}
       </div>
 
-      {/* ── Bloque separado: Titular / Administrador Principal (#09) ── */}
+      {/* ── Bloque separado: Titular / Administrador Principal ── */}
       {ownerUser && (
-        <div className="bg-gradient-to-r from-gold/10 via-navy-light to-navy-light border border-gold/30 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-gold to-gold-dark flex items-center justify-center text-navy font-extrabold text-sm flex-shrink-0">
-              {ownerUser.name.charAt(0).toUpperCase()}
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <p className="text-sm font-bold text-ivory">{ownerUser.name}</p>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-gold/20 text-gold border border-gold/35">
-                  <Crown className="w-3 h-3" /> Titular / Administrador Principal
-                </span>
-              </div>
-              <p className="text-xs text-ivory/50 mt-0.5">{ownerUser.email}</p>
-            </div>
+        <div className="bg-gradient-to-r from-gold/10 via-navy-light to-navy-light border border-gold/30 rounded-2xl p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-gold to-gold-dark flex items-center justify-center text-navy font-extrabold text-sm flex-shrink-0">
+            {ownerUser.name.charAt(0).toUpperCase()}
           </div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-ivory/10 text-[11px] text-ivory/60 flex-shrink-0">
-            <ShieldCheck className="w-3.5 h-3.5 text-gold" /> Cuenta protegida · Gestionable en Configuración
-          </span>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="text-sm font-bold text-ivory">{ownerUser.name}</p>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-gold/20 text-gold border border-gold/35">
+                Titular / Administrador Principal
+              </span>
+            </div>
+            <p className="text-xs text-ivory/50 mt-0.5">{ownerUser.email}</p>
+          </div>
         </div>
       )}
 
@@ -241,12 +236,12 @@ export default function EmployeesPage() {
                     <span className="text-xs text-ivory/30 font-mono">••••</span>
                   </td>
                   <td className="px-5 py-3.5">
-                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
                       emp.role === 'ADMIN'
-                        ? 'bg-gold/10 text-gold border-gold/20'
-                        : 'bg-white/5 text-ivory/50 border-white/10'
+                        ? 'bg-gold/15 text-gold border-gold/30'
+                        : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
                     }`}>
-                      {emp.role === 'ADMIN' ? <><ShieldCheck className="w-3 h-3" /> Admin</> : <><UserIcon className="w-3 h-3" /> Empleado</>}
+                      {emp.role === 'ADMIN' ? 'Admin' : 'Empleado'}
                     </span>
                   </td>
                   <td className="px-5 py-3.5">

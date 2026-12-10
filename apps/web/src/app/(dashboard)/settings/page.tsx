@@ -566,7 +566,6 @@ export default function SettingsPage() {
         { key: 'hasPOS',          label: 'Punto de Venta (POS)',    desc: 'Cobro rápido en mostrador y celular.',                       icon: Package,         active: subscription?.hasPOS },
         { key: 'mod:promociones', label: 'Promociones y Descuentos',desc: 'Reglas de descuento por producto o rubro (requiere POS).',  icon: Percent,         active: subscription?.hasPOS },
         { key: 'mod:ventas',      label: 'Historial de Ventas',     desc: 'Listado de tickets y comprobantes emitidos (requiere POS).', icon: Receipt,         active: subscription?.hasPOS },
-        { key: 'hasMenu',         label: 'Carta Digital QR',        desc: 'Catálogo público QR con fotos y códigos de mesa.',           icon: UtensilsCrossed, active: subscription?.hasMenu },
         { key: 'mod:pedidos',     label: 'Monitor de Pedidos / KDS',desc: 'Tablero de cocina en tiempo real (requiere Carta Digital).', icon: ChefHat,         active: subscription?.hasMenu },
         { key: 'hasCashRegister', label: 'Control de Caja',         desc: 'Apertura, cierre, arqueo y movimientos diarios.',            icon: Wallet,          active: subscription?.hasCashRegister },
         { key: 'hasReturns',      label: 'Devoluciones',            desc: 'Reintegros y reposición automática de stock.',               icon: RotateCcw,       active: subscription?.hasReturns },
@@ -575,11 +574,11 @@ export default function SettingsPage() {
     {
       title: 'Catálogo y Stock',
       items: [
-        { key: 'mod:inventory',    label: 'Inventario',             desc: 'Stock de productos físicos, servicios y costos.',            icon: Package,       active: true },
-        { key: 'mod:categories',   label: 'Categorías',             desc: 'Rubros y familias de productos del inventario.',             icon: Tag,           active: true },
-        { key: 'hasSuppliers',     label: 'Proveedores y Compras',  desc: 'Gestión de proveedores, órdenes de compra e historial.',     icon: Truck,         active: subscription?.hasSuppliers },
-        { key: 'hasAutoPurchases', label: 'Reposición Automática',  desc: 'Sugerencias de compra cuando cae el stock mínimo.',          icon: ShoppingBag,   active: subscription?.hasAutoPurchases },
-        { key: 'hasExpiry',        label: 'Vencimientos y Lotes',   desc: 'Alertas anticipadas de productos próximos a vencer.',        icon: AlertTriangle, active: subscription?.hasExpiry },
+        { key: 'mod:inventory',    label: 'Inventario y Categorías',desc: 'Stock de productos físicos, servicios, costos y categorías.',icon: Package,         active: true },
+        { key: 'hasMenu',          label: 'Carta Digital QR',       desc: 'Catálogo público QR con fotos y códigos de mesa.',           icon: UtensilsCrossed, active: subscription?.hasMenu },
+        { key: 'hasSuppliers',     label: 'Proveedores y Compras',  desc: 'Gestión de proveedores, órdenes de compra e historial.',     icon: Truck,           active: subscription?.hasSuppliers },
+        { key: 'hasAutoPurchases', label: 'Reposición Automática',  desc: 'Sugerencias de compra cuando cae el stock mínimo.',          icon: ShoppingBag,     active: subscription?.hasAutoPurchases },
+        { key: 'hasExpiry',        label: 'Vencimientos y Lotes',   desc: 'Alertas anticipadas de productos próximos a vencer.',        icon: AlertTriangle,   active: subscription?.hasExpiry },
       ],
     },
     {

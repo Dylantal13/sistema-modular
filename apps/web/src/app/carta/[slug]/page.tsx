@@ -551,18 +551,6 @@ export default function PublicCartaPage() {
                   <label className="block text-xs font-bold text-ivory/80">
                     Peticiones o aclaraciones para cocina <span className="text-ivory/40 font-normal">(opcional)</span>
                   </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {QUICK_REQUESTS.map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => appendQuickChip(chip)}
-                        className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/5 hover:bg-gold/15 text-ivory/75 hover:text-gold border border-ivory/10 transition-colors"
-                      >
-                        + {chip}
-                      </button>
-                    ))}
-                  </div>
                   <textarea
                     rows={2}
                     value={dishNotes}

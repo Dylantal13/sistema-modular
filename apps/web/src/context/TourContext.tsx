@@ -20,9 +20,9 @@ const WELCOME_TOUR: TourStep[] = [
     tip: 'Podés volver a abrir esta guía o el tutorial de cualquier módulo cuando quieras desde el botón ? en la barra superior.',
   },
   {
-    title: 'Menú lateral colapsable',
+    title: 'Menú lateral personalizable',
     description:
-      'Desde la barra izquierda accedés a todos los módulos activos de tu plan: Operación, Catálogo, Finanzas y Administración. Podés colapsarla para ganar espacio en pantalla.',
+      'Desde la barra izquierda accedés a todos los módulos activos de tu plan. En escritorio podés arrastrar secciones e ítems para reordenarlos, ajustar el ancho desde el borde derecho o colapsarla.',
     selector: '[data-tour="sidebar"]',
   },
   {
@@ -47,7 +47,7 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
     },
     {
       title: 'Navegación por Módulos',
-      description: 'Desde el menú lateral izquierdo entrás a cada módulo activo de tu plan. En cada pantalla podés volver a tocar ? para ver su guía específica.',
+      description: 'Desde el menú lateral izquierdo entrás a cada módulo. En escritorio podés arrastrar secciones e ítems para ordenarlos a tu gusto y ajustar el ancho desde el borde.',
       selector: '[data-tour="sidebar"]',
     },
   ],

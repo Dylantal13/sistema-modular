@@ -212,16 +212,23 @@ export default function ProductTour() {
 
   return (
     <div className="fixed inset-0 z-[120] pointer-events-auto">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/65 backdrop-blur-[2px] transition-opacity"
-        onClick={closeTour}
-      />
+      {/* Backdrop: si hay elemento destacado (spotlight), NO difuminamos encima de él */}
+      {rect && !isMobile ? (
+        <div
+          className="fixed inset-0 bg-transparent"
+          onClick={closeTour}
+        />
+      ) : (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-[2px] transition-opacity"
+          onClick={closeTour}
+        />
+      )}
 
-      {/* Spotlight ring around target element */}
+      {/* Spotlight cutout: oscurece solo lo que está FUERA del elemento destacado, dejándolo 100% nítido */}
       {rect && !isMobile && (
         <div
-          className="fixed rounded-2xl border-2 border-gold shadow-[0_0_0_9999px_rgba(0,0,0,0.45),0_0_28px_rgba(239,186,52,0.45)] pointer-events-none transition-all duration-300"
+          className="fixed rounded-2xl border-2 border-gold shadow-[0_0_0_9999px_rgba(0,0,0,0.62),0_0_24px_rgba(239,186,52,0.4)] pointer-events-none transition-all duration-300"
           style={{
             top: rect.top,
             left: rect.left,
