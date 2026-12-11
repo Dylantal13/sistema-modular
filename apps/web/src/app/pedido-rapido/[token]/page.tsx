@@ -169,23 +169,32 @@ export default function PedidoRapidoPage() {
         </div>
 
         {/* Estado actual / Quién lo tomó */}
-        {order.claimedByName ? (
+        {order.status === 'CANCELLED' ? (
+          <div className="p-3.5 rounded-2xl bg-red-500/15 border border-red-500/35 flex items-center gap-2.5">
+            <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0" />
+            <p className="text-sm font-bold text-red-300">Pedido cancelado</p>
+          </div>
+        ) : order.status === 'DELIVERED' ? (
+          <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-start gap-2.5">
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-bold text-emerald-300">Pedido ya entregado</p>
+              {order.claimedByName && (
+                <p className="text-xs text-ivory/65 mt-0.5">Preparado por {order.claimedByName}</p>
+              )}
+            </div>
+          </div>
+        ) : order.claimedByName || order.status === 'PREPARING' || order.status === 'READY' ? (
           <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-start gap-2.5">
             <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-bold text-emerald-300">
-                Pedido tomado por {order.claimedByName}
+                {order.claimedByName ? `Pedido tomado por ${order.claimedByName}` : 'Pedido en curso (desde el local)'}
               </p>
               <p className="text-xs text-ivory/65 mt-0.5">
                 Estado actual:{' '}
                 <strong>
-                  {order.status === 'PREPARING'
-                    ? 'En preparación'
-                    : order.status === 'READY'
-                      ? 'Listo para entregar'
-                      : order.status === 'DELIVERED'
-                        ? 'Entregado'
-                        : order.status}
+                  {order.status === 'PREPARING' ? 'En preparación' : 'Listo para entregar'}
                 </strong>
               </p>
             </div>
