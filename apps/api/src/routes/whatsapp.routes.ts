@@ -24,15 +24,25 @@ router.get('/status', async (req: Request, res: Response) => {
   const tenantId = req.user!.tenantId!;
   const status = getWhatsAppStatus(tenantId);
 
+  if (status.status === 'connected') {
+    await prisma.whatsappSession.upsert({
+      where: { tenantId },
+      update: { status: 'connected', phoneNumber: status.phoneNumber || undefined, lastActiveAt: new Date() },
+      create: { tenantId, status: 'connected', phoneNumber: status.phoneNumber || undefined, lastActiveAt: new Date() },
+    }).catch(() => {});
+  }
+
   const dbSession = await prisma.whatsappSession.findUnique({
     where: { tenantId },
   });
 
   res.json({
     wsStatus: status.status,
+    qr: status.qr,
     phoneNumber: status.phoneNumber || dbSession?.phoneNumber || null,
     dbStatus: dbSession?.status || 'disconnected',
     lastActiveAt: dbSession?.lastActiveAt || null,
+    error: status.lastError,
   });
 });
 
@@ -40,24 +50,26 @@ router.post('/scan', async (req: Request, res: Response) => {
   const tenantId = req.user!.tenantId!;
 
   try {
-    const { qr, status } = await getOrCreateConnection(tenantId);
+    const { qr, status, phoneNumber, error } = await getOrCreateConnection(tenantId);
 
     await prisma.whatsappSession.upsert({
       where: { tenantId },
       update: {
         status: status === 'qr_pending' ? 'qr_pending' : status === 'connected' ? 'connected' : 'connecting',
+        phoneNumber: phoneNumber || undefined,
         lastQrAt: qr ? new Date() : undefined,
         lastActiveAt: new Date(),
       },
       create: {
         tenantId,
-        status: status === 'qr_pending' ? 'qr_pending' : 'connecting',
+        status: status === 'qr_pending' ? 'qr_pending' : status === 'connected' ? 'connected' : 'connecting',
+        phoneNumber: phoneNumber || undefined,
         lastQrAt: qr ? new Date() : undefined,
         lastActiveAt: new Date(),
       },
     });
 
-    res.json({ qr, status });
+    res.json({ qr, status, phoneNumber, error });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Error al iniciar WhatsApp';
     res.status(500).json({ error: msg });

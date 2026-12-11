@@ -452,6 +452,29 @@ export default function SettingsPage() {
   const [whatsappQr,      setWhatsappQr]      = useState<string | null>(null);
   const [whatsappLoading, setWhatsappLoading]  = useState(false);
 
+  // Polling automático mientras se genera o espera escaneo del QR de WhatsApp
+  useEffect(() => {
+    if (!whatsappSection) return;
+    if (whatsappStatus.wsStatus !== 'qr_pending' && whatsappStatus.wsStatus !== 'connecting') return;
+    const interval = setInterval(async () => {
+      try {
+        const { data } = await api.get('/whatsapp/status');
+        if (data.wsStatus === 'connected') {
+          setWhatsappQr(null);
+          setWhatsappStatus({ wsStatus: 'connected', phoneNumber: data.phoneNumber || null });
+          toast.success('¡WhatsApp vinculado correctamente!');
+        } else if (data.qr) {
+          setWhatsappQr(data.qr);
+          setWhatsappStatus({ wsStatus: 'qr_pending', phoneNumber: null });
+        } else if (data.wsStatus === 'disconnected' && data.error) {
+          setWhatsappStatus({ wsStatus: 'disconnected', phoneNumber: null });
+          toast.error(data.error);
+        }
+      } catch { /* silent */ }
+    }, 2500);
+    return () => clearInterval(interval);
+  }, [whatsappSection, whatsappStatus.wsStatus]);
+
   // ── AFIP config ──────────────────────────────────────────────────────
   const [afipSection,  setAfipSection]  = useState(false);
   const [afipConfig,   setAfipConfig]   = useState<AfipConfigState | null>(null);
@@ -1272,11 +1295,15 @@ export default function SettingsPage() {
                         setWhatsappQr(data.qr);
                         setWhatsappStatus({ wsStatus: 'qr_pending', phoneNumber: null });
                         toast.info('Escaneá el código QR con tu WhatsApp');
-                      }
-                      if (data.status === 'connected') {
+                      } else if (data.status === 'connected') {
                         setWhatsappQr(null);
-                        setWhatsappStatus({ wsStatus: 'connected', phoneNumber: null });
+                        setWhatsappStatus({ wsStatus: 'connected', phoneNumber: data.phoneNumber || null });
                         toast.success('WhatsApp ya está conectado');
+                      } else if (data.status === 'connecting') {
+                        setWhatsappStatus({ wsStatus: 'connecting', phoneNumber: null });
+                        toast.info('Conectando con WhatsApp, generando código QR…');
+                      } else {
+                        toast.error(data.error || 'No se pudo generar el QR. Intentá nuevamente.');
                       }
                     } catch (err: any) {
                       toast.error(err?.response?.data?.error || 'Error al iniciar WhatsApp');
@@ -1288,7 +1315,11 @@ export default function SettingsPage() {
                   className="flex items-center gap-1.5 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
                   {whatsappLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                  {whatsappStatus.wsStatus === 'connected' ? 'Reconectar WhatsApp' : 'Vincular WhatsApp'}
+                  {whatsappLoading
+                    ? 'Generando QR…'
+                    : whatsappStatus.wsStatus === 'connected'
+                      ? 'Reconectar WhatsApp'
+                      : 'Vincular WhatsApp'}
                 </button>
 
                 {whatsappStatus.wsStatus === 'connected' || whatsappStatus.wsStatus === 'qr_pending' ? (

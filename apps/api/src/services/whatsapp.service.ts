@@ -21,9 +21,20 @@ interface TenantSession {
   phoneNumber: string | null;
   reconnectAttempts: number;
   reconnectTimer: ReturnType<typeof setTimeout> | null;
+  lastError: string | null;
 }
 
 const sessions = new Map<string, TenantSession>();
+
+function clearAuthDir(authDir: string) {
+  try {
+    const fs = require('fs');
+    if (!existsSync(authDir)) return;
+    for (const file of fs.readdirSync(authDir)) {
+      try { fs.unlinkSync(join(authDir, file)); } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+}
 
 function ensureSessionDir(tenantId: string): string {
   const dir = join(SESSIONS_DIR, tenantId);
@@ -47,34 +58,67 @@ function getSession(tenantId: string): TenantSession {
         : null,
       reconnectAttempts: 0,
       reconnectTimer: null,
+      lastError: null,
     };
     sessions.set(tenantId, session);
   }
   return session;
 }
 
-async function connectTenant(tenantId: string): Promise<{ qr: string | null; status: string }> {
+async function waitForQrOrReady(session: TenantSession, timeoutMs = 15000): Promise<{ qr: string | null; status: string; error?: string }> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (session.status === 'connected') {
+      return { qr: null, status: 'connected' };
+    }
+    if (session.status === 'qr_pending' && session.qr) {
+      return { qr: session.qr, status: 'qr_pending' };
+    }
+    if (session.status === 'disconnected') {
+      return { qr: null, status: 'disconnected', error: session.lastError || undefined };
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return { qr: session.qr, status: session.status, error: session.lastError || undefined };
+}
+
+async function connectTenant(tenantId: string): Promise<{ qr: string | null; status: string; error?: string }> {
   const session = getSession(tenantId);
-  if (session.status === 'connected' || session.status === 'connecting') {
-    return { qr: session.qr, status: session.status };
+  if (session.status === 'connected') {
+    return { qr: null, status: 'connected' };
+  }
+  if (session.status === 'qr_pending' && session.qr) {
+    return { qr: session.qr, status: 'qr_pending' };
+  }
+  if (session.status === 'connecting') {
+    return waitForQrOrReady(session, 12000);
   }
 
   const authDir = ensureSessionDir(tenantId);
   const { state, saveCreds } = await useMultiFileAuthState(authDir);
 
   session.status = 'connecting';
+  session.lastError = null;
 
   try {
-    const { version } = await fetchLatestBaileysVersion();
+    let version: [number, number, number] | undefined;
+    try {
+      const fetched = await fetchLatestBaileysVersion();
+      version = fetched.version;
+    } catch (vErr) {
+      console.warn('[WhatsApp] fetchLatestBaileysVersion falló, usando versión por defecto:', vErr);
+    }
+
     const sock = makeWASocket({
-      version,
+      ...(version ? { version } : {}),
       auth: {
         creds: state.creds,
         keys: makeCacheableSignalKeyStore(state.keys, logger),
       },
       logger,
       printQRInTerminal: false,
-      browser: ['Sistema Modular', 'Chrome', '1.0.0'],
+      browser: ['Sistema Modular', 'Chrome', '120.0.0'],
+      connectTimeoutMs: 20000,
     });
 
     session.sock = sock;
@@ -86,11 +130,14 @@ async function connectTenant(tenantId: string): Promise<{ qr: string | null; sta
         session.qr = qr;
         session.qrGeneratedAt = new Date();
         session.status = 'qr_pending';
+        session.lastError = null;
       }
 
       if (connection === 'open') {
         session.status = 'connected';
+        session.qr = null;
         session.reconnectAttempts = 0;
+        session.lastError = null;
         const phoneFile = join(authDir, 'phone.txt');
         try {
           const phone = sock.user?.id?.split(':')[0] || null;
@@ -102,30 +149,49 @@ async function connectTenant(tenantId: string): Promise<{ qr: string | null; sta
       }
 
       if (connection === 'close') {
-        const shouldReconnect =
-          (lastDisconnect?.error as Boom)?.output?.statusCode !== DisconnectReason.loggedOut;
+        const statusCode = (lastDisconnect?.error as Boom)?.output?.statusCode;
+        const isLoggedOut = statusCode === DisconnectReason.loggedOut || statusCode === 401;
+        console.warn(`[WhatsApp][${tenantId}] connection closed (code=${statusCode})`);
 
-        if (shouldReconnect && session.reconnectAttempts < 20) {
+        if (isLoggedOut) {
+          clearAuthDir(authDir);
+          session.status = 'disconnected';
+          session.qr = null;
+          session.qrGeneratedAt = null;
+          session.phoneNumber = null;
+          session.sock = null;
+          session.lastError = 'Sesión cerrada en WhatsApp. Generá un nuevo QR.';
+          return;
+        }
+
+        if (session.reconnectAttempts < 10) {
           session.status = 'connecting';
-          const delay = Math.min(1000 * Math.pow(2, session.reconnectAttempts), 60000);
+          const delay = Math.min(1500 * Math.pow(2, session.reconnectAttempts), 30000);
           session.reconnectAttempts++;
           if (session.reconnectTimer) clearTimeout(session.reconnectTimer);
-          session.reconnectTimer = setTimeout(() => connectTenant(tenantId), delay);
+          session.reconnectTimer = setTimeout(() => {
+            session.status = 'disconnected';
+            connectTenant(tenantId).catch(() => {});
+          }, delay);
         } else {
           session.status = 'disconnected';
           session.qr = null;
           session.qrGeneratedAt = null;
           session.sock = null;
+          session.lastError = 'No se pudo conectar con WhatsApp. Reintentá.';
         }
       }
     });
 
     sock.ev.on('creds.update', saveCreds);
 
-    return { qr: session.qr, status: session.status };
-  } catch {
+    // Esperar a que Baileys emita el QR o se conecte (hasta 15s) antes de responder al cliente
+    return await waitForQrOrReady(session, 15000);
+  } catch (err) {
+    console.error(`[WhatsApp][${tenantId}] connectTenant error:`, err);
     session.status = 'disconnected';
-    return { qr: null, status: 'disconnected' };
+    session.lastError = err instanceof Error ? err.message : 'Error al conectar con WhatsApp';
+    return { qr: null, status: 'disconnected', error: session.lastError };
   }
 }
 
@@ -133,6 +199,7 @@ export async function getOrCreateConnection(tenantId: string): Promise<{
   qr: string | null;
   status: string;
   phoneNumber: string | null;
+  error?: string;
 }> {
   const session = getSession(tenantId);
 
@@ -142,10 +209,6 @@ export async function getOrCreateConnection(tenantId: string): Promise<{
 
   if (session.status === 'qr_pending' && session.qr) {
     return { qr: session.qr, status: 'qr_pending', phoneNumber: null };
-  }
-
-  if (session.status === 'connecting') {
-    return { qr: null, status: 'connecting', phoneNumber: null };
   }
 
   const result = await connectTenant(tenantId);
@@ -209,17 +272,21 @@ export async function sendWhatsAppPdf(
 
 export function getWhatsAppStatus(tenantId: string): {
   status: string;
+  qr: string | null;
   phoneNumber: string | null;
   qrGeneratedAt: Date | null;
+  lastError: string | null;
 } {
   const session = sessions.get(tenantId);
   if (!session) {
-    return { status: 'disconnected', phoneNumber: null, qrGeneratedAt: null };
+    return { status: 'disconnected', qr: null, phoneNumber: null, qrGeneratedAt: null, lastError: null };
   }
   return {
     status: session.status,
+    qr: session.status === 'qr_pending' ? session.qr : null,
     phoneNumber: session.phoneNumber,
     qrGeneratedAt: session.qrGeneratedAt,
+    lastError: session.lastError,
   };
 }
 
