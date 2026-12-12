@@ -185,6 +185,17 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
       res.status(400).json({ error: 'La modalidad de entrega seleccionada no está habilitada para este comercio' });
       return;
     }
+    if (body.orderType === 'TAKEAWAY' || body.orderType === 'DELIVERY') {
+      const phoneDigits = (body.customerPhone ?? '').replace(/\D/g, '');
+      if (phoneDigits.length < 8) {
+        res.status(400).json({ error: 'Ingresá tu número de WhatsApp válido (mínimo 8 dígitos) para avisarte cuando esté listo' });
+        return;
+      }
+    }
+    if (body.orderType === 'DELIVERY' && !body.deliveryAddress?.trim()) {
+      res.status(400).json({ error: 'Ingresá la dirección de entrega para el delivery' });
+      return;
+    }
     const productIds = [...new Set(body.items.map((i) => i.productId))];
     const dbProducts = await prisma.product.findMany({
       where: {

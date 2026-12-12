@@ -398,6 +398,10 @@ export default function PublicCartaPage() {
       alert('Indicá tu número de mesa');
       return;
     }
+    if ((orderType === 'TAKEAWAY' || orderType === 'DELIVERY') && customerPhone.replace(/\D/g, '').length < 8) {
+      alert('Ingresá un número de WhatsApp válido (mínimo 8 dígitos) para avisarte cuando esté listo');
+      return;
+    }
     if (orderType === 'DELIVERY' && !deliveryAddress.trim()) {
       alert('Indicá la dirección de entrega para el delivery');
       return;
@@ -1244,10 +1248,12 @@ export default function PublicCartaPage() {
                   {(orderType === 'TAKEAWAY' || orderType === 'DELIVERY') && (
                     <div>
                       <label className="block text-xs text-ivory/65 mb-1">
-                        Tu WhatsApp (te avisamos cuando esté listo)
+                        Tu WhatsApp * (te avisamos cuando esté listo)
                       </label>
                       <input
+                        required
                         type="tel"
+                        minLength={8}
                         value={customerPhone}
                         onChange={(e) => setCustomerPhone(e.target.value)}
                         placeholder="ej: 11 5544-3322"
