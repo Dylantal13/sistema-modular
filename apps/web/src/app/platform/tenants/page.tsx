@@ -13,6 +13,7 @@ import {
   Plus,
   Loader2,
   Save,
+  Sparkles,
 } from 'lucide-react';
 import platformApi from '@/lib/platformApi';
 import { toast } from 'sonner';
@@ -96,6 +97,21 @@ export default function PlatformTenantsPage() {
   // Create modal state
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [seedingDemos, setSeedingDemos] = useState(false);
+
+  const handleSeedDemos = async () => {
+    if (!confirm('¿Generar las 12 cuentas DEMO por rubro (Panadería, Ferretería, Almacén, Supermercado, Cotillón, Corralón, Resto-Bar, Gimnasio, Barbería, Kiosco, Pet Shop e Indumentaria)? Las ya existentes no se pisan.')) return;
+    setSeedingDemos(true);
+    try {
+      const { data } = await platformApi.post('/platform/seed-demos');
+      toast.success(`Demos listas: ${data.createdCount} creadas nuevas (${data.total} rubros disponibles)`);
+      fetchTenants();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al generar demos');
+    } finally {
+      setSeedingDemos(false);
+    }
+  };
   const [newForm, setNewForm] = useState({
     name: '',
     slug: '',
@@ -199,13 +215,23 @@ export default function PlatformTenantsPage() {
             {data ? `${data.total} negocios registrados en la plataforma` : 'Cargando...'}
           </p>
         </div>
-        <button
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-gold hover:bg-gold-light text-navy text-sm font-bold rounded-xl transition-colors shadow-lg shadow-gold/15"
-        >
-          <Plus className="w-4 h-4" />
-          Nuevo Cliente
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={handleSeedDemos}
+            disabled={seedingDemos}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-navy-light hover:bg-white/5 border border-gold/30 text-gold text-sm font-semibold rounded-xl transition-colors disabled:opacity-40"
+          >
+            {seedingDemos ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+            {seedingDemos ? 'Generando demos…' : 'Cargar 12 Demos por Rubro'}
+          </button>
+          <button
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-gold hover:bg-gold-light text-navy text-sm font-bold rounded-xl transition-colors shadow-lg shadow-gold/15"
+          >
+            <Plus className="w-4 h-4" />
+            Nuevo Cliente
+          </button>
+        </div>
       </div>
 
       {/* Search & Filters */}

@@ -1271,4 +1271,20 @@ router.patch('/transfer-proofs/:id/review', authenticate, requireSuperAdmin, asy
   }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/platform/seed-demos — Crear 12 cuentas DEMO realistas por rubro
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.post('/seed-demos', authenticate, requireSuperAdmin, async (_req: Request, res: Response) => {
+  try {
+    const { seedVerticalDemos } = await import('../services/demo-seed.service');
+    const demos = await seedVerticalDemos();
+    const createdCount = demos.filter((d) => d.status === 'created').length;
+    res.json({ ok: true, createdCount, total: demos.length, demos });
+  } catch (err) {
+    console.error('[Platform seed-demos]', err);
+    res.status(500).json({ error: 'Error al generar las cuentas demo' });
+  }
+});
+
 export default router;
