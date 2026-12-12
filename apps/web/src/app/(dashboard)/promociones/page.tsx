@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Percent, Plus, Trash2, Loader2, Tag, Calendar,
-  Sparkles, CheckCircle2, PauseCircle, X, Search,
+  Sparkles, CheckCircle2, PauseCircle, X, Search, Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
@@ -47,6 +47,7 @@ export default function PromocionesPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingPromo, setEditingPromo] = useState<Promotion | null>(null);
   const [saving, setSaving] = useState(false);
   const [prodSearch, setProdSearch] = useState('');
 
@@ -85,6 +86,7 @@ export default function PromocionesPage() {
   useEffect(() => { load(); }, [load]);
 
   const openPreset = (preset?: { name: string; description: string; value: string; paymentMethod?: '' | 'CASH' | 'CARD' | 'TRANSFER'; scope?: 'ALL' | 'CATEGORY' | 'PRODUCTS' }) => {
+    setEditingPromo(null);
     setForm({
       name: preset?.name ?? '',
       description: preset?.description ?? '',
@@ -102,6 +104,25 @@ export default function PromocionesPage() {
     setModalOpen(true);
   };
 
+  const openEdit = (p: Promotion) => {
+    setEditingPromo(p);
+    setForm({
+      name: p.name,
+      description: p.description ?? '',
+      type: p.type,
+      value: String(Number(p.value)),
+      scope: p.scope,
+      categoryId: p.categoryId ?? categories[0]?.id ?? '',
+      productIds: p.productIds ?? [],
+      paymentMethod: p.paymentMethod ?? '',
+      minPurchase: p.minPurchase && Number(p.minPurchase) > 0 ? String(Number(p.minPurchase)) : '',
+      startsAt: p.startsAt ? p.startsAt.slice(0, 10) : '',
+      endsAt: p.endsAt ? p.endsAt.slice(0, 10) : '',
+    });
+    setProdSearch('');
+    setModalOpen(true);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) { toast.error('Ingresá un nombre para la promoción'); return; }
@@ -114,9 +135,9 @@ export default function PromocionesPage() {
 
     setSaving(true);
     try {
-      await api.post('/promotions', {
+      const payload = {
         name: form.name.trim(),
-        description: form.description.trim() || undefined,
+        description: form.description.trim() || null,
         type: form.type,
         value: val,
         scope: form.scope,
@@ -126,9 +147,16 @@ export default function PromocionesPage() {
         minPurchase: form.minPurchase ? parseFloat(form.minPurchase) : null,
         startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
         endsAt: form.endsAt ? new Date(`${form.endsAt}T23:59:59`).toISOString() : null,
-      });
-      toast.success('Promoción creada — ya está disponible en el POS');
+      };
+      if (editingPromo) {
+        await api.patch(`/promotions/${editingPromo.id}`, payload);
+        toast.success('Promoción actualizada');
+      } else {
+        await api.post('/promotions', payload);
+        toast.success('Promoción creada — ya está disponible en el POS');
+      }
       setModalOpen(false);
+      setEditingPromo(null);
       load();
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al guardar';
@@ -294,14 +322,22 @@ export default function PromocionesPage() {
                 </div>
 
                 {isAdmin && (
-                  <div className="flex items-center justify-between pt-3 border-t border-ivory/10">
-                    <button
-                      onClick={() => handleToggle(p)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/70 hover:text-gold transition-colors"
-                    >
-                      {p.isActive ? <PauseCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4 text-emerald-500" />}
-                      {p.isActive ? 'Pausar' : 'Activar'}
-                    </button>
+                  <div className="flex items-center justify-between pt-3 border-t border-ivory/10 gap-2">
+                    <div className="flex items-center gap-4">
+                      <button
+                        onClick={() => handleToggle(p)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/70 hover:text-gold transition-colors"
+                      >
+                        {p.isActive ? <PauseCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4 text-emerald-500" />}
+                        {p.isActive ? 'Pausar' : 'Activar'}
+                      </button>
+                      <button
+                        onClick={() => openEdit(p)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/70 hover:text-gold transition-colors"
+                      >
+                        <Pencil className="w-3.5 h-3.5" /> Editar
+                      </button>
+                    </div>
                     <button
                       onClick={() => handleDelete(p)}
                       className="inline-flex items-center gap-1 text-xs text-red-400 hover:text-red-300 transition-colors"
@@ -324,8 +360,10 @@ export default function PromocionesPage() {
             className="bg-navy-light border border-ivory/15 rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-ivory">Nueva Promoción</h3>
-              <button type="button" onClick={() => setModalOpen(false)} className="p-2 text-ivory/50 hover:text-ivory rounded-xl">
+              <h3 className="text-lg font-bold text-ivory">
+                {editingPromo ? 'Editar Promoción' : 'Nueva Promoción'}
+              </h3>
+              <button type="button" onClick={() => { setModalOpen(false); setEditingPromo(null); }} className="p-2 text-ivory/50 hover:text-ivory rounded-xl">
                 <X className="w-4 h-4" />
               </button>
             </div>

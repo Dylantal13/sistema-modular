@@ -38,6 +38,7 @@ import {
   PanelLeftOpen,
   GripVertical,
   LayoutGrid,
+  Armchair,
   Building2,
 } from 'lucide-react';
 import { useAuth, type AuthSubscription } from '@/context/AuthContext';
@@ -80,7 +81,7 @@ const NAV_ITEMS: NavItem[] = [
   // Operación
   { href: '/dashboard',    label: 'Inicio',           icon: LayoutDashboard, flag: null,              group: 'operacion' },
   { href: '/pos',          label: 'Punto de Venta',   icon: ShoppingCart,    flag: 'hasPOS',          group: 'operacion' },
-  { href: '/mesas',        label: 'Mesas',            icon: LayoutGrid,      flag: 'hasTables',       group: 'operacion' },
+  { href: '/mesas',        label: 'Mesas',            icon: Armchair,        flag: 'hasTables',       group: 'operacion' },
   { href: '/pedidos',      label: 'Monitor Pedidos',  icon: ChefHat,         flag: 'hasMenu',         moduleKey: 'mod:pedidos', group: 'operacion' },
   { href: '/promociones',  label: 'Promociones',      icon: Percent,         flag: 'hasPOS',          moduleKey: 'mod:promociones', group: 'operacion' },
   { href: '/ventas',       label: 'Ventas',           icon: Receipt,         flag: 'hasPOS',          moduleKey: 'mod:ventas', group: 'operacion' },

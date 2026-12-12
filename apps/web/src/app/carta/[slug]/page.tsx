@@ -48,6 +48,19 @@ function getMaxOrderableQty(p: MenuProduct): number | null {
   return null;
 }
 
+interface PublicPromotion {
+  id: string;
+  name: string;
+  description: string | null;
+  type: 'PERCENTAGE' | 'FIXED' | string;
+  value: string;
+  scope: 'ALL' | 'CATEGORY' | 'PRODUCTS' | string;
+  categoryId: string | null;
+  productIds: string[];
+  paymentMethod?: 'CASH' | 'CARD' | 'TRANSFER' | null;
+  minPurchase?: string | null;
+}
+
 interface MenuData {
   tenant: {
     id: string;
@@ -63,7 +76,39 @@ interface MenuData {
   };
   categories: Array<{ id: string; name: string }>;
   products: MenuProduct[];
-  promotions: Array<{ id: string; name: string; description: string | null; type: string; value: string }>;
+  promotions: PublicPromotion[];
+}
+
+function getAutoPromoForProduct(
+  p: MenuProduct,
+  promotions: PublicPromotion[],
+): { pct: number; promoName: string; finalPrice: number; basePrice: number } | null {
+  const basePrice = Number(p.price);
+  let bestPct = 0;
+  let bestName = '';
+  for (const pr of promotions) {
+    if (pr.type !== 'PERCENTAGE') continue;
+    if (pr.paymentMethod) continue;
+    if (pr.minPurchase && Number(pr.minPurchase) > 0) continue;
+    const applies =
+      pr.scope === 'ALL' ||
+      (pr.scope === 'CATEGORY' && pr.categoryId === p.categoryId) ||
+      (pr.scope === 'PRODUCTS' && (pr.productIds ?? []).includes(p.id));
+    if (applies) {
+      const val = Number(pr.value);
+      if (val > bestPct && val <= 100) {
+        bestPct = val;
+        bestName = pr.name;
+      }
+    }
+  }
+  if (bestPct <= 0) return null;
+  return {
+    pct: bestPct,
+    promoName: bestName,
+    basePrice,
+    finalPrice: Math.round(basePrice * (1 - bestPct / 100)),
+  };
 }
 
 interface CartItem {
@@ -206,6 +251,8 @@ export default function PublicCartaPage() {
       if (idx >= 0) {
         return prev.map((i, k) => (k === idx ? { ...i, qty: i.qty + dishQty } : i));
       }
+      const promoInfo = getAutoPromoForProduct(selectedDish, data?.promotions ?? []);
+      const effectivePrice = promoInfo ? promoInfo.finalPrice : Number(selectedDish.price);
       return [
         ...prev,
         {
@@ -213,7 +260,7 @@ export default function PublicCartaPage() {
           productId: selectedDish.id,
           name: selectedDish.name,
           imageUrl: selectedDish.imageUrl,
-          price: Number(selectedDish.price),
+          price: effectivePrice,
           qty: dishQty,
           notes: cleanNotes,
         },
@@ -402,20 +449,49 @@ export default function PublicCartaPage() {
         {/* ── PROMOCIONES VIGENTES ── */}
         {data.promotions.length > 0 && (
           <div className="flex gap-3 overflow-x-auto pb-1">
-            {data.promotions.map((p) => (
-              <div
-                key={p.id}
-                className="flex-shrink-0 px-4 py-3 rounded-2xl bg-gradient-to-r from-gold/15 to-amber-500/10 border border-gold/30 flex items-center gap-3"
-              >
-                <div className="w-9 h-9 rounded-xl bg-gold text-navy flex items-center justify-center flex-shrink-0">
-                  <Percent className="w-4 h-4" />
+            {data.promotions.map((p) => {
+              const catName = data.categories.find((c) => c.id === p.categoryId)?.name;
+              const scopeText =
+                p.scope === 'ALL'
+                  ? 'En toda la carta'
+                  : p.scope === 'CATEGORY'
+                    ? `En ${catName ?? 'categoría seleccionada'}`
+                    : `En ${p.productIds?.length ?? 0} plato(s) seleccionados`;
+              const pmText =
+                p.paymentMethod === 'CASH'
+                  ? ' · Solo efectivo'
+                  : p.paymentMethod === 'CARD'
+                    ? ' · Solo tarjeta'
+                    : p.paymentMethod === 'TRANSFER'
+                      ? ' · Solo transferencia'
+                      : '';
+              const minText = p.minPurchase && Number(p.minPurchase) > 0 ? ` · Mín. ${fmtARS(p.minPurchase)}` : '';
+              const badgeText = p.type === 'PERCENTAGE' ? `${Number(p.value)}% OFF` : `-${fmtARS(p.value)}`;
+              const isAutoApplied = p.type === 'PERCENTAGE' && !p.paymentMethod && (!p.minPurchase || Number(p.minPurchase) <= 0);
+              return (
+                <div
+                  key={p.id}
+                  className="flex-shrink-0 px-4 py-3 rounded-2xl bg-gradient-to-r from-gold/15 to-amber-500/10 border border-gold/30 flex items-center gap-3"
+                >
+                  <div className="px-2.5 py-1.5 rounded-xl bg-gold text-navy flex items-center justify-center flex-shrink-0 text-xs font-extrabold whitespace-nowrap">
+                    {badgeText}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="text-xs font-extrabold text-ivory">{p.name}</p>
+                      {isAutoApplied && (
+                        <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          Aplicado en precios
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-ivory/65 mt-0.5">
+                      {scopeText}{pmText}{minText}{p.description ? ` — ${p.description}` : ''}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-xs font-extrabold text-gold">{p.name}</p>
-                  {p.description && <p className="text-[11px] text-ivory/70">{p.description}</p>}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -496,6 +572,7 @@ export default function PublicCartaPage() {
               const soldOut = isProductSoldOut(p);
               const maxQty = getMaxOrderableQty(p);
               const showLowStock = !soldOut && p.trackMenuStock && maxQty !== null && maxQty <= (p.menuLowStockThreshold ?? 5);
+              const promoInfo = !soldOut ? getAutoPromoForProduct(p, data.promotions) : null;
               return (
                 <motion.button
                   key={p.id}
@@ -549,7 +626,19 @@ export default function PublicCartaPage() {
                     </div>
 
                     <div className="flex items-center justify-between mt-3">
-                      <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(p.price)}</span>
+                      <div className="flex items-baseline gap-2 flex-wrap">
+                        {promoInfo ? (
+                          <>
+                            <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(promoInfo.finalPrice)}</span>
+                            <span className="text-xs text-ivory/40 line-through tabular-nums">{fmtARS(promoInfo.basePrice)}</span>
+                            <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-extrabold">
+                              -{promoInfo.pct}%
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(p.price)}</span>
+                        )}
+                      </div>
                       {soldOut ? (
                         <span className="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/30 text-red-300 text-[11px] font-bold">
                           Agotado
@@ -625,7 +714,21 @@ export default function PublicCartaPage() {
                   {selectedDish.description && (
                     <p className="text-sm text-ivory/65 mt-1.5 leading-relaxed">{selectedDish.description}</p>
                   )}
-                  <p className="text-2xl font-extrabold text-gold mt-2 tabular-nums">{fmtARS(selectedDish.price)}</p>
+                  {(() => {
+                    const mPromo = getAutoPromoForProduct(selectedDish, data?.promotions ?? []);
+                    if (mPromo) {
+                      return (
+                        <div className="flex items-baseline gap-2.5 mt-2">
+                          <span className="text-2xl font-extrabold text-gold tabular-nums">{fmtARS(mPromo.finalPrice)}</span>
+                          <span className="text-sm text-ivory/40 line-through tabular-nums">{fmtARS(mPromo.basePrice)}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-extrabold">
+                            -{mPromo.pct}% ({mPromo.promoName})
+                          </span>
+                        </div>
+                      );
+                    }
+                    return <p className="text-2xl font-extrabold text-gold mt-2 tabular-nums">{fmtARS(selectedDish.price)}</p>;
+                  })()}
                 </div>
 
                 {/* Peticiones / aclaraciones del plato */}
@@ -667,7 +770,11 @@ export default function PublicCartaPage() {
                     onClick={addDishToCart}
                     className="flex-1 py-3 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm shadow-lg shadow-gold/25 transition-all active:scale-95"
                   >
-                    Agregar · {fmtARS(Number(selectedDish.price) * dishQty)}
+                    {(() => {
+                      const mPromo = getAutoPromoForProduct(selectedDish, data?.promotions ?? []);
+                      const unit = mPromo ? mPromo.finalPrice : Number(selectedDish.price);
+                      return `Agregar · ${fmtARS(unit * dishQty)}`;
+                    })()}
                   </button>
                 </div>
               </div>

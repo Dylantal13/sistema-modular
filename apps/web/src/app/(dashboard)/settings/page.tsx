@@ -91,6 +91,7 @@ export default function SettingsPage() {
   const [togglingMod, setTogglingMod] = useState<string | null>(null);
   const [savingDelivery, setSavingDelivery] = useState(false);
   const [savingProfileCfg, setSavingProfileCfg] = useState(false);
+  const [advancedProfileOpen, setAdvancedProfileOpen] = useState(false);
   const [upgradeBillingCycle, setUpgradeBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY');
   const [upgradeModalPlan, setUpgradeModalPlan] = useState<PlanTierUI | null>(null);
 
@@ -762,69 +763,61 @@ export default function SettingsPage() {
       </div>
 
       {/* ── Perfil Operativo del Comercio (adapta el POS al rubro) ─────────── */}
-      {user?.role === 'ADMIN' && (
+      {user?.role === 'ADMIN' && (() => {
+        const PROFILE_TAG: Record<string, string> = {
+          GASTRONOMY: 'Gastronomía',
+          RETAIL: 'Comercio',
+          SERVICES: 'Servicios',
+          HYBRID: 'Híbrido',
+        };
+        const currentSourceLabel =
+          tenant?.posCatalogSource === 'MENU'
+            ? 'Solo Carta'
+            : tenant?.posCatalogSource === 'BOTH'
+              ? 'Carta + Inventario'
+              : 'Solo Inventario';
+        const currentMonitorLabel =
+          ORDER_MONITOR_ICONS.find((i) => i.key === (tenant?.orderMonitorIcon ?? 'chef'))?.label.split(' ')[0] ?? 'Cocina';
+        const isCustomHybrid = !tenant?.businessPreset && (tenant?.businessProfile ?? 'RETAIL') === 'HYBRID';
+
+        return (
         <div id="perfil-negocio" className="scroll-mt-6 bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between gap-2">
+          <div className="px-5 py-3.5 border-b border-gold/10 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <UtensilsCrossed className="w-3.5 h-3.5 text-gold" />
               <div>
-                <h3 className="text-sm font-semibold text-ivory">Perfil operativo del comercio (POS y Carta)</h3>
+                <h3 className="text-sm font-semibold text-ivory">Rubro y Perfil Operativo</h3>
                 <p className="text-[11px] text-ivory/45">
-                  Define qué catálogo muestra el Punto de Venta y si las meseras operan con mesas desde el POS.
+                  Elegí tu rubro para adaptar automáticamente módulos, POS, etiquetas y carta sin borrar datos existentes.
                 </p>
               </div>
             </div>
+            <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/5 border border-ivory/10 text-ivory/65">
+              {currentSourceLabel} · {tenant?.posTurnEnabled ? 'Con turnos' : 'Sin turnos'} · {disabledSet.has('mod:pedidos') ? 'Monitor oculto' : `Monitor ${currentMonitorLabel}`}
+            </span>
           </div>
 
           <div className="p-5 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {([
-                {
-                  profile: 'GASTRONOMY' as const,
-                  source: 'MENU' as const,
-                  tables: true,
-                  title: 'Gastronomía (Restaurante / Bar / Café)',
-                  desc: 'Flujo Carta-céntrico: POS y Carta QR operan directo desde Carta Digital con stock numérico opcional, Mesas y Monitor Cocina (KDS). Inventario oculto por defecto.',
-                },
-                {
-                  profile: 'RETAIL' as const,
-                  source: 'INVENTORY' as const,
-                  tables: false,
-                  title: 'Comercio / Retail (Ferretería, Kiosco, Tienda)',
-                  desc: 'El POS muestra solo Inventario con control de stock y SKU, sin mesas ni cocina.',
-                },
-                {
-                  profile: 'SERVICES' as const,
-                  source: 'INVENTORY' as const,
-                  tables: false,
-                  title: 'Servicios (Peluquería, Estética, Gimnasio)',
-                  desc: 'El POS muestra servicios sin stock físico junto con productos de venta directa.',
-                },
-                {
-                  profile: 'HYBRID' as const,
-                  source: (tenant?.posCatalogSource ?? 'BOTH') as 'INVENTORY' | 'MENU' | 'BOTH',
-                  tables: tenant?.operatesWithTables !== false,
-                  title: 'Híbrido / Personalizado',
-                  desc: 'Elegí manualmente qué catálogo mostrar en el POS y cómo combinar Carta e Inventario.',
-                },
-              ]).map((preset) => {
-                const active = (tenant?.businessProfile ?? 'RETAIL') === preset.profile;
+            {/* Selector unificado 3x3: 8 rubros + Personalizado */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {BUSINESS_PRESET_LIST.map((preset) => {
+                const active = tenant?.businessPreset === preset.key;
                 return (
                   <button
-                    key={preset.profile}
+                    key={preset.key}
                     type="button"
                     disabled={savingProfileCfg}
                     onClick={async () => {
                       setSavingProfileCfg(true);
                       try {
                         await api.patch('/auth/tenant', {
-                          businessProfile: preset.profile,
-                          applyProfileDefaults: true,
+                          businessPreset: preset.key,
+                          applyPreset: true,
                         });
                         await refreshSession();
-                        toast.success(`Rubro actualizado a ${preset.title}. Módulos y POS adaptados.`);
+                        toast.success(`Rubro "${preset.shortLabel}" aplicado. Módulos y POS adaptados.`);
                       } catch (err: any) {
-                        toast.error(err?.response?.data?.error ?? 'Error al guardar perfil');
+                        toast.error(err?.response?.data?.error ?? 'Error al aplicar rubro');
                       } finally {
                         setSavingProfileCfg(false);
                       }
@@ -836,239 +829,225 @@ export default function SettingsPage() {
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-xs font-bold text-ivory">{preset.title}</span>
-                      {active && <Check className="w-4 h-4 text-gold flex-shrink-0" />}
+                      <span className="text-xs font-bold text-ivory leading-snug">{preset.shortLabel}</span>
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-navy/70 text-ivory/55 border border-ivory/10">
+                          {PROFILE_TAG[preset.profile] ?? preset.profile}
+                        </span>
+                        {active && <Check className="w-3.5 h-3.5 text-gold" />}
+                      </div>
                     </div>
-                    <p className="text-[11px] text-ivory/55 leading-relaxed">{preset.desc}</p>
+                    <p className="text-[11px] text-ivory/50 line-clamp-2 leading-relaxed">{preset.description}</p>
                   </button>
                 );
               })}
-            </div>
 
-            {/* Plantillas rápidas por rubro (Presets) */}
-            <div className="pt-3 border-t border-ivory/10 space-y-2.5">
-              <div>
-                <p className="text-xs font-semibold text-ivory">Plantillas por Rubro (Presets)</p>
-                <p className="text-[11px] text-ivory/45 mt-0.5">
-                  Aplicá la configuración ideal para tu tipo de negocio sin borrar ningún dato existente.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                {BUSINESS_PRESET_LIST.map((preset) => {
-                  const active = tenant?.businessPreset === preset.key;
-                  return (
-                    <button
-                      key={preset.key}
-                      type="button"
-                      disabled={savingProfileCfg}
-                      onClick={async () => {
-                        setSavingProfileCfg(true);
-                        try {
-                          await api.patch('/auth/tenant', {
-                            businessPreset: preset.key,
-                            applyPreset: true,
-                          });
-                          await refreshSession();
-                          toast.success(`Preset "${preset.shortLabel}" aplicado. Interfaz, módulos y POS adaptados.`);
-                        } catch (err: any) {
-                          toast.error(err?.response?.data?.error ?? 'Error al aplicar preset');
-                        } finally {
-                          setSavingProfileCfg(false);
-                        }
-                      }}
-                      className={`text-left rounded-xl p-3 border transition-all disabled:opacity-50 ${
-                        active
-                          ? 'bg-gold/15 border-gold text-ivory'
-                          : 'bg-white/5 border-ivory/10 text-ivory/75 hover:border-gold/35'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1.5 mb-1">
-                        <span className="text-xs font-bold text-ivory truncate">{preset.shortLabel}</span>
-                        {active && <Check className="w-3.5 h-3.5 text-gold flex-shrink-0" />}
-                      </div>
-                      <p className="text-[10px] text-ivory/50 line-clamp-2 leading-relaxed">{preset.description}</p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Escalabilidad bajo demanda para Gastronomía: activar Gestión de Insumos y Stock */}
-            {tenant?.businessProfile === 'GASTRONOMY' && (() => {
-              const inventoryActive = !(tenant?.disabledModules ?? []).includes('mod:inventory');
-              return (
-                <div className="pt-3 border-t border-ivory/10">
-                  <div className="rounded-xl bg-gold/5 border border-gold/25 p-3.5 flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-bold text-gold">Gestión de Insumos y Stock (Modo Avanzado Gastronomía)</p>
-                      <p className="text-[11px] text-ivory/60 mt-0.5">
-                        Activá el módulo de Inventario cuando necesites controlar compras a proveedores, insumos o stock físico además de la Carta Digital. Cambia automáticamente el POS a Carta + Inventario.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={savingProfileCfg}
-                      onClick={async () => {
-                        setSavingProfileCfg(true);
-                        try {
-                          const currentDisabled = tenant?.disabledModules ?? [];
-                          const nextDisabled = inventoryActive
-                            ? [...new Set([...currentDisabled, 'mod:inventory'])]
-                            : currentDisabled.filter((m) => m !== 'mod:inventory');
-                          await api.patch('/auth/tenant', { disabledModules: nextDisabled });
-                          await refreshSession();
-                          toast.success(
-                            inventoryActive
-                              ? 'Inventario ocultado. El POS vuelve a operar 100% desde Carta Digital.'
-                              : 'Gestión de Insumos y Stock activada. POS actualizado a Carta + Inventario.',
-                          );
-                        } catch {
-                          toast.error('Error al actualizar configuración');
-                        } finally {
-                          setSavingProfileCfg(false);
-                        }
-                      }}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
-                        inventoryActive
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                          : 'bg-gold text-navy hover:bg-gold-light'
-                      }`}
-                    >
-                      {inventoryActive ? 'Activo (Desactivar)' : 'Activar Insumos'}
-                    </button>
+              {/* 9na tarjeta: Híbrido / Personalizado */}
+              <button
+                type="button"
+                disabled={savingProfileCfg}
+                onClick={async () => {
+                  setSavingProfileCfg(true);
+                  try {
+                    await api.patch('/auth/tenant', {
+                      businessProfile: 'HYBRID',
+                      businessPreset: null,
+                      applyProfileDefaults: true,
+                    });
+                    await refreshSession();
+                    setAdvancedProfileOpen(true);
+                    toast.success('Modo Híbrido / Personalizado activado. Todos los módulos visibles.');
+                  } catch (err: any) {
+                    toast.error(err?.response?.data?.error ?? 'Error al activar modo personalizado');
+                  } finally {
+                    setSavingProfileCfg(false);
+                  }
+                }}
+                className={`text-left rounded-xl p-3.5 border transition-all disabled:opacity-50 ${
+                  isCustomHybrid
+                    ? 'bg-gold/15 border-gold text-ivory'
+                    : 'bg-white/5 border-ivory/10 text-ivory/75 hover:border-gold/35'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-xs font-bold text-ivory leading-snug">Híbrido / Personalizado</span>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-navy/70 text-gold/80 border border-gold/25">
+                      Libre
+                    </span>
+                    {isCustomHybrid && <Check className="w-3.5 h-3.5 text-gold" />}
                   </div>
                 </div>
-              );
-            })()}
+                <p className="text-[11px] text-ivory/50 line-clamp-2 leading-relaxed">
+                  Todos los módulos visibles para combinar Carta, Inventario, Mesas, Turnos y Monitor a tu medida.
+                </p>
+              </button>
+            </div>
 
-            {/* Turnos en POS + Ícono del Monitor de Pedidos */}
-            <div className="pt-3 border-t border-ivory/10 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="rounded-xl bg-white/5 border border-ivory/10 p-3.5 flex items-center justify-between gap-3">
+            {/* Ajustes avanzados colapsables en un solo bloque ordenado */}
+            <div className="rounded-xl border border-ivory/10 bg-navy/40 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setAdvancedProfileOpen((v) => !v)}
+                className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] transition-colors"
+              >
                 <div>
-                  <p className="text-xs font-semibold text-ivory">Sistema de Turnos en el POS</p>
-                  <p className="text-[11px] text-ivory/45 mt-0.5">
-                    Asigna número de turno correlativo diario en cada venta y permite llamar al siguiente.
+                  <p className="text-xs font-semibold text-ivory">Ajustes avanzados del POS y Monitor</p>
+                  <p className="text-[11px] text-ivory/45">
+                    Catálogo del POS (Carta / Inventario / Insumos), sistema de turnos numéricos e ícono del monitor.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={savingProfileCfg}
-                  onClick={async () => {
-                    setSavingProfileCfg(true);
-                    try {
-                      const next = !tenant?.posTurnEnabled;
-                      await api.patch('/auth/tenant', { posTurnEnabled: next });
-                      await refreshSession();
-                      toast.success(next ? 'Turnos en POS activados' : 'Turnos en POS desactivados');
-                    } catch {
-                      toast.error('No se pudo actualizar');
-                    } finally {
-                      setSavingProfileCfg(false);
-                    }
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex-shrink-0 ${
-                    tenant?.posTurnEnabled
-                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
-                      : 'bg-white/5 border-ivory/15 text-ivory/55'
-                  }`}
-                >
-                  {tenant?.posTurnEnabled ? 'Activo' : 'Inactivo'}
-                </button>
-              </div>
+                {advancedProfileOpen ? (
+                  <ChevronUp className="w-4 h-4 text-gold flex-shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-ivory/50 flex-shrink-0" />
+                )}
+              </button>
 
-              <div className="rounded-xl bg-white/5 border border-ivory/10 p-3.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-ivory">Ícono del Monitor de Pedidos</p>
-                  <button
-                    type="button"
-                    disabled={savingProfileCfg}
-                    onClick={() => handleToggleModule('mod:pedidos')}
-                    className="text-[11px] font-semibold text-gold hover:underline"
-                  >
-                    {disabledSet.has('mod:pedidos') ? 'Mostrar monitor' : 'Ocultar monitor'}
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {ORDER_MONITOR_ICONS.map((ic) => {
-                    const IconComp = getOrderMonitorIcon(ic.key);
-                    const active = (tenant?.orderMonitorIcon ?? 'chef') === ic.key;
-                    return (
+              {advancedProfileOpen && (
+                <div className="px-4 pb-4 pt-2 border-t border-ivory/10 space-y-4">
+                  {/* 1. Qué catálogo muestra el POS (unifica Insumos en Gastronomía) */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-ivory">Catálogo del POS e Insumos</p>
+                      <p className="text-[11px] text-ivory/45">
+                        {tenant?.businessProfile === 'GASTRONOMY'
+                          ? 'En Gastronomía: "Solo Carta" oculta Inventario; "Carta + Inventario" activa Gestión de Insumos y Stock.'
+                          : 'Elegí si el POS cobra desde Inventario/Servicios, Carta Digital QR o ambos.'}
+                      </p>
+                    </div>
+                    <div className="flex gap-1.5 flex-shrink-0">
+                      {([
+                        { id: 'INVENTORY', label: 'Solo Inventario' },
+                        { id: 'MENU',      label: 'Solo Carta' },
+                        { id: 'BOTH',      label: 'Carta + Inventario' },
+                      ] as const).map((src) => (
+                        <button
+                          key={src.id}
+                          type="button"
+                          disabled={savingProfileCfg}
+                          onClick={async () => {
+                            setSavingProfileCfg(true);
+                            try {
+                              const currentDisabled = tenant?.disabledModules ?? [];
+                              const payload: Record<string, unknown> = { posCatalogSource: src.id };
+                              if (tenant?.businessProfile === 'GASTRONOMY') {
+                                payload.disabledModules =
+                                  src.id === 'MENU'
+                                    ? [...new Set([...currentDisabled, 'mod:inventory'])]
+                                    : currentDisabled.filter((m) => m !== 'mod:inventory');
+                              }
+                              await api.patch('/auth/tenant', payload);
+                              await refreshSession();
+                              toast.success(`Catálogo del POS: ${src.label}`);
+                            } catch {
+                              toast.error('Error al actualizar catálogo del POS');
+                            } finally {
+                              setSavingProfileCfg(false);
+                            }
+                          }}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
+                            (tenant?.posCatalogSource ?? 'INVENTORY') === src.id
+                              ? 'bg-gold text-navy border-gold'
+                              : 'bg-white/5 border-ivory/15 text-ivory/65 hover:text-ivory'
+                          }`}
+                        >
+                          {src.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 2. Turnos + Monitor lado a lado */}
+                  <div className="pt-3 border-t border-ivory/10 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-white/[0.03] border border-ivory/10 p-3 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold text-ivory">Sistema de Turnos en el POS</p>
+                        <p className="text-[11px] text-ivory/45 mt-0.5">
+                          Número correlativo diario por venta para llamar retiros.
+                        </p>
+                      </div>
                       <button
-                        key={ic.key}
                         type="button"
                         disabled={savingProfileCfg}
                         onClick={async () => {
                           setSavingProfileCfg(true);
                           try {
-                            await api.patch('/auth/tenant', { orderMonitorIcon: ic.key as OrderMonitorIconKey });
+                            const next = !tenant?.posTurnEnabled;
+                            await api.patch('/auth/tenant', { posTurnEnabled: next });
                             await refreshSession();
-                            toast.success(`Ícono del monitor: ${ic.label}`);
+                            toast.success(next ? 'Turnos en POS activados' : 'Turnos en POS desactivados');
                           } catch {
-                            toast.error('Error al cambiar ícono');
+                            toast.error('No se pudo actualizar');
                           } finally {
                             setSavingProfileCfg(false);
                           }
                         }}
-                        title={ic.label}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
-                          active
-                            ? 'bg-gold text-navy border-gold'
-                            : 'bg-navy border-ivory/15 text-ivory/65 hover:text-ivory'
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex-shrink-0 ${
+                          tenant?.posTurnEnabled
+                            ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                            : 'bg-white/5 border-ivory/15 text-ivory/55'
                         }`}
                       >
-                        <IconComp className="w-3.5 h-3.5" />
-                        <span>{ic.label.split(' ')[0]}</span>
+                        {tenant?.posTurnEnabled ? 'Activo' : 'Inactivo'}
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+                    </div>
 
-            {/* Ajuste fino de fuente del catálogo del POS */}
-            <div className="pt-3 border-t border-ivory/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold text-ivory/80">Qué productos muestra el POS</p>
-                <p className="text-[11px] text-ivory/45">
-                  Los productos de Inventario marcados “Publicar en Carta QR” se ocultan automáticamente de la carta si se quedan sin stock.
-                </p>
-              </div>
-              <div className="flex gap-1.5 flex-shrink-0">
-                {([
-                  { id: 'INVENTORY', label: 'Solo Inventario' },
-                  { id: 'MENU',      label: 'Solo Carta' },
-                  { id: 'BOTH',      label: 'Carta + Inventario' },
-                ] as const).map((src) => (
-                  <button
-                    key={src.id}
-                    type="button"
-                    disabled={savingProfileCfg}
-                    onClick={async () => {
-                      setSavingProfileCfg(true);
-                      try {
-                        await api.patch('/auth/tenant', { posCatalogSource: src.id });
-                        await refreshSession();
-                        toast.success(`Catálogo del POS: ${src.label}`);
-                      } catch {
-                        toast.error('Error al actualizar catálogo del POS');
-                      } finally {
-                        setSavingProfileCfg(false);
-                      }
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
-                      (tenant?.posCatalogSource ?? 'INVENTORY') === src.id
-                        ? 'bg-gold text-navy border-gold'
-                        : 'bg-white/5 border-ivory/15 text-ivory/65 hover:text-ivory'
-                    }`}
-                  >
-                    {src.label}
-                  </button>
-                ))}
-              </div>
+                    <div className="rounded-xl bg-white/[0.03] border border-ivory/10 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-ivory">Monitor de Pedidos</p>
+                        <button
+                          type="button"
+                          disabled={savingProfileCfg}
+                          onClick={() => handleToggleModule('mod:pedidos')}
+                          className="text-[11px] font-semibold text-gold hover:underline"
+                        >
+                          {disabledSet.has('mod:pedidos') ? 'Mostrar monitor' : 'Ocultar monitor'}
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {ORDER_MONITOR_ICONS.map((ic) => {
+                          const IconComp = getOrderMonitorIcon(ic.key);
+                          const active = (tenant?.orderMonitorIcon ?? 'chef') === ic.key;
+                          return (
+                            <button
+                              key={ic.key}
+                              type="button"
+                              disabled={savingProfileCfg}
+                              onClick={async () => {
+                                setSavingProfileCfg(true);
+                                try {
+                                  await api.patch('/auth/tenant', { orderMonitorIcon: ic.key as OrderMonitorIconKey });
+                                  await refreshSession();
+                                  toast.success(`Ícono del monitor: ${ic.label}`);
+                                } catch {
+                                  toast.error('Error al cambiar ícono');
+                                } finally {
+                                  setSavingProfileCfg(false);
+                                }
+                              }}
+                              title={ic.label}
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-all ${
+                                active
+                                  ? 'bg-gold text-navy border-gold'
+                                  : 'bg-navy border-ivory/15 text-ivory/65 hover:text-ivory'
+                              }`}
+                            >
+                              <IconComp className="w-3 h-3" />
+                              <span>{ic.label.split(' ')[0]}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ── User profile editable con verificación de seguridad (#18) ───────── */}
       <div id="mi-cuenta" className="scroll-mt-6 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">

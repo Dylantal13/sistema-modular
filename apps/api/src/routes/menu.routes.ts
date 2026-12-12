@@ -74,7 +74,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
             { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
           ],
         },
-        select: { id: true, name: true, description: true, type: true, value: true, scope: true, categoryId: true, productIds: true },
+        select: { id: true, name: true, description: true, type: true, value: true, scope: true, categoryId: true, productIds: true, paymentMethod: true, minPurchase: true },
       }),
     ]);
 
@@ -146,11 +146,43 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
         OR: [{ scope: 'MENU' }, { scope: 'INVENTORY', showInMenu: true }],
       },
       select: {
-        id: true, name: true, price: true, scope: true, isService: true, stock: true,
+        id: true, name: true, price: true, scope: true, isService: true, stock: true, categoryId: true,
         isAvailable: true, trackMenuStock: true, menuStock: true, allowNegativeMenuStock: true,
       },
     });
     const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+    // Cargar promociones automáticas vigentes (porcentuales sin restricción de pago ni compra mínima)
+    const nowPromo = new Date();
+    const activeAutoPromos = await prisma.promotion.findMany({
+      where: {
+        tenantId: tenant.id,
+        isActive: true,
+        type: 'PERCENTAGE',
+        paymentMethod: null,
+        OR: [{ minPurchase: null }, { minPurchase: { lte: 0 } }],
+        AND: [
+          { OR: [{ startsAt: null }, { startsAt: { lte: nowPromo } }] },
+          { OR: [{ endsAt: null }, { endsAt: { gte: nowPromo } }] },
+        ],
+      },
+      select: { id: true, name: true, value: true, scope: true, categoryId: true, productIds: true },
+    });
+
+    const getBestPctForProduct = (prod: { id: string; categoryId: string }): number => {
+      let best = 0;
+      for (const pr of activeAutoPromos) {
+        const applies =
+          pr.scope === 'ALL' ||
+          (pr.scope === 'CATEGORY' && pr.categoryId === prod.categoryId) ||
+          (pr.scope === 'PRODUCTS' && pr.productIds.includes(prod.id));
+        if (applies) {
+          const v = Number(pr.value);
+          if (v > best && v <= 100) best = v;
+        }
+      }
+      return best;
+    };
 
     const orderItems: Array<{ productId: string; name: string; quantity: number; unitPrice: number; subtotal: number; notes?: string }> = [];
     let total = 0;
@@ -174,7 +206,9 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
         res.status(400).json({ error: `Sin stock suficiente de "${prod.name}"` });
         return;
       }
-      const unitPrice = Number(prod.price);
+      const basePrice = Number(prod.price);
+      const pct = getBestPctForProduct(prod);
+      const unitPrice = pct > 0 ? Math.round(basePrice * (1 - pct / 100)) : basePrice;
       const subtotal = unitPrice * item.quantity;
       total += subtotal;
       orderItems.push({
