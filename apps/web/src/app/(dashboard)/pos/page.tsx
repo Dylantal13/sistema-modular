@@ -28,6 +28,11 @@ interface Product {
   stock: number;
   scope?: 'INVENTORY' | 'MENU';
   isService?: boolean;
+  isAvailable?: boolean;
+  trackMenuStock?: boolean;
+  menuStock?: number | null;
+  menuLowStockThreshold?: number | null;
+  allowNegativeMenuStock?: boolean;
   durationMin?: number | null;
   description: string | null;
   isActive: boolean;
@@ -275,7 +280,7 @@ export default function POSPage() {
     } catch {}
   }, [tablesEnabled, loadTables]);
 
-  useRealtime(['table:updated', 'session:updated', 'kds:updated', 'sale:created'], () => {
+  useRealtime(['table:updated', 'session:updated', 'kds:updated', 'menu:updated', 'sale:created'], () => {
     loadTables();
     loadTurnQueue();
   });
@@ -384,9 +389,39 @@ export default function POSPage() {
   }, [products, search, activeCategoryId]);
 
   // ── Cart operations ───────────────────────────────────────────────────
+  const isProductOutOfStock = useCallback((product: Product) => {
+    if (product.scope === 'MENU') {
+      if (product.isAvailable === false) return true;
+      if (product.trackMenuStock && !product.allowNegativeMenuStock && (product.menuStock ?? 0) <= 0) return true;
+      return false;
+    }
+    return !product.isService && product.stock <= 0;
+  }, []);
+
+  const toggleMenuAvailability = useCallback(async (e: React.MouseEvent, product: Product) => {
+    e.stopPropagation();
+    if (product.scope !== 'MENU') return;
+    const next = product.isAvailable === false ? true : false;
+    try {
+      await api.patch(`/menu/items/${product.id}`, { isAvailable: next });
+      setProducts((prev) => prev.map((p) => (p.id === product.id ? { ...p, isAvailable: next } : p)));
+      toast.success(next ? `"${product.name}" disponible` : `"${product.name}" pausado (Agotado)`);
+    } catch {
+      toast.error('No se pudo actualizar disponibilidad');
+    }
+  }, []);
+
   const addToCart = useCallback((product: Product) => {
-    const maxStock = product.isService || product.scope === 'MENU' ? 9999 : product.stock;
-    if (!product.isService && maxStock === 0) return;
+    if (isProductOutOfStock(product)) return;
+    let maxStock = 9999;
+    if (product.scope === 'MENU') {
+      if (product.trackMenuStock && !product.allowNegativeMenuStock) {
+        maxStock = Math.max(0, product.menuStock ?? 0);
+      }
+    } else if (!product.isService) {
+      maxStock = Math.max(0, product.stock);
+    }
+    if (maxStock === 0) return;
     setCart((prev) => {
       const existing = prev.find((i) => i.productId === product.id);
       if (existing) {
@@ -401,7 +436,7 @@ export default function POSPage() {
         stock:     maxStock,
       }];
     });
-  }, []);
+  }, [isProductOutOfStock]);
 
   const updateQty = useCallback((productId: string, delta: number) => {
     setCart((prev) =>
@@ -491,13 +526,17 @@ export default function POSPage() {
         const saleItems = cart.map((i) => ({
           productId: i.productId,
           quantity: i.qty,
+          unitPrice: i.price,
         }));
+        const provisionalNumber = `OFF-${Date.now().toString(36).toUpperCase().slice(-6)}`;
 
         await syncManager.saveSaleOffline({
           idempotencyKey,
           paymentMethod,
           discount: discountAmount,
           notes: notes || '',
+          cashRegisterId: selectedCashRegisterId || null,
+          provisionalNumber,
           items: saleItems,
           total,
           createdAt: new Date().toISOString(),
@@ -506,9 +545,17 @@ export default function POSPage() {
         for (const item of cart) {
           const product = await db.products.get(item.productId);
           if (product) {
-            await db.products.update(item.productId, {
-              stock: Math.max(0, product.stock - item.qty),
-            });
+            if (product.scope === 'MENU' && product.trackMenuStock) {
+              const nextMenu = (product.menuStock ?? 0) - item.qty;
+              await db.products.update(item.productId, {
+                menuStock: nextMenu,
+                ...(nextMenu <= 0 && !product.allowNegativeMenuStock ? { isAvailable: false } : {}),
+              });
+            } else if (!product.isService && product.scope !== 'MENU') {
+              await db.products.update(item.productId, {
+                stock: Math.max(0, product.stock - item.qty),
+              });
+            }
           }
         }
 
@@ -516,12 +563,23 @@ export default function POSPage() {
           prev.map((p) => {
             const cartItem = cart.find((c) => c.productId === p.id);
             if (!cartItem) return p;
-            return { ...p, stock: Math.max(0, p.stock - cartItem.qty) };
+            if (p.scope === 'MENU' && p.trackMenuStock) {
+              const nextMenu = (p.menuStock ?? 0) - cartItem.qty;
+              return {
+                ...p,
+                menuStock: nextMenu,
+                ...(nextMenu <= 0 && !p.allowNegativeMenuStock ? { isAvailable: false } : {}),
+              };
+            }
+            if (!p.isService && p.scope !== 'MENU') {
+              return { ...p, stock: Math.max(0, p.stock - cartItem.qty) };
+            }
+            return p;
           }),
         );
 
-        setSaleResult({ id: idempotencyKey.slice(-10), total, items: [...cart], paymentMethod });
-        toast.success('Venta guardada localmente. Se sincronizará al volver a conectarse.');
+        setSaleResult({ id: provisionalNumber, total, items: [...cart], paymentMethod });
+        toast.success(`Venta provisoria ${provisionalNumber} guardada offline. Se sincronizará al reconectar.`);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Error al guardar la venta offline';
         setSubmitError(msg);
@@ -873,29 +931,49 @@ export default function POSPage() {
           ) : (
             <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
               {filtered.map((product) => {
-                const inCart      = cart.find((i) => i.productId === product.id);
-                const isOutOfStock = !product.isService && product.scope !== 'MENU' && product.stock === 0;
-                const cs          = catStyle(product.category.name);
+                const inCart       = cart.find((i) => i.productId === product.id);
+                const isOutOfStock = isProductOutOfStock(product);
+                const isMenuLow    = product.scope === 'MENU' && product.trackMenuStock && !isOutOfStock && (product.menuStock ?? 0) <= (product.menuLowStockThreshold ?? 5);
+                const cs           = catStyle(product.category.name);
 
                 return (
-                  <button
+                  <div
                     key={product.id}
-                    onClick={() => addToCart(product)}
-                    disabled={isOutOfStock}
+                    role="button"
+                    tabIndex={isOutOfStock ? -1 : 0}
+                    onClick={() => !isOutOfStock && addToCart(product)}
+                    onKeyDown={(e) => { if (!isOutOfStock && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); addToCart(product); } }}
                     className={clsx(
                       'group relative text-left bg-navy-light border rounded-2xl p-4 transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/30',
                       isOutOfStock
-                        ? 'opacity-40 cursor-not-allowed border-white/5'
+                        ? 'opacity-50 grayscale cursor-not-allowed border-red-500/20'
                         : inCart
-                          ? 'border-gold/40 bg-gold/5 hover:bg-gold/8'
-                          : 'border-white/5 hover:border-gold/20 hover:bg-white/3 active:scale-[0.98]',
+                          ? 'border-gold/40 bg-gold/5 hover:bg-gold/8 cursor-pointer'
+                          : 'border-white/5 hover:border-gold/20 hover:bg-white/3 active:scale-[0.98] cursor-pointer',
                     )}
                   >
                     {/* In-cart badge */}
-                    {inCart && (
+                    {inCart && !isOutOfStock && (
                       <span className="absolute top-2.5 right-2.5 w-5 h-5 bg-gold rounded-full flex items-center justify-center text-navy text-[10px] font-bold shadow shadow-gold/30">
                         {inCart.qty}
                       </span>
+                    )}
+
+                    {/* Quick 1-tap Disponible/Agotado toggle for MENU items */}
+                    {product.scope === 'MENU' && !inCart && (
+                      <button
+                        type="button"
+                        onClick={(e) => toggleMenuAvailability(e, product)}
+                        title={isOutOfStock ? 'Reactivar en Carta y POS' : 'Pausar como Agotado hoy'}
+                        className={clsx(
+                          'absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wide border transition-colors',
+                          isOutOfStock
+                            ? 'bg-red-600 text-white border-red-500 hover:bg-red-500'
+                            : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/30',
+                        )}
+                      >
+                        {isOutOfStock ? 'Agotado' : 'Disp.'}
+                      </button>
                     )}
 
                     {/* Category chip */}
@@ -916,17 +994,29 @@ export default function POSPage() {
                       </span>
                       <span className={clsx(
                         'text-[10px] font-semibold px-1.5 py-0.5 rounded-md',
-                        product.isService
-                          ? 'bg-purple-500/15 text-purple-300'
+                        isOutOfStock
+                          ? 'bg-red-500/15 text-red-400'
                           : product.scope === 'MENU'
-                            ? 'bg-gold/15 text-gold'
-                            : product.stock === 0
-                              ? 'bg-red-500/10 text-red-400'
+                            ? product.trackMenuStock
+                              ? isMenuLow
+                                ? 'bg-amber-500/15 text-amber-300'
+                                : 'bg-emerald-500/15 text-emerald-300'
+                              : 'bg-gold/15 text-gold'
+                            : product.isService
+                              ? 'bg-purple-500/15 text-purple-300'
                               : product.stock <= 5
                                 ? 'bg-amber-500/10 text-amber-400'
                                 : 'bg-green-500/10 text-green-400',
                       )}>
-                        {product.isService ? 'Servicio' : product.scope === 'MENU' ? 'Carta' : product.stock === 0 ? 'Sin stock' : `${product.stock} u.`}
+                        {isOutOfStock
+                          ? 'Agotado'
+                          : product.scope === 'MENU'
+                            ? product.trackMenuStock
+                              ? `${product.menuStock ?? 0} u.`
+                              : 'Carta'
+                            : product.isService
+                              ? 'Servicio'
+                              : `${product.stock} u.`}
                       </span>
                     </div>
 
@@ -934,13 +1024,19 @@ export default function POSPage() {
                     <div className={clsx(
                       'w-full py-1.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1 transition-all',
                       isOutOfStock
-                        ? 'bg-white/5 text-ivory/20'
+                        ? 'bg-red-500/10 text-red-300/70'
                         : 'bg-white/5 group-hover:bg-gold text-ivory/40 group-hover:text-navy',
                     )}>
-                      <Plus className="w-3 h-3" />
-                      {inCart ? 'Agregar otro' : 'Agregar al ticket'}
+                      {isOutOfStock ? (
+                        'Agotado'
+                      ) : (
+                        <>
+                          <Plus className="w-3 h-3" />
+                          {inCart ? 'Agregar otro' : 'Agregar al ticket'}
+                        </>
+                      )}
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>

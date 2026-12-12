@@ -7,7 +7,7 @@ import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { resolvePlanTier, PLAN_CATALOG } from '../lib/plan-catalog';
-import { BUSINESS_PROFILES, BusinessProfileKey } from '../lib/business-profiles';
+import { BUSINESS_PROFILES, BusinessProfileKey, resolveBusinessPreset } from '../lib/business-profiles';
 
 const router = Router();
 
@@ -43,7 +43,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
       select: {
         id: true, name: true, slug: true, isActive: true, address: true, phone: true,
         disabledModules: true, operatesWithTables: true, deliveryModes: true,
-        businessProfile: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true,
+        businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true,
         menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true,
         orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true,
         franchiseId: true, branchCode: true, isHeadquarters: true,
@@ -104,7 +104,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
       subscription: subscription ? { ...subscription, planName } : null,
     });
   } catch (err: unknown) {
@@ -157,7 +157,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour, avatarUrl: matched.avatarUrl, permissions: matched.permissions, uiMode: matched.uiMode, franchiseId: matched.franchiseId },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
       subscription: subscription ? { ...subscription, planName: planName2 } : null,
     });
   } catch (err: unknown) {
@@ -207,7 +207,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
+        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
@@ -247,6 +247,8 @@ const updateTenantSelfSchema = z.object({
   operatesWithTables: z.boolean().optional(),
   deliveryModes: z.array(z.enum(['TABLE', 'TAKEAWAY', 'DELIVERY'])).min(1, 'Debe haber al menos una modalidad activa').optional(),
   businessProfile: z.enum(['RETAIL', 'GASTRONOMY', 'SERVICES', 'HYBRID']).optional(),
+  businessPreset: z.string().trim().max(60).nullable().optional(),
+  applyPreset: z.boolean().optional(),
   posCatalogSource: z.enum(['INVENTORY', 'MENU', 'BOTH']).optional(),
   posTurnEnabled: z.boolean().optional(),
   orderMonitorIcon: z.enum(['chef', 'package', 'clipboard', 'bell', 'truck', 'bag']).optional(),
@@ -279,27 +281,67 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
       }
     }
 
-    const profilePreset = d.businessProfile && d.applyProfileDefaults
+    const currentTenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { businessProfile: true, posCatalogSource: true, disabledModules: true },
+    });
+
+    const presetObj = d.businessPreset && d.applyPreset
+      ? resolveBusinessPreset(d.businessPreset)
+      : null;
+
+    const profilePreset = !presetObj && d.businessProfile && d.applyProfileDefaults
       ? BUSINESS_PROFILES[d.businessProfile as BusinessProfileKey]
       : null;
 
-    const resolvedDisabledModules = profilePreset
-      ? profilePreset.defaultDisabledModules
-      : d.disabledModules;
-    const resolvedOperatesWithTables = profilePreset
-      ? profilePreset.operatesWithTables
-      : d.operatesWithTables;
-    const resolvedPosCatalogSource = profilePreset
-      ? profilePreset.posCatalogSource
-      : d.posCatalogSource;
-    const resolvedPosTurnEnabled = profilePreset
-      ? profilePreset.posTurnEnabled
-      : d.posTurnEnabled;
-    const resolvedOrderMonitorIcon = profilePreset
-      ? profilePreset.orderMonitorIcon
-      : d.orderMonitorIcon;
+    const resolvedBusinessProfile = presetObj
+      ? presetObj.profile
+      : d.businessProfile;
+    const resolvedDisabledModules = presetObj
+      ? presetObj.disabledModules
+      : profilePreset
+        ? profilePreset.defaultDisabledModules
+        : d.disabledModules;
+    const resolvedOperatesWithTables = presetObj
+      ? presetObj.operatesWithTables
+      : profilePreset
+        ? profilePreset.operatesWithTables
+        : d.operatesWithTables;
+    let resolvedPosCatalogSource = presetObj
+      ? presetObj.posCatalogSource
+      : profilePreset
+        ? profilePreset.posCatalogSource
+        : d.posCatalogSource;
+    const resolvedPosTurnEnabled = presetObj
+      ? presetObj.posTurnEnabled
+      : profilePreset
+        ? profilePreset.posTurnEnabled
+        : d.posTurnEnabled;
+    const resolvedOrderMonitorIcon = presetObj
+      ? presetObj.orderMonitorIcon
+      : profilePreset
+        ? profilePreset.orderMonitorIcon
+        : d.orderMonitorIcon;
 
-    let nextDeliveryModes = d.deliveryModes;
+    // Si en GASTRONOMY el comercio activa Inventario (lo saca de disabledModules), cambiar automáticamente posCatalogSource a BOTH
+    const effectiveProfile = resolvedBusinessProfile ?? currentTenant?.businessProfile ?? 'RETAIL';
+    if (
+      !presetObj &&
+      !profilePreset &&
+      effectiveProfile === 'GASTRONOMY' &&
+      d.disabledModules !== undefined &&
+      d.posCatalogSource === undefined
+    ) {
+      const hadInventoryDisabled = (currentTenant?.disabledModules ?? []).includes('mod:inventory');
+      const nowInventoryDisabled = d.disabledModules.includes('mod:inventory');
+      if (hadInventoryDisabled && !nowInventoryDisabled && currentTenant?.posCatalogSource === 'MENU') {
+        resolvedPosCatalogSource = 'BOTH';
+      } else if (!hadInventoryDisabled && nowInventoryDisabled && currentTenant?.posCatalogSource === 'BOTH') {
+        resolvedPosCatalogSource = 'MENU';
+      }
+    }
+
+    let nextDeliveryModes = presetObj ? presetObj.deliveryModes : d.deliveryModes;
     if (resolvedOperatesWithTables === false && nextDeliveryModes) {
       nextDeliveryModes = nextDeliveryModes.filter((m) => m !== 'TABLE');
       if (nextDeliveryModes.length === 0) nextDeliveryModes = ['TAKEAWAY'];
@@ -315,7 +357,8 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(resolvedDisabledModules !== undefined ? { disabledModules: resolvedDisabledModules } : {}),
         ...(resolvedOperatesWithTables !== undefined ? { operatesWithTables: resolvedOperatesWithTables } : {}),
         ...(nextDeliveryModes !== undefined ? { deliveryModes: nextDeliveryModes } : {}),
-        ...(d.businessProfile !== undefined ? { businessProfile: d.businessProfile } : {}),
+        ...(resolvedBusinessProfile !== undefined ? { businessProfile: resolvedBusinessProfile } : {}),
+        ...(d.businessPreset !== undefined ? { businessPreset: d.businessPreset } : {}),
         ...(resolvedPosCatalogSource !== undefined ? { posCatalogSource: resolvedPosCatalogSource } : {}),
         ...(resolvedPosTurnEnabled !== undefined ? { posTurnEnabled: resolvedPosTurnEnabled } : {}),
         ...(resolvedOrderMonitorIcon !== undefined ? { orderMonitorIcon: resolvedOrderMonitorIcon } : {}),
@@ -325,7 +368,7 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.orderNotifyWhatsappEnabled !== undefined ? { orderNotifyWhatsappEnabled: d.orderNotifyWhatsappEnabled } : {}),
         ...(d.orderNotifyWhatsappPhones !== undefined ? { orderNotifyWhatsappPhones: d.orderNotifyWhatsappPhones.map((p) => p.replace(/\D/g, '')).filter(Boolean) } : {}),
       },
-      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
     });
 
     await prisma.auditLog.create({

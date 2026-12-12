@@ -6,6 +6,7 @@ import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { sendWhatsAppMessage } from '../services/whatsapp.service';
 import { realtimeBus } from '../lib/realtime';
+import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
 
 const router = Router();
 
@@ -27,7 +28,8 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
 
     const now = new Date();
     const [products, promotions] = await Promise.all([
-      // Incluye platos de la Carta (scope=MENU) + productos de Inventario marcados showInMenu=true CON STOCK > 0 (o servicios)
+      // Incluye platos de la Carta (scope=MENU) + productos de Inventario marcados showInMenu=true
+      // (Los agotados se devuelven igualmente para mostrarse grisados con badge "Agotado")
       prisma.product.findMany({
         where: {
           tenantId: tenant.id,
@@ -39,7 +41,6 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
             {
               scope: 'INVENTORY',
               showInMenu: true,
-              OR: [{ isService: true }, { stock: { gt: 0 } }],
             },
           ],
         },
@@ -54,6 +55,12 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           price: true,
           stock: true,
           scope: true,
+          isService: true,
+          isAvailable: true,
+          trackMenuStock: true,
+          menuStock: true,
+          menuLowStockThreshold: true,
+          allowNegativeMenuStock: true,
           categoryId: true,
           category: { select: { id: true, name: true } },
         },
@@ -138,7 +145,10 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
         deletedAt: null,
         OR: [{ scope: 'MENU' }, { scope: 'INVENTORY', showInMenu: true }],
       },
-      select: { id: true, name: true, price: true, scope: true, isService: true, stock: true },
+      select: {
+        id: true, name: true, price: true, scope: true, isService: true, stock: true,
+        isAvailable: true, trackMenuStock: true, menuStock: true, allowNegativeMenuStock: true,
+      },
     });
     const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
 
@@ -151,7 +161,16 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
         res.status(400).json({ error: 'Uno de los productos ya no está disponible' });
         return;
       }
-      if (prod.scope === 'INVENTORY' && !prod.isService && prod.stock < item.quantity) {
+      if (prod.scope === 'MENU') {
+        if (!prod.isAvailable) {
+          res.status(400).json({ error: `"${prod.name}" está agotado hoy` });
+          return;
+        }
+        if (prod.trackMenuStock && !prod.allowNegativeMenuStock && (prod.menuStock ?? 0) < item.quantity) {
+          res.status(400).json({ error: `Sin stock suficiente de "${prod.name}" (disponible: ${prod.menuStock ?? 0})` });
+          return;
+        }
+      } else if (prod.scope === 'INVENTORY' && !prod.isService && prod.stock < item.quantity) {
         res.status(400).json({ error: `Sin stock suficiente de "${prod.name}"` });
         return;
       }
@@ -205,41 +224,58 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
       }
     }
 
-    const order = await prisma.menuOrder.create({
-      data: {
-        tenantId:       tenant.id,
-        orderNumber:    todayCount + 1,
-        tableNumber:    body.tableNumber || null,
-        tableId:        matchedTableId,
-        tableSessionId: matchedSessionId,
-        customerName:   body.customerName || null,
-        orderType:      body.orderType,
-        status:         'PENDING',
-        items:          orderItems as any,
-        total,
-        notes:          body.notes || null,
-        claimToken,
-      },
+    const order = await prisma.$transaction(async (tx) => {
+      // Descontar atómicamente stock de Carta (trackMenuStock) o Inventario al confirmar pedido QR
+      await deductProductStockTx(
+        tx,
+        tenant.id,
+        orderItems.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+      );
+
+      const created = await tx.menuOrder.create({
+        data: {
+          tenantId:       tenant.id,
+          orderNumber:    todayCount + 1,
+          tableNumber:    body.tableNumber || null,
+          tableId:        matchedTableId,
+          tableSessionId: matchedSessionId,
+          customerName:   body.customerName || null,
+          orderType:      body.orderType,
+          status:         'PENDING',
+          items:          orderItems as any,
+          total,
+          notes:          body.notes || null,
+          stockDeducted:  true,
+          claimToken,
+        },
+      });
+
+      if (matchedSessionId) {
+        await tx.tableOrderItem.createMany({
+          data: orderItems.map((it) => ({
+            sessionId: matchedSessionId!,
+            productId: it.productId,
+            name: it.name,
+            unitPrice: it.unitPrice,
+            quantity: it.quantity,
+            notes: it.notes ?? null,
+            courseBatch: 1,
+            kdsStatus: 'SENT',
+            menuOrderId: created.id,
+            stockDeducted: true,
+            sentAt: new Date(),
+          })),
+        });
+      }
+
+      return created;
     });
 
     if (matchedSessionId) {
-      await prisma.tableOrderItem.createMany({
-        data: orderItems.map((it) => ({
-          sessionId: matchedSessionId!,
-          productId: it.productId,
-          name: it.name,
-          unitPrice: it.unitPrice,
-          quantity: it.quantity,
-          notes: it.notes ?? null,
-          courseBatch: 1,
-          kdsStatus: 'SENT',
-          menuOrderId: order.id,
-          sentAt: new Date(),
-        })),
-      });
       realtimeBus.publish(tenant.id, 'table:updated', { entityId: matchedTableId ?? undefined });
     }
     realtimeBus.publish(tenant.id, 'kds:updated', { entityId: order.id });
+    realtimeBus.publish(tenant.id, 'menu:updated', { entityId: order.id });
 
     // Notificación automática vía bot de WhatsApp a TODOS los números configurados (fire-and-forget)
     if (tenant.orderNotifyWhatsappEnabled && tenant.orderNotifyWhatsappPhones.length > 0) {
@@ -275,6 +311,10 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
 
     res.status(201).json(order);
   } catch (err) {
+    if (err instanceof StockValidationError) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
     if (err instanceof z.ZodError) {
       res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' });
       return;
@@ -468,15 +508,20 @@ router.post('/whatsapp-test', async (req: Request, res: Response) => {
 // ── Gestión de Platos / Menú (funciona incluso si contrató SOLO la Carta) ───
 
 const menuItemSchema = z.object({
-  name:            z.string().trim().min(2, 'Nombre requerido'),
-  description:     z.string().trim().max(500).optional().nullable(),
-  price:           z.number().nonnegative('Precio inválido'),
-  categoryId:      z.string().optional(),
-  newCategoryName: z.string().trim().min(2).max(60).optional(),
-  imageUrl:        z.string().max(1_500_000).optional().nullable(),
-  menuTags:        z.array(z.string().trim().max(30)).optional().default([]),
-  featured:        z.boolean().optional().default(false),
-  isActive:        z.boolean().optional().default(true),
+  name:                   z.string().trim().min(2, 'Nombre requerido'),
+  description:            z.string().trim().max(500).optional().nullable(),
+  price:                  z.number().nonnegative('Precio inválido'),
+  categoryId:             z.string().optional(),
+  newCategoryName:        z.string().trim().min(2).max(60).optional(),
+  imageUrl:               z.string().max(1_500_000).optional().nullable(),
+  menuTags:               z.array(z.string().trim().max(30)).optional().default([]),
+  featured:               z.boolean().optional().default(false),
+  isActive:               z.boolean().optional().default(true),
+  isAvailable:            z.boolean().optional().default(true),
+  trackMenuStock:         z.boolean().optional().default(false),
+  menuStock:              z.number().int().nullable().optional(),
+  menuLowStockThreshold:  z.number().int().min(0).nullable().optional(),
+  allowNegativeMenuStock: z.boolean().optional().default(false),
 });
 
 // GET /api/menu/items — Listar categorías y platos del menú
@@ -495,6 +540,8 @@ router.get('/items', async (req: Request, res: Response) => {
         select: {
           id: true, name: true, description: true, imageUrl: true,
           menuTags: true, featured: true, price: true, isActive: true,
+          isAvailable: true, trackMenuStock: true, menuStock: true,
+          menuLowStockThreshold: true, allowNegativeMenuStock: true,
           categoryId: true, category: { select: { id: true, name: true } },
         },
       }),
@@ -535,20 +582,26 @@ router.post('/items', async (req: Request, res: Response) => {
       data: {
         tenantId,
         categoryId,
-        scope:       'MENU',
-        isService:   true,
-        name:        data.name,
-        description: data.description || null,
-        imageUrl:    data.imageUrl || null,
-        menuTags:    data.menuTags,
-        featured:    data.featured,
-        price:       data.price,
-        stock:       999,
-        isActive:    data.isActive,
+        scope:                  'MENU',
+        isService:              true,
+        name:                   data.name,
+        description:            data.description || null,
+        imageUrl:               data.imageUrl || null,
+        menuTags:               data.menuTags,
+        featured:               data.featured,
+        price:                  data.price,
+        stock:                  999,
+        isActive:               data.isActive,
+        isAvailable:            data.isAvailable,
+        trackMenuStock:         data.trackMenuStock,
+        menuStock:              data.trackMenuStock ? (data.menuStock ?? 0) : null,
+        menuLowStockThreshold:  data.trackMenuStock ? (data.menuLowStockThreshold ?? 5) : null,
+        allowNegativeMenuStock: data.allowNegativeMenuStock,
       },
       include: { category: { select: { id: true, name: true } } },
     });
 
+    realtimeBus.publish(tenantId, 'menu:updated', { entityId: item.id });
     res.status(201).json(item);
   } catch (err) {
     if (err instanceof z.ZodError) {
@@ -578,6 +631,25 @@ router.patch('/items/:id', async (req: Request, res: Response) => {
       categoryId = cat.id;
     }
 
+    const nextTrack = data.trackMenuStock ?? existing.trackMenuStock;
+    const nextMenuStock = data.menuStock !== undefined ? data.menuStock : existing.menuStock;
+    const nextAllowNeg = data.allowNegativeMenuStock ?? existing.allowNegativeMenuStock;
+
+    // Si recargan stock > 0 a un plato que estaba pausado por agotarse, reactivarlo si no se indicó explícitamente isAvailable
+    let resolvedIsAvailable = data.isAvailable;
+    if (
+      resolvedIsAvailable === undefined &&
+      nextTrack &&
+      data.menuStock !== undefined &&
+      data.menuStock !== null
+    ) {
+      if (data.menuStock <= 0 && !nextAllowNeg) {
+        resolvedIsAvailable = false;
+      } else if (data.menuStock > 0 && !existing.isAvailable && (existing.menuStock ?? 0) <= 0) {
+        resolvedIsAvailable = true;
+      }
+    }
+
     const updated = await prisma.product.update({
       where: { id: existing.id },
       data: {
@@ -588,11 +660,17 @@ router.patch('/items/:id', async (req: Request, res: Response) => {
         ...(data.featured !== undefined && { featured: data.featured }),
         ...(data.price !== undefined && { price: data.price }),
         ...(data.isActive !== undefined && { isActive: data.isActive }),
+        ...(resolvedIsAvailable !== undefined && { isAvailable: resolvedIsAvailable }),
+        ...(data.trackMenuStock !== undefined && { trackMenuStock: data.trackMenuStock }),
+        ...(data.menuStock !== undefined && { menuStock: nextTrack ? nextMenuStock : null }),
+        ...(data.menuLowStockThreshold !== undefined && { menuLowStockThreshold: nextTrack ? data.menuLowStockThreshold : null }),
+        ...(data.allowNegativeMenuStock !== undefined && { allowNegativeMenuStock: data.allowNegativeMenuStock }),
         ...(categoryId !== undefined && { categoryId }),
       },
       include: { category: { select: { id: true, name: true } } },
     });
 
+    realtimeBus.publish(tenantId, 'menu:updated', { entityId: updated.id });
     res.json(updated);
   } catch (err) {
     if (err instanceof z.ZodError) {
@@ -650,10 +728,26 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
     const existing = await prisma.menuOrder.findFirst({ where: { id: req.params.id, tenantId } });
     if (!existing) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
 
-    const updated = await prisma.menuOrder.update({
-      where: { id: existing.id },
-      data: { status },
+    const updated = await prisma.$transaction(async (tx) => {
+      // Si se cancela un pedido que ya había descontado stock, reponerlo atómicamente
+      if (status === 'CANCELLED' && existing.status !== 'CANCELLED' && existing.stockDeducted && !existing.saleId) {
+        const orderItems = (existing.items as Array<{ productId: string; quantity: number }>) || [];
+        await restoreProductStockTx(tx, tenantId, orderItems);
+      }
+
+      return tx.menuOrder.update({
+        where: { id: existing.id },
+        data: {
+          status,
+          ...(status === 'CANCELLED' && existing.stockDeducted && !existing.saleId ? { stockDeducted: false } : {}),
+        },
+      });
     });
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: updated.id });
+    if (status === 'CANCELLED') {
+      realtimeBus.publish(tenantId, 'menu:updated', { entityId: updated.id });
+    }
     res.json(updated);
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Estado inválido' }); return; }
@@ -697,17 +791,18 @@ router.post('/orders/:id/convert-sale', async (req: Request, res: Response) => {
         },
       });
 
-      // Descontar stock si el producto tiene stock disponible
-      for (const i of items) {
-        await tx.product.updateMany({
-          where: { id: i.productId, tenantId, stock: { gte: i.quantity } },
-          data: { stock: { decrement: i.quantity } },
-        });
+      // Descontar stock solo si el pedido no lo había descontado al crearse
+      if (!order.stockDeducted) {
+        await deductProductStockTx(
+          tx,
+          tenantId,
+          items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+        );
       }
 
       await tx.menuOrder.update({
         where: { id: order.id },
-        data: { status: 'DELIVERED', saleId: createdSale.id },
+        data: { status: 'DELIVERED', saleId: createdSale.id, stockDeducted: true },
       });
 
       return createdSale;
@@ -715,6 +810,7 @@ router.post('/orders/:id/convert-sale', async (req: Request, res: Response) => {
 
     res.status(201).json({ ok: true, saleId: sale.id, orderId: order.id });
   } catch (err) {
+    if (err instanceof StockValidationError) { res.status(400).json({ error: err.message }); return; }
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
     console.error('[Menu convert-sale]', err);
     res.status(500).json({ error: 'Error al cobrar el pedido' });

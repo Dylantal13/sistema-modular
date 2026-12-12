@@ -18,8 +18,34 @@ interface MenuProduct {
   featured: boolean;
   price: string;
   stock: number;
+  scope?: 'INVENTORY' | 'MENU';
+  isService?: boolean;
+  isAvailable?: boolean;
+  trackMenuStock?: boolean;
+  menuStock?: number | null;
+  menuLowStockThreshold?: number | null;
+  allowNegativeMenuStock?: boolean;
   categoryId: string;
   category: { id: string; name: string };
+}
+
+function isProductSoldOut(p: MenuProduct): boolean {
+  if (p.isAvailable === false) return true;
+  if (p.scope === 'MENU') {
+    if (p.trackMenuStock && !p.allowNegativeMenuStock && (p.menuStock ?? 0) <= 0) return true;
+    return false;
+  }
+  if (p.scope === 'INVENTORY' && !p.isService && p.stock <= 0) return true;
+  return false;
+}
+
+function getMaxOrderableQty(p: MenuProduct): number | null {
+  if (p.scope === 'MENU') {
+    if (p.trackMenuStock && !p.allowNegativeMenuStock) return Math.max(0, p.menuStock ?? 0);
+    return null;
+  }
+  if (p.scope === 'INVENTORY' && !p.isService) return Math.max(0, p.stock);
+  return null;
 }
 
 interface MenuData {
@@ -159,6 +185,7 @@ export default function PublicCartaPage() {
   }, [data, search, activeCat]);
 
   const openDish = (p: MenuProduct) => {
+    if (isProductSoldOut(p)) return;
     setSelectedDish(p);
     setDishQty(1);
     setDishNotes('');
@@ -166,6 +193,12 @@ export default function PublicCartaPage() {
 
   const addDishToCart = () => {
     if (!selectedDish) return;
+    const maxQty = getMaxOrderableQty(selectedDish);
+    const currentInCart = cart.filter((c) => c.productId === selectedDish.id).reduce((s, c) => s + c.qty, 0);
+    if (maxQty !== null && currentInCart + dishQty > maxQty) {
+      alert(`Solo quedan ${Math.max(0, maxQty - currentInCart)} unidad(es) disponibles de "${selectedDish.name}".`);
+      return;
+    }
     const cleanNotes = dishNotes.trim() || undefined;
     const key = `${selectedDish.id}::${cleanNotes ?? ''}`;
     setCart((prev) => {
@@ -393,12 +426,19 @@ export default function PublicCartaPage() {
               <Sparkles className="w-4 h-4" /> Recomendados
             </h2>
             <div className="flex gap-4 overflow-x-auto pb-2 snap-x">
-              {featuredProducts.map((p) => (
+              {featuredProducts.map((p) => {
+                const soldOut = isProductSoldOut(p);
+                return (
                 <motion.button
                   key={p.id}
-                  whileTap={{ scale: 0.97 }}
+                  whileTap={soldOut ? undefined : { scale: 0.97 }}
                   onClick={() => openDish(p)}
-                  className="snap-start flex-shrink-0 w-60 rounded-2xl bg-navy-light border border-gold/25 hover:border-gold/50 overflow-hidden text-left shadow-lg transition-all group"
+                  disabled={soldOut}
+                  className={`snap-start flex-shrink-0 w-60 rounded-2xl bg-navy-light border overflow-hidden text-left shadow-lg transition-all group ${
+                    soldOut
+                      ? 'border-ivory/10 opacity-55 grayscale cursor-not-allowed'
+                      : 'border-gold/25 hover:border-gold/50'
+                  }`}
                 >
                   <div className="relative h-36 bg-navy-muted overflow-hidden">
                     {p.imageUrl ? (
@@ -408,22 +448,35 @@ export default function PublicCartaPage() {
                         <ChefHat className="w-10 h-10 text-gold/35" />
                       </div>
                     )}
-                    <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold shadow">
-                      Destacado
-                    </span>
+                    {soldOut ? (
+                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold shadow">
+                        Agotado
+                      </span>
+                    ) : (
+                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold shadow">
+                        Destacado
+                      </span>
+                    )}
                   </div>
                   <div className="p-3.5">
                     <h3 className="text-sm font-bold text-ivory truncate">{p.name}</h3>
                     {p.description && <p className="text-[11px] text-ivory/55 line-clamp-2 mt-0.5 min-h-[30px]">{p.description}</p>}
                     <div className="flex items-center justify-between mt-2.5">
                       <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(p.price)}</span>
-                      <span className="w-7 h-7 rounded-lg bg-gold text-navy flex items-center justify-center font-bold">
-                        <Plus className="w-4 h-4" />
-                      </span>
+                      {soldOut ? (
+                        <span className="px-2 py-0.5 rounded-md bg-red-500/20 text-red-300 text-[10px] font-bold">
+                          Agotado
+                        </span>
+                      ) : (
+                        <span className="w-7 h-7 rounded-lg bg-gold text-navy flex items-center justify-center font-bold">
+                          <Plus className="w-4 h-4" />
+                        </span>
+                      )}
                     </div>
                   </div>
                 </motion.button>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}
@@ -440,14 +493,22 @@ export default function PublicCartaPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {filteredProducts.map((p) => {
               const qtyInCart = cart.filter((c) => c.productId === p.id).reduce((s, c) => s + c.qty, 0);
+              const soldOut = isProductSoldOut(p);
+              const maxQty = getMaxOrderableQty(p);
+              const showLowStock = !soldOut && p.trackMenuStock && maxQty !== null && maxQty <= (p.menuLowStockThreshold ?? 5);
               return (
                 <motion.button
                   key={p.id}
                   type="button"
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.985 }}
+                  disabled={soldOut}
+                  whileHover={soldOut ? undefined : { y: -2 }}
+                  whileTap={soldOut ? undefined : { scale: 0.985 }}
                   onClick={() => openDish(p)}
-                  className="group text-left rounded-2xl bg-navy-light border border-ivory/10 hover:border-gold/35 p-3.5 flex gap-3.5 items-stretch transition-all shadow-sm"
+                  className={`group text-left rounded-2xl bg-navy-light border p-3.5 flex gap-3.5 items-stretch transition-all shadow-sm ${
+                    soldOut
+                      ? 'border-ivory/10 opacity-55 grayscale cursor-not-allowed'
+                      : 'border-ivory/10 hover:border-gold/35'
+                  }`}
                 >
                   {/* Info izquierda */}
                   <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
@@ -456,6 +517,16 @@ export default function PublicCartaPage() {
                         <span className="text-[10px] font-semibold uppercase tracking-wider text-ivory/45">
                           {p.category.name}
                         </span>
+                        {soldOut && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-red-600/90 text-white uppercase tracking-wide">
+                            Agotado
+                          </span>
+                        )}
+                        {showLowStock && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                            ¡Quedan {maxQty}!
+                          </span>
+                        )}
                         {p.menuTags.map((tag) => {
                           const st = TAG_STYLE[tag] ?? { cls: 'bg-white/10 text-ivory/75 border-ivory/15' };
                           const Icon = st.icon;
@@ -467,7 +538,7 @@ export default function PublicCartaPage() {
                           );
                         })}
                       </div>
-                      <h3 className="text-sm sm:text-base font-bold text-ivory group-hover:text-gold transition-colors leading-snug">
+                      <h3 className={`text-sm sm:text-base font-bold leading-snug ${soldOut ? 'text-ivory/60' : 'text-ivory group-hover:text-gold transition-colors'}`}>
                         {p.name}
                       </h3>
                       {p.description && (
@@ -479,7 +550,11 @@ export default function PublicCartaPage() {
 
                     <div className="flex items-center justify-between mt-3">
                       <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(p.price)}</span>
-                      {qtyInCart > 0 ? (
+                      {soldOut ? (
+                        <span className="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/30 text-red-300 text-[11px] font-bold">
+                          Agotado
+                        </span>
+                      ) : qtyInCart > 0 ? (
                         <span className="px-2.5 py-1 rounded-lg bg-gold text-navy text-xs font-extrabold">
                           {qtyInCart} en pedido
                         </span>
@@ -492,12 +567,19 @@ export default function PublicCartaPage() {
                   </div>
 
                   {/* Foto derecha */}
-                  <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-navy-muted flex-shrink-0 border border-ivory/10">
+                  <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-navy-muted flex-shrink-0 border border-ivory/10">
                     {p.imageUrl ? (
                       <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gold/10 to-navy">
                         <UtensilsCrossed className="w-7 h-7 text-gold/30" />
+                      </div>
+                    )}
+                    {soldOut && (
+                      <div className="absolute inset-0 bg-navy/60 flex items-center justify-center">
+                        <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-wider">
+                          Agotado
+                        </span>
                       </div>
                     )}
                   </div>

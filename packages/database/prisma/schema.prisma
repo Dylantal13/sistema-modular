@@ -93,6 +93,8 @@ model Tenant {
   deliveryModes      String[] @default(["TABLE", "TAKEAWAY", "DELIVERY"])
   /// Perfil operativo del comercio: RETAIL | GASTRONOMY | SERVICES | HYBRID
   businessProfile    String   @default("RETAIL")
+  /// Preset de rubro aplicado (ej: restaurante-bar, panaderia-heladeria, peluqueria-estetica, etc.)
+  businessPreset     String?
   /// Fuente de productos en el POS: INVENTORY | MENU | BOTH
   posCatalogSource   String   @default("INVENTORY")
   /// Habilita numeración y cola de turnos en el POS
@@ -354,6 +356,16 @@ model Product {
   menuTags    String[] @default([])
   /// Destacado en el carrusel principal de la Carta Digital
   featured    Boolean  @default(false)
+  /// Disponibilidad rápida en vivo para Carta / POS / KDS (true = Disponible, false = Agotado hoy)
+  isAvailable            Boolean @default(true)
+  /// Habilita contador numérico de stock en ítems de Carta Digital (scope = MENU)
+  trackMenuStock         Boolean @default(false)
+  /// Cantidad disponible en Carta Digital cuando trackMenuStock = true
+  menuStock              Int?
+  /// Umbral de alerta de stock bajo en Carta Digital
+  menuLowStockThreshold  Int?
+  /// Si false, al llegar a 0 se marca automáticamente como Agotado y bloquea venta
+  allowNegativeMenuStock Boolean @default(false)
   /// Stock Keeping Unit — código interno de producto
   sku         String?
   /// Código de barras (EAN/UPC) para escáner
@@ -1268,6 +1280,8 @@ model MenuOrder {
   total        Decimal  @db.Decimal(12, 2)
   notes         String?
   saleId        String?
+  /// Indica si el stock / menuStock de los ítems ya fue descontado al crear/confirmar el pedido
+  stockDeducted Boolean   @default(false)
   /// Token único para tomar el pedido con 1 toque desde WhatsApp (evita duplicados entre empleados)
   claimToken    String?   @unique
   /// Nombre del empleado que tomó el pedido
@@ -1582,8 +1596,10 @@ model TableOrderItem {
   /// ID del grupo de división de cuenta (si se dividió por ítems)
   splitGroup  String?
   /// Si ya fue cobrado en una división parcial de cuenta
-  isPaid      Boolean   @default(false)
-  sentAt      DateTime?
+  isPaid        Boolean   @default(false)
+  /// Si ya descontó stock / menuStock al enviar esta marcha a cocina
+  stockDeducted Boolean   @default(false)
+  sentAt        DateTime?
   createdById String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt

@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { useRealtime } from '@/context/RealtimeContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface MenuOrderItem {
@@ -45,6 +46,11 @@ interface MenuItem {
   featured: boolean;
   price: string;
   isActive: boolean;
+  isAvailable: boolean;
+  trackMenuStock: boolean;
+  menuStock: number | null;
+  menuLowStockThreshold: number | null;
+  allowNegativeMenuStock: boolean;
   categoryId: string;
   category: { id: string; name: string };
 }
@@ -118,6 +124,11 @@ export default function CartaAdminPage() {
     menuTags: [] as string[],
     featured: false,
     isActive: true,
+    isAvailable: true,
+    trackMenuStock: false,
+    menuStock: '20',
+    menuLowStockThreshold: '5',
+    allowNegativeMenuStock: false,
   });
 
   useEffect(() => {
@@ -149,6 +160,10 @@ export default function CartaAdminPage() {
     const t = setInterval(() => loadAll(true), 8000);
     return () => clearInterval(t);
   }, [loadAll]);
+
+  useRealtime(['menu:updated', 'kds:updated', 'sale:created'], () => {
+    loadAll(true);
+  });
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -187,6 +202,8 @@ export default function CartaAdminPage() {
       categoryId: categories[0]?.id ?? '',
       newCategoryName: '', imageUrl: '',
       menuTags: [], featured: false, isActive: true,
+      isAvailable: true, trackMenuStock: false,
+      menuStock: '20', menuLowStockThreshold: '5', allowNegativeMenuStock: false,
     });
     setDishModal('new');
   };
@@ -202,6 +219,11 @@ export default function CartaAdminPage() {
       menuTags: item.menuTags ?? [],
       featured: item.featured,
       isActive: item.isActive,
+      isAvailable: item.isAvailable ?? true,
+      trackMenuStock: Boolean(item.trackMenuStock),
+      menuStock: item.menuStock !== null && item.menuStock !== undefined ? String(item.menuStock) : '20',
+      menuLowStockThreshold: item.menuLowStockThreshold !== null && item.menuLowStockThreshold !== undefined ? String(item.menuLowStockThreshold) : '5',
+      allowNegativeMenuStock: Boolean(item.allowNegativeMenuStock),
     });
     setDishModal(item);
   };
@@ -237,6 +259,11 @@ export default function CartaAdminPage() {
         menuTags: dishForm.menuTags,
         featured: dishForm.featured,
         isActive: dishForm.isActive,
+        isAvailable: dishForm.isAvailable,
+        trackMenuStock: dishForm.trackMenuStock,
+        menuStock: dishForm.trackMenuStock ? Math.max(0, parseInt(dishForm.menuStock, 10) || 0) : null,
+        menuLowStockThreshold: dishForm.trackMenuStock ? Math.max(0, parseInt(dishForm.menuLowStockThreshold, 10) || 0) : null,
+        allowNegativeMenuStock: dishForm.trackMenuStock ? dishForm.allowNegativeMenuStock : false,
       };
       if (dishModal === 'new') {
         await api.post('/menu/items', payload);
@@ -256,12 +283,24 @@ export default function CartaAdminPage() {
   };
 
   const toggleDishAvailable = async (item: MenuItem) => {
+    const nextAvail = !(item.isAvailable ?? true);
     try {
-      await api.patch(`/menu/items/${item.id}`, { isActive: !item.isActive });
-      toast.success(item.isActive ? `"${item.name}" marcado como Agotado` : `"${item.name}" disponible en la Carta`);
+      await api.patch(`/menu/items/${item.id}`, { isAvailable: nextAvail });
+      toast.success(nextAvail ? `"${item.name}" disponible en la Carta` : `"${item.name}" marcado como Agotado hoy`);
       loadAll(true);
     } catch {
       toast.error('Error al cambiar disponibilidad');
+    }
+  };
+
+  const adjustMenuStock = async (item: MenuItem, delta: number) => {
+    const current = item.menuStock ?? 0;
+    const next = Math.max(0, current + delta);
+    try {
+      await api.patch(`/menu/items/${item.id}`, { menuStock: next });
+      loadAll(true);
+    } catch {
+      toast.error('Error al ajustar stock');
     }
   };
 
@@ -540,18 +579,21 @@ export default function CartaAdminPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {items.map((item) => (
+            {items.map((item) => {
+              const isOutOfStock = !item.isAvailable || (item.trackMenuStock && (item.menuStock ?? 0) <= 0 && !item.allowNegativeMenuStock);
+              const isLowStock = item.trackMenuStock && !isOutOfStock && (item.menuStock ?? 0) <= (item.menuLowStockThreshold ?? 5);
+              return (
               <div
                 key={item.id}
                 className={clsx(
                   'rounded-2xl bg-navy-light border overflow-hidden flex flex-col justify-between transition-all',
-                  item.isActive ? 'border-ivory/10' : 'border-ivory/10 opacity-60',
+                  !isOutOfStock ? 'border-ivory/10' : 'border-red-500/30 opacity-75',
                 )}
               >
                 <div>
                   <div className="relative h-36 bg-navy-muted">
                     {item.imageUrl ? (
-                      <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
+                      <img src={item.imageUrl} alt={item.name} className={clsx('w-full h-full object-cover', isOutOfStock && 'grayscale')} />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
                         <UtensilsCrossed className="w-8 h-8 text-gold/25" />
@@ -564,20 +606,60 @@ export default function CartaAdminPage() {
                     )}
                     <button
                       onClick={() => toggleDishAvailable(item)}
+                      title="Toque rápido para pausar o reactivar en Carta, POS y KDS"
                       className={clsx(
-                        'absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[10px] font-bold shadow',
-                        item.isActive ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white',
+                        'absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[10px] font-bold shadow transition-colors',
+                        !isOutOfStock ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-red-600 hover:bg-red-500 text-white',
                       )}
                     >
-                      {item.isActive ? 'Disponible' : 'Agotado'}
+                      {!isOutOfStock ? 'Disponible' : 'Agotado'}
                     </button>
                   </div>
 
                   <div className="p-4">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-gold/80">{item.category.name}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-gold/80">{item.category.name}</span>
+                      {item.trackMenuStock && (
+                        <span className={clsx(
+                          'text-[10px] font-bold px-2 py-0.5 rounded-full',
+                          isOutOfStock
+                            ? 'bg-red-500/20 text-red-300'
+                            : isLowStock
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-emerald-500/15 text-emerald-300',
+                        )}>
+                          {isOutOfStock ? 'Sin stock' : isLowStock ? `Bajo: ${item.menuStock ?? 0} u.` : `Stock: ${item.menuStock ?? 0} u.`}
+                        </span>
+                      )}
+                    </div>
                     <h3 className="text-sm font-bold text-ivory mt-0.5">{item.name}</h3>
                     {item.description && <p className="text-xs text-ivory/55 mt-1 line-clamp-2">{item.description}</p>}
-                    <p className="text-base font-extrabold text-gold mt-2 tabular-nums">{fmtARS(item.price)}</p>
+                    <div className="flex items-center justify-between gap-2 mt-2">
+                      <p className="text-base font-extrabold text-gold tabular-nums">{fmtARS(item.price)}</p>
+                      {item.trackMenuStock && (
+                        <div className="inline-flex items-center gap-1 bg-white/5 border border-ivory/15 rounded-lg p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => adjustMenuStock(item, -1)}
+                            className="w-6 h-6 rounded-md hover:bg-white/10 text-ivory text-xs font-bold"
+                            title="Restar 1 unidad"
+                          >
+                            −
+                          </button>
+                          <span className="min-w-[28px] text-center text-xs font-bold text-ivory tabular-nums">
+                            {item.menuStock ?? 0}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => adjustMenuStock(item, 1)}
+                            className="w-6 h-6 rounded-md hover:bg-white/10 text-ivory text-xs font-bold"
+                            title="Sumar 1 unidad"
+                          >
+                            +
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -596,7 +678,8 @@ export default function CartaAdminPage() {
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -836,6 +919,58 @@ export default function CartaAdminPage() {
                 />
                 Mostrar en el carrusel de <b>Recomendados</b> arriba de la Carta
               </label>
+            </div>
+
+            {/* Control de disponibilidad y Stock Numérico en Carta */}
+            <div className="rounded-2xl bg-white/[0.03] border border-ivory/10 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-ivory">Control de Stock Numérico en Carta</p>
+                  <p className="text-[11px] text-ivory/50">Ideal para bebidas, postres envasados o porciones limitadas sin activar Inventario.</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={dishForm.trackMenuStock}
+                  onChange={(e) => setDishForm({ ...dishForm, trackMenuStock: e.target.checked })}
+                  className="w-4 h-4 accent-gold cursor-pointer"
+                />
+              </div>
+
+              {dishForm.trackMenuStock && (
+                <div className="space-y-2.5 pt-1 border-t border-ivory/10">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Stock disponible (unidades)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={dishForm.menuStock}
+                        onChange={(e) => setDishForm({ ...dishForm, menuStock: e.target.value })}
+                        className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-sm text-ivory outline-none focus:border-gold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Alerta de stock bajo</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={dishForm.menuLowStockThreshold}
+                        onChange={(e) => setDishForm({ ...dishForm, menuLowStockThreshold: e.target.value })}
+                        className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-sm text-ivory outline-none focus:border-gold"
+                      />
+                    </div>
+                  </div>
+                  <label className="inline-flex items-center gap-2 text-[11px] text-ivory/75 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={dishForm.allowNegativeMenuStock}
+                      onChange={(e) => setDishForm({ ...dishForm, allowNegativeMenuStock: e.target.checked })}
+                      className="accent-gold"
+                    />
+                    Permitir vender en negativo (si está desmarcado, se pausa automáticamente al llegar a 0)
+                  </label>
+                </div>
+              )}
             </div>
 
             <div className="flex gap-2 pt-2">

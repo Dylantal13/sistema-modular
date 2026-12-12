@@ -38,7 +38,7 @@ class SyncManager {
 
     try {
       const [prodRes, catRes] = await Promise.all([
-        api.get('/products', { params: { limit: 9999 } }),
+        api.get('/products', { params: { forSale: 'true', limit: 9999 } }),
         api.get('/categories'),
       ]);
 
@@ -57,6 +57,12 @@ class SyncManager {
           sku: p.sku || '',
           price: Number(p.price),
           stock: p.stock || 0,
+          scope: p.scope || 'INVENTORY',
+          isService: Boolean(p.isService),
+          isAvailable: p.isAvailable !== false,
+          trackMenuStock: Boolean(p.trackMenuStock),
+          menuStock: p.menuStock ?? null,
+          allowNegativeMenuStock: Boolean(p.allowNegativeMenuStock),
           categoryId: p.categoryId || p.category?.id || '',
           categoryName: p.category?.name || '',
           description: p.description || '',
@@ -108,6 +114,9 @@ class SyncManager {
               paymentMethod: sale.paymentMethod,
               discount: sale.discount,
               notes: sale.notes,
+              cashRegisterId: sale.cashRegisterId ?? undefined,
+              provisionalNumber: sale.provisionalNumber,
+              billing: sale.billing,
               items: sale.items,
               createdAt: sale.createdAt,
             },

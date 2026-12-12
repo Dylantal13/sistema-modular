@@ -13,7 +13,7 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useUiMode, type UiMode } from '@/context/UiModeContext';
-import { ORDER_MONITOR_ICONS, type OrderMonitorIconKey } from '@/lib/business-profiles';
+import { ORDER_MONITOR_ICONS, BUSINESS_PRESET_LIST, type OrderMonitorIconKey } from '@/lib/business-profiles';
 import { getOrderMonitorIcon } from '@/components/ui/OrderMonitorIcon';
 import AvatarCropModal from '@/components/ui/AvatarCropModal';
 import BankTransferModal from '@/components/billing/BankTransferModal';
@@ -781,10 +781,10 @@ export default function SettingsPage() {
               {([
                 {
                   profile: 'GASTRONOMY' as const,
-                  source: 'BOTH' as const,
+                  source: 'MENU' as const,
                   tables: true,
                   title: 'Gastronomía (Restaurante / Bar / Café)',
-                  desc: 'El POS muestra platos de Carta + bebidas de Inventario, habilita selector de Mesas y envío directo al KDS.',
+                  desc: 'Flujo Carta-céntrico: POS y Carta QR operan directo desde Carta Digital con stock numérico opcional, Mesas y Monitor Cocina (KDS). Inventario oculto por defecto.',
                 },
                 {
                   profile: 'RETAIL' as const,
@@ -844,6 +844,102 @@ export default function SettingsPage() {
                 );
               })}
             </div>
+
+            {/* Plantillas rápidas por rubro (Presets) */}
+            <div className="pt-3 border-t border-ivory/10 space-y-2.5">
+              <div>
+                <p className="text-xs font-semibold text-ivory">Plantillas por Rubro (Presets)</p>
+                <p className="text-[11px] text-ivory/45 mt-0.5">
+                  Aplicá la configuración ideal para tu tipo de negocio sin borrar ningún dato existente.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {BUSINESS_PRESET_LIST.map((preset) => {
+                  const active = tenant?.businessPreset === preset.key;
+                  return (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      disabled={savingProfileCfg}
+                      onClick={async () => {
+                        setSavingProfileCfg(true);
+                        try {
+                          await api.patch('/auth/tenant', {
+                            businessPreset: preset.key,
+                            applyPreset: true,
+                          });
+                          await refreshSession();
+                          toast.success(`Preset "${preset.shortLabel}" aplicado. Interfaz, módulos y POS adaptados.`);
+                        } catch (err: any) {
+                          toast.error(err?.response?.data?.error ?? 'Error al aplicar preset');
+                        } finally {
+                          setSavingProfileCfg(false);
+                        }
+                      }}
+                      className={`text-left rounded-xl p-3 border transition-all disabled:opacity-50 ${
+                        active
+                          ? 'bg-gold/15 border-gold text-ivory'
+                          : 'bg-white/5 border-ivory/10 text-ivory/75 hover:border-gold/35'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5 mb-1">
+                        <span className="text-xs font-bold text-ivory truncate">{preset.shortLabel}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-gold flex-shrink-0" />}
+                      </div>
+                      <p className="text-[10px] text-ivory/50 line-clamp-2 leading-relaxed">{preset.description}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Escalabilidad bajo demanda para Gastronomía: activar Gestión de Insumos y Stock */}
+            {tenant?.businessProfile === 'GASTRONOMY' && (() => {
+              const inventoryActive = !(tenant?.disabledModules ?? []).includes('mod:inventory');
+              return (
+                <div className="pt-3 border-t border-ivory/10">
+                  <div className="rounded-xl bg-gold/5 border border-gold/25 p-3.5 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold text-gold">Gestión de Insumos y Stock (Modo Avanzado Gastronomía)</p>
+                      <p className="text-[11px] text-ivory/60 mt-0.5">
+                        Activá el módulo de Inventario cuando necesites controlar compras a proveedores, insumos o stock físico además de la Carta Digital. Cambia automáticamente el POS a Carta + Inventario.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingProfileCfg}
+                      onClick={async () => {
+                        setSavingProfileCfg(true);
+                        try {
+                          const currentDisabled = tenant?.disabledModules ?? [];
+                          const nextDisabled = inventoryActive
+                            ? [...new Set([...currentDisabled, 'mod:inventory'])]
+                            : currentDisabled.filter((m) => m !== 'mod:inventory');
+                          await api.patch('/auth/tenant', { disabledModules: nextDisabled });
+                          await refreshSession();
+                          toast.success(
+                            inventoryActive
+                              ? 'Inventario ocultado. El POS vuelve a operar 100% desde Carta Digital.'
+                              : 'Gestión de Insumos y Stock activada. POS actualizado a Carta + Inventario.',
+                          );
+                        } catch {
+                          toast.error('Error al actualizar configuración');
+                        } finally {
+                          setSavingProfileCfg(false);
+                        }
+                      }}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+                        inventoryActive
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                          : 'bg-gold text-navy hover:bg-gold-light'
+                      }`}
+                    >
+                      {inventoryActive ? 'Activo (Desactivar)' : 'Activar Insumos'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Turnos en POS + Ícono del Monitor de Pedidos */}
             <div className="pt-3 border-t border-ivory/10 grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -6,6 +6,7 @@ import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
 import { requirePermission } from '../lib/permissions';
 import { realtimeBus } from '../lib/realtime';
+import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
 
 const router = Router();
 router.use(authenticate, tenantGuard, checkFeature('hasTables'));
@@ -398,10 +399,18 @@ router.patch('/sessions/:sessionId/items/:itemId', async (req: Request, res: Res
     }
 
     if (data.voidItem) {
-      await prisma.tableOrderItem.update({
-        where: { id: item.id },
-        data: { kdsStatus: 'VOIDED' },
+      await prisma.$transaction(async (tx) => {
+        await tx.tableOrderItem.update({
+          where: { id: item.id },
+          data: { kdsStatus: 'VOIDED', stockDeducted: false },
+        });
+        if (item.stockDeducted && item.productId) {
+          await restoreProductStockTx(tx, tenantId, [{ productId: item.productId, quantity: item.quantity }]);
+        }
       });
+      if (item.stockDeducted) {
+        realtimeBus.publish(tenantId, 'menu:updated', { entityId: req.params.sessionId, actorId: userId });
+      }
     } else {
       await prisma.tableOrderItem.update({
         where: { id: item.id },
@@ -442,6 +451,14 @@ router.post('/sessions/:sessionId/send-kds', async (req: Request, res: Response)
     const batchTotal = session.items.reduce((s, it) => s + Number(it.unitPrice) * it.quantity, 0);
 
     const menuOrder = await prisma.$transaction(async (tx) => {
+      // Descontar atómicamente stock de ítems que aún no descontaron (evita sobreventa entre mesas)
+      const itemsToDeduct = session.items
+        .filter((it) => !it.stockDeducted && it.productId)
+        .map((it) => ({ productId: it.productId!, quantity: it.quantity }));
+      if (itemsToDeduct.length > 0) {
+        await deductProductStockTx(tx, tenantId, itemsToDeduct);
+      }
+
       const lastOrder = await tx.menuOrder.findFirst({
         where: { tenantId },
         orderBy: { orderNumber: 'desc' },
@@ -461,6 +478,7 @@ router.post('/sessions/:sessionId/send-kds', async (req: Request, res: Response)
           status: 'PENDING',
           total: batchTotal,
           notes: session.notes,
+          stockDeducted: true,
           items: session.items.map((it) => ({
             productId: it.productId || it.id,
             name: it.name,
@@ -474,7 +492,7 @@ router.post('/sessions/:sessionId/send-kds', async (req: Request, res: Response)
 
       await tx.tableOrderItem.updateMany({
         where: { id: { in: session.items.map((i) => i.id) } },
-        data: { kdsStatus: 'SENT', menuOrderId: createdOrder.id, sentAt: new Date() },
+        data: { kdsStatus: 'SENT', menuOrderId: createdOrder.id, stockDeducted: true, sentAt: new Date() },
       });
 
       return createdOrder;
@@ -482,8 +500,13 @@ router.post('/sessions/:sessionId/send-kds', async (req: Request, res: Response)
 
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: menuOrder.id, actorId: userId });
     realtimeBus.publish(tenantId, 'session:updated', { entityId: session.id, actorId: userId });
+    realtimeBus.publish(tenantId, 'menu:updated', { entityId: menuOrder.id, actorId: userId });
     res.status(201).json({ menuOrder, sentItems: session.items.length, batchNumber: batchNum });
   } catch (err) {
+    if (err instanceof StockValidationError) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
     console.error('[Table send-kds POST]', err);
     res.status(500).json({ error: 'Error al enviar marcha al KDS' });
   }
@@ -699,12 +722,12 @@ router.post('/sessions/:sessionId/checkout', async (req: Request, res: Response)
         },
       });
 
-      // Descontar stock físico solo para productos de Inventario (no servicios ni platos de Carta)
-      for (const it of saleItemsData) {
-        const prod = await tx.product.findUnique({ where: { id: it.productId }, select: { isService: true, scope: true } });
-        if (prod && !prod.isService && prod.scope !== 'MENU') {
-          await tx.product.update({ where: { id: it.productId }, data: { stock: { decrement: it.quantity } } });
-        }
+      // Descontar stock solo para ítems que aún NO descontaron al enviarse a cocina (ej. cargados sin marcha previa)
+      const undeductedItems = targetItems
+        .filter((it) => !it.stockDeducted && it.productId)
+        .map((it) => ({ productId: it.productId!, quantity: it.quantity }));
+      if (undeductedItems.length > 0) {
+        await deductProductStockTx(tx, tenantId, undeductedItems, { allowNegativeForOffline: true });
       }
 
       // Marcar ítems cobrados si fue pago por ítems o cierre total

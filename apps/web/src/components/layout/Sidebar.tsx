@@ -47,6 +47,7 @@ import UpgradeModal from './UpgradeModal';
 import BrandLogo from '@/components/ui/BrandLogo';
 import { getPlanTierMeta, getRequiredPlanNameForFeature } from '@/lib/plan-catalog';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
+import { resolveDomainLabels } from '@/lib/business-profiles';
 import { useState, useEffect, useMemo, useRef } from 'react';
 
 const SIDEBAR_MIN_WIDTH = 216;
@@ -261,10 +262,15 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const dynamicNavItems = useMemo(() => {
     const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon);
     const monitorLabel = getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile);
-    return NAV_ITEMS.map((item) =>
-      item.href === '/pedidos' ? { ...item, icon: MonitorIcon, label: monitorLabel } : item,
-    );
-  }, [tenant?.orderMonitorIcon, tenant?.businessProfile]);
+    const domainLabels = resolveDomainLabels(tenant?.businessPreset, tenant?.businessProfile);
+    return NAV_ITEMS.map((item) => {
+      if (item.href === '/pedidos') return { ...item, icon: MonitorIcon, label: monitorLabel };
+      if (item.href === '/inventory') return { ...item, label: domainLabels.inventoryLabel };
+      if (item.href === '/clientes') return { ...item, label: domainLabels.clientsLabel };
+      if (item.href === '/mesas') return { ...item, label: domainLabels.tablesLabel };
+      return item;
+    });
+  }, [tenant?.orderMonitorIcon, tenant?.businessProfile, tenant?.businessPreset]);
 
   const roleFiltered = dynamicNavItems.filter((item) => {
     if (item.adminOnly && user?.role !== 'ADMIN') return false;

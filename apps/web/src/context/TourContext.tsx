@@ -16,25 +16,25 @@ const WELCOME_TOUR: TourStep[] = [
   {
     title: 'Bienvenido a Sistema Modular',
     description:
-      'Este recorrido rápido te muestra cómo navegar por tu comercio, registrar ventas, controlar stock y gestionar clientes.',
-    tip: 'Podés volver a abrir esta guía o el tutorial de cualquier módulo cuando quieras desde el botón ? en la barra superior.',
+      'La plataforma se adapta a tu rubro mediante plantillas (Presets): Gastronomía Carta-céntrica, Comercio/Retail, Servicios/Turnos o Híbrido, siempre editables sin perder datos.',
+    tip: 'Podés volver a abrir esta guía o el tutorial específico de cualquier pantalla cuando quieras desde el botón ? en la barra superior.',
   },
   {
-    title: 'Menú lateral personalizable',
+    title: 'Menú lateral adaptado a tu rubro',
     description:
-      'Desde la barra izquierda accedés a todos los módulos activos de tu plan. En escritorio podés arrastrar secciones e ítems para reordenarlos, ajustar el ancho desde el borde derecho o colapsarla.',
+      'Solo ves los módulos relevantes para tu negocio (con etiquetas dinámicas como Servicios, Socios o Mesas). En escritorio podés arrastrar secciones e ítems para ordenarlos, ajustar el ancho o colapsar el menú.',
     selector: '[data-tour="sidebar"]',
   },
   {
-    title: 'Barra superior, Deshacer/Rehacer y Ayuda',
+    title: 'Barra superior, Modos de Interfaz y Ayuda',
     description:
-      'Arriba tenés acceso rápido al POS, controles de Deshacer/Rehacer (Ctrl+Z / Ctrl+Y), cambio de tema, notificaciones y el botón ? con la guía específica de cada pantalla.',
+      'Arriba tenés acceso rápido al POS, Deshacer/Rehacer (Ctrl+Z / Ctrl+Y), cambio entre Modo Estándar / Tablet / Simplificado, estado de conexión offline, notificaciones y el botón ? con el tutorial de cada pantalla.',
     selector: '[data-tour="topbar"]',
   },
   {
-    title: 'Personalizá tu comercio en Configuración',
+    title: 'Presets por Rubro y Configuración',
     description:
-      'Activá o desactivá módulos, configurá si trabajás con mesas o solo retiro/delivery y editá tu perfil con seguridad desde Configuración.',
+      'En Configuración podés aplicar una plantilla de rubro en 1 clic, activar o desactivar módulos (como Insumos y Stock en Gastronomía), definir modalidades de entrega y configurar tu cuenta.',
     selector: '[data-tour="nav-settings"]',
   },
 ];
@@ -43,57 +43,89 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
   '/dashboard': [
     {
       title: 'Panel Principal (Inicio)',
-      description: 'Acá ves el resumen general de tu comercio: ventas del día, alertas de stock bajo, accesos rápidos y actividad reciente.',
+      description: 'Resumen en tiempo real de tu comercio: ventas del día, estado de caja, alertas de stock bajo y accesos rápidos adaptados a tu perfil de negocio.',
     },
     {
       title: 'Navegación por Módulos',
-      description: 'Desde el menú lateral izquierdo entrás a cada módulo. En escritorio podés arrastrar secciones e ítems para ordenarlos a tu gusto y ajustar el ancho desde el borde.',
+      description: 'Desde el menú lateral izquierdo entrás a cada módulo. Podés reordenar grupos e ítems arrastrándolos y ocultar módulos que no uses desde Configuración.',
       selector: '[data-tour="sidebar"]',
     },
   ],
   '/pos': [
     {
-      title: 'Punto de Venta (POS)',
-      description: 'Buscá productos por nombre o SKU, filtrá por categoría y hacé clic para sumarlos al ticket.',
+      title: 'Catálogo adaptado a tu rubro',
+      description: 'El POS muestra automáticamente tu Carta Digital (en Gastronomía), tu Inventario/Servicios (en Retail o Servicios) o ambos en modo Híbrido. Buscá por nombre, SKU o código de barras.',
+      selector: '[data-tour="pos-catalog"]',
+    },
+    {
+      title: 'Disponibilidad en vivo y Stock Numérico',
+      description: 'En ítems de Carta podés pausar/reactivar (Disponible / Agotado) con 1 toque desde la tarjeta. Si el plato tiene stock numérico activo, descuenta automáticamente y se pausa al llegar a 0.',
       selector: '[data-tour="pos-catalog"]',
     },
     {
       title: 'Promociones acumulables y Descuentos',
-      description: 'Podés seleccionar múltiples promociones simultáneas: sus descuentos se combinan automáticamente sin pisar tus notas libres.',
+      description: 'Seleccioná múltiples promociones simultáneas: sus descuentos se combinan automáticamente sin pisar tus notas libres.',
       selector: '[data-tour="pos-promos"]',
     },
     {
-      title: 'Control de Caja y Cobro',
-      description: 'Antes de cobrar, el sistema verifica si tenés la caja abierta. Elegí el medio de pago, agregá notas libres y presioná Cobrar.',
+      title: 'Multi-Caja, Turnos y Modo Offline',
+      description: 'Elegí la terminal de caja activa, asigná turno numérico diario si está habilitado y cobrá incluso sin internet: las ventas offline emiten ticket provisorio, sincronizan deltas de stock y encolan CAE ARCA al reconectar.',
       selector: '[data-tour="pos-checkout"]',
+    },
+  ],
+  '/mesas': [
+    {
+      title: 'Mapa Visual de Salón y Sectores',
+      description: 'Organizá tus salones (Salón Principal, Patio, Barra), arrastrá mesas para ubicarlas y visualizá en vivo cuáles están Libres, Ocupadas, Reservadas o Esperando cuenta.',
+    },
+    {
+      title: 'Marchas a Cocina (KDS) y Stock Atómico',
+      description: 'Cargá ítems por mesa y envialos por marchas al Monitor de Cocina. Al enviar la marcha, el sistema descuenta atómicamente el stock numérico configurado para evitar sobreventa entre mesas.',
+    },
+    {
+      title: 'Unión de mesas y División de cuenta',
+      description: 'Podés unir mesas, transferir pedidos, anular ítems (reponiendo stock automáticamente) y dividir el cobro por ítems o partes iguales conectado con Caja.',
     },
   ],
   '/inventory': [
     {
-      title: 'Productos de Venta vs. Insumos Internos',
-      description: 'Usá las pestañas para separar artículos de venta al público de los insumos internos/mantenimiento (que nunca aparecen en POS ni Devoluciones).',
+      title: 'Catálogo de Inventario o Servicios del Local',
+      description: 'En comercios gestionás productos con SKU y stock; en rubros de Servicios (Peluquería, Estética, Gimnasio) esta pantalla se adapta como Catálogo de Servicios con duración, precio y productos de reventa.',
       selector: '[data-tour="inventory-tabs"]',
     },
     {
-      title: 'Acciones rápidas y edición',
-      description: 'Cada fila cuenta con botones explícitos para editar o eliminar con confirmación previa y soporte de Deshacer (Ctrl+Z).',
+      title: 'Productos de Venta vs. Insumos Internos',
+      description: 'Usá las pestañas para separar artículos de venta al público de los insumos internos/mantenimiento (ocultos en POS y Carta) y marcar productos para publicar también en la Carta QR.',
+      selector: '[data-tour="inventory-tabs"]',
+    },
+    {
+      title: 'Importación, Aumentos Masivos y Deshacer',
+      description: 'Importá desde CSV/Excel, aplicá aumentos porcentuales por categoría y editá o eliminá ítems con soporte de Deshacer (Ctrl+Z).',
       selector: '[data-tour="inventory-table"]',
     },
   ],
   '/carta': [
     {
-      title: 'Carta Digital QR',
-      description: 'Configurá las categorías y platos visibles para tus clientes en el menú digital.',
+      title: 'Carta Digital QR (Flujo Carta-Céntrico)',
+      description: 'Cargá platos y bebidas con foto, descripción, etiquetas (Veggie, Sin TACC, Picante, Destacado) y precio. En Gastronomía, el POS y la Carta QR operan directamente desde acá sin exigir inventario tradicional.',
     },
     {
-      title: 'Códigos QR de Mesas',
-      description: 'Cada QR lleva el número de mesa en la URL para autocompletar el pedido. Si tu comercio no opera con mesas, podés desactivarlas en Configuración.',
+      title: 'Switch Rápido y Stock Numérico Configurable',
+      description: 'Cada plato tiene un toque rápido Disponible / Agotado hoy. Además podés activar el Control de Stock Numérico por ítem (ideal para latas, postres o porciones) con contador − / +, alerta de stock bajo y pausa automática en 0.',
+    },
+    {
+      title: 'Carta Pública y Códigos QR',
+      description: 'Los platos agotados se muestran grisados con badge "Agotado" para tus clientes. Generá e imprimí QRs por mesa (?mesa=N) o un QR general para Retiro y Delivery.',
     },
   ],
   '/pedidos': [
     {
-      title: 'Monitor de Pedidos / Cocina',
-      description: 'Gestioná los pedidos entrantes en tiempo real por columnas: Nuevos, En preparación y Listos, totalmente desacoplado de la edición de la carta.',
+      title: 'Monitor de Pedidos / Cocina (KDS)',
+      description: 'Gestioná pedidos entrantes de Carta QR y marchas de Mesas en tiempo real por columnas: Nuevos, En preparación y Listos, con ícono y título adaptables al rubro.',
+    },
+    {
+      title: 'Disponibilidad rápida en vivo',
+      description: 'Usá el botón "Disponibilidad" arriba para abrir el panel rápido de platos y pausar o reactivar ítems en 1 toque directamente desde cocina, sincronizando al instante con Carta QR y POS.',
     },
   ],
   '/abonos': [
@@ -103,7 +135,7 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
     },
     {
       title: 'Control de Asistencias (Check-in)',
-      description: 'Registrá el ingreso diario de cada cliente con validación visual del estado de su cuota y contador de clases consumidas.',
+      description: 'Registrá el ingreso diario de cada socio/cliente con validación visual del estado de su cuota y contador de clases consumidas.',
     },
   ],
   '/turnos': [
@@ -118,8 +150,8 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
   ],
   '/clientes': [
     {
-      title: 'Gestión de Clientes (CRM)',
-      description: 'Buscá, creá, editá o eliminá clientes con resguardo automático de su historial de ventas, turnos y abonos.',
+      title: 'Gestión de Clientes / Socios / Pacientes (CRM)',
+      description: 'Buscá, creá, editá o eliminá registros con resguardo automático de su historial de ventas, cuenta corriente, turnos y abonos.',
     },
   ],
   '/proveedores': [
@@ -130,34 +162,48 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
   ],
   '/employees': [
     {
-      title: 'Titular y Equipo de Trabajo',
-      description: 'El titular/administrador principal aparece protegido en su propia tarjeta. A tus empleados podés editarlos o eliminarlos revocando su acceso al instante.',
+      title: 'Equipo, PIN de Caja y Permisos Granulares (RBAC)',
+      description: 'El titular aparece protegido en su propia tarjeta. Asigná PIN de 4 dígitos para acceso rápido en caja y permisos granulares (anular ítems, descuentos, caja, mesas, reportes).',
+    },
+    {
+      title: 'RRHH: Fichajes y Liquidación de Nómina',
+      description: 'Si tu plan incluye RRHH, gestioná perfiles laborales (fijo/por hora/comisiones/propinas), control de asistencias, reglas impositivas y liquidación de sueldos vinculada a Gastos.',
+    },
+  ],
+  '/franquicias': [
+    {
+      title: 'Panel Corporativo HQ Multi-Sucursal',
+      description: 'Supervisá ventas consolidadas de todas tus sucursales, calculá regalías (royalties) automáticamente y sincronizá el catálogo maestro con opción de bloqueo de precios desde Casa Matriz.',
     },
   ],
   '/settings': [
     {
-      title: 'Mi Cuenta y Seguridad',
-      description: 'Editá tu nombre, email, contraseña o PIN operativo confirmando con tu contraseña actual y código de verificación.',
+      title: 'Plantillas por Rubro (Presets)',
+      description: 'Elegí entre 8 presets preconfigurados (Restaurante/Bar, Panadería, Almacén/Kiosco, Ferretería, Indumentaria, Peluquería, Gimnasio, Veterinaria) para adaptar módulos, POS y etiquetas en 1 clic sin borrar datos.',
     },
     {
-      title: 'Modalidades de Entrega y Módulos',
-      description: 'Definí si tu comercio trabaja con mesas, retiro o delivery, y activá/desactivá módulos organizados por categoría.',
+      title: 'Escalabilidad bajo demanda en Gastronomía',
+      description: 'Si operás en perfil Gastronomía (Carta-céntrico) y necesitás controlar insumos o compras a proveedores, activá "Gestión de Insumos y Stock": habilita Inventario y cambia el POS a Carta + Inventario automáticamente.',
+    },
+    {
+      title: 'Mi Cuenta, Modos de Interfaz y Seguridad',
+      description: 'Alterná entre Modo Estándar, Tablet o Simplificado (baja carga cognitiva), configurá modalidades de entrega, WhatsApp y editá tu email, contraseña o PIN con verificación segura.',
     },
   ],
   '/ventas': [
     {
-      title: 'Historial de Ventas',
-      description: 'Consultá todas las ventas registradas, filtrá por fecha o medio de pago y revisá el detalle de cada ticket.',
+      title: 'Historial de Ventas y Offline',
+      description: 'Consultá todas las ventas registradas (incluidas las sincronizadas desde Modo Offline), filtrá por fecha o medio de pago y revisá el detalle de cada ticket.',
     },
     {
-      title: 'Comprobantes y Facturación',
-      description: 'Desde cada venta podés ver o emitir comprobantes (remito, manual o factura electrónica ARCA) y reimprimir tickets.',
+      title: 'Estado Fiscal ARCA / Cola de CAE',
+      description: 'La columna Estado ARCA muestra en tiempo real si cada venta está Autorizada con CAE, Pendiente en cola, Reintentando o Rechazada, evitando re-emisiones duplicadas.',
     },
   ],
   '/caja': [
     {
-      title: 'Apertura y Cierre de Caja',
-      description: 'Iniciá tu jornada abriendo la caja con el efectivo inicial. Al finalizar, cerrá el turno para comparar el monto esperado vs. el real.',
+      title: 'Multi-Caja: Apertura y Cierre de Turnos',
+      description: 'Operá con una o varias terminales de caja simultáneas (Caja 1, Barra, Mostrador). Al cerrar cada turno el sistema compara el efectivo esperado vs. el real.',
     },
     {
       title: 'Ingresos y Egresos Manuales',
@@ -205,7 +251,7 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
   '/billing': [
     {
       title: 'Facturación Electrónica ARCA / AFIP',
-      description: 'Emití facturas electrónicas con CAE y revisá el estado de la cola de comprobantes pendientes.',
+      description: 'Emití facturas electrónicas con CAE (o en modo simulación para pruebas) y monitoreá la cola automática de reintentos ante cortes de AFIP o ventas offline.',
     },
   ],
   '/cuenta-corriente': [

@@ -1,0 +1,162 @@
+import { Prisma } from '../../../../packages/database/generated/client';
+
+export interface StockDeductItem {
+  productId: string;
+  quantity: number;
+}
+
+export interface StockDeductResult {
+  discrepancies: string[];
+}
+
+export class StockValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StockValidationError';
+  }
+}
+
+/**
+ * Descuenta atómicamente stock de Inventario (scope='INVENTORY' y !isService)
+ * o stock numérico de Carta (scope='MENU' y trackMenuStock=true) dentro de una transacción Prisma.
+ * Si un ítem de Carta llega a 0 y !allowNegativeMenuStock, lo pausa automáticamente (isAvailable=false).
+ */
+export async function deductProductStockTx(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  items: StockDeductItem[],
+  options?: { allowNegativeForOffline?: boolean },
+): Promise<StockDeductResult> {
+  const discrepancies: string[] = [];
+  if (items.length === 0) return { discrepancies };
+
+  // Agrupar cantidades por productId para evitar chequeos parciales si un producto se repite en el carrito
+  const qtyById = new Map<string, number>();
+  for (const it of items) {
+    if (!it.productId || it.quantity <= 0) continue;
+    qtyById.set(it.productId, (qtyById.get(it.productId) ?? 0) + it.quantity);
+  }
+
+  for (const [productId, quantity] of qtyById.entries()) {
+    const product = await tx.product.findFirst({
+      where: { id: productId, tenantId, deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        scope: true,
+        isActive: true,
+        isService: true,
+        isAvailable: true,
+        stock: true,
+        trackMenuStock: true,
+        menuStock: true,
+        allowNegativeMenuStock: true,
+      },
+    });
+
+    if (!product) {
+      if (options?.allowNegativeForOffline) {
+        discrepancies.push(`Producto ${productId} no encontrado al sincronizar`);
+        continue;
+      }
+      throw new StockValidationError(`Producto no encontrado o eliminado`);
+    }
+
+    if (product.scope === 'MENU') {
+      if (!options?.allowNegativeForOffline && !product.isAvailable) {
+        throw new StockValidationError(`"${product.name}" figura agotado hoy`);
+      }
+
+      if (product.trackMenuStock) {
+        const current = product.menuStock ?? 0;
+        if (!options?.allowNegativeForOffline && !product.allowNegativeMenuStock && current < quantity) {
+          throw new StockValidationError(
+            `Stock insuficiente de "${product.name}". Disponible: ${current}`,
+          );
+        }
+        const nextStock = current - quantity;
+        const shouldAutoPause = nextStock <= 0 && !product.allowNegativeMenuStock;
+
+        await tx.product.update({
+          where: { id: product.id },
+          data: {
+            menuStock: nextStock,
+            ...(shouldAutoPause ? { isAvailable: false } : {}),
+          },
+        });
+
+        if (nextStock < 0) {
+          discrepancies.push(`Stock de Carta en negativo para "${product.name}" (${nextStock})`);
+        }
+      }
+    } else if (!product.isService) {
+      // INVENTORY físico
+      if (!options?.allowNegativeForOffline && product.stock < quantity) {
+        throw new StockValidationError(
+          `Stock insuficiente para "${product.name}". Disponible: ${product.stock}`,
+        );
+      }
+
+      const nextStock = product.stock - quantity;
+      await tx.product.update({
+        where: { id: product.id },
+        data: { stock: { decrement: quantity } },
+      });
+
+      if (nextStock < 0) {
+        discrepancies.push(`Stock en negativo para "${product.name}" (${nextStock})`);
+      }
+    }
+  }
+
+  return { discrepancies };
+}
+
+/**
+ * Repone atómicamente stock de Inventario o stock numérico de Carta al cancelar/anular.
+ */
+export async function restoreProductStockTx(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  items: StockDeductItem[],
+): Promise<void> {
+  if (items.length === 0) return;
+
+  const qtyById = new Map<string, number>();
+  for (const it of items) {
+    if (!it.productId || it.quantity <= 0) continue;
+    qtyById.set(it.productId, (qtyById.get(it.productId) ?? 0) + it.quantity);
+  }
+
+  for (const [productId, quantity] of qtyById.entries()) {
+    const product = await tx.product.findFirst({
+      where: { id: productId, tenantId },
+      select: {
+        id: true,
+        scope: true,
+        isService: true,
+        isAvailable: true,
+        trackMenuStock: true,
+        menuStock: true,
+      },
+    });
+    if (!product) continue;
+
+    if (product.scope === 'MENU' && product.trackMenuStock) {
+      const current = product.menuStock ?? 0;
+      const nextStock = current + quantity;
+      await tx.product.update({
+        where: { id: product.id },
+        data: {
+          menuStock: nextStock,
+          ...(current <= 0 && nextStock > 0 && !product.isAvailable ? { isAvailable: true } : {}),
+        },
+      });
+    } else if (product.scope !== 'MENU' && !product.isService) {
+      await tx.product.update({
+        where: { id: product.id },
+        data: { stock: { increment: quantity } },
+      });
+    }
+  }
+}

@@ -11,7 +11,11 @@ interface QueueInvoiceData {
   recipientName?: string;
 }
 
-export async function enqueueBilling(tenantId: string, data: QueueInvoiceData): Promise<void> {
+export async function enqueueBilling(
+  tenantId: string,
+  data: QueueInvoiceData,
+  options?: { immediate?: boolean },
+): Promise<void> {
   await prisma.billingQueueItem.create({
     data: {
       tenantId,
@@ -20,7 +24,7 @@ export async function enqueueBilling(tenantId: string, data: QueueInvoiceData): 
       invoiceData: data as any,
       status: 'pending',
       retryCount: 0,
-      nextRetryAt: new Date(Date.now() + 5 * 60 * 1000),
+      nextRetryAt: options?.immediate ? new Date() : new Date(Date.now() + 5 * 60 * 1000),
     },
   });
 }

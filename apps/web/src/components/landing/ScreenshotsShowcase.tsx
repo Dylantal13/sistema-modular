@@ -18,43 +18,50 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
   {
     id: 'dashboard',
     label: 'Panel Principal',
-    title: 'Dashboard general del comercio',
-    description: 'Resumen diario de ventas, métricas clave y accesos directos en tiempo real.',
+    title: 'Dashboard general adaptado a tu rubro',
+    description: 'Resumen diario de ventas, métricas clave, alertas y menú personalizable según el preset de tu negocio.',
     src: '/screenshots/dashboard.png',
   },
   {
     id: 'pos',
     label: 'Punto de Venta',
-    title: 'Punto de Venta (POS) rápido para mostrador',
-    description: 'Catálogo por categorías, promociones acumulables, vuelto y cobro instantáneo.',
+    title: 'POS táctil con stock en vivo y modo offline',
+    description: 'Catálogo por rubro (Carta o Inventario), switch rápido Disponible/Agotado, promociones acumulables y cola fiscal ARCA.',
     src: '/screenshots/pos.png',
-  },
-  {
-    id: 'inventory',
-    label: 'Inventario',
-    title: 'Control de stock e insumos internos',
-    description: 'Separación clara entre productos de venta e insumos internos, importación Excel y acciones rápidas.',
-    src: '/screenshots/inventory.png',
   },
   {
     id: 'carta',
     label: 'Carta Digital QR',
-    title: 'Carta Digital QR y gestión de platos',
-    description: 'Editá fotos, etiquetas, precios y generá QRs por mesa o pedidos de retiro y delivery.',
+    title: 'Carta Digital QR con stock numérico por plato',
+    description: 'Platos con fotos, etiquetas, contador de stock opcional (− / +), pausa en 1 toque y códigos QR por mesa o retiro.',
     src: '/screenshots/carta.png',
+  },
+  {
+    id: 'mesas',
+    label: 'Mesas y Salón',
+    title: 'Mapa interactivo de Mesas y marchas a cocina',
+    description: 'Salones configurables, estado en vivo por mesa, unión de mesas, división de cuenta y envío directo al KDS.',
+    src: '/screenshots/mesas.png',
+  },
+  {
+    id: 'inventory',
+    label: 'Inventario / Servicios',
+    title: 'Control de stock, insumos internos o servicios',
+    description: 'Se adapta automáticamente a Inventario para comercios o Catálogo de Servicios para peluquerías, estética y gimnasios.',
+    src: '/screenshots/inventory.png',
   },
   {
     id: 'turnos',
     label: 'Turnos y Agenda',
     title: 'Agenda visual diaria y semanal',
-    description: 'Franjas horarias interactivas con clic directo para agendar servicios y profesionales.',
+    description: 'Franjas horarias interactivas con clic directo para agendar servicios, duraciones y profesionales.',
     src: '/screenshots/turnos.png',
   },
   {
     id: 'abonos',
     label: 'Abonos y Cuotas',
     title: 'Planes recurrentes y control de asistencias',
-    description: 'Catálogo de planes reutilizables, alertas de vencimiento y check-in diario.',
+    description: 'Catálogo de planes reutilizables, alertas de vencimiento y check-in diario con límite de clases.',
     src: '/screenshots/abonos.png',
   },
 ];
@@ -204,7 +211,7 @@ export default function ScreenshotsShowcase() {
       </motion.div>
 
       {/* Miniaturas rápidas */}
-      <div className="mt-4 grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+      <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
         {SHOWCASE_ITEMS.map((item, idx) => (
           <button
             key={item.id}

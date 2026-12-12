@@ -7,6 +7,7 @@ export type RealtimeEventType =
   | 'table:updated'
   | 'session:updated'
   | 'kds:updated'
+  | 'menu:updated'
   | 'cash:updated'
   | 'sale:created'
   | 'ping';

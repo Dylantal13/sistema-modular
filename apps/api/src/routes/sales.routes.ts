@@ -6,6 +6,7 @@ import { tenantGuard } from '../middleware/tenant.middleware';
 import { sanitizeTextOrNull } from '../lib/sanitize';
 import { validateIdempotencyKey } from '../lib/idempotency';
 import { realtimeBus } from '../lib/realtime';
+import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
 
 const router = Router();
 
@@ -47,7 +48,15 @@ router.get('/', async (req: Request, res: Response) => {
       prisma.sale.count({ where }),
       prisma.sale.findMany({
         where,
-        include: { items: { include: { product: true } }, user: { select: { name: true } } },
+        include: {
+          items: { include: { product: true } },
+          user: { select: { name: true } },
+          billingQueueItems: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { id: true, status: true, docType: true, retryCount: true, lastError: true, nextRetryAt: true, completedAt: true },
+          },
+        },
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
@@ -141,31 +150,12 @@ router.post('/', async (req: Request, res: Response) => {
     }
 
     const sale = await prisma.$transaction(async (tx) => {
-      for (const item of body.items) {
-        const product = await tx.product.findUnique({
-          where: { id: item.productId },
-          select: { stock: true, name: true, isService: true, scope: true },
-        });
-        if (!product) {
-          throw new Error(`Producto o servicio no encontrado: ${item.productId}`);
-        }
-        // Los servicios y platos de Carta (scope=MENU) no controlan stock físico estricto
-        if (!product.isService && product.scope !== 'MENU' && product.stock < item.quantity) {
-          throw new Error(
-            `Stock insuficiente para "${product.name}". Disponible: ${product.stock}`,
-          );
-        }
-      }
-
-      for (const item of body.items) {
-        const prod = products.find((p) => p.id === item.productId);
-        if (prod && !prod.isService && prod.scope !== 'MENU') {
-          await tx.product.update({
-            where: { id: item.productId },
-            data: { stock: { decrement: item.quantity } },
-          });
-        }
-      }
+      // Descuento atómico de stock (INVENTORY físico y MENU con trackMenuStock)
+      await deductProductStockTx(
+        tx,
+        tenantId,
+        body.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+      );
 
       // Calcular número de turno diario si está habilitado en el comercio y solicitado
       let turnNumber: number | null = null;
@@ -208,6 +198,7 @@ router.post('/', async (req: Request, res: Response) => {
     });
 
     realtimeBus.publish(tenantId, 'sale:created', { entityId: sale.id, actorId: userId });
+    realtimeBus.publish(tenantId, 'menu:updated', { entityId: sale.id, actorId: userId });
     if (resolvedCashRegisterId) {
       realtimeBus.publish(tenantId, 'cash:updated', { entityId: resolvedCashRegisterId, actorId: userId });
     }
@@ -230,7 +221,7 @@ router.post('/', async (req: Request, res: Response) => {
       res.status(400).json({ error: 'Datos inválidos', details: err.errors });
       return;
     }
-    if (err instanceof Error && err.message.startsWith('Stock insuficiente')) {
+    if (err instanceof StockValidationError || (err instanceof Error && err.message.startsWith('Stock insuficiente'))) {
       res.status(422).json({ error: err.message });
       return;
     }
@@ -260,16 +251,13 @@ router.delete('/:id', async (req: Request, res: Response) => {
         data: { deletedAt: new Date() },
       });
 
-      for (const item of await tx.saleItem.findMany({
+      const saleItemsToRestore = await tx.saleItem.findMany({
         where: { saleId: req.params.id },
         select: { productId: true, quantity: true },
-      })) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { stock: { increment: item.quantity } },
-        });
-      }
+      });
+      await restoreProductStockTx(tx, tenantId, saleItemsToRestore);
     });
+    realtimeBus.publish(tenantId, 'menu:updated', { entityId: req.params.id, actorId: userId });
 
     await prisma.auditLog.create({
       data: {

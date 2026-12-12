@@ -3,6 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import { Store, ArrowLeft, CheckCircle2, Loader2, Eye, EyeOff, Info } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
+import { BUSINESS_PRESET_LIST, type BusinessPresetKey } from '@/lib/business-profiles';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
@@ -40,6 +41,7 @@ function SignupPage() {
   const [adminEmail,   setAdminEmail]   = useState('');
   const [adminPw,      setAdminPw]      = useState('');
   const [showPw,       setShowPw]       = useState(false);
+  const [businessPreset, setBusinessPreset] = useState<BusinessPresetKey>('almacen-kiosco');
 
   const [loading,  setLoading]  = useState(false);
   const [done,     setDone]     = useState(false);
@@ -70,6 +72,7 @@ function SignupPage() {
       await api.post('/tenants/signup', {
         storeName, slug, storeEmail, storePhone: storePhone || undefined,
         adminName, adminEmail, adminPassword: adminPw,
+        businessPreset,
         ...(planId ? { planId } : {}),
       });
       setCountdown(3);
@@ -154,6 +157,32 @@ function SignupPage() {
                 <input value={storePhone} onChange={(e) => setStorePhone(e.target.value)}
                   placeholder="+54 9 11 1234-5678"
                   className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors" />
+              </div>
+
+              <div className="col-span-2 pt-2 border-t border-gold/10">
+                <label className="block text-xs text-ivory/60 font-semibold mb-2">
+                  Rubro de tu negocio * <span className="text-ivory/35 font-normal">(adaptamos módulos y POS automáticamente; siempre editable)</span>
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {BUSINESS_PRESET_LIST.map((preset) => {
+                    const active = businessPreset === preset.key;
+                    return (
+                      <button
+                        key={preset.key}
+                        type="button"
+                        onClick={() => setBusinessPreset(preset.key)}
+                        className={`text-left rounded-xl p-2.5 border transition-all ${
+                          active
+                            ? 'bg-gold/15 border-gold text-ivory'
+                            : 'bg-white/5 border-gold/10 text-ivory/70 hover:border-gold/30'
+                        }`}
+                      >
+                        <p className="text-xs font-bold text-ivory">{preset.shortLabel}</p>
+                        <p className="text-[10px] text-ivory/50 line-clamp-2 mt-0.5 leading-snug">{preset.description}</p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>

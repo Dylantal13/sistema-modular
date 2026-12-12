@@ -44,12 +44,25 @@ function minsAgo(iso: string) {
   return `hace ${diff} min`;
 }
 
+interface QuickMenuItem {
+  id: string;
+  name: string;
+  isAvailable: boolean;
+  trackMenuStock: boolean;
+  menuStock: number | null;
+  menuLowStockThreshold: number | null;
+  allowNegativeMenuStock: boolean;
+  category?: { name: string };
+}
+
 export default function MonitorPedidosPage() {
   const { subscription, tenant } = useAuth();
   const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon);
   const monitorTitle = getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile);
   const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
   const [orders, setOrders] = useState<MenuOrder[]>([]);
+  const [menuItems, setMenuItems] = useState<QuickMenuItem[]>([]);
+  const [showStockBar, setShowStockBar] = useState(false);
   const [loading, setLoading] = useState(true);
   const [chargingId, setChargingId] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -58,14 +71,29 @@ export default function MonitorPedidosPage() {
   const loadOrders = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const { data } = await api.get<MenuOrder[]>('/menu/orders');
-      setOrders(Array.isArray(data) ? data : []);
+      const [ordRes, menuRes] = await Promise.all([
+        api.get<MenuOrder[]>('/menu/orders'),
+        api.get<{ items: QuickMenuItem[] }>('/menu/items').catch(() => ({ data: { items: [] } })),
+      ]);
+      setOrders(Array.isArray(ordRes.data) ? ordRes.data : []);
+      setMenuItems(Array.isArray(menuRes.data?.items) ? menuRes.data.items : []);
     } catch {
       if (!silent) toast.error('Error al cargar los pedidos');
     } finally {
       if (!silent) setLoading(false);
     }
   }, []);
+
+  const toggleQuickAvailable = async (item: QuickMenuItem) => {
+    const next = !item.isAvailable;
+    try {
+      await api.patch(`/menu/items/${item.id}`, { isAvailable: next });
+      setMenuItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, isAvailable: next } : m)));
+      toast.success(next ? `"${item.name}" disponible` : `"${item.name}" marcado Agotado hoy`);
+    } catch {
+      toast.error('No se pudo actualizar disponibilidad');
+    }
+  };
 
   useEffect(() => {
     loadOrders();
@@ -78,7 +106,7 @@ export default function MonitorPedidosPage() {
     };
   }, [loadOrders]);
 
-  useRealtime(['kds:updated', 'table:updated'], () => {
+  useRealtime(['kds:updated', 'table:updated', 'menu:updated'], () => {
     loadOrders(true);
   });
 
@@ -238,6 +266,19 @@ export default function MonitorPedidosPage() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {menuItems.length > 0 && (
+            <button
+              onClick={() => setShowStockBar((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                showStockBar
+                  ? 'bg-gold text-navy border-gold'
+                  : 'bg-white/5 hover:bg-white/10 border-ivory/15 text-ivory'
+              }`}
+            >
+              <UtensilsCrossed className="w-3.5 h-3.5" />
+              Disponibilidad ({menuItems.filter((m) => !m.isAvailable || (m.trackMenuStock && (m.menuStock ?? 0) <= 0 && !m.allowNegativeMenuStock)).length} agot.)
+            </button>
+          )}
           <Link
             href="/carta"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
@@ -268,6 +309,45 @@ export default function MonitorPedidosPage() {
           </button>
         </div>
       </div>
+
+      {/* Panel rápido de disponibilidad en vivo para cocina/KDS */}
+      {showStockBar && menuItems.length > 0 && (
+        <div className="rounded-2xl bg-navy-light border border-gold/25 p-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-bold text-gold uppercase tracking-wider">
+              Control rápido en vivo — Toque 1 vez para pausar / reactivar en Carta y POS
+            </p>
+            <span className="text-[11px] text-ivory/50">{menuItems.length} ítems</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {menuItems.map((m) => {
+              const soldOut = !m.isAvailable || (m.trackMenuStock && (m.menuStock ?? 0) <= 0 && !m.allowNegativeMenuStock);
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => toggleQuickAvailable(m)}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
+                    soldOut
+                      ? 'bg-red-500/15 border-red-500/35 text-red-300 line-through'
+                      : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
+                  }`}
+                >
+                  <span>{m.name}</span>
+                  {m.trackMenuStock && (
+                    <span className="px-1.5 py-0.5 rounded bg-black/25 text-[10px] font-bold no-underline">
+                      {m.menuStock ?? 0} u.
+                    </span>
+                  )}
+                  <span className={`text-[10px] font-extrabold uppercase ${soldOut ? 'text-red-400' : 'text-emerald-400'}`}>
+                    {soldOut ? 'Agotado' : 'OK'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* KPI bar */}
       <div className="grid grid-cols-3 gap-3">

@@ -13,15 +13,78 @@ interface SaleItem {
   product: { name: string; sku: string | null };
 }
 
+interface BillingQueueSummary {
+  id: string;
+  status: string; // pending | processing | completed | failed
+  docType: string;
+  retryCount: number;
+  lastError: string | null;
+  nextRetryAt: string | null;
+  completedAt: string | null;
+}
+
 interface Sale {
   id: string;
   total: string;
   discount: string;
   paymentMethod: 'CASH' | 'CARD' | 'TRANSFER';
   notes: string | null;
+  cae?: string | null;
+  invoiceNumber?: number | null;
+  invoiceStatus?: string | null;
+  docType?: string | null;
+  billingQueueItems?: BillingQueueSummary[];
   createdAt: string;
   user: { name: string; email: string };
   items: SaleItem[];
+}
+
+function getFiscalBadge(sale: Sale): { label: string; cls: string; detail?: string } | null {
+  const q = sale.billingQueueItems?.[0];
+  if (sale.cae || sale.invoiceStatus === 'ISSUED') {
+    return {
+      label: sale.docType ? `${sale.docType.replace('AFIP_', 'Fact. ')} · CAE` : 'Autorizado con CAE',
+      cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+      detail: sale.cae ? `CAE: ${sale.cae}${sale.invoiceNumber ? ` · N° ${sale.invoiceNumber}` : ''}` : undefined,
+    };
+  }
+  if (q) {
+    if (q.status === 'processing' || (q.status === 'pending' && q.retryCount > 0)) {
+      return {
+        label: `Reintentando (${q.retryCount})`,
+        cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+        detail: q.lastError ?? 'Procesando emisión en cola ARCA',
+      };
+    }
+    if (q.status === 'pending') {
+      return {
+        label: 'Pendiente CAE',
+        cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        detail: 'Encolado en BillingQueueItem para emisión automática',
+      };
+    }
+    if (q.status === 'failed') {
+      return {
+        label: 'Rechazado ARCA',
+        cls: 'bg-red-500/15 text-red-300 border-red-500/30',
+        detail: q.lastError ?? 'Rechazado por validación fiscal',
+      };
+    }
+  }
+  if (sale.invoiceStatus === 'ERROR') {
+    return {
+      label: 'Error fiscal',
+      cls: 'bg-red-500/15 text-red-300 border-red-500/30',
+      detail: 'Error al emitir comprobante',
+    };
+  }
+  if (sale.invoiceStatus === 'PENDING') {
+    return {
+      label: 'Pendiente CAE',
+      cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    };
+  }
+  return null;
 }
 
 interface SalesResponse {
@@ -200,7 +263,7 @@ export default function VentasPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-gold/10">
-                    {['Nro.', 'Fecha', 'Cajero', 'Método', 'Descuento', 'Total', ''].map((h) => (
+                    {['Nro.', 'Fecha', 'Cajero', 'Método', 'Estado ARCA', 'Descuento', 'Total', ''].map((h) => (
                       <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-ivory/40 uppercase tracking-wider whitespace-nowrap">
                         {h}
                       </th>
@@ -208,7 +271,9 @@ export default function VentasPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gold/5">
-                  {filtered.map((s) => (
+                  {filtered.map((s) => {
+                    const fiscal = getFiscalBadge(s);
+                    return (
                     <tr key={s.id} className="hover:bg-white/3 transition-colors group">
                       <td className="px-5 py-3.5 font-mono text-xs text-ivory/50">{s.id.slice(-8).toUpperCase()}</td>
                       <td className="px-5 py-3.5 text-ivory/70 whitespace-nowrap text-xs">{fmtDate(s.createdAt)}</td>
@@ -217,6 +282,15 @@ export default function VentasPage() {
                         <span className={`px-2 py-0.5 text-xs font-medium rounded-lg border ${PM_COLOR[s.paymentMethod]}`}>
                           {PM_LABEL[s.paymentMethod]}
                         </span>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        {fiscal ? (
+                          <span title={fiscal.detail} className={`inline-flex px-2 py-0.5 text-[11px] font-semibold rounded-lg border whitespace-nowrap ${fiscal.cls}`}>
+                            {fiscal.label}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-ivory/25">Sin factura</span>
+                        )}
                       </td>
                       <td className="px-5 py-3.5 text-ivory/50 tabular-nums text-sm">
                         {Number(s.discount) > 0 ? <span className="text-red-400">- {fmt(s.discount)}</span> : '—'}
@@ -231,7 +305,8 @@ export default function VentasPage() {
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -337,6 +412,17 @@ export default function VentasPage() {
                 {ticket.notes}
               </div>
             )}
+
+            {(() => {
+              const fiscal = getFiscalBadge(ticket);
+              if (!fiscal) return null;
+              return (
+                <div className={`rounded-xl px-4 py-2.5 border text-xs ${fiscal.cls}`}>
+                  <p className="font-bold">Estado Fiscal ARCA: {fiscal.label}</p>
+                  {fiscal.detail && <p className="opacity-80 mt-0.5">{fiscal.detail}</p>}
+                </div>
+              );
+            })()}
 
             {/* Actions */}
             <div className="flex gap-2 pt-1">

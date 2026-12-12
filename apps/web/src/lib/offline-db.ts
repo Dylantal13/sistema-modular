@@ -6,6 +6,12 @@ interface OfflineProduct {
   sku: string;
   price: number;
   stock: number;
+  scope?: 'INVENTORY' | 'MENU';
+  isService?: boolean;
+  isAvailable?: boolean;
+  trackMenuStock?: boolean;
+  menuStock?: number | null;
+  allowNegativeMenuStock?: boolean;
   categoryId: string;
   categoryName: string;
   description: string;
@@ -23,6 +29,14 @@ interface OfflineCategory {
 interface PendingSaleItem {
   productId: string;
   quantity: number;
+  unitPrice?: number;
+}
+
+interface OfflineBillingIntent {
+  invoiceType: 'AFIP_A' | 'AFIP_B' | 'AFIP_C';
+  recipientName?: string;
+  recipientCuit?: string;
+  recipientDocType?: number;
 }
 
 interface PendingSale {
@@ -31,6 +45,9 @@ interface PendingSale {
   paymentMethod: string;
   discount: number;
   notes: string;
+  cashRegisterId?: string | null;
+  provisionalNumber?: string;
+  billing?: OfflineBillingIntent;
   items: PendingSaleItem[];
   total: number;
   createdAt: string;
@@ -51,4 +68,4 @@ db.version(1).stores({
 });
 
 export { db };
-export type { OfflineProduct, OfflineCategory, PendingSale, PendingSaleItem };
+export type { OfflineProduct, OfflineCategory, PendingSale, PendingSaleItem, OfflineBillingIntent };

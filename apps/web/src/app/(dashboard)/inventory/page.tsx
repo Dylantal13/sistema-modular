@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { resolveDomainLabels } from '@/lib/business-profiles';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
@@ -30,9 +31,10 @@ const fmt = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
 export default function InventoryPage() {
-  const { user } = useAuth();
+  const { user, tenant } = useAuth();
   const { pushAction } = useUndoRedo();
   const isAdmin = user?.role === 'ADMIN';
+  const domainLabels = resolveDomainLabels(tenant?.businessPreset, tenant?.businessProfile);
 
   const [products,   setProducts]   = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -176,7 +178,7 @@ export default function InventoryPage() {
 
   const openCreate = () => {
     setEditTarget(null);
-    setForm({ ...EMPTY_FORM, categoryId: categories[0]?.id ?? '' });
+    setForm({ ...EMPTY_FORM, categoryId: categories[0]?.id ?? '', isService: domainLabels.serviceCatalogMode });
     setFormError(null);
     setModalOpen(true);
   };
@@ -371,9 +373,11 @@ export default function InventoryPage() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h2 className="text-base font-semibold text-ivory">Inventario</h2>
+          <h2 className="text-base font-semibold text-ivory">{domainLabels.inventoryLabel}</h2>
           <p className="text-sm text-ivory/40">
-            {total} productos · {lowStockCount} con stock bajo en esta página
+            {domainLabels.serviceCatalogMode
+              ? `${total} servicios y artículos del local · Listos para cobrar en POS y Turnos`
+              : `${total} productos · ${lowStockCount} con stock bajo en esta página`}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -404,7 +408,7 @@ export default function InventoryPage() {
                 onClick={openCreate}
                 className="flex items-center gap-2 bg-gold hover:bg-gold-light text-navy text-sm font-bold px-4 py-2 rounded-xl transition-colors shadow-lg shadow-gold/20"
               >
-                <Plus className="w-4 h-4" /> Nuevo producto
+                <Plus className="w-4 h-4" /> Nuevo {domainLabels.inventorySingular.toLowerCase()}
               </button>
             </>
           )}
@@ -414,8 +418,8 @@ export default function InventoryPage() {
       {/* Tabs: Productos de Venta vs Insumos Internos (#16) */}
       <div data-tour="inventory-tabs" className="flex flex-wrap items-center gap-2">
         {[
-          { key: 'ALL' as const,      label: 'Todos los artículos', icon: Package },
-          { key: 'SALE' as const,     label: 'Productos de Venta',  icon: ShoppingBag },
+          { key: 'ALL' as const,      label: domainLabels.serviceCatalogMode ? 'Todos (Servicios + Productos)' : 'Todos los artículos', icon: Package },
+          { key: 'SALE' as const,     label: domainLabels.serviceCatalogMode ? 'Servicios y Venta al Público' : 'Productos de Venta',  icon: ShoppingBag },
           { key: 'INTERNAL' as const, label: 'Insumos de Uso Interno / Mantenimiento', icon: Wrench },
         ].map(({ key, label, icon: Icon }) => (
           <button
@@ -659,7 +663,7 @@ export default function InventoryPage() {
             {/* Header */}
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-ivory">
-                {editTarget ? 'Editar producto' : 'Nuevo producto'}
+                {editTarget ? `Editar ${domainLabels.inventorySingular.toLowerCase()}` : `Nuevo ${domainLabels.inventorySingular.toLowerCase()}`}
               </h3>
               <button onClick={() => setModalOpen(false)} className="p-1.5 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-lg transition-colors">
                 <X className="w-4 h-4" />

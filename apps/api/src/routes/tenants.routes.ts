@@ -5,8 +5,14 @@ import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
 import { resolvePlanTier } from '../lib/plan-catalog';
+import { BUSINESS_PRESET_LIST, resolveBusinessPreset } from '../lib/business-profiles';
 
 const router = Router();
+
+// GET /api/tenants/presets — Catálogo público de presets por rubro para onboarding y configuración
+router.get('/presets', (_req: Request, res: Response) => {
+  res.json({ presets: BUSINESS_PRESET_LIST });
+});
 
 const signupLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
@@ -30,6 +36,7 @@ const signupSchema = z.object({
   planId:          z.string().optional(),
   planKey:         z.enum(['BASIC', 'PLUS', 'PRO']).optional(),
   billingCycle:    z.enum(['MONTHLY', 'ANNUAL']).optional().default('MONTHLY'),
+  businessPreset:  z.string().trim().max(60).optional(),
   receiptDataUrl:  z.string().max(5_000_000, 'El comprobante es demasiado pesado (máx 4MB)').optional(),
   receiptFileName: z.string().max(180).optional(),
 });
@@ -50,6 +57,7 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
     // 2. Create tenant + subscription + admin (+ transfer proof if provided) in one transaction
     const tier = resolvePlanTier(data.planKey);
     const amount = data.billingCycle === 'ANNUAL' ? tier.annualPrice * 12 : tier.monthlyPrice;
+    const preset = resolveBusinessPreset(data.businessPreset);
 
     const result = await prisma.$transaction(async (tx) => {
       const dbPlan = data.planId
@@ -77,6 +85,16 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
           address:  data.storeAddress,
           isActive: true,
           planId:   dbPlan?.id || null,
+          ...(preset ? {
+            businessPreset:     preset.key,
+            businessProfile:    preset.profile,
+            posCatalogSource:   preset.posCatalogSource,
+            operatesWithTables: preset.operatesWithTables,
+            posTurnEnabled:     preset.posTurnEnabled,
+            orderMonitorIcon:   preset.orderMonitorIcon,
+            deliveryModes:      preset.deliveryModes,
+            disabledModules:    preset.disabledModules,
+          } : {}),
         },
       });
 
@@ -126,7 +144,7 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
       token,
       tenantSlug: result.tenant.slug,
       user:       { id: result.admin.id, name: result.admin.name, email: result.admin.email, role: result.admin.role, hideOnboardingTour: false, avatarUrl: null },
-      tenant:     { id: result.tenant.id, name: result.tenant.name, slug: result.tenant.slug, address: result.tenant.address, phone: result.tenant.phone, disabledModules: result.tenant.disabledModules, operatesWithTables: result.tenant.operatesWithTables, deliveryModes: result.tenant.deliveryModes },
+      tenant:     { id: result.tenant.id, name: result.tenant.name, slug: result.tenant.slug, address: result.tenant.address, phone: result.tenant.phone, disabledModules: result.tenant.disabledModules, operatesWithTables: result.tenant.operatesWithTables, deliveryModes: result.tenant.deliveryModes, businessProfile: result.tenant.businessProfile, businessPreset: result.tenant.businessPreset, posCatalogSource: result.tenant.posCatalogSource, posTurnEnabled: result.tenant.posTurnEnabled, orderMonitorIcon: result.tenant.orderMonitorIcon },
       subscription: { ...result.subscription, planName: tier.name },
       message:    `Comercio "${data.storeName}" creado con Plan ${tier.name}. Ya podés operar inmediatamente.`,
     });
