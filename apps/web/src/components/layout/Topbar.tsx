@@ -14,6 +14,8 @@ import { getPlanTierMeta } from '@/lib/plan-catalog';
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard':        'Dashboard',
   '/pos':              'Punto de Venta',
+  '/mesas':            'Mesas',
+  '/franquicias':      'Franquicias HQ',
   '/carta':            'Carta Digital QR',
   '/pedidos':          'Monitor de Pedidos / Cocina',
   '/abonos':           'Abonos y Cuotas',

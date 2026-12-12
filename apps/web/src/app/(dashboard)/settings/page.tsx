@@ -1575,7 +1575,7 @@ export default function SettingsPage() {
             <div>
               <h3 className="text-sm font-semibold text-ivory">Modo Simplificado (Accesible)</h3>
               <p className="text-[11px] text-ivory/45">
-                Tipografía grande (19px+), alto contraste y solo las 4 acciones esenciales. (El Modo Tablet se activa directo desde el POS).
+                Tipografía grande (19px+), alto contraste y solo las 4 acciones esenciales. (La pantalla completa táctil se activa directo desde el POS).
               </p>
             </div>
           </div>

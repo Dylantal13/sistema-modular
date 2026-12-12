@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Tablet,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
@@ -96,6 +96,39 @@ export default function POSPage() {
   const { subscription, tenant } = useAuth();
   const { isTabletMode, isSimplifiedMode, setUiMode } = useUiMode();
   const [confirmSimpleCharge, setConfirmSimpleCharge] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const posContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const fs = Boolean(document.fullscreenElement);
+      setIsFullscreen(fs);
+      if (!fs && isTabletMode) {
+        setUiMode('STANDARD');
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, [isTabletMode, setUiMode]);
+
+  const toggleFullscreenPos = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await posContainerRef.current?.requestFullscreen?.();
+        setIsFullscreen(true);
+        await setUiMode('TABLET');
+      } else {
+        await document.exitFullscreen?.();
+        setIsFullscreen(false);
+        await setUiMode('STANDARD');
+      }
+    } catch {
+      // Fallback si el navegador bloquea Fullscreen API (ej. iOS Safari)
+      const next = !isFullscreen;
+      setIsFullscreen(next);
+      await setUiMode(next ? 'TABLET' : 'STANDARD');
+    }
+  };
 
   // ── Remote data ───────────────────────────────────────────────────────
   const [products,   setProducts]   = useState<Product[]>([]);
@@ -457,7 +490,15 @@ export default function POSPage() {
   // ══════════════════════════════════════════════════════════════════════
   return (
     // -m-4 md:-m-6 cancela el padding del main; h-[calc…] fija la altura exacta
-    <div className="flex flex-col -m-4 md:-m-6 h-[calc(100vh-3.5rem)] overflow-hidden">
+    <div
+      ref={posContainerRef}
+      className={clsx(
+        'flex flex-col overflow-hidden bg-navy',
+        isFullscreen
+          ? 'fixed inset-0 z-50 h-screen w-screen m-0'
+          : '-m-4 md:-m-6 h-[calc(100vh-3.5rem)]',
+      )}
+    >
       {!navigator.onLine && (
         <div className="flex-shrink-0 flex items-center gap-2 bg-red-500/10 border-b border-red-500/20 px-5 py-2 text-sm text-red-400">
           <WifiOff className="w-3.5 h-3.5" />
@@ -492,21 +533,17 @@ export default function POSPage() {
             {!isSimplifiedMode && (
               <button
                 type="button"
-                onClick={async () => {
-                  const next = isTabletMode ? 'STANDARD' : 'TABLET';
-                  await setUiMode(next);
-                  toast.success(next === 'TABLET' ? 'Modo Tablet activado' : 'Modo Tablet desactivado');
-                }}
+                onClick={toggleFullscreenPos}
+                aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+                title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
                 className={clsx(
-                  'flex-shrink-0 inline-flex items-center gap-2 px-3.5 rounded-xl text-xs font-bold border transition-all whitespace-nowrap',
-                  isTabletMode
-                    ? 'min-h-[48px] bg-gold text-navy border-gold shadow-lg shadow-gold/20'
-                    : 'py-2.5 bg-navy-light hover:bg-white/10 text-ivory/80 border-gold/20 hover:border-gold/45',
+                  'flex-shrink-0 inline-flex items-center justify-center rounded-xl border transition-all',
+                  isFullscreen
+                    ? 'w-12 h-12 bg-gold text-navy border-gold shadow-lg shadow-gold/20'
+                    : 'w-10 h-10 bg-navy-light hover:bg-white/10 text-ivory/80 hover:text-gold border-gold/20 hover:border-gold/45',
                 )}
-                title="Alternar Modo Tablet táctil (teclado numérico y botones amplios)"
               >
-                <Tablet className="w-4 h-4" />
-                <span>{isTabletMode ? 'Modo Tablet ON' : 'Modo Tablet'}</span>
+                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
             )}
           </div>
