@@ -127,7 +127,7 @@ export function CustomSelect({
       </button>
 
       {open && (
-        <div className="absolute z-[90] mt-1.5 w-full min-w-[180px] rounded-xl bg-navy-light border border-gold/25 shadow-2xl shadow-black/50 overflow-hidden animate-scale-in">
+        <div className="absolute left-0 right-0 z-[90] mt-1.5 w-full max-w-[calc(100vw-2rem)] rounded-xl bg-navy-light border border-gold/25 shadow-2xl shadow-black/50 overflow-hidden animate-scale-in">
           {searchable && (
             <div className="p-2 border-b border-ivory/10">
               <div className="relative">

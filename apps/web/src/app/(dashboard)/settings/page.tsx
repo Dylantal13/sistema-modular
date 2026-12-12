@@ -1567,30 +1567,25 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* ── Modo de interfaz: Normal / Tablet Full / Simplificado ─────────── */}
+      {/* ── Modo Simplificado / Accesible ─────────────────────────────────── */}
       <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Eye className="w-3.5 h-3.5 text-gold/70" />
             <div>
-              <h3 className="text-sm font-semibold text-ivory">Modo de interfaz y accesibilidad</h3>
+              <h3 className="text-sm font-semibold text-ivory">Modo Simplificado (Accesible)</h3>
               <p className="text-[11px] text-ivory/45">
-                Elegí cómo querés ver el sistema en este usuario (se guarda automáticamente).
+                Tipografía grande (19px+), alto contraste y solo las 4 acciones esenciales. (El Modo Tablet se activa directo desde el POS).
               </p>
             </div>
           </div>
         </div>
-        <div className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
           {([
             {
               id: 'STANDARD' as UiMode,
               title: 'Modo Normal',
               desc: 'Vista completa con barra lateral, métricas y todas las herramientas.',
-            },
-            {
-              id: 'TABLET' as UiMode,
-              title: 'Modo Tablet Full',
-              desc: 'Botones táctiles amplios (48px+), teclado numérico integrado y alto contraste.',
             },
             {
               id: 'SIMPLIFIED' as UiMode,
@@ -1606,14 +1601,14 @@ export default function SettingsPage() {
                 toast.success(`Interfaz cambiada a ${opt.title}`);
               }}
               className={`text-left rounded-xl p-4 border transition-all ${
-                uiMode === opt.id
+                (uiMode === 'SIMPLIFIED' ? 'SIMPLIFIED' : 'STANDARD') === opt.id
                   ? 'bg-gold/15 border-gold text-ivory shadow-sm'
                   : 'bg-white/5 border-ivory/10 text-ivory/70 hover:border-gold/35'
               }`}
             >
               <div className="flex items-center justify-between mb-1">
                 <span className="text-sm font-bold text-ivory">{opt.title}</span>
-                {uiMode === opt.id && <Check className="w-4 h-4 text-gold" />}
+                {(uiMode === 'SIMPLIFIED' ? 'SIMPLIFIED' : 'STANDARD') === opt.id && <Check className="w-4 h-4 text-gold" />}
               </div>
               <p className="text-xs text-ivory/55 leading-relaxed">{opt.desc}</p>
             </button>

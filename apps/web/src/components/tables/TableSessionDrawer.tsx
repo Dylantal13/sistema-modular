@@ -9,6 +9,7 @@ import {
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import type { RestaurantTableDTO } from './FloorMapCanvas';
 
 interface ProductOption {
@@ -304,7 +305,7 @@ export default function TableSessionDrawer({
           <div className="p-6 space-y-6 overflow-y-auto flex-1">
             <div className="rounded-2xl bg-navy-light border border-gold/15 p-5 space-y-4">
               <h4 className="text-sm font-bold text-gold">Abrir mesa ahora</h4>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs text-ivory/60 mb-1.5">Comensales</label>
                   <div className="flex items-center gap-2">
@@ -327,15 +328,13 @@ export default function TableSessionDrawer({
                 </div>
                 <div>
                   <label className="block text-xs text-ivory/60 mb-1.5">Mozo asignado</label>
-                  <select
+                  <CustomSelect
                     value={selectedWaiterId}
-                    onChange={(e) => setSelectedWaiterId(e.target.value)}
-                    className="w-full min-h-[48px] bg-navy border border-ivory/15 rounded-xl px-3 text-sm text-ivory outline-none focus:border-gold"
-                  >
-                    {waiters.map((w) => (
-                      <option key={w.id} value={w.id}>{w.name}</option>
-                    ))}
-                  </select>
+                    onChange={setSelectedWaiterId}
+                    options={waiters.map((w) => ({ value: w.id, label: w.name }))}
+                    placeholder="Seleccionar mozo"
+                    buttonClassName="min-h-[48px] bg-navy border-ivory/15"
+                  />
                 </div>
               </div>
 
@@ -545,24 +544,26 @@ export default function TableSessionDrawer({
                     <h4 className="text-xs font-bold text-gold uppercase tracking-wider flex items-center gap-1.5">
                       <ArrowLeftRight className="w-3.5 h-3.5" /> Transferir mozo o cambiar de mesa
                     </h4>
-                    <select
+                    <CustomSelect
                       value={transferWaiterId}
-                      onChange={(e) => setTransferWaiterId(e.target.value)}
-                      className="w-full min-h-[44px] bg-navy border border-ivory/15 rounded-xl px-3 text-xs text-ivory"
-                    >
-                      <option value="">Mantener mozo actual</option>
-                      {waiters.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                    </select>
-                    <select
+                      onChange={setTransferWaiterId}
+                      options={[
+                        { value: '', label: 'Mantener mozo actual' },
+                        ...waiters.map((w) => ({ value: w.id, label: w.name })),
+                      ]}
+                      buttonClassName="min-h-[44px] bg-navy border-ivory/15 text-xs"
+                    />
+                    <CustomSelect
                       value={transferTableId}
-                      onChange={(e) => setTransferTableId(e.target.value)}
-                      className="w-full min-h-[44px] bg-navy border border-ivory/15 rounded-xl px-3 text-xs text-ivory"
-                    >
-                      <option value="">Mantener en Mesa {table.number}</option>
-                      {allTables.filter((t) => t.status === 'FREE' && t.id !== table.id).map((t) => (
-                        <option key={t.id} value={t.id}>Mover a Mesa {t.number}</option>
-                      ))}
-                    </select>
+                      onChange={setTransferTableId}
+                      options={[
+                        { value: '', label: `Mantener en Mesa ${table.number}` },
+                        ...allTables
+                          .filter((t) => t.status === 'FREE' && t.id !== table.id)
+                          .map((t) => ({ value: t.id, label: `Mover a Mesa ${t.number}` })),
+                      ]}
+                      buttonClassName="min-h-[44px] bg-navy border-ivory/15 text-xs"
+                    />
                     <button
                       type="button"
                       disabled={busy}
@@ -593,26 +594,25 @@ export default function TableSessionDrawer({
                         })}
                       </div>
                     )}
-                    <div className="flex gap-2">
-                      <select
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <CustomSelect
                         value={mergeTableId}
-                        onChange={(e) => setMergeTableId(e.target.value)}
-                        className="flex-1 min-h-[44px] bg-navy border border-ivory/15 rounded-xl px-3 text-xs text-ivory"
-                      >
-                        <option value="">Seleccionar mesa para unir...</option>
-                        {allTables
+                        onChange={setMergeTableId}
+                        placeholder="Seleccionar mesa para unir..."
+                        className="flex-1"
+                        buttonClassName="min-h-[44px] bg-navy border-ivory/15 text-xs"
+                        options={allTables
                           .filter((t) => t.id !== table.id && !session.mergedTableIds.includes(t.id))
-                          .map((t) => (
-                            <option key={t.id} value={t.id}>
-                              Mesa {t.number} ({t.status === 'FREE' ? 'Libre' : 'Ocupada'})
-                            </option>
-                          ))}
-                      </select>
+                          .map((t) => ({
+                            value: t.id,
+                            label: `Mesa ${t.number} (${t.status === 'FREE' ? 'Libre' : 'Ocupada'})`,
+                          }))}
+                      />
                       <button
                         type="button"
                         disabled={!mergeTableId || busy}
                         onClick={() => handleMerge('MERGE', mergeTableId)}
-                        className="px-4 min-h-[44px] rounded-xl bg-gold text-navy font-bold text-xs disabled:opacity-40"
+                        className="px-4 min-h-[44px] rounded-xl bg-gold text-navy font-bold text-xs disabled:opacity-40 flex-shrink-0"
                       >
                         Unir
                       </button>
@@ -704,19 +704,19 @@ export default function TableSessionDrawer({
                   </div>
 
                   {/* Caja destino (Multi-Caja) + descuento */}
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] text-ivory/50 mb-1">Caja destino</label>
-                      <select
+                      <CustomSelect
                         value={cashRegisterId}
-                        onChange={(e) => setCashRegisterId(e.target.value)}
-                        className="w-full min-h-[44px] bg-navy-light border border-ivory/15 rounded-xl px-3 text-xs text-ivory"
-                      >
-                        {openRegisters.length === 0 && <option value="">Sin caja abierta</option>}
-                        {openRegisters.map((r) => (
-                          <option key={r.id} value={r.id}>{r.terminalName || 'Caja Principal'}</option>
-                        ))}
-                      </select>
+                        onChange={setCashRegisterId}
+                        placeholder="Sin caja abierta"
+                        buttonClassName="min-h-[44px] bg-navy-light border-ivory/15 text-xs"
+                        options={openRegisters.map((r) => ({
+                          value: r.id,
+                          label: r.terminalName || 'Caja Principal',
+                        }))}
+                      />
                     </div>
                     <div>
                       <label className="block text-[11px] text-ivory/50 mb-1">Descuento ($)</label>

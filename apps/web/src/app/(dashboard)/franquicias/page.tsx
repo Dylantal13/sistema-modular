@@ -8,6 +8,7 @@ import {
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface FranchiseDTO {
   id: string;
@@ -184,15 +185,17 @@ export default function FranquiciasPage() {
 
         {franchise && (
           <div className="flex items-center gap-2 flex-wrap">
-            <select
-              value={days}
-              onChange={(e) => setDays(Number(e.target.value))}
-              className="bg-navy-light border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
-            >
-              <option value={7}>Últimos 7 días</option>
-              <option value={30}>Últimos 30 días</option>
-              <option value={90}>Últimos 90 días</option>
-            </select>
+            <CustomSelect
+              value={String(days)}
+              onChange={(v) => setDays(Number(v))}
+              className="w-40"
+              buttonClassName="py-2 text-xs bg-navy-light border-ivory/15"
+              options={[
+                { value: '7', label: 'Últimos 7 días' },
+                { value: '30', label: 'Últimos 30 días' },
+                { value: '90', label: 'Últimos 90 días' },
+              ]}
+            />
             <button
               type="button"
               disabled={syncing}

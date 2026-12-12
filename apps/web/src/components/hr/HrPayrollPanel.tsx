@@ -8,6 +8,7 @@ import {
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 const PERMISSIONS_CATALOG = [
   { key: 'void_item',        label: 'Anular ítems / ventas' },
@@ -330,20 +331,30 @@ export default function HrPayrollPanel() {
                     </div>
                     <div>
                       <label className="text-ivory/50 block mb-1">Contratación</label>
-                      <select value={profileForm.contractType} onChange={(e) => setProfileForm({ ...profileForm, contractType: e.target.value })} className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-2 text-ivory">
-                        <option value="FULL_TIME">Tiempo Completo</option>
-                        <option value="PART_TIME">Medio Tiempo</option>
-                        <option value="EVENTUAL">Eventual</option>
-                        <option value="MONOTRIBUTO">Monotributo</option>
-                      </select>
+                      <CustomSelect
+                        value={profileForm.contractType}
+                        onChange={(v) => setProfileForm({ ...profileForm, contractType: v })}
+                        buttonClassName="py-2 text-xs bg-navy border-ivory/15"
+                        options={[
+                          { value: 'FULL_TIME', label: 'Tiempo Completo' },
+                          { value: 'PART_TIME', label: 'Medio Tiempo' },
+                          { value: 'EVENTUAL', label: 'Eventual' },
+                          { value: 'MONOTRIBUTO', label: 'Monotributo' },
+                        ]}
+                      />
                     </div>
                     <div>
                       <label className="text-ivory/50 block mb-1">Modalidad pago</label>
-                      <select value={profileForm.payType} onChange={(e) => setProfileForm({ ...profileForm, payType: e.target.value })} className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-2 text-ivory">
-                        <option value="FIXED">Sueldo Fijo</option>
-                        <option value="HOURLY">Valor Hora</option>
-                        <option value="MIXED">Mixto (Fijo + Hora)</option>
-                      </select>
+                      <CustomSelect
+                        value={profileForm.payType}
+                        onChange={(v) => setProfileForm({ ...profileForm, payType: v })}
+                        buttonClassName="py-2 text-xs bg-navy border-ivory/15"
+                        options={[
+                          { value: 'FIXED', label: 'Sueldo Fijo' },
+                          { value: 'HOURLY', label: 'Valor Hora' },
+                          { value: 'MIXED', label: 'Mixto (Fijo + Hora)' },
+                        ]}
+                      />
                     </div>
                     <div>
                       <label className="text-ivory/50 block mb-1">Sueldo Fijo ($)</label>
@@ -485,10 +496,16 @@ export default function HrPayrollPanel() {
             </div>
             <div className="flex flex-wrap gap-2 pt-1">
               <input value={newRule.name} onChange={(e) => setNewRule({ ...newRule, name: e.target.value })} placeholder="Nombre (ej: Sindicato)" className="bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory" />
-              <select value={newRule.kind} onChange={(e) => setNewRule({ ...newRule, kind: e.target.value as any })} className="bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory">
-                <option value="EMPLOYEE_DEDUCTION">Retención empleado</option>
-                <option value="EMPLOYER_CONTRIBUTION">Contribución patronal</option>
-              </select>
+              <CustomSelect
+                value={newRule.kind}
+                onChange={(v) => setNewRule({ ...newRule, kind: v as 'EMPLOYEE_DEDUCTION' | 'EMPLOYER_CONTRIBUTION' })}
+                className="w-48"
+                buttonClassName="py-1.5 text-xs bg-navy border-ivory/15"
+                options={[
+                  { value: 'EMPLOYEE_DEDUCTION', label: 'Retención empleado' },
+                  { value: 'EMPLOYER_CONTRIBUTION', label: 'Contribución patronal' },
+                ]}
+              />
               <input type="number" step="0.1" min={0} max={80} value={newRule.ratePercent} onChange={(e) => setNewRule({ ...newRule, ratePercent: e.target.value })} className="w-20 bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory" />
               <button onClick={handleAddTaxRule} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-gold">
                 <Plus className="w-3.5 h-3.5" /> Agregar regla

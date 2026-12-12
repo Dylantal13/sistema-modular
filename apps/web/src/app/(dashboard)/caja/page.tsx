@@ -5,6 +5,7 @@ import { Wallet, Plus, Minus, Lock, Unlock, ClipboardList, X, Check, CreditCard,
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface SaleMethod { total: number; count: number; }
 
@@ -535,20 +536,20 @@ export default function CajaPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Puesto / Terminal de Caja *</label>
-                <select
+                <CustomSelect
                   value={selectedTerminalId}
-                  onChange={(e) => setSelectedTerminalId(e.target.value)}
-                  className="w-full bg-navy-light border border-gold/15 focus:border-gold/40 text-ivory text-sm rounded-xl px-3 py-2.5 outline-none"
-                >
-                  {terminals.map((t) => {
+                  onChange={setSelectedTerminalId}
+                  placeholder="Seleccionar terminal"
+                  options={terminals.map((t) => {
                     const isOpen = openRegisters.some((r) => r.terminalId === t.id);
-                    return (
-                      <option key={t.id} value={t.id} disabled={isOpen}>
-                        {t.name} {isOpen ? '(Ya abierta)' : ''}
-                      </option>
-                    );
+                    return {
+                      value: t.id,
+                      label: `${t.name}${isOpen ? ' (Ya abierta)' : ''}`,
+                      disabled: isOpen,
+                    };
                   })}
-                </select>
+                  buttonClassName="bg-navy-light border-gold/15"
+                />
                 <div className="flex gap-1.5 mt-2">
                   <input
                     value={newTerminalName}

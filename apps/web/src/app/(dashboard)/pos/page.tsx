@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Tablet,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
@@ -13,7 +13,7 @@ import { clsx } from 'clsx';
 import { toast } from 'sonner';
 import { db } from '@/lib/offline-db';
 import { syncManager } from '@/lib/sync-manager';
-import { CustomMultiSelect } from '@/components/ui/CustomSelect';
+import { CustomSelect, CustomMultiSelect } from '@/components/ui/CustomSelect';
 import { useUiMode } from '@/context/UiModeContext';
 import TouchNumpad from '@/components/ui/TouchNumpad';
 
@@ -94,7 +94,7 @@ const fmt = (n: number) =>
 
 export default function POSPage() {
   const { subscription, tenant } = useAuth();
-  const { isTabletMode, isSimplifiedMode } = useUiMode();
+  const { isTabletMode, isSimplifiedMode, setUiMode } = useUiMode();
   const [confirmSimpleCharge, setConfirmSimpleCharge] = useState(false);
 
   // ── Remote data ───────────────────────────────────────────────────────
@@ -474,16 +474,41 @@ export default function POSPage() {
         showCart ? 'hidden md:flex' : 'flex flex-1',
       )}>
 
-        {/* Search + category tabs */}
-        <div className="flex-shrink-0 px-5 pt-5 pb-3 space-y-3 border-b border-gold/10">
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ivory/30 pointer-events-none" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por nombre o SKU..."
-              className="w-full bg-navy-light border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-sm rounded-xl pl-10 pr-4 py-2.5 outline-none transition-colors"
-            />
+        {/* Search + Modo Tablet button + category tabs */}
+        <div className="flex-shrink-0 px-4 sm:px-5 pt-4 sm:pt-5 pb-3 space-y-3 border-b border-gold/10">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ivory/30 pointer-events-none" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar por nombre o SKU..."
+                className={clsx(
+                  'w-full bg-navy-light border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-sm rounded-xl pl-10 pr-4 outline-none transition-colors',
+                  isTabletMode ? 'min-h-[48px] text-base' : 'py-2.5',
+                )}
+              />
+            </div>
+            {!isSimplifiedMode && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = isTabletMode ? 'STANDARD' : 'TABLET';
+                  await setUiMode(next);
+                  toast.success(next === 'TABLET' ? 'Modo Tablet activado' : 'Modo Tablet desactivado');
+                }}
+                className={clsx(
+                  'flex-shrink-0 inline-flex items-center gap-2 px-3.5 rounded-xl text-xs font-bold border transition-all whitespace-nowrap',
+                  isTabletMode
+                    ? 'min-h-[48px] bg-gold text-navy border-gold shadow-lg shadow-gold/20'
+                    : 'py-2.5 bg-navy-light hover:bg-white/10 text-ivory/80 border-gold/20 hover:border-gold/45',
+                )}
+                title="Alternar Modo Tablet táctil (teclado numérico y botones amplios)"
+              >
+                <Tablet className="w-4 h-4" />
+                <span>{isTabletMode ? 'Modo Tablet ON' : 'Modo Tablet'}</span>
+              </button>
+            )}
           </div>
 
           {/* Category tabs — scrollable horizontal */}
@@ -491,7 +516,8 @@ export default function POSPage() {
             <button
               onClick={() => setActiveCategoryId('all')}
               className={clsx(
-                'flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-all border',
+                'flex-shrink-0 px-3 rounded-lg font-medium transition-all border',
+                isTabletMode ? 'min-h-[44px] px-4 text-sm font-bold' : 'py-1.5 text-xs',
                 activeCategoryId === 'all'
                   ? 'bg-gold/15 border-gold/35 text-gold'
                   : 'bg-navy-light border-gold/10 text-ivory/40 hover:text-ivory/70',
@@ -504,7 +530,8 @@ export default function POSPage() {
                 key={cat.id}
                 onClick={() => setActiveCategoryId(cat.id)}
                 className={clsx(
-                  'flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-all border',
+                  'flex-shrink-0 px-3 rounded-lg font-medium transition-all border',
+                  isTabletMode ? 'min-h-[44px] px-4 text-sm font-bold' : 'py-1.5 text-xs',
                   activeCategoryId === cat.id
                     ? 'bg-gold/15 border-gold/35 text-gold'
                     : 'bg-navy-light border-gold/10 text-ivory/40 hover:text-ivory/70',
@@ -942,22 +969,20 @@ export default function POSPage() {
 
                 {/* Selector de caja activa (Multi-Caja Concurrente) */}
                 {subscription?.hasCashRegister && openRegisters.length > 1 && (
-                  <div className="flex items-center justify-between gap-2 bg-white/5 border border-gold/15 rounded-xl px-3 py-2">
-                    <span className="text-[11px] text-ivory/55 font-medium flex-shrink-0">Caja activa:</span>
-                    <select
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-ivory/55 font-medium block">Caja activa</span>
+                    <CustomSelect
                       value={selectedCashRegisterId ?? ''}
-                      onChange={(e) => {
-                        setSelectedCashRegisterId(e.target.value || null);
-                        try { localStorage.setItem('pos_cash_register_id', e.target.value); } catch {}
+                      onChange={(val) => {
+                        setSelectedCashRegisterId(val || null);
+                        try { localStorage.setItem('pos_cash_register_id', val); } catch {}
                       }}
-                      className="bg-navy border border-gold/20 rounded-lg px-2 py-1 text-xs font-semibold text-gold outline-none"
-                    >
-                      {openRegisters.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.terminalName || 'Caja Principal'}
-                        </option>
-                      ))}
-                    </select>
+                      options={openRegisters.map((r) => ({
+                        value: r.id,
+                        label: r.terminalName || 'Caja Principal',
+                      }))}
+                      buttonClassName="py-1.5 text-xs font-semibold text-gold bg-navy border-gold/20"
+                    />
                   </div>
                 )}
 
