@@ -43,7 +43,13 @@ const fmtARS = (n: number | string) =>
 function minsAgo(iso: string) {
   const diff = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
   if (diff < 1) return 'ahora';
-  return `hace ${diff} min`;
+  if (diff < 60) return `hace ${diff} min`;
+  const hrs = Math.floor(diff / 60);
+  const remMin = diff % 60;
+  if (hrs < 24) return remMin > 0 ? `hace ${hrs}h ${remMin}m` : `hace ${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  const remHrs = hrs % 24;
+  return remHrs > 0 ? `hace ${days}d ${remHrs}h` : `hace ${days}d`;
 }
 
 interface QuickMenuItem {
