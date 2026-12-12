@@ -9,6 +9,8 @@ import {
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { useRealtime } from '@/context/RealtimeContext';
+import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
 
 interface MenuOrderItem {
   productId: string;
@@ -44,6 +46,8 @@ function minsAgo(iso: string) {
 
 export default function MonitorPedidosPage() {
   const { subscription, tenant } = useAuth();
+  const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon);
+  const monitorTitle = getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile);
   const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
   const [orders, setOrders] = useState<MenuOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,6 +77,10 @@ export default function MonitorPedidosPage() {
       document.removeEventListener('fullscreenchange', onFs);
     };
   }, [loadOrders]);
+
+  useRealtime(['kds:updated', 'table:updated'], () => {
+    loadOrders(true);
+  });
 
   const toggleFullscreen = async () => {
     try {
@@ -221,11 +229,11 @@ export default function MonitorPedidosPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-ivory flex items-center gap-2">
-            <ChefHat className="w-5 h-5 text-gold" />
-            Monitor de Pedidos / Cocina
+            <MonitorIcon className="w-5 h-5 text-gold" />
+            {monitorTitle}
           </h2>
           <p className="text-sm text-ivory/60 mt-0.5">
-            Gestión operativa diaria de pedidos en tiempo real, independiente de la edición de tu catálogo.
+            Gestión operativa diaria de pedidos en tiempo real, adaptada al rubro de tu comercio.
           </p>
         </div>
 

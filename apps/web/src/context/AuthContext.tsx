@@ -28,6 +28,8 @@ export interface AuthTenant {
   deliveryModes?: string[];
   businessProfile?: 'RETAIL' | 'GASTRONOMY' | 'SERVICES' | 'HYBRID';
   posCatalogSource?: 'INVENTORY' | 'MENU' | 'BOTH';
+  posTurnEnabled?: boolean;
+  orderMonitorIcon?: 'chef' | 'package' | 'clipboard' | 'bell' | 'truck' | 'bag';
   menuBannerUrl?: string | null;
   menuSubtitle?: string | null;
   menuAccentColor?: string | null;
@@ -88,6 +90,7 @@ interface LoginCredentials {
 interface AuthContextType extends AuthState {
   login: (credentials: LoginCredentials) => Promise<void>;
   pinLogin: (pin: string, tenantSlug: string) => Promise<void>;
+  demoLogin: (profile: 'GASTRONOMY' | 'RETAIL' | 'SERVICES' | 'HYBRID') => Promise<void>;
   logout: () => void;
   refreshSession: () => Promise<void>;
 }
@@ -188,7 +191,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  return <AuthContext.Provider value={{ ...state, login, pinLogin, logout, refreshSession: restoreSession }}>{children}</AuthContext.Provider>;
+  /** Demo Login por rubro: POST /api/auth/demo-login */
+  const demoLogin = async (profile: 'GASTRONOMY' | 'RETAIL' | 'SERVICES' | 'HYBRID') => {
+    const { data } = await api.post<{
+      token: string;
+      user: AuthUser;
+      tenant: AuthTenant;
+      subscription: AuthSubscription;
+    }>('/auth/demo-login', { profile });
+
+    localStorage.setItem('auth_token', data.token);
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `auth_token=${data.token}; path=/; max-age=${8 * 60 * 60}; SameSite=Lax${secure}`;
+
+    setState({
+      user: data.user,
+      tenant: data.tenant,
+      subscription: data.subscription,
+      isLoading: false,
+      isAuthenticated: true,
+    });
+  };
+
+  return <AuthContext.Provider value={{ ...state, login, pinLogin, demoLogin, logout, refreshSession: restoreSession }}>{children}</AuthContext.Provider>;
 }
 
 // ── Hook ─────────────────────────────────────────────────────────────────────

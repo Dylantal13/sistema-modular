@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
@@ -176,6 +176,7 @@ export default function POSPage() {
     total: number;
     items: CartItem[];
     paymentMethod: PaymentMethod;
+    turnNumber?: number | null;
   } | null>(null);
   const [submitError,  setSubmitError]  = useState<string | null>(null);
 
@@ -186,6 +187,61 @@ export default function POSPage() {
   const [tables, setTables] = useState<PosTableDTO[]>([]);
   const [selectedTableId, setSelectedTableId] = useState<string>('');
   const [sendingToTable, setSendingToTable] = useState(false);
+
+  // ── Sistema de Turnos en el POS ───────────────────────────────────────
+  const posTurnEnabled = Boolean(tenant?.posTurnEnabled);
+  const [assignTurn, setAssignTurn] = useState(true);
+  const [turnsModalOpen, setTurnsModalOpen] = useState(false);
+  const [advancingTurn, setAdvancingTurn] = useState(false);
+  const [turnQueue, setTurnQueue] = useState<{
+    currentCalled: { id: string; turnNumber: number; notes: string | null } | null;
+    waiting: Array<{ id: string; turnNumber: number; notes: string | null; total: string; createdAt: string }>;
+    completedCount: number;
+    nextTurnNumber: number;
+  }>({ currentCalled: null, waiting: [], completedCount: 0, nextTurnNumber: 1 });
+
+  const loadTurnQueue = useCallback(async () => {
+    if (!posTurnEnabled) return;
+    try {
+      const { data } = await api.get('/pos-turns/today');
+      setTurnQueue({
+        currentCalled: data.currentCalled ?? null,
+        waiting: data.waiting ?? [],
+        completedCount: data.completedCount ?? 0,
+        nextTurnNumber: data.nextTurnNumber ?? 1,
+      });
+    } catch {}
+  }, [posTurnEnabled]);
+
+  useEffect(() => {
+    loadTurnQueue();
+  }, [loadTurnQueue]);
+
+  const handleAdvanceNextTurn = async () => {
+    setAdvancingTurn(true);
+    try {
+      const { data } = await api.post<{ called: { id: string; turnNumber: number } | null }>('/pos-turns/next');
+      if (data.called) {
+        toast.success(`Llamando Turno #${String(data.called.turnNumber).padStart(3, '0')}`);
+      } else {
+        toast.info('No quedan turnos en espera');
+      }
+      await loadTurnQueue();
+    } catch {
+      toast.error('Error al avanzar turno');
+    } finally {
+      setAdvancingTurn(false);
+    }
+  };
+
+  const handleUpdateTurnStatus = async (saleId: string, turnStatus: 'WAITING' | 'CALLED' | 'COMPLETED') => {
+    try {
+      await api.patch(`/pos-turns/${saleId}`, { turnStatus });
+      await loadTurnQueue();
+    } catch {
+      toast.error('Error al actualizar turno');
+    }
+  };
 
   const tablesEnabled = Boolean(
     subscription?.hasTables &&
@@ -216,8 +272,9 @@ export default function POSPage() {
     } catch {}
   }, [tablesEnabled, loadTables]);
 
-  useRealtime(['table:updated', 'session:updated'], () => {
+  useRealtime(['table:updated', 'session:updated', 'kds:updated', 'sale:created'], () => {
     loadTables();
+    loadTurnQueue();
   });
 
   // ── Load catalog ──────────────────────────────────────────────────────
@@ -474,16 +531,22 @@ export default function POSPage() {
     try {
       const promoSummary = appliedPromos.length > 0 ? `Promos: ${appliedPromos.map((p) => p.name).join(' + ')}` : '';
       const finalNotes = [notes.trim(), promoSummary].filter(Boolean).join(' · ') || undefined;
-      const { data } = await api.post<{ id: string; total: string }>('/sales', {
+      const { data } = await api.post<{ id: string; total: string; turnNumber?: number | null }>('/sales', {
         paymentMethod,
         discount:  discountAmount,
         notes:     finalNotes,
         items:     cart.map((i) => ({ productId: i.productId, quantity: i.qty })),
         idempotencyKey,
         cashRegisterId: selectedCashRegisterId || undefined,
+        assignTurn: posTurnEnabled ? assignTurn : false,
       });
-      setSaleResult({ id: data.id, total: parseFloat(data.total), items: [...cart], paymentMethod });
-      toast.success(`Venta registrada · ${fmt(parseFloat(data.total))}`);
+      setSaleResult({ id: data.id, total: parseFloat(data.total), items: [...cart], paymentMethod, turnNumber: data.turnNumber ?? null });
+      toast.success(
+        data.turnNumber
+          ? `Venta registrada · Turno #${String(data.turnNumber).padStart(3, '0')} · ${fmt(parseFloat(data.total))}`
+          : `Venta registrada · ${fmt(parseFloat(data.total))}`,
+      );
+      if (posTurnEnabled) loadTurnQueue();
     } catch (err: unknown) {
       const errData = (err as { response?: { data?: { error?: string } } })?.response?.data;
       const msg = errData?.error ?? 'Error al procesar la venta. Intentá de nuevo.';
@@ -639,6 +702,50 @@ export default function POSPage() {
         <div className="flex-shrink-0 flex items-center gap-2 bg-red-500/10 border-b border-red-500/20 px-5 py-2 text-sm text-red-400">
           <WifiOff className="w-3.5 h-3.5" />
           <span>Sin conexión a internet — las ventas se guardarán localmente y se sincronizarán al reconectar.</span>
+        </div>
+      )}
+
+      {/* Barra de Turnos en vivo del POS (solo visible si el comercio activó Turnos en POS) */}
+      {posTurnEnabled && (
+        <div className="flex-shrink-0 flex items-center justify-between gap-3 flex-wrap bg-navy-light/90 border-b border-gold/15 px-4 sm:px-5 py-2">
+          <div className="flex items-center gap-3 flex-wrap text-xs">
+            <span className="inline-flex items-center gap-1.5 font-extrabold text-gold">
+              <Hash className="w-3.5 h-3.5" />
+              {turnQueue.currentCalled
+                ? `Llamando: #${String(turnQueue.currentCalled.turnNumber).padStart(3, '0')}`
+                : 'Sin turno en llamado'}
+            </span>
+            <span className="text-ivory/55">
+              En espera: <strong className="text-ivory">{turnQueue.waiting.length}</strong> · Próximo: <strong className="text-gold">#{String(turnQueue.nextTurnNumber).padStart(3, '0')}</strong>
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-ivory/70 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={assignTurn}
+                onChange={(e) => setAssignTurn(e.target.checked)}
+                className="accent-gold"
+              />
+              Asignar turno
+            </label>
+            <button
+              type="button"
+              onClick={() => setTurnsModalOpen(true)}
+              className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/80"
+            >
+              Ver cola ({turnQueue.waiting.length})
+            </button>
+            <button
+              type="button"
+              disabled={advancingTurn || (turnQueue.waiting.length === 0 && !turnQueue.currentCalled)}
+              onClick={handleAdvanceNextTurn}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light disabled:opacity-40 text-navy font-extrabold text-[11px]"
+            >
+              {advancingTurn ? <Loader2 className="w-3 h-3 animate-spin" /> : <ArrowRight className="w-3 h-3" />}
+              {turnQueue.waiting.length > 0 ? 'Siguiente turno' : 'Finalizar turno'}
+            </button>
+          </div>
         </div>
       )}
       <div className="flex flex-1 overflow-hidden">
@@ -924,6 +1031,11 @@ export default function POSPage() {
             </div>
             <div>
               <h3 className="text-lg font-bold text-ivory mb-1">¡Venta procesada!</h3>
+              {saleResult.turnNumber != null && (
+                <div className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gold/20 border border-gold/40 text-gold text-base font-extrabold mb-2">
+                  <Hash className="w-4 h-4" /> Turno #{String(saleResult.turnNumber).padStart(3, '0')}
+                </div>
+              )}
               <p className="text-sm text-ivory/40 mb-3">Total cobrado</p>
               <p className="text-4xl font-bold text-gold">{fmt(saleResult.total)}</p>
               <p className="text-xs text-ivory/25 mt-2 font-mono uppercase tracking-wider">
@@ -970,9 +1082,11 @@ export default function POSPage() {
           </div>
 
         ) : (
-          <>
+          <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+            {/* Cuerpo scrolleable: productos del ticket + resumen y pago */}
+            <div className="flex-1 overflow-y-auto min-h-0">
             {/* ── CART ITEMS ───────────────────────────────────── */}
-            <div className="flex-1 overflow-y-auto px-4 py-3">
+            <div className="px-4 py-3 min-h-[110px]">
               {cart.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full gap-3 text-center py-12">
                   <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center">
@@ -1037,7 +1151,7 @@ export default function POSPage() {
 
             {/* ── SUMMARY + PAYMENT ────────────────────────────── */}
             {(cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
-              <div className="flex-shrink-0 border-t border-gold/10 px-5 pt-4 pb-5 space-y-4">
+              <div className="border-t border-gold/10 px-4 pt-3 pb-4 space-y-3">
 
                 {/* Totals */}
                 <div className="space-y-2">
@@ -1098,8 +1212,8 @@ export default function POSPage() {
 
                   {/* Total */}
                   <div className="flex items-center justify-between pt-2 border-t border-gold/10">
-                    <span className="text-base font-bold text-ivory">Total</span>
-                    <span className="text-3xl font-bold text-gold tabular-nums">{fmt(total)}</span>
+                    <span className="text-sm font-bold text-ivory">Total</span>
+                    <span className="text-2xl font-extrabold text-gold tabular-nums">{fmt(total)}</span>
                   </div>
                 </div>
 
@@ -1138,39 +1252,54 @@ export default function POSPage() {
                         />
                       </div>
                     </div>
-                    {/* Botones rápidos de billetes */}
-                    <div className="grid grid-cols-4 gap-1.5">
+                    {/* Botones rápidos de billetes (única fila, sin duplicar) */}
+                    <div className="grid grid-cols-5 gap-1">
                       <button
                         type="button"
                         onClick={() => setCashReceived(String(total))}
-                        className="text-[11px] font-medium py-1 rounded-lg bg-white/5 hover:bg-gold/15 text-ivory/60 hover:text-gold border border-gold/10 transition-colors"
+                        className="text-[11px] font-bold py-1.5 rounded-lg bg-white/5 hover:bg-gold/15 text-ivory/75 hover:text-gold border border-gold/15 transition-colors"
                       >
                         Exacto
                       </button>
-                      {[5000, 10000, 20000].map((bill) => (
+                      {[1000, 5000, 10000, 20000].map((bill) => (
                         <button
                           key={bill}
                           type="button"
                           onClick={() => setCashReceived(String((parseFloat(cashReceived) || 0) + bill))}
-                          className="text-[11px] font-medium py-1 rounded-lg bg-white/5 hover:bg-gold/15 text-ivory/60 hover:text-gold border border-gold/10 transition-colors tabular-nums"
+                          className="text-[11px] font-bold py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 text-gold border border-gold/20 transition-colors tabular-nums"
                         >
                           +{bill / 1000}k
                         </button>
                       ))}
                     </div>
-                    {isTabletMode && (
-                      <div className="pt-2">
-                        <TouchNumpad
-                          value={cashReceived}
-                          onChange={setCashReceived}
-                          quickAmounts={[1000, 2000, 5000, 10000, 20000]}
-                        />
+
+                    {/* Vuelto / Falta bien destacado */}
+                    {change !== null && (
+                      <div
+                        className={clsx(
+                          'flex items-center justify-between px-3.5 py-2 rounded-xl border',
+                          change < 0
+                            ? 'bg-red-500/12 border-red-500/30 text-red-300'
+                            : 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300',
+                        )}
+                      >
+                        <span className="text-xs font-bold uppercase tracking-wide">
+                          {change < 0 ? 'Falta' : 'Vuelto'}
+                        </span>
+                        <span className="text-xl font-extrabold tabular-nums">
+                          {fmt(Math.abs(change))}
+                        </span>
                       </div>
                     )}
-                    {change !== null && (
-                      <div className={`flex items-center justify-between px-1 ${change < 0 ? 'text-red-400' : 'text-green-400'}`}>
-                        <span className="text-xs">{change < 0 ? 'Falta' : 'Vuelto'}</span>
-                        <span className="text-sm font-bold tabular-nums">{fmt(Math.abs(change))}</span>
+
+                    {isTabletMode && (
+                      <div className="pt-1">
+                        <TouchNumpad
+                          compact
+                          quickAmounts={[]}
+                          value={cashReceived}
+                          onChange={setCashReceived}
+                        />
                       </div>
                     )}
                   </div>
@@ -1230,8 +1359,13 @@ export default function POSPage() {
                     <p className="text-xs text-red-400 leading-relaxed">{submitError}</p>
                   </div>
                 )}
+              </div>
+            )}
+            </div>
 
-                {/* Process button / Acciones de Mesa */}
+            {/* Footer fijo inferior: botones de Cobro / Mesa siempre visibles sin desborde */}
+            {(cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
+              <div className="flex-shrink-0 border-t border-gold/15 bg-navy-light px-4 py-3">
                 {selectedTable ? (
                   <div className="space-y-2">
                     {cart.length > 0 && (
@@ -1239,7 +1373,7 @@ export default function POSPage() {
                         type="button"
                         onClick={handleSendCartToTable}
                         disabled={sendingToTable || isProcessing}
-                        className="w-full min-h-[48px] bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-navy font-extrabold text-sm py-3 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
+                        className="w-full min-h-[44px] bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-navy font-extrabold text-sm py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
                       >
                         {sendingToTable ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChefHat className="w-4 h-4" />}
                         Enviar a Mesa {selectedTable.number} y KDS
@@ -1250,7 +1384,7 @@ export default function POSPage() {
                       data-tour="pos-checkout"
                       onClick={handleCheckoutSelectedTable}
                       disabled={isProcessing || sendingToTable || (cart.length === 0 && !selectedTable.activeSession)}
-                      className="w-full min-h-[48px] bg-gold hover:bg-gold-light active:scale-[0.99] disabled:opacity-40 text-navy font-bold text-sm py-3 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-gold/20"
+                      className="w-full min-h-[44px] bg-gold hover:bg-gold-light active:scale-[0.99] disabled:opacity-40 text-navy font-bold text-sm py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-gold/20"
                     >
                       {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                       Cobrar Mesa {selectedTable.number} ({fmt((selectedTable.activeSession?.remainingAmount ?? 0) + total)})
@@ -1261,7 +1395,7 @@ export default function POSPage() {
                     data-tour="pos-checkout"
                     onClick={() => (isSimplifiedMode ? setConfirmSimpleCharge(true) : handleProcessSale(false))}
                     disabled={isProcessing || cart.length === 0}
-                    className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-bold py-3.5 rounded-xl transition-colors shadow-lg shadow-gold/20"
+                    className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-bold py-3 rounded-xl transition-colors shadow-lg shadow-gold/20"
                   >
                     {isProcessing ? (
                       <>
@@ -1278,10 +1412,70 @@ export default function POSPage() {
                 )}
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
       </div>
+
+      {/* ── MODAL COLA DE TURNOS DEL DÍA (POS) ── */}
+      {turnsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="w-full max-w-md max-h-[85vh] rounded-3xl bg-navy-light border border-gold/25 flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-4 border-b border-ivory/10 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-ivory flex items-center gap-2">
+                  <Hash className="w-4 h-4 text-gold" /> Cola de Turnos de Hoy
+                </h3>
+                <p className="text-xs text-ivory/50">Completados hoy: {turnQueue.completedCount}</p>
+              </div>
+              <button onClick={() => setTurnsModalOpen(false)} className="p-2 text-ivory/50 hover:text-ivory"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-3">
+              {turnQueue.currentCalled && (
+                <div className="rounded-2xl bg-gold/15 border border-gold/40 p-3.5 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-gold">En llamado ahora</span>
+                    <p className="text-xl font-extrabold text-ivory">Turno #{String(turnQueue.currentCalled.turnNumber).padStart(3, '0')}</p>
+                  </div>
+                  <button
+                    onClick={() => handleUpdateTurnStatus(turnQueue.currentCalled!.id, 'COMPLETED')}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+                  >
+                    Completar
+                  </button>
+                </div>
+              )}
+
+              {turnQueue.waiting.length === 0 ? (
+                <p className="text-xs text-ivory/45 text-center py-6">No hay turnos en espera.</p>
+              ) : (
+                turnQueue.waiting.map((t) => (
+                  <div key={t.id} className="rounded-xl bg-navy border border-ivory/10 p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-extrabold text-ivory">Turno #{String(t.turnNumber).padStart(3, '0')}</p>
+                      <p className="text-[11px] text-ivory/50">{fmt(Number(t.total))}{t.notes ? ` · ${t.notes}` : ''}</p>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button
+                        onClick={() => handleUpdateTurnStatus(t.id, 'CALLED')}
+                        className="px-3 py-1.5 rounded-lg bg-gold text-navy text-xs font-bold"
+                      >
+                        Llamar
+                      </button>
+                      <button
+                        onClick={() => handleUpdateTurnStatus(t.id, 'COMPLETED')}
+                        className="px-2.5 py-1.5 rounded-lg bg-white/10 text-ivory/75 text-xs font-semibold"
+                      >
+                        Listo
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── MODAL CONFIRMACIÓN EXPLÍCITA (MODO SIMPLIFICADO) ── */}
       {confirmSimpleCharge && (

@@ -6,7 +6,8 @@ import { randomUUID } from 'crypto';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
-import { resolvePlanTier } from '../lib/plan-catalog';
+import { resolvePlanTier, PLAN_CATALOG } from '../lib/plan-catalog';
+import { BUSINESS_PROFILES, BusinessProfileKey } from '../lib/business-profiles';
 
 const router = Router();
 
@@ -42,7 +43,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
       select: {
         id: true, name: true, slug: true, isActive: true, address: true, phone: true,
         disabledModules: true, operatesWithTables: true, deliveryModes: true,
-        businessProfile: true, posCatalogSource: true,
+        businessProfile: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true,
         menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true,
         orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true,
         franchiseId: true, branchCode: true, isHeadquarters: true,
@@ -102,7 +103,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, posCatalogSource: tenant.posCatalogSource, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
       subscription: { ...subscription, planName: tenant.plan?.name || null },
     });
   } catch (err: unknown) {
@@ -157,7 +158,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour, avatarUrl: matched.avatarUrl, permissions: matched.permissions, uiMode: matched.uiMode, franchiseId: matched.franchiseId },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, posCatalogSource: tenant.posCatalogSource, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
       subscription: { ...subscription, planName: planData2?.name || null },
     });
   } catch (err: unknown) {
@@ -207,7 +208,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, posCatalogSource: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
+        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
@@ -255,6 +256,9 @@ const updateTenantSelfSchema = z.object({
   deliveryModes: z.array(z.enum(['TABLE', 'TAKEAWAY', 'DELIVERY'])).min(1, 'Debe haber al menos una modalidad activa').optional(),
   businessProfile: z.enum(['RETAIL', 'GASTRONOMY', 'SERVICES', 'HYBRID']).optional(),
   posCatalogSource: z.enum(['INVENTORY', 'MENU', 'BOTH']).optional(),
+  posTurnEnabled: z.boolean().optional(),
+  orderMonitorIcon: z.enum(['chef', 'package', 'clipboard', 'bell', 'truck', 'bag']).optional(),
+  applyProfileDefaults: z.boolean().optional(),
   menuBannerUrl: z.string().max(4_000_000, 'La imagen de portada es demasiado pesada').nullable().optional(),
   menuSubtitle: z.string().trim().max(180).nullable().optional(),
   menuAccentColor: z.string().trim().max(20).nullable().optional(),
@@ -283,8 +287,28 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
       }
     }
 
+    const profilePreset = d.businessProfile && d.applyProfileDefaults
+      ? BUSINESS_PROFILES[d.businessProfile as BusinessProfileKey]
+      : null;
+
+    const resolvedDisabledModules = profilePreset
+      ? profilePreset.defaultDisabledModules
+      : d.disabledModules;
+    const resolvedOperatesWithTables = profilePreset
+      ? profilePreset.operatesWithTables
+      : d.operatesWithTables;
+    const resolvedPosCatalogSource = profilePreset
+      ? profilePreset.posCatalogSource
+      : d.posCatalogSource;
+    const resolvedPosTurnEnabled = profilePreset
+      ? profilePreset.posTurnEnabled
+      : d.posTurnEnabled;
+    const resolvedOrderMonitorIcon = profilePreset
+      ? profilePreset.orderMonitorIcon
+      : d.orderMonitorIcon;
+
     let nextDeliveryModes = d.deliveryModes;
-    if (d.operatesWithTables === false && nextDeliveryModes) {
+    if (resolvedOperatesWithTables === false && nextDeliveryModes) {
       nextDeliveryModes = nextDeliveryModes.filter((m) => m !== 'TABLE');
       if (nextDeliveryModes.length === 0) nextDeliveryModes = ['TAKEAWAY'];
     }
@@ -296,18 +320,20 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.slug !== undefined ? { slug: d.slug } : {}),
         ...(d.phone !== undefined ? { phone: d.phone || null } : {}),
         ...(d.address !== undefined ? { address: d.address || null } : {}),
-        ...(d.disabledModules !== undefined ? { disabledModules: d.disabledModules } : {}),
-        ...(d.operatesWithTables !== undefined ? { operatesWithTables: d.operatesWithTables } : {}),
+        ...(resolvedDisabledModules !== undefined ? { disabledModules: resolvedDisabledModules } : {}),
+        ...(resolvedOperatesWithTables !== undefined ? { operatesWithTables: resolvedOperatesWithTables } : {}),
         ...(nextDeliveryModes !== undefined ? { deliveryModes: nextDeliveryModes } : {}),
         ...(d.businessProfile !== undefined ? { businessProfile: d.businessProfile } : {}),
-        ...(d.posCatalogSource !== undefined ? { posCatalogSource: d.posCatalogSource } : {}),
+        ...(resolvedPosCatalogSource !== undefined ? { posCatalogSource: resolvedPosCatalogSource } : {}),
+        ...(resolvedPosTurnEnabled !== undefined ? { posTurnEnabled: resolvedPosTurnEnabled } : {}),
+        ...(resolvedOrderMonitorIcon !== undefined ? { orderMonitorIcon: resolvedOrderMonitorIcon } : {}),
         ...(d.menuBannerUrl !== undefined ? { menuBannerUrl: d.menuBannerUrl || null } : {}),
         ...(d.menuSubtitle !== undefined ? { menuSubtitle: d.menuSubtitle || null } : {}),
         ...(d.menuAccentColor !== undefined ? { menuAccentColor: d.menuAccentColor || null } : {}),
         ...(d.orderNotifyWhatsappEnabled !== undefined ? { orderNotifyWhatsappEnabled: d.orderNotifyWhatsappEnabled } : {}),
         ...(d.orderNotifyWhatsappPhones !== undefined ? { orderNotifyWhatsappPhones: d.orderNotifyWhatsappPhones.map((p) => p.replace(/\D/g, '')).filter(Boolean) } : {}),
       },
-      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, posCatalogSource: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
     });
 
     await prisma.auditLog.create({
@@ -759,6 +785,182 @@ router.get('/transfer-proofs', authenticate, requireAdmin, async (req: Request, 
   } catch (err) {
     console.error('[Transfer Proofs GET]', err);
     res.status(500).json({ error: 'Error al cargar comprobantes' });
+  }
+});
+
+// ── POST /api/auth/demo-login — Acceso instantáneo a negocios demo por rubro ──
+const DEMO_SPECS: Record<BusinessProfileKey, {
+  slug: string;
+  name: string;
+  email: string;
+  address: string;
+  items: Array<{ name: string; category: string; scope: 'MENU' | 'INVENTORY'; price: number; stock: number; isService?: boolean; showInMenu?: boolean }>;
+}> = {
+  GASTRONOMY: {
+    slug: 'demo-gastro',
+    name: 'Bistró Demo',
+    email: 'demo@bistro.local',
+    address: 'Av. Santa Fe 1420, CABA',
+    items: [
+      { name: 'Hamburguesa Doble Cheddar', category: 'Platos Principales', scope: 'MENU', price: 11500, stock: 0 },
+      { name: 'Milanesa Napolitana con Fritas', category: 'Platos Principales', scope: 'MENU', price: 13800, stock: 0 },
+      { name: 'Empanadas de Carne (x3)', category: 'Entradas', scope: 'MENU', price: 5400, stock: 0 },
+      { name: 'Coca-Cola 500ml', category: 'Bebidas', scope: 'INVENTORY', price: 2800, stock: 36, showInMenu: true },
+      { name: 'Cerveza Artesanal IPA 473ml', category: 'Bebidas', scope: 'INVENTORY', price: 4200, stock: 24, showInMenu: true },
+    ],
+  },
+  RETAIL: {
+    slug: 'demo-ferreteria',
+    name: 'Ferretería Demo',
+    email: 'demo@ferreteria.local',
+    address: 'Av. Rivadavia 5210, CABA',
+    items: [
+      { name: 'Martillo Carpintero 500g', category: 'Herramientas', scope: 'INVENTORY', price: 12500, stock: 18 },
+      { name: 'Juego Destornilladores x6', category: 'Herramientas', scope: 'INVENTORY', price: 16900, stock: 12 },
+      { name: 'Pintura Látex Interior 4L', category: 'Pinturería', scope: 'INVENTORY', price: 28500, stock: 9 },
+      { name: 'Cinta Métrica 5m', category: 'Medición', scope: 'INVENTORY', price: 4800, stock: 25 },
+    ],
+  },
+  SERVICES: {
+    slug: 'demo-servicios',
+    name: 'Estudio Demo',
+    email: 'demo@estudio.local',
+    address: 'Palermo Soho 840, CABA',
+    items: [
+      { name: 'Corte + Lavado', category: 'Servicios', scope: 'INVENTORY', price: 14000, stock: 0, isService: true },
+      { name: 'Coloración Completa', category: 'Servicios', scope: 'INVENTORY', price: 32000, stock: 0, isService: true },
+      { name: 'Shampoo Nutritivo 300ml', category: 'Productos', scope: 'INVENTORY', price: 9500, stock: 15 },
+    ],
+  },
+  HYBRID: {
+    slug: 'demo-hibrido',
+    name: 'Café & Tienda Demo',
+    email: 'demo@hibrido.local',
+    address: 'Belgrano 2110, CABA',
+    items: [
+      { name: 'Flat White Especialidad', category: 'Cafetería', scope: 'MENU', price: 4200, stock: 0 },
+      { name: 'Croissant de Manteca', category: 'Pastelería', scope: 'MENU', price: 3100, stock: 0 },
+      { name: 'Café en Grano Colombia 250g', category: 'Tienda', scope: 'INVENTORY', price: 14500, stock: 20, showInMenu: true },
+      { name: 'Taza Cerámica Artesanal', category: 'Tienda', scope: 'INVENTORY', price: 11200, stock: 10 },
+    ],
+  },
+};
+
+router.post('/demo-login', async (req: Request, res: Response) => {
+  try {
+    const { profile } = z.object({
+      profile: z.enum(['GASTRONOMY', 'RETAIL', 'SERVICES', 'HYBRID']),
+    }).parse(req.body);
+
+    const spec = DEMO_SPECS[profile];
+    const preset = BUSINESS_PROFILES[profile];
+    const proTier = PLAN_CATALOG.PRO;
+
+    let tenant = await prisma.tenant.findUnique({ where: { slug: spec.slug } });
+
+    if (!tenant) {
+      const passwordHash = await bcrypt.hash('demo1234', 10);
+      tenant = await prisma.$transaction(async (tx) => {
+        const t = await tx.tenant.create({
+          data: {
+            name: spec.name,
+            slug: spec.slug,
+            email: spec.email,
+            address: spec.address,
+            businessProfile: preset.key,
+            posCatalogSource: preset.posCatalogSource,
+            operatesWithTables: preset.operatesWithTables,
+            posTurnEnabled: preset.posTurnEnabled,
+            orderMonitorIcon: preset.orderMonitorIcon,
+            disabledModules: preset.defaultDisabledModules,
+          },
+        });
+        await tx.subscription.create({
+          data: {
+            tenantId: t.id,
+            plan: proTier.enumValue,
+            ...proTier.features,
+            isActive: true,
+            paymentStatus: 'paid',
+          },
+        });
+        await tx.user.create({
+          data: {
+            tenantId: t.id,
+            name: `Admin ${preset.shortLabel}`,
+            email: spec.email,
+            passwordHash,
+            role: 'ADMIN',
+            hideOnboardingTour: true,
+          },
+        });
+
+        // Seed productos / platos de ejemplo
+        for (const it of spec.items) {
+          const cat = await tx.category.upsert({
+            where: { tenantId_name_scope: { tenantId: t.id, name: it.category, scope: it.scope } },
+            update: {},
+            create: { tenantId: t.id, name: it.category, scope: it.scope },
+          });
+          await tx.product.create({
+            data: {
+              tenantId: t.id,
+              categoryId: cat.id,
+              name: it.name,
+              scope: it.scope,
+              price: it.price,
+              stock: it.stock,
+              isService: Boolean(it.isService),
+              showInMenu: Boolean(it.showInMenu),
+            },
+          });
+        }
+        return t;
+      });
+    } else {
+      // Asegurar que el demo conserve su configuración de perfil
+      tenant = await prisma.tenant.update({
+        where: { id: tenant.id },
+        data: {
+          businessProfile: preset.key,
+          posCatalogSource: preset.posCatalogSource,
+          operatesWithTables: preset.operatesWithTables,
+          posTurnEnabled: preset.posTurnEnabled,
+          orderMonitorIcon: preset.orderMonitorIcon,
+          disabledModules: preset.defaultDisabledModules,
+        },
+      });
+    }
+
+    const user = await prisma.user.findFirst({
+      where: { tenantId: tenant.id, role: 'ADMIN', isActive: true, deletedAt: null },
+    });
+    if (!user) { res.status(500).json({ error: 'Usuario demo no disponible' }); return; }
+
+    const subscription = await prisma.subscription.findUnique({ where: { tenantId: tenant.id } });
+    const token = jwt.sign(
+      { userId: user.id, tenantId: tenant.id, role: user.role },
+      process.env.API_SECRET_KEY as string,
+      { expiresIn: '8h' },
+    );
+
+    res.json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },
+      tenant: {
+        id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone,
+        disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables,
+        deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile,
+        posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled,
+        orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl,
+        menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor,
+      },
+      subscription: subscription ? { ...subscription, planName: 'Pro' } : null,
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Rubro demo inválido' }); return; }
+    console.error('[Demo Login POST]', err);
+    res.status(500).json({ error: 'Error al iniciar sesión demo' });
   }
 });
 

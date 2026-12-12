@@ -46,6 +46,7 @@ import { motion } from 'framer-motion';
 import UpgradeModal from './UpgradeModal';
 import BrandLogo from '@/components/ui/BrandLogo';
 import { getPlanTierMeta } from '@/lib/plan-catalog';
+import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
 import { useState, useEffect, useMemo, useRef } from 'react';
 
 const SIDEBAR_MIN_WIDTH = 216;
@@ -106,7 +107,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/financiero',       label: 'Finanzas',         icon: TrendingUp,    flag: 'hasFinancialReports', adminOnly: true, group: 'finanzas' },
 
   // Administración
-  { href: '/employees',      label: 'Personal y Nómina', icon: Users,       flag: null,               adminOnly: true, group: 'sistema' },
+  { href: '/employees',      label: 'Personal',          icon: Users,       flag: null,               adminOnly: true, group: 'sistema' },
   { href: '/franquicias',    label: 'Franquicias HQ',    icon: Building2,   flag: 'hasFranchise',     adminOnly: true, group: 'sistema' },
   { href: '/notificaciones', label: 'Alertas',           icon: Bell,        flag: 'hasNotifications', adminOnly: true, group: 'sistema' },
   { href: '/audit',          label: 'Auditoría',      icon: ShieldCheck, flag: null,               adminOnly: true, group: 'sistema' },
@@ -257,7 +258,15 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   // Si el comercio contrató SOLO Carta Digital (hasMenu sin hasPOS), ocultar Inventario/Categorías redundantes
   const isMenuOnly = Boolean(subscription?.hasMenu && !subscription?.hasPOS);
-  const roleFiltered = NAV_ITEMS.filter((item) => {
+  const dynamicNavItems = useMemo(() => {
+    const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon);
+    const monitorLabel = getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile);
+    return NAV_ITEMS.map((item) =>
+      item.href === '/pedidos' ? { ...item, icon: MonitorIcon, label: monitorLabel } : item,
+    );
+  }, [tenant?.orderMonitorIcon, tenant?.businessProfile]);
+
+  const roleFiltered = dynamicNavItems.filter((item) => {
     if (item.adminOnly && user?.role !== 'ADMIN') return false;
     if (isMenuOnly && (item.href === '/inventory' || item.href === '/categories')) return false;
     // Ocultar módulos que el propio comercio desactivó en Configuración > Módulos de tu plan

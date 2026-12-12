@@ -95,6 +95,10 @@ model Tenant {
   businessProfile    String   @default("RETAIL")
   /// Fuente de productos en el POS: INVENTORY | MENU | BOTH
   posCatalogSource   String   @default("INVENTORY")
+  /// Habilita numeración y cola de turnos en el POS
+  posTurnEnabled     Boolean  @default(false)
+  /// Ícono personalizable del Monitor de Pedidos: chef | package | clipboard | bell | truck | bag
+  orderMonitorIcon   String   @default("chef")
   menuBannerUrl      String?  @db.Text
   menuSubtitle       String?
   menuAccentColor    String?
@@ -567,6 +571,10 @@ model Sale {
   cashRegisterId String?
   /// Sesión de mesa desde la cual se cobró esta venta (si aplica)
   tableSessionId String?
+  /// Número de turno diario asignado en el POS (ej: 1, 2, 3...)
+  turnNumber     Int?
+  /// Estado del turno en el POS: WAITING | CALLED | COMPLETED
+  turnStatus     String?
   /// Soft delete — si está seteado, la venta fue anulada
   deletedAt      DateTime?
 

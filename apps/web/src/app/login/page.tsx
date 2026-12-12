@@ -3,12 +3,13 @@
 import { useState, useEffect, FormEvent, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Layers, Eye, EyeOff, Loader2, AlertCircle, Hash } from 'lucide-react';
+import { Layers, Eye, EyeOff, Loader2, AlertCircle, Hash, UtensilsCrossed, Wrench, Scissors, Sparkles } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import BrandLogo from '@/components/ui/BrandLogo';
 
 export default function LoginPage() {
-  const { login, pinLogin, isAuthenticated } = useAuth();
+  const { login, pinLogin, demoLogin, isAuthenticated } = useAuth();
+  const [demoLoading, setDemoLoading] = useState<string | null>(null);
   const router = useRouter();
 
   // ── Mode toggle ───────────────────────────────────────────────────────
@@ -219,6 +220,49 @@ export default function LoginPage() {
               </div>
             </form>
           )}
+
+          {/* ── Demos por tipo de negocio ─────────────────────────────────── */}
+          <div className="mt-6 pt-5 border-t border-ivory/10 space-y-2.5">
+            <p className="text-[11px] font-semibold text-ivory/50 text-center">
+              ¿Querés probarlo? Ingresá a un negocio demo por rubro
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                { profile: 'GASTRONOMY', label: 'Gastronomía',   sub: 'Bistró + Mesas',   icon: UtensilsCrossed },
+                { profile: 'RETAIL',     label: 'Ferretería',    sub: 'Stock + POS',      icon: Wrench },
+                { profile: 'SERVICES',   label: 'Servicios',     sub: 'Turnos + Abonos',  icon: Scissors },
+                { profile: 'HYBRID',     label: 'Híbrido',       sub: 'Café + Tienda',    icon: Sparkles },
+              ] as const).map((d) => (
+                <button
+                  key={d.profile}
+                  type="button"
+                  disabled={Boolean(demoLoading) || isLoading}
+                  onClick={async () => {
+                    setError(null);
+                    setDemoLoading(d.profile);
+                    try {
+                      await demoLogin(d.profile);
+                      window.location.replace('/dashboard');
+                    } catch {
+                      setError('No se pudo iniciar la demo. Intentá nuevamente.');
+                      setDemoLoading(null);
+                    }
+                  }}
+                  className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/10 hover:border-gold/35 text-left transition-all disabled:opacity-50"
+                >
+                  {demoLoading === d.profile ? (
+                    <Loader2 className="w-4 h-4 text-gold animate-spin flex-shrink-0" />
+                  ) : (
+                    <d.icon className="w-4 h-4 text-gold flex-shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ivory truncate">{d.label}</p>
+                    <p className="text-[10px] text-ivory/45 truncate">{d.sub}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
 
           {/* ── PIN form ───────────────────────────────────────────────────── */}
           {mode === 'pin' && (

@@ -2,8 +2,10 @@
 
 import { useState, useEffect, ReactNode } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
+import { Lock } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useUiMode } from '@/context/UiModeContext';
 import Sidebar from './Sidebar';
@@ -11,12 +13,27 @@ import Topbar from './Topbar';
 import ProductTour from '@/components/onboarding/ProductTour';
 import SimplifiedShell from '@/components/simplified/SimplifiedShell';
 
+const ROUTE_MODULE_GUARD: Record<string, string> = {
+  '/pos':              'hasPOS',
+  '/mesas':            'hasTables',
+  '/pedidos':          'mod:pedidos',
+  '/carta':            'hasMenu',
+  '/promociones':      'mod:promociones',
+  '/ventas':           'mod:ventas',
+  '/caja':             'hasCashRegister',
+  '/turnos':           'hasAppointments',
+  '/abonos':           'mod:abonos',
+  '/expiry':           'hasExpiry',
+  '/cotizaciones':     'hasQuotes',
+  '/inventory':        'mod:inventory',
+};
+
 interface DashboardShellProps {
   children: ReactNode;
 }
 
 export default function DashboardShell({ children }: DashboardShellProps) {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, tenant, user } = useAuth();
   const { isSimplifiedMode } = useUiMode();
   const router = useRouter();
   const pathname = usePathname();
@@ -46,8 +63,33 @@ export default function DashboardShell({ children }: DashboardShellProps) {
 
   if (!isAuthenticated) return null;
 
+  // Restricción consistente por rubro / módulos deshabilitados al navegar por URL directa
+  const guardKey = ROUTE_MODULE_GUARD[pathname];
+  const isRouteRestricted = Boolean(guardKey && (tenant?.disabledModules ?? []).includes(guardKey));
+  const renderedContent = isRouteRestricted ? (
+    <div className="max-w-lg mx-auto py-16 text-center space-y-4">
+      <div className="w-12 h-12 rounded-2xl bg-gold/10 border border-gold/25 flex items-center justify-center mx-auto">
+        <Lock className="w-6 h-6 text-gold" />
+      </div>
+      <h2 className="text-lg font-bold text-ivory">Módulo desactivado para tu rubro actual</h2>
+      <p className="text-sm text-ivory/55">
+        Esta sección está oculta según la configuración del negocio. Podés habilitarla nuevamente desde Configuración si la necesitás.
+      </p>
+      <div className="flex justify-center gap-2 pt-2">
+        <Link href="/dashboard" className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-ivory text-xs font-bold">
+          Volver al Inicio
+        </Link>
+        {user?.role === 'ADMIN' && (
+          <Link href="/settings" className="px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold">
+            Ir a Configuración
+          </Link>
+        )}
+      </div>
+    </div>
+  ) : children;
+
   if (isSimplifiedMode) {
-    return <SimplifiedShell>{children}</SimplifiedShell>;
+    return <SimplifiedShell>{renderedContent}</SimplifiedShell>;
   }
 
   const isPos = pathname === '/pos';
@@ -74,7 +116,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
               className={clsx(isPos ? 'h-full' : 'min-h-full pb-8 md:pb-10')}
             >
-              {children}
+              {renderedContent}
             </motion.div>
           </AnimatePresence>
         </main>

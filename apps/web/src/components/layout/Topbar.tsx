@@ -10,6 +10,7 @@ import { useTheme } from '@/context/ThemeContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import { useTour } from '@/context/TourContext';
 import { getPlanTierMeta } from '@/lib/plan-catalog';
+import { getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
 
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard':        'Dashboard',
@@ -58,7 +59,10 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
   const activeTier = getPlanTierMeta(subscription?.planName || subscription?.plan);
   const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
 
-  const title = PAGE_TITLES[pathname] ?? 'Sistema Modular';
+  const title =
+    pathname === '/pedidos'
+      ? getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile)
+      : (PAGE_TITLES[pathname] ?? 'Sistema Modular');
 
   return (
     <header

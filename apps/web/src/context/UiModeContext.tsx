@@ -38,21 +38,23 @@ export function UiModeProvider({ children }: { children: ReactNode }) {
     }
   }, [user?.uiMode]);
 
-  // Aplica atributo en <html> para que CSS global pueda escalar tipografía y áreas táctiles
+  // Aplica atributo en <html> solo cuando el usuario está autenticado; limpia al cerrar sesión
   useEffect(() => {
     const el = document.documentElement;
-    el.setAttribute('data-ui-mode', uiMode);
-    if (uiMode === 'SIMPLIFIED') {
+    const effectiveMode: UiMode = isAuthenticated ? uiMode : 'STANDARD';
+    el.setAttribute('data-ui-mode', effectiveMode);
+    if (effectiveMode === 'SIMPLIFIED') {
       el.style.fontSize = '19px';
-    } else if (uiMode === 'TABLET') {
+    } else if (effectiveMode === 'TABLET') {
       el.style.fontSize = '16.5px';
     } else {
       el.style.fontSize = '';
     }
     return () => {
       el.style.fontSize = '';
+      el.removeAttribute('data-ui-mode');
     };
-  }, [uiMode]);
+  }, [uiMode, isAuthenticated]);
 
   const setUiMode = useCallback(async (mode: UiMode) => {
     setUiModeState(mode);

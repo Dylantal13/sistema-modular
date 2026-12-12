@@ -13,6 +13,8 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useUiMode, type UiMode } from '@/context/UiModeContext';
+import { ORDER_MONITOR_ICONS, type OrderMonitorIconKey } from '@/lib/business-profiles';
+import { getOrderMonitorIcon } from '@/components/ui/OrderMonitorIcon';
 import AvatarCropModal from '@/components/ui/AvatarCropModal';
 import BankTransferModal from '@/components/billing/BankTransferModal';
 import { PLAN_TIERS, PLAN_TIER_RANK, PlanTierUI, getPlanTierMeta, fmtARS } from '@/lib/plan-catalog';
@@ -817,11 +819,10 @@ export default function SettingsPage() {
                       try {
                         await api.patch('/auth/tenant', {
                           businessProfile: preset.profile,
-                          posCatalogSource: preset.source,
-                          operatesWithTables: preset.tables,
+                          applyProfileDefaults: true,
                         });
                         await refreshSession();
-                        toast.success(`Perfil actualizado a ${preset.title}`);
+                        toast.success(`Rubro actualizado a ${preset.title}. Módulos y POS adaptados.`);
                       } catch (err: any) {
                         toast.error(err?.response?.data?.error ?? 'Error al guardar perfil');
                       } finally {
@@ -842,6 +843,90 @@ export default function SettingsPage() {
                   </button>
                 );
               })}
+            </div>
+
+            {/* Turnos en POS + Ícono del Monitor de Pedidos */}
+            <div className="pt-3 border-t border-ivory/10 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="rounded-xl bg-white/5 border border-ivory/10 p-3.5 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-ivory">Sistema de Turnos en el POS</p>
+                  <p className="text-[11px] text-ivory/45 mt-0.5">
+                    Asigna número de turno correlativo diario en cada venta y permite llamar al siguiente.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingProfileCfg}
+                  onClick={async () => {
+                    setSavingProfileCfg(true);
+                    try {
+                      const next = !tenant?.posTurnEnabled;
+                      await api.patch('/auth/tenant', { posTurnEnabled: next });
+                      await refreshSession();
+                      toast.success(next ? 'Turnos en POS activados' : 'Turnos en POS desactivados');
+                    } catch {
+                      toast.error('No se pudo actualizar');
+                    } finally {
+                      setSavingProfileCfg(false);
+                    }
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex-shrink-0 ${
+                    tenant?.posTurnEnabled
+                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                      : 'bg-white/5 border-ivory/15 text-ivory/55'
+                  }`}
+                >
+                  {tenant?.posTurnEnabled ? 'Activo' : 'Inactivo'}
+                </button>
+              </div>
+
+              <div className="rounded-xl bg-white/5 border border-ivory/10 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-ivory">Ícono del Monitor de Pedidos</p>
+                  <button
+                    type="button"
+                    disabled={savingProfileCfg}
+                    onClick={() => handleToggleModule('mod:pedidos')}
+                    className="text-[11px] font-semibold text-gold hover:underline"
+                  >
+                    {disabledSet.has('mod:pedidos') ? 'Mostrar monitor' : 'Ocultar monitor'}
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ORDER_MONITOR_ICONS.map((ic) => {
+                    const IconComp = getOrderMonitorIcon(ic.key);
+                    const active = (tenant?.orderMonitorIcon ?? 'chef') === ic.key;
+                    return (
+                      <button
+                        key={ic.key}
+                        type="button"
+                        disabled={savingProfileCfg}
+                        onClick={async () => {
+                          setSavingProfileCfg(true);
+                          try {
+                            await api.patch('/auth/tenant', { orderMonitorIcon: ic.key as OrderMonitorIconKey });
+                            await refreshSession();
+                            toast.success(`Ícono del monitor: ${ic.label}`);
+                          } catch {
+                            toast.error('Error al cambiar ícono');
+                          } finally {
+                            setSavingProfileCfg(false);
+                          }
+                        }}
+                        title={ic.label}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                          active
+                            ? 'bg-gold text-navy border-gold'
+                            : 'bg-navy border-ivory/15 text-ivory/65 hover:text-ivory'
+                        }`}
+                      >
+                        <IconComp className="w-3.5 h-3.5" />
+                        <span>{ic.label.split(' ')[0]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {/* Ajuste fino de fuente del catálogo del POS */}

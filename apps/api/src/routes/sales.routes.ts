@@ -25,6 +25,7 @@ const createSaleSchema = z.object({
   idempotencyKey: z.string().min(10).max(100).optional(),
   cashRegisterId: z.string().optional().nullable(),
   tableSessionId: z.string().optional().nullable(),
+  assignTurn: z.boolean().optional(),
 });
 
 const saleWhereClause = (tenantId: string) => ({
@@ -166,6 +167,27 @@ router.post('/', async (req: Request, res: Response) => {
         }
       }
 
+      // Calcular número de turno diario si está habilitado en el comercio y solicitado
+      let turnNumber: number | null = null;
+      let turnStatus: string | null = null;
+      if (body.assignTurn !== false) {
+        const tenantCfg = await tx.tenant.findUnique({
+          where: { id: tenantId },
+          select: { posTurnEnabled: true },
+        });
+        if (body.assignTurn === true || tenantCfg?.posTurnEnabled) {
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const lastTurn = await tx.sale.findFirst({
+            where: { tenantId, createdAt: { gte: today }, turnNumber: { not: null } },
+            orderBy: { turnNumber: 'desc' },
+            select: { turnNumber: true },
+          });
+          turnNumber = (lastTurn?.turnNumber ?? 0) + 1;
+          turnStatus = 'WAITING';
+        }
+      }
+
       return tx.sale.create({
         data: {
           tenantId,
@@ -177,6 +199,8 @@ router.post('/', async (req: Request, res: Response) => {
           idempotencyKey: body.idempotencyKey || null,
           cashRegisterId: resolvedCashRegisterId,
           tableSessionId: body.tableSessionId || null,
+          turnNumber,
+          turnStatus,
           items: { create: itemsData },
         },
         include: { items: true },

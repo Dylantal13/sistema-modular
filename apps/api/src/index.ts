@@ -46,6 +46,7 @@ import realtimeRoutes from './routes/realtime.routes';
 import tablesRoutes from './routes/tables.routes';
 import hrRoutes from './routes/hr.routes';
 import franchiseRoutes from './routes/franchise.routes';
+import posTurnsRoutes from './routes/pos-turns.routes';
 import { prisma } from './lib/prisma';
 import { processBillingQueue } from './services/billing-queue.service';
 import { runExpiryCheck } from './services/expiry-cron';
@@ -172,6 +173,7 @@ app.use('/api/realtime',     realtimeRoutes);
 app.use('/api/tables',       tablesRoutes);
 app.use('/api/hr',           hrRoutes);
 app.use('/api/franchise',    franchiseRoutes);
+app.use('/api/pos-turns',    posTurnsRoutes);
 
 // ── 404 handler ────────────────────────────────────────────────────────────
 app.use((_req, res) => {
