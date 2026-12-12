@@ -99,12 +99,13 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     }).catch(() => {});
 
     const subscription = tenant.subscription;
+    const planName = subscription ? resolvePlanTier(subscription.plan).name : null;
 
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
-      subscription: { ...subscription, planName: tenant.plan?.name || null },
+      subscription: subscription ? { ...subscription, planName } : null,
     });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
@@ -151,15 +152,13 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
       where: { tenantId: tenant.id },
       select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, hasTables: true, hasHR: true, hasFranchise: true, isActive: true, planId: true },
     });
-    const planData2 = subscription?.planId
-      ? await prisma.plan.findUnique({ where: { id: subscription.planId }, select: { id: true, name: true } })
-      : null;
+    const planName2 = subscription ? resolvePlanTier(subscription.plan).name : null;
 
     res.json({
       token,
       user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour, avatarUrl: matched.avatarUrl, permissions: matched.permissions, uiMode: matched.uiMode, franchiseId: matched.franchiseId },
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
-      subscription: { ...subscription, planName: planData2?.name || null },
+      subscription: subscription ? { ...subscription, planName: planName2 } : null,
     });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
@@ -225,14 +224,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       return;
     }
 
-    const planName =
-      subscription?.plan === 'PRO' || subscription?.plan === 'ENTERPRISE'
-        ? 'Pro'
-        : subscription?.plan === 'PLUS'
-          ? 'Plus'
-          : subscription?.plan === 'BASIC'
-            ? 'Básico'
-            : null;
+    const planName = subscription ? resolvePlanTier(subscription.plan).name : null;
 
     res.json({
       user,

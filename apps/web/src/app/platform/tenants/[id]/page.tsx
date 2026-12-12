@@ -26,6 +26,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import platformApi from '@/lib/platformApi';
+import { getPlanTierMeta, normalizePlanKey } from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 
 interface SubscriptionData {
@@ -134,6 +135,9 @@ const ALL_MODULES = [
   { key: 'hasLiveDashboard', label: 'Panel en Vivo', desc: 'Dashboard tiempo real' },
   { key: 'hasWhatsapp', label: 'WhatsApp', desc: 'Bot y alertas WhatsApp' },
   { key: 'hasExpiry', label: 'Vencimientos', desc: 'Control de lotes y vencimientos' },
+  { key: 'hasTables', label: 'Mesas / Salón', desc: 'Mapa de mesas y comandas' },
+  { key: 'hasHR', label: 'Personal / RRHH', desc: 'Permisos, fichajes y liquidación' },
+  { key: 'hasFranchise', label: 'Franquicias HQ', desc: 'Panel multi-sucursal corporativo' },
 ];
 
 const formatCurrency = (val: number) =>
@@ -178,7 +182,7 @@ export default function TenantDetailPage() {
 
   const syncSubToForm = useCallback((sub: SubscriptionData | null, tenantPlanId?: string | null) => {
     if (!sub) return;
-    setPlanEnum(sub.plan || 'FREE');
+    setPlanEnum(normalizePlanKey(sub.plan));
     setSelectedPlanId(sub.planId ?? tenantPlanId ?? '');
     setPrice(sub.price != null ? String(sub.price) : '');
     setPaymentStatus(sub.paymentStatus || 'pending');
@@ -391,7 +395,9 @@ export default function TenantDetailPage() {
             </div>
             <p className="text-xs text-ivory/45 mt-0.5 truncate">
               Slug: <span className="font-mono text-ivory/70">{tenant.slug}</span> · {tenant.email} · Plan:{' '}
-              <span className="text-gold font-semibold">{tenant.plan?.name ?? tenant.subscription?.plan ?? 'FREE'}</span>
+              <span className="text-gold font-semibold">
+                Plan {getPlanTierMeta(tenant.subscription?.plan ?? tenant.plan?.name).name}
+              </span>
             </p>
           </div>
         </div>
@@ -614,10 +620,9 @@ export default function TenantDetailPage() {
                   onChange={(e) => setPlanEnum(e.target.value)}
                   className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
                 >
-                  <option value="FREE">Free</option>
-                  <option value="BASIC">Basic</option>
-                  <option value="PRO">Pro</option>
-                  <option value="ENTERPRISE">Enterprise</option>
+                  <option value="BASIC">Plan Básico</option>
+                  <option value="PLUS">Plan Plus</option>
+                  <option value="PRO">Plan Pro</option>
                 </select>
               </div>
               <div>

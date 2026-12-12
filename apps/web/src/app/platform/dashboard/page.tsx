@@ -20,6 +20,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import platformApi from '@/lib/platformApi';
+import { getPlanTierMeta, normalizePlanKey, type PlanTierKey } from '@/lib/plan-catalog';
 
 interface PlatformStats {
   totalTenants: number;
@@ -307,21 +308,24 @@ export default function PlatformDashboardPage() {
 
         <div className="bg-navy-light border border-gold/10 rounded-2xl p-5">
           <h2 className="text-sm font-semibold text-ivory/90 mb-3">Distribución por Plan</h2>
-          <div className="grid grid-cols-2 gap-3">
-            {stats.tenantCountByPlan.map((g) => (
-              <div
-                key={g.plan}
-                className="p-3.5 rounded-xl bg-navy/60 border border-gold/10 flex items-center justify-between"
-              >
-                <span className="text-sm font-semibold text-ivory">{g.plan}</span>
-                <span className="px-2.5 py-0.5 rounded-lg bg-gold/15 text-gold text-sm font-bold">
-                  {g.count}
-                </span>
-              </div>
-            ))}
-            {stats.tenantCountByPlan.length === 0 && (
-              <p className="col-span-2 text-xs text-ivory/40 py-6 text-center">Sin suscripciones registradas</p>
-            )}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {(['BASIC', 'PLUS', 'PRO'] as PlanTierKey[]).map((tierKey) => {
+              const meta = getPlanTierMeta(tierKey);
+              const count = stats.tenantCountByPlan
+                .filter((g) => normalizePlanKey(g.plan) === tierKey)
+                .reduce((acc, g) => acc + g.count, 0);
+              return (
+                <div
+                  key={tierKey}
+                  className="p-3.5 rounded-xl bg-navy/60 border border-gold/10 flex items-center justify-between"
+                >
+                  <span className="text-sm font-semibold text-ivory">Plan {meta.name}</span>
+                  <span className={`px-2.5 py-0.5 rounded-lg border text-sm font-bold ${meta.badgeClass}`}>
+                    {count}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -361,9 +365,14 @@ export default function PlatformDashboardPage() {
                       </Link>
                     </td>
                     <td className="px-5 py-3">
-                      <span className="px-2 py-0.5 text-xs rounded-lg border bg-gold/10 text-gold border-gold/25">
-                        {t.plan}
-                      </span>
+                      {(() => {
+                        const meta = getPlanTierMeta(t.plan);
+                        return (
+                          <span className={`px-2 py-0.5 text-xs rounded-lg border font-medium ${meta.badgeClass}`}>
+                            Plan {meta.name}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="px-5 py-3 text-right text-ivory/80 font-medium tabular-nums">
                       {t.price > 0 ? formatCurrency(t.price) : '—'}

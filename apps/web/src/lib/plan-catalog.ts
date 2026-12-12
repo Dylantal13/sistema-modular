@@ -103,6 +103,39 @@ export function getPlanTierMeta(plan?: string | null): PlanTierUI {
   return PLAN_TIERS.find((p) => p.key === key) ?? PLAN_TIERS[0];
 }
 
+const FEATURE_MIN_TIER: Record<string, PlanTierKey> = {
+  hasPOS: 'BASIC',
+  hasCashRegister: 'BASIC',
+  hasReturns: 'BASIC',
+  hasStats: 'BASIC',
+  hasBarcodeScanner: 'BASIC',
+  hasMobileApp: 'BASIC',
+  hasMenu: 'BASIC',
+  hasTables: 'BASIC',
+  hasBilling: 'PLUS',
+  hasHR: 'PLUS',
+  hasCRM: 'PLUS',
+  hasAppointments: 'PLUS',
+  hasSuppliers: 'PLUS',
+  hasExpenses: 'PLUS',
+  hasQuotes: 'PLUS',
+  hasCreditAccount: 'PLUS',
+  hasExpiry: 'PLUS',
+  hasFranchise: 'PRO',
+  hasFinancialReports: 'PRO',
+  hasLiveDashboard: 'PRO',
+  hasAutoPurchases: 'PRO',
+  hasNotifications: 'PRO',
+  hasWhatsapp: 'PRO',
+  hasPaymentGateway: 'PRO',
+  hasEcommerce: 'PRO',
+};
+
+export function getRequiredPlanNameForFeature(flag?: string | null): string {
+  const tier = (flag && FEATURE_MIN_TIER[flag]) || 'PRO';
+  return getPlanTierMeta(tier).name;
+}
+
 export function fmtARS(n: number): string {
   return new Intl.NumberFormat('es-AR', {
     style: 'currency',

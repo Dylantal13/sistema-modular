@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import platformApi from '@/lib/platformApi';
+import { getPlanTierMeta } from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 
 interface Tenant {
@@ -100,11 +101,11 @@ export default function PlatformTenantsPage() {
   const [seedingDemos, setSeedingDemos] = useState(false);
 
   const handleSeedDemos = async () => {
-    if (!confirm('¿Generar las 12 cuentas DEMO por rubro (Panadería, Ferretería, Almacén, Supermercado, Cotillón, Corralón, Resto-Bar, Gimnasio, Barbería, Kiosco, Pet Shop e Indumentaria)? Las ya existentes no se pisan.')) return;
+    if (!confirm('¿Generar o re-sincronizar las 12 cuentas DEMO por rubro (Panadería, Ferretería, Almacén, Supermercado, Cotillón, Corralón, Resto-Bar, Gimnasio, Barbería, Kiosco, Pet Shop e Indumentaria)? Se actualizan sus planes y módulos recomendados.')) return;
     setSeedingDemos(true);
     try {
       const { data } = await platformApi.post('/platform/seed-demos');
-      toast.success(`Demos listas: ${data.createdCount} creadas nuevas (${data.total} rubros disponibles)`);
+      toast.success(`Demos listas: ${data.createdCount} creadas y ${data.total - data.createdCount} sincronizadas (${data.total} rubros)`);
       fetchTenants();
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'Error al generar demos');
@@ -296,10 +297,9 @@ export default function PlatformTenantsPage() {
               className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
             >
               <option value="">Todos</option>
-              <option value="FREE">Free</option>
-              <option value="BASIC">Basic</option>
-              <option value="PRO">Pro</option>
-              <option value="ENTERPRISE">Enterprise</option>
+              <option value="BASIC">Plan Básico</option>
+              <option value="PLUS">Plan Plus</option>
+              <option value="PRO">Plan Pro</option>
             </select>
           </div>
           <div>
@@ -379,9 +379,14 @@ export default function PlatformTenantsPage() {
                         </div>
                       </td>
                       <td className="px-5 py-3.5">
-                        <span className="px-2 py-0.5 text-xs rounded-lg border bg-gold/10 text-gold border-gold/25 font-medium">
-                          {t.planName ?? sub?.plan ?? 'FREE'}
-                        </span>
+                        {(() => {
+                          const meta = getPlanTierMeta(sub?.plan ?? t.planName);
+                          return (
+                            <span className={`px-2 py-0.5 text-xs rounded-lg border font-medium ${meta.badgeClass}`}>
+                              Plan {meta.name}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="px-5 py-3.5 text-right text-ivory/80 text-xs font-medium tabular-nums">
                         {sub?.price != null

@@ -56,6 +56,9 @@ const SUBSCRIPTION_SELECT = {
   hasWhatsapp: true,
   hasExpiry: true,
   hasMenu: true,
+  hasTables: true,
+  hasHR: true,
+  hasFranchise: true,
   startsAt: true,
   expiresAt: true,
   createdAt: true,
@@ -280,7 +283,7 @@ router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res:
         email: t.email,
         isActive: t.isActive,
         createdAt: t.createdAt,
-        plan: t.plan?.name ?? t.subscription?.plan ?? 'FREE',
+        plan: resolvePlanTier(t.subscription?.plan ?? t.plan?.name).key,
         paymentStatus: t.subscription?.paymentStatus ?? 'pending',
         price: Number(t.subscription?.price ?? 0),
         subscriptionActive: t.subscription?.isActive ?? false,
@@ -759,7 +762,7 @@ const subscriptionFeatureShape = Object.fromEntries(
 ) as Record<(typeof FEATURE_FLAGS)[number], z.ZodOptional<z.ZodBoolean>>;
 
 const subscriptionUpdateSchema = z.object({
-  plan: z.enum(['FREE', 'BASIC', 'PRO', 'ENTERPRISE']).optional(),
+  plan: z.enum(['FREE', 'BASIC', 'PLUS', 'PRO', 'ENTERPRISE']).optional(),
   planId: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
   price: nullableNumberSchema,

@@ -45,7 +45,7 @@ import { clsx } from 'clsx';
 import { motion } from 'framer-motion';
 import UpgradeModal from './UpgradeModal';
 import BrandLogo from '@/components/ui/BrandLogo';
-import { getPlanTierMeta } from '@/lib/plan-catalog';
+import { getPlanTierMeta, getRequiredPlanNameForFeature } from '@/lib/plan-catalog';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
 import { useState, useEffect, useMemo, useRef } from 'react';
 
@@ -547,7 +547,12 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                     return (
                       <button
                         key={item.href}
-                        onClick={() => setUpgradeModal({ feature: item.label, planName: 'superior' })}
+                        onClick={() =>
+                          setUpgradeModal({
+                            feature: item.label,
+                            planName: getRequiredPlanNameForFeature(item.flag ? String(item.flag) : null),
+                          })
+                        }
                         className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium w-full text-left text-ivory/35 hover:text-ivory/60 hover:bg-white/5 transition-colors"
                       >
                         <Icon className="w-3.5 h-3.5 flex-shrink-0 opacity-60" />

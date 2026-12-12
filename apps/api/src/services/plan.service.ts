@@ -6,17 +6,16 @@ const FEATURE_FLAGS = [
   'hasFinancialReports','hasAutoPurchases','hasNotifications',
   'hasBarcodeScanner','hasPaymentGateway','hasEcommerce',
   'hasAppointments','hasMobileApp','hasLiveDashboard',
-  'hasWhatsapp','hasExpiry','hasMenu',
+  'hasWhatsapp','hasExpiry','hasMenu','hasTables','hasHR','hasFranchise',
 ] as const;
 
 type FeatureFlag = typeof FEATURE_FLAGS[number];
 
-function inferPlanEnum(planName: string): 'FREE' | 'BASIC' | 'PRO' | 'ENTERPRISE' | undefined {
+function inferPlanEnum(planName: string): 'BASIC' | 'PLUS' | 'PRO' | undefined {
   const upper = planName.toUpperCase();
-  if (upper.includes('ENTERPRISE') || upper.includes('EMPRESA')) return 'ENTERPRISE';
-  if (upper.includes('PRO') || upper.includes('PREMIUM')) return 'PRO';
-  if (upper.includes('BASIC') || upper.includes('BÁSICO') || upper.includes('BASICO') || upper.includes('CARTA') || upper.includes('INICIAL')) return 'BASIC';
-  if (upper.includes('FREE') || upper.includes('GRATIS')) return 'FREE';
+  if (upper.includes('PRO') || upper.includes('PREMIUM') || upper.includes('ENTERPRISE') || upper.includes('EMPRESA')) return 'PRO';
+  if (upper.includes('PLUS') || upper.includes('PROFESIONAL')) return 'PLUS';
+  if (upper.includes('BASIC') || upper.includes('BÁSICO') || upper.includes('BASICO') || upper.includes('CARTA') || upper.includes('INICIAL') || upper.includes('FREE')) return 'BASIC';
   return undefined;
 }
 

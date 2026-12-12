@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
+import { PLAN_CATALOG, type PlanTierKey } from '../lib/plan-catalog';
 
 interface DemoProduct {
   name: string;
@@ -30,12 +31,16 @@ interface DemoSpec {
   email: string;
   phone: string;
   address: string;
-  plan: 'BASIC' | 'PRO' | 'ENTERPRISE';
-  price: number;
+  tier: PlanTierKey;
+  businessProfile: 'RETAIL' | 'GASTRONOMY' | 'SERVICES' | 'HYBRID';
+  posCatalogSource?: 'INVENTORY' | 'MENU' | 'BOTH';
+  posTurnEnabled?: boolean;
+  orderMonitorIcon?: 'chef' | 'package' | 'clipboard' | 'bell' | 'truck' | 'bag';
   operatesWithTables?: boolean;
   deliveryModes?: string[];
   menuSubtitle?: string;
-  flags: Record<string, boolean>;
+  /** Módulos del plan ocultos en este rubro para mantener la interfaz enfocada sin mostrar candados falsos */
+  disabledModules: string[];
   products: DemoProduct[];
   menuDishes?: DemoMenuDish[];
   clients?: { name: string; phone: string; email?: string; document?: string }[];
@@ -54,12 +59,15 @@ const DEMOS: DemoSpec[] = [
     email: 'demo@panaderia.com',
     phone: '+54 9 11 4521-1001',
     address: 'Av. Rivadavia 4820, CABA',
-    plan: 'PRO',
-    price: 40000,
+    tier: 'PLUS',
+    businessProfile: 'HYBRID',
+    posCatalogSource: 'BOTH',
+    posTurnEnabled: true,
+    orderMonitorIcon: 'chef',
     operatesWithTables: true,
     deliveryModes: ['TABLE', 'TAKEAWAY', 'DELIVERY'],
     menuSubtitle: 'Pan artesanal, facturas recién horneadas y cafetería de especialidad',
-    flags: { hasPOS: true, hasMenu: true, hasCashRegister: true, hasStats: true, hasBilling: true, hasExpiry: true, hasSuppliers: true, hasExpenses: true, hasCRM: true },
+    disabledModules: ['hasAppointments', 'mod:abonos', 'hasQuotes', 'hasCreditAccount', 'hasFranchise'],
     products: [
       { name: 'Pan Flauta x Kg', category: 'Panadería', price: 2800, costPrice: 1100, stock: 45, minStock: 10, sku: 'PAN-01' },
       { name: 'Pan de Campo Masa Madre', category: 'Panadería', price: 4200, costPrice: 1650, stock: 18, minStock: 5, sku: 'PAN-02' },
@@ -90,9 +98,11 @@ const DEMOS: DemoSpec[] = [
     email: 'demo@ferreteria.com',
     phone: '+54 9 11 4521-1002',
     address: 'Av. San Martín 2140, Vicente López',
-    plan: 'PRO',
-    price: 40000,
-    flags: { hasPOS: true, hasCashRegister: true, hasStats: true, hasBilling: true, hasSuppliers: true, hasQuotes: true, hasCreditAccount: true, hasReturns: true, hasCRM: true, hasBarcodeScanner: true },
+    tier: 'PLUS',
+    businessProfile: 'RETAIL',
+    posCatalogSource: 'INVENTORY',
+    orderMonitorIcon: 'package',
+    disabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'hasAppointments', 'mod:abonos', 'hasExpiry', 'hasFranchise'],
     products: [
       { name: 'Taladro Percutor 650W 13mm', category: 'Herramientas Eléctricas', price: 89500, costPrice: 58000, stock: 8, minStock: 2, sku: 'HER-001' },
       { name: 'Amoladora Angular 115mm 850W', category: 'Herramientas Eléctricas', price: 76000, costPrice: 49000, stock: 6, minStock: 2, sku: 'HER-002' },
@@ -118,9 +128,11 @@ const DEMOS: DemoSpec[] = [
     email: 'demo@almacen.com',
     phone: '+54 9 11 4521-1003',
     address: 'Calle Mitre 845, Quilmes',
-    plan: 'PRO',
-    price: 40000,
-    flags: { hasPOS: true, hasCashRegister: true, hasStats: true, hasBilling: true, hasExpiry: true, hasCreditAccount: true, hasCRM: true, hasSuppliers: true, hasBarcodeScanner: true },
+    tier: 'PLUS',
+    businessProfile: 'RETAIL',
+    posCatalogSource: 'INVENTORY',
+    orderMonitorIcon: 'package',
+    disabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'hasAppointments', 'mod:abonos', 'hasQuotes', 'hasFranchise'],
     products: [
       { name: 'Yerba Mate Suave 1Kg', category: 'Almacén', price: 4850, costPrice: 3400, stock: 42, minStock: 10, sku: 'ALM-01' },
       { name: 'Aceite Girasol 1.5L', category: 'Almacén', price: 3600, costPrice: 2550, stock: 28, minStock: 8, sku: 'ALM-02' },
@@ -145,9 +157,11 @@ const DEMOS: DemoSpec[] = [
     email: 'demo@supermercado.com',
     phone: '+54 9 11 4521-1004',
     address: 'Av. Belgrano 3200, Avellaneda',
-    plan: 'ENTERPRISE',
-    price: 100000,
-    flags: { hasPOS: true, hasCashRegister: true, hasStats: true, hasBilling: true, hasExpiry: true, hasSuppliers: true, hasAutoPurchases: true, hasExpenses: true, hasReturns: true, hasCRM: true, hasFinancialReports: true, hasBarcodeScanner: true, hasLiveDashboard: true, hasNotifications: true },
+    tier: 'PRO',
+    businessProfile: 'RETAIL',
+    posCatalogSource: 'INVENTORY',
+    orderMonitorIcon: 'package',
+    disabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'hasAppointments', 'mod:abonos', 'hasQuotes', 'hasFranchise'],
     products: [
       { name: 'Azúcar Común Tipo A 1Kg', category: 'Almacén', price: 1390, costPrice: 960, stock: 180, minStock: 40, sku: 'SUP-001' },
       { name: 'Harina 0000 1Kg', category: 'Almacén', price: 1250, costPrice: 820, stock: 140, minStock: 30, sku: 'SUP-002' },
@@ -171,9 +185,11 @@ const DEMOS: DemoSpec[] = [
     email: 'demo@cotillon.com',
     phone: '+54 9 11 4521-1005',
     address: 'Lavalle 2450, Once, CABA',
-    plan: 'PRO',
-    price: 40000,
-    flags: { hasPOS: true, hasCashRegister: true, hasStats: true, hasBilling: true, hasQuotes: true, hasSuppliers: true, hasCRM: true, hasReturns: true, hasExpenses: true },
+    tier: 'PLUS',
+    businessProfile: 'RETAIL',
+    posCatalogSource: 'INVENTORY',
+    orderMonitorIcon: 'bag',
+    disabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'hasAppointments', 'mod:abonos', 'hasExpiry', 'hasCreditAccount', 'hasFranchise'],
     products: [
       { name: 'Globo Metalizado Número 80cm', category: 'Globos', price: 3500, costPrice: 1400, stock: 120, minStock: 25, sku: 'GLO-01' },
       { name: 'Bolsa Globos Látex Perlados x50', category: 'Globos', price: 6900, costPrice: 3200, stock: 65, minStock: 15, sku: 'GLO-02' },
@@ -198,9 +214,11 @@ const DEMOS: DemoSpec[] = [
     email: 'demo@corralon.com',
     phone: '+54 9 11 4521-1006',
     address: 'Ruta 8 Km 24, San Martín',
-    plan: 'ENTERPRISE',
-    price: 100000,
-    flags: { hasPOS: true, hasCashRegister: true, hasStats: true, hasBilling: true, hasQuotes: true, hasCreditAccount: true, hasSuppliers: true, hasExpenses: true, hasCRM: true, hasFinancialReports: true, hasReturns: true },
+    tier: 'PRO',
+    businessProfile: 'RETAIL',
+    posCatalogSource: 'INVENTORY',
+    orderMonitorIcon: 'truck',
+    disabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'hasAppointments', 'mod:abonos', 'hasExpiry', 'hasFranchise'],
     products: [
       { name: 'Cemento Portland Bolsa 50Kg', category: 'Áridos y Cemento', price: 11800, costPrice: 8900, stock: 320, minStock: 60, sku: 'CEM-01' },
       { name: 'Cal Hidratada Bolsa 25Kg', category: 'Áridos y Cemento', price: 6400, costPrice: 4600, stock: 210, minStock: 40, sku: 'CEM-02' },
@@ -225,12 +243,15 @@ const DEMOS: DemoSpec[] = [
     email: 'demo@restobar.com',
     phone: '+54 9 11 4521-1007',
     address: 'Gorriti 4910, Palermo, CABA',
-    plan: 'PRO',
-    price: 40000,
+    tier: 'PRO',
+    businessProfile: 'GASTRONOMY',
+    posCatalogSource: 'BOTH',
+    posTurnEnabled: true,
+    orderMonitorIcon: 'chef',
     operatesWithTables: true,
     deliveryModes: ['TABLE', 'TAKEAWAY', 'DELIVERY'],
     menuSubtitle: 'Burgers smash en pan de papa, papas con cheddar y birra artesanal tirada',
-    flags: { hasPOS: true, hasMenu: true, hasCashRegister: true, hasStats: true, hasBilling: true, hasExpenses: true, hasWhatsapp: true },
+    disabledModules: ['hasAppointments', 'mod:abonos', 'hasQuotes', 'hasCreditAccount', 'hasExpiry', 'hasFranchise'],
     products: [
       { name: 'Doble Smash Cheddar + Papas', category: 'Burgers', price: 12900, costPrice: 4800, stock: 0, isService: true, sku: 'BUR-01' },
       { name: 'Triple Bacon Crispy + Papas', category: 'Burgers', price: 15400, costPrice: 5900, stock: 0, isService: true, sku: 'BUR-02' },
@@ -254,9 +275,11 @@ const DEMOS: DemoSpec[] = [
     email: 'demo@gimnasio.com',
     phone: '+54 9 11 4521-1008',
     address: 'Av. Cabildo 2890, Belgrano, CABA',
-    plan: 'PRO',
-    price: 40000,
-    flags: { hasPOS: true, hasCashRegister: true, hasStats: true, hasCRM: true, hasExpenses: true, hasBilling: true, hasWhatsapp: true },
+    tier: 'PRO',
+    businessProfile: 'SERVICES',
+    posCatalogSource: 'INVENTORY',
+    orderMonitorIcon: 'clipboard',
+    disabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'hasExpiry', 'hasQuotes', 'hasCreditAccount', 'hasFranchise'],
     products: [
       { name: 'Pase Diario Invitado', category: 'Pases', price: 6500, costPrice: 0, stock: 0, isService: true, sku: 'GYM-DIA' },
       { name: 'Evaluación Antropométrica + Rutina', category: 'Servicios', price: 18000, costPrice: 0, stock: 0, isService: true, durationMin: 45, sku: 'GYM-EVA' },
@@ -284,9 +307,11 @@ const DEMOS: DemoSpec[] = [
     email: 'demo@barberia.com',
     phone: '+54 9 11 4521-1009',
     address: 'Av. Meeks 412, Lomas de Zamora',
-    plan: 'PRO',
-    price: 40000,
-    flags: { hasPOS: true, hasCashRegister: true, hasStats: true, hasCRM: true, hasAppointments: true, hasExpenses: true, hasBilling: true },
+    tier: 'PLUS',
+    businessProfile: 'SERVICES',
+    posCatalogSource: 'INVENTORY',
+    orderMonitorIcon: 'clipboard',
+    disabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'hasExpiry', 'mod:abonos', 'hasQuotes', 'hasCreditAccount', 'hasSuppliers', 'hasFranchise'],
     products: [
       { name: 'Corte Clásico / Fade', category: 'Cortes', price: 12000, costPrice: 0, stock: 0, isService: true, durationMin: 30, sku: 'BAR-01' },
       { name: 'Corte + Perfilado de Barba', category: 'Cortes', price: 17500, costPrice: 0, stock: 0, isService: true, durationMin: 50, sku: 'BAR-02' },
@@ -308,9 +333,11 @@ const DEMOS: DemoSpec[] = [
     email: 'demo@kiosco.com',
     phone: '+54 9 11 4521-1010',
     address: 'Av. Corrientes 1850, CABA',
-    plan: 'BASIC',
-    price: 15000,
-    flags: { hasPOS: true, hasCashRegister: true, hasStats: true, hasExpiry: true, hasBarcodeScanner: true, hasSuppliers: true },
+    tier: 'BASIC',
+    businessProfile: 'RETAIL',
+    posCatalogSource: 'INVENTORY',
+    orderMonitorIcon: 'bag',
+    disabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'hasAppointments', 'mod:abonos', 'hasFranchise'],
     products: [
       { name: 'Alfajor Triple Chocolate', category: 'Golosinas', price: 1600, costPrice: 950, stock: 85, minStock: 20, sku: 'KIO-01' },
       { name: 'Chocolate con Leche 100g', category: 'Golosinas', price: 3200, costPrice: 1950, stock: 40, minStock: 10, sku: 'KIO-02' },
@@ -329,9 +356,11 @@ const DEMOS: DemoSpec[] = [
     email: 'demo@petshop.com',
     phone: '+54 9 11 4521-1011',
     address: 'Av. Maipú 1520, Olivos',
-    plan: 'PRO',
-    price: 40000,
-    flags: { hasPOS: true, hasCashRegister: true, hasStats: true, hasCRM: true, hasAppointments: true, hasExpiry: true, hasBilling: true, hasSuppliers: true, hasCreditAccount: true },
+    tier: 'PLUS',
+    businessProfile: 'HYBRID',
+    posCatalogSource: 'INVENTORY',
+    orderMonitorIcon: 'clipboard',
+    disabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'mod:abonos', 'hasQuotes', 'hasFranchise'],
     products: [
       { name: 'Alimento Perro Adulto Premium 15Kg', category: 'Alimentos Perros', price: 54500, costPrice: 38000, stock: 18, minStock: 5, sku: 'PET-01' },
       { name: 'Alimento Gato Castrado 7.5Kg', category: 'Alimentos Gatos', price: 42900, costPrice: 29500, stock: 14, minStock: 4, sku: 'PET-02' },
@@ -353,9 +382,11 @@ const DEMOS: DemoSpec[] = [
     email: 'demo@indumentaria.com',
     phone: '+54 9 11 4521-1012',
     address: 'Peatonal Córdoba 1340, Rosario',
-    plan: 'PRO',
-    price: 40000,
-    flags: { hasPOS: true, hasCashRegister: true, hasStats: true, hasBilling: true, hasReturns: true, hasCRM: true, hasExpenses: true, hasSuppliers: true, hasFinancialReports: true },
+    tier: 'PLUS',
+    businessProfile: 'RETAIL',
+    posCatalogSource: 'INVENTORY',
+    orderMonitorIcon: 'bag',
+    disabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'hasAppointments', 'mod:abonos', 'hasExpiry', 'hasQuotes', 'hasCreditAccount', 'hasFranchise'],
     products: [
       { name: 'Remera Oversize Algodón Peinado', category: 'Remeras', price: 22900, costPrice: 10500, stock: 42, minStock: 8, sku: 'IND-01' },
       { name: 'Jean Mom Fit Azul Clásico', category: 'Pantalones', price: 54900, costPrice: 27000, stock: 24, minStock: 6, sku: 'IND-02' },
@@ -388,8 +419,43 @@ export async function seedVerticalDemos(): Promise<DemoAccountResult[]> {
   const results: DemoAccountResult[] = [];
 
   for (const spec of DEMOS) {
+    const tierDef = PLAN_CATALOG[spec.tier];
     const existing = await prisma.tenant.findUnique({ where: { slug: spec.slug } });
     if (existing) {
+      // Re-sincronizar perfil, módulos visibles y suscripción oficial del plan
+      await prisma.$transaction([
+        prisma.tenant.update({
+          where: { id: existing.id },
+          data: {
+            businessProfile: spec.businessProfile,
+            posCatalogSource: spec.posCatalogSource ?? 'INVENTORY',
+            posTurnEnabled: spec.posTurnEnabled ?? false,
+            orderMonitorIcon: spec.orderMonitorIcon ?? 'package',
+            operatesWithTables: spec.operatesWithTables ?? false,
+            deliveryModes: spec.deliveryModes ?? ['TAKEAWAY', 'DELIVERY'],
+            menuSubtitle: spec.menuSubtitle ?? null,
+            disabledModules: spec.disabledModules,
+          },
+        }),
+        prisma.subscription.upsert({
+          where: { tenantId: existing.id },
+          update: {
+            plan: tierDef.enumValue,
+            price: tierDef.monthlyPrice,
+            isActive: true,
+            ...tierDef.features,
+          },
+          create: {
+            tenantId: existing.id,
+            plan: tierDef.enumValue,
+            price: tierDef.monthlyPrice,
+            isActive: true,
+            paymentStatus: 'paid',
+            ...tierDef.features,
+          },
+        }),
+      ]);
+
       results.push({
         rubro: spec.rubro,
         name: spec.name,
@@ -411,9 +477,14 @@ export async function seedVerticalDemos(): Promise<DemoAccountResult[]> {
         phone: spec.phone,
         address: spec.address,
         isActive: true,
+        businessProfile: spec.businessProfile,
+        posCatalogSource: spec.posCatalogSource ?? 'INVENTORY',
+        posTurnEnabled: spec.posTurnEnabled ?? false,
+        orderMonitorIcon: spec.orderMonitorIcon ?? 'package',
         operatesWithTables: spec.operatesWithTables ?? false,
         deliveryModes: spec.deliveryModes ?? ['TAKEAWAY', 'DELIVERY'],
         menuSubtitle: spec.menuSubtitle ?? null,
+        disabledModules: spec.disabledModules,
       },
     });
 
@@ -433,11 +504,11 @@ export async function seedVerticalDemos(): Promise<DemoAccountResult[]> {
     await prisma.subscription.create({
       data: {
         tenantId: tenant.id,
-        plan: spec.plan,
+        plan: tierDef.enumValue,
         isActive: true,
-        price: spec.price,
+        price: tierDef.monthlyPrice,
         paymentStatus: 'paid',
-        ...spec.flags,
+        ...tierDef.features,
       },
     });
 
