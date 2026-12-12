@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
@@ -190,6 +190,8 @@ export default function POSPage() {
 
   // ── Cash change calculator ────────────────────────────────────────────
   const [cashReceived, setCashReceived] = useState('');
+  const [tabletDrawer, setTabletDrawer] = useState<null | 'promo' | 'discount' | 'notes'>(null);
+  const [tabletNumpadOpen, setTabletNumpadOpen] = useState(false);
   const [openRegisters, setOpenRegisters] = useState<Array<{ id: string; terminalName?: string; status: string }>>([]);
   const [selectedCashRegisterId, setSelectedCashRegisterId] = useState<string | null>(null);
   const [tables, setTables] = useState<PosTableDTO[]>([]);
@@ -1200,6 +1202,401 @@ export default function POSPage() {
             </div>
           </div>
 
+        ) : isTabletMode ? (
+          /* ══════════════════════════════════════════════════════════════
+             MODO TABLET — Interfaz simplificada sin scroll en el resumen
+             ══════════════════════════════════════════════════════════════ */
+          <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+            {/* 1. Lista compacta de productos (solo esta zona scrollea si hay muchos ítems) */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-2.5">
+              {cart.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full gap-2.5 text-center py-8">
+                  <div className="w-12 h-12 bg-white/5 rounded-2xl flex items-center justify-center">
+                    <ShoppingCart className="w-5 h-5 text-ivory/20" />
+                  </div>
+                  <p className="text-xs text-ivory/35 max-w-[200px]">
+                    Tocá productos del catálogo para armar el ticket
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {cart.map((item) => (
+                    <div
+                      key={item.productId}
+                      className="flex items-center gap-2 bg-white/[0.04] hover:bg-white/[0.07] border border-ivory/5 rounded-xl px-3 py-2 transition-colors"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-semibold text-ivory truncate leading-tight">{item.name}</p>
+                        <p className="text-[10px] text-ivory/40 tabular-nums">{fmt(item.price)} c/u</p>
+                      </div>
+                      <div className="flex items-center gap-1 flex-shrink-0 bg-navy/70 border border-ivory/10 rounded-lg p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => updateQty(item.productId, -1)}
+                          className="w-7 h-7 flex items-center justify-center rounded-md text-ivory/55 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                          title={item.qty === 1 ? 'Eliminar' : 'Reducir'}
+                        >
+                          {item.qty === 1 ? <Trash2 className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
+                        </button>
+                        <span className="w-6 text-center text-xs font-extrabold text-ivory tabular-nums">
+                          {item.qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => updateQty(item.productId, 1)}
+                          disabled={item.qty >= item.stock}
+                          className="w-7 h-7 flex items-center justify-center rounded-md text-ivory/55 hover:text-gold hover:bg-gold/10 disabled:opacity-30 transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <span className="w-20 text-right text-xs font-bold text-gold flex-shrink-0 tabular-nums">
+                        {fmt(item.price * item.qty)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 2. Dock fijo inferior: Resumen + Pago siempre visible sin scroll */}
+            {(cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
+              <div className="flex-shrink-0 border-t border-gold/15 bg-navy/75 px-3.5 pt-2.5 pb-3 space-y-2">
+                {/* Chips opcionales de 1 toque (Descuento / Promos / Nota) */}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {promotions.length > 0 && (
+                    <button
+                      type="button"
+                      data-tour="pos-promos"
+                      onClick={() => setTabletDrawer((d) => (d === 'promo' ? null : 'promo'))}
+                      className={clsx(
+                        'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors',
+                        tabletDrawer === 'promo' || appliedPromoIds.length > 0
+                          ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                          : 'bg-white/5 border-ivory/10 text-ivory/55 hover:text-ivory',
+                      )}
+                    >
+                      <Percent className="w-3 h-3" />
+                      {appliedPromoIds.length > 0 ? `Promos (${appliedPromoIds.length})` : 'Promo'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setTabletDrawer((d) => (d === 'discount' ? null : 'discount'))}
+                    className={clsx(
+                      'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors',
+                      tabletDrawer === 'discount' || discountAmount > 0
+                        ? 'bg-red-500/15 border-red-500/35 text-red-300'
+                        : 'bg-white/5 border-ivory/10 text-ivory/55 hover:text-ivory',
+                    )}
+                  >
+                    {discountAmount > 0 ? `Desc. -${fmt(discountAmount)}` : '+ Descuento'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTabletDrawer((d) => (d === 'notes' ? null : 'notes'))}
+                    className={clsx(
+                      'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors',
+                      tabletDrawer === 'notes' || notes.trim().length > 0
+                        ? 'bg-gold/15 border-gold/35 text-gold'
+                        : 'bg-white/5 border-ivory/10 text-ivory/55 hover:text-ivory',
+                    )}
+                  >
+                    <StickyNote className="w-3 h-3" />
+                    {notes.trim() ? 'Nota ✓' : '+ Nota'}
+                  </button>
+                  {subscription?.hasCashRegister && openRegisters.length > 1 && (
+                    <div className="ml-auto min-w-[120px]">
+                      <CustomSelect
+                        value={selectedCashRegisterId ?? ''}
+                        onChange={(val) => {
+                          setSelectedCashRegisterId(val || null);
+                          try { localStorage.setItem('pos_cash_register_id', val); } catch {}
+                        }}
+                        options={openRegisters.map((r) => ({
+                          value: r.id,
+                          label: r.terminalName || 'Caja Principal',
+                        }))}
+                        buttonClassName="py-1 text-[11px] font-semibold text-gold bg-navy border-gold/20"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Panel desplegable compacto solo cuando se toca un chip */}
+                {tabletDrawer === 'promo' && promotions.length > 0 && (
+                  <div className="rounded-xl bg-white/5 border border-gold/15 p-2">
+                    <CustomMultiSelect
+                      values={appliedPromoIds}
+                      onChange={handlePromosChange}
+                      placeholder="Seleccionar promociones..."
+                      searchable={promotions.length > 5}
+                      options={promotions.map((p) => ({
+                        value: p.id,
+                        label: p.name,
+                        badge: p.type === 'PERCENTAGE' ? `${Number(p.value)}%` : fmt(Number(p.value)),
+                        sublabel: p.minPurchase ? `Mín. ${fmt(Number(p.minPurchase))}` : undefined,
+                      }))}
+                    />
+                  </div>
+                )}
+                {tabletDrawer === 'discount' && (
+                  <div className="flex items-center gap-2 rounded-xl bg-white/5 border border-gold/15 px-3 py-1.5">
+                    <span className="text-[11px] text-ivory/55">Desc. manual ($)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={subtotal}
+                      value={discount}
+                      onChange={(e) => setDiscount(e.target.value)}
+                      placeholder="0"
+                      autoFocus
+                      className="flex-1 bg-transparent text-sm font-bold text-ivory text-right outline-none tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                    <button type="button" onClick={() => setTabletDrawer(null)} className="text-ivory/40 hover:text-ivory">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+                {tabletDrawer === 'notes' && (
+                  <div className="flex items-center gap-2 rounded-xl bg-white/5 border border-gold/15 px-3 py-1.5">
+                    <input
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Nota de la venta (ej: pidió factura, delivery...)"
+                      autoFocus
+                      className="flex-1 bg-transparent text-xs text-ivory placeholder-ivory/30 outline-none"
+                    />
+                    <button type="button" onClick={() => setTabletDrawer(null)} className="text-ivory/40 hover:text-ivory">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Total claro y destacado */}
+                <div className="flex items-baseline justify-between pt-0.5">
+                  <div>
+                    <span className="text-sm font-bold text-ivory">Total</span>
+                    {(discountAmount > 0 || promosDiscountTotal > 0) && (
+                      <span className="ml-2 text-[11px] text-ivory/45 tabular-nums">
+                        (Subt. {fmt(subtotal)})
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-2xl font-extrabold text-gold tabular-nums">{fmt(total)}</span>
+                </div>
+
+                {/* Medio de pago en 1 sola fila compacta */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  {PAYMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setPaymentMethod(value)}
+                      className={clsx(
+                        'flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition-all border',
+                        paymentMethod === value
+                          ? 'bg-gold/15 border-gold/40 text-gold'
+                          : 'bg-white/5 border-ivory/10 text-ivory/50 hover:text-ivory/80',
+                      )}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Efectivo compacto: billetes rápidos + botón teclado modal (sin ocupar media pantalla) */}
+                {paymentMethod === 'CASH' && (
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-6 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setCashReceived(String(total))}
+                        className="text-[11px] font-bold py-1.5 rounded-lg bg-white/5 hover:bg-gold/15 text-ivory/80 hover:text-gold border border-gold/15 transition-colors"
+                      >
+                        Exacto
+                      </button>
+                      {[1000, 5000, 10000, 20000].map((bill) => (
+                        <button
+                          key={bill}
+                          type="button"
+                          onClick={() => setCashReceived(String((parseFloat(cashReceived) || 0) + bill))}
+                          className="text-[11px] font-bold py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 text-gold border border-gold/20 transition-colors tabular-nums"
+                        >
+                          +{bill / 1000}k
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setTabletNumpadOpen(true)}
+                        title="Ingresar monto manual con teclado táctil"
+                        className="inline-flex items-center justify-center py-1.5 rounded-lg bg-white/10 hover:bg-gold/20 text-ivory hover:text-gold border border-ivory/15 transition-colors"
+                      >
+                        <Calculator className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {change !== null && (
+                      <div
+                        className={clsx(
+                          'flex items-center justify-between px-3 py-1.5 rounded-xl border text-xs',
+                          change < 0
+                            ? 'bg-red-500/12 border-red-500/30 text-red-300'
+                            : 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300',
+                        )}
+                      >
+                        <span className="font-semibold">
+                          Recibido {fmt(parseFloat(cashReceived) || 0)} ·{' '}
+                          <strong className="uppercase">{change < 0 ? 'Falta' : 'Vuelto'}</strong>
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-extrabold tabular-nums">{fmt(Math.abs(change))}</span>
+                          <button
+                            type="button"
+                            onClick={() => setCashReceived('')}
+                            className="p-0.5 rounded hover:bg-white/10"
+                            title="Limpiar monto"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Alerta compacta de caja cerrada */}
+                {subscription?.hasCashRegister && cashOpen === false && (
+                  <div className="flex items-center justify-between gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-1.5">
+                    <span className="text-[11px] text-amber-300 inline-flex items-center gap-1.5">
+                      <Wallet className="w-3.5 h-3.5 flex-shrink-0" /> Caja cerrada
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCashAlertOpen(true)}
+                      className="text-[11px] font-bold text-amber-300 underline"
+                    >
+                      Abrir Caja
+                    </button>
+                  </div>
+                )}
+
+                {submitError && (
+                  <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
+                    <p className="text-[11px] text-red-400 truncate">{submitError}</p>
+                  </div>
+                )}
+
+                {/* Botón de cobro / mesa siempre fijo y accesible */}
+                {selectedTable ? (
+                  <div className="grid grid-cols-2 gap-2 pt-0.5">
+                    {cart.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleSendCartToTable}
+                        disabled={sendingToTable || isProcessing}
+                        className="min-h-[44px] bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-navy font-extrabold text-xs px-3 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5"
+                      >
+                        {sendingToTable ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChefHat className="w-4 h-4" />}
+                        Enviar KDS
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      data-tour="pos-checkout"
+                      onClick={handleCheckoutSelectedTable}
+                      disabled={isProcessing || sendingToTable || (cart.length === 0 && !selectedTable.activeSession)}
+                      className={clsx(
+                        'min-h-[44px] bg-gold hover:bg-gold-light disabled:opacity-40 text-navy font-extrabold text-xs px-3 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-gold/20',
+                        cart.length === 0 && 'col-span-2',
+                      )}
+                    >
+                      {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                      Cobrar {fmt((selectedTable.activeSession?.remainingAmount ?? 0) + total)}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    data-tour="pos-checkout"
+                    onClick={() => handleProcessSale(false)}
+                    disabled={isProcessing || cart.length === 0}
+                    className="w-full min-h-[46px] flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-extrabold py-2.5 rounded-xl transition-colors shadow-lg shadow-gold/20"
+                  >
+                    {isProcessing ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Procesando...
+                      </>
+                    ) : (
+                      <>
+                        <Receipt className="w-4 h-4" />
+                        Cobrar {fmt(total)}
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Modal flotante del Teclado Táctil en Modo Tablet (solo cuando el cajero lo abre) */}
+            {tabletNumpadOpen && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+                <div className="w-full max-w-sm rounded-3xl bg-navy-light border border-gold/25 p-5 space-y-3 shadow-2xl">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-bold text-ivory">Monto recibido en efectivo</p>
+                      <p className="text-xs text-ivory/50">Total a cobrar: <strong className="text-gold">{fmt(total)}</strong></p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTabletNumpadOpen(false)}
+                      className="p-2 rounded-xl text-ivory/50 hover:text-ivory hover:bg-white/5"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="rounded-2xl bg-navy border border-gold/20 px-4 py-3 flex items-center justify-between">
+                    <span className="text-xs text-ivory/45">Recibido</span>
+                    <span className="text-2xl font-extrabold text-ivory tabular-nums">
+                      {fmt(parseFloat(cashReceived) || 0)}
+                    </span>
+                  </div>
+
+                  {change !== null && (
+                    <div
+                      className={clsx(
+                        'flex items-center justify-between px-4 py-2 rounded-xl border text-xs',
+                        change < 0
+                          ? 'bg-red-500/12 border-red-500/30 text-red-300'
+                          : 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300',
+                      )}
+                    >
+                      <span className="font-bold uppercase">{change < 0 ? 'Falta' : 'Vuelto'}</span>
+                      <span className="text-lg font-extrabold tabular-nums">{fmt(Math.abs(change))}</span>
+                    </div>
+                  )}
+
+                  <TouchNumpad
+                    compact
+                    quickAmounts={[total, 5000, 10000, 20000]}
+                    value={cashReceived}
+                    onChange={setCashReceived}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => setTabletNumpadOpen(false)}
+                    className="w-full py-3 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm transition-colors"
+                  >
+                    Listo
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         ) : (
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {/* Cuerpo scrolleable: productos del ticket + resumen y pago */}
