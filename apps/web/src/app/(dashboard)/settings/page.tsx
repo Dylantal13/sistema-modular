@@ -763,7 +763,7 @@ export default function SettingsPage() {
 
       {/* ── Perfil Operativo del Comercio (adapta el POS al rubro) ─────────── */}
       {user?.role === 'ADMIN' && (
-        <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+        <div id="perfil-negocio" className="scroll-mt-6 bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
           <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <UtensilsCrossed className="w-3.5 h-3.5 text-gold" />
