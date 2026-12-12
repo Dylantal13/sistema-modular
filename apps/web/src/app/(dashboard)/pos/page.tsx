@@ -1233,10 +1233,10 @@ export default function POSPage() {
                         <button
                           type="button"
                           onClick={() => updateQty(item.productId, -1)}
-                          className="w-7 h-7 flex items-center justify-center rounded-md text-ivory/55 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                          title={item.qty === 1 ? 'Eliminar' : 'Reducir'}
+                          className="w-7 h-7 flex items-center justify-center rounded-md text-ivory/55 hover:text-ivory hover:bg-white/10 transition-colors"
+                          title="Reducir cantidad"
                         >
-                          {item.qty === 1 ? <Trash2 className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
+                          <Minus className="w-3.5 h-3.5" />
                         </button>
                         <span className="w-6 text-center text-xs font-extrabold text-ivory tabular-nums">
                           {item.qty}
@@ -1246,13 +1246,23 @@ export default function POSPage() {
                           onClick={() => updateQty(item.productId, 1)}
                           disabled={item.qty >= item.stock}
                           className="w-7 h-7 flex items-center justify-center rounded-md text-ivory/55 hover:text-gold hover:bg-gold/10 disabled:opacity-30 transition-colors"
+                          title="Sumar unidad"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <span className="w-20 text-right text-xs font-bold text-gold flex-shrink-0 tabular-nums">
+                      <span className="min-w-[72px] text-right text-xs font-bold text-gold flex-shrink-0 tabular-nums">
                         {fmt(item.price * item.qty)}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.productId)}
+                        className="w-7 h-7 flex items-center justify-center rounded-lg text-ivory/35 hover:text-red-400 hover:bg-red-500/10 flex-shrink-0 transition-colors"
+                        title="Eliminar producto del ticket"
+                        aria-label="Eliminar producto del ticket"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -1636,12 +1646,10 @@ export default function POSPage() {
                       <div className="flex items-center gap-0.5 flex-shrink-0">
                         <button
                           onClick={() => updateQty(item.productId, -1)}
-                          className="w-6 h-6 flex items-center justify-center rounded-lg text-ivory/30 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                          title={item.qty === 1 ? 'Eliminar' : 'Reducir'}
+                          className="w-6 h-6 flex items-center justify-center rounded-lg text-ivory/35 hover:text-ivory hover:bg-white/10 transition-colors"
+                          title="Reducir cantidad"
                         >
-                          {item.qty === 1
-                            ? <Trash2 className="w-3 h-3" />
-                            : <Minus className="w-3 h-3" />}
+                          <Minus className="w-3 h-3" />
                         </button>
                         <span className="w-7 text-center text-sm font-bold text-ivory tabular-nums">
                           {item.qty}
@@ -1649,7 +1657,8 @@ export default function POSPage() {
                         <button
                           onClick={() => updateQty(item.productId, 1)}
                           disabled={item.qty >= item.stock}
-                          className="w-6 h-6 flex items-center justify-center rounded-lg text-ivory/30 hover:text-gold hover:bg-gold/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                          className="w-6 h-6 flex items-center justify-center rounded-lg text-ivory/35 hover:text-gold hover:bg-gold/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                          title="Sumar unidad"
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -1659,6 +1668,17 @@ export default function POSPage() {
                       <span className="w-20 text-right text-sm font-semibold text-gold flex-shrink-0 tabular-nums">
                         {fmt(item.price * item.qty)}
                       </span>
+
+                      {/* Delete whole item */}
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.productId)}
+                        className="w-6 h-6 flex items-center justify-center rounded-lg text-ivory/30 hover:text-red-400 hover:bg-red-500/10 flex-shrink-0 transition-colors"
+                        title="Eliminar producto del ticket"
+                        aria-label="Eliminar producto del ticket"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   ))}
                 </div>
