@@ -394,6 +394,10 @@ export default function PublicCartaPage() {
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) return;
+    if (customerName.trim().length < 2) {
+      alert('Ingresá tu nombre para enviar el pedido');
+      return;
+    }
     if (orderType === 'TABLE' && !tableNumber.trim()) {
       alert('Indicá tu número de mesa');
       return;
@@ -1235,8 +1239,10 @@ export default function PublicCartaPage() {
                       </div>
                     )}
                     <div className={operatesWithTables && orderType === 'TABLE' ? '' : 'col-span-2'}>
-                      <label className="block text-xs text-ivory/65 mb-1">Tu nombre</label>
+                      <label className="block text-xs text-ivory/65 mb-1">Tu nombre *</label>
                       <input
+                        required
+                        minLength={2}
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
                         placeholder="ej: Sofía"

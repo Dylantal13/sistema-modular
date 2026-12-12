@@ -96,7 +96,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
 
 const publicOrderSchema = z.object({
   tableNumber:     z.string().trim().max(30).optional().nullable(),
-  customerName:    z.string().trim().max(80).optional().nullable(),
+  customerName:    z.string().trim().min(2, 'Ingresá tu nombre para hacer el pedido').max(80),
   customerPhone:   z.string().trim().max(30).optional().nullable(),
   deliveryAddress: z.string().trim().max(220).optional().nullable(),
   orderType:       z.enum(['TABLE', 'TAKEAWAY', 'DELIVERY']).default('TABLE'),
