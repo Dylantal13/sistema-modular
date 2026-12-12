@@ -672,3 +672,55 @@ export async function seedVerticalDemos(): Promise<DemoAccountResult[]> {
 
   return results;
 }
+
+/**
+ * Sincroniza únicamente las cuentas DEMO que ya existen en la base de datos
+ * para garantizar que su plan (Básico / Plus / Pro), sus feature flags y sus
+ * módulos visibles estén siempre alineados con PLAN_CATALOG al iniciar la API.
+ */
+export async function syncExistingVerticalDemos(): Promise<number> {
+  let synced = 0;
+  for (const spec of DEMOS) {
+    const existing = await prisma.tenant.findUnique({
+      where: { slug: spec.slug },
+      select: { id: true },
+    });
+    if (!existing) continue;
+
+    const tierDef = PLAN_CATALOG[spec.tier];
+    await prisma.$transaction([
+      prisma.tenant.update({
+        where: { id: existing.id },
+        data: {
+          businessProfile: spec.businessProfile,
+          posCatalogSource: spec.posCatalogSource ?? 'INVENTORY',
+          posTurnEnabled: spec.posTurnEnabled ?? false,
+          orderMonitorIcon: spec.orderMonitorIcon ?? 'package',
+          operatesWithTables: spec.operatesWithTables ?? false,
+          deliveryModes: spec.deliveryModes ?? ['TAKEAWAY', 'DELIVERY'],
+          menuSubtitle: spec.menuSubtitle ?? null,
+          disabledModules: spec.disabledModules,
+        },
+      }),
+      prisma.subscription.upsert({
+        where: { tenantId: existing.id },
+        update: {
+          plan: tierDef.enumValue,
+          price: tierDef.monthlyPrice,
+          isActive: true,
+          ...tierDef.features,
+        },
+        create: {
+          tenantId: existing.id,
+          plan: tierDef.enumValue,
+          price: tierDef.monthlyPrice,
+          isActive: true,
+          paymentStatus: 'paid',
+          ...tierDef.features,
+        },
+      }),
+    ]);
+    synced++;
+  }
+  return synced;
+}

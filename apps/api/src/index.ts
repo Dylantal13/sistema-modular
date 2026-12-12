@@ -188,6 +188,17 @@ async function start() {
       console.log(`🚀 API corriendo en http://localhost:${PORT}`);
       console.log(`   Health → http://localhost:${PORT}/health`);
 
+      // Sincronizar planes/módulos de las demos existentes al iniciar
+      setTimeout(async () => {
+        try {
+          const { syncExistingVerticalDemos } = await import('./services/demo-seed.service');
+          const count = await syncExistingVerticalDemos();
+          if (count > 0) console.log(`✅ [Demos] ${count} cuentas demo sincronizadas con PLAN_CATALOG`);
+        } catch (err) {
+          console.error('[DemosSync] Error:', err);
+        }
+      }, 2000);
+
       // ── Background jobs (cola de facturación ARCA + alertas de vencimiento) ──
       setInterval(() => {
         processBillingQueue().catch((err) => console.error('[BillingQueue] Error:', err));

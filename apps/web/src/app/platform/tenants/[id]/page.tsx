@@ -26,7 +26,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import platformApi from '@/lib/platformApi';
-import { getPlanTierMeta, normalizePlanKey } from '@/lib/plan-catalog';
+import { getPlanTierMeta, normalizePlanKey, getRequiredPlanNameForFeature, PLAN_TIER_RANK, type PlanTierKey } from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 
 interface SubscriptionData {
@@ -617,7 +617,21 @@ export default function TenantDetailPage() {
                 <label className="block text-xs text-ivory/50 mb-1">Nivel de Plan</label>
                 <select
                   value={planEnum}
-                  onChange={(e) => setPlanEnum(e.target.value)}
+                  onChange={(e) => {
+                    const nextTier = normalizePlanKey(e.target.value);
+                    setPlanEnum(nextTier);
+                    const nextRank = PLAN_TIER_RANK[nextTier];
+                    const nextMods: Record<string, boolean> = {};
+                    for (const m of ALL_MODULES) {
+                      const reqName = getRequiredPlanNameForFeature(m.key);
+                      const reqTier: PlanTierKey = reqName === 'Básico' ? 'BASIC' : reqName === 'Plus' ? 'PLUS' : 'PRO';
+                      nextMods[m.key] = PLAN_TIER_RANK[reqTier] <= nextRank;
+                    }
+                    setModules(nextMods);
+                    const meta = getPlanTierMeta(nextTier);
+                    setPrice(String(meta.monthlyPrice));
+                    toast.info(`Módulos preseleccionados para Plan ${meta.name}. Tocá "Guardar Suscripción" para aplicar.`);
+                  }}
                   className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
                 >
                   <option value="BASIC">Plan Básico</option>
