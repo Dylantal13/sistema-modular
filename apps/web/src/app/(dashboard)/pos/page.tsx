@@ -4,10 +4,11 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
+import { useRealtime } from '@/context/RealtimeContext';
 import api from '@/lib/api';
 import { clsx } from 'clsx';
 import { toast } from 'sonner';
@@ -25,11 +26,25 @@ interface Product {
   sku: string | null;
   price: string;           // Decimal → string desde Prisma
   stock: number;
+  scope?: 'INVENTORY' | 'MENU';
   isService?: boolean;
   durationMin?: number | null;
   description: string | null;
   isActive: boolean;
   category: { id: string; name: string };
+}
+
+interface PosTableDTO {
+  id: string;
+  number: string;
+  label: string | null;
+  status: 'FREE' | 'OCCUPIED' | 'WAITING_BILL' | 'RESERVED';
+  activeSession: {
+    id: string;
+    remainingAmount: number;
+    totalAmount: number;
+    items: Array<{ id: string; name: string; quantity: number; unitPrice: string; kdsStatus: string; isPaid: boolean }>;
+  } | null;
 }
 
 interface Category {
@@ -168,6 +183,42 @@ export default function POSPage() {
   const [cashReceived, setCashReceived] = useState('');
   const [openRegisters, setOpenRegisters] = useState<Array<{ id: string; terminalName?: string; status: string }>>([]);
   const [selectedCashRegisterId, setSelectedCashRegisterId] = useState<string | null>(null);
+  const [tables, setTables] = useState<PosTableDTO[]>([]);
+  const [selectedTableId, setSelectedTableId] = useState<string>('');
+  const [sendingToTable, setSendingToTable] = useState(false);
+
+  const tablesEnabled = Boolean(
+    subscription?.hasTables &&
+    !(tenant?.disabledModules ?? []).includes('hasTables') &&
+    tenant?.operatesWithTables !== false,
+  );
+
+  const selectedTable = useMemo(
+    () => tables.find((t) => t.id === selectedTableId) ?? null,
+    [tables, selectedTableId],
+  );
+
+  const loadTables = useCallback(async () => {
+    if (!tablesEnabled) return;
+    try {
+      const { data } = await api.get<{ tables: PosTableDTO[] }>('/tables/board');
+      setTables(data.tables ?? []);
+    } catch {}
+  }, [tablesEnabled]);
+
+  useEffect(() => {
+    if (!tablesEnabled) return;
+    loadTables();
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const tid = sp.get('tableId');
+      if (tid) setSelectedTableId(tid);
+    } catch {}
+  }, [tablesEnabled, loadTables]);
+
+  useRealtime(['table:updated', 'session:updated'], () => {
+    loadTables();
+  });
 
   // ── Load catalog ──────────────────────────────────────────────────────
   const loadCatalog = useCallback(async () => {
@@ -211,7 +262,7 @@ export default function POSPage() {
     try {
       const [prodRes, catRes, promoRes, cashRes] = await Promise.all([
         api.get('/products', { params: { limit: 9999, forSale: 'true' } }),
-        api.get('/categories'),
+        api.get('/categories', { params: { forSale: 'true' } }),
         api.get<ActivePromotion[]>('/promotions/active').catch(() => ({ data: [] as ActivePromotion[] })),
         subscription?.hasCashRegister
           ? api.get<{ registers: Array<{ id: string; terminalName?: string; status: string }> }>('/caja/open-list').catch(() => ({ data: { registers: [] } }))
@@ -274,7 +325,7 @@ export default function POSPage() {
 
   // ── Cart operations ───────────────────────────────────────────────────
   const addToCart = useCallback((product: Product) => {
-    const maxStock = product.isService ? 9999 : product.stock;
+    const maxStock = product.isService || product.scope === 'MENU' ? 9999 : product.stock;
     if (!product.isService && maxStock === 0) return;
     setCart((prev) => {
       const existing = prev.find((i) => i.productId === product.id);
@@ -437,6 +488,91 @@ export default function POSPage() {
       const errData = (err as { response?: { data?: { error?: string } } })?.response?.data;
       const msg = errData?.error ?? 'Error al procesar la venta. Intentá de nuevo.';
       setSubmitError(msg);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  /** Envía los ítems del carrito a la mesa seleccionada y los manda al Monitor KDS (sin cobrar todavía) */
+  const handleSendCartToTable = async () => {
+    if (!selectedTable || cart.length === 0) return;
+    setSendingToTable(true);
+    setSubmitError(null);
+    try {
+      let sessionId = selectedTable.activeSession?.id;
+      if (!sessionId) {
+        const { data: opened } = await api.post<{ id: string }>(`/tables/${selectedTable.id}/open`, { guestsCount: 2 });
+        sessionId = opened.id;
+      }
+      await api.post(`/tables/sessions/${sessionId}/items`, {
+        items: cart.map((i) => ({
+          productId: i.productId,
+          name: i.name,
+          unitPrice: i.price,
+          quantity: i.qty,
+          notes: notes.trim() || undefined,
+        })),
+      });
+      await api.post(`/tables/sessions/${sessionId}/send-kds`);
+      toast.success(`Pedido enviado a Mesa ${selectedTable.number} y Cocina (KDS)`);
+      setCart([]);
+      setNotes('');
+      await loadTables();
+    } catch (err: any) {
+      const msg = err?.response?.data?.error ?? 'Error al enviar el pedido a la mesa';
+      setSubmitError(msg);
+      toast.error(msg);
+    } finally {
+      setSendingToTable(false);
+    }
+  };
+
+  /** Cobra la mesa seleccionada (incluyendo lo que ya estaba cargado en la mesa + lo que haya en el carrito) */
+  const handleCheckoutSelectedTable = async () => {
+    if (!selectedTable) return;
+    setIsProcessing(true);
+    setSubmitError(null);
+    try {
+      let sessionId = selectedTable.activeSession?.id;
+      if (!sessionId && cart.length > 0) {
+        const { data: opened } = await api.post<{ id: string }>(`/tables/${selectedTable.id}/open`, { guestsCount: 2 });
+        sessionId = opened.id;
+      }
+      if (!sessionId) {
+        toast.error('Esta mesa no tiene consumos cargados');
+        return;
+      }
+      if (cart.length > 0) {
+        await api.post(`/tables/sessions/${sessionId}/items`, {
+          items: cart.map((i) => ({
+            productId: i.productId,
+            name: i.name,
+            unitPrice: i.price,
+            quantity: i.qty,
+          })),
+        });
+      }
+      const { data } = await api.post<{ sale: { id: string; total: string }; closed: boolean }>(
+        `/tables/sessions/${sessionId}/checkout`,
+        {
+          paymentMethod,
+          cashRegisterId: selectedCashRegisterId || undefined,
+          discount: discountAmount,
+          closeSession: true,
+          notes: notes.trim() || `Mesa ${selectedTable.number}`,
+        },
+      );
+      toast.success(`Mesa ${selectedTable.number} cobrada y liberada · ${fmt(Number(data.sale.total))}`);
+      setCart([]);
+      setDiscount('');
+      setNotes('');
+      setCashReceived('');
+      setSelectedTableId('');
+      await Promise.all([loadTables(), loadCatalog()]);
+    } catch (err: any) {
+      const msg = err?.response?.data?.error ?? 'Error al cobrar la mesa';
+      setSubmitError(msg);
+      toast.error(msg);
     } finally {
       setIsProcessing(false);
     }
@@ -608,7 +744,7 @@ export default function POSPage() {
             <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
               {filtered.map((product) => {
                 const inCart      = cart.find((i) => i.productId === product.id);
-                const isOutOfStock = !product.isService && product.stock === 0;
+                const isOutOfStock = !product.isService && product.scope !== 'MENU' && product.stock === 0;
                 const cs          = catStyle(product.category.name);
 
                 return (
@@ -652,13 +788,15 @@ export default function POSPage() {
                         'text-[10px] font-semibold px-1.5 py-0.5 rounded-md',
                         product.isService
                           ? 'bg-purple-500/15 text-purple-300'
-                          : product.stock === 0
-                            ? 'bg-red-500/10 text-red-400'
-                            : product.stock <= 5
-                              ? 'bg-amber-500/10 text-amber-400'
-                              : 'bg-green-500/10 text-green-400',
+                          : product.scope === 'MENU'
+                            ? 'bg-gold/15 text-gold'
+                            : product.stock === 0
+                              ? 'bg-red-500/10 text-red-400'
+                              : product.stock <= 5
+                                ? 'bg-amber-500/10 text-amber-400'
+                                : 'bg-green-500/10 text-green-400',
                       )}>
-                        {product.isService ? 'Servicio' : product.stock === 0 ? 'Sin stock' : `${product.stock} u.`}
+                        {product.isService ? 'Servicio' : product.scope === 'MENU' ? 'Carta' : product.stock === 0 ? 'Sin stock' : `${product.stock} u.`}
                       </span>
                     </div>
 
@@ -716,7 +854,9 @@ export default function POSPage() {
         <div className="flex-shrink-0 h-14 px-5 border-b border-gold/10 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Receipt className="w-4 h-4 text-gold" />
-            <span className="text-sm font-semibold text-ivory">Ticket de Venta</span>
+            <span className="text-sm font-semibold text-ivory">
+              {selectedTable ? `Mesa ${selectedTable.number}` : 'Ticket de Venta'}
+            </span>
             {cart.length > 0 && (
               <span className="w-5 h-5 bg-gold rounded-full flex items-center justify-center text-navy text-[10px] font-bold">
                 {cart.reduce((s, i) => s + i.qty, 0)}
@@ -732,6 +872,49 @@ export default function POSPage() {
             </button>
           )}
         </div>
+
+        {/* Selector de Mesa en vivo (sincronizado con /mesas y KDS) */}
+        {tablesEnabled && tables.length > 0 && !saleResult && (
+          <div className="flex-shrink-0 px-4 py-2.5 border-b border-gold/10 bg-navy/50 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-ivory/60 inline-flex items-center gap-1">
+                <LayoutGrid className="w-3.5 h-3.5 text-gold" /> Destino del pedido
+              </span>
+              <Link href="/mesas" className="text-[11px] text-gold hover:underline">
+                Ver mapa
+              </Link>
+            </div>
+            <CustomSelect
+              value={selectedTableId}
+              onChange={setSelectedTableId}
+              placeholder="Mostrador (venta directa)"
+              buttonClassName="py-2 text-xs bg-navy border-gold/25"
+              options={[
+                { value: '', label: 'Mostrador (venta directa)' },
+                ...tables.map((t) => ({
+                  value: t.id,
+                  label: `Mesa ${t.number}${t.label ? ` · ${t.label}` : ''}`,
+                  badge:
+                    t.status === 'FREE'
+                      ? 'Libre'
+                      : t.activeSession
+                        ? fmt(t.activeSession.remainingAmount)
+                        : 'Ocupada',
+                })),
+              ]}
+            />
+            {selectedTable?.activeSession && selectedTable.activeSession.items.length > 0 && (
+              <div className="rounded-xl bg-gold/10 border border-gold/25 px-3 py-2 text-[11px] flex items-center justify-between gap-2">
+                <span className="text-ivory/80">
+                  Ya en Mesa {selectedTable.number}: <strong>{selectedTable.activeSession.items.length} ítems</strong>
+                </span>
+                <span className="font-extrabold text-gold tabular-nums">
+                  {fmt(selectedTable.activeSession.remainingAmount)}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ── SUCCESS STATE ──────────────────────────────────────── */}
         {saleResult ? (
@@ -853,7 +1036,7 @@ export default function POSPage() {
             </div>
 
             {/* ── SUMMARY + PAYMENT ────────────────────────────── */}
-            {cart.length > 0 && (
+            {(cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
               <div className="flex-shrink-0 border-t border-gold/10 px-5 pt-4 pb-5 space-y-4">
 
                 {/* Totals */}
@@ -1048,25 +1231,51 @@ export default function POSPage() {
                   </div>
                 )}
 
-                {/* Process button */}
-                <button
-                  data-tour="pos-checkout"
-                  onClick={() => (isSimplifiedMode ? setConfirmSimpleCharge(true) : handleProcessSale(false))}
-                  disabled={isProcessing || cart.length === 0}
-                  className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-bold py-3.5 rounded-xl transition-colors shadow-lg shadow-gold/20"
-                >
-                  {isProcessing ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Procesando venta...
-                    </>
-                  ) : (
-                    <>
-                      <Receipt className="w-4 h-4" />
-                      Cobrar {fmt(total)}
-                    </>
-                  )}
-                </button>
+                {/* Process button / Acciones de Mesa */}
+                {selectedTable ? (
+                  <div className="space-y-2">
+                    {cart.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleSendCartToTable}
+                        disabled={sendingToTable || isProcessing}
+                        className="w-full min-h-[48px] bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-navy font-extrabold text-sm py-3 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
+                      >
+                        {sendingToTable ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChefHat className="w-4 h-4" />}
+                        Enviar a Mesa {selectedTable.number} y KDS
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      data-tour="pos-checkout"
+                      onClick={handleCheckoutSelectedTable}
+                      disabled={isProcessing || sendingToTable || (cart.length === 0 && !selectedTable.activeSession)}
+                      className="w-full min-h-[48px] bg-gold hover:bg-gold-light active:scale-[0.99] disabled:opacity-40 text-navy font-bold text-sm py-3 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-gold/20"
+                    >
+                      {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                      Cobrar Mesa {selectedTable.number} ({fmt((selectedTable.activeSession?.remainingAmount ?? 0) + total)})
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    data-tour="pos-checkout"
+                    onClick={() => (isSimplifiedMode ? setConfirmSimpleCharge(true) : handleProcessSale(false))}
+                    disabled={isProcessing || cart.length === 0}
+                    className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-bold py-3.5 rounded-xl transition-colors shadow-lg shadow-gold/20"
+                  >
+                    {isProcessing ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Procesando venta...
+                      </>
+                    ) : (
+                      <>
+                        <Receipt className="w-4 h-4" />
+                        Cobrar {fmt(total)}
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             )}
           </>

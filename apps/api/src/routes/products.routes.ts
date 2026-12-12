@@ -19,6 +19,7 @@ const productSchema = z.object({
   minStock:         z.number().int().min(0).optional(),
   isService:        z.boolean().optional(),
   isInternalSupply: z.boolean().optional(),
+  showInMenu:       z.boolean().optional(),
   durationMin:      z.number().int().positive().nullable().optional(),
 });
 
@@ -71,17 +72,39 @@ router.get('/', async (req: Request, res: Response) => {
     const supplyFilter = String(req.query.supplyFilter ?? '').toUpperCase(); // ALL | SALE | INTERNAL
     const forSale = String(req.query.forSale ?? '').toLowerCase() === 'true';
 
-    const where = {
+    // Cuando forSale=true (POS), respetamos el posCatalogSource configurado del comercio (INVENTORY | MENU | BOTH)
+    let scopeFilter: Record<string, unknown> = { scope: 'INVENTORY' };
+    if (forSale) {
+      const tenant = await prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { posCatalogSource: true },
+      });
+      const source = tenant?.posCatalogSource ?? 'INVENTORY';
+      if (source === 'MENU') {
+        scopeFilter = { scope: 'MENU' };
+      } else if (source === 'BOTH') {
+        scopeFilter = {
+          OR: [
+            { scope: 'MENU' },
+            { scope: 'INVENTORY', isInternalSupply: false },
+          ],
+        };
+      } else {
+        scopeFilter = { scope: 'INVENTORY', isInternalSupply: false };
+      }
+    }
+
+    const where: Record<string, unknown> = {
       tenantId,
-      scope: 'INVENTORY',
       isActive: true,
       deletedAt: null,
+      ...scopeFilter,
       ...(search   ? { name: { contains: search, mode: 'insensitive' as const } } : {}),
       ...(category ? { categoryId: category } : {}),
       ...(typeFilter === 'SERVICE' ? { isService: true } : typeFilter === 'PRODUCT' ? { isService: false } : {}),
-      ...(forSale || supplyFilter === 'SALE'
+      ...(!forSale && supplyFilter === 'SALE'
         ? { isInternalSupply: false }
-        : supplyFilter === 'INTERNAL'
+        : !forSale && supplyFilter === 'INTERNAL'
           ? { isInternalSupply: true }
           : {}),
     };

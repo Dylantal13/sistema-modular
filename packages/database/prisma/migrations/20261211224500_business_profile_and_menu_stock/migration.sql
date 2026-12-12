@@ -1,0 +1,4 @@
+-- Migration: 20261211224500_business_profile_and_menu_stock
+ALTER TABLE "tenants" ADD COLUMN IF NOT EXISTS "businessProfile" TEXT NOT NULL DEFAULT 'RETAIL';
+ALTER TABLE "tenants" ADD COLUMN IF NOT EXISTS "posCatalogSource" TEXT NOT NULL DEFAULT 'INVENTORY';
+ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "showInMenu" BOOLEAN NOT NULL DEFAULT false;

@@ -13,12 +13,23 @@ const categorySchema = z.object({ name: z.string().min(1).max(60).trim() });
 router.get('/', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
+    const forSale = String(req.query.forSale ?? '').toLowerCase() === 'true';
+    let scopes: string[] = ['INVENTORY'];
+    if (forSale) {
+      const tenant = await prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { posCatalogSource: true },
+      });
+      const source = tenant?.posCatalogSource ?? 'INVENTORY';
+      if (source === 'MENU') scopes = ['MENU'];
+      else if (source === 'BOTH') scopes = ['MENU', 'INVENTORY'];
+    }
     const categories = await prisma.category.findMany({
-      where: { tenantId, scope: 'INVENTORY' },
+      where: { tenantId, scope: { in: scopes } },
       orderBy: { name: 'asc' },
       include: {
         _count: {
-          select: { products: { where: { isActive: true, tenantId, scope: 'INVENTORY', deletedAt: null } } },
+          select: { products: { where: { isActive: true, tenantId, isInternalSupply: false, deletedAt: null } } },
         },
       },
     });

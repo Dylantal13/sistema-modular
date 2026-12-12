@@ -14,9 +14,13 @@ export interface PlanTierUI {
 }
 
 export const BANK_TRANSFER_CONFIG = {
-  alias: process.env.NEXT_PUBLIC_BANK_ALIAS || 'tmolina.bru.6682',
-  holder: process.env.NEXT_PUBLIC_BANK_HOLDER || 'Sistema Modular',
-  bank: process.env.NEXT_PUBLIC_BANK_NAME || 'Brubank / Transferencia Bancaria',
+  alias: process.env.NEXT_PUBLIC_BANK_ALIAS || 'helmdevs',
+  holder: process.env.NEXT_PUBLIC_BANK_HOLDER || 'Thiago Manuel Molina',
+  bank: process.env.NEXT_PUBLIC_BANK_NAME || 'Brubank',
+  cbu: process.env.NEXT_PUBLIC_BANK_CBU || '1430001713051574620015',
+  instructions:
+    process.env.NEXT_PUBLIC_BANK_INSTRUCTIONS ||
+    'Realizá la transferencia al alias indicado y subí el comprobante (imagen o PDF) para obtener acceso inmediato.',
 };
 
 export const PLAN_TIERS: PlanTierUI[] = [

@@ -20,11 +20,11 @@ interface ProductsResponse {
 interface Category { id: string; name: string; _count?: { products: number }; }
 interface Product {
   id: string; name: string; sku: string | null; description: string | null;
-  price: string; stock: number; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; durationMin?: number | null;
+  price: string; stock: number; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean; durationMin?: number | null;
   category: Category;
 }
 
-const EMPTY_FORM = { name: '', sku: '', description: '', price: '', stock: '0', categoryId: '', isService: false, isInternalSupply: false, durationMin: '' };
+const EMPTY_FORM = { name: '', sku: '', description: '', price: '', stock: '0', categoryId: '', isService: false, isInternalSupply: false, showInMenu: false, durationMin: '' };
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
@@ -187,6 +187,7 @@ export default function InventoryPage() {
       name: p.name, sku: p.sku ?? '', description: p.description ?? '',
       price: String(parseFloat(p.price)), stock: String(p.stock), categoryId: p.category.id,
       isService: Boolean(p.isService), isInternalSupply: Boolean(p.isInternalSupply),
+      showInMenu: Boolean(p.showInMenu),
       durationMin: p.durationMin ? String(p.durationMin) : '',
     });
     setFormError(null);
@@ -236,6 +237,7 @@ export default function InventoryPage() {
         categoryId:       form.categoryId,
         isService:        form.isService,
         isInternalSupply: form.isInternalSupply,
+        showInMenu:       !form.isInternalSupply && form.showInMenu,
         durationMin:      form.isService && form.durationMin ? parseInt(form.durationMin) : null,
       };
       if (editTarget) {
@@ -733,10 +735,25 @@ export default function InventoryPage() {
                     <Wrench className="w-3.5 h-3.5" /> Insumo Interno
                   </button>
                 </div>
-                {form.isInternalSupply && (
+                {form.isInternalSupply ? (
                   <p className="text-[11px] text-amber-300/80 mt-1">
                     Los insumos internos (limpieza, papelería, herramientas) se ocultan automáticamente en POS, Carta Digital y Devoluciones.
                   </p>
+                ) : (
+                  <label className="mt-2.5 flex items-start gap-2.5 p-2.5 rounded-xl bg-white/5 border border-ivory/10 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.showInMenu}
+                      onChange={(e) => setForm((f) => ({ ...f, showInMenu: e.target.checked }))}
+                      className="accent-gold mt-0.5 w-4 h-4"
+                    />
+                    <span className="text-xs text-ivory/80 leading-snug">
+                      <strong className="text-ivory">Publicar en Carta Digital QR</strong>
+                      <span className="block text-[11px] text-ivory/45">
+                        Ideal para bebidas o envasados: se oculta automáticamente de la carta pública si el stock llega a 0.
+                      </span>
+                    </span>
+                  </label>
                 )}
               </div>
 

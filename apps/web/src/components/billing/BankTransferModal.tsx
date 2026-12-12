@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   X, Copy, Check, Upload, FileText, ArrowRight, ArrowLeft,
   Loader2, Landmark, ShieldCheck, CheckCircle2, Sparkles,
@@ -39,7 +39,24 @@ export default function BankTransferModal({
   onSuccess,
 }: BankTransferModalProps) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'alias' | 'cbu' | null>(null);
+  const [bankCfg, setBankCfg] = useState(BANK_TRANSFER_CONFIG);
+
+  useEffect(() => {
+    api.get('/plans/billing-config')
+      .then(({ data }) => {
+        if (data?.alias) {
+          setBankCfg({
+            alias: data.alias,
+            holder: data.holder || BANK_TRANSFER_CONFIG.holder,
+            bank: data.bank || BANK_TRANSFER_CONFIG.bank,
+            cbu: data.cbu || '',
+            instructions: data.instructions || BANK_TRANSFER_CONFIG.instructions,
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Receipt upload state
   const [receiptDataUrl, setReceiptDataUrl] = useState<string>('');
@@ -65,11 +82,11 @@ export default function BankTransferModal({
   const unitMonthly = billingCycle === 'ANNUAL' ? plan.annualPrice : plan.monthlyPrice;
   const totalToPay = billingCycle === 'ANNUAL' ? plan.annualPrice * 12 : plan.monthlyPrice;
 
-  const handleCopyAlias = () => {
-    navigator.clipboard.writeText(BANK_TRANSFER_CONFIG.alias);
-    setCopied(true);
-    toast.success('Alias copiado al portapapeles');
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = (field: 'alias' | 'cbu', value: string) => {
+    navigator.clipboard.writeText(value);
+    setCopied(field);
+    toast.success(field === 'alias' ? 'Alias copiado al portapapeles' : 'CBU / CVU copiado al portapapeles');
+    setTimeout(() => setCopied(null), 2000);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -286,25 +303,42 @@ export default function BankTransferModal({
                       <div className="flex items-center justify-between gap-2 bg-navy rounded-xl px-3.5 py-2.5 border border-gold/20">
                         <div>
                           <p className="text-[10px] uppercase tracking-wider text-ivory/45">Alias para transferir</p>
-                          <p className="text-sm font-extrabold font-mono text-gold mt-0.5">{BANK_TRANSFER_CONFIG.alias}</p>
+                          <p className="text-sm font-extrabold font-mono text-gold mt-0.5">{bankCfg.alias}</p>
                         </div>
                         <button
                           type="button"
-                          onClick={handleCopyAlias}
+                          onClick={() => handleCopy('alias', bankCfg.alias)}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-semibold transition-colors"
                         >
-                          {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                          {copied ? 'Copiado' : 'Copiar'}
+                          {copied === 'alias' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copied === 'alias' ? 'Copiado' : 'Copiar'}
                         </button>
                       </div>
 
+                      {bankCfg.cbu && (
+                        <div className="flex items-center justify-between gap-2 bg-navy rounded-xl px-3.5 py-2 border border-ivory/10">
+                          <div className="min-w-0">
+                            <p className="text-[10px] uppercase tracking-wider text-ivory/45">CBU / CVU</p>
+                            <p className="text-xs font-mono text-ivory truncate mt-0.5">{bankCfg.cbu}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy('cbu', bankCfg.cbu)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 text-[11px] font-semibold flex-shrink-0"
+                          >
+                            {copied === 'cbu' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                            {copied === 'cbu' ? 'Copiado' : 'Copiar'}
+                          </button>
+                        </div>
+                      )}
+
                       <div className="flex justify-between text-ivory/65 px-1">
                         <span>Titular</span>
-                        <span className="text-ivory font-medium">{BANK_TRANSFER_CONFIG.holder}</span>
+                        <span className="text-ivory font-medium">{bankCfg.holder}</span>
                       </div>
                       <div className="flex justify-between text-ivory/65 px-1">
-                        <span>Entidad</span>
-                        <span className="text-ivory font-medium">{BANK_TRANSFER_CONFIG.bank}</span>
+                        <span>Banco / Billetera</span>
+                        <span className="text-ivory font-medium">{bankCfg.bank}</span>
                       </div>
                     </div>
                   </div>
@@ -312,7 +346,7 @@ export default function BankTransferModal({
                   <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-white/5 border border-ivory/10 text-xs text-ivory/65">
                     <ShieldCheck className="w-4 h-4 text-gold flex-shrink-0 mt-0.5" />
                     <p>
-                      Realizá la transferencia por <strong>{fmtARS(totalToPay)}</strong> y en el siguiente paso subí el comprobante. Tu cuenta se habilita automáticamente y luego verificamos la acreditación.
+                      {bankCfg.instructions || `Realizá la transferencia por ${fmtARS(totalToPay)} y en el siguiente paso subí el comprobante.`}
                     </p>
                   </div>
 

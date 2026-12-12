@@ -26,14 +26,23 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     }
 
     const now = new Date();
-    const [categories, products, promotions] = await Promise.all([
-      prisma.category.findMany({
-        where: { tenantId: tenant.id, scope: 'MENU' },
-        orderBy: { name: 'asc' },
-        select: { id: true, name: true },
-      }),
+    const [products, promotions] = await Promise.all([
+      // Incluye platos de la Carta (scope=MENU) + productos de Inventario marcados showInMenu=true CON STOCK > 0 (o servicios)
       prisma.product.findMany({
-        where: { tenantId: tenant.id, scope: 'MENU', isActive: true, isInternalSupply: false, deletedAt: null },
+        where: {
+          tenantId: tenant.id,
+          isActive: true,
+          isInternalSupply: false,
+          deletedAt: null,
+          OR: [
+            { scope: 'MENU' },
+            {
+              scope: 'INVENTORY',
+              showInMenu: true,
+              OR: [{ isService: true }, { stock: { gt: 0 } }],
+            },
+          ],
+        },
         orderBy: [{ featured: 'desc' }, { name: 'asc' }],
         select: {
           id: true,
@@ -44,6 +53,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           featured: true,
           price: true,
           stock: true,
+          scope: true,
           categoryId: true,
           category: { select: { id: true, name: true } },
         },
@@ -60,6 +70,15 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         select: { id: true, name: true, description: true, type: true, value: true, scope: true, categoryId: true, productIds: true },
       }),
     ]);
+
+    // Categorías presentes en los productos visibles de la carta (evita mostrar categorías vacías si se agotó todo el stock)
+    const catMap = new Map<string, { id: string; name: string }>();
+    for (const p of products) {
+      if (p.category && !catMap.has(p.category.id)) {
+        catMap.set(p.category.id, p.category);
+      }
+    }
+    const categories = Array.from(catMap.values()).sort((a, b) => a.name.localeCompare(b.name));
 
     res.json({ tenant, categories, products, promotions });
   } catch (err) {
@@ -112,8 +131,14 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
     }
     const productIds = [...new Set(body.items.map((i) => i.productId))];
     const dbProducts = await prisma.product.findMany({
-      where: { tenantId: tenant.id, scope: 'MENU', id: { in: productIds }, isActive: true, deletedAt: null },
-      select: { id: true, name: true, price: true },
+      where: {
+        tenantId: tenant.id,
+        id: { in: productIds },
+        isActive: true,
+        deletedAt: null,
+        OR: [{ scope: 'MENU' }, { scope: 'INVENTORY', showInMenu: true }],
+      },
+      select: { id: true, name: true, price: true, scope: true, isService: true, stock: true },
     });
     const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
 
@@ -124,6 +149,10 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
       const prod = prodMap.get(item.productId);
       if (!prod) {
         res.status(400).json({ error: 'Uno de los productos ya no está disponible' });
+        return;
+      }
+      if (prod.scope === 'INVENTORY' && !prod.isService && prod.stock < item.quantity) {
+        res.status(400).json({ error: `Sin stock suficiente de "${prod.name}"` });
         return;
       }
       const unitPrice = Number(prod.price);

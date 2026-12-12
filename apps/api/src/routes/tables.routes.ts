@@ -699,10 +699,10 @@ router.post('/sessions/:sessionId/checkout', async (req: Request, res: Response)
         },
       });
 
-      // Descontar stock físico de productos vendidos
+      // Descontar stock físico solo para productos de Inventario (no servicios ni platos de Carta)
       for (const it of saleItemsData) {
-        const prod = await tx.product.findUnique({ where: { id: it.productId }, select: { isService: true } });
-        if (prod && !prod.isService) {
+        const prod = await tx.product.findUnique({ where: { id: it.productId }, select: { isService: true, scope: true } });
+        if (prod && !prod.isService && prod.scope !== 'MENU') {
           await tx.product.update({ where: { id: it.productId }, data: { stock: { decrement: it.quantity } } });
         }
       }

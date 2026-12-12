@@ -91,6 +91,10 @@ model Tenant {
   disabledModules    String[] @default([])
   operatesWithTables Boolean  @default(true)
   deliveryModes      String[] @default(["TABLE", "TAKEAWAY", "DELIVERY"])
+  /// Perfil operativo del comercio: RETAIL | GASTRONOMY | SERVICES | HYBRID
+  businessProfile    String   @default("RETAIL")
+  /// Fuente de productos en el POS: INVENTORY | MENU | BOTH
+  posCatalogSource   String   @default("INVENTORY")
   menuBannerUrl      String?  @db.Text
   menuSubtitle       String?
   menuAccentColor    String?
@@ -336,6 +340,8 @@ model Product {
   isService        Boolean  @default(false)
   /// true = insumo de uso interno / mantenimiento (oculto en POS, Carta Digital y Devoluciones)
   isInternalSupply Boolean  @default(false)
+  /// true = producto de Inventario que también se publica en la Carta Digital QR (se oculta dinámicamente si stock <= 0)
+  showInMenu       Boolean  @default(false)
   /// Duración estimada en minutos (opcional, para servicios)
   durationMin Int?
   /// Foto del plato/producto (URL o data-URL liviana)
@@ -1703,4 +1709,20 @@ model PayrollEntry {
 
   @@unique([periodId, userId])
   @@map("payroll_entries")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PLATFORM BILLING CONFIG — Configuración editable de alias/CBU de cobro (SuperAdmin)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model PlatformBillingConfig {
+  id           String   @id @default("default")
+  alias        String   @default("helmdevs")
+  holder       String   @default("Thiago Manuel Molina")
+  bank         String   @default("Brubank")
+  cbu          String?  @default("1430001713051574620015")
+  instructions String?  @default("Realizá la transferencia al alias indicado y subí el comprobante (imagen o PDF) para obtener acceso inmediato.")
+  updatedAt    DateTime @updatedAt
+
+  @@map("platform_billing_config")
 }

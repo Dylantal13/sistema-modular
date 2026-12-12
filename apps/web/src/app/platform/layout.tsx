@@ -11,6 +11,7 @@ import {
   Package,
   ScrollText,
   KeyRound,
+  Landmark,
   LogOut,
   ChevronRight,
   Menu,
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { href: '/platform/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/platform/tenants', label: 'Clientes', icon: Building2 },
   { href: '/platform/plans', label: 'Planes', icon: Package },
+  { href: '/platform/billing', label: 'Cobros y Alias', icon: Landmark },
   { href: '/platform/support', label: 'Soporte / Claves', icon: KeyRound },
   { href: '/platform/logs', label: 'Logs y Actividad', icon: ScrollText },
 ];

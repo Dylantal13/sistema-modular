@@ -8,6 +8,8 @@ import { prisma } from '../lib/prisma';
 import { authenticate, requireSuperAdmin } from '../middleware/auth';
 import { FEATURE_FLAGS, applyPlanToTenant, syncAllTenantFeatures } from '../services/plan.service';
 
+import { resolvePlanTier } from '../lib/plan-catalog';
+
 const router = Router();
 
 const platformLoginLimiter = rateLimit({
@@ -1088,6 +1090,184 @@ router.post('/reset-requests/:id/regenerate', authenticate, requireSuperAdmin, a
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error al regenerar enlace' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONFIGURACIÓN DE ALIAS DE COBRO (TRANSFERENCIAS)
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/billing-config', authenticate, requireSuperAdmin, async (_req: Request, res: Response) => {
+  try {
+    let cfg = await prisma.platformBillingConfig.findUnique({ where: { id: 'default' } });
+    if (!cfg) {
+      cfg = await prisma.platformBillingConfig.create({
+        data: {
+          id: 'default',
+          alias: 'helmdevs',
+          holder: 'Thiago Manuel Molina',
+          bank: 'Brubank',
+          cbu: '1430001713051574620015',
+          instructions: 'Realizá la transferencia al alias indicado y subí el comprobante (imagen o PDF) para obtener acceso inmediato.',
+        },
+      });
+    }
+    res.json(cfg);
+  } catch (err) {
+    console.error('[Platform billing-config GET]', err);
+    res.status(500).json({ error: 'Error al cargar configuración de cobro' });
+  }
+});
+
+router.put('/billing-config', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const data = z.object({
+      alias: z.string().trim().min(2, 'El alias es obligatorio').max(80),
+      holder: z.string().trim().min(2, 'El titular es obligatorio').max(120),
+      bank: z.string().trim().min(2, 'El banco o billetera es obligatorio').max(80),
+      cbu: z.string().trim().max(40).nullable().optional(),
+      instructions: z.string().trim().max(500).nullable().optional(),
+    }).parse(req.body);
+
+    const cfg = await prisma.platformBillingConfig.upsert({
+      where: { id: 'default' },
+      update: {
+        alias: data.alias,
+        holder: data.holder,
+        bank: data.bank,
+        cbu: data.cbu || null,
+        instructions: data.instructions || null,
+      },
+      create: {
+        id: 'default',
+        alias: data.alias,
+        holder: data.holder,
+        bank: data.bank,
+        cbu: data.cbu || null,
+        instructions: data.instructions || null,
+      },
+    });
+    res.json(cfg);
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' }); return; }
+    console.error('[Platform billing-config PUT]', err);
+    res.status(500).json({ error: 'Error al guardar alias de cobro' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// COMPROBANTES DE TRANSFERENCIA — Ver, confirmar pago o rechazar
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/transfer-proofs', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const status = typeof req.query.status === 'string' && req.query.status !== 'ALL'
+      ? req.query.status
+      : undefined;
+
+    const proofs = await prisma.subscriptionTransferProof.findMany({
+      where: status ? { status } : {},
+      include: {
+        tenant: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            email: true,
+            phone: true,
+            isActive: true,
+            subscription: { select: { plan: true, paymentStatus: true, isActive: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+
+    res.json(proofs.map((p) => ({ ...p, amount: Number(p.amount) })));
+  } catch (err) {
+    console.error('[Platform transfer-proofs GET]', err);
+    res.status(500).json({ error: 'Error al cargar comprobantes' });
+  }
+});
+
+router.patch('/transfer-proofs/:id/review', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const { action, notes, suspendTenant } = z.object({
+      action: z.enum(['APPROVE', 'REJECT']),
+      notes: z.string().trim().max(300).optional(),
+      suspendTenant: z.boolean().default(false),
+    }).parse(req.body);
+
+    const proof = await prisma.subscriptionTransferProof.findUnique({
+      where: { id: req.params.id },
+      include: { tenant: { select: { id: true, name: true } } },
+    });
+    if (!proof) { res.status(404).json({ error: 'Comprobante no encontrado' }); return; }
+
+    const tier = resolvePlanTier(proof.targetPlan);
+    const now = new Date();
+    const nextDue = new Date(now);
+    nextDue.setDate(nextDue.getDate() + (proof.billingCycle === 'ANNUAL' ? 365 : 30));
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const nextProof = await tx.subscriptionTransferProof.update({
+        where: { id: proof.id },
+        data: {
+          status: action === 'APPROVE' ? 'APPROVED' : 'REJECTED',
+          notes: notes ?? proof.notes,
+          reviewedAt: now,
+        },
+      });
+
+      if (action === 'APPROVE') {
+        await tx.subscription.upsert({
+          where: { tenantId: proof.tenantId },
+          update: {
+            plan: tier.enumValue,
+            ...tier.features,
+            isActive: true,
+            paymentStatus: 'paid',
+            lastPaymentDate: now,
+            paymentDueDate: nextDue,
+            price: proof.amount,
+          },
+          create: {
+            tenantId: proof.tenantId,
+            plan: tier.enumValue,
+            ...tier.features,
+            isActive: true,
+            paymentStatus: 'paid',
+            lastPaymentDate: now,
+            paymentDueDate: nextDue,
+            price: proof.amount,
+          },
+        });
+        await tx.tenant.update({
+          where: { id: proof.tenantId },
+          data: { isActive: true },
+        });
+      } else {
+        await tx.subscription.updateMany({
+          where: { tenantId: proof.tenantId },
+          data: { paymentStatus: 'overdue' },
+        });
+        if (suspendTenant) {
+          await tx.tenant.update({
+            where: { id: proof.tenantId },
+            data: { isActive: false },
+          });
+        }
+      }
+
+      return nextProof;
+    });
+
+    res.json({ ok: true, proof: { ...updated, amount: Number(updated.amount) } });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
+    console.error('[Platform transfer-proof review PATCH]', err);
+    res.status(500).json({ error: 'Error al revisar comprobante' });
   }
 });
 

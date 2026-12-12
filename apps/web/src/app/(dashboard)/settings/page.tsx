@@ -88,6 +88,7 @@ export default function SettingsPage() {
   });
   const [togglingMod, setTogglingMod] = useState<string | null>(null);
   const [savingDelivery, setSavingDelivery] = useState(false);
+  const [savingProfileCfg, setSavingProfileCfg] = useState(false);
   const [upgradeBillingCycle, setUpgradeBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY');
   const [upgradeModalPlan, setUpgradeModalPlan] = useState<PlanTierUI | null>(null);
 
@@ -757,6 +758,136 @@ export default function SettingsPage() {
           )}
         </div>
       </div>
+
+      {/* ── Perfil Operativo del Comercio (adapta el POS al rubro) ─────────── */}
+      {user?.role === 'ADMIN' && (
+        <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <UtensilsCrossed className="w-3.5 h-3.5 text-gold" />
+              <div>
+                <h3 className="text-sm font-semibold text-ivory">Perfil operativo del comercio (POS y Carta)</h3>
+                <p className="text-[11px] text-ivory/45">
+                  Define qué catálogo muestra el Punto de Venta y si las meseras operan con mesas desde el POS.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {([
+                {
+                  profile: 'GASTRONOMY' as const,
+                  source: 'BOTH' as const,
+                  tables: true,
+                  title: 'Gastronomía (Restaurante / Bar / Café)',
+                  desc: 'El POS muestra platos de Carta + bebidas de Inventario, habilita selector de Mesas y envío directo al KDS.',
+                },
+                {
+                  profile: 'RETAIL' as const,
+                  source: 'INVENTORY' as const,
+                  tables: false,
+                  title: 'Comercio / Retail (Ferretería, Kiosco, Tienda)',
+                  desc: 'El POS muestra solo Inventario con control de stock y SKU, sin mesas ni cocina.',
+                },
+                {
+                  profile: 'SERVICES' as const,
+                  source: 'INVENTORY' as const,
+                  tables: false,
+                  title: 'Servicios (Peluquería, Estética, Gimnasio)',
+                  desc: 'El POS muestra servicios sin stock físico junto con productos de venta directa.',
+                },
+                {
+                  profile: 'HYBRID' as const,
+                  source: (tenant?.posCatalogSource ?? 'BOTH') as 'INVENTORY' | 'MENU' | 'BOTH',
+                  tables: tenant?.operatesWithTables !== false,
+                  title: 'Híbrido / Personalizado',
+                  desc: 'Elegí manualmente qué catálogo mostrar en el POS y cómo combinar Carta e Inventario.',
+                },
+              ]).map((preset) => {
+                const active = (tenant?.businessProfile ?? 'RETAIL') === preset.profile;
+                return (
+                  <button
+                    key={preset.profile}
+                    type="button"
+                    disabled={savingProfileCfg}
+                    onClick={async () => {
+                      setSavingProfileCfg(true);
+                      try {
+                        await api.patch('/auth/tenant', {
+                          businessProfile: preset.profile,
+                          posCatalogSource: preset.source,
+                          operatesWithTables: preset.tables,
+                        });
+                        await refreshSession();
+                        toast.success(`Perfil actualizado a ${preset.title}`);
+                      } catch (err: any) {
+                        toast.error(err?.response?.data?.error ?? 'Error al guardar perfil');
+                      } finally {
+                        setSavingProfileCfg(false);
+                      }
+                    }}
+                    className={`text-left rounded-xl p-3.5 border transition-all disabled:opacity-50 ${
+                      active
+                        ? 'bg-gold/15 border-gold text-ivory'
+                        : 'bg-white/5 border-ivory/10 text-ivory/75 hover:border-gold/35'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-xs font-bold text-ivory">{preset.title}</span>
+                      {active && <Check className="w-4 h-4 text-gold flex-shrink-0" />}
+                    </div>
+                    <p className="text-[11px] text-ivory/55 leading-relaxed">{preset.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Ajuste fino de fuente del catálogo del POS */}
+            <div className="pt-3 border-t border-ivory/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-ivory/80">Qué productos muestra el POS</p>
+                <p className="text-[11px] text-ivory/45">
+                  Los productos de Inventario marcados “Publicar en Carta QR” se ocultan automáticamente de la carta si se quedan sin stock.
+                </p>
+              </div>
+              <div className="flex gap-1.5 flex-shrink-0">
+                {([
+                  { id: 'INVENTORY', label: 'Solo Inventario' },
+                  { id: 'MENU',      label: 'Solo Carta' },
+                  { id: 'BOTH',      label: 'Carta + Inventario' },
+                ] as const).map((src) => (
+                  <button
+                    key={src.id}
+                    type="button"
+                    disabled={savingProfileCfg}
+                    onClick={async () => {
+                      setSavingProfileCfg(true);
+                      try {
+                        await api.patch('/auth/tenant', { posCatalogSource: src.id });
+                        await refreshSession();
+                        toast.success(`Catálogo del POS: ${src.label}`);
+                      } catch {
+                        toast.error('Error al actualizar catálogo del POS');
+                      } finally {
+                        setSavingProfileCfg(false);
+                      }
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
+                      (tenant?.posCatalogSource ?? 'INVENTORY') === src.id
+                        ? 'bg-gold text-navy border-gold'
+                        : 'bg-white/5 border-ivory/15 text-ivory/65 hover:text-ivory'
+                    }`}
+                  >
+                    {src.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── User profile editable con verificación de seguridad (#18) ───────── */}
       <div id="mi-cuenta" className="scroll-mt-6 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">

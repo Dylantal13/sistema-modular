@@ -4,8 +4,9 @@ import { useState, useMemo } from 'react';
 import {
   X, Plus, Minus, ChefHat, Receipt, DollarSign, ArrowLeftRight,
   Link2, Unlink, Trash2, Users, Search, CheckCircle2, CalendarClock,
-  Banknote, CreditCard, Loader2, Split,
+  Banknote, CreditCard, Loader2, Split, ShoppingCart,
 } from 'lucide-react';
+import Link from 'next/link';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
@@ -295,9 +296,17 @@ export default function TableSessionDrawer({
                   : `Libre · Capacidad ${table.capacity} personas`}
             </p>
           </div>
-          <button onClick={onClose} className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-ivory/70">
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/pos?tableId=${table.id}`}
+              className="min-h-[40px] px-3 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <ShoppingCart className="w-3.5 h-3.5" /> Abrir en POS
+            </Link>
+            <button onClick={onClose} className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-ivory/70">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Si la mesa está LIBRE o RESERVADA: pantalla rápida de apertura / reserva */}

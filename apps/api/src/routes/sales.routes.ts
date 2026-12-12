@@ -143,13 +143,13 @@ router.post('/', async (req: Request, res: Response) => {
       for (const item of body.items) {
         const product = await tx.product.findUnique({
           where: { id: item.productId },
-          select: { stock: true, name: true, isService: true },
+          select: { stock: true, name: true, isService: true, scope: true },
         });
         if (!product) {
           throw new Error(`Producto o servicio no encontrado: ${item.productId}`);
         }
-        // Los servicios no tienen stock físico
-        if (!product.isService && product.stock < item.quantity) {
+        // Los servicios y platos de Carta (scope=MENU) no controlan stock físico estricto
+        if (!product.isService && product.scope !== 'MENU' && product.stock < item.quantity) {
           throw new Error(
             `Stock insuficiente para "${product.name}". Disponible: ${product.stock}`,
           );
@@ -158,7 +158,7 @@ router.post('/', async (req: Request, res: Response) => {
 
       for (const item of body.items) {
         const prod = products.find((p) => p.id === item.productId);
-        if (prod && !prod.isService) {
+        if (prod && !prod.isService && prod.scope !== 'MENU') {
           await tx.product.update({
             where: { id: item.productId },
             data: { stock: { decrement: item.quantity } },

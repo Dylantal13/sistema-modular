@@ -26,6 +26,8 @@ export interface AuthTenant {
   disabledModules?: string[];
   operatesWithTables?: boolean;
   deliveryModes?: string[];
+  businessProfile?: 'RETAIL' | 'GASTRONOMY' | 'SERVICES' | 'HYBRID';
+  posCatalogSource?: 'INVENTORY' | 'MENU' | 'BOTH';
   menuBannerUrl?: string | null;
   menuSubtitle?: string | null;
   menuAccentColor?: string | null;

@@ -45,4 +45,33 @@ router.get('/public', async (_req: Request, res: Response) => {
   }
 });
 
+// GET /api/plans/billing-config — Datos públicos de transferencia bancaria (Alias, Titular, Banco, CBU, Instrucciones)
+router.get('/billing-config', async (_req: Request, res: Response) => {
+  try {
+    let cfg = await prisma.platformBillingConfig.findUnique({ where: { id: 'default' } });
+    if (!cfg) {
+      cfg = await prisma.platformBillingConfig.create({
+        data: {
+          id: 'default',
+          alias: 'helmdevs',
+          holder: 'Thiago Manuel Molina',
+          bank: 'Brubank',
+          cbu: '1430001713051574620015',
+          instructions: 'Realizá la transferencia al alias indicado y subí el comprobante (imagen o PDF) para obtener acceso inmediato.',
+        },
+      });
+    }
+    res.json(cfg);
+  } catch (err) {
+    console.error('[Plans billing-config GET]', err);
+    res.json({
+      alias: 'helmdevs',
+      holder: 'Thiago Manuel Molina',
+      bank: 'Brubank',
+      cbu: '1430001713051574620015',
+      instructions: 'Realizá la transferencia al alias indicado y subí el comprobante (imagen o PDF) para obtener acceso inmediato.',
+    });
+  }
+});
+
 export default router;
