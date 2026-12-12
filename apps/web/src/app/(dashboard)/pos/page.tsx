@@ -14,6 +14,8 @@ import { toast } from 'sonner';
 import { db } from '@/lib/offline-db';
 import { syncManager } from '@/lib/sync-manager';
 import { CustomMultiSelect } from '@/components/ui/CustomSelect';
+import { useUiMode } from '@/context/UiModeContext';
+import TouchNumpad from '@/components/ui/TouchNumpad';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -92,6 +94,8 @@ const fmt = (n: number) =>
 
 export default function POSPage() {
   const { subscription, tenant } = useAuth();
+  const { isTabletMode, isSimplifiedMode } = useUiMode();
+  const [confirmSimpleCharge, setConfirmSimpleCharge] = useState(false);
 
   // ── Remote data ───────────────────────────────────────────────────────
   const [products,   setProducts]   = useState<Product[]>([]);
@@ -129,6 +133,8 @@ export default function POSPage() {
 
   // ── Cash change calculator ────────────────────────────────────────────
   const [cashReceived, setCashReceived] = useState('');
+  const [openRegisters, setOpenRegisters] = useState<Array<{ id: string; terminalName?: string; status: string }>>([]);
+  const [selectedCashRegisterId, setSelectedCashRegisterId] = useState<string | null>(null);
 
   // ── Load catalog ──────────────────────────────────────────────────────
   const loadCatalog = useCallback(async () => {
@@ -175,8 +181,8 @@ export default function POSPage() {
         api.get('/categories'),
         api.get<ActivePromotion[]>('/promotions/active').catch(() => ({ data: [] as ActivePromotion[] })),
         subscription?.hasCashRegister
-          ? api.get('/caja/current').catch(() => ({ data: null }))
-          : Promise.resolve({ data: { status: 'OPEN' } }),
+          ? api.get<{ registers: Array<{ id: string; terminalName?: string; status: string }> }>('/caja/open-list').catch(() => ({ data: { registers: [] } }))
+          : Promise.resolve({ data: { registers: [{ id: 'default', status: 'OPEN' }] } }),
       ]);
 
       const productsData = Array.isArray(prodRes.data) ? prodRes.data : prodRes.data?.data ?? [];
@@ -186,7 +192,12 @@ export default function POSPage() {
       setProducts(productsData);
       setCategories(categoriesData);
       setPromotions(promosData);
-      setCashOpen(subscription?.hasCashRegister ? Boolean(cashRes.data && cashRes.data.status === 'OPEN') : true);
+      const openRegs = cashRes.data?.registers ?? [];
+      setOpenRegisters(openRegs);
+      const savedRegId = typeof window !== 'undefined' ? localStorage.getItem('pos_cash_register_id') : null;
+      const validReg = openRegs.find((r) => r.id === savedRegId) ?? openRegs[0] ?? null;
+      setSelectedCashRegisterId(validReg?.id ?? null);
+      setCashOpen(subscription?.hasCashRegister ? openRegs.length > 0 : true);
 
       syncManager.syncCatalog().catch(() => {});
     } catch {
@@ -385,6 +396,7 @@ export default function POSPage() {
         notes:     finalNotes,
         items:     cart.map((i) => ({ productId: i.productId, quantity: i.qty })),
         idempotencyKey,
+        cashRegisterId: selectedCashRegisterId || undefined,
       });
       setSaleResult({ id: data.id, total: parseFloat(data.total), items: [...cart], paymentMethod });
       toast.success(`Venta registrada · ${fmt(parseFloat(data.total))}`);
@@ -899,6 +911,15 @@ export default function POSPage() {
                         </button>
                       ))}
                     </div>
+                    {isTabletMode && (
+                      <div className="pt-2">
+                        <TouchNumpad
+                          value={cashReceived}
+                          onChange={setCashReceived}
+                          quickAmounts={[1000, 2000, 5000, 10000, 20000]}
+                        />
+                      </div>
+                    )}
                     {change !== null && (
                       <div className={`flex items-center justify-between px-1 ${change < 0 ? 'text-red-400' : 'text-green-400'}`}>
                         <span className="text-xs">{change < 0 ? 'Falta' : 'Vuelto'}</span>
@@ -918,6 +939,27 @@ export default function POSPage() {
                     className="w-full bg-white/5 border border-gold/10 focus:border-gold/30 text-ivory/90 placeholder-ivory/25 text-xs rounded-xl px-3.5 py-2 outline-none transition-colors"
                   />
                 </div>
+
+                {/* Selector de caja activa (Multi-Caja Concurrente) */}
+                {subscription?.hasCashRegister && openRegisters.length > 1 && (
+                  <div className="flex items-center justify-between gap-2 bg-white/5 border border-gold/15 rounded-xl px-3 py-2">
+                    <span className="text-[11px] text-ivory/55 font-medium flex-shrink-0">Caja activa:</span>
+                    <select
+                      value={selectedCashRegisterId ?? ''}
+                      onChange={(e) => {
+                        setSelectedCashRegisterId(e.target.value || null);
+                        try { localStorage.setItem('pos_cash_register_id', e.target.value); } catch {}
+                      }}
+                      className="bg-navy border border-gold/20 rounded-lg px-2 py-1 text-xs font-semibold text-gold outline-none"
+                    >
+                      {openRegisters.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.terminalName || 'Caja Principal'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {/* Alerta preventiva si caja cerrada (#11) */}
                 {subscription?.hasCashRegister && cashOpen === false && (
@@ -947,7 +989,7 @@ export default function POSPage() {
                 {/* Process button */}
                 <button
                   data-tour="pos-checkout"
-                  onClick={() => handleProcessSale(false)}
+                  onClick={() => (isSimplifiedMode ? setConfirmSimpleCharge(true) : handleProcessSale(false))}
                   disabled={isProcessing || cart.length === 0}
                   className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-bold py-3.5 rounded-xl transition-colors shadow-lg shadow-gold/20"
                 >
@@ -969,6 +1011,37 @@ export default function POSPage() {
         )}
       </div>
       </div>
+
+      {/* ── MODAL CONFIRMACIÓN EXPLÍCITA (MODO SIMPLIFICADO) ── */}
+      {confirmSimpleCharge && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-3xl bg-navy-light border-2 border-gold/40 p-6 space-y-5 shadow-2xl">
+            <h3 className="text-2xl font-extrabold text-ivory">¿Confirmar cobro?</h3>
+            <p className="text-base text-ivory/80">
+              Total a cobrar: <strong className="text-gold text-2xl">{fmt(total)}</strong> ({paymentMethod === 'CASH' ? 'Efectivo' : paymentMethod === 'CARD' ? 'Tarjeta' : 'Transferencia'})
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setConfirmSimpleCharge(false)}
+                className="min-h-[56px] rounded-2xl bg-white/10 text-ivory font-bold text-lg"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmSimpleCharge(false);
+                  handleProcessSale(false);
+                }}
+                className="min-h-[56px] rounded-2xl bg-gold hover:bg-gold-light text-navy font-extrabold text-lg"
+              >
+                Sí, Cobrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── MODAL PREVENTIVO: CAJA CERRADA (#11) ── */}
       {cashAlertOpen && (

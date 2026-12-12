@@ -42,6 +42,10 @@ import plansRoutes from './routes/plans.routes';
 import promotionRoutes from './routes/promotions.routes';
 import menuRoutes from './routes/menu.routes';
 import subscriptionRoutes from './routes/subscriptions.routes';
+import realtimeRoutes from './routes/realtime.routes';
+import tablesRoutes from './routes/tables.routes';
+import hrRoutes from './routes/hr.routes';
+import franchiseRoutes from './routes/franchise.routes';
 import { prisma } from './lib/prisma';
 import { processBillingQueue } from './services/billing-queue.service';
 import { runExpiryCheck } from './services/expiry-cron';
@@ -164,6 +168,10 @@ app.use('/api/plans',        plansRoutes);
 app.use('/api/promotions',   promotionRoutes);
 app.use('/api/menu',         menuRoutes);
 app.use('/api/abonos',       subscriptionRoutes);
+app.use('/api/realtime',     realtimeRoutes);
+app.use('/api/tables',       tablesRoutes);
+app.use('/api/hr',           hrRoutes);
+app.use('/api/franchise',    franchiseRoutes);
 
 // ── 404 handler ────────────────────────────────────────────────────────────
 app.use((_req, res) => {

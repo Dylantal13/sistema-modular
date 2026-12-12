@@ -6,6 +6,8 @@ import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { UndoRedoProvider } from '@/context/UndoRedoContext';
 import { TourProvider } from '@/context/TourContext';
+import { RealtimeProvider } from '@/context/RealtimeContext';
+import { UiModeProvider } from '@/context/UiModeContext';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,9 +25,13 @@ export default function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AuthProvider>
-          <UndoRedoProvider>
-            <TourProvider>{children}</TourProvider>
-          </UndoRedoProvider>
+          <RealtimeProvider>
+            <UiModeProvider>
+              <UndoRedoProvider>
+                <TourProvider>{children}</TourProvider>
+              </UndoRedoProvider>
+            </UiModeProvider>
+          </RealtimeProvider>
         </AuthProvider>
       </ThemeProvider>
     </QueryClientProvider>

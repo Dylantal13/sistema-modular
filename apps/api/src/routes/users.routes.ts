@@ -4,23 +4,37 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { PERMISSION_KEYS, PERMISSION_LABELS } from '../lib/permissions';
 
 const router = Router();
 router.use(authenticate, tenantGuard, requireAdmin);
 
 const createSchema = z.object({
-  name:     z.string().min(1).trim(),
-  email:    z.string().email().toLowerCase(),
-  password: z.string().min(6),
-  role:     z.enum(['ADMIN', 'EMPLOYEE']).default('EMPLOYEE'),
-  pin:      z.string().length(4).regex(/^\d{4}$/).optional(),
+  name:        z.string().min(1).trim(),
+  email:       z.string().email().toLowerCase(),
+  password:    z.string().min(6),
+  role:        z.enum(['ADMIN', 'EMPLOYEE']).default('EMPLOYEE'),
+  pin:         z.string().length(4).regex(/^\d{4}$/).optional(),
+  permissions: z.array(z.enum(PERMISSION_KEYS)).optional(),
 });
 
 const updateSchema = z.object({
-  name:     z.string().min(1).trim().optional(),
-  role:     z.enum(['ADMIN', 'EMPLOYEE']).optional(),
-  isActive: z.boolean().optional(),
-  pin:      z.string().length(4).regex(/^\d{4}$/).nullable().optional(),
+  name:        z.string().min(1).trim().optional(),
+  role:        z.enum(['ADMIN', 'EMPLOYEE']).optional(),
+  isActive:    z.boolean().optional(),
+  pin:         z.string().length(4).regex(/^\d{4}$/).nullable().optional(),
+  permissions: z.array(z.enum(PERMISSION_KEYS)).optional(),
+});
+
+// GET /api/users/permissions-catalog — Catálogo de permisos granulares RBAC
+router.get('/permissions-catalog', (_req: Request, res: Response) => {
+  res.json(
+    PERMISSION_KEYS.map((key) => ({
+      key,
+      label: PERMISSION_LABELS[key].label,
+      desc: PERMISSION_LABELS[key].desc,
+    })),
+  );
 });
 
 // GET /api/users — List users for the tenant (identifying primary owner/admin)
@@ -29,7 +43,7 @@ router.get('/', async (req: Request, res: Response) => {
     const { tenantId } = req.user!;
     const users = await prisma.user.findMany({
       where: { tenantId, deletedAt: null },
-      select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
+      select: { id: true, name: true, email: true, role: true, isActive: true, permissions: true, uiMode: true, createdAt: true },
       orderBy: { createdAt: 'asc' },
     });
     const firstAdminId = users.find((u) => u.role === 'ADMIN')?.id ?? null;
@@ -60,9 +74,10 @@ router.post('/', async (req: Request, res: Response) => {
         email:        data.email,
         passwordHash,
         role:         data.role,
+        ...(data.permissions ? { permissions: data.permissions } : {}),
         ...(pinHash ? { pin: pinHash } : {}),
       },
-      select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
+      select: { id: true, name: true, email: true, role: true, isActive: true, permissions: true, createdAt: true },
     });
     await prisma.auditLog.create({
       data: { tenantId, userId, action: 'CREATE', entity: 'User', entityId: user.id, newValues: { name: user.name, email: user.email, role: user.role } },
@@ -85,13 +100,14 @@ router.patch('/:id', async (req: Request, res: Response) => {
     if (data.name !== undefined) updateData.name = data.name;
     if (data.role !== undefined) updateData.role = data.role;
     if (data.isActive !== undefined) updateData.isActive = data.isActive;
+    if (data.permissions !== undefined) updateData.permissions = data.permissions;
     if (data.pin !== undefined) {
       updateData.pin = data.pin ? await bcrypt.hash(data.pin, 10) : null;
     }
     const updated = await prisma.user.update({
       where: { id: req.params.id },
       data: updateData,
-      select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
+      select: { id: true, name: true, email: true, role: true, isActive: true, permissions: true, createdAt: true },
     });
     await prisma.auditLog.create({
       data: { tenantId, userId: actorId, action: 'UPDATE', entity: 'User', entityId: updated.id, newValues: updateData as object },

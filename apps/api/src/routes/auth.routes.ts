@@ -44,6 +44,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
         disabledModules: true, operatesWithTables: true, deliveryModes: true,
         menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true,
         orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true,
+        franchiseId: true, branchCode: true, isHeadquarters: true,
         plan: { select: { id: true, name: true } },
         subscription: {
           select: {
@@ -52,7 +53,8 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
             hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true,
             hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true,
             hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true,
-            hasExpiry: true, hasMenu: true, isActive: true, planId: true, paymentStatus: true,
+            hasExpiry: true, hasMenu: true, hasTables: true, hasHR: true, hasFranchise: true,
+            isActive: true, planId: true, paymentStatus: true,
           },
         },
       },
@@ -77,7 +79,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     }
 
     const token = jwt.sign(
-      { userId: user.id, tenantId: tenant.id, role: user.role },
+      { userId: user.id, tenantId: tenant.id, role: user.role, ...(user.franchiseId || tenant.franchiseId ? { franchiseId: user.franchiseId ?? tenant.franchiseId } : {}) },
       process.env.API_SECRET_KEY as string,
       { expiresIn: '8h' },
     );
@@ -98,8 +100,8 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
 
     res.json({
       token,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones },
+      user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
       subscription: { ...subscription, planName: tenant.plan?.name || null },
     });
   } catch (err: unknown) {
@@ -145,7 +147,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
 
     const subscription = await prisma.subscription.findUnique({
       where: { tenantId: tenant.id },
-      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, isActive: true, planId: true },
+      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, hasTables: true, hasHR: true, hasFranchise: true, isActive: true, planId: true },
     });
     const planData2 = subscription?.planId
       ? await prisma.plan.findUnique({ where: { id: subscription.planId }, select: { id: true, name: true } })
@@ -153,8 +155,8 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
 
     res.json({
       token,
-      user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour, avatarUrl: matched.avatarUrl },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor },
+      user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour, avatarUrl: matched.avatarUrl, permissions: matched.permissions, uiMode: matched.uiMode, franchiseId: matched.franchiseId },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
       subscription: { ...subscription, planName: planData2?.name || null },
     });
   } catch (err: unknown) {
@@ -200,15 +202,15 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
     const [user, tenant, subscription] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
-        select: { id: true, name: true, email: true, role: true, isActive: true, hideOnboardingTour: true, avatarUrl: true },
+        select: { id: true, name: true, email: true, role: true, isActive: true, hideOnboardingTour: true, avatarUrl: true, permissions: true, uiMode: true, franchiseId: true },
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
-        select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, isActive: true, planId: true, paymentStatus: true, price: true },
+        select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, hasTables: true, hasHR: true, hasFranchise: true, isActive: true, planId: true, paymentStatus: true, price: true },
       }),
     ]);
 
@@ -550,6 +552,7 @@ const updateProfileSchema = z.object({
   currentPassword: z.string().optional(),
   emailVerificationCode: z.string().trim().optional(),
   hideOnboardingTour: z.boolean().optional(),
+  uiMode: z.enum(['STANDARD', 'TABLET', 'SIMPLIFIED']).optional(),
 });
 
 router.patch('/profile', authenticate, async (req: Request, res: Response) => {
@@ -586,6 +589,7 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
     const updateData: Record<string, unknown> = {};
     if (d.hideOnboardingTour !== undefined) updateData.hideOnboardingTour = d.hideOnboardingTour;
     if (d.avatarUrl !== undefined) updateData.avatarUrl = d.avatarUrl;
+    if (d.uiMode !== undefined) updateData.uiMode = d.uiMode;
     if (d.name !== undefined) updateData.name = d.name;
 
     if (d.email !== undefined && d.email !== user.email) {
@@ -627,7 +631,7 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
     const updated = await prisma.user.update({
       where: { id: userId },
       data: updateData,
-      select: { id: true, name: true, email: true, role: true, isActive: true, hideOnboardingTour: true, avatarUrl: true },
+      select: { id: true, name: true, email: true, role: true, isActive: true, hideOnboardingTour: true, avatarUrl: true, permissions: true, uiMode: true },
     });
 
     if (isSensitiveChange) {

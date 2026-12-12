@@ -5,9 +5,11 @@ import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
 import { useAuth } from '@/context/AuthContext';
+import { useUiMode } from '@/context/UiModeContext';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import ProductTour from '@/components/onboarding/ProductTour';
+import SimplifiedShell from '@/components/simplified/SimplifiedShell';
 
 interface DashboardShellProps {
   children: ReactNode;
@@ -15,6 +17,7 @@ interface DashboardShellProps {
 
 export default function DashboardShell({ children }: DashboardShellProps) {
   const { isAuthenticated, isLoading } = useAuth();
+  const { isSimplifiedMode } = useUiMode();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -42,6 +45,10 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   }
 
   if (!isAuthenticated) return null;
+
+  if (isSimplifiedMode) {
+    return <SimplifiedShell>{children}</SimplifiedShell>;
+  }
 
   const isPos = pathname === '/pos';
 

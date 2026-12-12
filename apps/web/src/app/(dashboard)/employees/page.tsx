@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
+import HrPayrollPanel from '@/components/hr/HrPayrollPanel';
 
 interface Employee {
   id: string;
@@ -20,7 +21,7 @@ interface Employee {
 const EMPTY_FORM = { name: '', email: '', password: '', role: 'EMPLOYEE' as 'ADMIN' | 'EMPLOYEE', pin: '' };
 
 export default function EmployeesPage() {
-  const { user: me } = useAuth();
+  const { user: me, subscription } = useAuth();
   const { pushAction } = useUndoRedo();
 
   const [employees, setEmployees]   = useState<Employee[]>([]);
@@ -423,6 +424,8 @@ export default function EmployeesPage() {
           </div>
         </div>
       )}
+      {/* Panel Avanzado de Personal, RBAC, Asistencia y Nómina */}
+      {subscription?.hasHR !== false && <HrPayrollPanel />}
     </div>
   );
 }

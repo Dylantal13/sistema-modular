@@ -9,9 +9,12 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  role: 'ADMIN' | 'EMPLOYEE';
+  role: 'ADMIN' | 'EMPLOYEE' | 'FRANCHISE_ADMIN';
   hideOnboardingTour?: boolean;
   avatarUrl?: string | null;
+  permissions?: string[];
+  uiMode?: 'STANDARD' | 'TABLET' | 'SIMPLIFIED';
+  franchiseId?: string | null;
 }
 
 export interface AuthTenant {
@@ -28,6 +31,9 @@ export interface AuthTenant {
   menuAccentColor?: string | null;
   orderNotifyWhatsappEnabled?: boolean;
   orderNotifyWhatsappPhones?: string[];
+  franchiseId?: string | null;
+  branchCode?: string | null;
+  isHeadquarters?: boolean;
 }
 
 export interface AuthSubscription {
@@ -54,6 +60,9 @@ export interface AuthSubscription {
   hasWhatsapp: boolean;
   hasExpiry: boolean;
   hasMenu?: boolean;
+  hasTables?: boolean;
+  hasHR?: boolean;
+  hasFranchise?: boolean;
   planName: string | null;
   paymentStatus?: string | null;
   price?: number | string | null;

@@ -3,62 +3,216 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { requirePermission } from '../lib/permissions';
+import { realtimeBus } from '../lib/realtime';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
 
-// GET /api/caja/current — Caja actualmente abierta del tenant
+/** Helper: enriquece una caja abierta con sus métricas en tiempo real */
+async function enrichRegister(tenantId: string, register: any, openCount: number) {
+  // Si hay más de una caja abierta, filtramos estrictamente por cashRegisterId;
+  // si es la única caja abierta, también incluimos ventas legacy con cashRegisterId = null desde openedAt.
+  const saleWhere =
+    openCount <= 1
+      ? {
+          tenantId,
+          deletedAt: null,
+          OR: [
+            { cashRegisterId: register.id },
+            { cashRegisterId: null, createdAt: { gte: register.openedAt } },
+          ],
+        }
+      : { tenantId, deletedAt: null, cashRegisterId: register.id };
+
+  const [salesByMethodRaw, salesCountTotal] = await Promise.all([
+    prisma.sale.groupBy({
+      by: ['paymentMethod'],
+      where: saleWhere,
+      _sum: { total: true },
+      _count: { id: true },
+    }),
+    prisma.sale.count({ where: saleWhere }),
+  ]);
+
+  const salesByMethod: Record<string, { total: number; count: number }> = {
+    CASH:     { total: 0, count: 0 },
+    CARD:     { total: 0, count: 0 },
+    TRANSFER: { total: 0, count: 0 },
+  };
+  for (const s of salesByMethodRaw) {
+    salesByMethod[s.paymentMethod] = {
+      total: Number(s._sum.total ?? 0),
+      count: s._count.id,
+    };
+  }
+
+  const movIn = register.movements.filter((m: any) => m.type === 'IN').reduce((a: number, m: any) => a + Number(m.amount), 0);
+  const movOut = register.movements.filter((m: any) => m.type === 'OUT').reduce((a: number, m: any) => a + Number(m.amount), 0);
+  const totalSales = Object.values(salesByMethod).reduce((a, v) => a + v.total, 0);
+  const expectedAmount = Number(register.openingAmount) + salesByMethod.CASH.total + movIn - movOut;
+
+  return {
+    ...register,
+    salesByMethod,
+    totalSales,
+    totalSalesCount: salesCountTotal,
+    expectedAmount,
+    movIn,
+    movOut,
+  };
+}
+
+// ── TERMINALES DE CAJA (Caja 1, Caja 2, Barra, etc.) ────────────────────────
+
+// GET /api/caja/terminals — Lista puestos de caja (crea "Caja 1" por defecto si no hay)
+router.get('/terminals', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    let terminals = await prisma.cashTerminal.findMany({
+      where: { tenantId, isActive: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (terminals.length === 0) {
+      const created = await prisma.cashTerminal.create({
+        data: { tenantId, name: 'Caja 1', code: 'C1' },
+      });
+      terminals = [created];
+    }
+    res.json(terminals);
+  } catch (err) {
+    console.error('[Caja terminals GET]', err);
+    res.status(500).json({ error: 'Error al cargar terminales de caja' });
+  }
+});
+
+// POST /api/caja/terminals — Crear nuevo puesto de caja (Caja 2, Barra, etc.)
+router.post('/terminals', requirePermission('manage_cash'), async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const { name, code } = z.object({
+      name: z.string().trim().min(1).max(40),
+      code: z.string().trim().max(12).optional(),
+    }).parse(req.body);
+
+    const terminal = await prisma.cashTerminal.upsert({
+      where: { tenantId_name: { tenantId, name } },
+      update: { isActive: true, ...(code ? { code } : {}) },
+      create: { tenantId, name, code: code || name.slice(0, 3).toUpperCase() },
+    });
+    realtimeBus.publish(tenantId, 'cash:updated', { entityId: terminal.id });
+    res.status(201).json(terminal);
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Nombre inválido' }); return; }
+    console.error('[Caja terminals POST]', err);
+    res.status(500).json({ error: 'Error al crear terminal de caja' });
+  }
+});
+
+// DELETE /api/caja/terminals/:id — Desactivar puesto de caja
+router.delete('/terminals/:id', requirePermission('manage_cash'), async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const open = await prisma.cashRegister.findFirst({
+      where: { tenantId, terminalId: req.params.id, status: 'OPEN' },
+    });
+    if (open) {
+      res.status(409).json({ error: 'Cerrá el turno abierto en esta caja antes de eliminarla' });
+      return;
+    }
+    await prisma.cashTerminal.updateMany({
+      where: { id: req.params.id, tenantId },
+      data: { isActive: false },
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[Caja terminals DELETE]', err);
+    res.status(500).json({ error: 'Error al desactivar terminal' });
+  }
+});
+
+// ── MULTI-CAJA CONCURRENTE ──────────────────────────────────────────────────
+
+// GET /api/caja/open-list — Todas las cajas abiertas en simultáneo + consolidado
+router.get('/open-list', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const openRegisters = await prisma.cashRegister.findMany({
+      where: { tenantId, status: 'OPEN' },
+      include: {
+        terminal: { select: { id: true, name: true, code: true } },
+        openedBy: { select: { id: true, name: true } },
+        closedBy: { select: { id: true, name: true } },
+        movements: { orderBy: { createdAt: 'desc' } },
+      },
+      orderBy: { openedAt: 'asc' },
+    });
+
+    const enriched = await Promise.all(
+      openRegisters.map((r) => enrichRegister(tenantId, r, openRegisters.length)),
+    );
+
+    const consolidated = enriched.reduce(
+      (acc, r) => ({
+        openCount: acc.openCount + 1,
+        openingAmount: acc.openingAmount + Number(r.openingAmount),
+        cashSales: acc.cashSales + r.salesByMethod.CASH.total,
+        cardSales: acc.cardSales + r.salesByMethod.CARD.total,
+        transferSales: acc.transferSales + r.salesByMethod.TRANSFER.total,
+        totalSales: acc.totalSales + r.totalSales,
+        totalSalesCount: acc.totalSalesCount + r.totalSalesCount,
+        movIn: acc.movIn + r.movIn,
+        movOut: acc.movOut + r.movOut,
+        expectedAmount: acc.expectedAmount + r.expectedAmount,
+      }),
+      {
+        openCount: 0,
+        openingAmount: 0,
+        cashSales: 0,
+        cardSales: 0,
+        transferSales: 0,
+        totalSales: 0,
+        totalSalesCount: 0,
+        movIn: 0,
+        movOut: 0,
+        expectedAmount: 0,
+      },
+    );
+
+    res.json({ registers: enriched, consolidated });
+  } catch (err) {
+    console.error('[Caja open-list GET]', err);
+    res.status(500).json({ error: 'Error al cargar cajas abiertas' });
+  }
+});
+
+// GET /api/caja/current — Caja abierta (compatible hacia atrás; acepta ?registerId= o ?terminalId=)
 router.get('/current', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
+    const registerId = typeof req.query.registerId === 'string' ? req.query.registerId : undefined;
+    const terminalId = typeof req.query.terminalId === 'string' ? req.query.terminalId : undefined;
+
+    const openCount = await prisma.cashRegister.count({ where: { tenantId, status: 'OPEN' } });
     const register = await prisma.cashRegister.findFirst({
-      where: { tenantId, status: 'OPEN' },
+      where: {
+        tenantId,
+        status: 'OPEN',
+        ...(registerId ? { id: registerId } : {}),
+        ...(terminalId ? { terminalId } : {}),
+      },
       include: {
+        terminal: { select: { id: true, name: true, code: true } },
         openedBy: { select: { name: true } },
         closedBy: { select: { name: true } },
         movements: { orderBy: { createdAt: 'desc' } },
       },
+      orderBy: { openedAt: 'asc' },
     });
 
     if (!register) { res.json(null); return; }
-
-    // Real-time sales stats since this register opened (3 queries, not N+1)
-    const [salesByMethodRaw, salesCountTotal] = await Promise.all([
-      prisma.sale.groupBy({
-        by: ['paymentMethod'],
-        where: { tenantId, createdAt: { gte: register.openedAt } },
-        _sum: { total: true },
-        _count: { id: true },
-      }),
-      prisma.sale.count({ where: { tenantId, createdAt: { gte: register.openedAt } } }),
-    ]);
-
-    const salesByMethod: Record<string, { total: number; count: number }> = {
-      CASH:     { total: 0, count: 0 },
-      CARD:     { total: 0, count: 0 },
-      TRANSFER: { total: 0, count: 0 },
-    };
-    for (const s of salesByMethodRaw) {
-      salesByMethod[s.paymentMethod] = {
-        total: Number(s._sum.total ?? 0),
-        count: s._count.id,
-      };
-    }
-
-    const movIn       = register.movements.filter((m) => m.type === 'IN').reduce((a, m) => a + Number(m.amount), 0);
-    const movOut      = register.movements.filter((m) => m.type === 'OUT').reduce((a, m) => a + Number(m.amount), 0);
-    const totalSales  = Object.values(salesByMethod).reduce((a, v) => a + v.total, 0);
-    const expectedAmount = Number(register.openingAmount) + salesByMethod.CASH.total + movIn - movOut;
-
-    res.json({
-      ...register,
-      salesByMethod,
-      totalSales,
-      totalSalesCount: salesCountTotal,
-      expectedAmount,  // override null DB field with computed live value
-      movIn,
-      movOut,
-    });
+    const enriched = await enrichRegister(tenantId, register, openCount);
+    res.json(enriched);
   } catch (err: unknown) {
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });
@@ -72,11 +226,12 @@ router.get('/history', async (req: Request, res: Response) => {
     const registers = await prisma.cashRegister.findMany({
       where: { tenantId, status: 'CLOSED' },
       include: {
+        terminal: { select: { id: true, name: true, code: true } },
         openedBy: { select: { name: true } },
         closedBy: { select: { name: true } },
       },
       orderBy: { openedAt: 'desc' },
-      take: 50,
+      take: 60,
     });
     res.json(registers);
   } catch (err: unknown) {
@@ -85,29 +240,73 @@ router.get('/history', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/caja/open — Abrir caja
-router.post('/open', async (req: Request, res: Response) => {
+// POST /api/caja/open — Abrir una caja (soporta múltiples cajas abiertas en simultáneo por terminal)
+router.post('/open', requirePermission('manage_cash'), async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const schema = z.object({
       openingAmount: z.number().min(0),
+      terminalId: z.string().optional(),
+      terminalName: z.string().trim().max(40).optional(),
       notes: z.string().optional(),
     });
-    const { openingAmount, notes } = schema.parse(req.body);
+    const { openingAmount, terminalId, terminalName, notes } = schema.parse(req.body);
 
-    // Solo puede haber una caja abierta por tenant
-    const existing = await prisma.cashRegister.findFirst({ where: { tenantId, status: 'OPEN' } });
-    if (existing) { res.status(409).json({ error: 'Ya hay una caja abierta.' }); return; }
+    let resolvedTerminalId: string | null = null;
+    let resolvedTerminalName = terminalName || 'Caja 1';
+
+    if (terminalId) {
+      const term = await prisma.cashTerminal.findFirst({ where: { id: terminalId, tenantId, isActive: true } });
+      if (!term) { res.status(404).json({ error: 'Terminal de caja no encontrada' }); return; }
+      resolvedTerminalId = term.id;
+      resolvedTerminalName = term.name;
+    } else {
+      const defaultTerm = await prisma.cashTerminal.upsert({
+        where: { tenantId_name: { tenantId, name: resolvedTerminalName } },
+        update: { isActive: true },
+        create: { tenantId, name: resolvedTerminalName, code: resolvedTerminalName.slice(0, 3).toUpperCase() },
+      });
+      resolvedTerminalId = defaultTerm.id;
+      resolvedTerminalName = defaultTerm.name;
+    }
+
+    // Solo bloqueamos si ESA terminal específica ya está abierta
+    const existing = await prisma.cashRegister.findFirst({
+      where: { tenantId, terminalId: resolvedTerminalId, status: 'OPEN' },
+    });
+    if (existing) {
+      res.status(409).json({ error: `La caja "${resolvedTerminalName}" ya tiene un turno abierto.` });
+      return;
+    }
 
     const register = await prisma.cashRegister.create({
-      data: { tenantId, openedById: userId, openingAmount, notes },
-      include: { openedBy: { select: { name: true } }, movements: true },
+      data: {
+        tenantId,
+        terminalId: resolvedTerminalId,
+        terminalName: resolvedTerminalName,
+        openedById: userId,
+        openingAmount,
+        notes,
+      },
+      include: {
+        terminal: { select: { id: true, name: true, code: true } },
+        openedBy: { select: { name: true } },
+        movements: true,
+      },
     });
 
     await prisma.auditLog.create({
-      data: { tenantId, userId, action: 'CREATE', entity: 'CashRegister', entityId: register.id, newValues: { openingAmount, notes } },
+      data: {
+        tenantId,
+        userId,
+        action: 'CREATE',
+        entity: 'CashRegister',
+        entityId: register.id,
+        newValues: { openingAmount, terminalName: resolvedTerminalName, notes },
+      },
     });
 
+    realtimeBus.publish(tenantId, 'cash:updated', { entityId: register.id, actorId: userId });
     res.status(201).json(register);
   } catch (err: unknown) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
@@ -116,8 +315,8 @@ router.post('/open', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/caja/:id/close — Cerrar caja (arqueo)
-router.post('/:id/close', async (req: Request, res: Response) => {
+// POST /api/caja/:id/close — Cerrar caja (arqueo individual por caja)
+router.post('/:id/close', requirePermission('manage_cash'), async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const schema = z.object({
@@ -126,28 +325,41 @@ router.post('/:id/close', async (req: Request, res: Response) => {
     });
     const { closingAmount, notes } = schema.parse(req.body);
 
-    const register = await prisma.cashRegister.findFirst({ where: { id: req.params.id, tenantId, status: 'OPEN' } });
+    const register = await prisma.cashRegister.findFirst({
+      where: { id: req.params.id, tenantId, status: 'OPEN' },
+    });
     if (!register) { res.status(404).json({ error: 'Caja no encontrada o ya cerrada.' }); return; }
 
-    // Calculate expected: opening + cash sales + manual IN movements - manual OUT movements
+    const openCount = await prisma.cashRegister.count({ where: { tenantId, status: 'OPEN' } });
+    const saleWhere =
+      openCount <= 1
+        ? {
+            tenantId,
+            deletedAt: null,
+            paymentMethod: 'CASH' as const,
+            OR: [
+              { cashRegisterId: register.id },
+              { cashRegisterId: null, createdAt: { gte: register.openedAt } },
+            ],
+          }
+        : { tenantId, deletedAt: null, paymentMethod: 'CASH' as const, cashRegisterId: register.id };
+
     const [cashSales, movements] = await Promise.all([
-      prisma.sale.aggregate({
-        where: { tenantId, paymentMethod: 'CASH', createdAt: { gte: register.openedAt } },
-        _sum: { total: true },
-      }),
+      prisma.sale.aggregate({ where: saleWhere, _sum: { total: true } }),
       prisma.cashMovement.findMany({ where: { cashRegisterId: register.id } }),
     ]);
 
-    const salesTotal  = Number(cashSales._sum.total ?? 0);
-    const movIn       = movements.filter((m) => m.type === 'IN').reduce((s, m) => s + Number(m.amount), 0);
-    const movOut      = movements.filter((m) => m.type === 'OUT').reduce((s, m) => s + Number(m.amount), 0);
+    const salesTotal = Number(cashSales._sum.total ?? 0);
+    const movIn = movements.filter((m) => m.type === 'IN').reduce((s, m) => s + Number(m.amount), 0);
+    const movOut = movements.filter((m) => m.type === 'OUT').reduce((s, m) => s + Number(m.amount), 0);
     const expectedAmount = Number(register.openingAmount) + salesTotal + movIn - movOut;
-    const difference  = closingAmount - expectedAmount;
+    const difference = closingAmount - expectedAmount;
 
     const closed = await prisma.cashRegister.update({
       where: { id: register.id },
       data: { closedById: userId, closingAmount, expectedAmount, difference, notes, status: 'CLOSED', closedAt: new Date() },
       include: {
+        terminal: { select: { id: true, name: true, code: true } },
         openedBy: { select: { name: true } },
         closedBy: { select: { name: true } },
         movements: true,
@@ -155,9 +367,17 @@ router.post('/:id/close', async (req: Request, res: Response) => {
     });
 
     await prisma.auditLog.create({
-      data: { tenantId, userId, action: 'UPDATE', entity: 'CashRegister', entityId: closed.id, newValues: { closingAmount, expectedAmount, difference, notes } as object },
+      data: {
+        tenantId,
+        userId,
+        action: 'UPDATE',
+        entity: 'CashRegister',
+        entityId: closed.id,
+        newValues: { closingAmount, expectedAmount, difference, terminalName: register.terminalName, notes } as object,
+      },
     });
 
+    realtimeBus.publish(tenantId, 'cash:updated', { entityId: closed.id, actorId: userId });
     res.json(closed);
   } catch (err: unknown) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
@@ -166,7 +386,7 @@ router.post('/:id/close', async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/caja/:id/sales — Todas las ventas realizadas durante ese turno de caja
+// GET /api/caja/:id/sales — Todas las ventas realizadas en este turno de caja
 router.get('/:id/sales', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
@@ -177,11 +397,13 @@ router.get('/:id/sales', async (req: Request, res: Response) => {
     if (!register) { res.status(404).json({ error: 'Caja no encontrada' }); return; }
 
     const endAt = register.closedAt ?? new Date();
+    const linkedCount = await prisma.sale.count({ where: { tenantId, cashRegisterId: register.id, deletedAt: null } });
+
     const sales = await prisma.sale.findMany({
-      where: {
-        tenantId,
-        createdAt: { gte: register.openedAt, lte: endAt },
-      },
+      where:
+        linkedCount > 0
+          ? { tenantId, deletedAt: null, cashRegisterId: register.id }
+          : { tenantId, deletedAt: null, cashRegisterId: null, createdAt: { gte: register.openedAt, lte: endAt } },
       include: {
         user:  { select: { name: true } },
         items: { include: { product: { select: { name: true } } } },
@@ -205,9 +427,9 @@ router.get('/:id/sales', async (req: Request, res: Response) => {
 });
 
 // POST /api/caja/:id/movement — Registrar movimiento manual (entrada/salida)
-router.post('/:id/movement', async (req: Request, res: Response) => {
+router.post('/:id/movement', requirePermission('manage_cash'), async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
+    const { tenantId, userId } = req.user!;
     const schema = z.object({
       type:        z.enum(['IN', 'OUT']),
       amount:      z.number().positive(),
@@ -219,9 +441,15 @@ router.post('/:id/movement', async (req: Request, res: Response) => {
     if (!register) { res.status(404).json({ error: 'Caja no encontrada o cerrada.' }); return; }
 
     const movement = await prisma.cashMovement.create({
-      data: { cashRegisterId: register.id, ...data } as any,
+      data: {
+        cashRegisterId: register.id,
+        type: data.type,
+        amount: data.amount,
+        description: data.description,
+      },
     });
 
+    realtimeBus.publish(tenantId, 'cash:updated', { entityId: register.id, actorId: userId });
     res.status(201).json(movement);
   } catch (err: unknown) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }

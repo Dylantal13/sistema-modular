@@ -5,6 +5,7 @@ export interface JwtPayload {
   userId: string;
   tenantId?: string;
   role?: string;
+  franchiseId?: string;
   isSuperAdmin?: boolean;
 }
 
@@ -34,8 +35,16 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
 }
 
 export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
-  if (req.user?.role !== 'ADMIN') {
+  if (req.user?.role !== 'ADMIN' && req.user?.role !== 'FRANCHISE_ADMIN' && !req.user?.isSuperAdmin) {
     res.status(403).json({ error: 'Se requiere rol de administrador' });
+    return;
+  }
+  next();
+}
+
+export function requireFranchiseAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (req.user?.role !== 'FRANCHISE_ADMIN' && req.user?.role !== 'ADMIN' && !req.user?.isSuperAdmin) {
+    res.status(403).json({ error: 'Se requiere acceso corporativo o administrador' });
     return;
   }
   next();

@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { sendWhatsAppMessage } from '../services/whatsapp.service';
+import { realtimeBus } from '../lib/realtime';
 
 const router = Router();
 
@@ -147,20 +148,69 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
 
     const claimToken = randomUUID().replace(/-/g, '').slice(0, 16);
 
+    // Si el pedido QR corresponde a una mesa registrada en Gestión de Mesas, la vinculamos automáticamente
+    let matchedTableId: string | null = null;
+    let matchedSessionId: string | null = null;
+    if (body.orderType === 'TABLE' && body.tableNumber) {
+      const tbl = await prisma.restaurantTable.findFirst({
+        where: { tenantId: tenant.id, number: body.tableNumber, isActive: true },
+        select: { id: true },
+      });
+      if (tbl) {
+        matchedTableId = tbl.id;
+        let session = await prisma.tableSession.findFirst({
+          where: { tableId: tbl.id, status: { in: ['OPEN', 'WAITING_BILL'] } },
+          select: { id: true },
+        });
+        if (!session) {
+          session = await prisma.tableSession.create({
+            data: { tenantId: tenant.id, tableId: tbl.id, status: 'OPEN', guestsCount: 2, notes: body.customerName ? `QR: ${body.customerName}` : 'Pedido desde Carta QR' },
+            select: { id: true },
+          });
+          await prisma.restaurantTable.update({
+            where: { id: tbl.id },
+            data: { status: 'OCCUPIED', version: { increment: 1 } },
+          });
+        }
+        matchedSessionId = session.id;
+      }
+    }
+
     const order = await prisma.menuOrder.create({
       data: {
-        tenantId:     tenant.id,
-        orderNumber:  todayCount + 1,
-        tableNumber:  body.tableNumber || null,
-        customerName: body.customerName || null,
-        orderType:    body.orderType,
-        status:       'PENDING',
-        items:        orderItems as any,
+        tenantId:       tenant.id,
+        orderNumber:    todayCount + 1,
+        tableNumber:    body.tableNumber || null,
+        tableId:        matchedTableId,
+        tableSessionId: matchedSessionId,
+        customerName:   body.customerName || null,
+        orderType:      body.orderType,
+        status:         'PENDING',
+        items:          orderItems as any,
         total,
-        notes:        body.notes || null,
+        notes:          body.notes || null,
         claimToken,
       },
     });
+
+    if (matchedSessionId) {
+      await prisma.tableOrderItem.createMany({
+        data: orderItems.map((it) => ({
+          sessionId: matchedSessionId!,
+          productId: it.productId,
+          name: it.name,
+          unitPrice: it.unitPrice,
+          quantity: it.quantity,
+          notes: it.notes ?? null,
+          courseBatch: 1,
+          kdsStatus: 'SENT',
+          menuOrderId: order.id,
+          sentAt: new Date(),
+        })),
+      });
+      realtimeBus.publish(tenant.id, 'table:updated', { entityId: matchedTableId ?? undefined });
+    }
+    realtimeBus.publish(tenant.id, 'kds:updated', { entityId: order.id });
 
     // Notificación automática vía bot de WhatsApp a TODOS los números configurados (fire-and-forget)
     if (tenant.orderNotifyWhatsappEnabled && tenant.orderNotifyWhatsappPhones.length > 0) {

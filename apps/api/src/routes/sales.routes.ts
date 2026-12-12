@@ -5,6 +5,7 @@ import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { sanitizeTextOrNull } from '../lib/sanitize';
 import { validateIdempotencyKey } from '../lib/idempotency';
+import { realtimeBus } from '../lib/realtime';
 
 const router = Router();
 
@@ -22,6 +23,8 @@ const createSaleSchema = z.object({
   notes: z.string().max(500).optional(),
   items: z.array(saleItemSchema).min(1),
   idempotencyKey: z.string().min(10).max(100).optional(),
+  cashRegisterId: z.string().optional().nullable(),
+  tableSessionId: z.string().optional().nullable(),
 });
 
 const saleWhereClause = (tenantId: string) => ({
@@ -119,6 +122,23 @@ router.post('/', async (req: Request, res: Response) => {
     const total = subtotalSum - body.discount;
     const sanitizedNotes = sanitizeTextOrNull(body.notes ?? null);
 
+    // Resolver caja activa para atribución Multi-Caja
+    let resolvedCashRegisterId: string | null = null;
+    if (body.cashRegisterId) {
+      const reg = await prisma.cashRegister.findFirst({
+        where: { id: body.cashRegisterId, tenantId, status: 'OPEN' },
+        select: { id: true },
+      });
+      if (reg) resolvedCashRegisterId = reg.id;
+    } else {
+      const openRegs = await prisma.cashRegister.findMany({
+        where: { tenantId, status: 'OPEN' },
+        select: { id: true },
+        take: 2,
+      });
+      if (openRegs.length === 1) resolvedCashRegisterId = openRegs[0].id;
+    }
+
     const sale = await prisma.$transaction(async (tx) => {
       for (const item of body.items) {
         const product = await tx.product.findUnique({
@@ -155,11 +175,18 @@ router.post('/', async (req: Request, res: Response) => {
           notes: sanitizedNotes,
           total,
           idempotencyKey: body.idempotencyKey || null,
+          cashRegisterId: resolvedCashRegisterId,
+          tableSessionId: body.tableSessionId || null,
           items: { create: itemsData },
         },
         include: { items: true },
       });
     });
+
+    realtimeBus.publish(tenantId, 'sale:created', { entityId: sale.id, actorId: userId });
+    if (resolvedCashRegisterId) {
+      realtimeBus.publish(tenantId, 'cash:updated', { entityId: resolvedCashRegisterId, actorId: userId });
+    }
 
     await prisma.auditLog.create({
       data: {

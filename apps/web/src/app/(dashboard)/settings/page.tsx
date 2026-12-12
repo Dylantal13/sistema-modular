@@ -12,6 +12,7 @@ import {
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { useUiMode, type UiMode } from '@/context/UiModeContext';
 import AvatarCropModal from '@/components/ui/AvatarCropModal';
 import BankTransferModal from '@/components/billing/BankTransferModal';
 import { PLAN_TIERS, PLAN_TIER_RANK, PlanTierUI, getPlanTierMeta, fmtARS } from '@/lib/plan-catalog';
@@ -72,6 +73,7 @@ async function compressBannerFile(file: File): Promise<string> {
 
 export default function SettingsPage() {
   const { user, tenant, subscription, refreshSession } = useAuth();
+  const { uiMode, setUiMode } = useUiMode();
 
   // ── Store info editing (item 07) ─────────────────────────────────────────
   const [editingStore, setEditingStore] = useState(false);
@@ -587,6 +589,7 @@ export default function SettingsPage() {
       title: 'Operación / Ventas',
       items: [
         { key: 'hasPOS',          label: 'Punto de Venta (POS)',    desc: 'Cobro rápido en mostrador y celular.',                       icon: Package,         active: subscription?.hasPOS },
+        { key: 'hasTables',       label: 'Gestión de Mesas',        desc: 'Mapa visual de salón, comandas, marchas al KDS y división de cuentas.', icon: UtensilsCrossed, active: subscription?.hasTables },
         { key: 'mod:promociones', label: 'Promociones y Descuentos',desc: 'Reglas de descuento por producto o rubro (requiere POS).',  icon: Percent,         active: subscription?.hasPOS },
         { key: 'mod:ventas',      label: 'Historial de Ventas',     desc: 'Listado de tickets y comprobantes emitidos (requiere POS).', icon: Receipt,         active: subscription?.hasPOS },
         { key: 'mod:pedidos',     label: 'Monitor de Pedidos / KDS',desc: 'Tablero de cocina en tiempo real (requiere Carta Digital).', icon: ChefHat,         active: subscription?.hasMenu },
@@ -630,6 +633,8 @@ export default function SettingsPage() {
         { key: 'hasLiveDashboard', label: 'Panel en Vivo',           desc: 'KPIs y actividad operativa en tiempo real.',              icon: Radio,         active: subscription?.hasLiveDashboard },
         { key: 'hasWhatsapp',      label: 'WhatsApp Notificaciones', desc: 'Bot de pedidos, envío de remitos y avisos por WhatsApp.', icon: MessageCircle, active: subscription?.hasWhatsapp },
         { key: 'hasNotifications', label: 'Alertas y Notificaciones',desc: 'Reglas automáticas de stock bajo y vencimientos.',        icon: Shield,        active: subscription?.hasNotifications },
+        { key: 'hasHR',            label: 'Personal, Asistencia y Nómina', desc: 'Permisos RBAC, fichajes, horas extras, sueldos e impuestos.', icon: UserRound, active: subscription?.hasHR },
+        { key: 'hasFranchise',     label: 'Franquicias / Multi-Sucursal', desc: 'Panel HQ comparativo, catálogo centralizado y regalías.', icon: Store,         active: subscription?.hasFranchise },
         { key: 'hasEcommerce',     label: 'E-commerce',              desc: 'Integración con tienda online y sincronización.',         icon: Store,         active: subscription?.hasEcommerce },
       ],
     },
@@ -1561,6 +1566,60 @@ export default function SettingsPage() {
           )}
         </div>
       )}
+
+      {/* ── Modo de interfaz: Normal / Tablet Full / Simplificado ─────────── */}
+      <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Eye className="w-3.5 h-3.5 text-gold/70" />
+            <div>
+              <h3 className="text-sm font-semibold text-ivory">Modo de interfaz y accesibilidad</h3>
+              <p className="text-[11px] text-ivory/45">
+                Elegí cómo querés ver el sistema en este usuario (se guarda automáticamente).
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {([
+            {
+              id: 'STANDARD' as UiMode,
+              title: 'Modo Normal',
+              desc: 'Vista completa con barra lateral, métricas y todas las herramientas.',
+            },
+            {
+              id: 'TABLET' as UiMode,
+              title: 'Modo Tablet Full',
+              desc: 'Botones táctiles amplios (48px+), teclado numérico integrado y alto contraste.',
+            },
+            {
+              id: 'SIMPLIFIED' as UiMode,
+              title: 'Modo Simplificado',
+              desc: 'Tipografía grande (19px+), 4 botones esenciales y confirmaciones claras.',
+            },
+          ]).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={async () => {
+                await setUiMode(opt.id);
+                toast.success(`Interfaz cambiada a ${opt.title}`);
+              }}
+              className={`text-left rounded-xl p-4 border transition-all ${
+                uiMode === opt.id
+                  ? 'bg-gold/15 border-gold text-ivory shadow-sm'
+                  : 'bg-white/5 border-ivory/10 text-ivory/70 hover:border-gold/35'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-sm font-bold text-ivory">{opt.title}</span>
+                {uiMode === opt.id && <Check className="w-4 h-4 text-gold" />}
+              </div>
+              <p className="text-xs text-ivory/55 leading-relaxed">{opt.desc}</p>
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* ── Change password ───────────────────────────────────────────────── */}
       <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">

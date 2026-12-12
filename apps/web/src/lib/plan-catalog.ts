@@ -32,8 +32,8 @@ export const PLAN_TIERS: PlanTierUI[] = [
     features: [
       'Hasta 2 usuarios (Titular + 1 empleado)',
       'Punto de Venta (POS) rápido para mostrador y celular',
-      'Carta Digital QR + Monitor de Pedidos / Cocina',
-      'Promociones acumulables y Control de Caja',
+      'Carta Digital QR, Gestión de Mesas + Monitor de Pedidos / KDS',
+      'Promociones acumulables y Control de Caja (Multi-Caja)',
       'Inventario, Categorías e Insumos Internos',
       'Devoluciones con reposición automática',
       'Historial de ventas, Estadísticas básicas y PWA móvil',
@@ -53,6 +53,7 @@ export const PLAN_TIERS: PlanTierUI[] = [
       'Todo lo del Plan Básico + hasta 6 usuarios con PIN',
       'Facturación Electrónica ARCA / AFIP (CAE automático)',
       'CRM de Clientes, Abonos/Cuotas y Control de Asistencias',
+      'Personal avanzado: permisos RBAC, fichajes, sueldos e impuestos',
       'Turnos y Agenda visual diaria/semanal',
       'Proveedores, Compras y Gastos Operativos',
       'Presupuestos, Cuenta Corriente y Vencimientos (FIFO)',
@@ -75,6 +76,7 @@ export const PLAN_TIERS: PlanTierUI[] = [
       'Notificaciones y envíos por WhatsApp',
       'Alertas inteligentes + Auditoría completa del sistema',
       'Integraciones: MercadoPago y E-commerce',
+      'Arquitectura Multi-Sucursal y Panel Corporativo de Franquicias (HQ)',
     ],
   },
 ];

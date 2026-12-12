@@ -8,8 +8,17 @@ import { useAuth } from '@/context/AuthContext';
 
 interface SaleMethod { total: number; count: number; }
 
+interface CashTerminal {
+  id: string;
+  name: string;
+  code: string | null;
+}
+
 interface CashRegister {
   id: string;
+  terminalId?: string | null;
+  terminalName?: string;
+  terminal?: CashTerminal | null;
   openingAmount: string;
   closingAmount: string | null;
   expectedAmount: number | string | null;
@@ -29,6 +38,19 @@ interface CashRegister {
   movOut?: number;
 }
 
+interface ConsolidatedCash {
+  openCount: number;
+  openingAmount: number;
+  cashSales: number;
+  cardSales: number;
+  transferSales: number;
+  totalSales: number;
+  totalSalesCount: number;
+  movIn: number;
+  movOut: number;
+  expectedAmount: number;
+}
+
 interface CashMovement {
   id: string;
   type: 'IN' | 'OUT';
@@ -43,10 +65,17 @@ const fmt = (n: string | number | null) =>
 export default function CajaPage() {
   const { subscription } = useAuth();
 
-  const [register, setRegister]       = useState<CashRegister | null>(null);
+  const [openRegisters, setOpenRegisters] = useState<CashRegister[]>([]);
+  const [selectedRegisterId, setSelectedRegisterId] = useState<string | null>(null);
+  const [consolidated, setConsolidated] = useState<ConsolidatedCash | null>(null);
+  const [terminals, setTerminals] = useState<CashTerminal[]>([]);
+  const [selectedTerminalId, setSelectedTerminalId] = useState<string>('');
+  const [newTerminalName, setNewTerminalName] = useState('');
   const [history, setHistory]         = useState<CashRegister[]>([]);
   const [isLoading, setIsLoading]     = useState(true);
   const [tab, setTab]                 = useState<'current' | 'history'>('current');
+
+  const register = openRegisters.find((r) => r.id === selectedRegisterId) ?? openRegisters[0] ?? null;
 
   // ── Open modal ────────────────────────────────────────────────────────────
   const [openModal, setOpenModal]     = useState(false);
@@ -87,12 +116,17 @@ export default function CajaPage() {
   const load = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [curRes, histRes] = await Promise.all([
-        api.get<CashRegister | null>('/caja/current').catch(() => ({ data: null })),
+      const [openRes, termRes, histRes] = await Promise.all([
+        api.get<{ registers: CashRegister[]; consolidated: ConsolidatedCash }>('/caja/open-list').catch(() => ({ data: { registers: [], consolidated: null } })),
+        api.get<CashTerminal[]>('/caja/terminals').catch(() => ({ data: [] })),
         api.get<CashRegister[]>('/caja/history').catch(() => ({ data: [] })),
       ]);
-      setRegister(curRes.data);
-      setHistory(histRes.data);
+      const regs = openRes.data?.registers ?? [];
+      setOpenRegisters(regs);
+      setConsolidated(openRes.data?.consolidated ?? null);
+      setTerminals(termRes.data ?? []);
+      setHistory(histRes.data ?? []);
+      setSelectedRegisterId((prev) => (prev && regs.some((r) => r.id === prev) ? prev : regs[0]?.id ?? null));
     } finally {
       setIsLoading(false);
     }
@@ -100,13 +134,32 @@ export default function CajaPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  const handleCreateTerminal = async () => {
+    const name = newTerminalName.trim();
+    if (!name) return;
+    try {
+      const { data } = await api.post<CashTerminal>('/caja/terminals', { name });
+      setNewTerminalName('');
+      setSelectedTerminalId(data.id);
+      toast.success(`Terminal "${data.name}" creada`);
+      load();
+    } catch {
+      toast.error('No se pudo crear la terminal');
+    }
+  };
+
   // ── Open caja ─────────────────────────────────────────────────────────────
   const handleOpen = async () => {
     setSaving(true); setApiError(null);
     try {
-      await api.post('/caja/open', { openingAmount: parseFloat(openAmount) || 0, notes: openNotes || undefined });
+      const { data } = await api.post<CashRegister>('/caja/open', {
+        openingAmount: parseFloat(openAmount) || 0,
+        terminalId: selectedTerminalId || undefined,
+        notes: openNotes || undefined,
+      });
       setOpenModal(false); setOpenAmount(''); setOpenNotes('');
-      toast.success('Caja abierta correctamente');
+      setSelectedRegisterId(data.id);
+      toast.success(`Caja "${data.terminalName || 'Principal'}" abierta correctamente`);
       load();
     } catch (err: unknown) {
       setApiError((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al abrir caja.');
@@ -168,18 +221,32 @@ export default function CajaPage() {
             <Wallet className="w-5 h-5 text-gold" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-ivory">Control de Caja</h2>
+            <h2 className="text-lg font-bold text-ivory">Control de Caja {openRegisters.length > 1 ? `(${openRegisters.length} activas)` : ''}</h2>
             <p className="text-xs text-ivory/40">
-              {register?.status === 'OPEN' ? `Abierta desde ${fmtDate(register.openedAt)} · ${register.openedBy.name}` : 'No hay caja abierta'}
+              {register?.status === 'OPEN'
+                ? `${register.terminalName || 'Caja Principal'} · Abierta desde ${fmtDate(register.openedAt)} · ${register.openedBy.name}`
+                : 'No hay cajas abiertas'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <button onClick={load} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors">
             <RefreshCw className="w-4 h-4" />
           </button>
-          {register?.status === 'OPEN' ? (
+          <button
+            onClick={() => {
+              const openTermIds = new Set(openRegisters.map((r) => r.terminalId));
+              const nextClosed = terminals.find((t) => !openTermIds.has(t.id));
+              setSelectedTerminalId(nextClosed?.id ?? terminals[0]?.id ?? '');
+              setOpenModal(true);
+              setApiError(null);
+            }}
+            className="flex items-center gap-2 bg-gold hover:bg-gold-light text-navy text-sm font-bold px-3.5 py-2 rounded-xl transition-colors shadow-lg shadow-gold/20"
+          >
+            <Unlock className="w-4 h-4" /> {openRegisters.length > 0 ? 'Abrir otra Caja' : 'Abrir Caja'}
+          </button>
+          {register?.status === 'OPEN' && (
             <>
               <button onClick={() => setMovModal('IN')}  className="flex items-center gap-1.5 bg-green-500/10 hover:bg-green-500/20 text-green-400 border border-green-500/20 text-sm font-medium px-3 py-2 rounded-xl transition-colors">
                 <Plus className="w-4 h-4" /> Entrada
@@ -188,16 +255,48 @@ export default function CajaPage() {
                 <Minus className="w-4 h-4" /> Salida
               </button>
               <button onClick={() => { setCloseModal(true); setApiError(null); }} className="flex items-center gap-2 bg-red-500 hover:bg-red-600 text-white text-sm font-bold px-4 py-2 rounded-xl transition-colors">
-                <Lock className="w-4 h-4" /> Cerrar Caja
+                <Lock className="w-4 h-4" /> Cerrar {register.terminalName || 'Caja'}
               </button>
             </>
-          ) : (
-            <button onClick={() => { setOpenModal(true); setApiError(null); }} className="flex items-center gap-2 bg-gold hover:bg-gold-light text-navy text-sm font-bold px-4 py-2 rounded-xl transition-colors shadow-lg shadow-gold/20">
-              <Unlock className="w-4 h-4" /> Abrir Caja
-            </button>
           )}
         </div>
       </div>
+
+      {/* ── Multi-Caja Selector & Consolidated Bar ── */}
+      {tab === 'current' && openRegisters.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            {openRegisters.map((r) => (
+              <button
+                key={r.id}
+                onClick={() => setSelectedRegisterId(r.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                  register?.id === r.id
+                    ? 'bg-gold/15 border-gold/40 text-gold'
+                    : 'bg-navy-light border-ivory/10 text-ivory/60 hover:text-ivory'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                <span>{r.terminalName || 'Caja Principal'}</span>
+                <span className="font-mono text-[11px] opacity-80">{fmt(r.totalSales ?? 0)}</span>
+              </button>
+            ))}
+          </div>
+
+          {consolidated && consolidated.openCount > 1 && (
+            <div className="rounded-2xl bg-gold/5 border border-gold/20 px-4 py-3 flex flex-wrap items-center justify-between gap-4 text-xs">
+              <div className="font-bold text-gold">Consolidado ({consolidated.openCount} cajas abiertas)</div>
+              <div className="flex flex-wrap items-center gap-5 text-ivory/80 tabular-nums">
+                <span>Ventas totales: <strong className="text-ivory">{fmt(consolidated.totalSales)}</strong> ({consolidated.totalSalesCount})</span>
+                <span>Efectivo: <strong className="text-emerald-400">{fmt(consolidated.cashSales)}</strong></span>
+                <span>Tarjeta: <strong className="text-ivory">{fmt(consolidated.cardSales)}</strong></span>
+                <span>Transf.: <strong className="text-ivory">{fmt(consolidated.transferSales)}</strong></span>
+                <span>Esperado en cajas: <strong className="text-gold">{fmt(consolidated.expectedAmount)}</strong></span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ── Tabs ── */}
       <div className="flex gap-1 bg-navy-light border border-gold/10 rounded-xl p-1 w-fit">
@@ -434,6 +533,39 @@ export default function CajaPage() {
               <button onClick={() => setOpenModal(false)} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl"><X className="w-4 h-4" /></button>
             </div>
             <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-ivory/50 mb-1">Puesto / Terminal de Caja *</label>
+                <select
+                  value={selectedTerminalId}
+                  onChange={(e) => setSelectedTerminalId(e.target.value)}
+                  className="w-full bg-navy-light border border-gold/15 focus:border-gold/40 text-ivory text-sm rounded-xl px-3 py-2.5 outline-none"
+                >
+                  {terminals.map((t) => {
+                    const isOpen = openRegisters.some((r) => r.terminalId === t.id);
+                    return (
+                      <option key={t.id} value={t.id} disabled={isOpen}>
+                        {t.name} {isOpen ? '(Ya abierta)' : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+                <div className="flex gap-1.5 mt-2">
+                  <input
+                    value={newTerminalName}
+                    onChange={(e) => setNewTerminalName(e.target.value)}
+                    placeholder="Nueva terminal (ej: Caja 2, Barra)"
+                    className="flex-1 bg-white/5 border border-ivory/10 rounded-xl px-3 py-1.5 text-xs text-ivory placeholder-ivory/30 outline-none focus:border-gold/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCreateTerminal}
+                    disabled={!newTerminalName.trim()}
+                    className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-gold disabled:opacity-40"
+                  >
+                    + Crear
+                  </button>
+                </div>
+              </div>
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Monto inicial en caja *</label>
                 <input type="number" min={0} value={openAmount} onChange={(e) => setOpenAmount(e.target.value)}

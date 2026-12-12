@@ -37,6 +37,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   GripVertical,
+  LayoutGrid,
+  Building2,
 } from 'lucide-react';
 import { useAuth, type AuthSubscription } from '@/context/AuthContext';
 import { clsx } from 'clsx';
@@ -76,6 +78,7 @@ const NAV_ITEMS: NavItem[] = [
   // Operación
   { href: '/dashboard',    label: 'Inicio',           icon: LayoutDashboard, flag: null,              group: 'operacion' },
   { href: '/pos',          label: 'Punto de Venta',   icon: ShoppingCart,    flag: 'hasPOS',          group: 'operacion' },
+  { href: '/mesas',        label: 'Gestión de Mesas', icon: LayoutGrid,      flag: 'hasTables',       group: 'operacion' },
   { href: '/pedidos',      label: 'Monitor Pedidos',  icon: ChefHat,         flag: 'hasMenu',         moduleKey: 'mod:pedidos', group: 'operacion' },
   { href: '/promociones',  label: 'Promociones',      icon: Percent,         flag: 'hasPOS',          moduleKey: 'mod:promociones', group: 'operacion' },
   { href: '/ventas',       label: 'Ventas',           icon: Receipt,         flag: 'hasPOS',          moduleKey: 'mod:ventas', group: 'operacion' },
@@ -103,8 +106,9 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/financiero',       label: 'Finanzas',         icon: TrendingUp,    flag: 'hasFinancialReports', adminOnly: true, group: 'finanzas' },
 
   // Administración
-  { href: '/employees',      label: 'Empleados',      icon: Users,       flag: null,               adminOnly: true, group: 'sistema' },
-  { href: '/notificaciones', label: 'Alertas',        icon: Bell,        flag: 'hasNotifications', adminOnly: true, group: 'sistema' },
+  { href: '/employees',      label: 'Personal y Nómina', icon: Users,       flag: null,               adminOnly: true, group: 'sistema' },
+  { href: '/franquicias',    label: 'Franquicias HQ',    icon: Building2,   flag: 'hasFranchise',     adminOnly: true, group: 'sistema' },
+  { href: '/notificaciones', label: 'Alertas',           icon: Bell,        flag: 'hasNotifications', adminOnly: true, group: 'sistema' },
   { href: '/audit',          label: 'Auditoría',      icon: ShieldCheck, flag: null,               adminOnly: true, group: 'sistema' },
   { href: '/settings',       label: 'Configuración',  icon: Settings,    flag: null,               adminOnly: true, group: 'sistema' },
 ];
