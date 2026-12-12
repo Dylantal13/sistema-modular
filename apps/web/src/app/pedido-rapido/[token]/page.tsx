@@ -21,6 +21,8 @@ interface ClaimOrder {
   orderNumber: number;
   tableNumber: string | null;
   customerName: string | null;
+  customerPhone?: string | null;
+  deliveryAddress?: string | null;
   orderType: 'TABLE' | 'TAKEAWAY' | 'DELIVERY';
   status: 'PENDING' | 'PREPARING' | 'READY' | 'DELIVERED' | 'CANCELLED';
   items: ClaimOrderItem[];
@@ -157,6 +159,23 @@ export default function PedidoRapidoPage() {
                 <span className="text-xs text-ivory/70">👤 {order.customerName}</span>
               )}
             </div>
+            {(order.customerPhone || order.deliveryAddress) && (
+              <div className="mt-1.5 space-y-0.5 text-xs">
+                {order.customerPhone && (
+                  <a
+                    href={`https://wa.me/${order.customerPhone.replace(/\D/g, '')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block text-emerald-400 hover:underline"
+                  >
+                    📱 {order.customerPhone}
+                  </a>
+                )}
+                {order.deliveryAddress && (
+                  <p className="text-sky-300">📍 {order.deliveryAddress}</p>
+                )}
+              </div>
+            )}
           </div>
           <button
             type="button"

@@ -26,6 +26,8 @@ interface MenuOrder {
   orderNumber: number;
   tableNumber: string | null;
   customerName: string | null;
+  customerPhone?: string | null;
+  deliveryAddress?: string | null;
   orderType: 'TABLE' | 'TAKEAWAY' | 'DELIVERY';
   status: 'PENDING' | 'PREPARING' | 'READY' | 'DELIVERED' | 'CANCELLED';
   items: MenuOrderItem[];
@@ -170,6 +172,19 @@ export default function MonitorPedidosPage() {
           </div>
           {order.customerName && (
             <p className="text-xs text-ivory/70 mt-1">{order.customerName}</p>
+          )}
+          {order.customerPhone && (
+            <a
+              href={`https://wa.me/${order.customerPhone.replace(/\D/g, '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block text-[11px] text-emerald-400 hover:underline mt-0.5"
+            >
+              📱 {order.customerPhone}
+            </a>
+          )}
+          {order.deliveryAddress && (
+            <p className="text-[11px] text-sky-300 mt-0.5">📍 {order.deliveryAddress}</p>
           )}
         </div>
         <span className="inline-flex items-center gap-1 text-[11px] text-ivory/45 flex-shrink-0">

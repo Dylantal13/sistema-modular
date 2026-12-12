@@ -95,16 +95,65 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
 });
 
 const publicOrderSchema = z.object({
-  tableNumber:  z.string().trim().max(30).optional().nullable(),
-  customerName: z.string().trim().max(80).optional().nullable(),
-  orderType:    z.enum(['TABLE', 'TAKEAWAY', 'DELIVERY']).default('TABLE'),
-  notes:        z.string().trim().max(400).optional().nullable(),
+  tableNumber:     z.string().trim().max(30).optional().nullable(),
+  customerName:    z.string().trim().max(80).optional().nullable(),
+  customerPhone:   z.string().trim().max(30).optional().nullable(),
+  deliveryAddress: z.string().trim().max(220).optional().nullable(),
+  orderType:       z.enum(['TABLE', 'TAKEAWAY', 'DELIVERY']).default('TABLE'),
+  notes:           z.string().trim().max(400).optional().nullable(),
   items: z.array(z.object({
     productId: z.string().min(1),
     quantity:  z.number().int().min(1).max(99),
     notes:     z.string().trim().max(150).optional(),
   })).min(1, 'Agregá al menos un producto'),
 });
+
+/**
+ * Envía un aviso automático por WhatsApp al cliente cuando cambia el estado de su pedido
+ * (solo si el cliente dejó su WhatsApp y el comercio tiene el bot conectado).
+ */
+function notifyCustomerOrderStatus(
+  tenant: { id: string; name: string; address?: string | null },
+  order: {
+    orderNumber: number;
+    orderType: string;
+    tableNumber?: string | null;
+    customerPhone?: string | null;
+    deliveryAddress?: string | null;
+  },
+  nextStatus: string,
+) {
+  const digits = (order.customerPhone ?? '').replace(/\D/g, '');
+  if (digits.length < 8) return;
+
+  let msg = '';
+  if (nextStatus === 'PREPARING') {
+    msg =
+      `👨‍🍳 *¡Tu pedido #${order.orderNumber} está en preparación!* — ${tenant.name}\n` +
+      `Te avisamos por acá apenas esté listo.`;
+  } else if (nextStatus === 'READY') {
+    if (order.orderType === 'DELIVERY') {
+      msg =
+        `🛵 *¡Tu pedido #${order.orderNumber} ya está LISTO y salió en camino!* — ${tenant.name}` +
+        (order.deliveryAddress ? `\n📍 Destino: ${order.deliveryAddress}` : '');
+    } else if (order.orderType === 'TAKEAWAY') {
+      msg =
+        `✅ *¡Tu pedido #${order.orderNumber} ya está LISTO para retirar!* — ${tenant.name}` +
+        (tenant.address ? `\n📍 Te esperamos en ${tenant.address}` : '');
+    } else {
+      msg =
+        `🍽️ *¡Tu pedido #${order.orderNumber} ya está LISTO!* — ${tenant.name}\n` +
+        `Enseguida te lo acercamos${order.tableNumber ? ` a la Mesa ${order.tableNumber}` : ''}.`;
+    }
+  } else if (nextStatus === 'DELIVERED') {
+    msg = `🎉 *Pedido #${order.orderNumber} entregado* — ¡Gracias por elegir ${tenant.name}!`;
+  } else if (nextStatus === 'CANCELLED') {
+    msg = `❌ *Tu pedido #${order.orderNumber} en ${tenant.name} fue cancelado.*\nSi tenés alguna duda, escribinos por este medio.`;
+  }
+
+  if (!msg) return;
+  sendWhatsAppMessage(tenant.id, digits, msg).catch(() => {});
+}
 
 // POST /api/menu/public/:slug/orders — Enviar pedido desde la Carta QR
 router.post('/public/:slug/orders', async (req: Request, res: Response) => {
@@ -268,18 +317,20 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
 
       const created = await tx.menuOrder.create({
         data: {
-          tenantId:       tenant.id,
-          orderNumber:    todayCount + 1,
-          tableNumber:    body.tableNumber || null,
-          tableId:        matchedTableId,
-          tableSessionId: matchedSessionId,
-          customerName:   body.customerName || null,
-          orderType:      body.orderType,
-          status:         'PENDING',
-          items:          orderItems as any,
+          tenantId:        tenant.id,
+          orderNumber:     todayCount + 1,
+          tableNumber:     body.tableNumber || null,
+          tableId:         matchedTableId,
+          tableSessionId:  matchedSessionId,
+          customerName:    body.customerName || null,
+          customerPhone:   body.customerPhone || null,
+          deliveryAddress: body.deliveryAddress || null,
+          orderType:       body.orderType,
+          status:          'PENDING',
+          items:           orderItems as any,
           total,
-          notes:          body.notes || null,
-          stockDeducted:  true,
+          notes:           body.notes || null,
+          stockDeducted:   true,
           claimToken,
         },
       });
@@ -333,6 +384,8 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
         `🛎️ *Nuevo Pedido #${order.orderNumber}* — ${tenant.name}\n` +
         `📍 *Modalidad:* ${modeLabel}\n` +
         (order.customerName ? `👤 *Cliente:* ${order.customerName}\n` : '') +
+        (order.customerPhone ? `📱 *WhatsApp cliente:* ${order.customerPhone}\n` : '') +
+        (order.deliveryAddress ? `🏠 *Dirección:* ${order.deliveryAddress}\n` : '') +
         `\n*Detalle:*\n${itemsText}\n` +
         (order.notes ? `\n📝 *Nota:* ${order.notes}\n` : '') +
         `\n💰 *Total:* ${totalFormatted}\n\n` +
@@ -362,6 +415,38 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
 // RUTAS PÚBLICAS POR TOKEN — Tomar pedido en 1 toque desde WhatsApp (multi-empleado)
 // ═══════════════════════════════════════════════════════════════════════════
 
+// GET /api/menu/public/track/:token — Seguimiento en vivo del pedido para el cliente
+router.get('/public/track/:token', async (req: Request, res: Response) => {
+  try {
+    const order = await prisma.menuOrder.findUnique({
+      where: { claimToken: req.params.token },
+      include: { tenant: { select: { name: true, slug: true, phone: true, address: true } } },
+    });
+    if (!order) {
+      res.status(404).json({ error: 'Pedido no encontrado' });
+      return;
+    }
+    res.json({
+      id: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      orderType: order.orderType,
+      tableNumber: order.tableNumber,
+      customerName: order.customerName,
+      deliveryAddress: order.deliveryAddress,
+      items: order.items,
+      total: Number(order.total),
+      notes: order.notes,
+      createdAt: order.createdAt,
+      updatedAt: order.updatedAt,
+      tenant: order.tenant,
+    });
+  } catch (err) {
+    console.error('[Menu track GET]', err);
+    res.status(500).json({ error: 'Error al consultar el estado del pedido' });
+  }
+});
+
 // GET /api/menu/public/claim/:token — Ver estado y detalle del pedido
 router.get('/public/claim/:token', async (req: Request, res: Response) => {
   try {
@@ -378,6 +463,8 @@ router.get('/public/claim/:token', async (req: Request, res: Response) => {
       orderNumber: order.orderNumber,
       tableNumber: order.tableNumber,
       customerName: order.customerName,
+      customerPhone: order.customerPhone,
+      deliveryAddress: order.deliveryAddress,
       orderType: order.orderType,
       status: order.status,
       items: order.items,
@@ -405,7 +492,7 @@ router.post('/public/claim/:token', async (req: Request, res: Response) => {
       where: { claimToken: req.params.token },
       include: {
         tenant: {
-          select: { id: true, name: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+          select: { id: true, name: true, address: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
         },
       },
     });
@@ -452,6 +539,10 @@ router.post('/public/claim/:token', async (req: Request, res: Response) => {
       ).catch(() => {});
     }
 
+    // Avisar al cliente por WhatsApp que su pedido ya está en preparación
+    notifyCustomerOrderStatus(existing.tenant, existing, 'PREPARING');
+    realtimeBus.publish(existing.tenant.id, 'kds:updated', { entityId: existing.id });
+
     res.json({ ok: true, claimedByName: employeeName, status: 'PREPARING' });
   } catch (err) {
     if (err instanceof z.ZodError) {
@@ -474,7 +565,7 @@ router.patch('/public/claim/:token/status', async (req: Request, res: Response) 
       where: { claimToken: req.params.token },
       include: {
         tenant: {
-          select: { id: true, name: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+          select: { id: true, name: true, address: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
         },
       },
     });
@@ -494,6 +585,10 @@ router.patch('/public/claim/:token/status', async (req: Request, res: Response) 
         existing.tenant.orderNotifyWhatsappPhones.map((phone) => sendWhatsAppMessage(existing.tenant.id, phone, readyMsg)),
       ).catch(() => {});
     }
+
+    // Avisar al cliente por WhatsApp cuando pasa a Listo o Entregado
+    notifyCustomerOrderStatus(existing.tenant, existing, status);
+    realtimeBus.publish(existing.tenant.id, 'kds:updated', { entityId: existing.id });
 
     res.json({ ok: true, status: updated.status });
   } catch (err) {
@@ -759,7 +854,10 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
       status: z.enum(['PENDING', 'PREPARING', 'READY', 'DELIVERED', 'CANCELLED']),
     }).parse(req.body);
 
-    const existing = await prisma.menuOrder.findFirst({ where: { id: req.params.id, tenantId } });
+    const existing = await prisma.menuOrder.findFirst({
+      where: { id: req.params.id, tenantId },
+      include: { tenant: { select: { id: true, name: true, address: true } } },
+    });
     if (!existing) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -778,6 +876,9 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
       });
     });
 
+    if (existing.status !== status) {
+      notifyCustomerOrderStatus(existing.tenant, existing, status);
+    }
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: updated.id });
     if (status === 'CANCELLED') {
       realtimeBus.publish(tenantId, 'menu:updated', { entityId: updated.id });

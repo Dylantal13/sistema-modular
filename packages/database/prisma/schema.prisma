@@ -1272,9 +1272,11 @@ model MenuOrder {
   id           String   @id @default(cuid())
   tenantId     String
   orderNumber  Int
-  tableNumber  String?
-  customerName String?
-  orderType    String   @default("TABLE")   // TABLE | TAKEAWAY | DELIVERY
+  tableNumber     String?
+  customerName    String?
+  customerPhone   String?
+  deliveryAddress String?
+  orderType       String   @default("TABLE")   // TABLE | TAKEAWAY | DELIVERY
   status       String   @default("PENDING") // PENDING | PREPARING | READY | DELIVERED | CANCELLED
   items        Json
   total        Decimal  @db.Decimal(12, 2)

@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search, ShoppingBag, Plus, Minus, X, CheckCircle2,
   MapPin, Phone, UtensilsCrossed, Percent, Send, Loader2,
   MessageCircle, Sparkles, Flame, Leaf, WheatOff, ChefHat, Trash2,
+  Clock, Bell, Truck, PackageCheck, XCircle,
 } from 'lucide-react';
 
 interface MenuProduct {
@@ -162,9 +163,111 @@ export default function PublicCartaPage() {
   const [orderType, setOrderType] = useState<'TABLE' | 'TAKEAWAY' | 'DELIVERY'>('TABLE');
   const [tableNumber, setTableNumber] = useState('');
   const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [confirmed, setConfirmed] = useState<{ orderNumber: number; total: number; tableNumber: string | null } | null>(null);
+
+  // Live order tracking state (persisted in localStorage per slug)
+  interface TrackedOrder {
+    claimToken: string;
+    orderNumber: number;
+    total: number;
+    tableNumber: string | null;
+    orderType: 'TABLE' | 'TAKEAWAY' | 'DELIVERY';
+    status: 'PENDING' | 'PREPARING' | 'READY' | 'DELIVERED' | 'CANCELLED';
+    deliveryAddress?: string | null;
+    hasWhatsapp?: boolean;
+  }
+  const [activeOrder, setActiveOrder] = useState<TrackedOrder | null>(null);
+  const [trackerOpen, setTrackerOpen] = useState(false);
+  const prevStatusRef = useRef<string | null>(null);
+
+  const playReadyChime = () => {
+    try {
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate([200, 100, 200]);
+      }
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [660, 880].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.16 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.16);
+        osc.stop(now + idx * 0.16 + 0.3);
+      });
+    } catch { /* ignore autoplay restrictions */ }
+  };
+
+  // Restaurar pedido activo si el cliente cerró y volvió a abrir la Carta QR
+  useEffect(() => {
+    if (!slug) return;
+    try {
+      const saved = localStorage.getItem(`carta_active_order_${slug}`);
+      if (saved) {
+        const parsed = JSON.parse(saved) as TrackedOrder;
+        if (parsed?.claimToken && parsed.status !== 'DELIVERED' && parsed.status !== 'CANCELLED') {
+          setActiveOrder(parsed);
+          prevStatusRef.current = parsed.status;
+        }
+      }
+    } catch { /* ignore */ }
+  }, [slug]);
+
+  // Polling cada 5 segundos para actualizar el estado del pedido en vivo
+  useEffect(() => {
+    if (!activeOrder?.claimToken) return;
+    if (activeOrder.status === 'DELIVERED' || activeOrder.status === 'CANCELLED') return;
+
+    const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
+    let cancelled = false;
+
+    const pollStatus = async () => {
+      try {
+        const res = await fetch(`${apiBase}/menu/public/track/${encodeURIComponent(activeOrder.claimToken)}`);
+        if (!res.ok) return;
+        const json = await res.json();
+        if (cancelled) return;
+        setActiveOrder((prev) => {
+          if (!prev) return prev;
+          const nextStatus = json.status as TrackedOrder['status'];
+          if (prevStatusRef.current && prevStatusRef.current !== 'READY' && nextStatus === 'READY') {
+            playReadyChime();
+          }
+          prevStatusRef.current = nextStatus;
+          const updated: TrackedOrder = {
+            ...prev,
+            status: nextStatus,
+            deliveryAddress: json.deliveryAddress ?? prev.deliveryAddress,
+          };
+          try {
+            if (nextStatus === 'DELIVERED' || nextStatus === 'CANCELLED') {
+              localStorage.removeItem(`carta_active_order_${slug}`);
+            } else {
+              localStorage.setItem(`carta_active_order_${slug}`, JSON.stringify(updated));
+            }
+          } catch { /* ignore */ }
+          return updated;
+        });
+      } catch { /* ignore network hiccups */ }
+    };
+
+    pollStatus();
+    const timer = setInterval(pollStatus, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [activeOrder?.claimToken, activeOrder?.status, slug]);
 
   useEffect(() => {
     try {
@@ -295,6 +398,10 @@ export default function PublicCartaPage() {
       alert('Indicá tu número de mesa');
       return;
     }
+    if (orderType === 'DELIVERY' && !deliveryAddress.trim()) {
+      alert('Indicá la dirección de entrega para el delivery');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -306,6 +413,8 @@ export default function PublicCartaPage() {
           orderType,
           tableNumber: orderType === 'TABLE' ? tableNumber.trim() : null,
           customerName: customerName.trim() || null,
+          customerPhone: customerPhone.trim() || null,
+          deliveryAddress: orderType === 'DELIVERY' ? deliveryAddress.trim() : null,
           notes: orderNotes.trim() || null,
           items: cart.map((i) => ({
             productId: i.productId,
@@ -317,9 +426,25 @@ export default function PublicCartaPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Error al enviar pedido');
 
-      setConfirmed({ orderNumber: json.orderNumber, total: Number(json.total), tableNumber: json.tableNumber });
+      const tracked: TrackedOrder = {
+        claimToken: json.claimToken,
+        orderNumber: json.orderNumber,
+        total: Number(json.total),
+        tableNumber: json.tableNumber ?? null,
+        orderType: (json.orderType ?? orderType) as TrackedOrder['orderType'],
+        status: (json.status ?? 'PENDING') as TrackedOrder['status'],
+        deliveryAddress: json.deliveryAddress ?? null,
+        hasWhatsapp: customerPhone.replace(/\D/g, '').length >= 8,
+      };
+      prevStatusRef.current = tracked.status;
+      setActiveOrder(tracked);
+      try {
+        localStorage.setItem(`carta_active_order_${slug}`, JSON.stringify(tracked));
+      } catch { /* ignore */ }
       setCart([]);
       setOrderNotes('');
+      setDrawerOpen(false);
+      setTrackerOpen(true);
     } catch (err: any) {
       alert(err?.message || 'No se pudo enviar el pedido');
     } finally {
@@ -783,9 +908,57 @@ export default function PublicCartaPage() {
         )}
       </AnimatePresence>
 
+      {/* ── BANNER FLOTANTE DE PEDIDO ACTIVO (SEGUIMIENTO EN VIVO) ── */}
+      <AnimatePresence>
+        {activeOrder && !trackerOpen && !drawerOpen && !selectedDish && (
+          <motion.div
+            initial={{ y: 80, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 80, opacity: 0 }}
+            className={`fixed ${totalItems > 0 ? 'bottom-20' : 'bottom-4'} inset-x-4 z-40 max-w-2xl mx-auto`}
+          >
+            <button
+              type="button"
+              onClick={() => setTrackerOpen(true)}
+              className={`w-full py-3.5 px-4 rounded-2xl border shadow-2xl flex items-center justify-between gap-3 transition-all active:scale-[0.98] ${
+                activeOrder.status === 'READY'
+                  ? 'bg-emerald-500 text-navy border-emerald-300 shadow-emerald-500/30 animate-pulse'
+                  : 'bg-navy-light/95 backdrop-blur-md text-ivory border-gold/40 shadow-black/40'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2.5 min-w-0">
+                {activeOrder.status === 'READY' ? (
+                  <Bell className="w-4 h-4 flex-shrink-0" />
+                ) : activeOrder.status === 'PREPARING' ? (
+                  <ChefHat className="w-4 h-4 text-gold flex-shrink-0" />
+                ) : (
+                  <Clock className="w-4 h-4 text-gold flex-shrink-0" />
+                )}
+                <span className="text-xs sm:text-sm font-extrabold truncate">
+                  Pedido #{activeOrder.orderNumber} ·{' '}
+                  {activeOrder.status === 'PENDING' && 'Recibido (en espera)'}
+                  {activeOrder.status === 'PREPARING' && 'En preparación'}
+                  {activeOrder.status === 'READY' &&
+                    (activeOrder.orderType === 'DELIVERY'
+                      ? '¡Listo y en camino!'
+                      : activeOrder.orderType === 'TAKEAWAY'
+                        ? '¡Listo para retirar!'
+                        : '¡Listo en cocina!')}
+                  {activeOrder.status === 'DELIVERED' && 'Entregado'}
+                  {activeOrder.status === 'CANCELLED' && 'Cancelado'}
+                </span>
+              </span>
+              <span className={`text-xs font-bold flex-shrink-0 underline ${activeOrder.status === 'READY' ? 'text-navy' : 'text-gold'}`}>
+                Ver en vivo
+              </span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* ── BARRA FLOTANTE DE CARRITO ── */}
       <AnimatePresence>
-        {totalItems > 0 && !drawerOpen && !selectedDish && (
+        {totalItems > 0 && !drawerOpen && !selectedDish && !trackerOpen && (
           <motion.div
             initial={{ y: 80, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
@@ -793,7 +966,7 @@ export default function PublicCartaPage() {
             className="fixed bottom-4 inset-x-4 z-40 max-w-2xl mx-auto"
           >
             <button
-              onClick={() => { setConfirmed(null); setDrawerOpen(true); }}
+              onClick={() => setDrawerOpen(true)}
               className="w-full py-4 px-5 rounded-2xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm shadow-2xl shadow-gold/30 flex items-center justify-between active:scale-[0.98] transition-all"
             >
               <span className="inline-flex items-center gap-2">
@@ -803,6 +976,184 @@ export default function PublicCartaPage() {
               <span className="tabular-nums text-base">{fmtARS(totalAmount)}</span>
             </button>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── MODAL DE SEGUIMIENTO EN VIVO DEL PEDIDO ── */}
+      <AnimatePresence>
+        {trackerOpen && activeOrder && (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm">
+            <motion.div
+              initial={{ y: 70, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 70, opacity: 0 }}
+              className="w-full max-w-md bg-navy-light border border-ivory/15 rounded-t-3xl sm:rounded-3xl p-6 max-h-[90vh] overflow-y-auto space-y-5"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+                    Seguimiento en vivo
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTrackerOpen(false)}
+                  className="p-2 text-ivory/50 hover:text-ivory"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="text-center space-y-2">
+                <div
+                  className={`w-16 h-16 rounded-2xl border flex items-center justify-center mx-auto ${
+                    activeOrder.status === 'CANCELLED'
+                      ? 'bg-red-500/15 border-red-500/30 text-red-400'
+                      : activeOrder.status === 'READY' || activeOrder.status === 'DELIVERED'
+                        ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-400'
+                        : 'bg-gold/15 border-gold/30 text-gold'
+                  }`}
+                >
+                  {activeOrder.status === 'CANCELLED' ? (
+                    <XCircle className="w-9 h-9" />
+                  ) : activeOrder.status === 'DELIVERED' ? (
+                    <PackageCheck className="w-9 h-9" />
+                  ) : activeOrder.status === 'READY' ? (
+                    activeOrder.orderType === 'DELIVERY' ? (
+                      <Truck className="w-9 h-9" />
+                    ) : (
+                      <CheckCircle2 className="w-9 h-9" />
+                    )
+                  ) : activeOrder.status === 'PREPARING' ? (
+                    <ChefHat className="w-9 h-9" />
+                  ) : (
+                    <Clock className="w-9 h-9" />
+                  )}
+                </div>
+
+                <h2 className="text-xl font-extrabold text-ivory">
+                  {activeOrder.status === 'PENDING' && '¡Pedido recibido!'}
+                  {activeOrder.status === 'PREPARING' && 'Preparando tu pedido...'}
+                  {activeOrder.status === 'READY' &&
+                    (activeOrder.orderType === 'DELIVERY'
+                      ? '¡Tu pedido salió en camino!'
+                      : activeOrder.orderType === 'TAKEAWAY'
+                        ? '¡Tu pedido está LISTO para retirar!'
+                        : '¡Tu pedido está LISTO!')}
+                  {activeOrder.status === 'DELIVERED' && '¡Pedido entregado!'}
+                  {activeOrder.status === 'CANCELLED' && 'Pedido cancelado'}
+                </h2>
+
+                <p className="text-sm text-ivory/65">
+                  Pedido <b className="text-gold">#{activeOrder.orderNumber}</b> ·{' '}
+                  {activeOrder.orderType === 'TABLE' && activeOrder.tableNumber
+                    ? `Mesa ${activeOrder.tableNumber}`
+                    : DELIVERY_LABELS[activeOrder.orderType]}
+                </p>
+                {activeOrder.deliveryAddress && (
+                  <p className="text-xs text-ivory/60 inline-flex items-center gap-1 justify-center">
+                    <MapPin className="w-3.5 h-3.5 text-gold" /> {activeOrder.deliveryAddress}
+                  </p>
+                )}
+                <p className="text-2xl font-extrabold text-gold tabular-nums">{fmtARS(activeOrder.total)}</p>
+              </div>
+
+              {/* Stepper visual de 4 estados */}
+              {activeOrder.status !== 'CANCELLED' && (
+                <div className="bg-navy/70 border border-ivory/10 rounded-2xl p-4 space-y-3">
+                  {[
+                    { key: 'PENDING', label: 'Pedido recibido por el local' },
+                    { key: 'PREPARING', label: 'En preparación' },
+                    {
+                      key: 'READY',
+                      label:
+                        activeOrder.orderType === 'DELIVERY'
+                          ? 'Listo y en camino a tu domicilio'
+                          : activeOrder.orderType === 'TAKEAWAY'
+                            ? 'Listo para retirar en el local'
+                            : 'Listo — saliendo a tu mesa',
+                    },
+                    { key: 'DELIVERED', label: 'Entregado' },
+                  ].map((step, idx) => {
+                    const orderRank: Record<string, number> = {
+                      PENDING: 0,
+                      PREPARING: 1,
+                      READY: 2,
+                      DELIVERED: 3,
+                    };
+                    const curRank = orderRank[activeOrder.status] ?? 0;
+                    const done = idx <= curRank;
+                    const isCurrent = idx === curRank;
+                    return (
+                      <div key={step.key} className="flex items-center gap-3">
+                        <div
+                          className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-extrabold flex-shrink-0 border ${
+                            done
+                              ? 'bg-emerald-500 text-navy border-emerald-400'
+                              : 'bg-white/5 text-ivory/30 border-ivory/15'
+                          } ${isCurrent && activeOrder.status !== 'DELIVERED' ? 'ring-4 ring-emerald-500/25' : ''}`}
+                        >
+                          {done ? '✓' : idx + 1}
+                        </div>
+                        <span
+                          className={`text-xs sm:text-sm ${
+                            isCurrent
+                              ? 'text-ivory font-bold'
+                              : done
+                                ? 'text-ivory/75'
+                                : 'text-ivory/35'
+                          }`}
+                        >
+                          {step.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {activeOrder.hasWhatsapp && activeOrder.status !== 'DELIVERED' && activeOrder.status !== 'CANCELLED' && (
+                <p className="text-[11px] text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2 text-center">
+                  Esta pantalla se actualiza sola y también te avisaremos por WhatsApp apenas esté listo.
+                </p>
+              )}
+
+              <div className="flex flex-col gap-2 pt-1">
+                {data.tenant.phone && (
+                  <a
+                    href={`https://wa.me/${data.tenant.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hola! Consulto por mi pedido #${activeOrder.orderNumber}${activeOrder.tableNumber ? ` (Mesa ${activeOrder.tableNumber})` : ''} por ${fmtARS(activeOrder.total)}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm inline-flex items-center justify-center gap-2"
+                  >
+                    <MessageCircle className="w-4 h-4" /> Escribir al local por WhatsApp
+                  </a>
+                )}
+                {activeOrder.status === 'DELIVERED' || activeOrder.status === 'CANCELLED' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrackerOpen(false);
+                      setActiveOrder(null);
+                      try { localStorage.removeItem(`carta_active_order_${slug}`); } catch {}
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-gold text-navy font-bold text-sm"
+                  >
+                    Finalizar y volver a la carta
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setTrackerOpen(false)}
+                    className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-ivory font-semibold text-sm"
+                  >
+                    Seguir viendo la carta (mantener seguimiento)
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 
@@ -816,40 +1167,7 @@ export default function PublicCartaPage() {
               exit={{ y: 70, opacity: 0 }}
               className="w-full max-w-md bg-navy-light border border-ivory/15 rounded-t-3xl sm:rounded-3xl p-6 max-h-[90vh] overflow-y-auto"
             >
-              {confirmed ? (
-                <div className="text-center py-4 space-y-4">
-                  <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mx-auto">
-                    <CheckCircle2 className="w-9 h-9 text-emerald-400" />
-                  </div>
-                  <div>
-                    <h2 className="text-xl font-extrabold text-ivory">¡Pedido enviado a cocina!</h2>
-                    <p className="text-sm text-ivory/65 mt-1">
-                      Pedido <b className="text-gold">#{confirmed.orderNumber}</b>
-                      {confirmed.tableNumber ? ` · Mesa ${confirmed.tableNumber}` : ''}
-                    </p>
-                    <p className="text-2xl font-extrabold text-gold mt-2">{fmtARS(confirmed.total)}</p>
-                  </div>
-                  <div className="flex flex-col gap-2 pt-2">
-                    {data.tenant.phone && (
-                      <a
-                        href={`https://wa.me/${data.tenant.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hola! Acabo de enviar el pedido #${confirmed.orderNumber}${confirmed.tableNumber ? ` (Mesa ${confirmed.tableNumber})` : ''} por ${fmtARS(confirmed.total)}`)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm inline-flex items-center justify-center gap-2"
-                      >
-                        <MessageCircle className="w-4 h-4" /> Avisar por WhatsApp
-                      </a>
-                    )}
-                    <button
-                      onClick={() => { setDrawerOpen(false); setConfirmed(null); }}
-                      className="w-full py-2.5 rounded-xl bg-gold text-navy font-bold text-sm"
-                    >
-                      Volver a la carta
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmitOrder} className="space-y-4">
+              <form onSubmit={handleSubmitOrder} className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h2 className="text-base font-bold text-ivory">Tu Pedido</h2>
                     <button type="button" onClick={() => setDrawerOpen(false)} className="p-2 text-ivory/50 hover:text-ivory">
@@ -923,6 +1241,34 @@ export default function PublicCartaPage() {
                     </div>
                   </div>
 
+                  {(orderType === 'TAKEAWAY' || orderType === 'DELIVERY') && (
+                    <div>
+                      <label className="block text-xs text-ivory/65 mb-1">
+                        Tu WhatsApp (te avisamos cuando esté listo)
+                      </label>
+                      <input
+                        type="tel"
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        placeholder="ej: 11 5544-3322"
+                        className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                      />
+                    </div>
+                  )}
+
+                  {orderType === 'DELIVERY' && (
+                    <div>
+                      <label className="block text-xs text-ivory/65 mb-1">Dirección de entrega *</label>
+                      <input
+                        required
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        placeholder="ej: Av. Rivadavia 4820, Piso 3B"
+                        className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                      />
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-xs text-ivory/65 mb-1">Nota general del pedido (opcional)</label>
                     <input
@@ -947,7 +1293,6 @@ export default function PublicCartaPage() {
                     Confirmar y enviar pedido
                   </button>
                 </form>
-              )}
             </motion.div>
           </div>
         )}
