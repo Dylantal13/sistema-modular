@@ -151,6 +151,7 @@ app.use('/api/returns',    returnRoutes);
 app.use('/api/tenants',       tenantRoutes);
 app.use('/api/afip',          afipConfigRoutes);
 app.use('/api/platform',      platformRoutes);
+app.use('/api/admin',         platformRoutes);
 app.use('/api/clients',       clientRoutes);
 app.use('/api/credit-accounts', creditAccountRoutes);
 app.use('/api/financial',     financialRoutes);

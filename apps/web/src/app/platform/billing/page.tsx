@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Landmark, Save, Loader2, CheckCircle2, XCircle, Eye,
-  RefreshCw, FileText, X, Clock, ShieldCheck,
+  RefreshCw, FileText, X, Clock, ShieldCheck, Send,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
@@ -60,6 +60,38 @@ export default function PlatformBillingPage() {
   const [previewProof, setPreviewProof] = useState<TransferProofDTO | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
 
+  // Telegram status & test
+  const [tgStatus, setTgStatus] = useState<{ configured: boolean; chatsCount: number } | null>(null);
+  const [testingTg, setTestingTg] = useState(false);
+  const [tgTestResult, setTgTestResult] = useState<{ ok: boolean; sent: number; total: number; errors: string[] } | null>(null);
+
+  const loadTgStatus = useCallback(async () => {
+    try {
+      const { data } = await platformApi.get<{ configured: boolean; chatsCount: number }>('/platform/telegram/status');
+      setTgStatus(data);
+    } catch {}
+  }, []);
+
+  const handleTestTelegram = async () => {
+    setTestingTg(true);
+    setTgTestResult(null);
+    try {
+      const { data } = await platformApi.post<{ ok: boolean; sent: number; total: number; errors: string[] }>('/platform/telegram/test');
+      setTgTestResult(data);
+      if (data.ok) {
+        toast.success(`Telegram OK: mensaje enviado a ${data.sent}/${data.total} chat(s)`);
+      } else {
+        toast.error(data.errors?.[0] ?? 'Telegram rechazó el envío');
+      }
+    } catch (err: any) {
+      const msg = err?.response?.data?.error ?? 'Error al probar Telegram';
+      setTgTestResult({ ok: false, sent: 0, total: 0, errors: [msg] });
+      toast.error(msg);
+    } finally {
+      setTestingTg(false);
+    }
+  };
+
   const loadConfig = useCallback(async () => {
     try {
       const { data } = await platformApi.get('/platform/billing-config');
@@ -91,7 +123,8 @@ export default function PlatformBillingPage() {
 
   useEffect(() => {
     loadConfig();
-  }, [loadConfig]);
+    loadTgStatus();
+  }, [loadConfig, loadTgStatus]);
 
   useEffect(() => {
     loadProofs();
@@ -248,6 +281,55 @@ export default function PlatformBillingPage() {
           </button>
         </div>
       </form>
+
+      {/* ═══ CARD: NOTIFICACIONES POR TELEGRAM ═══ */}
+      <div className="rounded-3xl bg-navy-light border border-gold/15 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-base font-bold text-ivory flex items-center gap-2">
+              <Send className="w-4 h-4 text-gold" /> Notificaciones en tiempo real por Telegram
+            </h2>
+            <span
+              className={clsx(
+                'px-2.5 py-0.5 rounded-full text-[11px] font-bold border',
+                tgStatus?.configured
+                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                  : 'bg-amber-500/15 border-amber-500/35 text-amber-300',
+              )}
+            >
+              {tgStatus?.configured ? `Activo · ${tgStatus.chatsCount} chat(s)` : 'Sin configurar'}
+            </span>
+          </div>
+          <p className="text-xs text-ivory/50">
+            Envía aviso automático con el comprobante adjunto apenas un comercio sube un pago. Configurá{' '}
+            <code className="text-gold/80">TELEGRAM_BOT_TOKEN</code> y <code className="text-gold/80">TELEGRAM_CHAT_IDS</code> en el servidor.
+          </p>
+          {tgTestResult && (
+            <div
+              className={clsx(
+                'mt-2 rounded-xl px-3 py-2 text-xs border',
+                tgTestResult.ok
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  : 'bg-red-500/10 border-red-500/30 text-red-300',
+              )}
+            >
+              {tgTestResult.ok
+                ? `Prueba exitosa: enviado a ${tgTestResult.sent}/${tgTestResult.total} chat(s).`
+                : `Error (${tgTestResult.sent}/${tgTestResult.total}): ${tgTestResult.errors.join(' · ')}`}
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          disabled={testingTg}
+          onClick={handleTestTelegram}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-gold text-xs font-extrabold transition-colors disabled:opacity-50 flex-shrink-0"
+        >
+          {testingTg ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          Probar Telegram
+        </button>
+      </div>
 
       {/* ═══ SECCIÓN: COMPROBANTES SUBIDOS POR COMERCIOS ═══ */}
       <div className="rounded-3xl bg-navy-light border border-gold/15 overflow-hidden">

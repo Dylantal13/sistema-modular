@@ -14,14 +14,21 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// ── Response: maneja 401 globalmente ────────────────────────────────────────
+// ── Response: maneja 401 y 402 (ACCOUNT_BLOCKED) globalmente ────────────────
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && typeof window !== 'undefined') {
-      localStorage.removeItem('auth_token');
-      document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
-      window.location.href = '/login';
+    if (typeof window !== 'undefined') {
+      if (error.response?.status === 401) {
+        localStorage.removeItem('auth_token');
+        document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+        window.location.href = '/login';
+      } else if (
+        error.response?.status === 402 &&
+        error.response?.data?.code === 'ACCOUNT_BLOCKED'
+      ) {
+        window.dispatchEvent(new CustomEvent('account-blocked'));
+      }
     }
     return Promise.reject(error);
   },

@@ -297,6 +297,10 @@ model Subscription {
   paymentStatus   String    @default("pending")
   lastPaymentDate DateTime?
   paymentDueDate  DateTime?
+  /// Estado calculado/persistido: ACTIVE | GRACE | BLOCKED
+  accountStatus   String    @default("ACTIVE")
+  /// Bloqueo automático por mora (>3 días desde paymentDueDate) o rechazo de comprobante
+  isBlocked       Boolean   @default(false)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt

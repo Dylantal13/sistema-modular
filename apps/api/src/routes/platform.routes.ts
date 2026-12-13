@@ -9,8 +9,18 @@ import { authenticate, requireSuperAdmin } from '../middleware/auth';
 import { FEATURE_FLAGS, applyPlanToTenant, syncAllTenantFeatures } from '../services/plan.service';
 
 import { resolvePlanTier } from '../lib/plan-catalog';
+import { getTelegramConfigStatus, sendTelegramTestMessage } from '../lib/telegram';
+import { evaluateBillingStatus } from '../lib/billing-status';
 
 const router = Router();
+
+const telegramTestLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Demasiadas pruebas de Telegram. Esperá un minuto.' },
+});
 
 const platformLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -354,7 +364,11 @@ router.get('/tenants', authenticate, requireSuperAdmin, async (req: Request, res
       planName: t.plan?.name ?? null,
       createdAt: t.createdAt,
       subscription: t.subscription
-        ? { ...t.subscription, price: t.subscription.price != null ? Number(t.subscription.price) : null }
+        ? {
+            ...t.subscription,
+            price: t.subscription.price != null ? Number(t.subscription.price) : null,
+            billingStatus: evaluateBillingStatus(t.subscription),
+          }
         : null,
       stats: {
         users: t._count.users,
@@ -1231,6 +1245,8 @@ router.patch('/transfer-proofs/:id/review', authenticate, requireSuperAdmin, asy
             ...tier.features,
             isActive: true,
             paymentStatus: 'paid',
+            accountStatus: 'ACTIVE',
+            isBlocked: false,
             lastPaymentDate: now,
             paymentDueDate: nextDue,
             price: proof.amount,
@@ -1241,6 +1257,8 @@ router.patch('/transfer-proofs/:id/review', authenticate, requireSuperAdmin, asy
             ...tier.features,
             isActive: true,
             paymentStatus: 'paid',
+            accountStatus: 'ACTIVE',
+            isBlocked: false,
             lastPaymentDate: now,
             paymentDueDate: nextDue,
             price: proof.amount,
@@ -1251,9 +1269,14 @@ router.patch('/transfer-proofs/:id/review', authenticate, requireSuperAdmin, asy
           data: { isActive: true },
         });
       } else {
+        // Rechazar comprobante: NO reinicia el período; bloquea directamente la cuenta conservando sus datos
         await tx.subscription.updateMany({
           where: { tenantId: proof.tenantId },
-          data: { paymentStatus: 'overdue' },
+          data: {
+            paymentStatus: 'overdue',
+            accountStatus: 'BLOCKED',
+            isBlocked: true,
+          },
         });
         if (suspendTenant) {
           await tx.tenant.update({
@@ -1287,6 +1310,140 @@ router.post('/seed-demos', authenticate, requireSuperAdmin, async (_req: Request
   } catch (err) {
     console.error('[Platform seed-demos]', err);
     res.status(500).json({ error: 'Error al generar las cuentas demo' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TELEGRAM — Estado y prueba de notificaciones (SuperAdmin)
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/telegram/status', authenticate, requireSuperAdmin, (_req: Request, res: Response) => {
+  res.json(getTelegramConfigStatus());
+});
+
+router.post('/telegram/test', authenticate, requireSuperAdmin, telegramTestLimiter, async (req: Request, res: Response) => {
+  try {
+    const admin = await prisma.platformAdmin.findUnique({
+      where: { id: req.user!.userId },
+      select: { email: true, name: true },
+    });
+    const adminLabel = admin?.email ?? req.user!.userId;
+    const result = await sendTelegramTestMessage(adminLabel);
+    console.log(`[AUDIT][TelegramTest] admin=${adminLabel} ok=${result.ok} sent=${result.sent}/${result.total} ip=${req.ip}`);
+    res.json(result);
+  } catch (err) {
+    console.error('[Platform telegram test POST]', err);
+    res.status(500).json({ ok: false, sent: 0, total: 0, errors: ['Error interno al ejecutar prueba de Telegram'] });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DELETE /api/platform/tenants/:id — Eliminación permanente de cuenta/comercio
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.delete('/tenants/:id', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const targetId = req.params.id;
+    if (req.user?.tenantId && req.user.tenantId === targetId) {
+      res.status(400).json({ error: 'No podés eliminar tu propia cuenta activa' });
+      return;
+    }
+
+    const existing = await prisma.tenant.findUnique({
+      where: { id: targetId },
+      select: { id: true, name: true, slug: true, email: true },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Cuenta / comercio no encontrado' });
+      return;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.saleItem.deleteMany({ where: { sale: { tenantId: targetId } } });
+      await tx.returnItem.deleteMany({ where: { return: { tenantId: targetId } } });
+      await tx.quoteItem.deleteMany({ where: { quote: { tenantId: targetId } } });
+      await tx.purchaseItem.deleteMany({ where: { purchase: { tenantId: targetId } } });
+      await tx.tenant.delete({ where: { id: targetId } });
+    });
+
+    console.log(`[AUDIT][TenantDelete] superAdmin=${req.user!.userId} deleted=${existing.name} (${existing.slug})`);
+    res.json({ ok: true, deletedId: targetId, message: `Cuenta "${existing.name}" eliminada permanentemente.` });
+  } catch (err) {
+    console.error('[Platform tenant DELETE]', err);
+    res.status(500).json({ error: 'Error al eliminar permanentemente la cuenta' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PATCH /api/platform/tenants/:id/billing — Vencimiento (due_date), desbloqueo y pago
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.patch('/tenants/:id/billing', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const data = z.object({
+      paymentDueDate: z.string().nullable().optional(),
+      action: z.enum(['SET_DUE_DATE', 'UNLOCK', 'REGISTER_PAYMENT', 'BLOCK']).optional(),
+      extendDays: z.number().int().min(1).max(730).default(30),
+    }).parse(req.body);
+
+    const sub = await prisma.subscription.findUnique({ where: { tenantId: req.params.id } });
+    if (!sub) { res.status(404).json({ error: 'Suscripción no encontrada' }); return; }
+
+    const now = new Date();
+    const updateData: Record<string, unknown> = {};
+
+    if (data.action === 'REGISTER_PAYMENT') {
+      const base = sub.paymentDueDate && sub.paymentDueDate > now ? new Date(sub.paymentDueDate) : now;
+      const nextDue = new Date(base.getTime() + data.extendDays * 86_400_000);
+      updateData.paymentDueDate = nextDue;
+      updateData.lastPaymentDate = now;
+      updateData.paymentStatus = 'paid';
+      updateData.accountStatus = 'ACTIVE';
+      updateData.isBlocked = false;
+      updateData.isActive = true;
+    } else if (data.action === 'UNLOCK') {
+      updateData.isBlocked = false;
+      updateData.accountStatus = 'ACTIVE';
+      updateData.isActive = true;
+      if (sub.paymentDueDate && now.getTime() - sub.paymentDueDate.getTime() >= 3 * 86_400_000) {
+        updateData.paymentDueDate = new Date(now.getTime() + 7 * 86_400_000);
+      }
+    } else if (data.action === 'BLOCK') {
+      updateData.isBlocked = true;
+      updateData.accountStatus = 'BLOCKED';
+      updateData.paymentStatus = 'overdue';
+    }
+
+    if (data.paymentDueDate !== undefined) {
+      const parsedDate = data.paymentDueDate ? new Date(data.paymentDueDate) : null;
+      updateData.paymentDueDate = parsedDate;
+      const evalNext = evaluateBillingStatus({ paymentDueDate: parsedDate, isBlocked: false, accountStatus: 'ACTIVE' });
+      updateData.accountStatus = evalNext.accountStatus;
+      updateData.isBlocked = evalNext.isBlocked;
+      if (!evalNext.isBlocked) updateData.paymentStatus = evalNext.accountStatus === 'GRACE' ? 'overdue' : 'paid';
+    }
+
+    const updated = await prisma.subscription.update({
+      where: { id: sub.id },
+      data: updateData,
+    });
+
+    if (data.action === 'REGISTER_PAYMENT' || data.action === 'UNLOCK') {
+      await prisma.tenant.update({ where: { id: req.params.id }, data: { isActive: true } });
+    }
+
+    res.json({
+      ok: true,
+      subscription: {
+        ...updated,
+        price: updated.price != null ? Number(updated.price) : null,
+        billingStatus: evaluateBillingStatus(updated),
+      },
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos de vencimiento inválidos' }); return; }
+    console.error('[Platform tenant billing PATCH]', err);
+    res.status(500).json({ error: 'Error al actualizar vencimiento / estado de cuenta' });
   }
 });
 

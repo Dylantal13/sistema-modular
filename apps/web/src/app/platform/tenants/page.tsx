@@ -14,6 +14,12 @@ import {
   Loader2,
   Save,
   Sparkles,
+  Trash2,
+  CalendarClock,
+  AlertTriangle,
+  Unlock,
+  CheckCircle2,
+  Ban,
 } from 'lucide-react';
 import platformApi from '@/lib/platformApi';
 import { getPlanTierMeta } from '@/lib/plan-catalog';
@@ -36,6 +42,16 @@ interface Tenant {
     paymentStatus: string;
     paymentDueDate: string | null;
     lastPaymentDate: string | null;
+    accountStatus?: string;
+    isBlocked?: boolean;
+    billingStatus?: {
+      accountStatus: 'ACTIVE' | 'GRACE' | 'BLOCKED';
+      isBlocked: boolean;
+      paymentDueDate: string | null;
+      graceEndsAt: string | null;
+      graceRemainingMs: number | null;
+      overdueDays: number;
+    };
     hasMenu?: boolean;
   } | null;
   stats: {
@@ -99,6 +115,101 @@ export default function PlatformTenantsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [seedingDemos, setSeedingDemos] = useState(false);
+
+  // Delete confirmation modal state
+  const [deleteTarget, setDeleteTarget] = useState<Tenant | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Billing / Due date modal state
+  const [billingTarget, setBillingTarget] = useState<Tenant | null>(null);
+  const [dueDateInput, setDueDateInput] = useState('');
+  const [savingBilling, setSavingBilling] = useState(false);
+
+  const toDatetimeLocal = (iso: string | null | undefined) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const openBillingModal = (t: Tenant) => {
+    setBillingTarget(t);
+    setDueDateInput(toDatetimeLocal(t.subscription?.paymentDueDate));
+  };
+
+  const applyBillingPatch = async (payload: {
+    paymentDueDate?: string | null;
+    action?: 'SET_DUE_DATE' | 'UNLOCK' | 'REGISTER_PAYMENT' | 'BLOCK';
+    extendDays?: number;
+  }) => {
+    if (!billingTarget) return;
+    setSavingBilling(true);
+    try {
+      const { data: res } = await platformApi.patch(`/platform/tenants/${billingTarget.id}/billing`, payload);
+      toast.success(
+        payload.action === 'REGISTER_PAYMENT'
+          ? 'Pago registrado y vencimiento extendido (+30 días)'
+          : payload.action === 'UNLOCK'
+            ? 'Cuenta desbloqueada correctamente'
+            : payload.action === 'BLOCK'
+              ? 'Cuenta bloqueada por falta de pago'
+              : 'Fecha de vencimiento actualizada',
+      );
+      setData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          tenants: prev.tenants.map((item) =>
+            item.id === billingTarget.id
+              ? {
+                  ...item,
+                  isActive: payload.action === 'REGISTER_PAYMENT' || payload.action === 'UNLOCK' ? true : item.isActive,
+                  subscription: item.subscription
+                    ? {
+                        ...item.subscription,
+                        paymentDueDate: res.subscription.paymentDueDate,
+                        paymentStatus: res.subscription.paymentStatus,
+                        accountStatus: res.subscription.accountStatus,
+                        isBlocked: res.subscription.isBlocked,
+                        billingStatus: res.subscription.billingStatus,
+                      }
+                    : item.subscription,
+                }
+              : item,
+          ),
+        };
+      });
+      setBillingTarget(null);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al actualizar vencimiento');
+    } finally {
+      setSavingBilling(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await platformApi.delete(`/platform/tenants/${deleteTarget.id}`);
+      toast.success(`Cliente "${deleteTarget.name}" eliminado permanentemente`);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              total: Math.max(0, prev.total - 1),
+              tenants: prev.tenants.filter((t) => t.id !== deleteTarget.id),
+            }
+          : prev,
+      );
+      setDeleteTarget(null);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al eliminar el cliente');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleSeedDemos = async () => {
     if (!confirm('¿Generar o re-sincronizar las 12 cuentas DEMO por rubro (Panadería, Ferretería, Almacén, Supermercado, Cotillón, Corralón, Resto-Bar, Gimnasio, Barbería, Kiosco, Pet Shop e Indumentaria)? Se actualizan sus planes y módulos recomendados.')) return;
@@ -335,31 +446,32 @@ export default function PlatformTenantsPage() {
                 <th className="text-left px-5 py-3 font-medium">Cliente</th>
                 <th className="text-left px-5 py-3 font-medium">Plan</th>
                 <th className="text-right px-5 py-3 font-medium">Cuota</th>
-                <th className="text-left px-5 py-3 font-medium">Pago</th>
-                <th className="text-center px-5 py-3 font-medium">Usuarios</th>
-                <th className="text-center px-5 py-3 font-medium">Ventas</th>
+                <th className="text-left px-5 py-3 font-medium">Vencimiento</th>
+                <th className="text-center px-4 py-3 font-medium">Usuarios</th>
+                <th className="text-center px-4 py-3 font-medium">Ventas</th>
                 <th className="text-left px-5 py-3 font-medium">Estado</th>
+                <th className="text-right px-5 py-3 font-medium">Acciones</th>
               </tr>
             </thead>
             <tbody>
               {loading && !data ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-10 text-center">
+                  <td colSpan={8} className="px-5 py-10 text-center">
                     <div className="w-6 h-6 border-2 border-gold border-t-transparent rounded-full animate-spin mx-auto" />
                   </td>
                 </tr>
               ) : data && data.tenants.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-10 text-center text-ivory/40 text-sm">
+                  <td colSpan={8} className="px-5 py-10 text-center text-ivory/40 text-sm">
                     No se encontraron clientes con esos filtros
                   </td>
                 </tr>
               ) : (
                 data?.tenants.map((t) => {
                   const sub = t.subscription;
-                  const pStatus = sub?.paymentStatus ?? 'pending';
-                  const pStyle = PAYMENT_STYLES[pStatus] ?? PAYMENT_STYLES.pending;
-                  const pLabel = PAYMENT_LABELS[pStatus] ?? 'Pendiente';
+                  const bs = sub?.billingStatus;
+                  const accStatus = bs?.accountStatus ?? (sub?.isBlocked ? 'BLOCKED' : 'ACTIVE');
+                  const dueDate = sub?.paymentDueDate ? new Date(sub.paymentDueDate) : null;
 
                   return (
                     <tr
@@ -398,16 +510,58 @@ export default function PlatformTenantsPage() {
                           : '—'}
                       </td>
                       <td className="px-5 py-3.5">
-                        <span className={`px-2 py-0.5 text-xs rounded-lg border ${pStyle}`}>
-                          {pLabel}
+                        <div className="space-y-0.5">
+                          <p className="text-xs text-ivory/80 tabular-nums">
+                            {dueDate
+                              ? dueDate.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+                              : 'Sin fecha'}
+                          </p>
+                          <span
+                            className={`inline-block px-2 py-0.5 text-[10px] font-semibold rounded-md border ${
+                              accStatus === 'BLOCKED'
+                                ? 'bg-red-500/20 text-red-300 border-red-500/30'
+                                : accStatus === 'GRACE'
+                                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                                  : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25'
+                            }`}
+                          >
+                            {accStatus === 'BLOCKED'
+                              ? 'Bloqueada (Mora)'
+                              : accStatus === 'GRACE'
+                                ? `En gracia (${bs?.overdueDays ?? 1}d)`
+                                : 'Al día'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 text-center text-ivory/60 text-xs">{t.stats.users}</td>
+                      <td className="px-4 py-3.5 text-center text-ivory/60 text-xs">{t.stats.sales}</td>
+                      <td className="px-5 py-3.5">
+                        <span className={t.isActive && !bs?.isBlocked ? 'text-emerald-400 text-xs font-medium' : 'text-red-400 text-xs font-medium'}>
+                          {!t.isActive ? 'Inactivo' : bs?.isBlocked ? 'Suspendido' : 'Activo'}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 text-center text-ivory/60 text-xs">{t.stats.users}</td>
-                      <td className="px-5 py-3.5 text-center text-ivory/60 text-xs">{t.stats.sales}</td>
-                      <td className="px-5 py-3.5">
-                        <span className={t.isActive ? 'text-emerald-400 text-xs font-medium' : 'text-red-400 text-xs font-medium'}>
-                          {t.isActive ? 'Activo' : 'Bloqueado'}
-                        </span>
+                      <td
+                        className="px-5 py-3.5 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openBillingModal(t)}
+                            title="Gestionar vencimiento, pagos y bloqueo"
+                            className="p-2 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/10 hover:border-gold/30 text-ivory/70 hover:text-gold transition-colors"
+                          >
+                            <CalendarClock className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(t)}
+                            title="Eliminar cuenta permanentemente"
+                            className="p-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 hover:text-red-300 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -442,6 +596,150 @@ export default function PlatformTenantsPage() {
           </div>
         )}
       </div>
+
+      {/* Modal Gestión de Vencimiento y Bloqueo */}
+      {billingTarget && (
+        <>
+          <div className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm" onClick={() => !savingBilling && setBillingTarget(null)} />
+          <div className="fixed inset-0 z-[101] flex items-center justify-center p-4">
+            <div className="bg-navy border border-gold/25 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-bold text-ivory flex items-center gap-2">
+                    <CalendarClock className="w-5 h-5 text-gold" />
+                    Vencimiento y Estado de Pago
+                  </h3>
+                  <p className="text-xs text-ivory/50 mt-0.5">
+                    {billingTarget.name} ({billingTarget.email})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !savingBilling && setBillingTarget(null)}
+                  className="p-1 text-ivory/40 hover:text-ivory"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs text-ivory/60 mb-1.5">
+                    Fecha y hora de vencimiento (período de gracia automático: 3 días)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={dueDateInput}
+                    onChange={(e) => setDueDateInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-navy-light border border-gold/20 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={savingBilling}
+                  onClick={() =>
+                    applyBillingPatch({
+                      action: 'SET_DUE_DATE',
+                      paymentDueDate: dueDateInput ? new Date(dueDateInput).toISOString() : null,
+                    })
+                  }
+                  className="w-full py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-40"
+                >
+                  {savingBilling ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  Guardar fecha de vencimiento
+                </button>
+              </div>
+
+              <div className="pt-3 border-t border-gold/10 space-y-2">
+                <p className="text-[11px] uppercase tracking-wider text-ivory/45 font-semibold">Acciones rápidas</p>
+                <div className="grid grid-cols-1 gap-2">
+                  <button
+                    type="button"
+                    disabled={savingBilling}
+                    onClick={() => applyBillingPatch({ action: 'REGISTER_PAYMENT', extendDays: 30 })}
+                    className="w-full py-2.5 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-40"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    Registrar pago (+30 días y activar)
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={savingBilling}
+                      onClick={() => applyBillingPatch({ action: 'UNLOCK' })}
+                      className="py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
+                    >
+                      <Unlock className="w-3.5 h-3.5 text-emerald-400" />
+                      Desbloquear
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingBilling}
+                      onClick={() => applyBillingPatch({ action: 'BLOCK' })}
+                      className="py-2 px-3 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      Bloquear cuenta
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Modal Confirmar Eliminación Permanente */}
+      {deleteTarget && (
+        <>
+          <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm" onClick={() => !deleting && setDeleteTarget(null)} />
+          <div className="fixed inset-0 z-[101] flex items-center justify-center p-4">
+            <div className="bg-navy border border-red-500/35 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-5">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 flex-shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-ivory">Eliminar usuario / comercio</h3>
+                  <p className="text-xs text-red-300/90 mt-0.5 font-medium">
+                    Esta acción es permanente e irreversible.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-navy-light border border-red-500/20 p-3.5 space-y-1 text-xs">
+                <p className="text-ivory font-bold text-sm">{deleteTarget.name}</p>
+                <p className="text-ivory/60 font-mono">{deleteTarget.slug}</p>
+                <p className="text-ivory/75">{deleteTarget.email}</p>
+              </div>
+
+              <p className="text-xs text-ivory/60 leading-relaxed">
+                Se eliminarán permanentemente el comercio, sus usuarios de acceso, suscripción, productos, ventas y todos sus registros asociados de la base de datos.
+              </p>
+
+              <div className="flex justify-end gap-2.5 pt-2 border-t border-ivory/10">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setDeleteTarget(null)}
+                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10 text-ivory/70 text-xs font-semibold"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleConfirmDelete}
+                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-40"
+                >
+                  {deleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                  Eliminar permanentemente
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Modal Nuevo Cliente */}
       {createOpen && (

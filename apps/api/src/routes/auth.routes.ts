@@ -8,6 +8,8 @@ import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { resolvePlanTier, PLAN_CATALOG } from '../lib/plan-catalog';
 import { BUSINESS_PROFILES, BusinessProfileKey, resolveBusinessPreset } from '../lib/business-profiles';
+import { notifyTelegramEvent } from '../lib/telegram';
+import { evaluateBillingStatus, syncAndGetTenantBillingStatus } from '../lib/billing-status';
 
 const router = Router();
 
@@ -56,7 +58,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
             hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true,
             hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true,
             hasExpiry: true, hasMenu: true, hasTables: true, hasHR: true, hasFranchise: true,
-            isActive: true, planId: true, paymentStatus: true,
+            isActive: true, planId: true, paymentStatus: true, paymentDueDate: true, accountStatus: true, isBlocked: true,
           },
         },
       },
@@ -100,12 +102,13 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
 
     const subscription = tenant.subscription;
     const planName = subscription ? resolvePlanTier(subscription.plan).name : null;
+    const billingStatus = await syncAndGetTenantBillingStatus(tenant.id);
 
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
-      subscription: subscription ? { ...subscription, planName } : null,
+      subscription: subscription ? { ...subscription, planName, billingStatus } : null,
     });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
@@ -211,7 +214,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
-        select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, hasTables: true, hasHR: true, hasFranchise: true, isActive: true, planId: true, paymentStatus: true, price: true },
+        select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, hasTables: true, hasHR: true, hasFranchise: true, isActive: true, planId: true, paymentStatus: true, price: true, paymentDueDate: true, accountStatus: true, isBlocked: true },
       }),
     ]);
 
@@ -226,10 +229,12 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
 
     const planName = subscription ? resolvePlanTier(subscription.plan).name : null;
 
+    const billingStatus = await syncAndGetTenantBillingStatus(tenant.id);
+
     res.json({
       user,
       tenant,
-      subscription: subscription ? { ...subscription, planName } : null,
+      subscription: subscription ? { ...subscription, planName, billingStatus } : null,
     });
   } catch (err: unknown) {
     console.error(err);
@@ -785,10 +790,28 @@ router.post('/upgrade-plan', authenticate, requireAdmin, async (req: Request, re
       },
     });
 
+    const [tenantInfo, actorInfo] = await Promise.all([
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true, slug: true } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } }),
+    ]);
+
+    notifyTelegramEvent({
+      title: '💸 Nuevo Comprobante de Pago (Upgrade / Renovación)',
+      lines: [
+        { label: 'Comercio', value: `${tenantInfo?.name ?? tenantId} (/${tenantInfo?.slug ?? ''})` },
+        { label: 'Usuario', value: `${actorInfo?.name ?? 'Admin'} <${actorInfo?.email ?? ''}>` },
+        { label: 'Plan', value: `${tier.name} (${d.billingCycle === 'ANNUAL' ? 'Anual' : 'Mensual'})` },
+        { label: 'Monto', value: `$${Number(amount).toLocaleString('es-AR')}` },
+      ],
+      adminPath: '/platform/billing',
+      attachmentDataUrl: d.receiptDataUrl,
+      attachmentFileName: d.receiptFileName || 'comprobante',
+    });
+
     res.status(201).json({
       ok: true,
       proofId: proof.id,
-      subscription: { ...updatedSub, planName: tier.name },
+      subscription: { ...updatedSub, planName: tier.name, billingStatus: evaluateBillingStatus(updatedSub) },
       message: `¡Plan actualizado a ${tier.name}! Recibimos tu comprobante y ya tenés todos los módulos habilitados.`,
     });
   } catch (err) {
@@ -820,6 +843,68 @@ router.get('/transfer-proofs', authenticate, requireAdmin, async (req: Request, 
   } catch (err) {
     console.error('[Transfer Proofs GET]', err);
     res.status(500).json({ error: 'Error al cargar comprobantes' });
+  }
+});
+
+// ── POST /api/auth/submit-payment-proof — Subir comprobante de regularización/renovación (disponible en mora o bloqueado) ──
+router.post('/submit-payment-proof', authenticate, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    if (!tenantId) { res.status(400).json({ error: 'Comercio no identificado' }); return; }
+
+    const parsed = upgradePlanSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Datos inválidos' });
+      return;
+    }
+    const d = parsed.data;
+    const tier = resolvePlanTier(d.targetPlan);
+    const amount = d.billingCycle === 'ANNUAL' ? tier.annualPrice * 12 : tier.monthlyPrice;
+
+    const [proof, tenantInfo, actorInfo] = await Promise.all([
+      prisma.subscriptionTransferProof.create({
+        data: {
+          tenantId,
+          targetPlan: tier.key,
+          billingCycle: d.billingCycle,
+          amount,
+          receiptDataUrl: d.receiptDataUrl,
+          receiptFileName: d.receiptFileName || 'comprobante',
+          type: 'RENEWAL',
+          status: 'PENDING',
+          notes: d.notes || 'Regularización / renovación de cuenta',
+        },
+      }),
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true, slug: true } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } }),
+    ]);
+
+    await prisma.subscription.updateMany({
+      where: { tenantId },
+      data: { paymentStatus: 'pending_review' },
+    });
+
+    notifyTelegramEvent({
+      title: '🧾 Comprobante de Regularización / Renovación',
+      lines: [
+        { label: 'Comercio', value: `${tenantInfo?.name ?? tenantId} (/${tenantInfo?.slug ?? ''})` },
+        { label: 'Usuario', value: `${actorInfo?.name ?? 'Usuario'} <${actorInfo?.email ?? ''}>` },
+        { label: 'Plan', value: `${tier.name} (${d.billingCycle === 'ANNUAL' ? 'Anual' : 'Mensual'})` },
+        { label: 'Monto', value: `$${Number(amount).toLocaleString('es-AR')}` },
+      ],
+      adminPath: '/platform/billing',
+      attachmentDataUrl: d.receiptDataUrl,
+      attachmentFileName: d.receiptFileName || 'comprobante',
+    });
+
+    res.status(201).json({
+      ok: true,
+      proofId: proof.id,
+      message: 'Comprobante enviado correctamente. El administrador verificará tu pago a la brevedad.',
+    });
+  } catch (err) {
+    console.error('[Submit Payment Proof POST]', err);
+    res.status(500).json({ error: 'Error al enviar el comprobante' });
   }
 });
 

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
 import { resolvePlanTier } from '../lib/plan-catalog';
+import { notifyTelegramEvent } from '../lib/telegram';
 import { BUSINESS_PRESET_LIST, resolveBusinessPreset } from '../lib/business-profiles';
 
 const router = Router();
@@ -130,6 +131,21 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
 
       return { tenant, admin, subscription };
     });
+
+    if (data.receiptDataUrl) {
+      notifyTelegramEvent({
+        title: '💸 Nuevo Comprobante de Pago (Alta)',
+        lines: [
+          { label: 'Comercio', value: `${result.tenant.name} (/${result.tenant.slug})` },
+          { label: 'Usuario', value: `${result.admin.name} <${result.admin.email}>` },
+          { label: 'Plan', value: `${tier.name} (${data.billingCycle === 'ANNUAL' ? 'Anual' : 'Mensual'})` },
+          { label: 'Monto', value: `$${Number(amount).toLocaleString('es-AR')}` },
+        ],
+        adminPath: '/platform/billing',
+        attachmentDataUrl: data.receiptDataUrl,
+        attachmentFileName: data.receiptFileName || 'comprobante',
+      });
+    }
 
     const token = jwt.sign(
       { userId: result.admin.id, tenantId: result.tenant.id, role: result.admin.role },

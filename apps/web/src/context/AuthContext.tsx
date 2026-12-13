@@ -41,6 +41,15 @@ export interface AuthTenant {
   isHeadquarters?: boolean;
 }
 
+export interface AuthBillingStatus {
+  accountStatus: 'ACTIVE' | 'GRACE' | 'BLOCKED';
+  isBlocked: boolean;
+  paymentDueDate: string | null;
+  graceEndsAt: string | null;
+  graceRemainingMs: number | null;
+  overdueDays: number;
+}
+
 export interface AuthSubscription {
   plan: string;
   hasPOS: boolean;
@@ -70,6 +79,10 @@ export interface AuthSubscription {
   hasFranchise?: boolean;
   planName: string | null;
   paymentStatus?: string | null;
+  paymentDueDate?: string | null;
+  accountStatus?: string | null;
+  isBlocked?: boolean;
+  billingStatus?: AuthBillingStatus;
   price?: number | string | null;
   isActive: boolean;
 }
@@ -138,6 +151,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } else {
       setState((s) => ({ ...s, isLoading: false }));
     }
+  }, [restoreSession]);
+
+  useEffect(() => {
+    const onBlocked = () => {
+      restoreSession();
+    };
+    window.addEventListener('account-blocked', onBlocked);
+    return () => window.removeEventListener('account-blocked', onBlocked);
   }, [restoreSession]);
 
   /** Login: POST /api/auth/login → guarda token y actualiza estado */

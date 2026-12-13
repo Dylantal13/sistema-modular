@@ -12,6 +12,8 @@ import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import ProductTour from '@/components/onboarding/ProductTour';
 import SimplifiedShell from '@/components/simplified/SimplifiedShell';
+import BillingGraceBanner from '@/components/billing/BillingGraceBanner';
+import AccountSuspendedScreen from '@/components/billing/AccountSuspendedScreen';
 
 const ROUTE_MODULE_GUARD: Record<string, string> = {
   '/pos':              'hasPOS',
@@ -33,7 +35,7 @@ interface DashboardShellProps {
 }
 
 export default function DashboardShell({ children }: DashboardShellProps) {
-  const { isAuthenticated, isLoading, tenant, user } = useAuth();
+  const { isAuthenticated, isLoading, tenant, user, subscription } = useAuth();
   const { isSimplifiedMode } = useUiMode();
   const router = useRouter();
   const pathname = usePathname();
@@ -63,6 +65,11 @@ export default function DashboardShell({ children }: DashboardShellProps) {
 
   if (!isAuthenticated) return null;
 
+  // Bloqueo automático por mora (>= 3 días de gracia vencidos o comprobante rechazado)
+  if (subscription?.billingStatus?.isBlocked || subscription?.isBlocked) {
+    return <AccountSuspendedScreen />;
+  }
+
   // Restricción consistente por rubro / módulos deshabilitados al navegar por URL directa
   const guardKey = ROUTE_MODULE_GUARD[pathname];
   const isRouteRestricted = Boolean(guardKey && (tenant?.disabledModules ?? []).includes(guardKey));
@@ -89,7 +96,14 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   ) : children;
 
   if (isSimplifiedMode) {
-    return <SimplifiedShell>{renderedContent}</SimplifiedShell>;
+    return (
+      <div className="min-h-screen flex flex-col bg-navy">
+        <BillingGraceBanner />
+        <div className="flex-1 min-h-0">
+          <SimplifiedShell>{renderedContent}</SimplifiedShell>
+        </div>
+      </div>
+    );
   }
 
   const isPos = pathname === '/pos';
@@ -100,6 +114,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Topbar onMenuToggle={() => setSidebarOpen((o) => !o)} />
+        <BillingGraceBanner />
 
         <main
           className={clsx(
