@@ -41,6 +41,8 @@ services:
       SMTP_PASS: ""
       SMTP_FROM_NAME: "Sistema Modular"
       SMTP_FROM_EMAIL: "no-reply@sistema-modular.com"
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
+      TELEGRAM_CHAT_IDS: "${TELEGRAM_CHAT_IDS:-}"
     depends_on:
       postgres:
         condition: service_healthy
