@@ -968,9 +968,10 @@ router.get('/orders', async (req: Request, res: Response) => {
 // PATCH /api/menu/orders/:id/status — Cambiar estado del pedido
 router.patch('/orders/:id/status', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
-    const { status } = z.object({
+    const { tenantId, userId } = req.user!;
+    const { status, cancelReason } = z.object({
       status: z.enum(['PENDING', 'PREPARING', 'READY', 'DELIVERED', 'CANCELLED']),
+      cancelReason: z.string().trim().max(240).optional().nullable(),
     }).parse(req.body);
 
     const existing = await prisma.menuOrder.findFirst({
@@ -978,6 +979,12 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
       include: { tenant: { select: { id: true, name: true, address: true } } },
     });
     if (!existing) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+
+    let cancelledByName: string | undefined;
+    if (status === 'CANCELLED') {
+      const actor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+      cancelledByName = actor?.name || 'Operador';
+    }
 
     const updated = await prisma.$transaction(async (tx) => {
       // Si se cancela un pedido que ya había descontado stock, reponerlo atómicamente
@@ -991,6 +998,13 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
         data: {
           status,
           ...(status === 'CANCELLED' && existing.stockDeducted && !existing.saleId ? { stockDeducted: false } : {}),
+          ...(status === 'CANCELLED'
+            ? {
+                cancelledByName,
+                cancelReason: cancelReason?.trim() || null,
+                cancelledAt: new Date(),
+              }
+            : {}),
         },
       });
     });
@@ -1007,6 +1021,40 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Estado inválido' }); return; }
     console.error('[Menu status PATCH]', err);
     res.status(500).json({ error: 'Error al actualizar pedido' });
+  }
+});
+
+// PATCH /api/menu/orders/:id/ticket-meta — Sincronizar impresiones y guardado PDF entre puestos
+router.patch('/orders/:id/ticket-meta', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const body = z.object({
+      printed: z.boolean().optional(),
+      pdfSaved: z.boolean().optional(),
+      pdfFileName: z.string().trim().max(200).optional().nullable(),
+    }).parse(req.body);
+
+    const existing = await prisma.menuOrder.findFirst({
+      where: { id: req.params.id, tenantId },
+      select: { id: true },
+    });
+    if (!existing) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+
+    const updated = await prisma.menuOrder.update({
+      where: { id: existing.id },
+      data: {
+        ...(body.printed ? { ticketPrintCount: { increment: 1 }, ticketPrintedAt: new Date() } : {}),
+        ...(body.pdfSaved !== undefined ? { ticketPdfSaved: body.pdfSaved } : {}),
+        ...(body.pdfFileName !== undefined ? { ticketPdfFileName: body.pdfFileName } : {}),
+      },
+    });
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: updated.id });
+    res.json(updated);
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
+    console.error('[Menu ticket-meta PATCH]', err);
+    res.status(500).json({ error: 'Error al actualizar estado de ticket' });
   }
 });
 

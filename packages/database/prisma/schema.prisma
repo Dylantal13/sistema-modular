@@ -1311,6 +1311,15 @@ model MenuOrder {
   /// Mesa y sesión asociadas (cuando proviene de Gestión de Mesas o QR de mesa)
   tableId        String?
   tableSessionId String?
+  /// Control de impresión y guardado PDF de tickets (sincronizado entre puestos)
+  ticketPrintCount  Int       @default(0)
+  ticketPrintedAt   DateTime?
+  ticketPdfSaved    Boolean   @default(false)
+  ticketPdfFileName String?
+  /// Metadatos de cancelación del pedido
+  cancelledByName   String?
+  cancelReason      String?
+  cancelledAt       DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

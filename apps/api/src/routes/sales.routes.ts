@@ -271,7 +271,7 @@ router.post('/', async (req: Request, res: Response) => {
       },
     });
 
-    res.status(201).json({ ...sale, orderNumber: createdOrderNumber });
+    res.status(201).json({ ...sale, orderNumber: createdOrderNumber, menuOrderId: createdOrderId });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
       res.status(400).json({ error: 'Datos inválidos', details: err.errors });

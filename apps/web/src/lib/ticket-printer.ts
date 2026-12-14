@@ -12,18 +12,29 @@ export interface TicketPrintSettings {
 }
 
 export interface PrintableTicketData {
+  /** Identificador único opcional (ej. orderId o saleId) para evitar duplicados */
+  trackingKey?: string | null;
   storeName: string;
   storeAddress?: string | null;
   storePhone?: string | null;
   ticketNumber: string;
   orderNumber?: number | null;
+  customerName?: string | null;
   dateLabel: string;
+  /** Fecha base para determinar la subcarpeta DD-MM-YYYY */
+  createdAt?: string | Date | null;
   paymentMethodLabel: string;
   items: Array<{ name: string; qty: number; unitPrice: number; subtotal: number }>;
   total: number;
+  isReprint?: boolean;
+  isCancelled?: boolean;
+  cancelledByName?: string | null;
+  cancelReason?: string | null;
+  cancelledAtLabel?: string | null;
 }
 
 const SETTINGS_KEY = 'sm_ticket_print_settings_v1';
+const HISTORY_KEY = 'sm_ticket_history_v1';
 const IDB_NAME = 'sm_ticket_fs_db';
 const IDB_STORE = 'handles';
 const IDB_DIR_KEY = 'tickets_dir';
@@ -36,6 +47,100 @@ const DEFAULT_SETTINGS: TicketPrintSettings = {
   folderName: null,
   stationName: '',
 };
+
+export interface LocalTicketTrack {
+  pdfSaved: boolean;
+  pdfFileName?: string;
+  dateFolder?: string;
+  printCount: number;
+  updatedAt: number;
+}
+
+function readHistoryMap(): Record<string, LocalTicketTrack> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeHistoryMap(map: Record<string, LocalTicketTrack>) {
+  if (typeof window === 'undefined') return;
+  try {
+    // Mantener como máximo los últimos 400 registros para no inflar localStorage
+    const entries = Object.entries(map);
+    const trimmed =
+      entries.length > 400
+        ? Object.fromEntries(entries.sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 400))
+        : map;
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(trimmed));
+  } catch {}
+}
+
+export function getTicketTrackKey(ticket: { trackingKey?: string | null; orderNumber?: number | null; ticketNumber?: string }): string {
+  if (ticket.trackingKey) return ticket.trackingKey;
+  if (ticket.orderNumber != null) return `order:${ticket.orderNumber}`;
+  return `ticket:${ticket.ticketNumber ?? 'unknown'}`;
+}
+
+export function getLocalTicketTrack(key: string): LocalTicketTrack {
+  const map = readHistoryMap();
+  return map[key] ?? { pdfSaved: false, printCount: 0, updatedAt: 0 };
+}
+
+export function markLocalTicketPdfSaved(key: string, pdfFileName?: string, dateFolder?: string) {
+  const map = readHistoryMap();
+  const prev = map[key] ?? { pdfSaved: false, printCount: 0, updatedAt: 0 };
+  map[key] = {
+    ...prev,
+    pdfSaved: true,
+    pdfFileName: pdfFileName ?? prev.pdfFileName,
+    dateFolder: dateFolder ?? prev.dateFolder,
+    updatedAt: Date.now(),
+  };
+  writeHistoryMap(map);
+}
+
+export function markLocalTicketPrinted(key: string): number {
+  const map = readHistoryMap();
+  const prev = map[key] ?? { pdfSaved: false, printCount: 0, updatedAt: 0 };
+  const nextCount = prev.printCount + 1;
+  map[key] = { ...prev, printCount: nextCount, updatedAt: Date.now() };
+  writeHistoryMap(map);
+  return nextCount;
+}
+
+/** Devuelve la fecha en formato DD-MM-YYYY en zona horaria Argentina */
+export function getDateFolderName(dateInput?: string | Date | null): string {
+  const d = dateInput ? new Date(dateInput) : new Date();
+  const valid = Number.isNaN(d.getTime()) ? new Date() : d;
+  const parts = new Intl.DateTimeFormat('es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(valid);
+  const dd = parts.find((p) => p.type === 'day')?.value ?? '01';
+  const mm = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const yyyy = parts.find((p) => p.type === 'year')?.value ?? String(valid.getFullYear());
+  return `${dd}-${mm}-${yyyy}`;
+}
+
+export function getCanonicalTicketFileName(ticket: {
+  orderNumber?: number | null;
+  ticketNumber: string;
+  isCancelled?: boolean;
+}): string {
+  const base =
+    ticket.orderNumber != null
+      ? `pedido-${String(ticket.orderNumber).padStart(3, '0')}`
+      : ticket.ticketNumber.replace(/[^a-zA-Z0-9_-]/g, '');
+  return ticket.isCancelled ? `ticket-${base}-CANCELADO.pdf` : `ticket-${base}.pdf`;
+}
 
 export function getTicketSettings(): TicketPrintSettings {
   if (typeof window === 'undefined') return DEFAULT_SETTINGS;
@@ -192,8 +297,19 @@ function wrapLine(text: string, maxChars: number): string[] {
   return out;
 }
 
+function centerLine(text: string, maxChars: number): string {
+  if (text.length >= maxChars) return text.slice(0, maxChars);
+  const pad = Math.floor((maxChars - text.length) / 2);
+  return ' '.repeat(pad) + text;
+}
+
+interface PdfLineSpec {
+  text: string;
+  font?: 'F1' | 'F2'; // F1 = Courier, F2 = Courier-Bold
+  size?: number;
+}
+
 export function buildTicketPdfBlob(ticket: PrintableTicketData, settings: TicketPrintSettings): Blob {
-  // Dimensiones en puntos PDF (1 mm = 2.83465 pt)
   const mmToPt = (mm: number) => Math.round(mm * 2.83465);
   const pageWidth =
     settings.paperSize === '58mm'
@@ -203,57 +319,105 @@ export function buildTicketPdfBlob(ticket: PrintableTicketData, settings: Ticket
         : mmToPt(80);
   const margin = settings.paperSize === 'A4' ? 42 : 10;
   const fontSize = settings.paperSize === '58mm' ? 7.5 : settings.paperSize === 'A4' ? 10.5 : 8.5;
-  const lineHeight = Math.round(fontSize * 1.45);
-  // En PDF estándar (Courier), cada carácter ocupa exactamente 0.6 * fontSize puntos.
   const usableWidth = pageWidth - margin * 2;
   const maxChars = Math.max(20, Math.floor(usableWidth / (fontSize * 0.6)) - 1);
   const sep = '-'.repeat(maxChars);
+  const eqSep = '='.repeat(maxChars);
 
-  const lines: string[] = [];
-  lines.push(...wrapLine(ticket.storeName.toUpperCase(), maxChars));
-  if (ticket.storeAddress) lines.push(...wrapLine(ticket.storeAddress, maxChars));
-  if (ticket.storePhone) lines.push(...wrapLine(`Tel: ${ticket.storePhone}`, maxChars));
-  lines.push(sep);
-  lines.push(...wrapLine(`Ticket: #${ticket.ticketNumber}`, maxChars));
-  lines.push(...wrapLine(`Fecha: ${ticket.dateLabel}`, maxChars));
+  const lines: PdfLineSpec[] = [];
+  const push = (text: string, font: 'F1' | 'F2' = 'F1', size = fontSize) => {
+    lines.push({ text, font, size });
+  };
+  const pushWrapped = (text: string, font: 'F1' | 'F2' = 'F1', size = fontSize) => {
+    const chars = Math.max(12, Math.floor(usableWidth / (size * 0.6)) - 1);
+    for (const part of wrapLine(text, chars)) {
+      lines.push({ text: part, font, size });
+    }
+  };
+
+  // Encabezado grande CANCELADO o REIMPRESION
+  if (ticket.isCancelled) {
+    const bigSize = settings.paperSize === '58mm' ? 12 : settings.paperSize === 'A4' ? 18 : 14;
+    const bigChars = Math.max(10, Math.floor(usableWidth / (bigSize * 0.6)) - 1);
+    push(eqSep, 'F2');
+    push(centerLine('*** CANCELADO ***', bigChars), 'F2', bigSize);
+    push(eqSep, 'F2');
+  } else if (ticket.isReprint) {
+    push(eqSep, 'F2');
+    push(centerLine('*** COPIA / REIMPRESION ***', maxChars), 'F2');
+    push(eqSep, 'F2');
+  }
+
+  pushWrapped(ticket.storeName.toUpperCase(), 'F2');
+  if (ticket.storeAddress) pushWrapped(ticket.storeAddress);
+  if (ticket.storePhone) pushWrapped(`Tel: ${ticket.storePhone}`);
+  push(sep);
+  pushWrapped(`Ticket: #${ticket.ticketNumber}`);
+  pushWrapped(`Fecha: ${ticket.dateLabel}`);
   if (settings.stationName.trim()) {
-    lines.push(...wrapLine(`Puesto: ${settings.stationName.trim()}`, maxChars));
+    pushWrapped(`Puesto: ${settings.stationName.trim()}`);
   }
   if (ticket.orderNumber != null) {
-    lines.push(`PEDIDO #${String(ticket.orderNumber).padStart(3, '0')}`);
+    push(`PEDIDO #${String(ticket.orderNumber).padStart(3, '0')}`, 'F2');
   }
-  lines.push(sep);
+  if (ticket.customerName?.trim()) {
+    pushWrapped(`Cliente: ${ticket.customerName.trim()}`);
+  }
+
+  if (ticket.isCancelled) {
+    push(sep);
+    if (ticket.cancelledByName?.trim()) {
+      pushWrapped(`Cancelado por: ${ticket.cancelledByName.trim()}`, 'F2');
+    }
+    if (ticket.cancelledAtLabel?.trim()) {
+      pushWrapped(`Hora cancelacion: ${ticket.cancelledAtLabel.trim()}`);
+    }
+    if (ticket.cancelReason?.trim()) {
+      pushWrapped(`Motivo: ${ticket.cancelReason.trim()}`);
+    }
+  }
+
+  push(sep);
 
   for (const item of ticket.items) {
     const priceStr = fmtARS(item.subtotal);
     const left = `${item.qty}x ${item.name}`;
     const space = Math.max(1, maxChars - left.length - priceStr.length);
     if (left.length + priceStr.length + 1 <= maxChars) {
-      lines.push(`${left}${' '.repeat(space)}${priceStr}`);
+      push(`${left}${' '.repeat(space)}${priceStr}`);
     } else {
-      lines.push(...wrapLine(left, maxChars));
-      lines.push(`${' '.repeat(Math.max(0, maxChars - priceStr.length))}${priceStr}`);
+      pushWrapped(left);
+      push(`${' '.repeat(Math.max(0, maxChars - priceStr.length))}${priceStr}`);
     }
   }
 
-  lines.push(sep);
+  push(sep);
   const totalStr = fmtARS(ticket.total);
-  const totalLabel = 'TOTAL';
-  lines.push(`${totalLabel}${' '.repeat(Math.max(1, maxChars - totalLabel.length - totalStr.length))}${totalStr}`);
-  lines.push(...wrapLine(`Pago: ${ticket.paymentMethodLabel}`, maxChars));
-  lines.push(sep);
-  if (settings.footerText.trim()) {
-    lines.push(...wrapLine(settings.footerText.trim(), maxChars));
+  const totalLabel = ticket.isCancelled ? 'TOTAL ANULADO' : 'TOTAL';
+  push(
+    `${totalLabel}${' '.repeat(Math.max(1, maxChars - totalLabel.length - totalStr.length))}${totalStr}`,
+    'F2',
+  );
+  pushWrapped(`Pago: ${ticket.paymentMethodLabel}`);
+  push(sep);
+  if (ticket.isCancelled) {
+    push(centerLine('COMPROBANTE DE ANULACION', maxChars), 'F2');
+  } else if (settings.footerText.trim()) {
+    pushWrapped(settings.footerText.trim());
   }
 
-  const contentHeight = lines.length * lineHeight + margin * 2 + 12;
+  const totalTextHeight = lines.reduce((acc, l) => acc + Math.round((l.size ?? fontSize) * 1.45), 0);
+  const contentHeight = totalTextHeight + margin * 2 + 14;
   const pageHeight = settings.paperSize === 'A4' ? Math.max(842, contentHeight) : Math.max(200, contentHeight);
 
-  const streamOps: string[] = ['BT', `/F1 ${fontSize} Tf`];
-  let y = pageHeight - margin - fontSize;
-  for (const raw of lines) {
-    streamOps.push(`1 0 0 1 ${margin} ${y} Tm (${pdfSafeText(raw)}) Tj`);
-    y -= lineHeight;
+  const streamOps: string[] = ['BT'];
+  let y = pageHeight - margin;
+  for (const line of lines) {
+    const sz = line.size ?? fontSize;
+    const lh = Math.round(sz * 1.45);
+    y -= lh;
+    streamOps.push(`/${line.font ?? 'F1'} ${sz} Tf`);
+    streamOps.push(`1 0 0 1 ${margin} ${y} Tm (${pdfSafeText(line.text)}) Tj`);
   }
   streamOps.push('ET');
   const streamContent = streamOps.join('\n');
@@ -261,9 +425,10 @@ export function buildTicketPdfBlob(ticket: PrintableTicketData, settings: Ticket
   const objects: string[] = [
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
-    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`,
+    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n`,
     '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n',
-    `5 0 obj\n<< /Length ${streamContent.length} >>\nstream\n${streamContent}\nendstream\nendobj\n`,
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>\nendobj\n',
+    `6 0 obj\n<< /Length ${streamContent.length} >>\nstream\n${streamContent}\nendstream\nendobj\n`,
   ];
 
   let pdf = '%PDF-1.4\n';
@@ -285,15 +450,37 @@ export function buildTicketPdfBlob(ticket: PrintableTicketData, settings: Ticket
 export async function saveTicketPdfToFolder(
   ticket: PrintableTicketData,
   settings = getTicketSettings(),
-): Promise<{ ok: boolean; mode: 'folder' | 'download'; fileName: string; error?: string }> {
-  const safeNum = (ticket.orderNumber != null ? `pedido-${ticket.orderNumber}` : ticket.ticketNumber)
-    .replace(/[^a-zA-Z0-9_-]/g, '');
-  const now = new Date();
-  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
-  const fileName = `ticket-${safeNum}-${stamp}.pdf`;
+  options?: { allowDuplicate?: boolean },
+): Promise<{
+  ok: boolean;
+  mode: 'folder' | 'download';
+  fileName: string;
+  relativePath: string;
+  skippedDuplicate?: boolean;
+  error?: string;
+}> {
+  const dateFolder = getDateFolderName(ticket.createdAt);
+  const fileName = getCanonicalTicketFileName(ticket);
+  const relativePath = `${dateFolder}/${fileName}`;
+  const trackKey = getTicketTrackKey(ticket);
+
+  // Evitar duplicados para tickets normales si ya fue guardado localmente
+  if (!ticket.isCancelled && !options?.allowDuplicate) {
+    const track = getLocalTicketTrack(trackKey);
+    if (track.pdfSaved) {
+      return {
+        ok: true,
+        mode: 'folder',
+        fileName,
+        relativePath: track.pdfFileName ?? relativePath,
+        skippedDuplicate: true,
+      };
+    }
+  }
+
   const blob = buildTicketPdfBlob(ticket, settings);
 
-  // Intentar guardado silencioso en carpeta autorizada
+  // Intentar guardado silencioso en subcarpeta DD-MM-YYYY dentro de la carpeta autorizada
   const dirHandle = await getTicketDirHandle();
   if (dirHandle) {
     try {
@@ -302,17 +489,35 @@ export async function saveTicketPdfToFolder(
         perm = await dirHandle.requestPermission?.({ mode: 'readwrite' });
       }
       if (perm === 'granted') {
-        const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
+        const dayDir = await dirHandle.getDirectoryHandle(dateFolder, { create: true });
+
+        // Verificar también si el archivo ya existe en disco para evitar sobrescritura/duplicado
+        if (!ticket.isCancelled && !options?.allowDuplicate) {
+          try {
+            await dayDir.getFileHandle(fileName, { create: false });
+            markLocalTicketPdfSaved(trackKey, relativePath, dateFolder);
+            return { ok: true, mode: 'folder', fileName, relativePath, skippedDuplicate: true };
+          } catch {
+            // No existe aún: continuar y crearlo
+          }
+        }
+
+        const fileHandle = await dayDir.getFileHandle(fileName, { create: true });
         const writable = await fileHandle.createWritable();
         await writable.write(blob);
         await writable.close();
-        return { ok: true, mode: 'folder', fileName };
+
+        if (!ticket.isCancelled) {
+          markLocalTicketPdfSaved(trackKey, relativePath, dateFolder);
+        }
+        return { ok: true, mode: 'folder', fileName, relativePath };
       }
     } catch (err: any) {
       return {
         ok: false,
         mode: 'folder',
         fileName,
+        relativePath,
         error: err?.message ?? 'No se pudo escribir en la carpeta configurada',
       };
     }
@@ -327,7 +532,70 @@ export async function saveTicketPdfToFolder(
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  return { ok: true, mode: 'download', fileName };
+  if (!ticket.isCancelled) {
+    markLocalTicketPdfSaved(trackKey, relativePath, dateFolder);
+  }
+  return { ok: true, mode: 'download', fileName, relativePath };
+}
+
+/**
+ * Elimina el PDF original de un ticket/pedido de la carpeta configurada al cancelarse.
+ */
+export async function deleteTicketPdfFromFolder(opts: {
+  pdfFileName?: string | null;
+  orderNumber?: number | null;
+  ticketNumber?: string;
+  createdAt?: string | Date | null;
+}): Promise<{ ok: boolean; deleted: boolean }> {
+  const dirHandle = await getTicketDirHandle();
+  if (!dirHandle) return { ok: true, deleted: false };
+
+  try {
+    let perm = await dirHandle.queryPermission?.({ mode: 'readwrite' });
+    if (perm !== 'granted') {
+      perm = await dirHandle.requestPermission?.({ mode: 'readwrite' });
+    }
+    if (perm !== 'granted') return { ok: false, deleted: false };
+
+    const candidates: Array<{ folder: string | null; name: string }> = [];
+    const dateFolder = getDateFolderName(opts.createdAt);
+
+    if (opts.pdfFileName) {
+      if (opts.pdfFileName.includes('/')) {
+        const [f, n] = opts.pdfFileName.split('/');
+        if (f && n) candidates.push({ folder: f, name: n });
+      } else {
+        candidates.push({ folder: dateFolder, name: opts.pdfFileName });
+        candidates.push({ folder: null, name: opts.pdfFileName });
+      }
+    }
+
+    if (opts.orderNumber != null || opts.ticketNumber) {
+      const canonical = getCanonicalTicketFileName({
+        orderNumber: opts.orderNumber,
+        ticketNumber: opts.ticketNumber ?? '',
+        isCancelled: false,
+      });
+      candidates.push({ folder: dateFolder, name: canonical });
+      candidates.push({ folder: null, name: canonical });
+    }
+
+    let deleted = false;
+    for (const c of candidates) {
+      try {
+        const targetDir = c.folder
+          ? await dirHandle.getDirectoryHandle(c.folder, { create: false })
+          : dirHandle;
+        await targetDir.removeEntry(c.name);
+        deleted = true;
+      } catch {
+        // Puede no existir en esa ruta
+      }
+    }
+    return { ok: true, deleted };
+  } catch {
+    return { ok: false, deleted: false };
+  }
 }
 
 // ── Detección de impresoras USB autorizadas (WebUSB) ─────────────────────────
@@ -413,14 +681,30 @@ export function openBrowserPrintTicket(ticket: PrintableTicketData, settings = g
     )
     .join('');
 
-  win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Ticket #${esc(ticket.ticketNumber)}</title><style>
+  const topBannerHtml = ticket.isCancelled
+    ? `<div class="cancel-banner">CANCELADO</div>`
+    : ticket.isReprint
+      ? `<div class="reprint-banner">*** COPIA / REIMPRESIÓN ***</div>`
+      : '';
+
+  const cancelDetailsHtml = ticket.isCancelled
+    ? `<div class="sep"></div>
+       ${ticket.cancelledByName ? `<div><strong>Cancelado por:</strong> ${esc(ticket.cancelledByName)}</div>` : ''}
+       ${ticket.cancelledAtLabel ? `<div>Hora cancelación: ${esc(ticket.cancelledAtLabel)}</div>` : ''}
+       ${ticket.cancelReason ? `<div>Motivo: ${esc(ticket.cancelReason)}</div>` : ''}`
+    : '';
+
+  win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Ticket #${esc(ticket.ticketNumber)}${ticket.isCancelled ? ' - CANCELADO' : ''}</title><style>
     body{font-family:monospace;font-size:${fontSizeCss};width:${pageWidthCss};margin:0 auto;padding:8px;color:#000;}
     h2{margin:0 0 4px;font-size:15px;text-align:center;}
     .c{text-align:center;} .sep{border-top:1px dashed #000;margin:8px 0;}
     table{width:100%;border-collapse:collapse;}
     .tot{font-size:15px;font-weight:bold;}
+    .cancel-banner{border:3px solid #000;background:#000;color:#fff;font-size:22px;font-weight:900;text-align:center;letter-spacing:2px;padding:6px 4px;margin-bottom:10px;}
+    .reprint-banner{border:2px dashed #000;font-size:12px;font-weight:900;text-align:center;padding:4px;margin-bottom:8px;}
     @media print{@page{margin:0;size:${pageSizeCss};}}
   </style></head><body>
+    ${topBannerHtml}
     <h2>${esc(ticket.storeName)}</h2>
     ${ticket.storeAddress ? `<div class="c">${esc(ticket.storeAddress)}</div>` : ''}
     ${ticket.storePhone ? `<div class="c">Tel: ${esc(ticket.storePhone)}</div>` : ''}
@@ -429,15 +713,21 @@ export function openBrowserPrintTicket(ticket: PrintableTicketData, settings = g
     <div>Fecha: ${esc(ticket.dateLabel)}</div>
     ${settings.stationName.trim() ? `<div>Puesto: ${esc(settings.stationName.trim())}</div>` : ''}
     ${ticket.orderNumber != null ? `<div><strong>Pedido: #${String(ticket.orderNumber).padStart(3, '0')}</strong></div>` : ''}
+    ${ticket.customerName?.trim() ? `<div>Cliente: ${esc(ticket.customerName.trim())}</div>` : ''}
+    ${cancelDetailsHtml}
     <div class="sep"></div>
     <table>${rowsHtml}</table>
     <div class="sep"></div>
-    <table><tr class="tot"><td>TOTAL</td><td style="text-align:right;">${esc(fmtARS(ticket.total))}</td></tr></table>
+    <table><tr class="tot"><td>${ticket.isCancelled ? 'TOTAL ANULADO' : 'TOTAL'}</td><td style="text-align:right;">${esc(fmtARS(ticket.total))}</td></tr></table>
     <div style="margin-top:4px;">Medio de pago: ${esc(ticket.paymentMethodLabel)}</div>
     <div class="sep"></div>
-    <div class="c">${esc(settings.footerText || '¡Gracias por tu compra!')}</div>
+    <div class="c">${ticket.isCancelled ? '<strong>COMPROBANTE DE ANULACIÓN</strong>' : esc(settings.footerText || '¡Gracias por tu compra!')}</div>
     <script>window.onload=function(){window.print();setTimeout(function(){window.close();},400);};</script>
   </body></html>`);
   win.document.close();
+
+  if (!ticket.isCancelled) {
+    markLocalTicketPrinted(getTicketTrackKey(ticket));
+  }
   return true;
 }

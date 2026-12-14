@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
   ChefHat, RefreshCw, CheckCircle2, Bell, DollarSign, XCircle, Loader2,
-  Maximize2, Minimize2, Clock, UtensilsCrossed, ShoppingCart, Printer, FileDown,
+  Maximize2, Minimize2, Clock, UtensilsCrossed, ShoppingCart, Printer, FileDown, AlertTriangle, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -15,6 +15,8 @@ import {
   resolveTicketSettings,
   openBrowserPrintTicket,
   saveTicketPdfToFolder,
+  deleteTicketPdfFromFolder,
+  getLocalTicketTrack,
   type PrintableTicketData,
 } from '@/lib/ticket-printer';
 
@@ -40,8 +42,17 @@ interface MenuOrder {
   total: string;
   notes: string | null;
   saleId: string | null;
+  ticketPrintCount?: number;
+  ticketPrintedAt?: string | null;
+  ticketPdfSaved?: boolean;
+  ticketPdfFileName?: string | null;
+  cancelledByName?: string | null;
+  cancelReason?: string | null;
+  cancelledAt?: string | null;
   createdAt: string;
 }
+
+const CANCEL_REASONS = ['Cliente canceló', 'Error de carga', 'Sin stock', 'Demora excesiva'];
 
 const fmtARS = (n: number | string) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(n));
@@ -70,7 +81,7 @@ interface QuickMenuItem {
 }
 
 export default function MonitorPedidosPage() {
-  const { subscription, tenant } = useAuth();
+  const { subscription, tenant, user } = useAuth();
   const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon);
   const monitorTitle = getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile);
   const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
@@ -80,6 +91,10 @@ export default function MonitorPedidosPage() {
   const [loading, setLoading] = useState(true);
   const [chargingId, setChargingId] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [reprintConfirmOrder, setReprintConfirmOrder] = useState<MenuOrder | null>(null);
+  const [cancelConfirmOrder, setCancelConfirmOrder] = useState<MenuOrder | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelling, setCancelling] = useState(false);
   const kdsRef = useRef<HTMLDivElement>(null);
 
   const loadOrders = useCallback(async (silent = false) => {
@@ -145,14 +160,36 @@ export default function MonitorPedidosPage() {
     }
   };
 
-  const buildOrderTicket = (order: MenuOrder, paidLabel?: string): PrintableTicketData => ({
+  const getOrderPrintCount = (order: MenuOrder): number => {
+    const local = getLocalTicketTrack(order.id);
+    return Math.max(order.ticketPrintCount ?? 0, local.printCount);
+  };
+
+  const isOrderPdfSaved = (order: MenuOrder): boolean => {
+    if (order.ticketPdfSaved) return true;
+    return getLocalTicketTrack(order.id).pdfSaved;
+  };
+
+  const buildOrderTicket = (
+    order: MenuOrder,
+    opts?: {
+      paidLabel?: string;
+      isReprint?: boolean;
+      isCancelled?: boolean;
+      cancelledByName?: string | null;
+      cancelReason?: string | null;
+    },
+  ): PrintableTicketData => ({
+    trackingKey: order.id,
     storeName: tenant?.name ?? 'Comprobante de Pedido',
     storeAddress: tenant?.address ?? null,
     storePhone: tenant?.phone ?? null,
     ticketNumber: `PED-${String(order.orderNumber).padStart(3, '0')}`,
     orderNumber: order.orderNumber,
+    customerName: order.customerName ?? (order.tableNumber ? `Mesa ${order.tableNumber}` : null),
     dateLabel: new Date(order.createdAt).toLocaleString('es-AR'),
-    paymentMethodLabel: paidLabel ?? (order.saleId ? 'Pagado en POS' : 'Pago pendiente'),
+    createdAt: order.createdAt,
+    paymentMethodLabel: opts?.paidLabel ?? (order.saleId ? 'Pagado en POS' : 'Pago pendiente'),
     items: order.items.map((it) => ({
       name: it.name,
       qty: it.quantity,
@@ -160,25 +197,107 @@ export default function MonitorPedidosPage() {
       subtotal: Number(it.subtotal),
     })),
     total: Number(order.total),
+    isReprint: opts?.isReprint,
+    isCancelled: opts?.isCancelled,
+    cancelledByName: opts?.cancelledByName ?? order.cancelledByName ?? null,
+    cancelReason: opts?.cancelReason ?? order.cancelReason ?? null,
+    cancelledAtLabel: opts?.isCancelled ? new Date().toLocaleString('es-AR') : null,
   });
 
-  const handlePrintOrder = (order: MenuOrder) => {
+  const executePrintOrder = async (order: MenuOrder, isReprint: boolean) => {
     const cfg = resolveTicketSettings(tenant);
-    const ok = openBrowserPrintTicket(buildOrderTicket(order), cfg);
-    if (!ok) toast.error('Habilitá las ventanas emergentes para imprimir el ticket');
+    const ok = openBrowserPrintTicket(buildOrderTicket(order, { isReprint }), cfg);
+    if (!ok) {
+      toast.error('Habilitá las ventanas emergentes para imprimir el ticket');
+      return;
+    }
+    setOrders((prev) =>
+      prev.map((o) => (o.id === order.id ? { ...o, ticketPrintCount: (o.ticketPrintCount ?? 0) + 1 } : o)),
+    );
+    api.patch(`/menu/orders/${order.id}/ticket-meta`, { printed: true }).catch(() => {});
+  };
+
+  const handlePrintOrderClick = (order: MenuOrder) => {
+    const count = getOrderPrintCount(order);
+    if (count > 0) {
+      setReprintConfirmOrder(order);
+      return;
+    }
+    executePrintOrder(order, false);
   };
 
   const handleSaveOrderPdf = async (order: MenuOrder) => {
+    if (isOrderPdfSaved(order)) return;
     const cfg = resolveTicketSettings(tenant);
     const res = await saveTicketPdfToFolder(buildOrderTicket(order), cfg);
     if (res.ok) {
-      toast.success(
-        res.mode === 'folder'
-          ? `PDF guardado en /${cfg.folderName}/${res.fileName}`
-          : `PDF descargado: ${res.fileName}`,
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? { ...o, ticketPdfSaved: true, ticketPdfFileName: res.relativePath }
+            : o,
+        ),
       );
+      api
+        .patch(`/menu/orders/${order.id}/ticket-meta`, { pdfSaved: true, pdfFileName: res.relativePath })
+        .catch(() => {});
+      if (res.skippedDuplicate) {
+        toast.info('El PDF de este pedido ya estaba guardado en la carpeta');
+      } else {
+        toast.success(
+          res.mode === 'folder'
+            ? `PDF guardado en /${cfg.folderName}/${res.relativePath}`
+            : `PDF descargado: ${res.fileName}`,
+        );
+      }
     } else {
       toast.error(res.error ?? 'Error al guardar el PDF del pedido');
+    }
+  };
+
+  const handleConfirmCancelOrder = async () => {
+    if (!cancelConfirmOrder) return;
+    const order = cancelConfirmOrder;
+    const reason = cancelReason.trim() || null;
+    setCancelling(true);
+    try {
+      await api.patch(`/menu/orders/${order.id}/status`, {
+        status: 'CANCELLED',
+        cancelReason: reason,
+      });
+
+      const cfg = resolveTicketSettings(tenant);
+      // 1. Eliminar PDF original si existía en la carpeta
+      await deleteTicketPdfFromFolder({
+        pdfFileName: order.ticketPdfFileName ?? getLocalTicketTrack(order.id).pdfFileName,
+        orderNumber: order.orderNumber,
+        ticketNumber: `PED-${String(order.orderNumber).padStart(3, '0')}`,
+        createdAt: order.createdAt,
+      });
+
+      // 2. Construir ticket de CANCELADO conservando el resumen y quién lo hizo
+      const cancelledTicket = buildOrderTicket(order, {
+        isCancelled: true,
+        cancelledByName: user?.name ?? 'Operador',
+        cancelReason: reason,
+      });
+
+      // 3. Guardar nuevo PDF con sello CANCELADO si hay carpeta / autoSavePdf configurado
+      if (cfg.autoSavePdf || cfg.folderName) {
+        await saveTicketPdfToFolder(cancelledTicket, cfg, { allowDuplicate: true }).catch(() => {});
+      }
+
+      // 4. Enviar a imprimir el ticket con la etiqueta grande CANCELADO
+      openBrowserPrintTicket(cancelledTicket, cfg);
+
+      toast.success(`Pedido #${order.orderNumber} cancelado · Ticket de anulación generado`);
+      setCancelConfirmOrder(null);
+      setCancelReason('');
+      await loadOrders(true);
+    } catch {
+      toast.error('No se pudo cancelar el pedido');
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -188,9 +307,17 @@ export default function MonitorPedidosPage() {
       await api.post(`/menu/orders/${order.id}/convert-sale`, { paymentMethod });
       toast.success(`Pedido #${order.orderNumber} cobrado y registrado en ventas`);
       const cfg = resolveTicketSettings(tenant);
-      if (cfg.autoSavePdf) {
+      if (cfg.autoSavePdf && !isOrderPdfSaved(order)) {
         const payLabel = paymentMethod === 'CASH' ? 'Efectivo' : paymentMethod === 'CARD' ? 'Tarjeta' : 'Transferencia';
-        saveTicketPdfToFolder(buildOrderTicket(order, payLabel), cfg).catch(() => {});
+        saveTicketPdfToFolder(buildOrderTicket(order, { paidLabel: payLabel }), cfg)
+          .then((res) => {
+            if (res.ok) {
+              api
+                .patch(`/menu/orders/${order.id}/ticket-meta`, { pdfSaved: true, pdfFileName: res.relativePath })
+                .catch(() => {});
+            }
+          })
+          .catch(() => {});
       }
       await loadOrders(true);
     } catch (err: unknown) {
@@ -279,20 +406,26 @@ export default function MonitorPedidosPage() {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => handlePrintOrder(order)}
-            title="Imprimir ticket de este pedido en la impresora conectada"
+            onClick={() => handlePrintOrderClick(order)}
+            title={
+              getOrderPrintCount(order) > 0
+                ? `Ya impreso ${getOrderPrintCount(order)} vez/veces · Clic para reimprimir`
+                : 'Imprimir ticket de este pedido en la impresora conectada'
+            }
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-[11px] font-semibold text-ivory/75 hover:text-gold transition-colors"
           >
             <Printer className="w-3 h-3" /> Imprimir
           </button>
-          <button
-            type="button"
-            onClick={() => handleSaveOrderPdf(order)}
-            title="Guardar ticket en PDF"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-ivory transition-colors"
-          >
-            <FileDown className="w-3 h-3 text-gold" /> PDF
-          </button>
+          {!isOrderPdfSaved(order) && (
+            <button
+              type="button"
+              onClick={() => handleSaveOrderPdf(order)}
+              title="Guardar ticket en PDF"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-ivory transition-colors"
+            >
+              <FileDown className="w-3 h-3 text-gold" /> PDF
+            </button>
+          )}
         </div>
         <div className="text-right">
           <span className="text-[11px] text-ivory/45 mr-1.5">Total</span>
@@ -339,7 +472,10 @@ export default function MonitorPedidosPage() {
           </>
         )}
         <button
-          onClick={() => updateStatus(order.id, 'CANCELLED')}
+          onClick={() => {
+            setCancelReason('');
+            setCancelConfirmOrder(order);
+          }}
           className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 transition-colors"
           title="Cancelar pedido"
         >
@@ -518,6 +654,150 @@ export default function MonitorPedidosPage() {
             ) : (
               readyOrders.map(renderOrderCard)
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Modal de confirmación: Ticket ya impreso ── */}
+      {reprintConfirmOrder && (
+        <div
+          onClick={() => setReprintConfirmOrder(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-navy-light border border-amber-400/35 p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5 text-amber-400" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-ivory">Este ticket ya fue impreso</h3>
+                  <p className="text-xs text-ivory/65 mt-1">
+                    El pedido <span className="font-bold text-gold">#{reprintConfirmOrder.orderNumber}</span> ya se imprimió{' '}
+                    <span className="font-bold text-ivory">{getOrderPrintCount(reprintConfirmOrder)}</span>{' '}
+                    {getOrderPrintCount(reprintConfirmOrder) === 1 ? 'vez' : 'veces'}. Si continuás, saldrá marcado como{' '}
+                    <span className="font-semibold text-amber-300">COPIA / REIMPRESIÓN</span>.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReprintConfirmOrder(null)}
+                className="text-ivory/40 hover:text-ivory"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-ivory/10">
+              <button
+                type="button"
+                onClick={() => setReprintConfirmOrder(null)}
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-ivory/75"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = reprintConfirmOrder;
+                  setReprintConfirmOrder(null);
+                  executePrintOrder(target, true);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
+              >
+                <Printer className="w-3.5 h-3.5" /> Imprimir copia
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Modal de confirmación: Cancelar pedido ── */}
+      {cancelConfirmOrder && (
+        <div
+          onClick={() => !cancelling && setCancelConfirmOrder(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-navy-light border border-red-500/35 p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center shrink-0">
+                  <XCircle className="w-5 h-5 text-red-400" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-ivory">
+                    ¿Cancelar Pedido #{cancelConfirmOrder.orderNumber}?
+                  </h3>
+                  <p className="text-xs text-ivory/65 mt-1">
+                    {cancelConfirmOrder.customerName ? `${cancelConfirmOrder.customerName} · ` : ''}
+                    Total <span className="font-bold text-gold">{fmtARS(cancelConfirmOrder.total)}</span>. Se eliminará el PDF original (si existía) y se emitirá un ticket marcado como{' '}
+                    <span className="font-bold text-red-300">CANCELADO</span>.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => setCancelConfirmOrder(null)}
+                className="text-ivory/40 hover:text-ivory disabled:opacity-40"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-[11px] font-semibold text-ivory/60">
+                Motivo de cancelación (opcional)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {CANCEL_REASONS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setCancelReason(r)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                      cancelReason === r
+                        ? 'bg-red-500/20 border-red-400/50 text-red-200'
+                        : 'bg-white/5 border-ivory/10 text-ivory/65 hover:text-ivory'
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+              <input
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="Escribí otro motivo..."
+                className="w-full bg-navy border border-ivory/15 focus:border-red-400 rounded-xl px-3 py-2 text-xs text-ivory placeholder-ivory/35 outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-ivory/10">
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => setCancelConfirmOrder(null)}
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-ivory/75 disabled:opacity-40"
+              >
+                Volver
+              </button>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={handleConfirmCancelOrder}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold disabled:opacity-50"
+              >
+                {cancelling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />}
+                Confirmar cancelación
+              </button>
+            </div>
           </div>
         </div>
       )}

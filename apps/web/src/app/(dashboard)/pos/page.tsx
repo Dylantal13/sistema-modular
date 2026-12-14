@@ -187,13 +187,26 @@ export default function POSPage() {
   }, []);
 
   const buildTicketPayload = useCallback(
-    (res: { id: string; total: number; items: CartItem[]; paymentMethod: PaymentMethod; turnNumber?: number | null }): PrintableTicketData => ({
+    (
+      res: {
+        id: string;
+        total: number;
+        items: CartItem[];
+        paymentMethod: PaymentMethod;
+        turnNumber?: number | null;
+        menuOrderId?: string | null;
+      },
+      isReprint = false,
+    ): PrintableTicketData => ({
+      trackingKey: res.menuOrderId ?? res.id,
       storeName: tenant?.name ?? 'Comprobante de Venta',
       storeAddress: tenant?.address ?? null,
       storePhone: tenant?.phone ?? null,
       ticketNumber: res.id.slice(-10).toUpperCase(),
       orderNumber: res.turnNumber ?? null,
+      customerName: res.menuOrderId ? 'Mostrador (POS)' : null,
       dateLabel: new Date().toLocaleString('es-AR'),
+      createdAt: new Date(),
       paymentMethodLabel: PAYMENT_OPTIONS.find((p) => p.value === res.paymentMethod)?.label ?? res.paymentMethod,
       items: res.items.map((i) => ({
         name: i.name,
@@ -202,6 +215,7 @@ export default function POSPage() {
         subtotal: i.price * i.qty,
       })),
       total: res.total,
+      isReprint,
     }),
     [tenant?.name, tenant?.address, tenant?.phone],
   );
@@ -238,7 +252,11 @@ export default function POSPage() {
     items: CartItem[];
     paymentMethod: PaymentMethod;
     turnNumber?: number | null;
+    menuOrderId?: string | null;
+    pdfSaved?: boolean;
+    printCount?: number;
   } | null>(null);
+  const [posReprintConfirm, setPosReprintConfirm] = useState(false);
   const [submitError,  setSubmitError]  = useState<string | null>(null);
 
   // ── Cash change calculator ────────────────────────────────────────────
@@ -653,7 +671,7 @@ export default function POSPage() {
     try {
       const promoSummary = appliedPromos.length > 0 ? `Promos: ${appliedPromos.map((p) => p.name).join(' + ')}` : '';
       const finalNotes = [notes.trim(), promoSummary].filter(Boolean).join(' · ') || undefined;
-      const { data } = await api.post<{ id: string; total: string; turnNumber?: number | null }>('/sales', {
+      const { data } = await api.post<{ id: string; total: string; turnNumber?: number | null; menuOrderId?: string | null }>('/sales', {
         paymentMethod,
         discount:  discountAmount,
         notes:     finalNotes,
@@ -663,15 +681,36 @@ export default function POSPage() {
         assignTurn: posTurnEnabled ? assignTurn : false,
         sendToOrders: pedidosEnabled && sendToOrders && !selectedTable,
       });
-      const nextSaleResult = { id: data.id, total: parseFloat(data.total), items: [...cart], paymentMethod, turnNumber: data.turnNumber ?? null };
+      const nextSaleResult = {
+        id: data.id,
+        total: parseFloat(data.total),
+        items: [...cart],
+        paymentMethod,
+        turnNumber: data.turnNumber ?? null,
+        menuOrderId: data.menuOrderId ?? null,
+        pdfSaved: false,
+        printCount: 0,
+      };
+      setPosReprintConfirm(false);
       setSaleResult(nextSaleResult);
       // Guardado silencioso automático de ticket PDF en carpeta configurada (si está activo)
       const ticketCfg = resolveTicketSettings(tenant);
       if (ticketCfg.autoSavePdf) {
         saveTicketPdfToFolder(buildTicketPayload(nextSaleResult), ticketCfg)
           .then((pdfRes) => {
-            if (pdfRes.ok && pdfRes.mode === 'folder') {
-              toast.success(`Ticket PDF guardado en /${ticketCfg.folderName}/${pdfRes.fileName}`);
+            if (pdfRes.ok) {
+              setSaleResult((prev) => (prev && prev.id === nextSaleResult.id ? { ...prev, pdfSaved: true } : prev));
+              if (nextSaleResult.menuOrderId) {
+                api
+                  .patch(`/menu/orders/${nextSaleResult.menuOrderId}/ticket-meta`, {
+                    pdfSaved: true,
+                    pdfFileName: pdfRes.relativePath,
+                  })
+                  .catch(() => {});
+              }
+              if (pdfRes.mode === 'folder' && !pdfRes.skippedDuplicate) {
+                toast.success(`Ticket PDF guardado en /${ticketCfg.folderName}/${pdfRes.relativePath}`);
+              }
             }
           })
           .catch(() => {});
@@ -1204,38 +1243,99 @@ export default function POSPage() {
                 <span>Sin impresora conectada</span>
               </Link>
             )}
+            {posReprintConfirm && (
+              <div className="w-full rounded-xl bg-amber-500/10 border border-amber-400/35 p-3 text-left space-y-2">
+                <p className="text-xs font-bold text-amber-200">
+                  Este ticket ya fue impreso ({saleResult.printCount} {(saleResult.printCount ?? 0) === 1 ? 'vez' : 'veces'}). ¿Querés volver a imprimirlo?
+                </p>
+                <p className="text-[11px] text-ivory/65">
+                  La nueva impresión saldrá marcada como COPIA / REIMPRESIÓN.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPosReprintConfirm(false)}
+                    className="px-3 py-1.5 rounded-lg bg-white/10 text-xs font-semibold text-ivory/75"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPosReprintConfirm(false);
+                      const ok = openBrowserPrintTicket(buildTicketPayload(saleResult, true), resolveTicketSettings(tenant));
+                      if (!ok) {
+                        toast.error('Habilitá las ventanas emergentes para imprimir el ticket');
+                        return;
+                      }
+                      setSaleResult((prev) => (prev ? { ...prev, printCount: (prev.printCount ?? 0) + 1 } : prev));
+                      if (saleResult.menuOrderId) {
+                        api.patch(`/menu/orders/${saleResult.menuOrderId}/ticket-meta`, { printed: true }).catch(() => {});
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
+                  >
+                    Sí, imprimir copia
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full justify-center flex-wrap">
               <button
                 type="button"
                 onClick={() => {
-                  const ok = openBrowserPrintTicket(buildTicketPayload(saleResult), resolveTicketSettings(tenant));
-                  if (!ok) toast.error('Habilitá las ventanas emergentes para imprimir el ticket');
+                  if ((saleResult.printCount ?? 0) > 0) {
+                    setPosReprintConfirm(true);
+                    return;
+                  }
+                  const ok = openBrowserPrintTicket(buildTicketPayload(saleResult, false), resolveTicketSettings(tenant));
+                  if (!ok) {
+                    toast.error('Habilitá las ventanas emergentes para imprimir el ticket');
+                    return;
+                  }
+                  setSaleResult((prev) => (prev ? { ...prev, printCount: (prev.printCount ?? 0) + 1 } : prev));
+                  if (saleResult.menuOrderId) {
+                    api.patch(`/menu/orders/${saleResult.menuOrderId}/ticket-meta`, { printed: true }).catch(() => {});
+                  }
                 }}
                 className="flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 border border-ivory/20 text-ivory text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
               >
                 <Printer className="w-4 h-4 text-gold" />
                 Imprimir Ticket
               </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const cfg = resolveTicketSettings(tenant);
-                  const res = await saveTicketPdfToFolder(buildTicketPayload(saleResult), cfg);
-                  if (res.ok) {
-                    toast.success(
-                      res.mode === 'folder'
-                        ? `PDF guardado en /${cfg.folderName}/${res.fileName}`
-                        : `PDF descargado: ${res.fileName}`,
-                    );
-                  } else {
-                    toast.error(res.error ?? 'No se pudo guardar el ticket PDF');
-                  }
-                }}
-                className="flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 border border-ivory/20 text-ivory text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
-              >
-                <FileDown className="w-4 h-4 text-gold" />
-                Guardar PDF
-              </button>
+              {!saleResult.pdfSaved && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const cfg = resolveTicketSettings(tenant);
+                    const res = await saveTicketPdfToFolder(buildTicketPayload(saleResult), cfg);
+                    if (res.ok) {
+                      setSaleResult((prev) => (prev ? { ...prev, pdfSaved: true } : prev));
+                      if (saleResult.menuOrderId) {
+                        api
+                          .patch(`/menu/orders/${saleResult.menuOrderId}/ticket-meta`, {
+                            pdfSaved: true,
+                            pdfFileName: res.relativePath,
+                          })
+                          .catch(() => {});
+                      }
+                      toast.success(
+                        res.skippedDuplicate
+                          ? 'El PDF de este ticket ya estaba guardado'
+                          : res.mode === 'folder'
+                            ? `PDF guardado en /${cfg.folderName}/${res.relativePath}`
+                            : `PDF descargado: ${res.fileName}`,
+                      );
+                    } else {
+                      toast.error(res.error ?? 'No se pudo guardar el ticket PDF');
+                    }
+                  }}
+                  className="flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 border border-ivory/20 text-ivory text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
+                >
+                  <FileDown className="w-4 h-4 text-gold" />
+                  Guardar PDF
+                </button>
+              )}
               <button
                 onClick={() => {
                   const methodLabel = PAYMENT_OPTIONS.find((p) => p.value === saleResult.paymentMethod)?.label ?? saleResult.paymentMethod;
