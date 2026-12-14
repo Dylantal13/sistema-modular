@@ -965,16 +965,31 @@ export default function POSPage() {
                     {product.scope === 'MENU' && !inCart && (
                       <button
                         type="button"
+                        role="switch"
+                        aria-checked={!isOutOfStock}
                         onClick={(e) => toggleMenuAvailability(e, product)}
-                        title={isOutOfStock ? 'Reactivar en Carta y POS' : 'Pausar como Agotado hoy'}
+                        title={isOutOfStock ? 'Clic para volver a habilitar en Carta y POS' : 'Clic para marcar como Agotado'}
                         className={clsx(
-                          'absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wide border transition-colors',
+                          'absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-lg text-[10px] font-semibold border transition-all cursor-pointer shadow-sm',
                           isOutOfStock
-                            ? 'bg-red-600 text-white border-red-500 hover:bg-red-500'
-                            : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/30',
+                            ? 'bg-red-500/20 text-red-300 border-red-500/40 hover:bg-red-500/30'
+                            : 'bg-navy text-ivory/80 border-ivory/15 hover:border-red-500/40 hover:text-red-300',
                         )}
                       >
-                        {isOutOfStock ? 'Agotado' : 'Disp.'}
+                        <span>{isOutOfStock ? 'Agotado' : 'Disponible'}</span>
+                        <span
+                          className={clsx(
+                            'relative inline-flex h-3.5 w-6 items-center rounded-full transition-colors flex-shrink-0',
+                            isOutOfStock ? 'bg-red-500/60' : 'bg-emerald-500',
+                          )}
+                        >
+                          <span
+                            className={clsx(
+                              'inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow transition-transform',
+                              isOutOfStock ? 'translate-x-0.5' : 'translate-x-3',
+                            )}
+                          />
+                        </span>
                       </button>
                     )}
 
