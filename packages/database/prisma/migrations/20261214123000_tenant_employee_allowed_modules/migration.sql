@@ -1,3 +1,3 @@
--- Add employeeAllowedModules column on Tenant (default: POS + Inventario/Servicios + Carta QR)
-ALTER TABLE "Tenant"
+-- Add employeeAllowedModules column on tenants (default: POS + Inventario/Servicios + Carta QR)
+ALTER TABLE "tenants"
   ADD COLUMN IF NOT EXISTS "employeeAllowedModules" TEXT[] NOT NULL DEFAULT ARRAY['hasPOS', 'mod:inventory', 'hasMenu']::TEXT[];
