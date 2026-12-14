@@ -35,6 +35,7 @@ export interface AuthTenant {
   menuBannerUrl?: string | null;
   menuSubtitle?: string | null;
   menuAccentColor?: string | null;
+  themeAccentColor?: string | null;
   ticketPaperSize?: '58mm' | '80mm' | 'A4';
   ticketFooterText?: string | null;
   ticketAutoSavePdf?: boolean;

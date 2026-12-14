@@ -60,17 +60,33 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="min-h-screen bg-navy flex items-center justify-center p-4">
-      <div className="w-full max-w-sm space-y-6">
-        {/* Header */}
-        <div className="text-center space-y-2">
-          <div className="w-14 h-14 bg-gold/10 border border-gold/20 rounded-3xl flex items-center justify-center mx-auto">
-            <KeyRound className="w-7 h-7 text-gold" />
-          </div>
-          <h1 className="text-xl font-bold text-ivory">Soporte · Recuperar acceso</h1>
-          <p className="text-xs text-ivory/50 leading-relaxed">
-            Nuestro equipo de soporte técnico procesará tu solicitud al instante y te enviará un enlace seguro.
-          </p>
+      <div className="w-full max-w-md space-y-4">
+        <div className="flex items-center justify-between">
+          <Link
+            href="/login"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/60 hover:text-gold transition-colors px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Volver al login
+          </Link>
+          <Link
+            href="/"
+            className="text-xs text-ivory/45 hover:text-ivory transition-colors"
+          >
+            Ir al inicio
+          </Link>
         </div>
+
+        <div className="bg-navy-light border border-gold/15 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+          {/* Header */}
+          <div className="text-center space-y-2">
+            <div className="w-12 h-12 bg-gold/15 border border-gold/30 rounded-2xl flex items-center justify-center mx-auto">
+              <KeyRound className="w-6 h-6 text-gold" />
+            </div>
+            <h1 className="text-xl font-bold text-ivory">Recuperar contraseña</h1>
+            <p className="text-xs text-ivory/55 leading-relaxed">
+              Te enviaremos un enlace seguro desde <span className="text-gold font-medium">consultas@helmdevs.com.ar</span> para restablecer tu acceso en <span className="text-ivory/80 font-medium">pos.crmprisma.com.ar</span>.
+            </p>
+          </div>
 
         {done ? (
           <div className="bg-emerald-500/10 border border-emerald-500/25 rounded-2xl p-5 space-y-3.5 text-center">
@@ -149,13 +165,7 @@ export default function ForgotPasswordPage() {
             </button>
           </form>
         )}
-
-        <Link
-          href="/login"
-          className="flex items-center justify-center gap-1.5 text-xs text-ivory/35 hover:text-ivory/70 transition-colors"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Volver al inicio de sesión
-        </Link>
+        </div>
       </div>
     </div>
   );

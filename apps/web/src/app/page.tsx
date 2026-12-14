@@ -14,8 +14,15 @@ import {
 import BrandLogo from '@/components/ui/BrandLogo';
 import { useTheme } from '@/context/ThemeContext';
 import BankTransferModal from '@/components/billing/BankTransferModal';
+import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
 import ScreenshotsShowcase from '@/components/landing/ScreenshotsShowcase';
-import { PLAN_TIERS, PlanTierUI } from '@/lib/plan-catalog';
+import {
+  DEFAULT_PRICING,
+  buildPlanTiers,
+  fetchLivePricing,
+  PlanTierUI,
+  PlatformPricingData,
+} from '@/lib/plan-catalog';
 
 interface PublicPlan {
   id: string;
@@ -194,12 +201,17 @@ const fadeUp = {
 export default function LandingPage() {
   const { theme, toggleTheme } = useTheme();
   const [plans, setPlans] = useState<PublicPlan[]>([]);
+  const [livePricing, setLivePricing] = useState<PlatformPricingData>(DEFAULT_PRICING);
+  const [activeModuleTab, setActiveModuleTab] = useState<number>(0);
   const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
   const [selectedPlanForPay, setSelectedPlanForPay] = useState<PlanTierUI | null>(null);
+  const [selectedCustomModules, setSelectedCustomModules] = useState<string[] | undefined>(undefined);
+  const [showCustomBuilder, setShowCustomBuilder] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [mobileMenu, setMobileMenu] = useState(false);
 
   useEffect(() => {
+    fetchLivePricing().then(setLivePricing);
     const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
     fetch(`${apiBase}/plans/public`)
       .then((r) => (r.ok ? r.json() : []))
@@ -208,6 +220,12 @@ export default function LandingPage() {
       })
       .catch(() => { /* fallback handled gracefully */ });
   }, []);
+
+  const fixedTiers = buildPlanTiers(livePricing).filter((t) => t.key !== 'CUSTOM');
+  const customBasePrice =
+    billing === 'monthly'
+      ? livePricing.plans.CUSTOM_BASE
+      : Math.round(livePricing.plans.CUSTOM_BASE * 0.8);
 
   return (
     <div className="min-h-screen bg-navy text-ivory overflow-x-hidden">
@@ -358,46 +376,61 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ═══ MÓDULOS Y VENTAJAS ═══ */}
+      {/* ═══ MÓDULOS Y VENTAJAS (ORGANIZADOS POR PESTAÑAS DE GRUPO) ═══ */}
       <section id="modulos" className="py-20 bg-navy-light/40 border-y border-ivory/5">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-12">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
           <div className="text-center max-w-2xl mx-auto">
             <h2 className="text-3xl sm:text-4xl font-extrabold text-ivory tracking-tight">
               Qué módulos incluye el sistema
             </h2>
             <p className="mt-3 text-sm sm:text-base text-ivory/55">
-              Todas las herramientas funcionan integradas entre sí y podés activar o ocultar las que necesite tu negocio. Funciona en PC, tablet y celular.
+              Elegí un área para explorar sus herramientas. Cada módulo trabaja integrado y podés activar solo los que tu negocio necesita.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {MODULE_SECTIONS.map((section) => (
-              <div
-                key={section.area}
-                className="rounded-2xl bg-navy border border-ivory/10 p-6 flex flex-col"
-              >
-                <h3 className="text-base font-bold text-gold pb-3 mb-4 border-b border-gold/15">
-                  {section.area}
-                </h3>
-                <div className="divide-y divide-ivory/8 flex-1">
-                  {section.items.map((m) => (
-                    <div
-                      key={m.title}
-                      className="py-3.5 first:pt-0 last:pb-0 flex items-start gap-3.5"
-                    >
-                      <div className="w-9 h-9 rounded-xl bg-gold/10 border border-gold/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <m.icon className="w-4 h-4 text-gold" />
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="text-sm font-bold text-ivory mb-0.5">{m.title}</h4>
-                        <p className="text-xs text-ivory/60 leading-relaxed">{m.desc}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
+          {/* Selector de grupo */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {MODULE_SECTIONS.map((sec, idx) => {
+              const active = activeModuleTab === idx;
+              return (
+                <button
+                  key={sec.area}
+                  type="button"
+                  onClick={() => setActiveModuleTab(idx)}
+                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all ${
+                    active
+                      ? 'bg-gold text-navy border-gold shadow-lg shadow-gold/20'
+                      : 'bg-navy border-ivory/15 text-ivory/65 hover:text-ivory hover:border-gold/35'
+                  }`}
+                >
+                  {sec.area}
+                </button>
+              );
+            })}
           </div>
+
+          {/* Tarjetas del grupo activo */}
+          {(() => {
+            const currentGroup = MODULE_SECTIONS[activeModuleTab] ?? MODULE_SECTIONS[0];
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {currentGroup.items.map((m) => (
+                  <div
+                    key={m.title}
+                    className="rounded-2xl bg-navy border border-ivory/10 hover:border-gold/30 p-5 flex items-start gap-4 transition-colors"
+                  >
+                    <div className="w-11 h-11 rounded-xl bg-gold/10 border border-gold/25 flex items-center justify-center flex-shrink-0">
+                      <m.icon className="w-5 h-5 text-gold" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-bold text-ivory mb-1">{m.title}</h3>
+                      <p className="text-xs sm:text-sm text-ivory/60 leading-relaxed">{m.desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
         </div>
       </section>
 
@@ -442,8 +475,9 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-            {PLAN_TIERS.map((plan, idx) => {
+          {/* 4 Planes fijos perfectamente balanceados */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+            {fixedTiers.map((plan, idx) => {
               const featured = Boolean(plan.recommended);
               const price = billing === 'monthly' ? plan.monthlyPrice : plan.annualPrice;
               return (
@@ -453,26 +487,26 @@ export default function LandingPage() {
                   initial="hidden"
                   whileInView="visible"
                   viewport={{ once: true }}
-                  transition={{ duration: 0.4, delay: idx * 0.08 }}
-                  className={`relative rounded-2xl p-6 flex flex-col justify-between transition-all ${
+                  transition={{ duration: 0.4, delay: idx * 0.06 }}
+                  className={`relative rounded-2xl p-5 flex flex-col justify-between transition-all ${
                     featured
-                      ? 'bg-navy-light border-2 border-gold/50 shadow-2xl shadow-gold/10 md:-translate-y-2'
-                      : 'bg-navy-light/70 border border-ivory/10 hover:border-ivory/20'
+                      ? 'bg-navy-light border-2 border-gold/55 shadow-2xl shadow-gold/10 lg:-translate-y-1.5'
+                      : 'bg-navy-light/70 border border-ivory/10 hover:border-ivory/25'
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <h3 className="text-lg font-bold text-ivory">Plan {plan.name}</h3>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <h3 className="text-base font-extrabold text-ivory">Plan {plan.name}</h3>
                       {featured && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-gold text-navy px-2.5 py-1 rounded-full">
-                          <Sparkles className="w-3 h-3" /> Recomendado
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider bg-gold text-navy px-2.5 py-0.5 rounded-full">
+                          Recomendado
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-ivory/50 min-h-[32px]">{plan.description}</p>
+                    <p className="text-xs text-ivory/50 min-h-[36px]">{plan.description}</p>
 
-                    <div className="my-5 pb-5 border-b border-ivory/10">
-                      <span className="text-3xl font-extrabold text-ivory tabular-nums">{fmtARS(price)}</span>
+                    <div className="my-4 pb-4 border-b border-ivory/10">
+                      <span className="text-2xl sm:text-3xl font-extrabold text-ivory tabular-nums">{fmtARS(price)}</span>
                       <span className="text-xs text-ivory/45"> / mes</span>
                       {billing === 'annual' && (
                         <p className="text-[11px] text-emerald-400 mt-1">
@@ -481,10 +515,10 @@ export default function LandingPage() {
                       )}
                     </div>
 
-                    <ul className="space-y-2.5 mb-6">
+                    <ul className="space-y-2 mb-6">
                       {plan.features.map((f) => (
                         <li key={f} className="flex items-start gap-2 text-xs text-ivory/75">
-                          <Check className="w-4 h-4 text-gold flex-shrink-0 mt-0.5" />
+                          <Check className="w-3.5 h-3.5 text-gold flex-shrink-0 mt-0.5" />
                           <span>{f}</span>
                         </li>
                       ))}
@@ -493,20 +527,71 @@ export default function LandingPage() {
 
                   <button
                     type="button"
-                    onClick={() => setSelectedPlanForPay(plan)}
-                    className={`w-full inline-flex items-center justify-center gap-1.5 py-3 rounded-xl text-sm font-bold transition-all ${
+                    onClick={() => {
+                      setSelectedCustomModules(undefined);
+                      setSelectedPlanForPay(plan);
+                    }}
+                    className={`w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-extrabold transition-all ${
                       featured
                         ? 'bg-gold hover:bg-gold-light text-navy shadow-lg shadow-gold/20'
                         : 'bg-ivory/5 hover:bg-ivory/10 border border-ivory/10 text-ivory'
                     }`}
                   >
-                    Contratar Plan {plan.name}
-                    <ArrowRight className="w-4 h-4" />
+                    Contratar {plan.name}
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </motion.div>
               );
             })}
           </div>
+
+          {/* 5to Plan: Personalizado centrado en ancho completo */}
+          <div className="mt-6 rounded-2xl bg-gradient-to-r from-navy-light via-navy-light to-gold/10 border border-gold/30 p-6 flex flex-col md:flex-row items-center justify-between gap-5">
+            <div className="text-center md:text-left max-w-2xl">
+              <div className="inline-flex items-center gap-2 mb-1">
+                <h3 className="text-lg font-extrabold text-ivory">Plan Personalizado</h3>
+                <span className="px-2.5 py-0.5 rounded-full bg-gold/15 border border-gold/30 text-gold text-[10px] font-bold uppercase">
+                  Desde {fmtARS(customBasePrice)}/mes
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-ivory/60">
+                ¿Necesitás una combinación puntual? Elegí módulo por módulo (POS, Pedidos Online, Facturación ARCA, Vendedores, Mesas, WhatsApp y más) y pagá solo por lo que usás.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCustomBuilder((v) => !v)}
+              className="px-5 py-3 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm inline-flex items-center gap-2 shrink-0 shadow-lg shadow-gold/20 transition-colors"
+            >
+              {showCustomBuilder ? 'Ocultar configurador' : 'Armar mi plan a medida'}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {showCustomBuilder && (
+            <div className="mt-5">
+              <CustomPlanBuilder
+                pricing={livePricing}
+                billingCycle={billing === 'annual' ? 'ANNUAL' : 'MONTHLY'}
+                ctaLabel="Contratar Plan Personalizado"
+                onSelectCustomPlan={(modules, monthlyPrice) => {
+                  setSelectedCustomModules(modules);
+                  setSelectedPlanForPay({
+                    key: 'CUSTOM',
+                    name: 'Personalizado',
+                    tagline: `${modules.length} módulo(s) elegidos`,
+                    description: 'Plan armado a medida',
+                    monthlyPrice,
+                    annualPrice: Math.round(monthlyPrice * 0.8),
+                    maxUsersLabel: modules.includes('hasHR') ? 'Hasta 6 vendedores' : '1 usuario',
+                    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+                    features: [],
+                  });
+                }}
+              />
+            </div>
+          )}
+
           <p className="text-center text-xs text-ivory/45 mt-6">
             Pagás por transferencia bancaria, subís el comprobante y tu cuenta queda creada y activa al instante.
           </p>
@@ -517,6 +602,7 @@ export default function LandingPage() {
         <BankTransferModal
           mode="signup"
           plan={selectedPlanForPay}
+          customModules={selectedCustomModules}
           billingCycle={billing === 'annual' ? 'ANNUAL' : 'MONTHLY'}
           onClose={() => setSelectedPlanForPay(null)}
         />

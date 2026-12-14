@@ -20,6 +20,7 @@ import BankTransferModal from '@/components/billing/BankTransferModal';
 import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
 import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
 import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
+import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
 import { resolveTicketSettings } from '@/lib/ticket-printer';
 import {
   DEFAULT_PRICING,
@@ -130,7 +131,7 @@ export default function SettingsPage() {
   const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
   const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
   const [activeSection, setActiveSection] = useState<
-    null | 'account' | 'business' | 'hours' | 'modules' | 'plan' | 'printing' | 'integrations'
+    null | 'account' | 'business' | 'hours' | 'colors' | 'modules' | 'plan' | 'printing' | 'integrations'
   >(null);
   const [profileSaving, setProfileSaving] = useState(false);
 
@@ -140,6 +141,7 @@ export default function SettingsPage() {
       const hash = window.location.hash.replace('#', '');
       if (hash === 'perfil-negocio') setActiveSection('business');
       else if (hash === 'horarios') setActiveSection('hours');
+      else if (hash === 'colores') setActiveSection('colors');
       else if (hash === 'plan') setActiveSection('plan');
       else if (hash === 'impresion') setActiveSection('printing');
       else if (hash === 'mi-cuenta') {
@@ -796,6 +798,14 @@ export default function SettingsPage() {
       icon: Clock,
       badge: tenant?.autoCashEnabled || tenant?.menuHoursEnabled ? 'Activo' : 'Opcional',
       visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCashRegister || subscription?.hasMenu),
+    },
+    {
+      id: 'colors' as const,
+      title: 'Colores del sistema',
+      desc: 'Elegí la paleta de colores principal para botones, totales e íconos en todo el sitio.',
+      icon: Palette,
+      badge: tenant?.themeAccentColor ? 'Personalizado' : 'Original',
+      visible: user?.role === 'ADMIN',
     },
     {
       id: 'modules' as const,
@@ -1902,6 +1912,9 @@ export default function SettingsPage() {
 
       {/* ── Horarios y Caja Automática ────────────────────────────────────── */}
       {activeSection === 'hours' && user?.role === 'ADMIN' && <BusinessHoursCard />}
+
+      {/* ── Colores del sistema ───────────────────────────────────────────── */}
+      {activeSection === 'colors' && user?.role === 'ADMIN' && <ThemeColorsCard />}
 
       {/* ── Impresión y Tickets ───────────────────────────────────────────── */}
       {activeSection === 'printing' && <PrintingSettingsCard />}

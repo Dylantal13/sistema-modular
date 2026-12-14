@@ -1,16 +1,11 @@
 /**
- * Email service — Nodemailer
+ * Email service — Resend HTTPS API (primario) + Nodemailer SMTP (fallback)
  *
- * Configuración via variables de entorno:
- *   SMTP_HOST        servidor SMTP (ej: smtp.gmail.com, smtp.sendgrid.net)
- *   SMTP_PORT        puerto (default: 587)
- *   SMTP_SECURE      "true" para SSL/TLS en puerto 465 (default: false → STARTTLS)
- *   SMTP_USER        usuario / API key (SendGrid: "apikey")
- *   SMTP_PASS        contraseña / API key secret
- *   SMTP_FROM_NAME   nombre del remitente (default: "Sistema Modular")
- *   SMTP_FROM_EMAIL  email del remitente (default: SMTP_USER)
- *
- * Si SMTP_HOST no está configurado → modo silencioso (solo log).
+ * Variables de entorno:
+ *   RESEND_API_KEY   API Key de Resend (recomendado en producción / Dokploy)
+ *   SMTP_FROM_NAME   nombre del remitente (default: "Sistema Modular POS")
+ *   SMTP_FROM_EMAIL  email del remitente verificado (default: "consultas@helmdevs.com.ar")
+ *   SMTP_HOST / SMTP_PORT / SMTP_SECURE / SMTP_USER / SMTP_PASS (fallback SMTP)
  */
 
 import nodemailer from 'nodemailer';
@@ -30,59 +25,78 @@ function getTransporter(): nodemailer.Transporter | null {
   });
 }
 
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getSiteHostLabel(resetUrl: string): string {
+  try {
+    return new URL(resetUrl).host;
+  } catch {
+    return 'pos.crmprisma.com.ar';
+  }
+}
+
 // ── Templates ─────────────────────────────────────────────────────────────
 
 function resetTemplate(resetUrl: string, tenantName: string): string {
+  const hostLabel = getSiteHostLabel(resetUrl);
+  const safeTenant = escapeHtml(tenantName);
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Restablecer contraseña</title>
+<title>Restablecer contraseña — ${hostLabel}</title>
 </head>
-<body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,Helvetica,sans-serif">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:40px 0">
+<body style="margin:0;padding:0;background:#0a0d14;font-family:Arial,Helvetica,sans-serif">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#0a0d14;padding:40px 16px">
   <tr><td align="center">
-    <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.08)">
+    <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#111622;border:1px solid #262e42;border-radius:14px;overflow:hidden">
       <!-- Header -->
       <tr>
-        <td style="background:#1a1a2e;padding:28px 36px;text-align:center">
-          <span style="color:#c9a84c;font-size:20px;font-weight:bold;letter-spacing:1px">SISTEMA MODULAR</span>
+        <td style="background:#0d111b;padding:26px 32px;text-align:center;border-bottom:1px solid #262e42">
+          <div style="color:#f5ba46;font-size:18px;font-weight:800;letter-spacing:1.2px">SISTEMA MODULAR · POS</div>
+          <div style="color:#94a3b8;font-size:12px;margin-top:4px">${escapeHtml(hostLabel)}</div>
         </td>
       </tr>
       <!-- Body -->
       <tr>
-        <td style="padding:36px 36px 20px">
-          <h2 style="margin:0 0 12px;font-size:22px;color:#1a1a2e">Restablecer contraseña</h2>
-          <p style="margin:0 0 16px;color:#444;line-height:1.6">
+        <td style="padding:32px 32px 24px;color:#e2e8f0">
+          <h2 style="margin:0 0 12px;font-size:20px;color:#ffffff">Restablecer tu contraseña</h2>
+          <p style="margin:0 0 14px;color:#cbd5e1;font-size:14px;line-height:1.6">
             Recibimos una solicitud para restablecer la contraseña de tu cuenta en
-            <strong>${tenantName}</strong>.
+            <strong style="color:#ffffff">${safeTenant}</strong> desde <strong style="color:#f5ba46">${escapeHtml(hostLabel)}</strong>.
           </p>
-          <p style="margin:0 0 28px;color:#444;line-height:1.6">
-            Hacé clic en el botón para continuar. El enlace es válido por <strong>1 hora</strong>.
+          <p style="margin:0 0 26px;color:#cbd5e1;font-size:14px;line-height:1.6">
+            Hacé clic en el siguiente botón para crear una nueva contraseña. Este enlace es válido durante <strong style="color:#ffffff">1 hora</strong>.
           </p>
           <table cellpadding="0" cellspacing="0">
             <tr>
-              <td style="border-radius:8px;background:#c9a84c">
+              <td style="border-radius:10px;background:#f5ba46">
                 <a href="${resetUrl}"
-                   style="display:inline-block;padding:14px 32px;color:#1a1a2e;font-weight:bold;font-size:15px;text-decoration:none;border-radius:8px">
+                   style="display:inline-block;padding:13px 28px;color:#0a0d14;font-weight:800;font-size:14px;text-decoration:none;border-radius:10px">
                   Restablecer contraseña
                 </a>
               </td>
             </tr>
           </table>
-          <p style="margin:28px 0 0;font-size:12px;color:#888;line-height:1.5">
-            Si no solicitaste este cambio, podés ignorar este mensaje. Tu contraseña no será modificada.<br>
-            O copiá este enlace en tu navegador:<br>
-            <a href="${resetUrl}" style="color:#c9a84c;word-break:break-all">${resetUrl}</a>
+          <p style="margin:26px 0 0;font-size:12px;color:#94a3b8;line-height:1.5">
+            Si no solicitaste este cambio en ${escapeHtml(hostLabel)}, podés ignorar este correo y tu contraseña seguirá igual.<br><br>
+            O copiá y pegá este enlace en tu navegador:<br>
+            <a href="${resetUrl}" style="color:#f5ba46;word-break:break-all">${resetUrl}</a>
           </p>
         </td>
       </tr>
       <!-- Footer -->
       <tr>
-        <td style="padding:20px 36px;background:#f9f9f9;border-top:1px solid #eee;text-align:center">
-          <p style="margin:0;font-size:11px;color:#aaa">
-            Este email fue enviado automáticamente por Sistema Modular. No respondas este mensaje.
+        <td style="padding:18px 32px;background:#0d111b;border-top:1px solid #262e42;text-align:center">
+          <p style="margin:0;font-size:11px;color:#64748b">
+            Enviado por Sistema Modular POS (${escapeHtml(hostLabel)}) · Desarrollado por Helm Devs (consultas@helmdevs.com.ar)
           </p>
         </td>
       </tr>
@@ -97,31 +111,67 @@ function resetTemplate(resetUrl: string, tenantName: string): string {
 
 /**
  * Envía email de recuperación de contraseña.
- * Retorna `true` si el email fue enviado, `false` si SMTP no está configurado.
+ * Prioriza API HTTPS de Resend (`RESEND_API_KEY`) y cae a SMTP si no está definida.
  */
 export async function sendPasswordResetEmail(
   to:         string,
   resetUrl:   string,
   tenantName: string,
 ): Promise<boolean> {
-  const transporter = getTransporter();
+  const fromName  = process.env.SMTP_FROM_NAME?.trim() || 'Sistema Modular POS';
+  const fromEmail = process.env.SMTP_FROM_EMAIL?.trim() || 'consultas@helmdevs.com.ar';
+  const hostLabel = getSiteHostLabel(resetUrl);
+  const subject   = `Restablecer contraseña (${hostLabel}) — ${tenantName}`;
+  const html      = resetTemplate(resetUrl, tenantName);
+  const text      = `Restablecer contraseña en ${tenantName} (${hostLabel})\n\nVisitá: ${resetUrl}\n\nVálido por 1 hora.`;
 
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (resendKey) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12_000);
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: `${fromName} <${fromEmail}>`,
+          to: [to],
+          reply_to: 'consultas@helmdevs.com.ar',
+          subject,
+          html,
+          text,
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        throw new Error(`Resend HTTP ${res.status}: ${errBody}`);
+      }
+      console.info(`[EMAIL:Resend] Reset email enviado a ${to} (${hostLabel})`);
+      return true;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const transporter = getTransporter();
   if (!transporter) {
-    console.warn('[EMAIL] SMTP no configurado — email de reset NO enviado. URL:', resetUrl);
+    console.warn('[EMAIL] Ni RESEND_API_KEY ni SMTP_HOST están configurados — email NO enviado. URL:', resetUrl);
     return false;
   }
 
-  const fromName  = process.env.SMTP_FROM_NAME  ?? 'Sistema Modular';
-  const fromEmail = process.env.SMTP_FROM_EMAIL ?? process.env.SMTP_USER ?? '';
-
   await transporter.sendMail({
-    from:    `"${fromName}" <${fromEmail}>`,
+    from: `"${fromName}" <${fromEmail}>`,
     to,
-    subject: `Restablecer contraseña — ${tenantName}`,
-    html:    resetTemplate(resetUrl, tenantName),
-    text:    `Restablecer contraseña en ${tenantName}\n\nVisitá: ${resetUrl}\n\nVálido por 1 hora.`,
+    replyTo: 'consultas@helmdevs.com.ar',
+    subject,
+    html,
+    text,
   });
 
-  console.info(`[EMAIL] Reset email enviado a ${to}`);
+  console.info(`[EMAIL:SMTP] Reset email enviado a ${to}`);
   return true;
 }

@@ -3,9 +3,8 @@
 import { useState, useEffect, FormEvent, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Layers, Eye, EyeOff, Loader2, AlertCircle, Hash, UtensilsCrossed, Wrench, Scissors, Sparkles } from 'lucide-react';
+import { ArrowLeft, Store, Eye, EyeOff, Loader2, AlertCircle, Hash, UtensilsCrossed, Wrench, Scissors, Coffee } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import BrandLogo from '@/components/ui/BrandLogo';
 
 export default function LoginPage() {
   const { login, pinLogin, demoLogin, isAuthenticated } = useAuth();
@@ -144,16 +143,28 @@ export default function LoginPage() {
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] bg-gold/5 rounded-full blur-3xl" />
       </div>
 
-      <div className="relative w-full max-w-sm">
+      <div className="relative w-full max-w-lg space-y-3">
+        <div className="flex items-center justify-between">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/60 hover:text-gold transition-colors px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Volver al inicio
+          </Link>
+        </div>
+
         {/* Card */}
-        <div className="bg-navy-light border border-gold/10 rounded-2xl shadow-2xl shadow-black/40 p-8 animate-scale-in">
-          {/* Logo */}
-          <div className="flex flex-col items-center mb-8">
-            <div className="mb-4">
-              <BrandLogo size="lg" />
+        <div className="bg-navy-light border border-gold/15 rounded-2xl shadow-2xl shadow-black/40 p-6 sm:p-8 animate-scale-in">
+          {/* Header sobrio */}
+          <div className="flex items-center gap-3.5 mb-6">
+            <div className="w-11 h-11 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center shrink-0">
+              <Store className="w-5 h-5 text-gold" />
             </div>
-            <h1 className="text-xl font-bold text-ivory">Sistema Modular</h1>
-            <p className="text-sm text-ivory/40 mt-1">Ingresá a tu comercio</p>
+            <div>
+              <h1 className="text-xl font-bold text-ivory leading-tight">Sistema Modular</h1>
+              <p className="text-xs text-ivory/50 mt-0.5">Ingresá a tu comercio</p>
+            </div>
           </div>
 
           {/* Mode tabs */}
@@ -183,17 +194,19 @@ export default function LoginPage() {
           {/* ── Email form ─────────────────────────────────────────────────── */}
           {mode === 'email' && (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-ivory/50 mb-1.5">Código del comercio</label>
-                <input type="text" value={form.tenantSlug} onChange={(e) => setForm((f) => ({ ...f, tenantSlug: e.target.value }))}
-                  placeholder="ej: mi-comercio" required
-                  className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/40 focus:ring-1 focus:ring-gold/30 transition-colors" />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-ivory/50 mb-1.5">Email</label>
-                <input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                  placeholder="usuario@comercio.com" required
-                  className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/40 focus:ring-1 focus:ring-gold/30 transition-colors" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-medium text-ivory/55 mb-1.5">Código del comercio</label>
+                  <input type="text" value={form.tenantSlug} onChange={(e) => setForm((f) => ({ ...f, tenantSlug: e.target.value }))}
+                    placeholder="ej: mi-comercio" required
+                    className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/45 focus:ring-1 focus:ring-gold/30 transition-colors" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-ivory/55 mb-1.5">Email</label>
+                  <input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                    placeholder="usuario@comercio.com" required
+                    className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/45 focus:ring-1 focus:ring-gold/30 transition-colors" />
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-medium text-ivory/50 mb-1.5">Contraseña</label>
@@ -231,7 +244,7 @@ export default function LoginPage() {
                 { profile: 'GASTRONOMY', label: 'Gastronomía',   sub: 'Bistró + Mesas',   icon: UtensilsCrossed },
                 { profile: 'RETAIL',     label: 'Ferretería',    sub: 'Stock + POS',      icon: Wrench },
                 { profile: 'SERVICES',   label: 'Servicios',     sub: 'Turnos + Abonos',  icon: Scissors },
-                { profile: 'HYBRID',     label: 'Híbrido',       sub: 'Café + Tienda',    icon: Sparkles },
+                { profile: 'HYBRID',     label: 'Híbrido',       sub: 'Café + Tienda',    icon: Coffee },
               ] as const).map((d) => (
                 <button
                   key={d.profile}

@@ -16,6 +16,7 @@ import ProductTour from '@/components/onboarding/ProductTour';
 import SimplifiedShell from '@/components/simplified/SimplifiedShell';
 import BillingGraceBanner from '@/components/billing/BillingGraceBanner';
 import AccountSuspendedScreen from '@/components/billing/AccountSuspendedScreen';
+import { applyThemeAccentColor, getSavedThemeAccent } from '@/lib/theme-accent';
 
 const PersistentPosPage = dynamic(() => import('@/app/(dashboard)/pos/page'), { ssr: false });
 const PersistentPedidosPage = dynamic(() => import('@/app/(dashboard)/pedidos/page'), { ssr: false });
@@ -75,6 +76,18 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   useRealtime(['tenant:updated'], () => {
     refreshSession();
   });
+
+  // Aplicar paleta de color personalizada del comercio en toda la app
+  useEffect(() => {
+    const saved = getSavedThemeAccent();
+    if (tenant?.themeAccentColor) {
+      applyThemeAccentColor(tenant.themeAccentColor);
+    } else if (tenant && !tenant.themeAccentColor) {
+      applyThemeAccentColor(null);
+    } else if (saved) {
+      applyThemeAccentColor(saved);
+    }
+  }, [tenant?.themeAccentColor, tenant]);
 
   // Cierra el sidebar en mobile al cambiar de ruta y activa el workspace persistente POS <-> Pedidos
   useEffect(() => {

@@ -107,6 +107,8 @@ model Tenant {
   menuBannerUrl      String?  @db.Text
   menuSubtitle       String?
   menuAccentColor    String?
+  /// Color principal de la interfaz del sistema POS/Dashboard (hex, ej. #f5ba46)
+  themeAccentColor   String?
   /// Orden de productos en Carta Digital: CUSTOM | PRICE_ASC
   menuSortMode       String   @default("CUSTOM")
   /// Configuración compartida de impresión y tickets del comercio
