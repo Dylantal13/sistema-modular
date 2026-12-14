@@ -1,4 +1,4 @@
-import { Prisma } from '@sistema-modular/database';
+import { Prisma } from '@sistema-modular/database/generated/client';
 import { prisma } from '../lib/prisma';
 import { realtimeBus } from '../lib/realtime';
 
