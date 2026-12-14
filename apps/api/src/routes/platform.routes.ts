@@ -174,16 +174,15 @@ router.get('/me', authenticate, requireSuperAdmin, async (req: Request, res: Res
 // GET /api/platform/stats — Estadísticas globales + MRR + salud del sistema
 // ─────────────────────────────────────────────────────────────────────────────
 
-const NON_DEMO_TENANT_WHERE = {
-  AND: [
-    { slug: { not: { startsWith: 'demo-' } } },
-    { slug: { not: { endsWith: '-demo' } } },
-    { slug: { not: { contains: 'demo', mode: 'insensitive' as const } } },
-    { email: { not: { endsWith: '.local' } } },
-    { name: { not: { contains: 'demo', mode: 'insensitive' as const } } },
-    { slug: { notIn: ['pesca-del-sur', 'prueba', 'test'] } },
+const IS_DEMO_TENANT_WHERE = {
+  OR: [
+    { slug: { contains: 'demo', mode: 'insensitive' as const } },
+    { email: { endsWith: '.local', mode: 'insensitive' as const } },
+    { name: { contains: 'demo', mode: 'insensitive' as const } },
+    { slug: { in: ['pesca-del-sur', 'prueba', 'test'] } },
   ],
 };
+const NON_DEMO_TENANT_WHERE = { NOT: IS_DEMO_TENANT_WHERE };
 
 router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res: Response) => {
   try {
@@ -209,7 +208,7 @@ router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res:
     ] = await Promise.all([
       prisma.tenant.count({ where: NON_DEMO_TENANT_WHERE }),
       prisma.tenant.count({ where: { isActive: true, ...NON_DEMO_TENANT_WHERE } }),
-      prisma.tenant.count({ where: { NOT: NON_DEMO_TENANT_WHERE } }),
+      prisma.tenant.count({ where: IS_DEMO_TENANT_WHERE }),
       prisma.subscription.groupBy({
         by: ['plan'],
         where: { tenant: NON_DEMO_TENANT_WHERE },
