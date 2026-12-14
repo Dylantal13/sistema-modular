@@ -201,22 +201,23 @@ export function buildTicketPdfBlob(ticket: PrintableTicketData, settings: Ticket
       : settings.paperSize === 'A4'
         ? 595
         : mmToPt(80);
-  const margin = settings.paperSize === 'A4' ? 42 : 12;
-  const fontSize = settings.paperSize === '58mm' ? 8 : settings.paperSize === 'A4' ? 11 : 9;
-  const lineHeight = fontSize + 4;
-  const maxChars =
-    settings.paperSize === '58mm' ? 30 : settings.paperSize === 'A4' ? 74 : 40;
+  const margin = settings.paperSize === 'A4' ? 42 : 10;
+  const fontSize = settings.paperSize === '58mm' ? 7.5 : settings.paperSize === 'A4' ? 10.5 : 8.5;
+  const lineHeight = Math.round(fontSize * 1.45);
+  // En PDF estándar (Courier), cada carácter ocupa exactamente 0.6 * fontSize puntos.
+  const usableWidth = pageWidth - margin * 2;
+  const maxChars = Math.max(20, Math.floor(usableWidth / (fontSize * 0.6)) - 1);
   const sep = '-'.repeat(maxChars);
 
   const lines: string[] = [];
-  lines.push(ticket.storeName.toUpperCase());
+  lines.push(...wrapLine(ticket.storeName.toUpperCase(), maxChars));
   if (ticket.storeAddress) lines.push(...wrapLine(ticket.storeAddress, maxChars));
-  if (ticket.storePhone) lines.push(`Tel: ${ticket.storePhone}`);
+  if (ticket.storePhone) lines.push(...wrapLine(`Tel: ${ticket.storePhone}`, maxChars));
   lines.push(sep);
-  lines.push(`Ticket: #${ticket.ticketNumber}`);
-  lines.push(`Fecha: ${ticket.dateLabel}`);
+  lines.push(...wrapLine(`Ticket: #${ticket.ticketNumber}`, maxChars));
+  lines.push(...wrapLine(`Fecha: ${ticket.dateLabel}`, maxChars));
   if (settings.stationName.trim()) {
-    lines.push(`Puesto: ${settings.stationName.trim()}`);
+    lines.push(...wrapLine(`Puesto: ${settings.stationName.trim()}`, maxChars));
   }
   if (ticket.orderNumber != null) {
     lines.push(`PEDIDO #${String(ticket.orderNumber).padStart(3, '0')}`);
@@ -239,7 +240,7 @@ export function buildTicketPdfBlob(ticket: PrintableTicketData, settings: Ticket
   const totalStr = fmtARS(ticket.total);
   const totalLabel = 'TOTAL';
   lines.push(`${totalLabel}${' '.repeat(Math.max(1, maxChars - totalLabel.length - totalStr.length))}${totalStr}`);
-  lines.push(`Pago: ${ticket.paymentMethodLabel}`);
+  lines.push(...wrapLine(`Pago: ${ticket.paymentMethodLabel}`, maxChars));
   lines.push(sep);
   if (settings.footerText.trim()) {
     lines.push(...wrapLine(settings.footerText.trim(), maxChars));

@@ -13,6 +13,38 @@ export interface DayHoursConfig {
 export type BusinessHoursMap = Partial<Record<DayKey, DayHoursConfig>>;
 
 const DAY_KEYS: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const DISPLAY_ORDER: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const DAY_LABELS: Record<DayKey, string> = {
+  mon: 'Lunes',
+  tue: 'Martes',
+  wed: 'Miércoles',
+  thu: 'Jueves',
+  fri: 'Viernes',
+  sat: 'Sábado',
+  sun: 'Domingo',
+};
+
+export interface PublicScheduleDay {
+  dayKey: DayKey;
+  label: string;
+  enabled: boolean;
+  open: string | null;
+  close: string | null;
+  orderClose: string | null;
+  isToday: boolean;
+}
+
+export interface PublicMenuScheduleStatus {
+  enforced: boolean;
+  hasSchedule: boolean;
+  isOpen: boolean;
+  acceptingOrders: boolean;
+  reason: 'OPEN' | 'CUTOFF' | 'CLOSED';
+  cutoffMinutes: number;
+  todayHours: { open: string; close: string; orderClose: string } | null;
+  nextOpenLabel: string | null;
+  days: PublicScheduleDay[];
+}
 
 function parseMinutes(hhmm: string): number | null {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
@@ -21,6 +53,36 @@ function parseMinutes(hhmm: string): number | null {
   const min = Number(m[2]);
   if (h < 0 || h > 23 || min < 0 || min > 59) return null;
   return h * 60 + min;
+}
+
+function formatMinutes(totalMin: number): string {
+  const norm = ((totalMin % 1440) + 1440) % 1440;
+  const h = Math.floor(norm / 60);
+  const m = norm % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function getShiftWindow(cfg: DayHoursConfig | undefined, cutoffMinutes: number): {
+  openMin: number;
+  closeMin: number;
+  duration: number;
+  orderDuration: number;
+  orderClose: string;
+} | null {
+  if (!cfg?.enabled) return null;
+  const openMin = parseMinutes(cfg.open);
+  const closeMin = parseMinutes(cfg.close);
+  if (openMin === null || closeMin === null || openMin === closeMin) return null;
+  const duration = closeMin > openMin ? closeMin - openMin : 1440 - openMin + closeMin;
+  const safeCutoff = Math.max(0, Math.min(cutoffMinutes, duration));
+  const orderDuration = Math.max(0, duration - safeCutoff);
+  return {
+    openMin,
+    closeMin,
+    duration,
+    orderDuration,
+    orderClose: formatMinutes(openMin + orderDuration),
+  };
 }
 
 /** Obtiene día de semana (0=Dom..6=Sáb) y minutos del día en zona horaria Argentina */
@@ -82,6 +144,128 @@ export function isWithinBusinessHours(hours: BusinessHoursMap | null | undefined
   }
 
   return false;
+}
+
+/**
+ * Evalúa el estado de horarios de funcionamiento para la Carta Pública,
+ * incluyendo el corte anticipado de pedidos (`cutoffMinutes` antes del cierre).
+ */
+export function evaluatePublicMenuSchedule(
+  hours: BusinessHoursMap | null | undefined,
+  menuHoursEnabled: boolean,
+  cutoffMinutes = 0,
+  now = new Date(),
+): PublicMenuScheduleStatus {
+  const safeCutoff = Math.max(0, Math.min(240, Math.floor(Number(cutoffMinutes) || 0)));
+  const { dayIdx, minutes } = getArgentinaNowParts(now);
+  const todayKey = DAY_KEYS[dayIdx];
+  const prevKey = DAY_KEYS[(dayIdx + 6) % 7];
+
+  const days: PublicScheduleDay[] = DISPLAY_ORDER.map((dk) => {
+    const cfg = hours && typeof hours === 'object' ? hours[dk] : undefined;
+    const win = getShiftWindow(cfg, safeCutoff);
+    return {
+      dayKey: dk,
+      label: DAY_LABELS[dk],
+      enabled: Boolean(win),
+      open: win && cfg ? cfg.open : null,
+      close: win && cfg ? cfg.close : null,
+      orderClose: win ? win.orderClose : null,
+      isToday: dk === todayKey,
+    };
+  });
+
+  const hasSchedule = days.some((d) => d.enabled);
+  const enforced = Boolean(menuHoursEnabled && hasSchedule);
+
+  const todayCfg = hours && typeof hours === 'object' ? hours[todayKey] : undefined;
+  const todayWin = getShiftWindow(todayCfg, safeCutoff);
+  const todayHours =
+    todayWin && todayCfg
+      ? { open: todayCfg.open, close: todayCfg.close, orderClose: todayWin.orderClose }
+      : null;
+
+  if (!hasSchedule) {
+    return {
+      enforced: false,
+      hasSchedule: false,
+      isOpen: true,
+      acceptingOrders: true,
+      reason: 'OPEN',
+      cutoffMinutes: safeCutoff,
+      todayHours: null,
+      nextOpenLabel: null,
+      days,
+    };
+  }
+
+  let inOpenWindow = false;
+  let inOrderWindow = false;
+
+  // 1. Chequear turno de hoy
+  if (todayWin) {
+    if (todayWin.closeMin > todayWin.openMin) {
+      if (minutes >= todayWin.openMin && minutes < todayWin.closeMin) {
+        inOpenWindow = true;
+        const elapsed = minutes - todayWin.openMin;
+        if (elapsed < todayWin.orderDuration) inOrderWindow = true;
+      }
+    } else {
+      // Turno nocturno que empieza hoy y termina mañana
+      if (minutes >= todayWin.openMin) {
+        inOpenWindow = true;
+        const elapsed = minutes - todayWin.openMin;
+        if (elapsed < todayWin.orderDuration) inOrderWindow = true;
+      }
+    }
+  }
+
+  // 2. Chequear tramo post-medianoche del turno de ayer
+  if (!inOpenWindow) {
+    const prevCfg = hours && typeof hours === 'object' ? hours[prevKey] : undefined;
+    const prevWin = getShiftWindow(prevCfg, safeCutoff);
+    if (prevWin && prevWin.closeMin < prevWin.openMin && minutes < prevWin.closeMin) {
+      inOpenWindow = true;
+      const elapsed = 1440 - prevWin.openMin + minutes;
+      if (elapsed < prevWin.orderDuration) inOrderWindow = true;
+    }
+  }
+
+  // Calcular próxima apertura para mostrar en el mensaje de cerrado
+  let nextOpenLabel: string | null = null;
+  if (!inOrderWindow) {
+    if (todayWin && todayCfg && minutes < todayWin.openMin) {
+      nextOpenLabel = `Hoy a las ${todayCfg.open}`;
+    } else {
+      for (let offset = 1; offset <= 7; offset++) {
+        const dk = DAY_KEYS[(dayIdx + offset) % 7];
+        const cfg = hours && typeof hours === 'object' ? hours[dk] : undefined;
+        const win = getShiftWindow(cfg, safeCutoff);
+        if (win && cfg) {
+          nextOpenLabel = offset === 1 ? `Mañana a las ${cfg.open}` : `${DAY_LABELS[dk]} a las ${cfg.open}`;
+          break;
+        }
+      }
+    }
+  }
+
+  const reason: 'OPEN' | 'CUTOFF' | 'CLOSED' = inOrderWindow
+    ? 'OPEN'
+    : inOpenWindow
+      ? 'CUTOFF'
+      : 'CLOSED';
+
+  return {
+    enforced,
+    hasSchedule,
+    isOpen: enforced ? inOpenWindow : true,
+    acceptingOrders: enforced ? inOrderWindow : true,
+    reason: enforced ? reason : 'OPEN',
+    cutoffMinutes: safeCutoff,
+    todayHours,
+    nextOpenLabel,
+    days,
+  };
 }
 
 /**

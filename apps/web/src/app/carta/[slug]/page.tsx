@@ -62,6 +62,28 @@ interface PublicPromotion {
   minPurchase?: string | null;
 }
 
+interface PublicScheduleDay {
+  dayKey: string;
+  label: string;
+  enabled: boolean;
+  open: string | null;
+  close: string | null;
+  orderClose: string | null;
+  isToday: boolean;
+}
+
+interface PublicMenuScheduleStatus {
+  enforced: boolean;
+  hasSchedule: boolean;
+  isOpen: boolean;
+  acceptingOrders: boolean;
+  reason: 'OPEN' | 'CUTOFF' | 'CLOSED';
+  cutoffMinutes: number;
+  todayHours: { open: string; close: string; orderClose: string } | null;
+  nextOpenLabel: string | null;
+  days: PublicScheduleDay[];
+}
+
 interface MenuData {
   tenant: {
     id: string;
@@ -78,6 +100,7 @@ interface MenuData {
   categories: Array<{ id: string; name: string }>;
   products: MenuProduct[];
   promotions: PublicPromotion[];
+  schedule?: PublicMenuScheduleStatus;
 }
 
 function getAutoPromoForProduct(
@@ -153,6 +176,7 @@ export default function PublicCartaPage() {
   const [activeCat, setActiveCat] = useState<string>('all');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [hoursModalOpen, setHoursModalOpen] = useState(false);
 
   // Dish detail modal (for photos + custom requests per dish)
   const [selectedDish, setSelectedDish] = useState<MenuProduct | null>(null);
@@ -302,6 +326,8 @@ export default function PublicCartaPage() {
   }, [slug]);
 
   const operatesWithTables = data?.tenant.operatesWithTables !== false;
+  const schedule = data?.schedule;
+  const ordersBlocked = Boolean(schedule?.enforced && !schedule.acceptingOrders);
   const availableDeliveryModes = useMemo(() => {
     const raw =
       data?.tenant.deliveryModes && data.tenant.deliveryModes.length > 0
@@ -340,7 +366,7 @@ export default function PublicCartaPage() {
   };
 
   const addDishToCart = () => {
-    if (!selectedDish) return;
+    if (!selectedDish || ordersBlocked) return;
     const maxQty = getMaxOrderableQty(selectedDish);
     const currentInCart = cart.filter((c) => c.productId === selectedDish.id).reduce((s, c) => s + c.qty, 0);
     if (maxQty !== null && currentInCart + dishQty > maxQty) {
@@ -394,6 +420,10 @@ export default function PublicCartaPage() {
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) return;
+    if (ordersBlocked) {
+      alert('En este momento el local no está aceptando pedidos online.');
+      return;
+    }
     if (customerName.trim().length < 2) {
       alert('Ingresá tu nombre para enviar el pedido');
       return;
@@ -522,6 +552,30 @@ export default function PublicCartaPage() {
                     <Phone className="w-3.5 h-3.5" style={{ color: data.tenant.menuAccentColor || '#efba34' }} /> {data.tenant.phone}
                   </span>
                 )}
+                {schedule?.hasSchedule && (
+                  <button
+                    type="button"
+                    onClick={() => setHoursModalOpen(true)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors ${
+                      ordersBlocked
+                        ? 'bg-amber-500/15 border-amber-400/35 text-amber-200 hover:bg-amber-500/25'
+                        : 'bg-white/10 border-white/15 text-ivory hover:bg-white/15'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        ordersBlocked ? 'bg-amber-400' : 'bg-emerald-400'
+                      }`}
+                    />
+                    <Clock className="w-3 h-3 opacity-80" />
+                    <span>
+                      {schedule.todayHours
+                        ? `Pedidos hoy: ${schedule.todayHours.open} a ${schedule.todayHours.orderClose}`
+                        : 'Hoy cerrado'}
+                    </span>
+                    <span className="underline opacity-75 ml-0.5">Ver horarios</span>
+                  </button>
+                )}
               </div>
             </div>
             {operatesWithTables && tableNumber && (
@@ -579,6 +633,36 @@ export default function PublicCartaPage() {
       </div>
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 space-y-8">
+        {/* ── AVISO DE HORARIO DE FUNCIONAMIENTO / CORTE DE PEDIDOS ── */}
+        {ordersBlocked && schedule && (
+          <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/20 flex items-center justify-center shrink-0 mt-0.5">
+                <Clock className="w-4 h-4 text-amber-300" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-amber-200">
+                  {schedule.reason === 'CUTOFF'
+                    ? 'Ya cerramos la recepción de pedidos por hoy'
+                    : 'El local se encuentra cerrado en este momento'}
+                </p>
+                <p className="text-xs text-ivory/75 mt-0.5">
+                  {schedule.reason === 'CUTOFF' && schedule.todayHours
+                    ? `Recibimos pedidos hasta las ${schedule.todayHours.orderClose} (${schedule.cutoffMinutes} min antes del cierre). Podés seguir mirando la carta.`
+                    : `Podés recorrer nuestra carta libremente.${schedule.nextOpenLabel ? ` Próxima apertura: ${schedule.nextOpenLabel}.` : ''}`}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setHoursModalOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/35 text-xs font-bold text-amber-200 transition-colors shrink-0"
+            >
+              Ver horarios
+            </button>
+          </div>
+        )}
+
         {/* ── PROMOCIONES VIGENTES ── */}
         {data.promotions.length > 0 && (
           <div className="flex gap-3 overflow-x-auto pb-1">
@@ -900,14 +984,21 @@ export default function PublicCartaPage() {
 
                   <button
                     type="button"
+                    disabled={ordersBlocked}
                     onClick={addDishToCart}
-                    className="flex-1 py-3 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm shadow-lg shadow-gold/25 transition-all active:scale-95"
+                    className={`flex-1 py-3 rounded-xl font-extrabold text-sm transition-all ${
+                      ordersBlocked
+                        ? 'bg-white/10 text-ivory/45 cursor-not-allowed'
+                        : 'bg-gold hover:bg-gold-light text-navy shadow-lg shadow-gold/25 active:scale-95'
+                    }`}
                   >
-                    {(() => {
-                      const mPromo = getAutoPromoForProduct(selectedDish, data?.promotions ?? []);
-                      const unit = mPromo ? mPromo.finalPrice : Number(selectedDish.price);
-                      return `Agregar · ${fmtARS(unit * dishQty)}`;
-                    })()}
+                    {ordersBlocked
+                      ? 'Fuera de horario de pedidos'
+                      : (() => {
+                          const mPromo = getAutoPromoForProduct(selectedDish, data?.promotions ?? []);
+                          const unit = mPromo ? mPromo.finalPrice : Number(selectedDish.price);
+                          return `Agregar · ${fmtARS(unit * dishQty)}`;
+                        })()}
                   </button>
                 </div>
               </div>
@@ -1298,13 +1389,88 @@ export default function PublicCartaPage() {
 
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || ordersBlocked}
                     className="w-full py-3.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50"
                   >
                     {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                    Confirmar y enviar pedido
+                    {ordersBlocked ? 'Fuera de horario de pedidos' : 'Confirmar y enviar pedido'}
                   </button>
                 </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ── MODAL DE HORARIOS DE FUNCIONAMIENTO ── */}
+      <AnimatePresence>
+        {hoursModalOpen && schedule?.hasSchedule && (
+          <div
+            onClick={() => setHoursModalOpen(false)}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+          >
+            <motion.div
+              initial={{ y: 60, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 60, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-navy-light border border-ivory/15 rounded-t-3xl sm:rounded-3xl p-6 space-y-4 max-h-[85vh] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-gold" />
+                  <h2 className="text-base font-bold text-ivory">Horarios de pedidos</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setHoursModalOpen(false)}
+                  className="p-2 text-ivory/50 hover:text-ivory"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                {schedule.days.map((d) => (
+                  <div
+                    key={d.dayKey}
+                    className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs ${
+                      d.isToday
+                        ? 'bg-gold/10 border-gold/40 text-ivory font-bold'
+                        : 'bg-white/[0.03] border-ivory/10 text-ivory/75'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span>{d.label}</span>
+                      {d.isToday && (
+                        <span className="px-1.5 py-0.5 rounded bg-gold text-navy text-[10px] font-extrabold uppercase">
+                          Hoy
+                        </span>
+                      )}
+                    </span>
+                    {d.enabled && d.open && d.orderClose ? (
+                      <span className="font-mono text-ivory">
+                        {d.open} – {d.orderClose}
+                      </span>
+                    ) : (
+                      <span className="text-ivory/40 italic">Cerrado</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {schedule.cutoffMinutes > 0 && (
+                <p className="text-[11px] text-ivory/50">
+                  Los horarios mostrados corresponden a la recepción de pedidos online (hasta {schedule.cutoffMinutes} min antes del cierre del local).
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setHoursModalOpen(false)}
+                className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-ivory font-semibold text-sm"
+              >
+                Cerrar
+              </button>
             </motion.div>
           </div>
         )}

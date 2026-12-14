@@ -7,6 +7,7 @@ import { tenantGuard } from '../middleware/tenant.middleware';
 import { sendWhatsAppMessage } from '../services/whatsapp.service';
 import { realtimeBus } from '../lib/realtime';
 import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
+import { evaluatePublicMenuSchedule, type BusinessHoursMap } from '../services/auto-cash-cron';
 
 const router = Router();
 
@@ -19,7 +20,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
   try {
     const tenant = await prisma.tenant.findUnique({
       where: { slug: req.params.slug },
-      select: { id: true, name: true, slug: true, address: true, phone: true, isActive: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuSortMode: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, isActive: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuSortMode: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Carta no encontrada' });
@@ -93,7 +94,14 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     }
     const categories = Array.from(catMap.values()).sort((a, b) => a.name.localeCompare(b.name));
 
-    res.json({ tenant, categories, products, promotions });
+    const schedule = evaluatePublicMenuSchedule(
+      tenant.businessHours as BusinessHoursMap | null,
+      tenant.menuHoursEnabled,
+      tenant.menuOrderCutoffMinutes,
+      now,
+    );
+
+    res.json({ tenant, categories, products, promotions, schedule });
   } catch (err) {
     console.error('[Menu public GET]', err);
     res.status(500).json({ error: 'Error al cargar la carta' });
@@ -174,10 +182,27 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
         deliveryModes: true,
         orderNotifyWhatsappEnabled: true,
         orderNotifyWhatsappPhones: true,
+        menuHoursEnabled: true,
+        menuOrderCutoffMinutes: true,
+        businessHours: true,
       },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Comercio no encontrado' });
+      return;
+    }
+
+    const schedule = evaluatePublicMenuSchedule(
+      tenant.businessHours as BusinessHoursMap | null,
+      tenant.menuHoursEnabled,
+      tenant.menuOrderCutoffMinutes,
+    );
+    if (schedule.enforced && !schedule.acceptingOrders) {
+      const msg =
+        schedule.reason === 'CUTOFF'
+          ? `Ya finalizó el horario de recepción de pedidos por hoy (se aceptan hasta ${schedule.cutoffMinutes} min antes del cierre).`
+          : `El local se encuentra cerrado en este momento.${schedule.nextOpenLabel ? ` Próxima apertura: ${schedule.nextOpenLabel}.` : ''}`;
+      res.status(400).json({ error: msg, code: 'OUTSIDE_BUSINESS_HOURS' });
       return;
     }
 

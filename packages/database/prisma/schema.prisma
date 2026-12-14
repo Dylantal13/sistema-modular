@@ -111,9 +111,11 @@ model Tenant {
   ticketPaperSize    String   @default("80mm")
   ticketFooterText   String?  @default("¡Gracias por tu compra!")
   ticketAutoSavePdf  Boolean  @default(false)
-  /// Horarios de funcionamiento opcionales para apertura/cierre automático de caja
-  autoCashEnabled    Boolean  @default(false)
-  businessHours      Json?
+  /// Horarios de funcionamiento opcionales para apertura/cierre automático de caja y Carta Pública
+  autoCashEnabled        Boolean  @default(false)
+  menuHoursEnabled       Boolean  @default(false)
+  menuOrderCutoffMinutes Int      @default(0)
+  businessHours          Json?
   orderNotifyWhatsappEnabled Boolean  @default(false)
   orderNotifyWhatsappPhones  String[] @default([])
   planId             String?

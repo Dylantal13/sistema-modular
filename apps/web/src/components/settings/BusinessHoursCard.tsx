@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Clock, Save, Loader2, Sparkles } from 'lucide-react';
+import { Clock, Save, Loader2, Sparkles, Wallet, QrCode, TimerOff } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -36,6 +36,8 @@ const DEFAULT_HOURS: HoursState = {
   sun: { enabled: false, open: '10:00', close: '20:00' },
 };
 
+const CUTOFF_PRESETS = [0, 15, 30, 45, 60];
+
 function mergeHours(raw?: Record<string, { enabled: boolean; open: string; close: string }> | null): HoursState {
   const out: HoursState = { ...DEFAULT_HOURS };
   if (!raw || typeof raw !== 'object') return out;
@@ -52,16 +54,42 @@ function mergeHours(raw?: Record<string, { enabled: boolean; open: string; close
   return out;
 }
 
+function computeOrderCutoffTime(open: string, close: string, cutoffMin: number): string | null {
+  const parse = (v: string) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(v.trim());
+    if (!m) return null;
+    return Number(m[1]) * 60 + Number(m[2]);
+  };
+  const o = parse(open);
+  const c = parse(close);
+  if (o === null || c === null || o === c) return null;
+  const dur = c > o ? c - o : 1440 - o + c;
+  const safe = Math.max(0, Math.min(cutoffMin, dur));
+  const end = ((o + dur - safe) % 1440 + 1440) % 1440;
+  return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+}
+
 export default function BusinessHoursCard() {
-  const { tenant, refreshSession } = useAuth();
+  const { tenant, subscription, refreshSession } = useAuth();
   const [autoCashEnabled, setAutoCashEnabled] = useState(Boolean(tenant?.autoCashEnabled));
+  const [menuHoursEnabled, setMenuHoursEnabled] = useState(Boolean(tenant?.menuHoursEnabled));
+  const [menuOrderCutoffMinutes, setMenuOrderCutoffMinutes] = useState<number>(
+    Number(tenant?.menuOrderCutoffMinutes ?? 0),
+  );
   const [hours, setHours] = useState<HoursState>(() => mergeHours(tenant?.businessHours));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setAutoCashEnabled(Boolean(tenant?.autoCashEnabled));
+    setMenuHoursEnabled(Boolean(tenant?.menuHoursEnabled));
+    setMenuOrderCutoffMinutes(Number(tenant?.menuOrderCutoffMinutes ?? 0));
     setHours(mergeHours(tenant?.businessHours));
-  }, [tenant?.autoCashEnabled, tenant?.businessHours]);
+  }, [
+    tenant?.autoCashEnabled,
+    tenant?.menuHoursEnabled,
+    tenant?.menuOrderCutoffMinutes,
+    tenant?.businessHours,
+  ]);
 
   const applyPreset = (open: string, close: string, enabledDays: DayKey[]) => {
     const set = new Set(enabledDays);
@@ -75,16 +103,15 @@ export default function BusinessHoursCard() {
   const handleSave = async () => {
     setSaving(true);
     try {
+      const clampedCutoff = Math.max(0, Math.min(240, Math.floor(Number(menuOrderCutoffMinutes) || 0)));
       await api.patch('/auth/tenant', {
         autoCashEnabled,
+        menuHoursEnabled,
+        menuOrderCutoffMinutes: clampedCutoff,
         businessHours: hours,
       });
       await refreshSession();
-      toast.success(
-        autoCashEnabled
-          ? 'Horarios guardados · La caja se abrirá y cerrará automáticamente'
-          : 'Horarios guardados (apertura/cierre automático desactivado)',
-      );
+      toast.success('Horarios de funcionamiento guardados correctamente');
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'Error al guardar horarios');
     } finally {
@@ -94,43 +121,139 @@ export default function BusinessHoursCard() {
 
   return (
     <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
-      <div className="px-5 py-4 border-b border-gold/10 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5">
-          <Clock className="w-4 h-4 text-gold" />
-          <div>
-            <h3 className="text-sm font-semibold text-ivory">Horarios del negocio y Caja automática</h3>
-            <p className="text-[11px] text-ivory/45">
-              Opcional · Si lo activás, la caja se abre y cierra automáticamente según estos días y horarios (hora Argentina).
-            </p>
-          </div>
+      <div className="px-5 py-4 border-b border-gold/10 flex items-center gap-2.5">
+        <Clock className="w-4 h-4 text-gold shrink-0" />
+        <div>
+          <h3 className="text-sm font-semibold text-ivory">Horarios de funcionamiento del negocio</h3>
+          <p className="text-[11px] text-ivory/45">
+            Opcional · Definí tus días y horarios (hora Argentina) para automatizar la caja y/o limitar pedidos en la Carta Pública.
+          </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={autoCashEnabled}
-          onClick={() => setAutoCashEnabled((v) => !v)}
-          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors ${
-            autoCashEnabled
-              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-              : 'bg-white/5 border-ivory/15 text-ivory/55'
-          }`}
-        >
-          <span>{autoCashEnabled ? 'Automático: Activado' : 'Automático: Desactivado'}</span>
-          <span
-            className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
-              autoCashEnabled ? 'bg-emerald-500' : 'bg-white/20'
-            }`}
-          >
-            <span
-              className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
-                autoCashEnabled ? 'translate-x-3.5' : 'translate-x-0.5'
-              }`}
-            />
-          </span>
-        </button>
       </div>
 
-      <div className="p-5 space-y-4">
+      <div className="p-5 space-y-5">
+        {/* Switches de aplicación: Caja automática y Carta Pública */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {subscription?.hasCashRegister && (
+            <div
+              className={`rounded-xl border p-3.5 flex items-start justify-between gap-3 transition-colors ${
+                autoCashEnabled
+                  ? 'bg-emerald-500/8 border-emerald-500/35'
+                  : 'bg-navy/60 border-ivory/10'
+              }`}
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Wallet className={`w-4 h-4 mt-0.5 shrink-0 ${autoCashEnabled ? 'text-emerald-400' : 'text-ivory/45'}`} />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-ivory">Caja automática</p>
+                  <p className="text-[11px] text-ivory/50 mt-0.5">
+                    Abre y cierra la caja automáticamente según estos horarios.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoCashEnabled}
+                onClick={() => setAutoCashEnabled((v) => !v)}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                  autoCashEnabled ? 'bg-emerald-500' : 'bg-white/20'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                    autoCashEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          )}
+
+          {subscription?.hasMenu && (
+            <div
+              className={`rounded-xl border p-3.5 flex items-start justify-between gap-3 transition-colors ${
+                menuHoursEnabled
+                  ? 'bg-gold/10 border-gold/40'
+                  : 'bg-navy/60 border-ivory/10'
+              }`}
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <QrCode className={`w-4 h-4 mt-0.5 shrink-0 ${menuHoursEnabled ? 'text-gold' : 'text-ivory/45'}`} />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-ivory">Limitar pedidos en Carta Pública</p>
+                  <p className="text-[11px] text-ivory/50 mt-0.5">
+                    Solo acepta pedidos online dentro del horario configurado y muestra los horarios al cliente.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={menuHoursEnabled}
+                onClick={() => setMenuHoursEnabled((v) => !v)}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                  menuHoursEnabled ? 'bg-gold' : 'bg-white/20'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                    menuHoursEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Corte anticipado de pedidos en Carta Pública */}
+        {subscription?.hasMenu && (
+          <div className="rounded-xl bg-navy/70 border border-gold/20 p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div className="flex items-start gap-2.5">
+                <TimerOff className="w-4 h-4 text-gold mt-0.5 shrink-0" />
+                <div>
+                  <p className="text-xs font-bold text-ivory">Corte de pedidos antes del cierre (Carta Pública)</p>
+                  <p className="text-[11px] text-ivory/50 mt-0.5">
+                    Aceptá pedidos hasta X minutos antes de la hora de cierre para poder terminar de prepararlos a tiempo.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={240}
+                  step={5}
+                  value={menuOrderCutoffMinutes}
+                  onChange={(e) =>
+                    setMenuOrderCutoffMinutes(Math.max(0, Math.min(240, Number(e.target.value) || 0)))
+                  }
+                  className="w-20 bg-navy border border-ivory/20 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory font-mono text-center outline-none"
+                />
+                <span className="text-xs text-ivory/60 font-medium">min antes</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[11px] text-ivory/45 mr-1">Atajos:</span>
+              {CUTOFF_PRESETS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMenuOrderCutoffMinutes(m)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                    menuOrderCutoffMinutes === m
+                      ? 'bg-gold/20 border-gold text-gold'
+                      : 'bg-white/5 border-ivory/10 text-ivory/65 hover:text-ivory hover:bg-white/10'
+                  }`}
+                >
+                  {m === 0 ? 'Sin corte (0 min)' : `${m} min antes`}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Presets rápidos */}
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-[11px] text-ivory/45 inline-flex items-center gap-1">
@@ -163,6 +286,10 @@ export default function BusinessHoursCard() {
         <div className="space-y-2">
           {DAYS.map((d) => {
             const cfg = hours[d.key];
+            const orderUntil =
+              cfg.enabled && menuOrderCutoffMinutes > 0
+                ? computeOrderCutoffTime(cfg.open, cfg.close, menuOrderCutoffMinutes)
+                : null;
             return (
               <div
                 key={d.key}
@@ -172,7 +299,7 @@ export default function BusinessHoursCard() {
                     : 'bg-white/[0.02] border-ivory/10 opacity-60'
                 }`}
               >
-                <label className="flex items-center gap-2.5 cursor-pointer select-none min-w-[120px]">
+                <label className="flex items-center gap-2.5 cursor-pointer select-none min-w-[115px]">
                   <input
                     type="checkbox"
                     checked={cfg.enabled}
@@ -188,7 +315,7 @@ export default function BusinessHoursCard() {
                 </label>
 
                 {cfg.enabled ? (
-                  <div className="flex items-center gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="text-ivory/45">Abre</span>
                     <input
                       type="time"
@@ -213,6 +340,11 @@ export default function BusinessHoursCard() {
                       }
                       className="bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory font-mono outline-none"
                     />
+                    {orderUntil && (
+                      <span className="px-2 py-1 rounded-lg bg-gold/10 border border-gold/25 text-[11px] font-semibold text-gold">
+                        Pedidos hasta {orderUntil}
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <span className="text-xs text-ivory/40 italic">Cerrado</span>

@@ -775,11 +775,11 @@ export default function SettingsPage() {
     },
     {
       id: 'hours' as const,
-      title: 'Horarios y Caja Automática',
-      desc: 'Días y horarios opcionales para abrir y cerrar la caja automáticamente.',
+      title: 'Horarios, Caja y Carta Pública',
+      desc: 'Días y horarios del negocio para caja automática y pedidos en la Carta Pública.',
       icon: Clock,
-      badge: tenant?.autoCashEnabled ? 'Automático' : 'Manual',
-      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCashRegister),
+      badge: tenant?.autoCashEnabled || tenant?.menuHoursEnabled ? 'Activo' : 'Opcional',
+      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCashRegister || subscription?.hasMenu),
     },
     {
       id: 'modules' as const,
