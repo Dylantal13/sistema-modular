@@ -12,6 +12,12 @@ import { notifyTelegramEvent } from '../lib/telegram';
 import { evaluateBillingStatus, syncAndGetTenantBillingStatus } from '../lib/billing-status';
 import { realtimeBus } from '../lib/realtime';
 import { runAutoCashCheck } from '../services/auto-cash-cron';
+import {
+  getPlatformPricing,
+  calculatePlanPrice,
+  buildSubscriptionFlagsForPlan,
+  resolveCustomModulesWithDeps,
+} from '../lib/pricing-config';
 
 const router = Router();
 
@@ -782,12 +788,21 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
 
 // ── POST /api/auth/upgrade-plan — Upgradear plan mediante transferencia bancaria + comprobante ──
 const upgradePlanSchema = z.object({
-  targetPlan:      z.enum(['BASIC', 'PLUS', 'PRO']),
+  targetPlan:      z.enum(['MENU_ONLY', 'BASIC', 'PLUS', 'PRO', 'CUSTOM']),
   billingCycle:    z.enum(['MONTHLY', 'ANNUAL']).default('MONTHLY'),
+  customModules:   z.array(z.string()).optional().default([]),
   receiptDataUrl:  z.string().min(20, 'Subí el comprobante de transferencia').max(5_000_000, 'El comprobante supera el tamaño máximo (4MB)'),
   receiptFileName: z.string().max(180).optional(),
   notes:           z.string().max(300).optional(),
 });
+
+const PLAN_DISPLAY_NAMES: Record<string, string> = {
+  MENU_ONLY: 'Menú QR',
+  BASIC: 'Inicial',
+  PLUS: 'Profesional (Plus)',
+  PRO: 'Empresarial (Pro)',
+  CUSTOM: 'Personalizado',
+};
 
 router.post('/upgrade-plan', authenticate, requireAdmin, async (req: Request, res: Response) => {
   try {
@@ -798,14 +813,17 @@ router.post('/upgrade-plan', authenticate, requireAdmin, async (req: Request, re
       return;
     }
     const d = parsed.data;
-    const tier = resolvePlanTier(d.targetPlan);
-    const amount = d.billingCycle === 'ANNUAL' ? tier.annualPrice * 12 : tier.monthlyPrice;
+    const pricing = await getPlatformPricing();
+    const resolvedMods = d.targetPlan === 'CUSTOM' ? resolveCustomModulesWithDeps(d.customModules) : [];
+    const amount = calculatePlanPrice(pricing, d.targetPlan, d.billingCycle, resolvedMods);
+    const subFlags = buildSubscriptionFlagsForPlan(d.targetPlan, resolvedMods);
 
     const [proof, updatedSub] = await prisma.$transaction([
       prisma.subscriptionTransferProof.create({
         data: {
           tenantId,
-          targetPlan: tier.key,
+          targetPlan: d.targetPlan,
+          customModules: resolvedMods,
           billingCycle: d.billingCycle,
           amount,
           receiptDataUrl: d.receiptDataUrl,
@@ -818,11 +836,10 @@ router.post('/upgrade-plan', authenticate, requireAdmin, async (req: Request, re
       prisma.subscription.update({
         where: { tenantId },
         data: {
-          plan: tier.enumValue,
           price: amount,
           paymentStatus: 'pending_review',
           isActive: true,
-          ...tier.features,
+          ...subFlags,
         },
       }),
     ]);
@@ -834,7 +851,7 @@ router.post('/upgrade-plan', authenticate, requireAdmin, async (req: Request, re
         action: 'UPGRADE_PLAN',
         entity: 'Subscription',
         entityId: updatedSub.id,
-        newValues: { targetPlan: tier.key, billingCycle: d.billingCycle, amount, proofId: proof.id },
+        newValues: { targetPlan: d.targetPlan, customModules: resolvedMods, billingCycle: d.billingCycle, amount, proofId: proof.id },
         ipAddress: req.ip,
       },
     });
@@ -849,7 +866,8 @@ router.post('/upgrade-plan', authenticate, requireAdmin, async (req: Request, re
       lines: [
         { label: 'Comercio', value: `${tenantInfo?.name ?? tenantId} (/${tenantInfo?.slug ?? ''})` },
         { label: 'Usuario', value: `${actorInfo?.name ?? 'Admin'} <${actorInfo?.email ?? ''}>` },
-        { label: 'Plan', value: `${tier.name} (${d.billingCycle === 'ANNUAL' ? 'Anual' : 'Mensual'})` },
+        { label: 'Plan', value: `${PLAN_DISPLAY_NAMES[d.targetPlan] ?? d.targetPlan} (${d.billingCycle === 'ANNUAL' ? 'Anual' : 'Mensual'})` },
+        ...(resolvedMods.length > 0 ? [{ label: 'Módulos', value: resolvedMods.join(', ') }] : []),
         { label: 'Monto', value: `$${Number(amount).toLocaleString('es-AR')}` },
       ],
       adminPath: '/platform/billing',
@@ -857,11 +875,12 @@ router.post('/upgrade-plan', authenticate, requireAdmin, async (req: Request, re
       attachmentFileName: d.receiptFileName || 'comprobante',
     });
 
+    const planLabel = PLAN_DISPLAY_NAMES[d.targetPlan] ?? d.targetPlan;
     res.status(201).json({
       ok: true,
       proofId: proof.id,
-      subscription: { ...updatedSub, planName: tier.name, billingStatus: evaluateBillingStatus(updatedSub) },
-      message: `¡Plan actualizado a ${tier.name}! Recibimos tu comprobante y ya tenés todos los módulos habilitados.`,
+      subscription: { ...updatedSub, planName: planLabel, billingStatus: evaluateBillingStatus(updatedSub) },
+      message: `¡Plan actualizado a ${planLabel}! Recibimos tu comprobante y ya tenés todos los módulos habilitados.`,
     });
   } catch (err) {
     console.error('[Upgrade Plan POST]', err);

@@ -84,7 +84,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard',    label: 'Inicio',           icon: LayoutDashboard, flag: null,              group: 'operacion' },
   { href: '/pos',          label: 'Punto de Venta',   icon: ShoppingCart,    flag: 'hasPOS',          group: 'operacion' },
   { href: '/mesas',        label: 'Mesas',            icon: Armchair,        flag: 'hasTables',       group: 'operacion' },
-  { href: '/pedidos',      label: 'Pedidos',          icon: ChefHat,         flag: 'hasMenu',         moduleKey: 'mod:pedidos', group: 'operacion' },
+  { href: '/pedidos',      label: 'Pedidos',          icon: ChefHat,         flag: 'hasOnlineOrders', moduleKey: 'mod:pedidos', group: 'operacion' },
   { href: '/promociones',  label: 'Promociones',      icon: Percent,         flag: 'hasPOS',          moduleKey: 'mod:promociones', group: 'operacion' },
   { href: '/ventas',       label: 'Ventas',           icon: Receipt,         flag: 'hasPOS',          moduleKey: 'mod:ventas', group: 'operacion' },
   { href: '/caja',         label: 'Caja',             icon: Wallet,          flag: 'hasCashRegister', group: 'operacion' },
@@ -111,7 +111,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/financiero',       label: 'Finanzas',         icon: TrendingUp,    flag: 'hasFinancialReports', adminOnly: true, group: 'finanzas' },
 
   // Administración
-  { href: '/employees',      label: 'Personal',          icon: Users,       flag: null,               moduleKey: 'mod:employees', adminOnly: true, group: 'sistema' },
+  { href: '/employees',      label: 'Personal',          icon: Users,       flag: 'hasHR',            moduleKey: 'mod:employees', adminOnly: true, group: 'sistema' },
   { href: '/franquicias',    label: 'Franquicias HQ',    icon: Building2,   flag: 'hasFranchise',     adminOnly: true, group: 'sistema' },
   { href: '/notificaciones', label: 'Alertas',           icon: Bell,        flag: 'hasNotifications', adminOnly: true, group: 'sistema' },
   { href: '/audit',          label: 'Auditoría',      icon: ShieldCheck, flag: null,               moduleKey: 'mod:audit', adminOnly: true, group: 'sistema' },
@@ -259,7 +259,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   };
 
   const disabledSet = new Set(tenant?.disabledModules ?? []);
-  const pedidosVisible = Boolean(subscription?.hasMenu && !disabledSet.has('hasMenu') && !disabledSet.has('mod:pedidos'));
+  const pedidosVisible = Boolean(subscription?.hasOnlineOrders && !disabledSet.has('hasMenu') && !disabledSet.has('mod:pedidos'));
   const [pendingOrdersCount, setPendingOrdersCount] = useState<number>(0);
 
   const fetchPendingOrdersCount = useCallback(async () => {

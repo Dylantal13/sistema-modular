@@ -1,0 +1,214 @@
+'use client';
+
+import { useState, useMemo } from 'react';
+import { Sliders, Check, Info, MessageCircle, Sparkles, ArrowRight } from 'lucide-react';
+import {
+  CUSTOM_MODULE_OPTIONS,
+  DEFAULT_PRICING,
+  SUPPORT_WHATSAPP_URL,
+  resolveCustomDependencies,
+  getDependentsOf,
+  computeCustomMonthlyPrice,
+  fmtARS,
+  type PlatformPricingData,
+} from '@/lib/plan-catalog';
+
+const GROUPS = [
+  'Operación y Ventas',
+  'Personal y Fiscal',
+  'Clientes y Compras',
+  'Analítica y Expansión',
+] as const;
+
+interface CustomPlanBuilderProps {
+  pricing?: PlatformPricingData;
+  initialModules?: string[];
+  billingCycle?: 'MONTHLY' | 'ANNUAL';
+  ctaLabel?: string;
+  onSelectCustomPlan: (modules: string[], monthlyPrice: number) => void;
+}
+
+export default function CustomPlanBuilder({
+  pricing = DEFAULT_PRICING,
+  initialModules = [],
+  billingCycle = 'MONTHLY',
+  ctaLabel = 'Contratar Plan Personalizado',
+  onSelectCustomPlan,
+}: CustomPlanBuilderProps) {
+  const [selected, setSelected] = useState<string[]>(() => resolveCustomDependencies(initialModules).resolved);
+  const [depNotice, setDepNotice] = useState<string | null>(null);
+
+  const labelByKey = useMemo(
+    () => new Map(CUSTOM_MODULE_OPTIONS.map((m) => [m.key, m.label])),
+    [],
+  );
+
+  const toggleModule = (key: string) => {
+    setDepNotice(null);
+    const isOn = selected.includes(key);
+    if (isOn) {
+      const dependents = getDependentsOf(key, selected);
+      if (dependents.length > 0) {
+        const depNames = dependents.map((d) => labelByKey.get(d) ?? d).join(', ');
+        // Quitar el módulo y los dependientes en cascada con aviso claro
+        const toRemove = new Set<string>([key]);
+        let changed = true;
+        while (changed) {
+          changed = false;
+          for (const opt of CUSTOM_MODULE_OPTIONS) {
+            if (!toRemove.has(opt.key) && (opt.requires ?? []).some((r) => toRemove.has(r))) {
+              if (selected.includes(opt.key)) {
+                toRemove.add(opt.key);
+                changed = true;
+              }
+            }
+          }
+        }
+        setSelected((prev) => prev.filter((k) => !toRemove.has(k)));
+        setDepNotice(`Se desactivó también ${depNames} porque depende de ${labelByKey.get(key) ?? key}.`);
+      } else {
+        setSelected((prev) => prev.filter((k) => k !== key));
+      }
+      return;
+    }
+
+    const { resolved, autoAdded } = resolveCustomDependencies([...selected, key]);
+    setSelected(resolved);
+    if (autoAdded.length > 0) {
+      const addedNames = autoAdded.map((k) => labelByKey.get(k) ?? k).join(', ');
+      setDepNotice(`Dependencia automática: se agregó ${addedNames} (requerido por ${labelByKey.get(key) ?? key}).`);
+    }
+  };
+
+  const monthlyTotal = computeCustomMonthlyPrice(selected, pricing);
+  const effectiveMonthly = billingCycle === 'ANNUAL' ? Math.round(monthlyTotal * 0.8) : monthlyTotal;
+  const betterPlanHint =
+    monthlyTotal >= pricing.plans.PRO
+      ? { name: 'Pro', price: pricing.plans.PRO }
+      : monthlyTotal >= pricing.plans.PLUS
+        ? { name: 'Plus', price: pricing.plans.PLUS }
+        : null;
+
+  const whatsappText = encodeURIComponent(
+    `Hola! Tengo una consulta sobre el Plan Personalizado (${selected.length > 0 ? selected.map((k) => labelByKey.get(k) ?? k).join(', ') : 'base'} · ${fmtARS(monthlyTotal)}/mes).`,
+  );
+
+  return (
+    <div className="rounded-2xl bg-navy-light border border-gold/25 overflow-hidden">
+      <div className="px-5 py-4 border-b border-gold/15 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-gold/10 to-transparent">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center text-gold shrink-0">
+            <Sliders className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-base font-extrabold text-ivory">Plan Personalizado — Armá tu sistema a medida</h3>
+            <p className="text-xs text-ivory/55">
+              Base de plataforma {fmtARS(pricing.plans.CUSTOM_BASE)}/mes (incluye Carta QR y Configuración) + elegí solo los módulos que necesitás.
+            </p>
+          </div>
+        </div>
+        <div className="text-right">
+          <p className="text-[11px] text-ivory/50 uppercase font-semibold">Total estimado</p>
+          <p className="text-2xl font-extrabold text-gold tabular-nums">
+            {fmtARS(effectiveMonthly)}
+            <span className="text-xs font-normal text-ivory/50">/mes</span>
+          </p>
+        </div>
+      </div>
+
+      <div className="p-5 space-y-5">
+        {depNotice && (
+          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-sky-500/10 border border-sky-400/30 text-xs text-sky-200">
+            <Info className="w-4 h-4 text-sky-400 shrink-0" />
+            <span>{depNotice}</span>
+          </div>
+        )}
+
+        {betterPlanHint && (
+          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-400/35 text-xs text-amber-200">
+            <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              <strong>Tip de ahorro:</strong> por {fmtARS(betterPlanHint.price)}/mes te conviene el{' '}
+              <strong>Plan {betterPlanHint.name}</strong> y te llevás todo incluido.
+            </span>
+          </div>
+        )}
+
+        <div className="space-y-4">
+          {GROUPS.map((group) => {
+            const items = CUSTOM_MODULE_OPTIONS.filter((m) => m.group === group);
+            return (
+              <div key={group} className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-gold/80">{group}</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {items.map((mod) => {
+                    const checked = selected.includes(mod.key);
+                    const price = pricing.modules[mod.key] ?? mod.defaultPrice;
+                    const reqLabels = (mod.requires ?? []).map((r) => labelByKey.get(r) ?? r);
+                    return (
+                      <button
+                        key={mod.key}
+                        type="button"
+                        onClick={() => toggleModule(mod.key)}
+                        className={`text-left p-3 rounded-xl border transition-all flex items-start justify-between gap-3 ${
+                          checked
+                            ? 'bg-gold/12 border-gold/50 shadow-sm'
+                            : 'bg-navy/60 border-ivory/10 hover:border-gold/30'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span
+                            className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                              checked
+                                ? 'bg-gold border-gold text-navy'
+                                : 'bg-white/5 border-ivory/25 text-transparent'
+                            }`}
+                          >
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-ivory leading-snug">{mod.label}</p>
+                            <p className="text-[11px] text-ivory/50 mt-0.5 leading-snug">{mod.desc}</p>
+                            {reqLabels.length > 0 && (
+                              <p className="text-[10px] text-sky-300/80 mt-1">
+                                Requiere: {reqLabels.join(' + ')}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <span className="text-xs font-extrabold text-gold tabular-nums whitespace-nowrap shrink-0">
+                          +{fmtARS(price)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Footer de contratación + WhatsApp */}
+        <div className="pt-4 border-t border-ivory/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <a
+            href={`${SUPPORT_WHATSAPP_URL}?text=${whatsappText}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold transition-colors"
+          >
+            <MessageCircle className="w-4 h-4" />
+            ¿Tenés dudas? Escribinos por WhatsApp
+          </a>
+          <button
+            type="button"
+            onClick={() => onSelectCustomPlan(selected, monthlyTotal)}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm shadow-lg shadow-gold/20 transition-colors"
+          >
+            {ctaLabel} ({fmtARS(effectiveMonthly)}/mes)
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

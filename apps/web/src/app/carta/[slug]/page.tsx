@@ -101,6 +101,7 @@ interface MenuData {
   products: MenuProduct[];
   promotions: PublicPromotion[];
   schedule?: PublicMenuScheduleStatus;
+  canOrderOnline?: boolean;
 }
 
 function getAutoPromoForProduct(
@@ -327,7 +328,8 @@ export default function PublicCartaPage() {
 
   const operatesWithTables = data?.tenant.operatesWithTables !== false;
   const schedule = data?.schedule;
-  const ordersBlocked = Boolean(schedule?.enforced && !schedule.acceptingOrders);
+  const canOrderOnline = data?.canOrderOnline !== false;
+  const ordersBlocked = !canOrderOnline || Boolean(schedule?.enforced && !schedule.acceptingOrders);
   const availableDeliveryModes = useMemo(() => {
     const raw =
       data?.tenant.deliveryModes && data.tenant.deliveryModes.length > 0
@@ -634,7 +636,7 @@ export default function PublicCartaPage() {
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 space-y-8">
         {/* ── AVISO DE HORARIO DE FUNCIONAMIENTO / CORTE DE PEDIDOS ── */}
-        {ordersBlocked && schedule && (
+        {canOrderOnline && ordersBlocked && schedule && (
           <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-amber-500/20 flex items-center justify-center shrink-0 mt-0.5">
@@ -992,13 +994,15 @@ export default function PublicCartaPage() {
                         : 'bg-gold hover:bg-gold-light text-navy shadow-lg shadow-gold/25 active:scale-95'
                     }`}
                   >
-                    {ordersBlocked
-                      ? 'Fuera de horario de pedidos'
-                      : (() => {
-                          const mPromo = getAutoPromoForProduct(selectedDish, data?.promotions ?? []);
-                          const unit = mPromo ? mPromo.finalPrice : Number(selectedDish.price);
-                          return `Agregar · ${fmtARS(unit * dishQty)}`;
-                        })()}
+                    {!canOrderOnline
+                      ? 'Solo carta informativa'
+                      : ordersBlocked
+                        ? 'Fuera de horario de pedidos'
+                        : (() => {
+                            const mPromo = getAutoPromoForProduct(selectedDish, data?.promotions ?? []);
+                            const unit = mPromo ? mPromo.finalPrice : Number(selectedDish.price);
+                            return `Agregar · ${fmtARS(unit * dishQty)}`;
+                          })()}
                   </button>
                 </div>
               </div>

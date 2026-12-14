@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
+import { getPlatformPricing } from '../lib/pricing-config';
 
 const router = Router();
 
@@ -71,6 +72,17 @@ router.get('/billing-config', async (_req: Request, res: Response) => {
       cbu: '1430001713051574620015',
       instructions: 'Realizá la transferencia al alias indicado y subí el comprobante (imagen o PDF) para obtener acceso inmediato.',
     });
+  }
+});
+
+// GET /api/plans/pricing — Precios vigentes editables (4 planes fijos + base y módulos Personalizado)
+router.get('/pricing', async (_req: Request, res: Response) => {
+  try {
+    const pricing = await getPlatformPricing();
+    res.json(pricing);
+  } catch (err) {
+    console.error('[Plans pricing GET]', err);
+    res.status(500).json({ error: 'Error al cargar precios' });
   }
 });
 

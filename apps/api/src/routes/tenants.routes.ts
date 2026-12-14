@@ -5,6 +5,13 @@ import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
 import { resolvePlanTier } from '../lib/plan-catalog';
+import {
+  getPlatformPricing,
+  calculatePlanPrice,
+  buildSubscriptionFlagsForPlan,
+  resolveCustomModulesWithDeps,
+  type AnyPlanKey,
+} from '../lib/pricing-config';
 import { notifyTelegramEvent } from '../lib/telegram';
 import { BUSINESS_PRESET_LIST, resolveBusinessPreset } from '../lib/business-profiles';
 
@@ -35,7 +42,8 @@ const signupSchema = z.object({
   adminEmail:      z.string().email().trim().toLowerCase(),
   adminPassword:   z.string().min(6),
   planId:          z.string().optional(),
-  planKey:         z.enum(['BASIC', 'PLUS', 'PRO']).optional(),
+  planKey:         z.enum(['MENU_ONLY', 'BASIC', 'PLUS', 'PRO', 'CUSTOM']).optional(),
+  customModules:   z.array(z.string()).optional().default([]),
   billingCycle:    z.enum(['MONTHLY', 'ANNUAL']).optional().default('MONTHLY'),
   businessPreset:  z.string().trim().max(60).optional(),
   receiptDataUrl:  z.string().max(5_000_000, 'El comprobante es demasiado pesado (máx 4MB)').optional(),
@@ -56,8 +64,12 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
     const passwordHash = await bcrypt.hash(data.adminPassword, 12);
 
     // 2. Create tenant + subscription + admin (+ transfer proof if provided) in one transaction
-    const tier = resolvePlanTier(data.planKey);
-    const amount = data.billingCycle === 'ANNUAL' ? tier.annualPrice * 12 : tier.monthlyPrice;
+    const planKey: AnyPlanKey = data.planKey ?? 'BASIC';
+    const pricing = await getPlatformPricing();
+    const resolvedMods = planKey === 'CUSTOM' ? resolveCustomModulesWithDeps(data.customModules) : [];
+    const amount = calculatePlanPrice(pricing, planKey, data.billingCycle, resolvedMods);
+    const subFlags = buildSubscriptionFlagsForPlan(planKey, resolvedMods);
+    const tier = resolvePlanTier(planKey === 'MENU_ONLY' || planKey === 'CUSTOM' ? 'BASIC' : planKey);
     const preset = resolveBusinessPreset(data.businessPreset);
 
     const result = await prisma.$transaction(async (tx) => {
@@ -68,13 +80,12 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
           });
 
       const subsData: any = {
-        plan: tier.enumValue,
         isActive: true,
         price: amount,
         currency: 'ARS',
         paymentStatus: data.receiptDataUrl ? 'pending_review' : 'active',
         planId: dbPlan?.id ?? null,
-        ...tier.features,
+        ...subFlags,
       };
 
       const tenant = await tx.tenant.create({
@@ -86,7 +97,11 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
           address:  data.storeAddress,
           isActive: true,
           planId:   dbPlan?.id || null,
-          ...(preset ? {
+          ...(planKey === 'MENU_ONLY' ? {
+            businessProfile: 'GASTRONOMY',
+            operatesWithTables: false,
+            posCatalogSource: 'MENU',
+          } : preset ? {
             businessPreset:     preset.key,
             businessProfile:    preset.profile,
             posCatalogSource:   preset.posCatalogSource,

@@ -291,7 +291,7 @@ export default function POSPage() {
     !(tenant?.disabledModules ?? []).includes('hasBilling'),
   );
   const pedidosEnabled = Boolean(
-    subscription?.hasMenu &&
+    subscription?.hasOnlineOrders &&
     !(tenant?.disabledModules ?? []).includes('hasMenu') &&
     !(tenant?.disabledModules ?? []).includes('mod:pedidos'),
   );

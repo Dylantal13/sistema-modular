@@ -164,7 +164,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('hasPOS')),
   );
   const canMountPedidos = Boolean(
-    subscription?.hasMenu &&
+    subscription?.hasOnlineOrders &&
     !disabledModules.includes('hasMenu') &&
     !disabledModules.includes('mod:pedidos') &&
     (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('mod:pedidos')),

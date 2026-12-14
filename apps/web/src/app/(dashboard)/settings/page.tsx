@@ -17,10 +17,20 @@ import { ORDER_MONITOR_ICONS, BUSINESS_PRESET_LIST, type OrderMonitorIconKey } f
 import { getOrderMonitorIcon } from '@/components/ui/OrderMonitorIcon';
 import AvatarCropModal from '@/components/ui/AvatarCropModal';
 import BankTransferModal from '@/components/billing/BankTransferModal';
+import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
 import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
 import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
 import { resolveTicketSettings } from '@/lib/ticket-printer';
-import { PLAN_TIERS, PLAN_TIER_RANK, PlanTierUI, getPlanTierMeta, fmtARS } from '@/lib/plan-catalog';
+import {
+  DEFAULT_PRICING,
+  buildPlanTiers,
+  fetchLivePricing,
+  PLAN_TIER_RANK,
+  PlanTierUI,
+  PlatformPricingData,
+  getPlanTierMeta,
+  fmtARS,
+} from '@/lib/plan-catalog';
 
 const PLAN_COLORS: Record<string, string> = {
   FREE:       'bg-ivory/10 text-ivory/50 border-ivory/20',
@@ -97,6 +107,12 @@ export default function SettingsPage() {
   const [advancedProfileOpen, setAdvancedProfileOpen] = useState(false);
   const [upgradeBillingCycle, setUpgradeBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY');
   const [upgradeModalPlan, setUpgradeModalPlan] = useState<PlanTierUI | null>(null);
+  const [upgradeCustomModules, setUpgradeCustomModules] = useState<string[] | undefined>(undefined);
+  const [livePricing, setLivePricing] = useState<PlatformPricingData>(DEFAULT_PRICING);
+
+  useEffect(() => {
+    fetchLivePricing().then(setLivePricing);
+  }, []);
 
   // ── Personalización de la Carta Pública ──────────────────────────────────
   const [menuBannerUrl, setMenuBannerUrl] = useState(tenant?.menuBannerUrl ?? '');
@@ -1590,6 +1606,7 @@ export default function SettingsPage() {
 
       {/* ── Tu Plan Activo y Upgrade por Transferencia ──────────────────────── */}
       {activeSection === 'plan' && (
+      <div className="space-y-4">
       <div id="plan" className="scroll-mt-6 bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-gold/10 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -1606,7 +1623,7 @@ export default function SettingsPage() {
               )}
             </div>
             <p className="text-xs text-ivory/45 mt-0.5">
-              Cambiá a un plan superior por transferencia bancaria y desbloqueá nuevos módulos al instante.
+              Cambiá a otro plan o armá tu plan personalizado por transferencia bancaria con activación inmediata.
             </p>
           </div>
           {user?.role === 'ADMIN' && (
@@ -1629,10 +1646,10 @@ export default function SettingsPage() {
           )}
         </div>
 
-        <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-3.5">
-          {PLAN_TIERS.map((tier) => {
+        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {buildPlanTiers(livePricing).filter((t) => t.key !== 'CUSTOM').map((tier) => {
             const isCurrent = tier.key === currentTier.key;
-            const canUpgrade = PLAN_TIER_RANK[tier.key] > currentTierRank;
+            const canUpgrade = PLAN_TIER_RANK[tier.key] > currentTierRank || currentTier.key === 'CUSTOM';
             const price = upgradeBillingCycle === 'ANNUAL' ? tier.annualPrice : tier.monthlyPrice;
             return (
               <div
@@ -1673,10 +1690,13 @@ export default function SettingsPage() {
                 ) : canUpgrade && user?.role === 'ADMIN' ? (
                   <button
                     type="button"
-                    onClick={() => setUpgradeModalPlan(tier)}
+                    onClick={() => {
+                      setUpgradeCustomModules(undefined);
+                      setUpgradeModalPlan(tier);
+                    }}
                     className="w-full py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
                   >
-                    Upgradear a {tier.name}
+                    Cambiar a {tier.name}
                   </button>
                 ) : (
                   <div className="w-full py-2 text-center rounded-xl bg-white/5 border border-ivory/10 text-ivory/40 text-xs font-medium">
@@ -1688,14 +1708,42 @@ export default function SettingsPage() {
           })}
         </div>
       </div>
+
+      {user?.role === 'ADMIN' && (
+        <CustomPlanBuilder
+          pricing={livePricing}
+          initialModules={subscription?.customModules ?? []}
+          billingCycle={upgradeBillingCycle}
+          ctaLabel="Cambiar a Plan Personalizado"
+          onSelectCustomPlan={(modules, monthlyPrice) => {
+            setUpgradeCustomModules(modules);
+            setUpgradeModalPlan({
+              key: 'CUSTOM',
+              name: 'Personalizado',
+              tagline: `${modules.length} módulo(s) elegidos`,
+              description: 'Plan armado a medida',
+              monthlyPrice,
+              annualPrice: Math.round(monthlyPrice * 0.8),
+              maxUsersLabel: modules.includes('hasHR') ? 'Hasta 6 vendedores' : '1 usuario',
+              badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+              features: [],
+            });
+          }}
+        />
+      )}
+      </div>
       )}
 
       {upgradeModalPlan && (
         <BankTransferModal
           mode="upgrade"
           plan={upgradeModalPlan}
+          customModules={upgradeCustomModules}
           billingCycle={upgradeBillingCycle}
-          onClose={() => setUpgradeModalPlan(null)}
+          onClose={() => {
+            setUpgradeModalPlan(null);
+            setUpgradeCustomModules(undefined);
+          }}
           onSuccess={() => {
             refreshSession();
           }}

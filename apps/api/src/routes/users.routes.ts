@@ -60,6 +60,27 @@ router.post('/', async (req: Request, res: Response) => {
     const { tenantId, userId } = req.user!;
     const data = createSchema.parse(req.body);
 
+    // Verificar que el plan incluya administración de vendedores/personal y respetar maxUsers
+    const [sub, currentUserCount] = await Promise.all([
+      prisma.subscription.findUnique({
+        where: { tenantId },
+        select: { hasHR: true, maxUsers: true, plan: true },
+      }),
+      prisma.user.count({ where: { tenantId, deletedAt: null } }),
+    ]);
+    if (sub && !sub.hasHR) {
+      res.status(403).json({
+        error: 'La administración de vendedores y empleados está disponible desde el Plan Plus (o agregando el módulo en Plan Personalizado).',
+      });
+      return;
+    }
+    if (sub && sub.maxUsers && currentUserCount >= sub.maxUsers) {
+      res.status(403).json({
+        error: `Alcanzaste el límite de ${sub.maxUsers} usuarios de tu plan actual. Actualizá tu plan para sumar más vendedores.`,
+      });
+      return;
+    }
+
     const existingEmail = await prisma.user.findUnique({
       where: { tenantId_email: { tenantId, email: data.email } },
     });

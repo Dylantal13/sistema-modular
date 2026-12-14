@@ -17,6 +17,7 @@ interface BankTransferModalProps {
   mode: 'signup' | 'upgrade' | 'renewal';
   plan: PlanTierUI;
   billingCycle: 'MONTHLY' | 'ANNUAL';
+  customModules?: string[];
   onClose: () => void;
   onSuccess?: () => void;
 }
@@ -35,6 +36,7 @@ export default function BankTransferModal({
   mode,
   plan,
   billingCycle,
+  customModules,
   onClose,
   onSuccess,
 }: BankTransferModalProps) {
@@ -126,6 +128,7 @@ export default function BankTransferModal({
       const { data } = await api.post(endpoint, {
         targetPlan: plan.key,
         billingCycle,
+        ...(customModules && customModules.length > 0 ? { customModules } : {}),
         receiptDataUrl,
         receiptFileName,
       });
@@ -175,6 +178,7 @@ export default function BankTransferModal({
           adminEmail: form.adminEmail.trim().toLowerCase(),
           adminPassword: form.adminPassword,
           planKey: plan.key,
+          ...(customModules && customModules.length > 0 ? { customModules } : {}),
           billingCycle,
           receiptDataUrl,
           receiptFileName,

@@ -11,6 +11,7 @@ import { FEATURE_FLAGS, applyPlanToTenant, syncAllTenantFeatures } from '../serv
 import { resolvePlanTier } from '../lib/plan-catalog';
 import { getTelegramConfigStatus, sendTelegramTestMessage } from '../lib/telegram';
 import { evaluateBillingStatus } from '../lib/billing-status';
+import { getPlatformPricing, mergePlatformPricing } from '../lib/pricing-config';
 
 const router = Router();
 
@@ -1169,6 +1170,38 @@ router.put('/billing-config', authenticate, requireSuperAdmin, async (req: Reque
     if (err instanceof z.ZodError) { res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' }); return; }
     console.error('[Platform billing-config PUT]', err);
     res.status(500).json({ error: 'Error al guardar alias de cobro' });
+  }
+});
+
+// ── GET / PUT /api/platform/pricing — Editor exclusivo de precios (planes y módulos) ──
+
+router.get('/pricing', authenticate, requireSuperAdmin, async (_req: Request, res: Response) => {
+  try {
+    const pricing = await getPlatformPricing();
+    res.json(pricing);
+  } catch (err) {
+    console.error('[Platform pricing GET]', err);
+    res.status(500).json({ error: 'Error al cargar precios' });
+  }
+});
+
+router.put('/pricing', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const merged = mergePlatformPricing(req.body);
+    await prisma.platformBillingConfig.upsert({
+      where: { id: 'default' },
+      create: {
+        id: 'default',
+        pricingJson: merged as any,
+      },
+      update: {
+        pricingJson: merged as any,
+      },
+    });
+    res.json(merged);
+  } catch (err) {
+    console.error('[Platform pricing PUT]', err);
+    res.status(500).json({ error: 'Error al guardar precios' });
   }
 });
 

@@ -189,7 +189,8 @@ function printTicket(sale: Sale, tenantName: string) {
 }
 
 export default function VentasPage() {
-  const { tenant } = useAuth();
+  const { tenant, subscription } = useAuth();
+  const showCashier = Boolean(subscription?.hasHR);
 
   const [sales,     setSales]     = useState<Sale[]>([]);
   const [meta,      setMeta]      = useState({ total: 0, page: 1, pages: 1 });
@@ -263,7 +264,7 @@ export default function VentasPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-gold/10">
-                    {['Nro.', 'Fecha', 'Cajero', 'Método', 'Estado ARCA', 'Descuento', 'Total', ''].map((h) => (
+                    {['Nro.', 'Fecha', ...(showCashier ? ['Cajero'] : []), 'Método', 'Estado ARCA', 'Descuento', 'Total', ''].map((h) => (
                       <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-ivory/40 uppercase tracking-wider whitespace-nowrap">
                         {h}
                       </th>
@@ -277,7 +278,7 @@ export default function VentasPage() {
                     <tr key={s.id} className="hover:bg-white/3 transition-colors group">
                       <td className="px-5 py-3.5 font-mono text-xs text-ivory/50">{s.id.slice(-8).toUpperCase()}</td>
                       <td className="px-5 py-3.5 text-ivory/70 whitespace-nowrap text-xs">{fmtDate(s.createdAt)}</td>
-                      <td className="px-5 py-3.5 text-ivory font-medium">{s.user.name}</td>
+                      {showCashier && <td className="px-5 py-3.5 text-ivory font-medium">{s.user.name}</td>}
                       <td className="px-5 py-3.5">
                         <span className={`px-2 py-0.5 text-xs font-medium rounded-lg border ${PM_COLOR[s.paymentMethod]}`}>
                           {PM_LABEL[s.paymentMethod]}
@@ -349,10 +350,12 @@ export default function VentasPage() {
 
             {/* Meta */}
             <div className="grid grid-cols-2 gap-2">
-              <div className="bg-white/5 rounded-xl px-4 py-3">
-                <p className="text-xs text-ivory/40 mb-0.5">Cajero</p>
-                <p className="text-sm font-medium text-ivory">{ticket.user.name}</p>
-              </div>
+              {showCashier && (
+                <div className="bg-white/5 rounded-xl px-4 py-3">
+                  <p className="text-xs text-ivory/40 mb-0.5">Cajero</p>
+                  <p className="text-sm font-medium text-ivory">{ticket.user.name}</p>
+                </div>
+              )}
               <div className="bg-white/5 rounded-xl px-4 py-3">
                 <p className="text-xs text-ivory/40 mb-0.5">Método de pago</p>
                 <span className={`inline-flex px-2 py-0.5 text-xs font-medium rounded-lg border ${PM_COLOR[ticket.paymentMethod]}`}>

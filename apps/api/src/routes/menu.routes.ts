@@ -20,7 +20,13 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
   try {
     const tenant = await prisma.tenant.findUnique({
       where: { slug: req.params.slug },
-      select: { id: true, name: true, slug: true, address: true, phone: true, isActive: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuSortMode: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true },
+      select: {
+        id: true, name: true, slug: true, address: true, phone: true, isActive: true,
+        operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true,
+        menuAccentColor: true, menuSortMode: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true,
+        businessHours: true,
+        subscription: { select: { plan: true, hasOnlineOrders: true } },
+      },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Carta no encontrada' });
@@ -101,7 +107,9 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       now,
     );
 
-    res.json({ tenant, categories, products, promotions, schedule });
+    const canOrderOnline = Boolean(tenant.subscription?.hasOnlineOrders);
+
+    res.json({ tenant, categories, products, promotions, schedule, canOrderOnline });
   } catch (err) {
     console.error('[Menu public GET]', err);
     res.status(500).json({ error: 'Error al cargar la carta' });
@@ -185,10 +193,19 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
         menuHoursEnabled: true,
         menuOrderCutoffMinutes: true,
         businessHours: true,
+        subscription: { select: { plan: true, hasOnlineOrders: true } },
       },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Comercio no encontrado' });
+      return;
+    }
+
+    if (!tenant.subscription?.hasOnlineOrders) {
+      res.status(403).json({
+        error: 'Esta carta digital es solo informativa y no admite pedidos online.',
+        code: 'ONLINE_ORDERS_DISABLED',
+      });
       return;
     }
 

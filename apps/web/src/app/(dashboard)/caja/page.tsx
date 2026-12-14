@@ -225,7 +225,7 @@ export default function CajaPage() {
             <h2 className="text-lg font-bold text-ivory">Control de Caja {openRegisters.length > 1 ? `(${openRegisters.length} activas)` : ''}</h2>
             <p className="text-xs text-ivory/40">
               {register?.status === 'OPEN'
-                ? `${register.terminalName || 'Caja Principal'} · Abierta desde ${fmtDate(register.openedAt)} · ${register.openedBy.name}`
+                ? `${register.terminalName || 'Caja Principal'} · Abierta desde ${fmtDate(register.openedAt)}${subscription?.hasHR ? ` · ${register.openedBy.name}` : ''}`
                 : 'No hay cajas abiertas'}
             </p>
           </div>
@@ -438,7 +438,7 @@ export default function CajaPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gold/10">
-                  {['Apertura', 'Cierre', 'Cajero', 'Monto apertura', 'Monto cierre', 'Diferencia', 'Ventas'].map((h) => (
+                  {['Apertura', 'Cierre', ...(subscription?.hasHR ? ['Cajero'] : []), 'Monto apertura', 'Monto cierre', 'Diferencia', 'Ventas'].map((h) => (
                     <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-ivory/40 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
@@ -448,7 +448,7 @@ export default function CajaPage() {
                   <tr key={r.id} className="hover:bg-white/3 transition-colors">
                     <td className="px-5 py-3.5 text-ivory/70 text-xs">{fmtDate(r.openedAt)}</td>
                     <td className="px-5 py-3.5 text-ivory/70 text-xs">{r.closedAt ? fmtDate(r.closedAt) : '—'}</td>
-                    <td className="px-5 py-3.5 text-ivory">{r.openedBy.name}</td>
+                    {subscription?.hasHR && <td className="px-5 py-3.5 text-ivory">{r.openedBy.name}</td>}
                     <td className="px-5 py-3.5 text-ivory tabular-nums">{fmt(r.openingAmount)}</td>
                     <td className="px-5 py-3.5 text-ivory tabular-nums">{fmt(r.closingAmount)}</td>
                     <td className={`px-5 py-3.5 font-bold tabular-nums ${parseFloat(r.difference ?? '0') < 0 ? 'text-red-400' : 'text-green-400'}`}>{fmt(r.difference)}</td>

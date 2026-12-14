@@ -82,9 +82,12 @@ export interface AuthSubscription {
   hasWhatsapp: boolean;
   hasExpiry: boolean;
   hasMenu?: boolean;
+  hasOnlineOrders?: boolean;
   hasTables?: boolean;
   hasHR?: boolean;
   hasFranchise?: boolean;
+  customModules?: string[];
+  maxUsers?: number;
   planName: string | null;
   paymentStatus?: string | null;
   paymentDueDate?: string | null;

@@ -42,10 +42,12 @@ enum PaymentMethod {
 
 enum SubscriptionPlan {
   FREE
+  MENU_ONLY
   BASIC
   PLUS
   PRO
   ENTERPRISE
+  CUSTOM
 }
 
 enum ExpenseCategory {
@@ -290,14 +292,20 @@ model Subscription {
   hasWhatsapp         Boolean @default(false)
   /// Feature flag: Control de vencimientos y lotes
   hasExpiry           Boolean @default(false)
-  /// Feature flag: Carta Digital QR y Pedidos de Mesas (puede contratarse sola)
+  /// Feature flag: Carta Digital QR (puede contratarse sola en plan Menú QR)
   hasMenu             Boolean @default(false)
+  /// Feature flag: Pedidos online desde Carta Pública y Monitor de Pedidos / KDS (arranca en PLUS)
+  hasOnlineOrders     Boolean @default(false)
   /// Feature flag: Módulo independiente de Gestión de Mesas
   hasTables           Boolean @default(false)
-  /// Feature flag: Gestión avanzada de personal, asistencia y nómina
+  /// Feature flag: Gestión avanzada de personal, vendedores, asistencia y nómina
   hasHR               Boolean @default(false)
   /// Feature flag: Arquitectura Multi-Sucursal y Panel Corporativo de Franquicias
   hasFranchise        Boolean @default(false)
+  /// Módulos seleccionados cuando plan = CUSTOM
+  customModules       String[] @default([])
+  /// Límite de usuarios (1 para MENU_ONLY/BASIC, 6 para PLUS, 999 para PRO)
+  maxUsers            Int      @default(1)
 
   startsAt  DateTime  @default(now())
   expiresAt DateTime?
@@ -1474,8 +1482,10 @@ model ClientAttendance {
 model SubscriptionTransferProof {
   id              String    @id @default(cuid())
   tenantId        String
-  /// BASIC | PLUS | PRO
+  /// MENU_ONLY | BASIC | PLUS | PRO | CUSTOM
   targetPlan      String
+  /// Módulos elegidos cuando targetPlan = CUSTOM
+  customModules   String[]  @default([])
   /// MONTHLY | ANNUAL
   billingCycle    String    @default("MONTHLY")
   amount          Decimal   @db.Decimal(12, 2)
@@ -1775,6 +1785,8 @@ model PlatformBillingConfig {
   bank         String   @default("Brubank")
   cbu          String?  @default("1430001713051574620015")
   instructions String?  @default("Realizá la transferencia al alias indicado y subí el comprobante (imagen o PDF) para obtener acceso inmediato.")
+  /// Precios editables de planes fijos y módulos del plan Personalizado (JSON)
+  pricingJson  Json?
   updatedAt    DateTime @updatedAt
 
   @@map("platform_billing_config")
