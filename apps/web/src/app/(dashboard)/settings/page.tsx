@@ -5,7 +5,7 @@ import {
   Settings, Store, User, Shield, Package, CreditCard,
   BarChart3, Wallet, Truck, Check, Eye, EyeOff, KeyRound,
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
-  ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, Trash2,
+  ChevronDown, ChevronUp, ChevronRight, ArrowLeft, AlertTriangle, CheckCircle2, Trash2,
   MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio, Camera,
   Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send,
 } from 'lucide-react';
@@ -110,7 +110,26 @@ export default function SettingsPage() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
   const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
+  const [activeSection, setActiveSection] = useState<
+    null | 'account' | 'business' | 'modules' | 'plan' | 'integrations' | 'preferences'
+  >(null);
   const [profileSaving, setProfileSaving] = useState(false);
+
+  // Abrir subconfiguración directa si se navega con hash (#plan, #perfil-negocio, #mi-cuenta)
+  useEffect(() => {
+    const syncHash = () => {
+      const hash = window.location.hash.replace('#', '');
+      if (hash === 'perfil-negocio') setActiveSection('business');
+      else if (hash === 'plan') setActiveSection('plan');
+      else if (hash === 'mi-cuenta') {
+        setAccountTab('profile');
+        setActiveSection('account');
+      }
+    };
+    syncHash();
+    window.addEventListener('hashchange', syncHash);
+    return () => window.removeEventListener('hashchange', syncHash);
+  }, []);
   const [sendingEmailCode, setSendingEmailCode] = useState(false);
   const [emailCodeSent, setEmailCodeSent] = useState(false);
   const [devEmailCode, setDevEmailCode] = useState<string | null>(null);
@@ -725,18 +744,161 @@ export default function SettingsPage() {
     },
   ];
 
+  const settingsSections = [
+    {
+      id: 'account' as const,
+      title: 'Comercio y Mi Cuenta',
+      desc: 'Nombre, slug, dirección, foto de perfil, email y PIN de acceso.',
+      icon: Store,
+      badge: tenant?.name || 'Cuenta',
+      visible: true,
+    },
+    {
+      id: 'business' as const,
+      title: 'Rubro y Perfil Operativo',
+      desc: 'Tipo de negocio, modalidades de entrega, catálogo del POS / insumos y turnos.',
+      icon: UtensilsCrossed,
+      badge:
+        tenant?.businessProfile === 'GASTRONOMY'
+          ? 'Gastronomía'
+          : tenant?.businessProfile === 'SERVICES'
+            ? 'Servicios'
+            : tenant?.businessProfile === 'HYBRID'
+              ? 'Híbrido'
+              : 'Comercio',
+      visible: user?.role === 'ADMIN',
+    },
+    {
+      id: 'modules' as const,
+      title: 'Módulos y Empleados',
+      desc: 'Activá o desactivá módulos por grupo y elegí qué ven tus empleados.',
+      icon: Package,
+      badge: `${moduleGroups.reduce((acc, g) => acc + g.items.filter((m) => m.active && !disabledSet.has(m.key)).length, 0)} activos`,
+      visible: true,
+    },
+    {
+      id: 'plan' as const,
+      title: 'Plan y Facturación',
+      desc: 'Tu suscripción actual, comparativa de planes y upgrade por transferencia.',
+      icon: CreditCard,
+      badge: `Plan ${planLabel}`,
+      visible: true,
+    },
+    {
+      id: 'integrations' as const,
+      title: 'Integraciones',
+      desc: 'WhatsApp con bot de avisos de pedidos y Facturación electrónica ARCA / AFIP.',
+      icon: MessageCircle,
+      badge: afipConfig?.configured || whatsappStatus.wsStatus === 'connected' ? 'Configurado' : 'Opcional',
+      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasWhatsapp || subscription?.hasMenu || subscription?.hasBilling),
+    },
+    {
+      id: 'preferences' as const,
+      title: 'Interfaz y Seguridad',
+      desc: 'Cambiar entre Modo Normal / Simplificado y actualizar tu contraseña.',
+      icon: Eye,
+      badge: uiMode === 'SIMPLIFIED' ? 'Simplificado' : 'Normal',
+      visible: true,
+    },
+  ].filter((s) => s.visible);
+
+  const activeSectionMeta = settingsSections.find((s) => s.id === activeSection) ?? null;
+
   return (
-    <div className="space-y-6 max-w-2xl pb-24 md:pb-16 animate-fade-in">
+    <div className="space-y-6 max-w-3xl pb-24 md:pb-16 animate-fade-in">
 
       {/* Header */}
-      <div>
-        <h2 className="text-base font-semibold text-ivory flex items-center gap-2">
-          <Settings className="w-4 h-4 text-gold" /> Configuración
-        </h2>
-        <p className="text-sm text-ivory/40 mt-0.5">Gestioná tu comercio, módulos activos y cuenta</p>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="text-lg font-bold text-ivory flex items-center gap-2">
+            <Settings className="w-5 h-5 text-gold" />
+            {activeSectionMeta ? activeSectionMeta.title : 'Configuración'}
+          </h2>
+          <p className="text-sm text-ivory/45 mt-0.5">
+            {activeSectionMeta
+              ? activeSectionMeta.desc
+              : 'Elegí una sección para configurar tu comercio, módulos, plan e integraciones'}
+          </p>
+        </div>
+        {activeSection && (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection(null);
+              if (window.location.hash) window.history.replaceState(null, '', '/settings');
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-gold/20 text-ivory text-xs font-semibold transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-gold" />
+            Volver a Configuración
+          </button>
+        )}
       </div>
 
+      {/* Hub principal de subconfiguraciones */}
+      {activeSection === null && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {settingsSections.map((sec) => {
+            const Icon = sec.icon;
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => setActiveSection(sec.id)}
+                className="group text-left rounded-2xl bg-navy-light hover:bg-white/[0.06] border border-gold/15 hover:border-gold/40 p-5 flex flex-col justify-between gap-4 transition-all active:scale-[0.99]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-gold/10 border border-gold/25 flex items-center justify-center text-gold flex-shrink-0">
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-ivory/10 text-[10px] font-semibold text-ivory/65 truncate max-w-[130px]">
+                      {sec.badge}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-ivory/30 group-hover:text-gold group-hover:translate-x-0.5 transition-all" />
+                  </div>
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-ivory group-hover:text-gold transition-colors">
+                    {sec.title}
+                  </h3>
+                  <p className="text-xs text-ivory/50 mt-1 leading-relaxed">
+                    {sec.desc}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Barra rápida para cambiar entre subconfiguraciones sin volver atrás */}
+      {activeSection !== null && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {settingsSections.map((sec) => {
+            const Icon = sec.icon;
+            const isCurr = activeSection === sec.id;
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => setActiveSection(sec.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap transition-all flex-shrink-0 ${
+                  isCurr
+                    ? 'bg-gold/15 border-gold/40 text-gold'
+                    : 'bg-navy-light border-ivory/10 text-ivory/60 hover:text-ivory hover:border-ivory/25'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {sec.title}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* ── Comercio y Mi Cuenta unificados ────────────────────────────────── */}
+      {activeSection === 'account' && (
       <div id="mi-cuenta" className="scroll-mt-6 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
         <div className="px-5 py-3 border-b border-gold/10 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 bg-navy p-1 rounded-xl border border-ivory/10">
@@ -1070,9 +1232,10 @@ export default function SettingsPage() {
           </div>
         )}
       </div>
+      )}
 
       {/* ── Perfil Operativo del Comercio (adapta el POS al rubro) ─────────── */}
-      {user?.role === 'ADMIN' && (() => {
+      {activeSection === 'business' && user?.role === 'ADMIN' && (() => {
         const PROFILE_TAG: Record<string, string> = {
           GASTRONOMY: 'Gastronomía',
           RETAIL: 'Comercio',
@@ -1405,6 +1568,7 @@ export default function SettingsPage() {
       })()}
 
       {/* ── Tu Plan Activo y Upgrade por Transferencia ──────────────────────── */}
+      {activeSection === 'plan' && (
       <div id="plan" className="scroll-mt-6 bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-gold/10 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -1503,6 +1667,7 @@ export default function SettingsPage() {
           })}
         </div>
       </div>
+      )}
 
       {upgradeModalPlan && (
         <BankTransferModal
@@ -1517,6 +1682,7 @@ export default function SettingsPage() {
       )}
 
       {/* ── Active modules agrupados por categoría (#17) ────────────────────── */}
+      {activeSection === 'modules' && (
       <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-gold/10">
           <div className="flex items-center gap-2">
@@ -1663,9 +1829,10 @@ export default function SettingsPage() {
           })}
         </div>
       </div>
+      )}
 
       {/* ── WhatsApp Config & Bot de Pedidos (admin only) ───────────────── */}
-      {user?.role === 'ADMIN' && (subscription?.hasWhatsapp || subscription?.hasMenu) && (
+      {activeSection === 'integrations' && user?.role === 'ADMIN' && (subscription?.hasWhatsapp || subscription?.hasMenu) && (
         <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
           <button
             onClick={() => {
@@ -1874,7 +2041,7 @@ export default function SettingsPage() {
       )}
 
       {/* ── AFIP Config (admin only) ────────────────────────────────── */}
-      {user?.role === 'ADMIN' && subscription?.hasBilling && (
+      {activeSection === 'integrations' && user?.role === 'ADMIN' && subscription?.hasBilling && (
         <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
           <button
             onClick={() => setAfipSection((v) => !v)}
@@ -2005,14 +2172,16 @@ export default function SettingsPage() {
       )}
 
       {/* ── Modo Simplificado / Accesible ─────────────────────────────────── */}
+      {activeSection === 'preferences' && (
+      <div className="space-y-4">
       <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Eye className="w-3.5 h-3.5 text-gold/70" />
             <div>
-              <h3 className="text-sm font-semibold text-ivory">Modo Simplificado (Accesible)</h3>
+              <h3 className="text-sm font-semibold text-ivory">Modo de Interfaz</h3>
               <p className="text-[11px] text-ivory/45">
-                Tipografía grande (19px+), alto contraste y solo las 4 acciones esenciales. (La pantalla completa táctil se activa directo desde el POS).
+                Elegí entre la vista clásica con barra lateral o el Modo Simplificado con acceso limpio a todos tus módulos.
               </p>
             </div>
           </div>
@@ -2083,6 +2252,8 @@ export default function SettingsPage() {
           </div>
         )}
       </div>
+      </div>
+      )}
 
     </div>
   );
