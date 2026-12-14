@@ -1243,31 +1243,50 @@ export default function CartaAdminPage() {
             {/* Color de acento */}
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-ivory/75">Color de acento</label>
-              <div className="flex flex-wrap items-center gap-2">
-                {ACCENT_PRESETS.map((c) => (
-                  <button
-                    key={c.value}
-                    type="button"
-                    onClick={() => setMenuAccentColor(c.value)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                      menuAccentColor === c.value
-                        ? 'border-gold bg-white/10 text-ivory'
-                        : 'border-ivory/10 bg-white/5 text-ivory/60 hover:text-ivory'
-                    }`}
-                  >
-                    <span className="w-3.5 h-3.5 rounded-full border border-white/20" style={{ backgroundColor: c.value }} />
-                    {c.label}
-                  </button>
-                ))}
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-ivory/10 bg-white/5 text-ivory/70 cursor-pointer">
-                  <ImageIcon className="w-3.5 h-3.5 text-ivory/50" /> Personalizado
+              <div className="flex flex-wrap items-center gap-3 p-3 rounded-2xl bg-navy border border-ivory/15">
+                <label
+                  className="relative flex items-center gap-3 cursor-pointer group flex-1 min-w-[200px]"
+                  title="Elegir color de acento"
+                >
+                  <span
+                    className="w-11 h-11 rounded-xl border-2 border-white/20 group-hover:border-gold/70 shadow-inner flex-shrink-0 transition-all"
+                    style={{ backgroundColor: menuAccentColor }}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ivory group-hover:text-gold transition-colors">
+                      Elegir color de tu marca
+                    </p>
+                    <p className="text-[11px] text-ivory/45">
+                      Tocá el recuadro para abrir el selector cromático
+                    </p>
+                  </div>
                   <input
                     type="color"
-                    value={menuAccentColor}
+                    value={/^#[0-9a-fA-F]{6}$/.test(menuAccentColor) ? menuAccentColor : '#efba34'}
                     onChange={(e) => setMenuAccentColor(e.target.value)}
-                    className="w-5 h-5 bg-transparent border-0 cursor-pointer"
+                    className="sr-only"
                   />
                 </label>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={menuAccentColor}
+                    onChange={(e) => setMenuAccentColor(e.target.value)}
+                    maxLength={7}
+                    placeholder="#efba34"
+                    className="w-24 bg-white/5 border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs font-mono font-bold text-ivory uppercase text-center outline-none"
+                  />
+                  {menuAccentColor.toLowerCase() !== '#efba34' && (
+                    <button
+                      type="button"
+                      onClick={() => setMenuAccentColor('#efba34')}
+                      className="px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10 text-[11px] font-semibold text-ivory/65 hover:text-ivory transition-colors"
+                    >
+                      Restablecer
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
