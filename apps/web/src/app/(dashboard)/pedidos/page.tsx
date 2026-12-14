@@ -91,12 +91,21 @@ export default function MonitorPedidosPage() {
   const [showStockBar, setShowStockBar] = useState(false);
   const [loading, setLoading] = useState(true);
   const [chargingId, setChargingId] = useState<string | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(
+    () => typeof document !== 'undefined' && Boolean(document.fullscreenElement),
+  );
   const [reprintConfirmOrder, setReprintConfirmOrder] = useState<MenuOrder | null>(null);
   const [cancelConfirmOrder, setCancelConfirmOrder] = useState<MenuOrder | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
   const kdsRef = useRef<HTMLDivElement>(null);
+
+  const sortOrdersDesc = (list: MenuOrder[]) =>
+    [...list].sort((a, b) => {
+      const timeDiff = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      if (timeDiff !== 0) return timeDiff;
+      return b.orderNumber - a.orderNumber;
+    });
 
   const loadOrders = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -105,7 +114,8 @@ export default function MonitorPedidosPage() {
         api.get<MenuOrder[]>('/menu/orders'),
         api.get<{ items: QuickMenuItem[] }>('/menu/items').catch(() => ({ data: { items: [] } })),
       ]);
-      setOrders(Array.isArray(ordRes.data) ? ordRes.data : []);
+      const rawOrders = Array.isArray(ordRes.data) ? ordRes.data : [];
+      setOrders(sortOrdersDesc(rawOrders));
       setMenuItems(Array.isArray(menuRes.data?.items) ? menuRes.data.items : []);
     } catch {
       if (!silent) toast.error('Error al cargar los pedidos');
@@ -129,6 +139,7 @@ export default function MonitorPedidosPage() {
     loadOrders();
     const interval = setInterval(() => loadOrders(true), 10000);
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    onFs();
     document.addEventListener('fullscreenchange', onFs);
     return () => {
       clearInterval(interval);
@@ -142,9 +153,9 @@ export default function MonitorPedidosPage() {
 
   const toggleFullscreen = async () => {
     try {
-      if (!document.fullscreenElement && kdsRef.current) {
-        await kdsRef.current.requestFullscreen();
-      } else if (document.fullscreenElement) {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
         await document.exitFullscreen();
       }
     } catch {
@@ -488,7 +499,14 @@ export default function MonitorPedidosPage() {
   );
 
   return (
-    <div ref={kdsRef} className="space-y-5 bg-navy min-h-full">
+    <div
+      ref={kdsRef}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-50 bg-navy overflow-y-auto p-5 sm:p-8 space-y-5'
+          : 'space-y-5 bg-navy min-h-full'
+      }
+    >
       <TicketFolderHealthBanner />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

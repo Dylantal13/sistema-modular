@@ -2,6 +2,7 @@
 
 import { useState, useEffect, ReactNode } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
@@ -15,6 +16,9 @@ import ProductTour from '@/components/onboarding/ProductTour';
 import SimplifiedShell from '@/components/simplified/SimplifiedShell';
 import BillingGraceBanner from '@/components/billing/BillingGraceBanner';
 import AccountSuspendedScreen from '@/components/billing/AccountSuspendedScreen';
+
+const PersistentPosPage = dynamic(() => import('@/app/(dashboard)/pos/page'), { ssr: false });
+const PersistentPedidosPage = dynamic(() => import('@/app/(dashboard)/pedidos/page'), { ssr: false });
 
 const DEFAULT_EMPLOYEE_MODULES = ['hasPOS', 'mod:inventory', 'hasMenu'];
 
@@ -63,15 +67,21 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [workspaceMounted, setWorkspaceMounted] = useState(
+    () => pathname === '/pos' || pathname === '/pedidos',
+  );
 
   // Sincronización en tiempo real: si el admin cambia módulos o permisos de empleados, actualizar al instante
   useRealtime(['tenant:updated'], () => {
     refreshSession();
   });
 
-  // Cierra el sidebar en mobile al cambiar de ruta
+  // Cierra el sidebar en mobile al cambiar de ruta y activa el workspace persistente POS <-> Pedidos
   useEffect(() => {
     setSidebarOpen(false);
+    if (pathname === '/pos' || pathname === '/pedidos') {
+      setWorkspaceMounted(true);
+    }
   }, [pathname]);
 
   useEffect(() => {
@@ -144,18 +154,50 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     </div>
   ) : children;
 
+  const isPos = pathname === '/pos';
+  const isPedidos = pathname === '/pedidos';
+  const isPosOrPedidos = (isPos || isPedidos) && !isRouteRestricted;
+  const disabledModules = tenant?.disabledModules ?? [];
+  const canMountPos = Boolean(
+    subscription?.hasPOS &&
+    !disabledModules.includes('hasPOS') &&
+    (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('hasPOS')),
+  );
+  const canMountPedidos = Boolean(
+    subscription?.hasMenu &&
+    !disabledModules.includes('hasMenu') &&
+    !disabledModules.includes('mod:pedidos') &&
+    (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('mod:pedidos')),
+  );
+
+  const persistentWorkspace = workspaceMounted ? (
+    <div className={clsx(isPosOrPedidos ? (isPos ? 'h-full' : 'min-h-full pb-8 md:pb-10') : 'hidden')}>
+      {canMountPos && (
+        <div className={isPos ? 'h-full' : 'hidden'}>
+          <PersistentPosPage />
+        </div>
+      )}
+      {canMountPedidos && (
+        <div className={isPedidos ? 'min-h-full' : 'hidden'}>
+          <PersistentPedidosPage />
+        </div>
+      )}
+    </div>
+  ) : null;
+
   if (isSimplifiedMode) {
     return (
       <div className="min-h-screen flex flex-col bg-navy">
         <BillingGraceBanner />
         <div className="flex-1 min-h-0">
-          <SimplifiedShell>{renderedContent}</SimplifiedShell>
+          <SimplifiedShell>
+            {persistentWorkspace}
+            {!isPosOrPedidos && renderedContent}
+          </SimplifiedShell>
         </div>
       </div>
     );
   }
-
-  const isPos = pathname === '/pos';
 
   return (
     <div className="flex h-screen bg-navy overflow-hidden">
@@ -171,18 +213,21 @@ export default function DashboardShell({ children }: DashboardShellProps) {
             isPos ? 'p-4 md:p-6' : 'p-4 md:p-6 pb-10',
           )}
         >
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={pathname}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className={clsx(isPos ? 'h-full' : 'min-h-full pb-8 md:pb-10')}
-            >
-              {renderedContent}
-            </motion.div>
-          </AnimatePresence>
+          {persistentWorkspace}
+          {!isPosOrPedidos && (
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={pathname}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                className="min-h-full pb-8 md:pb-10"
+              >
+                {renderedContent}
+              </motion.div>
+            </AnimatePresence>
+          )}
         </main>
       </div>
       <ProductTour />

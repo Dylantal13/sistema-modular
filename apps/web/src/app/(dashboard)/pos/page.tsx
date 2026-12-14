@@ -132,7 +132,9 @@ export default function POSPage() {
   );
   const { isTabletMode, isSimplifiedMode, setUiMode } = useUiMode();
   const [confirmSimpleCharge, setConfirmSimpleCharge] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(
+    () => typeof document !== 'undefined' && Boolean(document.fullscreenElement),
+  );
   const posContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -143,6 +145,7 @@ export default function POSPage() {
         setUiMode('STANDARD');
       }
     };
+    onFsChange();
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, [isTabletMode, setUiMode]);
@@ -150,7 +153,7 @@ export default function POSPage() {
   const toggleFullscreenPos = async () => {
     try {
       if (!document.fullscreenElement) {
-        await posContainerRef.current?.requestFullscreen?.();
+        await document.documentElement.requestFullscreen?.();
         setIsFullscreen(true);
         await setUiMode('TABLET');
       } else {
@@ -1052,6 +1055,21 @@ export default function POSPage() {
                 className="flex-shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-xl bg-navy-light hover:bg-white/10 text-ivory/75 hover:text-gold border border-gold/20 hover:border-gold/45 transition-all"
               >
                 <Settings className="w-4 h-4" />
+              </Link>
+            )}
+            {pedidosEnabled && (
+              <Link
+                href="/pedidos"
+                title="Ir a Pedidos"
+                className={clsx(
+                  'flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl border transition-all font-semibold text-xs',
+                  isFullscreen
+                    ? 'h-12 px-3.5 bg-gold/15 hover:bg-gold/25 border-gold/40 text-gold'
+                    : 'h-9 px-3 bg-white/5 hover:bg-gold/15 border-ivory/15 hover:border-gold/35 text-ivory/80 hover:text-gold',
+                )}
+              >
+                <ChefHat className={isFullscreen ? 'w-4 h-4' : 'w-3.5 h-3.5'} />
+                <span className="hidden sm:inline">Pedidos</span>
               </Link>
             )}
             {!isSimplifiedMode && (
