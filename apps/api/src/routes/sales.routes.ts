@@ -27,6 +27,7 @@ const createSaleSchema = z.object({
   cashRegisterId: z.string().optional().nullable(),
   tableSessionId: z.string().optional().nullable(),
   assignTurn: z.boolean().optional(),
+  sendToOrders: z.boolean().optional(),
 });
 
 const saleWhereClause = (tenantId: string) => ({
@@ -149,7 +150,7 @@ router.post('/', async (req: Request, res: Response) => {
       if (openRegs.length === 1) resolvedCashRegisterId = openRegs[0].id;
     }
 
-    const sale = await prisma.$transaction(async (tx) => {
+    const { sale, createdOrderId, createdOrderNumber } = await prisma.$transaction(async (tx) => {
       // Descuento atómico de stock (INVENTORY físico y MENU con trackMenuStock)
       await deductProductStockTx(
         tx,
@@ -157,17 +158,36 @@ router.post('/', async (req: Request, res: Response) => {
         body.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
       );
 
-      // Calcular número de turno diario si está habilitado en el comercio y solicitado
+      // Si se envía a Pedidos o se asigna turno, unificamos el número diario (#orderNumber === #turnNumber)
       let turnNumber: number | null = null;
       let turnStatus: string | null = null;
-      if (body.assignTurn !== false) {
+      const shouldSendToOrders = Boolean(body.sendToOrders && !body.tableSessionId);
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      if (shouldSendToOrders) {
+        const [lastOrder, lastTurn] = await Promise.all([
+          tx.menuOrder.findFirst({
+            where: { tenantId, createdAt: { gte: today } },
+            orderBy: { orderNumber: 'desc' },
+            select: { orderNumber: true },
+          }),
+          tx.sale.findFirst({
+            where: { tenantId, createdAt: { gte: today }, turnNumber: { not: null } },
+            orderBy: { turnNumber: 'desc' },
+            select: { turnNumber: true },
+          }),
+        ]);
+        const nextNum = Math.max(lastOrder?.orderNumber ?? 0, lastTurn?.turnNumber ?? 0) + 1;
+        turnNumber = nextNum;
+        turnStatus = 'WAITING';
+      } else if (body.assignTurn !== false) {
         const tenantCfg = await tx.tenant.findUnique({
           where: { id: tenantId },
           select: { posTurnEnabled: true },
         });
         if (body.assignTurn === true || tenantCfg?.posTurnEnabled) {
-          const today = new Date();
-          today.setHours(0, 0, 0, 0);
           const lastTurn = await tx.sale.findFirst({
             where: { tenantId, createdAt: { gte: today }, turnNumber: { not: null } },
             orderBy: { turnNumber: 'desc' },
@@ -178,7 +198,7 @@ router.post('/', async (req: Request, res: Response) => {
         }
       }
 
-      return tx.sale.create({
+      const createdSale = await tx.sale.create({
         data: {
           tenantId,
           userId,
@@ -195,10 +215,46 @@ router.post('/', async (req: Request, res: Response) => {
         },
         include: { items: true },
       });
+
+      let orderId: string | null = null;
+      let orderNum: number | null = null;
+      if (shouldSendToOrders && turnNumber !== null) {
+        const orderItemsJson = itemsData.map((it) => {
+          const prod = products.find((p) => p.id === it.productId);
+          return {
+            productId: it.productId,
+            name: prod?.name ?? 'Producto',
+            quantity: it.quantity,
+            unitPrice: it.unitPrice,
+            subtotal: it.subtotal,
+          };
+        });
+        const createdOrder = await tx.menuOrder.create({
+          data: {
+            tenantId,
+            orderNumber: turnNumber,
+            orderType: 'TAKEAWAY',
+            customerName: 'Mostrador (POS)',
+            status: 'PENDING',
+            items: orderItemsJson,
+            total,
+            notes: sanitizedNotes,
+            saleId: createdSale.id,
+          },
+          select: { id: true, orderNumber: true },
+        });
+        orderId = createdOrder.id;
+        orderNum = createdOrder.orderNumber;
+      }
+
+      return { sale: createdSale, createdOrderId: orderId, createdOrderNumber: orderNum };
     });
 
     realtimeBus.publish(tenantId, 'sale:created', { entityId: sale.id, actorId: userId });
     realtimeBus.publish(tenantId, 'menu:updated', { entityId: sale.id, actorId: userId });
+    if (createdOrderId) {
+      realtimeBus.publish(tenantId, 'kds:updated', { entityId: createdOrderId, actorId: userId });
+    }
     if (resolvedCashRegisterId) {
       realtimeBus.publish(tenantId, 'cash:updated', { entityId: resolvedCashRegisterId, actorId: userId });
     }
@@ -215,7 +271,7 @@ router.post('/', async (req: Request, res: Response) => {
       },
     });
 
-    res.status(201).json(sale);
+    res.status(201).json({ ...sale, orderNumber: createdOrderNumber });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
       res.status(400).json({ error: 'Datos inválidos', details: err.errors });

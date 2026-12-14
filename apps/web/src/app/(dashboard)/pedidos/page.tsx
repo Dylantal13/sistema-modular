@@ -175,6 +175,11 @@ export default function MonitorPedidosPage() {
                 {order.orderType === 'DELIVERY' ? 'DELIVERY' : 'RETIRO'}
               </span>
             )}
+            {order.saleId && (
+              <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-bold text-emerald-300">
+                ✓ Pagado en POS
+              </span>
+            )}
           </div>
           {order.customerName && (
             <p className="text-xs text-ivory/70 mt-1">{order.customerName}</p>
