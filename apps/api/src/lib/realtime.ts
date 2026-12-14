@@ -7,6 +7,7 @@ export type RealtimeEventType =
   | 'menu:updated'
   | 'cash:updated'
   | 'sale:created'
+  | 'tenant:updated'
   | 'ping';
 
 export interface RealtimePayload {

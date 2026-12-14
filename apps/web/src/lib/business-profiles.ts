@@ -75,7 +75,7 @@ export const BUSINESS_PROFILES: Record<BusinessProfileKey, BusinessProfilePreset
     operatesWithTables: true,
     posTurnEnabled: true,
     orderMonitorIcon: 'chef',
-    monitorLabel: 'Monitor Cocina',
+    monitorLabel: 'Pedidos',
     defaultDisabledModules: ['mod:inventory', 'hasAppointments', 'mod:abonos', 'hasQuotes'],
   },
   RETAIL: {
@@ -87,7 +87,7 @@ export const BUSINESS_PROFILES: Record<BusinessProfileKey, BusinessProfilePreset
     operatesWithTables: false,
     posTurnEnabled: false,
     orderMonitorIcon: 'package',
-    monitorLabel: 'Monitor Pedidos',
+    monitorLabel: 'Pedidos',
     defaultDisabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'hasAppointments', 'mod:abonos'],
   },
   SERVICES: {
@@ -99,7 +99,7 @@ export const BUSINESS_PROFILES: Record<BusinessProfileKey, BusinessProfilePreset
     operatesWithTables: false,
     posTurnEnabled: false,
     orderMonitorIcon: 'clipboard',
-    monitorLabel: 'Cola Servicios',
+    monitorLabel: 'Pedidos',
     defaultDisabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'hasExpiry'],
   },
   HYBRID: {
@@ -111,7 +111,7 @@ export const BUSINESS_PROFILES: Record<BusinessProfileKey, BusinessProfilePreset
     operatesWithTables: true,
     posTurnEnabled: true,
     orderMonitorIcon: 'bell',
-    monitorLabel: 'Monitor Pedidos',
+    monitorLabel: 'Pedidos',
     defaultDisabledModules: [],
   },
 };

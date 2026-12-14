@@ -8,12 +8,15 @@ import { clsx } from 'clsx';
 import { Lock } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useUiMode } from '@/context/UiModeContext';
+import { useRealtime } from '@/context/RealtimeContext';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import ProductTour from '@/components/onboarding/ProductTour';
 import SimplifiedShell from '@/components/simplified/SimplifiedShell';
 import BillingGraceBanner from '@/components/billing/BillingGraceBanner';
 import AccountSuspendedScreen from '@/components/billing/AccountSuspendedScreen';
+
+const DEFAULT_EMPLOYEE_MODULES = ['hasPOS', 'mod:inventory', 'hasMenu'];
 
 const ROUTE_MODULE_GUARD: Record<string, string> = {
   '/pos':              'hasPOS',
@@ -28,18 +31,43 @@ const ROUTE_MODULE_GUARD: Record<string, string> = {
   '/expiry':           'hasExpiry',
   '/cotizaciones':     'hasQuotes',
   '/inventory':        'mod:inventory',
+  '/billing':          'hasBilling',
+  '/clientes':         'hasCRM',
+  '/devoluciones':     'hasReturns',
 };
+
+const ADMIN_ONLY_ROUTES = new Set([
+  '/dashboard',
+  '/settings',
+  '/employees',
+  '/audit',
+  '/franquicias',
+  '/notificaciones',
+  '/gastos',
+  '/financiero',
+  '/proveedores',
+  '/compras',
+  '/pedidos-auto',
+  '/cuenta-corriente',
+  '/stats',
+  '/live',
+]);
 
 interface DashboardShellProps {
   children: ReactNode;
 }
 
 export default function DashboardShell({ children }: DashboardShellProps) {
-  const { isAuthenticated, isLoading, tenant, user, subscription } = useAuth();
+  const { isAuthenticated, isLoading, tenant, user, subscription, refreshSession } = useAuth();
   const { isSimplifiedMode } = useUiMode();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Sincronización en tiempo real: si el admin cambia módulos o permisos de empleados, actualizar al instante
+  useRealtime(['tenant:updated'], () => {
+    refreshSession();
+  });
 
   // Cierra el sidebar en mobile al cambiar de ruta
   useEffect(() => {
@@ -51,6 +79,20 @@ export default function DashboardShell({ children }: DashboardShellProps) {
       router.push('/login');
     }
   }, [isAuthenticated, isLoading, router]);
+
+  const employeeAllowedSet = new Set(tenant?.employeeAllowedModules ?? DEFAULT_EMPLOYEE_MODULES);
+  const guardKey = ROUTE_MODULE_GUARD[pathname];
+  const isEmployeeBlockedRoute = Boolean(
+    isAuthenticated &&
+    user?.role === 'EMPLOYEE' &&
+    (ADMIN_ONLY_ROUTES.has(pathname) || (guardKey && !employeeAllowedSet.has(guardKey))),
+  );
+
+  useEffect(() => {
+    if (!isLoading && isEmployeeBlockedRoute && pathname !== '/pos') {
+      router.replace('/pos');
+    }
+  }, [isLoading, isEmployeeBlockedRoute, pathname, router]);
 
   if (isLoading) {
     return (
@@ -70,21 +112,28 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     return <AccountSuspendedScreen />;
   }
 
-  // Restricción consistente por rubro / módulos deshabilitados al navegar por URL directa
-  const guardKey = ROUTE_MODULE_GUARD[pathname];
-  const isRouteRestricted = Boolean(guardKey && (tenant?.disabledModules ?? []).includes(guardKey));
+  // Restricción consistente por rubro / módulos deshabilitados / permisos de empleados al navegar por URL directa
+  const isRouteRestricted = Boolean(
+    (guardKey && (tenant?.disabledModules ?? []).includes(guardKey)) ||
+    (pathname === '/mesas' && tenant?.operatesWithTables === false) ||
+    isEmployeeBlockedRoute,
+  );
   const renderedContent = isRouteRestricted ? (
     <div className="max-w-lg mx-auto py-16 text-center space-y-4">
       <div className="w-12 h-12 rounded-2xl bg-gold/10 border border-gold/25 flex items-center justify-center mx-auto">
         <Lock className="w-6 h-6 text-gold" />
       </div>
-      <h2 className="text-lg font-bold text-ivory">Módulo desactivado para tu rubro actual</h2>
+      <h2 className="text-lg font-bold text-ivory">
+        {isEmployeeBlockedRoute ? 'Sección reservada para administradores' : 'Módulo desactivado para tu rubro actual'}
+      </h2>
       <p className="text-sm text-ivory/55">
-        Esta sección está oculta según la configuración del negocio. Podés habilitarla nuevamente desde Configuración si la necesitás.
+        {isEmployeeBlockedRoute
+          ? 'Tu cuenta de empleado no tiene habilitado este módulo. Un administrador puede habilitarlo desde Configuración.'
+          : 'Esta sección está oculta según la configuración del negocio. Podés habilitarla nuevamente desde Configuración si la necesitás.'}
       </p>
       <div className="flex justify-center gap-2 pt-2">
-        <Link href="/dashboard" className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-ivory text-xs font-bold">
-          Volver al Inicio
+        <Link href={user?.role === 'EMPLOYEE' ? '/pos' : '/dashboard'} className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-ivory text-xs font-bold">
+          {user?.role === 'EMPLOYEE' ? 'Volver al POS' : 'Volver al Inicio'}
         </Link>
         {user?.role === 'ADMIN' && (
           <Link href="/settings" className="px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold">

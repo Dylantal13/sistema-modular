@@ -10,6 +10,7 @@ export type RealtimeEventType =
   | 'menu:updated'
   | 'cash:updated'
   | 'sale:created'
+  | 'tenant:updated'
   | 'ping';
 
 export interface RealtimeMessage {
@@ -71,8 +72,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         'table:updated',
         'session:updated',
         'kds:updated',
+        'menu:updated',
         'cash:updated',
         'sale:created',
+        'tenant:updated',
         'ping',
       ];
       for (const evt of eventTypes) {

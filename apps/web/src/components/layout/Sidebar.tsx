@@ -49,7 +49,9 @@ import BrandLogo from '@/components/ui/BrandLogo';
 import { getPlanTierMeta, getRequiredPlanNameForFeature } from '@/lib/plan-catalog';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
 import { resolveDomainLabels } from '@/lib/business-profiles';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useRealtime } from '@/context/RealtimeContext';
+import api from '@/lib/api';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 
 const SIDEBAR_MIN_WIDTH = 216;
 const SIDEBAR_MAX_WIDTH = 340;
@@ -82,7 +84,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard',    label: 'Inicio',           icon: LayoutDashboard, flag: null,              group: 'operacion' },
   { href: '/pos',          label: 'Punto de Venta',   icon: ShoppingCart,    flag: 'hasPOS',          group: 'operacion' },
   { href: '/mesas',        label: 'Mesas',            icon: Armchair,        flag: 'hasTables',       group: 'operacion' },
-  { href: '/pedidos',      label: 'Monitor Pedidos',  icon: ChefHat,         flag: 'hasMenu',         moduleKey: 'mod:pedidos', group: 'operacion' },
+  { href: '/pedidos',      label: 'Pedidos',          icon: ChefHat,         flag: 'hasMenu',         moduleKey: 'mod:pedidos', group: 'operacion' },
   { href: '/promociones',  label: 'Promociones',      icon: Percent,         flag: 'hasPOS',          moduleKey: 'mod:promociones', group: 'operacion' },
   { href: '/ventas',       label: 'Ventas',           icon: Receipt,         flag: 'hasPOS',          moduleKey: 'mod:ventas', group: 'operacion' },
   { href: '/caja',         label: 'Caja',             icon: Wallet,          flag: 'hasCashRegister', group: 'operacion' },
@@ -109,10 +111,10 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/financiero',       label: 'Finanzas',         icon: TrendingUp,    flag: 'hasFinancialReports', adminOnly: true, group: 'finanzas' },
 
   // Administración
-  { href: '/employees',      label: 'Personal',          icon: Users,       flag: null,               adminOnly: true, group: 'sistema' },
+  { href: '/employees',      label: 'Personal',          icon: Users,       flag: null,               moduleKey: 'mod:employees', adminOnly: true, group: 'sistema' },
   { href: '/franquicias',    label: 'Franquicias HQ',    icon: Building2,   flag: 'hasFranchise',     adminOnly: true, group: 'sistema' },
   { href: '/notificaciones', label: 'Alertas',           icon: Bell,        flag: 'hasNotifications', adminOnly: true, group: 'sistema' },
-  { href: '/audit',          label: 'Auditoría',      icon: ShieldCheck, flag: null,               adminOnly: true, group: 'sistema' },
+  { href: '/audit',          label: 'Auditoría',      icon: ShieldCheck, flag: null,               moduleKey: 'mod:audit', adminOnly: true, group: 'sistema' },
   { href: '/settings',       label: 'Configuración',  icon: Settings,    flag: null,               adminOnly: true, group: 'sistema' },
 ];
 
@@ -257,6 +259,34 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   };
 
   const disabledSet = new Set(tenant?.disabledModules ?? []);
+  const pedidosVisible = Boolean(subscription?.hasMenu && !disabledSet.has('hasMenu') && !disabledSet.has('mod:pedidos'));
+  const [pendingOrdersCount, setPendingOrdersCount] = useState<number>(0);
+
+  const fetchPendingOrdersCount = useCallback(async () => {
+    if (!pedidosVisible) {
+      setPendingOrdersCount(0);
+      return;
+    }
+    try {
+      const { data } = await api.get<Array<{ status: string }>>('/menu/orders');
+      if (Array.isArray(data)) {
+        setPendingOrdersCount(data.filter((o) => o.status === 'PENDING').length);
+      }
+    } catch {
+      // silent
+    }
+  }, [pedidosVisible]);
+
+  useEffect(() => {
+    fetchPendingOrdersCount();
+    if (!pedidosVisible) return;
+    const id = setInterval(fetchPendingOrdersCount, 30_000);
+    return () => clearInterval(id);
+  }, [fetchPendingOrdersCount, pedidosVisible]);
+
+  useRealtime(['kds:updated', 'menu:updated', 'sale:created'], () => {
+    fetchPendingOrdersCount();
+  });
 
   // Si el comercio contrató SOLO Carta Digital (hasMenu sin hasPOS), ocultar Inventario/Categorías redundantes
   const isMenuOnly = Boolean(subscription?.hasMenu && !subscription?.hasPOS);
@@ -273,12 +303,23 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     });
   }, [tenant?.orderMonitorIcon, tenant?.businessProfile, tenant?.businessPreset]);
 
+  const employeeAllowedSet = useMemo(
+    () => new Set(tenant?.employeeAllowedModules ?? ['hasPOS', 'mod:inventory', 'hasMenu']),
+    [tenant?.employeeAllowedModules],
+  );
+
   const roleFiltered = dynamicNavItems.filter((item) => {
     if (item.adminOnly && user?.role !== 'ADMIN') return false;
     if (isMenuOnly && (item.href === '/inventory' || item.href === '/categories')) return false;
+    if (item.href === '/mesas' && tenant?.operatesWithTables === false) return false;
     // Ocultar módulos que el propio comercio desactivó en Configuración > Módulos de tu plan
     if (item.flag && disabledSet.has(String(item.flag))) return false;
     if (item.moduleKey && disabledSet.has(item.moduleKey)) return false;
+    // Restricción dinámica por módulo para empleados (configurable en Configuración > Módulos)
+    if (user?.role === 'EMPLOYEE') {
+      const empKey = item.moduleKey ?? (item.flag ? String(item.flag) : null);
+      if (!empKey || !employeeAllowedSet.has(empKey)) return false;
+    }
     return true;
   });
 
@@ -519,7 +560,26 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                             />
                           )}
                           <Icon className={clsx('relative z-10 w-4 h-4 flex-shrink-0', isActive ? 'text-gold' : 'text-ivory/40 group-hover:text-ivory/80')} />
+                          {item.href === '/pedidos' && pendingOrdersCount > 0 && collapsed && (
+                            <span
+                              title={`${pendingOrdersCount} pedido(s) pendiente(s)`}
+                              className="hidden md:flex absolute top-1 right-1 z-20 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-extrabold items-center justify-center shadow ring-2 ring-navy-light animate-pulse"
+                            >
+                              {pendingOrdersCount > 99 ? '99+' : pendingOrdersCount}
+                            </span>
+                          )}
                           <span className={clsx('relative z-10 flex-1 truncate', collapsed && 'md:hidden')}>{item.label}</span>
+                          {item.href === '/pedidos' && pendingOrdersCount > 0 && (
+                            <span
+                              title={`${pendingOrdersCount} pedido(s) pendiente(s)`}
+                              className={clsx(
+                                'relative z-10 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-extrabold tabular-nums shadow-sm shadow-red-500/40 animate-pulse flex-shrink-0',
+                                collapsed && 'md:hidden',
+                              )}
+                            >
+                              {pendingOrdersCount > 99 ? '99+' : pendingOrdersCount}
+                            </span>
+                          )}
                           {!collapsed && (
                             <GripVertical className="hidden md:block relative z-10 w-3 h-3 text-ivory/40 opacity-0 group-hover:opacity-100 cursor-grab flex-shrink-0 transition-opacity" />
                           )}
@@ -533,8 +593,8 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             );
           })}
 
-          {/* Módulos disponibles para upgrade (colapsado por defecto para cero ruido) */}
-          {lockedItems.length > 0 && !collapsed && (
+          {/* Módulos disponibles para upgrade (solo ADMIN, colapsado por defecto) */}
+          {user?.role === 'ADMIN' && lockedItems.length > 0 && !collapsed && (
             <div className="pt-2 border-t border-ivory/10">
               <button
                 type="button"

@@ -77,9 +77,13 @@ router.get('/', async (req: Request, res: Response) => {
     if (forSale) {
       const tenant = await prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { posCatalogSource: true },
+        select: { posCatalogSource: true, businessProfile: true },
       });
-      const source = tenant?.posCatalogSource ?? 'INVENTORY';
+      // En Gastronomía el POS muestra únicamente productos del Menú QR (los insumos/inventario quedan aparte)
+      const source =
+        tenant?.businessProfile === 'GASTRONOMY'
+          ? 'MENU'
+          : (tenant?.posCatalogSource ?? 'INVENTORY');
       if (source === 'MENU') {
         scopeFilter = { scope: 'MENU' };
       } else if (source === 'BOTH') {

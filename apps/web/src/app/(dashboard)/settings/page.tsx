@@ -108,6 +108,8 @@ export default function SettingsPage() {
 
   // ── Profile editing with security verification (#18) ─────────────────────
   const [editingProfile, setEditingProfile] = useState(false);
+  const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
+  const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
   const [profileSaving, setProfileSaving] = useState(false);
   const [sendingEmailCode, setSendingEmailCode] = useState(false);
   const [emailCodeSent, setEmailCodeSent] = useState(false);
@@ -294,12 +296,23 @@ export default function SettingsPage() {
     if (modes.length === 0) modes = ['TAKEAWAY'];
     setSavingDelivery(true);
     try {
+      const currentDisabled = new Set(tenant?.disabledModules ?? []);
+      if (nextOperates) {
+        currentDisabled.delete('hasTables');
+      } else {
+        currentDisabled.add('hasTables');
+      }
       await api.patch('/auth/tenant', {
         operatesWithTables: nextOperates,
         deliveryModes: modes,
+        disabledModules: Array.from(currentDisabled),
       });
       await refreshSession();
-      toast.success('Modalidades de entrega actualizadas');
+      toast.success(
+        nextOperates
+          ? 'Modalidades de entrega actualizadas'
+          : 'Modalidades actualizadas · Módulo de Mesas ocultado',
+      );
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'Error al guardar modalidades');
     } finally {
@@ -411,7 +424,19 @@ export default function SettingsPage() {
           current.add(depKey);
         }
       }
-      await api.patch('/auth/tenant', { disabledModules: Array.from(current) });
+      const patchPayload: Record<string, unknown> = { disabledModules: Array.from(current) };
+      if (flagKey === 'hasTables') {
+        const curModes = tenant?.deliveryModes && tenant.deliveryModes.length > 0
+          ? tenant.deliveryModes
+          : ['TABLE', 'TAKEAWAY', 'DELIVERY'];
+        let nextModes = willEnable
+          ? Array.from(new Set(['TABLE', ...curModes]))
+          : curModes.filter((m) => m !== 'TABLE');
+        if (nextModes.length === 0) nextModes = ['TAKEAWAY'];
+        patchPayload.operatesWithTables = willEnable;
+        patchPayload.deliveryModes = nextModes;
+      }
+      await api.patch('/auth/tenant', patchPayload);
       await refreshSession();
       toast.success(willEnable ? 'Módulo activado en tu panel' : 'Módulo ocultado del panel');
     } catch (err: any) {
@@ -430,7 +455,20 @@ export default function SettingsPage() {
         if (shouldDisable) current.add(k);
         else current.delete(k);
       }
-      await api.patch('/auth/tenant', { disabledModules: Array.from(current) });
+      const patchPayload: Record<string, unknown> = { disabledModules: Array.from(current) };
+      if (activeKeys.includes('hasTables')) {
+        const enableTables = !shouldDisable;
+        const curModes = tenant?.deliveryModes && tenant.deliveryModes.length > 0
+          ? tenant.deliveryModes
+          : ['TABLE', 'TAKEAWAY', 'DELIVERY'];
+        let nextModes = enableTables
+          ? Array.from(new Set(['TABLE', ...curModes]))
+          : curModes.filter((m) => m !== 'TABLE');
+        if (nextModes.length === 0) nextModes = ['TAKEAWAY'];
+        patchPayload.operatesWithTables = enableTables;
+        patchPayload.deliveryModes = nextModes;
+      }
+      await api.patch('/auth/tenant', patchPayload);
       await refreshSession();
       toast.success(
         shouldDisable
@@ -587,16 +625,57 @@ export default function SettingsPage() {
   const planLabel = currentTier.name;
 
   const disabledSet = new Set(tenant?.disabledModules ?? []);
+  const employeeAllowedSet = new Set(tenant?.employeeAllowedModules ?? ['hasPOS', 'mod:inventory', 'hasMenu']);
+
+  const EMPLOYEE_ELIGIBLE_MODULES = new Set([
+    'hasPOS',
+    'hasTables',
+    'mod:pedidos',
+    'mod:promociones',
+    'mod:ventas',
+    'hasCashRegister',
+    'hasReturns',
+    'mod:inventory',
+    'hasMenu',
+    'hasExpiry',
+    'hasCRM',
+    'mod:abonos',
+    'hasAppointments',
+    'hasQuotes',
+    'hasBilling',
+  ]);
+
+  const handleToggleEmployeeModule = async (flagKey: string, label: string) => {
+    if (user?.role !== 'ADMIN') return;
+    setTogglingMod(`emp:${flagKey}`);
+    try {
+      const next = new Set(tenant?.employeeAllowedModules ?? ['hasPOS', 'mod:inventory', 'hasMenu']);
+      const willAllow = !next.has(flagKey);
+      if (willAllow) next.add(flagKey);
+      else next.delete(flagKey);
+      await api.patch('/auth/tenant', { employeeAllowedModules: Array.from(next) });
+      await refreshSession();
+      toast.success(
+        willAllow
+          ? `"${label}" ahora visible para empleados`
+          : `"${label}" ocultado para empleados`,
+      );
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al actualizar acceso de empleados');
+    } finally {
+      setTogglingMod(null);
+    }
+  };
 
   const moduleGroups = [
     {
       title: 'Operación / Ventas',
       items: [
         { key: 'hasPOS',          label: 'Punto de Venta (POS)',    desc: 'Cobro rápido en mostrador y celular.',                       icon: Package,         active: subscription?.hasPOS },
-        { key: 'hasTables',       label: 'Gestión de Mesas',        desc: 'Mapa visual de salón, comandas, marchas al KDS y división de cuentas.', icon: UtensilsCrossed, active: subscription?.hasTables },
+        { key: 'hasTables',       label: 'Mesas',                   desc: 'Mapa visual de salón, comandas, marchas a Pedidos y división de cuentas.', icon: UtensilsCrossed, active: subscription?.hasTables },
         { key: 'mod:promociones', label: 'Promociones y Descuentos',desc: 'Reglas de descuento por producto o rubro (requiere POS).',  icon: Percent,         active: subscription?.hasPOS },
         { key: 'mod:ventas',      label: 'Historial de Ventas',     desc: 'Listado de tickets y comprobantes emitidos (requiere POS).', icon: Receipt,         active: subscription?.hasPOS },
-        { key: 'mod:pedidos',     label: 'Monitor de Pedidos / KDS',desc: 'Tablero de cocina en tiempo real (requiere Carta Digital).', icon: ChefHat,         active: subscription?.hasMenu },
+        { key: 'mod:pedidos',     label: 'Pedidos',                 desc: 'Tablero de pedidos en tiempo real (requiere Carta Digital).', icon: ChefHat,         active: subscription?.hasMenu },
         { key: 'hasCashRegister', label: 'Control de Caja',         desc: 'Apertura, cierre, arqueo y movimientos diarios.',            icon: Wallet,          active: subscription?.hasCashRegister },
         { key: 'hasReturns',      label: 'Devoluciones',            desc: 'Reintegros y reposición automática de stock.',               icon: RotateCcw,       active: subscription?.hasReturns },
       ],
@@ -637,9 +716,11 @@ export default function SettingsPage() {
         { key: 'hasLiveDashboard', label: 'Panel en Vivo',           desc: 'KPIs y actividad operativa en tiempo real.',              icon: Radio,         active: subscription?.hasLiveDashboard },
         { key: 'hasWhatsapp',      label: 'WhatsApp Notificaciones', desc: 'Bot de pedidos, envío de remitos y avisos por WhatsApp.', icon: MessageCircle, active: subscription?.hasWhatsapp },
         { key: 'hasNotifications', label: 'Alertas y Notificaciones',desc: 'Reglas automáticas de stock bajo y vencimientos.',        icon: Shield,        active: subscription?.hasNotifications },
-        { key: 'hasHR',            label: 'Personal, Asistencia y Nómina', desc: 'Permisos RBAC, fichajes, horas extras, sueldos e impuestos.', icon: UserRound, active: subscription?.hasHR },
+        { key: 'mod:employees',    label: 'Personal y Usuarios',     desc: 'Alta de empleados, roles, PIN operativo y permisos por módulo.', icon: UserRound,     active: true },
+        { key: 'hasHR',            label: 'Nómina y Asistencia (RRHH)', desc: 'Fichajes, horas extras, liquidación de sueldos e impuestos.', icon: UserRound, active: subscription?.hasHR },
         { key: 'hasFranchise',     label: 'Franquicias / Multi-Sucursal', desc: 'Panel HQ comparativo, catálogo centralizado y regalías.', icon: Store,         active: subscription?.hasFranchise },
         { key: 'hasEcommerce',     label: 'E-commerce',              desc: 'Integración con tienda online y sincronización.',         icon: Store,         active: subscription?.hasEcommerce },
+        { key: 'mod:audit',        label: 'Auditoría',               desc: 'Registro histórico de acciones críticas del sistema.',    icon: Shield,        active: true },
       ],
     },
   ];
@@ -655,24 +736,58 @@ export default function SettingsPage() {
         <p className="text-sm text-ivory/40 mt-0.5">Gestioná tu comercio, módulos activos y cuenta</p>
       </div>
 
-      {/* ── Store info (editable por ADMIN) ─────────────────────────────────── */}
-      <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Store className="w-3.5 h-3.5 text-gold/60" />
-            <h3 className="text-sm font-semibold text-ivory">Información del comercio</h3>
+      {/* ── Comercio y Mi Cuenta unificados ────────────────────────────────── */}
+      <div id="mi-cuenta" className="scroll-mt-6 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+        <div className="px-5 py-3 border-b border-gold/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 bg-navy p-1 rounded-xl border border-ivory/10">
+            <button
+              type="button"
+              onClick={() => setAccountTab('store')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                accountTab === 'store'
+                  ? 'bg-gold text-navy shadow-sm'
+                  : 'text-ivory/60 hover:text-ivory'
+              }`}
+            >
+              <Store className="w-3.5 h-3.5" />
+              Información del comercio
+            </button>
+            <button
+              type="button"
+              onClick={() => setAccountTab('profile')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                accountTab === 'profile'
+                  ? 'bg-gold text-navy shadow-sm'
+                  : 'text-ivory/60 hover:text-ivory'
+              }`}
+            >
+              <User className="w-3.5 h-3.5" />
+              Mi cuenta
+            </button>
           </div>
-          {user?.role === 'ADMIN' && !editingStore && (
+
+          {accountTab === 'store' && user?.role === 'ADMIN' && !editingStore && (
             <button
               type="button"
               onClick={() => setEditingStore(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
             >
-              <Pencil className="w-3 h-3" /> Editar
+              <Pencil className="w-3 h-3" /> Editar comercio
+            </button>
+          )}
+          {accountTab === 'profile' && !editingProfile && (
+            <button
+              type="button"
+              onClick={() => setEditingProfile(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
+            >
+              <Pencil className="w-3 h-3" /> Editar perfil y seguridad
             </button>
           )}
         </div>
-        <div className="px-5 py-4 space-y-3">
+
+        {accountTab === 'store' ? (
+          <div className="px-5 py-4 space-y-3">
           {editingStore ? (
             <div className="space-y-3">
               <div>
@@ -759,7 +874,201 @@ export default function SettingsPage() {
               </Row>
             </>
           )}
-        </div>
+          </div>
+        ) : (
+          <div className="px-5 py-4 space-y-4">
+            {/* Foto de perfil con recorte interactivo */}
+            <div className="flex items-center justify-between gap-4 pb-3 border-b border-ivory/10">
+              <div className="flex items-center gap-3.5">
+                <div className="relative w-14 h-14 rounded-full overflow-hidden bg-gradient-to-br from-gold to-gold-dark flex items-center justify-center text-navy text-lg font-extrabold flex-shrink-0 ring-2 ring-gold/30">
+                  {user?.avatarUrl ? (
+                    <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
+                  ) : (
+                    user?.name?.charAt(0).toUpperCase() ?? '?'
+                  )}
+                  {avatarSaving && (
+                    <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+                      <Loader2 className="w-5 h-5 animate-spin text-gold" />
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-ivory">Foto de perfil</p>
+                  <p className="text-xs text-ivory/45">JPG, PNG o WebP con recorte circular integrado</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleSelectAvatarFile}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={avatarSaving}
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-semibold transition-colors disabled:opacity-50"
+                >
+                  <Camera className="w-3.5 h-3.5" /> {user?.avatarUrl ? 'Cambiar foto' : 'Subir foto'}
+                </button>
+                {user?.avatarUrl && (
+                  <button
+                    type="button"
+                    disabled={avatarSaving}
+                    onClick={handleRemoveAvatar}
+                    title="Quitar foto de perfil"
+                    className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 transition-colors disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {cropSrc && (
+              <AvatarCropModal
+                imageSrc={cropSrc}
+                onCancel={() => setCropSrc(null)}
+                onConfirm={handleConfirmAvatarCrop}
+              />
+            )}
+
+            {editingProfile ? (
+              <form onSubmit={handleSaveProfile} className="space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-ivory/55 mb-1">Nombre *</label>
+                    <input
+                      required
+                      value={profileForm.name}
+                      onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                      className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-ivory/55 mb-1">Email *</label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="email"
+                        required
+                        value={profileForm.email}
+                        onChange={(e) => {
+                          setProfileForm({ ...profileForm, email: e.target.value });
+                          setEmailCodeSent(false);
+                        }}
+                        className="flex-1 bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                      />
+                      {profileForm.email.trim().toLowerCase() !== (user?.email ?? '').toLowerCase() && (
+                        <button
+                          type="button"
+                          disabled={sendingEmailCode}
+                          onClick={handleRequestEmailCode}
+                          className="px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-[11px] font-semibold whitespace-nowrap disabled:opacity-50"
+                        >
+                          {sendingEmailCode ? 'Enviando...' : 'Enviar código'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {emailCodeSent && (
+                  <div className="p-3 rounded-xl bg-gold/10 border border-gold/25 space-y-2">
+                    <label className="block text-xs font-semibold text-gold">
+                      Código de verificación enviado al nuevo correo
+                    </label>
+                    <input
+                      value={profileForm.emailVerificationCode}
+                      onChange={(e) => setProfileForm({ ...profileForm, emailVerificationCode: e.target.value })}
+                      placeholder="Ingresá los 6 dígitos"
+                      className="w-full bg-navy border border-gold/30 rounded-xl px-3 py-2 text-sm text-ivory font-mono tracking-widest outline-none"
+                    />
+                    {devEmailCode && (
+                      <p className="text-[11px] text-ivory/60">Modo desarrollo · Código: <strong className="text-gold">{devEmailCode}</strong></p>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-ivory/55 mb-1">Nueva contraseña (opcional)</label>
+                    <input
+                      type="password"
+                      value={profileForm.newPassword}
+                      onChange={(e) => setProfileForm({ ...profileForm, newPassword: e.target.value })}
+                      placeholder="Dejar vacío para no cambiar"
+                      className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-ivory/55 mb-1">PIN operativo de 4 dígitos (opcional)</label>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={profileForm.pin}
+                      onChange={(e) => setProfileForm({ ...profileForm, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+                      placeholder="••••"
+                      className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory tracking-[0.4em] text-center outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-1.5">
+                  <label className="block text-xs font-semibold text-amber-300">
+                    Verificación de seguridad: ingresá tu contraseña actual *
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={profileForm.currentPassword}
+                    onChange={(e) => setProfileForm({ ...profileForm, currentPassword: e.target.value })}
+                    placeholder="Tu contraseña actual para confirmar cambios"
+                    className="w-full bg-navy border border-amber-500/30 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingProfile(false);
+                      setEmailCodeSent(false);
+                      setDevEmailCode(null);
+                    }}
+                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white/5 text-ivory/60 hover:text-ivory text-xs font-medium"
+                  >
+                    <X className="w-3.5 h-3.5" /> Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={profileSaving}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                  >
+                    {profileSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                    Confirmar y guardar
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <Row label="Nombre">{user?.name ?? '—'}</Row>
+                <Row label="Email">{user?.email ?? '—'}</Row>
+                <Row label="Rol">
+                  <span className={`px-2 py-0.5 rounded-lg border text-xs font-semibold ${
+                    user?.role === 'ADMIN'
+                      ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                      : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                  }`}>
+                    {user?.role === 'ADMIN' ? 'Administrador' : 'Empleado'}
+                  </span>
+                </Row>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ── Perfil Operativo del Comercio (adapta el POS al rubro) ─────────── */}
@@ -770,15 +1079,25 @@ export default function SettingsPage() {
           SERVICES: 'Servicios',
           HYBRID: 'Híbrido',
         };
+        const activeProfile = tenant?.businessProfile ?? 'RETAIL';
         const currentSourceLabel =
-          tenant?.posCatalogSource === 'MENU'
-            ? 'Solo Carta'
-            : tenant?.posCatalogSource === 'BOTH'
-              ? 'Carta + Inventario'
-              : 'Solo Inventario';
-        const currentMonitorLabel =
-          ORDER_MONITOR_ICONS.find((i) => i.key === (tenant?.orderMonitorIcon ?? 'chef'))?.label.split(' ')[0] ?? 'Cocina';
-        const isCustomHybrid = !tenant?.businessPreset && (tenant?.businessProfile ?? 'RETAIL') === 'HYBRID';
+          activeProfile === 'GASTRONOMY'
+            ? 'POS: Menú QR'
+            : activeProfile === 'SERVICES'
+              ? 'POS: Servicios'
+              : activeProfile === 'RETAIL'
+                ? 'POS: Inventario'
+                : tenant?.posCatalogSource === 'MENU'
+                  ? 'POS: Solo Carta'
+                  : tenant?.posCatalogSource === 'BOTH'
+                    ? 'POS: Carta + Inventario'
+                    : 'POS: Solo Inventario';
+        const isCustomHybrid = !tenant?.businessPreset && activeProfile === 'HYBRID';
+        const showDeliveryModes =
+          activeProfile === 'GASTRONOMY' ||
+          activeProfile === 'HYBRID' ||
+          Boolean(subscription?.hasMenu && !disabledSet.has('hasMenu'));
+        const gastroInventoryEnabled = !disabledSet.has('mod:inventory');
 
         return (
         <div id="perfil-negocio" className="scroll-mt-6 bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
@@ -788,12 +1107,12 @@ export default function SettingsPage() {
               <div>
                 <h3 className="text-sm font-semibold text-ivory">Rubro y Perfil Operativo</h3>
                 <p className="text-[11px] text-ivory/45">
-                  Elegí tu rubro para adaptar automáticamente módulos, POS, etiquetas y carta sin borrar datos existentes.
+                  Elegí tu rubro para adaptar automáticamente módulos, POS, etiquetas y modalidades sin borrar datos existentes.
                 </p>
               </div>
             </div>
             <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/5 border border-ivory/10 text-ivory/65">
-              {currentSourceLabel} · {tenant?.posTurnEnabled ? 'Con turnos' : 'Sin turnos'} · {disabledSet.has('mod:pedidos') ? 'Monitor oculto' : `Monitor ${currentMonitorLabel}`}
+              {currentSourceLabel} · {tenant?.posTurnEnabled ? 'Con turnos' : 'Sin turnos'} · {disabledSet.has('mod:pedidos') ? 'Pedidos oculto' : 'Pedidos activo'}
             </span>
           </div>
 
@@ -884,6 +1203,54 @@ export default function SettingsPage() {
               </button>
             </div>
 
+            {/* Modalidades de entrega integradas en Rubro y Perfil Operativo */}
+            {showDeliveryModes && (
+              <div className="rounded-xl border border-ivory/10 bg-navy/40 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <p className="text-xs font-semibold text-ivory">Modalidades de entrega y atención</p>
+                    <p className="text-[11px] text-ivory/45">
+                      Elegí qué modalidades ven tus clientes al hacer pedidos desde la Carta Digital QR.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'TABLE',    label: 'En mesa' },
+                    { id: 'TAKEAWAY', label: 'Retiro' },
+                    { id: 'DELIVERY', label: 'Delivery' },
+                  ].map((m) => {
+                    const active = storeForm.deliveryModes.includes(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        disabled={savingDelivery}
+                        onClick={() => {
+                          const next = active
+                            ? storeForm.deliveryModes.filter((x) => x !== m.id)
+                            : [...storeForm.deliveryModes, m.id];
+                          if (next.length === 0) {
+                            toast.error('Debe quedar al menos una modalidad activa');
+                            return;
+                          }
+                          handleSaveDeliveryConfig(next.includes('TABLE'), next);
+                        }}
+                        className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all flex items-center justify-center gap-1.5 ${
+                          active
+                            ? 'bg-gold/15 border-gold/40 text-gold'
+                            : 'bg-white/5 border-ivory/10 text-ivory/45 hover:text-ivory'
+                        } disabled:opacity-35 disabled:cursor-not-allowed`}
+                      >
+                        {active && <Check className="w-3.5 h-3.5" />}
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Ajustes avanzados colapsables en un solo bloque ordenado */}
             <div className="rounded-xl border border-ivory/10 bg-navy/40 overflow-hidden">
               <button
@@ -892,9 +1259,15 @@ export default function SettingsPage() {
                 className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] transition-colors"
               >
                 <div>
-                  <p className="text-xs font-semibold text-ivory">Ajustes avanzados del POS y Monitor</p>
+                  <p className="text-xs font-semibold text-ivory">Ajustes avanzados del POS y Pedidos</p>
                   <p className="text-[11px] text-ivory/45">
-                    Catálogo del POS (Carta / Inventario / Insumos), sistema de turnos numéricos e ícono del monitor.
+                    {activeProfile === 'GASTRONOMY'
+                      ? 'Control de insumos e inventario aparte, turnos numéricos en POS e ícono de Pedidos.'
+                      : activeProfile === 'RETAIL'
+                        ? 'Catálogo de inventario en POS, turnos numéricos y visibilidad de Pedidos.'
+                        : activeProfile === 'SERVICES'
+                          ? 'Catálogo de servicios en POS, turnos numéricos y visibilidad de Pedidos.'
+                          : 'Catálogo del POS (Carta / Inventario), sistema de turnos numéricos e ícono de Pedidos.'}
                   </p>
                 </div>
                 {advancedProfileOpen ? (
@@ -906,59 +1279,119 @@ export default function SettingsPage() {
 
               {advancedProfileOpen && (
                 <div className="px-4 pb-4 pt-2 border-t border-ivory/10 space-y-4">
-                  {/* 1. Qué catálogo muestra el POS (unifica Insumos en Gastronomía) */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-semibold text-ivory">Catálogo del POS e Insumos</p>
-                      <p className="text-[11px] text-ivory/45">
-                        {tenant?.businessProfile === 'GASTRONOMY'
-                          ? 'En Gastronomía: "Solo Carta" oculta Inventario; "Carta + Inventario" activa Gestión de Insumos y Stock.'
-                          : 'Elegí si el POS cobra desde Inventario/Servicios, Carta Digital QR o ambos.'}
-                      </p>
-                    </div>
-                    <div className="flex gap-1.5 flex-shrink-0">
-                      {([
-                        { id: 'INVENTORY', label: 'Solo Inventario' },
-                        { id: 'MENU',      label: 'Solo Carta' },
-                        { id: 'BOTH',      label: 'Carta + Inventario' },
-                      ] as const).map((src) => (
-                        <button
-                          key={src.id}
-                          type="button"
-                          disabled={savingProfileCfg}
-                          onClick={async () => {
-                            setSavingProfileCfg(true);
-                            try {
-                              const currentDisabled = tenant?.disabledModules ?? [];
-                              const payload: Record<string, unknown> = { posCatalogSource: src.id };
-                              if (tenant?.businessProfile === 'GASTRONOMY') {
-                                payload.disabledModules =
-                                  src.id === 'MENU'
-                                    ? [...new Set([...currentDisabled, 'mod:inventory'])]
-                                    : currentDisabled.filter((m) => m !== 'mod:inventory');
-                              }
-                              await api.patch('/auth/tenant', payload);
-                              await refreshSession();
-                              toast.success(`Catálogo del POS: ${src.label}`);
-                            } catch {
-                              toast.error('Error al actualizar catálogo del POS');
-                            } finally {
-                              setSavingProfileCfg(false);
-                            }
-                          }}
-                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
-                            (tenant?.posCatalogSource ?? 'INVENTORY') === src.id
-                              ? 'bg-gold text-navy border-gold'
-                              : 'bg-white/5 border-ivory/15 text-ivory/65 hover:text-ivory'
+                  {/* 1. Catálogo del POS e Insumos adaptado al rubro */}
+                  {activeProfile === 'GASTRONOMY' ? (
+                    <div className="rounded-xl bg-white/[0.03] border border-ivory/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-xs font-semibold text-ivory">Insumos e Inventario (aparte del POS)</p>
+                          <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-gold text-[10px] font-bold">
+                            POS: Solo Menú QR
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-ivory/45 mt-0.5">
+                          En Gastronomía, el POS muestra únicamente los platos y bebidas del Menú QR. Activá este switch si querés llevar control interno de insumos e inventario en su propio módulo.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={gastroInventoryEnabled}
+                        disabled={savingProfileCfg}
+                        onClick={async () => {
+                          setSavingProfileCfg(true);
+                          try {
+                            const currentDisabled = tenant?.disabledModules ?? [];
+                            const nextDisabled = gastroInventoryEnabled
+                              ? [...new Set([...currentDisabled, 'mod:inventory'])]
+                              : currentDisabled.filter((m) => m !== 'mod:inventory');
+                            await api.patch('/auth/tenant', {
+                              posCatalogSource: 'MENU',
+                              disabledModules: nextDisabled,
+                            });
+                            await refreshSession();
+                            toast.success(
+                              gastroInventoryEnabled
+                                ? 'Insumos e Inventario ocultado (POS sigue en Menú QR)'
+                                : 'Módulo de Insumos e Inventario habilitado (no aparece en el POS)',
+                            );
+                          } catch {
+                            toast.error('Error al actualizar Insumos e Inventario');
+                          } finally {
+                            setSavingProfileCfg(false);
+                          }
+                        }}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0 ${
+                          gastroInventoryEnabled ? 'bg-gold' : 'bg-white/15 hover:bg-white/25'
+                        } disabled:opacity-50`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-navy shadow transition-transform ${
+                            gastroInventoryEnabled ? 'translate-x-6' : 'translate-x-1'
                           }`}
-                        >
-                          {src.label}
-                        </button>
-                      ))}
+                        />
+                      </button>
                     </div>
-                  </div>
+                  ) : activeProfile === 'RETAIL' || activeProfile === 'SERVICES' ? (
+                    <div className="rounded-xl bg-white/[0.03] border border-ivory/10 p-3.5 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold text-ivory">
+                          {activeProfile === 'SERVICES' ? 'Catálogo del POS: Servicios' : 'Catálogo del POS: Inventario'}
+                        </p>
+                        <p className="text-[11px] text-ivory/45 mt-0.5">
+                          {activeProfile === 'SERVICES'
+                            ? 'El POS cobra directamente desde tu catálogo de servicios sin mezclar carta gastronómica.'
+                            : 'El POS cobra directamente desde tu inventario con control de stock y SKU.'}
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-gold/15 border border-gold/30 text-gold text-[11px] font-bold flex-shrink-0">
+                        {activeProfile === 'SERVICES' ? 'Servicios' : 'Inventario'}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold text-ivory">Catálogo del POS</p>
+                        <p className="text-[11px] text-ivory/45">
+                          En modo Híbrido podés elegir si el POS cobra desde Inventario, Carta Digital QR o ambos.
+                        </p>
+                      </div>
+                      <div className="flex gap-1.5 flex-shrink-0">
+                        {([
+                          { id: 'INVENTORY', label: 'Solo Inventario' },
+                          { id: 'MENU',      label: 'Solo Carta' },
+                          { id: 'BOTH',      label: 'Carta + Inventario' },
+                        ] as const).map((src) => (
+                          <button
+                            key={src.id}
+                            type="button"
+                            disabled={savingProfileCfg}
+                            onClick={async () => {
+                              setSavingProfileCfg(true);
+                              try {
+                                await api.patch('/auth/tenant', { posCatalogSource: src.id });
+                                await refreshSession();
+                                toast.success(`Catálogo del POS: ${src.label}`);
+                              } catch {
+                                toast.error('Error al actualizar catálogo del POS');
+                              } finally {
+                                setSavingProfileCfg(false);
+                              }
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
+                              (tenant?.posCatalogSource ?? 'INVENTORY') === src.id
+                                ? 'bg-gold text-navy border-gold'
+                                : 'bg-white/5 border-ivory/15 text-ivory/65 hover:text-ivory'
+                            }`}
+                          >
+                            {src.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
-                  {/* 2. Turnos + Monitor lado a lado */}
+                  {/* 2. Turnos + Pedidos lado a lado */}
                   <div className="pt-3 border-t border-ivory/10 grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="rounded-xl bg-white/[0.03] border border-ivory/10 p-3 flex items-center justify-between gap-3">
                       <div>
@@ -995,14 +1428,14 @@ export default function SettingsPage() {
 
                     <div className="rounded-xl bg-white/[0.03] border border-ivory/10 p-3 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-semibold text-ivory">Monitor de Pedidos</p>
+                        <p className="text-xs font-semibold text-ivory">Módulo de Pedidos</p>
                         <button
                           type="button"
                           disabled={savingProfileCfg}
                           onClick={() => handleToggleModule('mod:pedidos')}
                           className="text-[11px] font-semibold text-gold hover:underline"
                         >
-                          {disabledSet.has('mod:pedidos') ? 'Mostrar monitor' : 'Ocultar monitor'}
+                          {disabledSet.has('mod:pedidos') ? 'Mostrar Pedidos' : 'Ocultar Pedidos'}
                         </button>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
@@ -1048,217 +1481,6 @@ export default function SettingsPage() {
         </div>
         );
       })()}
-
-      {/* ── User profile editable con verificación de seguridad (#18) ───────── */}
-      <div id="mi-cuenta" className="scroll-mt-6 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <User className="w-3.5 h-3.5 text-gold/60" />
-            <h3 className="text-sm font-semibold text-ivory">Mi cuenta</h3>
-          </div>
-          {!editingProfile && (
-            <button
-              type="button"
-              onClick={() => setEditingProfile(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
-            >
-              <Pencil className="w-3 h-3" /> Editar perfil y seguridad
-            </button>
-          )}
-        </div>
-        <div className="px-5 py-4 space-y-4">
-          {/* Foto de perfil con recorte interactivo */}
-          <div className="flex items-center justify-between gap-4 pb-3 border-b border-ivory/10">
-            <div className="flex items-center gap-3.5">
-              <div className="relative w-14 h-14 rounded-full overflow-hidden bg-gradient-to-br from-gold to-gold-dark flex items-center justify-center text-navy text-lg font-extrabold flex-shrink-0 ring-2 ring-gold/30">
-                {user?.avatarUrl ? (
-                  <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
-                ) : (
-                  user?.name?.charAt(0).toUpperCase() ?? '?'
-                )}
-                {avatarSaving && (
-                  <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                    <Loader2 className="w-5 h-5 animate-spin text-gold" />
-                  </div>
-                )}
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-ivory">Foto de perfil</p>
-                <p className="text-xs text-ivory/45">JPG, PNG o WebP con recorte circular integrado</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <input
-                ref={avatarInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleSelectAvatarFile}
-                className="hidden"
-              />
-              <button
-                type="button"
-                disabled={avatarSaving}
-                onClick={() => avatarInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-semibold transition-colors disabled:opacity-50"
-              >
-                <Camera className="w-3.5 h-3.5" /> {user?.avatarUrl ? 'Cambiar foto' : 'Subir foto'}
-              </button>
-              {user?.avatarUrl && (
-                <button
-                  type="button"
-                  disabled={avatarSaving}
-                  onClick={handleRemoveAvatar}
-                  title="Quitar foto de perfil"
-                  className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 transition-colors disabled:opacity-50"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {cropSrc && (
-            <AvatarCropModal
-              imageSrc={cropSrc}
-              onCancel={() => setCropSrc(null)}
-              onConfirm={handleConfirmAvatarCrop}
-            />
-          )}
-
-          {editingProfile ? (
-            <form onSubmit={handleSaveProfile} className="space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-ivory/55 mb-1">Nombre *</label>
-                  <input
-                    required
-                    value={profileForm.name}
-                    onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-ivory/55 mb-1">Email *</label>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="email"
-                      required
-                      value={profileForm.email}
-                      onChange={(e) => {
-                        setProfileForm({ ...profileForm, email: e.target.value });
-                        setEmailCodeSent(false);
-                      }}
-                      className="flex-1 bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
-                    />
-                    {profileForm.email.trim().toLowerCase() !== (user?.email ?? '').toLowerCase() && (
-                      <button
-                        type="button"
-                        disabled={sendingEmailCode}
-                        onClick={handleRequestEmailCode}
-                        className="px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-[11px] font-semibold whitespace-nowrap disabled:opacity-50"
-                      >
-                        {sendingEmailCode ? 'Enviando...' : 'Enviar código'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {emailCodeSent && (
-                <div className="p-3 rounded-xl bg-gold/10 border border-gold/25 space-y-2">
-                  <label className="block text-xs font-semibold text-gold">
-                    Código de verificación enviado al nuevo correo
-                  </label>
-                  <input
-                    value={profileForm.emailVerificationCode}
-                    onChange={(e) => setProfileForm({ ...profileForm, emailVerificationCode: e.target.value })}
-                    placeholder="Ingresá los 6 dígitos"
-                    className="w-full bg-navy border border-gold/30 rounded-xl px-3 py-2 text-sm text-ivory font-mono tracking-widest outline-none"
-                  />
-                  {devEmailCode && (
-                    <p className="text-[11px] text-ivory/60">Modo desarrollo · Código: <strong className="text-gold">{devEmailCode}</strong></p>
-                  )}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-ivory/55 mb-1">Nueva contraseña (opcional)</label>
-                  <input
-                    type="password"
-                    value={profileForm.newPassword}
-                    onChange={(e) => setProfileForm({ ...profileForm, newPassword: e.target.value })}
-                    placeholder="Dejar vacío para no cambiar"
-                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-ivory/55 mb-1">PIN operativo de 4 dígitos (opcional)</label>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    value={profileForm.pin}
-                    onChange={(e) => setProfileForm({ ...profileForm, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
-                    placeholder="••••"
-                    className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory tracking-[0.4em] text-center outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-1.5">
-                <label className="block text-xs font-semibold text-amber-300">
-                  Verificación de seguridad: ingresá tu contraseña actual *
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={profileForm.currentPassword}
-                  onChange={(e) => setProfileForm({ ...profileForm, currentPassword: e.target.value })}
-                  placeholder="Tu contraseña actual para confirmar cambios"
-                  className="w-full bg-navy border border-amber-500/30 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingProfile(false);
-                    setEmailCodeSent(false);
-                    setDevEmailCode(null);
-                  }}
-                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white/5 text-ivory/60 hover:text-ivory text-xs font-medium"
-                >
-                  <X className="w-3.5 h-3.5" /> Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={profileSaving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
-                >
-                  {profileSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                  Confirmar y guardar
-                </button>
-              </div>
-            </form>
-          ) : (
-            <>
-              <Row label="Nombre">{user?.name ?? '—'}</Row>
-              <Row label="Email">{user?.email ?? '—'}</Row>
-              <Row label="Rol">
-                <span className={`px-2 py-0.5 rounded-lg border text-xs font-semibold ${
-                  user?.role === 'ADMIN'
-                    ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
-                    : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                }`}>
-                  {user?.role === 'ADMIN' ? 'Administrador' : 'Empleado'}
-                </span>
-              </Row>
-            </>
-          )}
-        </div>
-      </div>
 
       {/* ── Tu Plan Activo y Upgrade por Transferencia ──────────────────────── */}
       <div id="plan" className="scroll-mt-6 bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
@@ -1372,58 +1594,6 @@ export default function SettingsPage() {
         />
       )}
 
-      {/* ── Modalidades de entrega / atención (#03) ────────────────────────── */}
-      {user?.role === 'ADMIN' && (
-        <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-gold/10">
-            <div className="flex items-center gap-2">
-              <UtensilsCrossed className="w-3.5 h-3.5 text-gold/60" />
-              <h3 className="text-sm font-semibold text-ivory">Modalidades de entrega</h3>
-            </div>
-            <p className="text-xs text-ivory/45 mt-0.5">
-              Elegí qué modalidades ven tus clientes al hacer pedidos desde la Carta Digital.
-            </p>
-          </div>
-          <div className="px-5 py-4">
-            <p className="text-xs font-semibold text-ivory/60 mb-2">Modalidades activas para clientes</p>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: 'TABLE',    label: 'En mesa' },
-                { id: 'TAKEAWAY', label: 'Retiro' },
-                { id: 'DELIVERY', label: 'Delivery' },
-              ].map((m) => {
-                const active = storeForm.deliveryModes.includes(m.id);
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    disabled={savingDelivery}
-                    onClick={() => {
-                      const next = active
-                        ? storeForm.deliveryModes.filter((x) => x !== m.id)
-                        : [...storeForm.deliveryModes, m.id];
-                      if (next.length === 0) {
-                        toast.error('Debe quedar al menos una modalidad activa');
-                        return;
-                      }
-                      handleSaveDeliveryConfig(next.includes('TABLE'), next);
-                    }}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all flex items-center justify-center gap-1.5 ${
-                      active
-                        ? 'bg-gold/15 border-gold/40 text-gold'
-                        : 'bg-white/5 border-ivory/10 text-ivory/45 hover:text-ivory'
-                    } disabled:opacity-35 disabled:cursor-not-allowed`}
-                  >
-                    {active && <Check className="w-3.5 h-3.5" />}
-                    {m.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ── Active modules agrupados por categoría (#17) ────────────────────── */}
       <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-gold/10">
@@ -1432,26 +1602,52 @@ export default function SettingsPage() {
             <h3 className="text-sm font-semibold text-ivory">Módulos de tu plan</h3>
           </div>
           <p className="text-xs text-ivory/40 mt-0.5">
-            Activá o desactivá los módulos incluidos en tu plan organizados por área funcional
+            Activá o desactivá módulos por grupo y elegí cuáles pueden ver tus empleados (se actualiza al instante)
           </p>
         </div>
-        <div className="px-5 py-4 space-y-5">
+        <div className="px-5 py-4 space-y-2.5">
           {moduleGroups.map((group) => {
             const includedKeys = group.items.filter((m) => m.active).map((m) => m.key);
-            const anyEnabled = includedKeys.some((k) => !disabledSet.has(k));
+            const enabledCount = includedKeys.filter((k) => !disabledSet.has(k)).length;
+            const anyEnabled = enabledCount > 0;
             const isGroupBusy = togglingMod === `group:${group.title}`;
+            const isOpen = Boolean(openModuleGroups[group.title]);
             return (
-            <div key={group.title} className="space-y-2">
-              <div className="flex items-center justify-between gap-2 border-b border-gold/10 pb-1.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-gold/80">
-                  {group.title}
-                </p>
+            <div key={group.title} className="rounded-xl border border-gold/15 bg-navy/40 overflow-hidden">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setOpenModuleGroups((prev) => ({ ...prev, [group.title]: !prev[group.title] }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setOpenModuleGroups((prev) => ({ ...prev, [group.title]: !prev[group.title] }));
+                  }
+                }}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 hover:bg-white/[0.03] transition-colors cursor-pointer select-none"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {isOpen ? (
+                    <ChevronUp className="w-4 h-4 text-gold flex-shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-ivory/50 flex-shrink-0" />
+                  )}
+                  <p className="text-xs font-bold uppercase tracking-wider text-gold/90 truncate">
+                    {group.title}
+                  </p>
+                  <span className="px-2 py-0.5 rounded-full bg-white/5 border border-ivory/10 text-[10px] font-semibold text-ivory/60 tabular-nums flex-shrink-0">
+                    {enabledCount}/{includedKeys.length} activos
+                  </span>
+                </div>
                 {user?.role === 'ADMIN' && includedKeys.length > 0 && (
                   <button
                     type="button"
                     disabled={isGroupBusy}
-                    onClick={() => handleToggleModuleGroup(group.title, includedKeys, anyEnabled)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors disabled:opacity-50 ${
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleToggleModuleGroup(group.title, includedKeys, anyEnabled);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors disabled:opacity-50 flex-shrink-0 ${
                       anyEnabled
                         ? 'bg-white/5 hover:bg-red-500/15 border-ivory/15 hover:border-red-500/30 text-ivory/65 hover:text-red-300'
                         : 'bg-gold/15 hover:bg-gold/25 border-gold/30 text-gold'
@@ -1462,9 +1658,13 @@ export default function SettingsPage() {
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-1 gap-2">
+              {isOpen && (
+              <div className="px-3.5 pb-3.5 pt-2 border-t border-gold/10 grid grid-cols-1 gap-2">
                 {group.items.map(({ key, label, desc, icon: Icon, active }) => {
                   const isEnabledByUser = active && !disabledSet.has(key);
+                  const empEligible = EMPLOYEE_ELIGIBLE_MODULES.has(key);
+                  const empAllowed = employeeAllowedSet.has(key);
+                  const isEmpBusy = togglingMod === `emp:${key}`;
                   return (
                     <div key={key} className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border transition-colors ${
                       isEnabledByUser
@@ -1487,21 +1687,44 @@ export default function SettingsPage() {
                       </div>
                       {active ? (
                         user?.role === 'ADMIN' ? (
-                          <button
-                            type="button"
-                            disabled={togglingMod === key || isGroupBusy}
-                            onClick={() => handleToggleModule(key)}
-                            aria-label={`Alternar ${label}`}
-                            className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
-                              isEnabledByUser ? 'bg-gold' : 'bg-white/15'
-                            } disabled:opacity-50`}
-                          >
-                            <span
-                              className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
-                                isEnabledByUser ? 'translate-x-5' : ''
-                              }`}
-                            />
-                          </button>
+                          <div className="flex items-center gap-2 flex-shrink-0">
+                            {isEnabledByUser && empEligible && (
+                              <button
+                                type="button"
+                                disabled={isEmpBusy || isGroupBusy}
+                                onClick={() => handleToggleEmployeeModule(key, label)}
+                                title={
+                                  empAllowed
+                                    ? 'Los empleados pueden ver este módulo (clic para ocultar a empleados)'
+                                    : 'Solo visible para administradores (clic para habilitar a empleados)'
+                                }
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors disabled:opacity-50 ${
+                                  empAllowed
+                                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25'
+                                    : 'bg-white/5 border-ivory/15 text-ivory/45 hover:text-ivory/80 hover:border-ivory/30'
+                                }`}
+                              >
+                                <UserRound className="w-3 h-3" />
+                                <span className="hidden sm:inline">Empleados:</span>
+                                <span>{empAllowed ? 'Sí' : 'No'}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={togglingMod === key || isGroupBusy}
+                              onClick={() => handleToggleModule(key)}
+                              aria-label={`Alternar ${label}`}
+                              className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                                isEnabledByUser ? 'bg-gold' : 'bg-white/15'
+                              } disabled:opacity-50`}
+                            >
+                              <span
+                                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
+                                  isEnabledByUser ? 'translate-x-5' : ''
+                                }`}
+                              />
+                            </button>
+                          </div>
                         ) : (
                           <Check className="w-3.5 h-3.5 text-green-400 flex-shrink-0" />
                         )
@@ -1512,6 +1735,7 @@ export default function SettingsPage() {
                   );
                 })}
               </div>
+              )}
             </div>
             );
           })}
@@ -1937,149 +2161,6 @@ export default function SettingsPage() {
           </div>
         )}
       </div>
-
-      {/* ── Personalizar Carta Pública ────────────────────────────────────── */}
-      {user?.role === 'ADMIN' && (
-        <div id="personalizar-carta" className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2">
-              <Palette className="w-4 h-4 text-gold" />
-              <div>
-                <h3 className="text-sm font-semibold text-ivory">Personalizar Carta Pública</h3>
-                <p className="text-[11px] text-ivory/45">
-                  Foto de portada del local, subtítulo y color de acento de tu carta digital QR.
-                </p>
-              </div>
-            </div>
-            {tenant?.slug && cartaOrigin && (
-              <a
-                href={`${cartaOrigin}/carta/${tenant.slug}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs text-gold hover:underline inline-flex items-center gap-1"
-              >
-                Ver Carta Pública <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            )}
-          </div>
-
-          <div className="p-5 space-y-5">
-            {/* Vista previa en vivo del encabezado */}
-            <div className="rounded-xl border border-ivory/15 overflow-hidden bg-navy">
-              <div className="relative overflow-hidden bg-gradient-to-br from-navy-light via-navy to-navy-muted">
-                {menuBannerUrl ? (
-                  <>
-                    <img src={menuBannerUrl} alt="Portada" className="absolute inset-0 w-full h-full object-cover" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-navy via-navy/75 to-navy/35" />
-                  </>
-                ) : (
-                  <div className="pointer-events-none absolute -top-24 right-0 w-72 h-72 rounded-full bg-gold/15 blur-[90px]" />
-                )}
-                <div className={`relative px-5 ${menuBannerUrl ? 'pt-16 pb-5' : 'pt-6 pb-5'}`}>
-                  <h4 className="text-xl font-extrabold text-ivory drop-shadow">{tenant?.name ?? 'Tu Comercio'}</h4>
-                  {menuSubtitle && <p className="text-xs text-ivory/80 mt-1 max-w-lg">{menuSubtitle}</p>}
-                  <div className="flex items-center gap-4 text-xs text-ivory/75 mt-2 flex-wrap">
-                    {tenant?.address && (
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5" style={{ color: menuAccentColor }} /> {tenant.address}
-                      </span>
-                    )}
-                    {tenant?.phone && (
-                      <span className="inline-flex items-center gap-1">
-                        <Phone className="w-3.5 h-3.5" style={{ color: menuAccentColor }} /> {tenant.phone}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Foto de fondo */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-ivory/75">Foto de portada / fondo del comercio</label>
-              <p className="text-[11px] text-ivory/45">
-                Se muestra detrás del nombre de tu comercio en la Carta Pública con un degradado automático para mantener excelente lectura.
-              </p>
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold cursor-pointer transition-colors">
-                  <Upload className="w-3.5 h-3.5" /> Subir foto desde PC / celular
-                  <input type="file" accept="image/*" onChange={handleBannerUpload} className="hidden" />
-                </label>
-                {menuBannerUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setMenuBannerUrl('')}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-xs font-semibold text-red-400"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Quitar foto
-                  </button>
-                )}
-              </div>
-              <input
-                value={menuBannerUrl.startsWith('data:') ? '' : menuBannerUrl}
-                onChange={(e) => setMenuBannerUrl(e.target.value)}
-                placeholder="O pegá una URL de imagen (https://...)"
-                className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-xs text-ivory placeholder:text-ivory/30 outline-none focus:border-gold"
-              />
-            </div>
-
-            {/* Subtítulo / horario */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-ivory/75">Subtítulo / horario del local (opcional)</label>
-              <input
-                value={menuSubtitle}
-                onChange={(e) => setMenuSubtitle(e.target.value)}
-                maxLength={180}
-                placeholder="Ej: Cocina artesanal · Abierto de martes a domingo de 19 a 00 hs"
-                className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2.5 text-sm text-ivory placeholder:text-ivory/30 outline-none focus:border-gold"
-              />
-            </div>
-
-            {/* Color de acento */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-ivory/75">Color de acento</label>
-              <div className="flex flex-wrap items-center gap-2">
-                {ACCENT_PRESETS.map((c) => (
-                  <button
-                    key={c.value}
-                    type="button"
-                    onClick={() => setMenuAccentColor(c.value)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                      menuAccentColor === c.value
-                        ? 'border-gold bg-white/10 text-ivory'
-                        : 'border-ivory/10 bg-white/5 text-ivory/60 hover:text-ivory'
-                    }`}
-                  >
-                    <span className="w-3.5 h-3.5 rounded-full border border-white/20" style={{ backgroundColor: c.value }} />
-                    {c.label}
-                  </button>
-                ))}
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-ivory/10 bg-white/5 text-ivory/70 cursor-pointer">
-                  <ImageIcon className="w-3.5 h-3.5 text-ivory/50" /> Personalizado
-                  <input
-                    type="color"
-                    value={menuAccentColor}
-                    onChange={(e) => setMenuAccentColor(e.target.value)}
-                    className="w-5 h-5 bg-transparent border-0 cursor-pointer"
-                  />
-                </label>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-ivory/10">
-              <button
-                type="button"
-                disabled={savingDesign}
-                onClick={handleSaveDesign}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50 transition-colors"
-              >
-                {savingDesign ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                Guardar personalización
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
     </div>
   );

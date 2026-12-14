@@ -87,9 +87,10 @@ model Tenant {
   phone     String?
   address   String?
   logoUrl   String?
-  isActive           Boolean  @default(true)
-  disabledModules    String[] @default([])
-  operatesWithTables Boolean  @default(true)
+  isActive               Boolean  @default(true)
+  disabledModules        String[] @default([])
+  employeeAllowedModules String[] @default(["hasPOS", "mod:inventory", "hasMenu"])
+  operatesWithTables     Boolean  @default(true)
   deliveryModes      String[] @default(["TABLE", "TAKEAWAY", "DELIVERY"])
   /// Perfil operativo del comercio: RETAIL | GASTRONOMY | SERVICES | HYBRID
   businessProfile    String   @default("RETAIL")

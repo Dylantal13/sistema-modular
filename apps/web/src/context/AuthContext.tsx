@@ -24,6 +24,7 @@ export interface AuthTenant {
   address?: string | null;
   phone?: string | null;
   disabledModules?: string[];
+  employeeAllowedModules?: string[];
   operatesWithTables?: boolean;
   deliveryModes?: string[];
   businessProfile?: 'RETAIL' | 'GASTRONOMY' | 'SERVICES' | 'HYBRID';

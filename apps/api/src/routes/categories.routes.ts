@@ -18,9 +18,12 @@ router.get('/', async (req: Request, res: Response) => {
     if (forSale) {
       const tenant = await prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { posCatalogSource: true },
+        select: { posCatalogSource: true, businessProfile: true },
       });
-      const source = tenant?.posCatalogSource ?? 'INVENTORY';
+      const source =
+        tenant?.businessProfile === 'GASTRONOMY'
+          ? 'MENU'
+          : (tenant?.posCatalogSource ?? 'INVENTORY');
       if (source === 'MENU') scopes = ['MENU'];
       else if (source === 'BOTH') scopes = ['MENU', 'INVENTORY'];
     }
