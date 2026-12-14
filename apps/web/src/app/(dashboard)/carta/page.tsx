@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   UtensilsCrossed, QrCode, RefreshCw, CheckCircle2, ChefHat,
-  Bell, DollarSign, ExternalLink, Copy, Printer, XCircle, Loader2,
+  Bell, DollarSign, ExternalLink, Copy, Download, XCircle, Loader2,
   Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Sparkles, Clock, X, Info, Settings, ArrowRight, ArrowLeft,
   Palette, MapPin, Phone, Image as ImageIcon, Save, Crop, Search, ArrowUpDown, GripVertical,
 } from 'lucide-react';
@@ -326,6 +326,32 @@ export default function CartaAdminPage() {
     const [moved] = next.splice(fromIdx, 1);
     next.splice(toIdx, 0, moved);
     await persistReorder(next);
+  };
+
+  const [downloadingQr, setDownloadingQr] = useState(false);
+
+  const handleDownloadQr = async (targetUrl: string, fileName: string) => {
+    setDownloadingQr(true);
+    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=800x800&margin=28&format=png&data=${encodeURIComponent(targetUrl)}`;
+    try {
+      const res = await fetch(qrApiUrl);
+      if (!res.ok) throw new Error('No se pudo generar el QR');
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(objectUrl);
+      toast.success('QR descargado correctamente');
+    } catch {
+      window.open(qrApiUrl, '_blank', 'noopener,noreferrer');
+      toast.info('Abrimos el QR en una nueva pestaña para guardarlo');
+    } finally {
+      setDownloadingQr(false);
+    }
   };
 
   const toggleFullscreen = () => {
@@ -685,7 +711,7 @@ export default function CartaAdminPage() {
           )}
         >
           <QrCode className="w-4 h-4" />
-          {operatesWithTables ? 'Códigos QR de Mesas' : 'Código QR de la Carta'}
+          Código QR de la Carta
         </button>
         {user?.role === 'ADMIN' && (
           <button
@@ -1049,104 +1075,72 @@ export default function CartaAdminPage() {
         );
       })()}
 
-      {/* ═══ TAB 3: CÓDIGOS QR POR MESA / CARTA (#04 y #07) ═══ */}
+      {/* ═══ TAB 3: CÓDIGO QR DE LA CARTA ═══ */}
       {tab === 'qr' && baseCartaUrl && (
-        <div className="space-y-5">
-          {/* Explicación y contexto claro */}
-          <div className="rounded-2xl bg-gold/10 border border-gold/25 p-4 flex items-start gap-3">
-            <Info className="w-5 h-5 text-gold flex-shrink-0 mt-0.5" />
-            <div className="space-y-1 text-xs text-ivory/80 leading-relaxed">
-              <p className="font-bold text-gold">
-                {operatesWithTables ? '¿Cómo funcionan los Códigos QR de Mesas?' : 'Código QR de tu Carta Digital (Sin mesas)'}
-              </p>
-              {operatesWithTables ? (
-                <p>
-                  Cada código QR contiene un enlace único con el parámetro <code className="px-1.5 py-0.5 rounded bg-navy/70 text-gold">?mesa=N</code>.
-                  Cuando un cliente escanea el QR desde el salón, el sistema autocompleta automáticamente su número de mesa al enviar el pedido.
-                  Elegí la cantidad de mesas, imprimilos y colocalos en cada mesa del local.
-                </p>
-              ) : (
-                <p>
-                  Tu comercio tiene desactivada la modalidad <strong>En mesa</strong> (configurado solo para Retiro / Delivery).
-                  Podés compartir o imprimir este QR general en mostrador, vidriera o folletos para que tus clientes hagan pedidos directamente desde su celular.
-                </p>
-              )}
-            </div>
-          </div>
-
+        <div className="space-y-5 max-w-3xl">
           <div className="rounded-2xl bg-navy-light border border-ivory/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <h3 className="text-sm font-bold text-ivory">Link de tu Carta Digital</h3>
               <p className="text-xs text-gold font-mono break-all">{baseCartaUrl}</p>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
-              {operatesWithTables && (
-                <>
-                  <label className="text-xs text-ivory/60">Cantidad de mesas:</label>
-                  <input
-                    type="number" min={1} max={40} value={tableCount}
-                    onChange={(e) => setTableCount(Math.max(1, Math.min(40, Number(e.target.value) || 1)))}
-                    className="w-16 bg-white/5 border border-ivory/15 rounded-xl px-2.5 py-1.5 text-sm text-ivory text-center"
-                  />
-                </>
-              )}
               <button
+                type="button"
                 onClick={() => { navigator.clipboard.writeText(baseCartaUrl); toast.success('Link copiado'); }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
               >
-                <Copy className="w-3.5 h-3.5" /> Copiar
+                <Copy className="w-3.5 h-3.5" /> Copiar link
               </button>
               <button
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold text-navy text-xs font-bold"
+                type="button"
+                disabled={downloadingQr}
+                onClick={() => handleDownloadQr(baseCartaUrl, `qr-${tenant?.slug || 'carta'}.png`)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50 transition-colors"
               >
-                <Printer className="w-3.5 h-3.5" /> {operatesWithTables ? 'Imprimir QRs' : 'Imprimir QR'}
+                {downloadingQr ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                Descargar QR
               </button>
             </div>
           </div>
 
-          {operatesWithTables ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {Array.from({ length: tableCount }, (_, idx) => idx + 1).map((mesa) => {
-                const url = `${baseCartaUrl}?mesa=${mesa}`;
-                const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(url)}`;
-                return (
-                  <div key={mesa} className="rounded-2xl bg-navy-light border border-ivory/10 p-4 flex flex-col items-center text-center gap-2.5">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-gold">Mesa {mesa}</span>
-                    <div className="bg-white p-2.5 rounded-xl">
-                      <img src={qrSrc} alt={`QR Mesa ${mesa}`} width={140} height={140} className="block" />
-                    </div>
-                    <p className="text-[11px] text-ivory/55">{tenant?.name}</p>
-                    <p className="text-[10px] text-ivory/35 font-mono">?mesa={mesa}</p>
-                  </div>
-                );
-              })}
+          <div className="rounded-2xl bg-navy-light border border-ivory/10 p-6 flex flex-col sm:flex-row items-center gap-6">
+            <div className="bg-white p-3.5 rounded-2xl flex-shrink-0 shadow-lg">
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=12&data=${encodeURIComponent(baseCartaUrl)}`}
+                alt={`QR ${tenant?.name ?? 'Carta Digital'}`}
+                width={200}
+                height={200}
+                className="block"
+              />
             </div>
-          ) : (
-            <div className="rounded-2xl bg-navy-light border border-ivory/10 p-6 flex flex-col sm:flex-row items-center gap-6">
-              <div className="bg-white p-3 rounded-2xl flex-shrink-0">
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(baseCartaUrl)}`}
-                  alt="QR Carta Digital"
-                  width={180}
-                  height={180}
-                  className="block"
-                />
-              </div>
-              <div className="space-y-2 text-center sm:text-left">
-                <h4 className="text-base font-bold text-ivory">QR General de Pedidos</h4>
-                <p className="text-xs text-ivory/60 max-w-md leading-relaxed">
-                  Al escanear este código, tus clientes accederán directamente a la carta con las modalidades de entrega activas de tu comercio.
+            <div className="space-y-3 text-center sm:text-left">
+              <div>
+                <h4 className="text-base font-bold text-ivory">QR de {tenant?.name ?? 'tu Carta Digital'}</h4>
+                <p className="text-xs text-ivory/60 max-w-md leading-relaxed mt-1">
+                  Descargá la imagen en alta calidad para imprimirla y pegarla en tus mesas, mostrador o vidriera. El código es único para tu negocio y se actualiza automáticamente cada vez que modificás tu carta.
                 </p>
-                <Link
-                  href="/settings"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold hover:underline pt-1"
+              </div>
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={downloadingQr}
+                  onClick={() => handleDownloadQr(baseCartaUrl, `qr-${tenant?.slug || 'carta'}.png`)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-50 transition-colors"
                 >
-                  <Settings className="w-3.5 h-3.5" /> Configurar modalidades de entrega o activar mesas
-                </Link>
+                  {downloadingQr ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                  Descargar QR (PNG)
+                </button>
+                <a
+                  href={baseCartaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-gold" /> Abrir Carta Pública
+                </a>
               </div>
             </div>
-          )}
+          </div>
         </div>
       )}
 
