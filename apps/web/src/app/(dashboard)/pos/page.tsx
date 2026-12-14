@@ -18,7 +18,7 @@ import { CustomSelect, CustomMultiSelect } from '@/components/ui/CustomSelect';
 import { useUiMode } from '@/context/UiModeContext';
 import TouchNumpad from '@/components/ui/TouchNumpad';
 import {
-  getTicketSettings,
+  resolveTicketSettings,
   getConnectedPrinters,
   isWebUsbSupported,
   openBrowserPrintTicket,
@@ -666,7 +666,7 @@ export default function POSPage() {
       const nextSaleResult = { id: data.id, total: parseFloat(data.total), items: [...cart], paymentMethod, turnNumber: data.turnNumber ?? null };
       setSaleResult(nextSaleResult);
       // Guardado silencioso automático de ticket PDF en carpeta configurada (si está activo)
-      const ticketCfg = getTicketSettings();
+      const ticketCfg = resolveTicketSettings(tenant);
       if (ticketCfg.autoSavePdf) {
         saveTicketPdfToFolder(buildTicketPayload(nextSaleResult), ticketCfg)
           .then((pdfRes) => {
@@ -1208,7 +1208,7 @@ export default function POSPage() {
               <button
                 type="button"
                 onClick={() => {
-                  const ok = openBrowserPrintTicket(buildTicketPayload(saleResult), getTicketSettings());
+                  const ok = openBrowserPrintTicket(buildTicketPayload(saleResult), resolveTicketSettings(tenant));
                   if (!ok) toast.error('Habilitá las ventanas emergentes para imprimir el ticket');
                 }}
                 className="flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 border border-ivory/20 text-ivory text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
@@ -1219,7 +1219,7 @@ export default function POSPage() {
               <button
                 type="button"
                 onClick={async () => {
-                  const cfg = getTicketSettings();
+                  const cfg = resolveTicketSettings(tenant);
                   const res = await saveTicketPdfToFolder(buildTicketPayload(saleResult), cfg);
                   if (res.ok) {
                     toast.success(

@@ -107,6 +107,10 @@ model Tenant {
   menuAccentColor    String?
   /// Orden de productos en Carta Digital: CUSTOM | PRICE_ASC
   menuSortMode       String   @default("CUSTOM")
+  /// Configuración compartida de impresión y tickets del comercio
+  ticketPaperSize    String   @default("80mm")
+  ticketFooterText   String?  @default("¡Gracias por tu compra!")
+  ticketAutoSavePdf  Boolean  @default(false)
   orderNotifyWhatsappEnabled Boolean  @default(false)
   orderNotifyWhatsappPhones  String[] @default([])
   planId             String?

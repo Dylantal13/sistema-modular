@@ -4,13 +4,19 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
   ChefHat, RefreshCw, CheckCircle2, Bell, DollarSign, XCircle, Loader2,
-  Maximize2, Minimize2, Clock, UtensilsCrossed, ShoppingCart,
+  Maximize2, Minimize2, Clock, UtensilsCrossed, ShoppingCart, Printer, FileDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
+import {
+  resolveTicketSettings,
+  openBrowserPrintTicket,
+  saveTicketPdfToFolder,
+  type PrintableTicketData,
+} from '@/lib/ticket-printer';
 
 interface MenuOrderItem {
   productId: string;
@@ -139,11 +145,53 @@ export default function MonitorPedidosPage() {
     }
   };
 
+  const buildOrderTicket = (order: MenuOrder, paidLabel?: string): PrintableTicketData => ({
+    storeName: tenant?.name ?? 'Comprobante de Pedido',
+    storeAddress: tenant?.address ?? null,
+    storePhone: tenant?.phone ?? null,
+    ticketNumber: `PED-${String(order.orderNumber).padStart(3, '0')}`,
+    orderNumber: order.orderNumber,
+    dateLabel: new Date(order.createdAt).toLocaleString('es-AR'),
+    paymentMethodLabel: paidLabel ?? (order.saleId ? 'Pagado en POS' : 'Pago pendiente'),
+    items: order.items.map((it) => ({
+      name: it.name,
+      qty: it.quantity,
+      unitPrice: Number(it.unitPrice),
+      subtotal: Number(it.subtotal),
+    })),
+    total: Number(order.total),
+  });
+
+  const handlePrintOrder = (order: MenuOrder) => {
+    const cfg = resolveTicketSettings(tenant);
+    const ok = openBrowserPrintTicket(buildOrderTicket(order), cfg);
+    if (!ok) toast.error('Habilitá las ventanas emergentes para imprimir el ticket');
+  };
+
+  const handleSaveOrderPdf = async (order: MenuOrder) => {
+    const cfg = resolveTicketSettings(tenant);
+    const res = await saveTicketPdfToFolder(buildOrderTicket(order), cfg);
+    if (res.ok) {
+      toast.success(
+        res.mode === 'folder'
+          ? `PDF guardado en /${cfg.folderName}/${res.fileName}`
+          : `PDF descargado: ${res.fileName}`,
+      );
+    } else {
+      toast.error(res.error ?? 'Error al guardar el PDF del pedido');
+    }
+  };
+
   const convertToSale = async (order: MenuOrder, paymentMethod: 'CASH' | 'CARD' | 'TRANSFER') => {
     setChargingId(order.id);
     try {
       await api.post(`/menu/orders/${order.id}/convert-sale`, { paymentMethod });
       toast.success(`Pedido #${order.orderNumber} cobrado y registrado en ventas`);
+      const cfg = resolveTicketSettings(tenant);
+      if (cfg.autoSavePdf) {
+        const payLabel = paymentMethod === 'CASH' ? 'Efectivo' : paymentMethod === 'CARD' ? 'Tarjeta' : 'Transferencia';
+        saveTicketPdfToFolder(buildOrderTicket(order, payLabel), cfg).catch(() => {});
+      }
       await loadOrders(true);
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al cobrar el pedido';
@@ -175,9 +223,13 @@ export default function MonitorPedidosPage() {
                 {order.orderType === 'DELIVERY' ? 'DELIVERY' : 'RETIRO'}
               </span>
             )}
-            {order.saleId && (
+            {order.saleId ? (
               <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-bold text-emerald-300">
                 ✓ Pagado en POS
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-[11px] font-bold text-amber-300">
+                Pago pendiente
               </span>
             )}
           </div>
@@ -223,9 +275,29 @@ export default function MonitorPedidosPage() {
         </p>
       )}
 
-      <div className="flex items-center justify-between pt-0.5">
-        <span className="text-xs text-ivory/50">Total</span>
-        <span className="text-sm font-extrabold text-gold tabular-nums">{fmtARS(order.total)}</span>
+      <div className="flex items-center justify-between pt-0.5 gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => handlePrintOrder(order)}
+            title="Imprimir ticket de este pedido en la impresora conectada"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-[11px] font-semibold text-ivory/75 hover:text-gold transition-colors"
+          >
+            <Printer className="w-3 h-3" /> Imprimir
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSaveOrderPdf(order)}
+            title="Guardar ticket en PDF"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-ivory transition-colors"
+          >
+            <FileDown className="w-3 h-3 text-gold" /> PDF
+          </button>
+        </div>
+        <div className="text-right">
+          <span className="text-[11px] text-ivory/45 mr-1.5">Total</span>
+          <span className="text-sm font-extrabold text-gold tabular-nums">{fmtARS(order.total)}</span>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-1.5 pt-1">

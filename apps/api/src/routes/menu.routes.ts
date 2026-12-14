@@ -332,10 +332,26 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
         orderItems.map((i) => ({ productId: i.productId, quantity: i.quantity })),
       );
 
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const [lastOrder, lastTurn] = await Promise.all([
+        tx.menuOrder.findFirst({
+          where: { tenantId: tenant.id, createdAt: { gte: todayStart } },
+          orderBy: { orderNumber: 'desc' },
+          select: { orderNumber: true },
+        }),
+        tx.sale.findFirst({
+          where: { tenantId: tenant.id, createdAt: { gte: todayStart }, turnNumber: { not: null } },
+          orderBy: { turnNumber: 'desc' },
+          select: { turnNumber: true },
+        }),
+      ]);
+      const nextOrderNumber = Math.max(lastOrder?.orderNumber ?? 0, lastTurn?.turnNumber ?? 0) + 1;
+
       const created = await tx.menuOrder.create({
         data: {
           tenantId:        tenant.id,
-          orderNumber:     todayCount + 1,
+          orderNumber:     nextOrderNumber,
           tableNumber:     body.tableNumber || null,
           tableId:         matchedTableId,
           tableSessionId:  matchedSessionId,

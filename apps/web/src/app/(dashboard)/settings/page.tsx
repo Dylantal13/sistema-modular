@@ -18,7 +18,7 @@ import { getOrderMonitorIcon } from '@/components/ui/OrderMonitorIcon';
 import AvatarCropModal from '@/components/ui/AvatarCropModal';
 import BankTransferModal from '@/components/billing/BankTransferModal';
 import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
-import { getTicketSettings } from '@/lib/ticket-printer';
+import { resolveTicketSettings } from '@/lib/ticket-printer';
 import { PLAN_TIERS, PLAN_TIER_RANK, PlanTierUI, getPlanTierMeta, fmtARS } from '@/lib/plan-catalog';
 
 const PLAN_COLORS: Record<string, string> = {
@@ -792,7 +792,7 @@ export default function SettingsPage() {
       title: 'Impresión y Tickets',
       desc: 'Detección de impresoras, tamaño de hoja (58mm/80mm/A4) y carpeta automática de PDFs.',
       icon: Printer,
-      badge: getTicketSettings().paperSize,
+      badge: resolveTicketSettings(tenant).paperSize,
       visible: true,
     },
     {

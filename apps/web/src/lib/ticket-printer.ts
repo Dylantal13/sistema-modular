@@ -8,6 +8,7 @@ export interface TicketPrintSettings {
   autoSavePdf: boolean;
   autoPrint: boolean;
   folderName: string | null;
+  stationName: string;
 }
 
 export interface PrintableTicketData {
@@ -33,6 +34,7 @@ const DEFAULT_SETTINGS: TicketPrintSettings = {
   autoSavePdf: false,
   autoPrint: false,
   folderName: null,
+  stationName: '',
 };
 
 export function getTicketSettings(): TicketPrintSettings {
@@ -47,10 +49,30 @@ export function getTicketSettings(): TicketPrintSettings {
       autoSavePdf: Boolean(parsed.autoSavePdf),
       autoPrint: Boolean(parsed.autoPrint),
       folderName: typeof parsed.folderName === 'string' ? parsed.folderName : null,
+      stationName: typeof parsed.stationName === 'string' ? parsed.stationName : '',
     };
   } catch {
     return DEFAULT_SETTINGS;
   }
+}
+
+/**
+ * Combina la configuración compartida del comercio (BD: tamaño de hoja, pie, auto-PDF)
+ * con la configuración local de esta PC (nombre de puesto y carpeta de PDFs).
+ */
+export function resolveTicketSettings(tenant?: {
+  ticketPaperSize?: '58mm' | '80mm' | 'A4' | string | null;
+  ticketFooterText?: string | null;
+  ticketAutoSavePdf?: boolean | null;
+} | null): TicketPrintSettings {
+  const local = getTicketSettings();
+  const dbPaper = tenant?.ticketPaperSize;
+  return {
+    ...local,
+    paperSize: dbPaper === '58mm' || dbPaper === 'A4' || dbPaper === '80mm' ? dbPaper : local.paperSize,
+    footerText: tenant?.ticketFooterText !== undefined && tenant.ticketFooterText !== null ? tenant.ticketFooterText : local.footerText,
+    autoSavePdf: typeof tenant?.ticketAutoSavePdf === 'boolean' ? tenant.ticketAutoSavePdf : local.autoSavePdf,
+  };
 }
 
 export function saveTicketSettings(partial: Partial<TicketPrintSettings>): TicketPrintSettings {
@@ -193,6 +215,9 @@ export function buildTicketPdfBlob(ticket: PrintableTicketData, settings: Ticket
   lines.push(sep);
   lines.push(`Ticket: #${ticket.ticketNumber}`);
   lines.push(`Fecha: ${ticket.dateLabel}`);
+  if (settings.stationName.trim()) {
+    lines.push(`Puesto: ${settings.stationName.trim()}`);
+  }
   if (ticket.orderNumber != null) {
     lines.push(`PEDIDO #${String(ticket.orderNumber).padStart(3, '0')}`);
   }
@@ -401,6 +426,7 @@ export function openBrowserPrintTicket(ticket: PrintableTicketData, settings = g
     <div class="sep"></div>
     <div>Ticket: #${esc(ticket.ticketNumber)}</div>
     <div>Fecha: ${esc(ticket.dateLabel)}</div>
+    ${settings.stationName.trim() ? `<div>Puesto: ${esc(settings.stationName.trim())}</div>` : ''}
     ${ticket.orderNumber != null ? `<div><strong>Pedido: #${String(ticket.orderNumber).padStart(3, '0')}</strong></div>` : ''}
     <div class="sep"></div>
     <table>${rowsHtml}</table>

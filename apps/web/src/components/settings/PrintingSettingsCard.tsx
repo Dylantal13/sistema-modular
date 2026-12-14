@@ -3,12 +3,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Printer, FolderOpen, AlertTriangle, CheckCircle2, FileText,
-  RefreshCw, Trash2, ShieldAlert,
+  RefreshCw, Trash2, ShieldAlert, Monitor, Save,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import {
   getTicketSettings,
+  resolveTicketSettings,
   saveTicketSettings,
   getConnectedPrinters,
   requestPrinterAuthorization,
@@ -31,13 +33,19 @@ const PAPER_SIZES: Array<{ id: TicketPaperSize; title: string; desc: string }> =
 ];
 
 export default function PrintingSettingsCard() {
-  const { tenant } = useAuth();
-  const [settings, setSettings] = useState<TicketPrintSettings>(() => getTicketSettings());
+  const { user, tenant, refreshSession } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
+  const [settings, setSettings] = useState<TicketPrintSettings>(() => resolveTicketSettings(tenant));
+  const [savingShared, setSavingShared] = useState(false);
   const [printers, setPrinters] = useState<ConnectedPrinterInfo[]>([]);
   const [checkingPrinters, setCheckingPrinters] = useState(true);
   const [authDeniedMsg, setAuthDeniedMsg] = useState<string | null>(null);
   const [hasDirHandle, setHasDirHandle] = useState(false);
   const [busyTest, setBusyTest] = useState(false);
+
+  useEffect(() => {
+    setSettings(resolveTicketSettings(tenant));
+  }, [tenant]);
 
   const refreshPrinters = useCallback(async () => {
     setCheckingPrinters(true);
@@ -65,9 +73,32 @@ export default function PrintingSettingsCard() {
     }
   }, [refreshPrinters]);
 
-  const updateSettings = (partial: Partial<TicketPrintSettings>) => {
+  const updateLocalSettings = (partial: Partial<TicketPrintSettings>) => {
     const next = saveTicketSettings(partial);
-    setSettings(next);
+    setSettings((prev) => ({ ...prev, ...next }));
+  };
+
+  const updateSharedTenantSettings = async (patch: {
+    ticketPaperSize?: TicketPaperSize;
+    ticketFooterText?: string;
+    ticketAutoSavePdf?: boolean;
+  }, successMsg?: string) => {
+    if (!isAdmin) return;
+    setSavingShared(true);
+    try {
+      await api.patch('/auth/tenant', patch);
+      saveTicketSettings({
+        ...(patch.ticketPaperSize !== undefined ? { paperSize: patch.ticketPaperSize } : {}),
+        ...(patch.ticketFooterText !== undefined ? { footerText: patch.ticketFooterText } : {}),
+        ...(patch.ticketAutoSavePdf !== undefined ? { autoSavePdf: patch.ticketAutoSavePdf } : {}),
+      });
+      await refreshSession();
+      if (successMsg) toast.success(successMsg);
+    } catch {
+      toast.error('Error al guardar la configuración compartida');
+    } finally {
+      setSavingShared(false);
+    }
   };
 
   const handleRequestPrinter = async () => {
@@ -87,7 +118,10 @@ export default function PrintingSettingsCard() {
     const res = await pickTicketDirectory();
     if (res.ok && res.folderName) {
       setHasDirHandle(true);
-      updateSettings({ folderName: res.folderName, autoSavePdf: true });
+      updateLocalSettings({ folderName: res.folderName, autoSavePdf: true });
+      if (isAdmin) {
+        await updateSharedTenantSettings({ ticketAutoSavePdf: true });
+      }
       toast.success(`Carpeta configurada: /${res.folderName} (guardado automático activado)`);
     } else if (res.error) {
       toast.error(res.error);
@@ -136,6 +170,31 @@ export default function PrintingSettingsCard() {
 
   return (
     <div className="space-y-4">
+      {/* 0. Identificación de este puesto (PC) */}
+      <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
+          <Monitor className="w-4 h-4 text-gold" />
+          <div>
+            <h3 className="text-sm font-semibold text-ivory">Este puesto / PC</h3>
+            <p className="text-[11px] text-ivory/45">
+              Identificá esta computadora (ej. Caja 1, Mostrador, PC Cocina). La impresora y la carpeta local se guardan para este puesto, y el formato de hoja se sincroniza en todo el negocio.
+            </p>
+          </div>
+        </div>
+        <div className="p-5 flex flex-col sm:flex-row sm:items-center gap-3">
+          <input
+            value={settings.stationName}
+            onChange={(e) => updateLocalSettings({ stationName: e.target.value })}
+            maxLength={40}
+            placeholder="Ej: Caja 1 - Mostrador"
+            className="flex-1 bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2.5 text-sm text-ivory placeholder:text-ivory/30 outline-none"
+          />
+          <span className="px-3 py-1.5 rounded-xl bg-white/5 border border-ivory/10 text-[11px] font-semibold text-ivory/65 whitespace-nowrap">
+            {settings.stationName.trim() ? `Puesto: ${settings.stationName.trim()}` : 'Sin nombre asignado'}
+          </span>
+        </div>
+      </div>
+
       {/* 1. Detección y autorización de impresoras */}
       <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between gap-2 flex-wrap">
@@ -245,11 +304,9 @@ export default function PrintingSettingsCard() {
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => {
-                    updateSettings({ paperSize: p.id });
-                    toast.success(`Tamaño de hoja: ${p.title}`);
-                  }}
-                  className={`text-left rounded-xl p-3.5 border transition-all ${
+                  disabled={!isAdmin || savingShared}
+                  onClick={() => updateSharedTenantSettings({ ticketPaperSize: p.id }, `Tamaño de hoja para todo el negocio: ${p.title}`)}
+                  className={`text-left rounded-xl p-3.5 border transition-all disabled:opacity-60 ${
                     active
                       ? 'bg-gold/15 border-gold text-ivory'
                       : 'bg-navy/50 border-ivory/10 text-ivory/70 hover:border-gold/35'
@@ -263,14 +320,27 @@ export default function PrintingSettingsCard() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-ivory/70">Mensaje al pie del ticket</label>
-            <input
-              value={settings.footerText}
-              onChange={(e) => updateSettings({ footerText: e.target.value })}
-              maxLength={120}
-              placeholder="¡Gracias por tu compra!"
-              className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2 text-sm text-ivory placeholder:text-ivory/30 outline-none"
-            />
+            <label className="block text-xs font-semibold text-ivory/70">Mensaje al pie del ticket (compartido en todos los puestos)</label>
+            <div className="flex gap-2">
+              <input
+                value={settings.footerText}
+                disabled={!isAdmin}
+                onChange={(e) => setSettings((s) => ({ ...s, footerText: e.target.value }))}
+                maxLength={120}
+                placeholder="¡Gracias por tu compra!"
+                className="flex-1 bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2 text-sm text-ivory placeholder:text-ivory/30 outline-none disabled:opacity-60"
+              />
+              {isAdmin && (
+                <button
+                  type="button"
+                  disabled={savingShared}
+                  onClick={() => updateSharedTenantSettings({ ticketFooterText: settings.footerText }, 'Pie de ticket actualizado para todos los puestos')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" /> Guardar
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -347,16 +417,19 @@ export default function PrintingSettingsCard() {
               type="button"
               role="switch"
               aria-checked={settings.autoSavePdf}
+              disabled={!isAdmin || savingShared}
               onClick={() => {
                 const next = !settings.autoSavePdf;
                 if (next && !hasDirHandle && isDirectoryPickerSupported()) {
                   handlePickFolder();
                   return;
                 }
-                updateSettings({ autoSavePdf: next });
-                toast.success(next ? 'Guardado automático de PDF activado' : 'Guardado automático de PDF desactivado');
+                updateSharedTenantSettings(
+                  { ticketAutoSavePdf: next },
+                  next ? 'Guardado automático de PDF activado para el negocio' : 'Guardado automático de PDF desactivado',
+                );
               }}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0 ${
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0 disabled:opacity-50 ${
                 settings.autoSavePdf ? 'bg-gold' : 'bg-white/15'
               }`}
             >

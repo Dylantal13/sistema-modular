@@ -35,6 +35,9 @@ export interface AuthTenant {
   menuBannerUrl?: string | null;
   menuSubtitle?: string | null;
   menuAccentColor?: string | null;
+  ticketPaperSize?: '58mm' | '80mm' | 'A4';
+  ticketFooterText?: string | null;
+  ticketAutoSavePdf?: boolean;
   orderNotifyWhatsappEnabled?: boolean;
   orderNotifyWhatsappPhones?: string[];
   franchiseId?: string | null;
