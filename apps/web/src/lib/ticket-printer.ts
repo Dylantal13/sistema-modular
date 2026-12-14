@@ -280,6 +280,8 @@ export async function pickTicketDirectory(options?: {
 const DAY_META_FILE = '.tickets-meta.json';
 const DATE_FOLDER_RE = /^\d{2}-\d{2}-\d{4}$/;
 const TICKET_PDF_RE = /^(ticket|cancelado)-[a-zA-Z0-9_-]+\.pdf$/i;
+const INVOICE_PDF_RE = /^(factura|nota-credito)-[a-zA-Z0-9_-]+\.pdf$/i;
+const FACTURAS_ROOT = 'facturas';
 let lastVerifyAt = 0;
 
 async function ensureDayFolderMeta(dayDir: any, dateFolder: string): Promise<void> {
@@ -466,6 +468,52 @@ export async function verifyAndRepairTicketFolder(options?: {
 
       // 3. Subcarpetas que NO matchean DD-MM-YYYY -> chequear si fueron renombradas por error
       if (handle.kind === 'directory' && !DATE_FOLDER_RE.test(name)) {
+        if (name === FACTURAS_ROOT) {
+          // También auto-verificar subcarpetas DD-MM-YYYY dentro de /facturas
+          try {
+            for await (const [subName, subHandle] of handle.entries()) {
+              if (subHandle.kind === 'file' && INVOICE_PDF_RE.test(subName)) {
+                const file = await subHandle.getFile();
+                const df = getDateFolderName(file.lastModified || Date.now());
+                const dayDir = await handle.getDirectoryHandle(df, { create: true });
+                await ensureDayFolderMeta(dayDir, df);
+                await copyFileHandleToDir(subHandle, dayDir, subName, true);
+                await handle.removeEntry(subName);
+                repairedFiles += 1;
+              } else if (subHandle.kind === 'directory' && !DATE_FOLDER_RE.test(subName)) {
+                const subMeta = await readDayFolderMeta(subHandle);
+                const subFiles: Array<{ name: string; handle: any }> = [];
+                let foreign = false;
+                for await (const [cn, ch] of subHandle.entries()) {
+                  if (cn === DAY_META_FILE) continue;
+                  if (ch.kind === 'file' && INVOICE_PDF_RE.test(cn)) {
+                    subFiles.push({ name: cn, handle: ch });
+                  } else {
+                    foreign = true;
+                  }
+                }
+                if (!foreign && (subMeta || subFiles.length > 0)) {
+                  const target =
+                    subMeta ||
+                    getDateFolderName((await subFiles[0].handle.getFile()).lastModified || Date.now());
+                  if (DATE_FOLDER_RE.test(target)) {
+                    const dayDir = await handle.getDirectoryHandle(target, { create: true });
+                    await ensureDayFolderMeta(dayDir, target);
+                    for (const sf of subFiles) {
+                      await copyFileHandleToDir(sf.handle, dayDir, sf.name, true);
+                      repairedFiles += 1;
+                    }
+                    await handle.removeEntry(subName, { recursive: true });
+                    repairedFolders += 1;
+                  }
+                }
+              }
+            }
+          } catch {
+            /* ignore */
+          }
+          continue;
+        }
         const metaDate = await readDayFolderMeta(handle);
         const childFiles: Array<{ name: string; handle: any }> = [];
         let hasForeignContent = false;
@@ -541,6 +589,23 @@ export async function inspectTicketFolderForMigration(oldDirHandle: any): Promis
       if (handle.kind === 'file' && TICKET_PDF_RE.test(name)) {
         totalFiles += 1;
       } else if (handle.kind === 'directory') {
+        if (name === FACTURAS_ROOT) {
+          for await (const [subName, subHandle] of handle.entries()) {
+            if (subHandle.kind === 'file' && INVOICE_PDF_RE.test(subName)) {
+              totalFiles += 1;
+            } else if (subHandle.kind === 'directory') {
+              let cnt = 0;
+              for await (const [cn, ch] of subHandle.entries()) {
+                if (ch.kind === 'file' && INVOICE_PDF_RE.test(cn)) cnt += 1;
+              }
+              if (cnt > 0) {
+                dayFolders += 1;
+                totalFiles += cnt;
+              }
+            }
+          }
+          continue;
+        }
         const metaDate = await readDayFolderMeta(handle);
         if (DATE_FOLDER_RE.test(name) || metaDate) {
           let folderPdfs = 0;
@@ -575,6 +640,7 @@ export async function migrateTicketFolder(
     const tasks: Array<{
       srcDir: any;
       srcSubfolderName: string | null;
+      isInvoice: boolean;
       targetDateFolder: string;
       fileName: string;
       fileHandle: any;
@@ -586,11 +652,44 @@ export async function migrateTicketFolder(
         tasks.push({
           srcDir: oldDirHandle,
           srcSubfolderName: null,
+          isInvoice: false,
           targetDateFolder: getDateFolderName(file.lastModified || Date.now()),
           fileName: name,
           fileHandle: handle,
         });
       } else if (handle.kind === 'directory') {
+        if (name === FACTURAS_ROOT) {
+          for await (const [subName, subHandle] of handle.entries()) {
+            if (subHandle.kind === 'file' && INVOICE_PDF_RE.test(subName)) {
+              const file = await subHandle.getFile();
+              tasks.push({
+                srcDir: handle,
+                srcSubfolderName: null,
+                isInvoice: true,
+                targetDateFolder: getDateFolderName(file.lastModified || Date.now()),
+                fileName: subName,
+                fileHandle: subHandle,
+              });
+            } else if (subHandle.kind === 'directory') {
+              const subMeta = await readDayFolderMeta(subHandle);
+              const tDate = subMeta ?? (DATE_FOLDER_RE.test(subName) ? subName : null);
+              if (!tDate) continue;
+              for await (const [cn, ch] of subHandle.entries()) {
+                if (ch.kind === 'file' && INVOICE_PDF_RE.test(cn)) {
+                  tasks.push({
+                    srcDir: subHandle,
+                    srcSubfolderName: `${FACTURAS_ROOT}/${subName}`,
+                    isInvoice: true,
+                    targetDateFolder: tDate,
+                    fileName: cn,
+                    fileHandle: ch,
+                  });
+                }
+              }
+            }
+          }
+          continue;
+        }
         const metaDate = await readDayFolderMeta(handle);
         const targetDate = metaDate ?? (DATE_FOLDER_RE.test(name) ? name : null);
         if (!targetDate) continue;
@@ -599,6 +698,7 @@ export async function migrateTicketFolder(
             tasks.push({
               srcDir: handle,
               srcSubfolderName: name,
+              isInvoice: false,
               targetDateFolder: targetDate,
               fileName: cn,
               fileHandle: ch,
@@ -614,7 +714,10 @@ export async function migrateTicketFolder(
     const touchedSubfolders = new Set<string>();
 
     for (const t of tasks) {
-      const destDayDir = await newDirHandle.getDirectoryHandle(t.targetDateFolder, { create: true });
+      const destParent = t.isInvoice
+        ? await newDirHandle.getDirectoryHandle(FACTURAS_ROOT, { create: true })
+        : newDirHandle;
+      const destDayDir = await destParent.getDirectoryHandle(t.targetDateFolder, { create: true });
       await ensureDayFolderMeta(destDayDir, t.targetDateFolder);
       await copyFileHandleToDir(t.fileHandle, destDayDir, t.fileName, true);
       if (mode === 'move') {
@@ -785,8 +888,11 @@ export function buildTicketPdfBlob(ticket: PrintableTicketData, settings: Ticket
   push(sep);
   if (ticket.isCancelled) {
     push(centerLine('COMPROBANTE DE ANULACION', maxChars), 'F2');
-  } else if (settings.footerText.trim()) {
-    pushWrapped(settings.footerText.trim());
+  } else {
+    push(centerLine('DOCUMENTO NO VALIDO COMO FACTURA', maxChars), 'F2');
+    if (settings.footerText.trim()) {
+      pushWrapped(settings.footerText.trim());
+    }
   }
 
   const totalTextHeight = lines.reduce((acc, l) => acc + Math.round((l.size ?? fontSize) * 1.45), 0);
@@ -1111,7 +1217,7 @@ export function openBrowserPrintTicket(ticket: PrintableTicketData, settings = g
     <table><tr class="tot"><td>${ticket.isCancelled ? 'TOTAL ANULADO' : 'TOTAL'}</td><td style="text-align:right;">${esc(fmtARS(ticket.total))}</td></tr></table>
     <div style="margin-top:4px;">Medio de pago: ${esc(ticket.paymentMethodLabel)}</div>
     <div class="sep"></div>
-    <div class="c">${ticket.isCancelled ? '<strong>COMPROBANTE DE ANULACIÓN</strong>' : esc(settings.footerText || '¡Gracias por tu compra!')}</div>
+    <div class="c">${ticket.isCancelled ? '<strong>COMPROBANTE DE ANULACIÓN</strong>' : `<div style="font-size:10px;font-weight:bold;margin-bottom:4px;">DOCUMENTO NO VÁLIDO COMO FACTURA</div>${esc(settings.footerText || '¡Gracias por tu compra!')}`}</div>
     <script>window.onload=function(){window.print();setTimeout(function(){window.close();},400);};</script>
   </body></html>`);
   win.document.close();
@@ -1119,5 +1225,298 @@ export function openBrowserPrintTicket(ticket: PrintableTicketData, settings = g
   if (!ticket.isCancelled) {
     markLocalTicketPrinted(getTicketTrackKey(ticket));
   }
+  return true;
+}
+
+// ── Facturas Electrónicas ARCA / AFIP (PDF + Impresión + Subcarpeta facturas/DD-MM-YYYY) ──
+
+export interface PrintableInvoiceData {
+  documentId: string;
+  invoiceType: 'AFIP_A' | 'AFIP_B' | 'AFIP_C' | 'CREDIT_NOTE_A' | 'CREDIT_NOTE_B' | 'CREDIT_NOTE_C' | string;
+  docNumber: string; // ej: "0001-00000123"
+  storeName: string;
+  storeAddress?: string | null;
+  storePhone?: string | null;
+  emitterCuit?: string | null;
+  puntoVenta?: number | null;
+  dateLabel: string;
+  createdAt?: string | Date | null;
+  recipientName?: string | null;
+  recipientDoc?: string | null;
+  paymentMethodLabel: string;
+  items: Array<{ name: string; qty: number; unitPrice: number; subtotal: number }>;
+  netAmount?: number | null;
+  ivaAmount?: number | null;
+  total: number;
+  cae?: string | null;
+  caeExpiry?: string | null;
+  afipQrUrl?: string | null;
+  simulated?: boolean;
+}
+
+function getInvoiceLetterAndMeta(type: string): { letter: string; code: string; title: string; isCreditNote: boolean } {
+  switch (type) {
+    case 'AFIP_A':        return { letter: 'A', code: 'Cod. 01', title: 'FACTURA A', isCreditNote: false };
+    case 'AFIP_B':        return { letter: 'B', code: 'Cod. 06', title: 'FACTURA B', isCreditNote: false };
+    case 'AFIP_C':        return { letter: 'C', code: 'Cod. 11', title: 'FACTURA C', isCreditNote: false };
+    case 'CREDIT_NOTE_A': return { letter: 'A', code: 'Cod. 03', title: 'NOTA DE CREDITO A', isCreditNote: true };
+    case 'CREDIT_NOTE_B': return { letter: 'B', code: 'Cod. 08', title: 'NOTA DE CREDITO B', isCreditNote: true };
+    case 'CREDIT_NOTE_C': return { letter: 'C', code: 'Cod. 13', title: 'NOTA DE CREDITO C', isCreditNote: true };
+    default:              return { letter: 'C', code: 'Cod. 11', title: 'FACTURA ELECTRONICA', isCreditNote: false };
+  }
+}
+
+export function getCanonicalInvoiceFileName(inv: Pick<PrintableInvoiceData, 'invoiceType' | 'docNumber'>): string {
+  const meta = getInvoiceLetterAndMeta(inv.invoiceType);
+  const cleanNum = inv.docNumber.replace(/[^a-zA-Z0-9_-]/g, '');
+  const prefix = meta.isCreditNote ? 'nota-credito' : 'factura';
+  return `${prefix}-${meta.letter}-${cleanNum}.pdf`;
+}
+
+export function buildInvoicePdfBlob(inv: PrintableInvoiceData, settings: TicketPrintSettings): Blob {
+  const meta = getInvoiceLetterAndMeta(inv.invoiceType);
+  const mmToPt = (mm: number) => Math.round(mm * 2.83465);
+  const pageWidth =
+    settings.paperSize === '58mm'
+      ? mmToPt(58)
+      : settings.paperSize === 'A4'
+        ? 595
+        : mmToPt(80);
+  const margin = settings.paperSize === 'A4' ? 42 : 10;
+  const fontSize = settings.paperSize === '58mm' ? 7.5 : settings.paperSize === 'A4' ? 10.5 : 8.5;
+  const usableWidth = pageWidth - margin * 2;
+  const maxChars = Math.max(20, Math.floor(usableWidth / (fontSize * 0.6)) - 1);
+  const sep = '-'.repeat(maxChars);
+  const eqSep = '='.repeat(maxChars);
+
+  const lines: PdfLineSpec[] = [];
+  const push = (text: string, font: 'F1' | 'F2' = 'F1', size = fontSize) => lines.push({ text, font, size });
+  const pushWrapped = (text: string, font: 'F1' | 'F2' = 'F1', size = fontSize) => {
+    const chars = Math.max(12, Math.floor(usableWidth / (size * 0.6)) - 1);
+    for (const part of wrapLine(text, chars)) lines.push({ text: part, font, size });
+  };
+
+  push(eqSep, 'F2');
+  push(centerLine(`${meta.title} (${meta.code})`, maxChars), 'F2', fontSize + 1.5);
+  push(centerLine(`Nro: ${inv.docNumber}`, maxChars), 'F2');
+  if (inv.simulated) {
+    push(centerLine('[COMPROBANTE DE PRUEBA / SIN VALIDEZ FISCAL]', maxChars), 'F2');
+  }
+  push(eqSep, 'F2');
+
+  pushWrapped(inv.storeName.toUpperCase(), 'F2');
+  if (inv.emitterCuit) pushWrapped(`CUIT Emisor: ${inv.emitterCuit}`);
+  if (inv.storeAddress) pushWrapped(inv.storeAddress);
+  if (inv.storePhone) pushWrapped(`Tel: ${inv.storePhone}`);
+  push(sep);
+  pushWrapped(`Fecha: ${inv.dateLabel}`);
+  pushWrapped(`Cliente: ${inv.recipientName?.trim() || 'Consumidor Final'}`);
+  if (inv.recipientDoc?.trim()) pushWrapped(`Doc/CUIT: ${inv.recipientDoc.trim()}`);
+  push(sep);
+
+  for (const item of inv.items) {
+    const priceStr = fmtARS(item.subtotal);
+    const left = `${item.qty}x ${item.name}`;
+    const space = Math.max(1, maxChars - left.length - priceStr.length);
+    if (left.length + priceStr.length + 1 <= maxChars) {
+      push(`${left}${' '.repeat(space)}${priceStr}`);
+    } else {
+      pushWrapped(left);
+      push(`${' '.repeat(Math.max(0, maxChars - priceStr.length))}${priceStr}`);
+    }
+  }
+
+  push(sep);
+  if (inv.netAmount != null && inv.ivaAmount != null && inv.ivaAmount > 0) {
+    const netStr = fmtARS(inv.netAmount);
+    const ivaStr = fmtARS(inv.ivaAmount);
+    push(`Subtotal Neto${' '.repeat(Math.max(1, maxChars - 13 - netStr.length))}${netStr}`);
+    push(`IVA${' '.repeat(Math.max(1, maxChars - 3 - ivaStr.length))}${ivaStr}`);
+  }
+  const totalStr = fmtARS(inv.total);
+  push(`TOTAL${' '.repeat(Math.max(1, maxChars - 5 - totalStr.length))}${totalStr}`, 'F2');
+  pushWrapped(`Pago: ${inv.paymentMethodLabel}`);
+  push(sep);
+
+  if (inv.cae) {
+    pushWrapped(`CAE: ${inv.cae}`, 'F2');
+    if (inv.caeExpiry) pushWrapped(`Vto. CAE: ${inv.caeExpiry}`);
+  }
+  push(centerLine('Comprobante Autorizado ARCA / AFIP', maxChars), 'F2');
+
+  const totalTextHeight = lines.reduce((acc, l) => acc + Math.round((l.size ?? fontSize) * 1.45), 0);
+  const contentHeight = totalTextHeight + margin * 2 + 14;
+  const pageHeight = settings.paperSize === 'A4' ? Math.max(842, contentHeight) : Math.max(240, contentHeight);
+
+  const streamOps: string[] = ['BT'];
+  let y = pageHeight - margin;
+  for (const line of lines) {
+    const sz = line.size ?? fontSize;
+    const lh = Math.round(sz * 1.45);
+    y -= lh;
+    streamOps.push(`/${line.font ?? 'F1'} ${sz} Tf`);
+    streamOps.push(`1 0 0 1 ${margin} ${y} Tm (${pdfSafeText(line.text)}) Tj`);
+  }
+  streamOps.push('ET');
+  const streamContent = streamOps.join('\n');
+
+  const objects: string[] = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n`,
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n',
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>\nendobj\n',
+    `6 0 obj\n<< /Length ${streamContent.length} >>\nstream\n${streamContent}\nendstream\nendobj\n`,
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(pdf.length);
+    pdf += obj;
+  }
+  const xrefPos = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+
+  return new Blob([pdf], { type: 'application/pdf' });
+}
+
+/**
+ * Guarda una Factura / Nota de Crédito ARCA en su propia subcarpeta `facturas/DD-MM-YYYY/factura-...pdf`
+ * (sin duplicados y con fallback a descarga si no hay carpeta configurada).
+ */
+export async function saveInvoicePdfToFolder(
+  inv: PrintableInvoiceData,
+  settings = getTicketSettings(),
+): Promise<{
+  ok: boolean;
+  mode: 'folder' | 'download';
+  fileName: string;
+  relativePath: string;
+  skippedDuplicate?: boolean;
+  error?: string;
+}> {
+  const dateFolder = getDateFolderName(inv.createdAt);
+  const fileName = getCanonicalInvoiceFileName(inv);
+  const relativePath = `${FACTURAS_ROOT}/${dateFolder}/${fileName}`;
+  const trackKey = `invoice:${inv.documentId}`;
+
+  const track = getLocalTicketTrack(trackKey);
+  if (track.pdfSaved) {
+    return { ok: true, mode: 'folder', fileName, relativePath, skippedDuplicate: true };
+  }
+
+  const blob = buildInvoicePdfBlob(inv, settings);
+  const dirHandle = await getTicketDirHandle();
+  if (dirHandle) {
+    try {
+      let perm = await dirHandle.queryPermission?.({ mode: 'readwrite' });
+      if (perm !== 'granted') {
+        perm = await dirHandle.requestPermission?.({ mode: 'readwrite' });
+      }
+      if (perm === 'granted') {
+        const facturasDir = await dirHandle.getDirectoryHandle(FACTURAS_ROOT, { create: true });
+        const dayDir = await facturasDir.getDirectoryHandle(dateFolder, { create: true });
+        await ensureDayFolderMeta(dayDir, dateFolder);
+
+        try {
+          await dayDir.getFileHandle(fileName, { create: false });
+          markLocalTicketPdfSaved(trackKey, relativePath, dateFolder);
+          return { ok: true, mode: 'folder', fileName, relativePath, skippedDuplicate: true };
+        } catch {
+          // No existe aún: crearlo
+        }
+
+        const fh = await dayDir.getFileHandle(fileName, { create: true });
+        const writable = await fh.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        markLocalTicketPdfSaved(trackKey, relativePath, dateFolder);
+        return { ok: true, mode: 'folder', fileName, relativePath };
+      }
+    } catch (err: any) {
+      if (err?.name !== 'NotFoundError') {
+        return { ok: false, mode: 'folder', fileName, relativePath, error: err?.message ?? 'Error al guardar factura PDF' };
+      }
+    }
+  }
+
+  // Fallback: descarga directa
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  markLocalTicketPdfSaved(trackKey, relativePath, dateFolder);
+  return { ok: true, mode: 'download', fileName, relativePath };
+}
+
+/** Imprime una Factura Electrónica ARCA respetando el tamaño de hoja configurado (58mm, 80mm o A4) con QR oficial */
+export function openBrowserPrintInvoice(inv: PrintableInvoiceData, settings = getTicketSettings()): boolean {
+  const win = window.open('', '_blank', settings.paperSize === 'A4' ? 'width=820,height=900' : 'width=420,height=680');
+  if (!win) return false;
+
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const meta = getInvoiceLetterAndMeta(inv.invoiceType);
+  const pageWidthCss =
+    settings.paperSize === '58mm' ? '54mm' : settings.paperSize === 'A4' ? '185mm' : '72mm';
+  const pageSizeCss =
+    settings.paperSize === '58mm' ? '58mm auto' : settings.paperSize === 'A4' ? 'A4 portrait' : '80mm auto';
+  const fontSizeCss = settings.paperSize === '58mm' ? '10px' : settings.paperSize === 'A4' ? '13px' : '12px';
+
+  const qrImgHtml = inv.afipQrUrl
+    ? `<div class="c" style="margin:8px 0;"><img src="https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(inv.afipQrUrl)}" width="96" height="96" alt="QR ARCA" /></div>`
+    : '';
+
+  const rowsHtml = inv.items
+    .map(
+      (i) =>
+        `<tr><td style="padding:3px 0;">${i.qty}x ${esc(i.name)}</td><td style="text-align:right;white-space:nowrap;">${esc(fmtARS(i.subtotal))}</td></tr>`,
+    )
+    .join('');
+
+  win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>${esc(meta.title)} ${esc(inv.docNumber)}</title><style>
+    body{font-family:monospace;font-size:${fontSizeCss};width:${pageWidthCss};margin:0 auto;padding:8px;color:#000;}
+    .c{text-align:center;} .sep{border-top:1px dashed #000;margin:8px 0;}
+    .letter-box{display:inline-block;border:2px solid #000;font-size:22px;font-weight:900;padding:2px 10px;margin-bottom:4px;}
+    table{width:100%;border-collapse:collapse;}
+    .tot{font-size:15px;font-weight:bold;}
+    @media print{@page{margin:0;size:${pageSizeCss};}}
+  </style></head><body>
+    <div class="c">
+      <div class="letter-box">${esc(meta.letter)}</div>
+      <div style="font-size:10px;font-weight:bold;">${esc(meta.code)} · ${esc(meta.title)}</div>
+      <div style="font-weight:bold;margin-top:2px;">Nro: ${esc(inv.docNumber)}</div>
+      ${inv.simulated ? '<div style="font-size:10px;border:1px solid #000;padding:2px;margin-top:4px;">COMPROBANTE DE PRUEBA</div>' : ''}
+    </div>
+    <div class="sep"></div>
+    <div style="font-weight:bold;text-align:center;">${esc(inv.storeName)}</div>
+    ${inv.emitterCuit ? `<div class="c">CUIT: ${esc(inv.emitterCuit)}</div>` : ''}
+    ${inv.storeAddress ? `<div class="c">${esc(inv.storeAddress)}</div>` : ''}
+    <div class="sep"></div>
+    <div>Fecha: ${esc(inv.dateLabel)}</div>
+    <div>Cliente: ${esc(inv.recipientName?.trim() || 'Consumidor Final')}</div>
+    ${inv.recipientDoc?.trim() ? `<div>Doc/CUIT: ${esc(inv.recipientDoc.trim())}</div>` : ''}
+    <div class="sep"></div>
+    <table>${rowsHtml}</table>
+    <div class="sep"></div>
+    ${inv.netAmount != null && inv.ivaAmount != null && inv.ivaAmount > 0 ? `<table><tr><td>Neto</td><td style="text-align:right;">${esc(fmtARS(inv.netAmount))}</td></tr><tr><td>IVA</td><td style="text-align:right;">${esc(fmtARS(inv.ivaAmount))}</td></tr></table>` : ''}
+    <table><tr class="tot"><td>TOTAL</td><td style="text-align:right;">${esc(fmtARS(inv.total))}</td></tr></table>
+    <div style="margin-top:4px;">Pago: ${esc(inv.paymentMethodLabel)}</div>
+    <div class="sep"></div>
+    ${inv.cae ? `<div><strong>CAE:</strong> ${esc(inv.cae)}</div>` : ''}
+    ${inv.caeExpiry ? `<div><strong>Vto. CAE:</strong> ${esc(inv.caeExpiry)}</div>` : ''}
+    ${qrImgHtml}
+    <div class="c" style="font-size:10px;font-weight:bold;">Comprobante Autorizado ARCA / AFIP</div>
+    <script>window.onload=function(){window.print();setTimeout(function(){window.close();},450);};</script>
+  </body></html>`);
+  win.document.close();
   return true;
 }

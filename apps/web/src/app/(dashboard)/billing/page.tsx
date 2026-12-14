@@ -5,12 +5,18 @@ import {
   FileText, CheckCircle2, Clock, AlertCircle, Loader2,
   RefreshCw, Receipt, ChevronLeft, ChevronRight,
   Banknote, CreditCard, ArrowLeftRight, Send, X,
-  Truck, FilePenLine, Printer,
+  Truck, FilePenLine, Printer, FileDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
+import {
+  resolveTicketSettings,
+  saveInvoicePdfToFolder,
+  openBrowserPrintInvoice,
+  type PrintableInvoiceData,
+} from '@/lib/ticket-printer';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -388,12 +394,68 @@ export default function BillingPage() {
 
   useEffect(() => { load(page); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const buildPrintableInvoice = (
+    sale: Sale,
+    doc: SaleDocument & { qrUrl?: string | null },
+    meta?: AfipMeta | null,
+    simulated = false,
+  ): PrintableInvoiceData => {
+    const pvStr = String(meta?.puntoVenta ?? 1).padStart(4, '0');
+    const numStr = String(doc.invoiceNumber ?? 0).padStart(8, '0');
+    const pmLabel =
+      sale.paymentMethod === 'CASH'
+        ? 'Efectivo'
+        : sale.paymentMethod === 'CARD'
+          ? 'Tarjeta'
+          : 'Transferencia';
+    return {
+      documentId: doc.id,
+      invoiceType: doc.docType,
+      docNumber: `${pvStr}-${numStr}`,
+      storeName: tenant?.name ?? 'Mi Comercio',
+      storeAddress: tenant?.address ?? null,
+      storePhone: tenant?.phone ?? null,
+      emitterCuit: meta?.cuit ?? null,
+      puntoVenta: meta?.puntoVenta ?? 1,
+      dateLabel: new Date(doc.createdAt).toLocaleString('es-AR'),
+      createdAt: doc.createdAt,
+      recipientName: doc.recipientName ?? 'Consumidor Final',
+      recipientDoc: doc.recipientDoc ?? null,
+      paymentMethodLabel: pmLabel,
+      items: (sale.items ?? []).map((it) => ({
+        name: it.product?.name ?? 'Producto',
+        qty: it.quantity,
+        unitPrice: Number(it.unitPrice),
+        subtotal: Number(it.subtotal),
+      })),
+      total: Number(sale.total),
+      cae: doc.cae ?? null,
+      caeExpiry: doc.caeExpiry ? new Date(doc.caeExpiry).toLocaleDateString('es-AR') : null,
+      afipQrUrl: doc.qrUrl ?? null,
+      simulated,
+    };
+  };
+
+  const handlePrintArcaRespectingPaper = (
+    sale: Sale,
+    doc: SaleDocument & { qrUrl?: string | null },
+    meta?: AfipMeta | null,
+    simulated = false,
+  ) => {
+    const cfg = resolveTicketSettings(tenant);
+    if (cfg.paperSize === '58mm' || cfg.paperSize === '80mm') {
+      openBrowserPrintInvoice(buildPrintableInvoice(sale, doc, meta, simulated), cfg);
+    } else {
+      printArcaDoc(sale, doc, tenant?.name ?? 'Mi Comercio', tenant?.address, tenant?.phone, meta ?? afipMeta);
+    }
+  };
+
   // ── Emit AFIP invoice ──────────────────────────────────────────────────
   const handleEmitAfip = async () => {
     if (!afipModal) return;
     setAfipSaving(true);
     try {
-      const { data: updated } = await api.post<Sale & { newDocument: SaleDocument; simulated: boolean; afipMeta?: AfipMeta }>(
+      const { data: updated } = await api.post<Sale & { newDocument: SaleDocument & { qrUrl?: string | null }; simulated: boolean; afipMeta?: AfipMeta }>(
         `/billing/emit/${afipModal.sale.id}`,
         {
           invoiceType:   afipInvoiceType,
@@ -415,20 +477,26 @@ export default function BillingPage() {
           ),
         };
       });
-      const label = afipInvoiceType === 'AFIP_B' ? 'Factura B' : 'Factura C';
-      if (updated.simulated) {
+      const label = afipInvoiceType === 'AFIP_B' ? 'Factura B' : afipInvoiceType === 'AFIP_A' ? 'Factura A' : 'Factura C';
+      const mergedSale = { ...afipModal.sale, ...updated };
+      const cfg = resolveTicketSettings(tenant);
+      if (cfg.autoSavePdf || cfg.folderName) {
+        const pdfRes = await saveInvoicePdfToFolder(buildPrintableInvoice(mergedSale, newDoc, meta, updated.simulated), cfg).catch(() => null);
+        if (pdfRes?.ok && pdfRes.mode === 'folder') {
+          toast.success(`${label} emitida · PDF guardado en /${cfg.folderName}/${pdfRes.relativePath}`);
+        } else {
+          toast.success(
+            updated.simulated
+              ? `${label} emitida en modo simulación — CAE ficticio`
+              : `${label} emitida y registrada en ARCA correctamente`,
+          );
+        }
+      } else if (updated.simulated) {
         toast.success(`${label} emitida en modo simulación — CAE ficticio (configurá ARCA para emitir real)`);
       } else {
         toast.success(`${label} emitida y registrada en ARCA correctamente`);
       }
-      printArcaDoc(
-        { ...afipModal.sale, ...updated },
-        newDoc,
-        tenant?.name ?? 'Mi Comercio',
-        tenant?.address,
-        tenant?.phone,
-        meta,
-      );
+      handlePrintArcaRespectingPaper(mergedSale, newDoc, meta, updated.simulated);
       setAfipModal(null);
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al emitir';
@@ -439,7 +507,7 @@ export default function BillingPage() {
   const handleEmitCreditNote = async (sale: Sale, doc: SaleDocument) => {
     if (!confirm(`¿Emitir Nota de Crédito para anular el comprobante #${String(doc.invoiceNumber ?? 0).padStart(6, '0')}?`)) return;
     try {
-      const { data: updated } = await api.post<Sale & { newDocument: SaleDocument; simulated?: boolean }>(
+      const { data: updated } = await api.post<Sale & { newDocument: SaleDocument & { qrUrl?: string | null }; simulated?: boolean }>(
         `/billing/credit-note/${doc.id}`,
       );
       const ncDoc = updated.newDocument;
@@ -450,8 +518,13 @@ export default function BillingPage() {
           data: prev.data.map((s) => (s.id === sale.id ? { ...s, ...updated } : s)),
         };
       });
+      const mergedSale = { ...sale, ...updated };
+      const cfg = resolveTicketSettings(tenant);
+      if (cfg.autoSavePdf || cfg.folderName) {
+        await saveInvoicePdfToFolder(buildPrintableInvoice(mergedSale, ncDoc, afipMeta, Boolean(updated.simulated)), cfg).catch(() => {});
+      }
       toast.success(updated.simulated ? 'Nota de Crédito emitida (simulación)' : 'Nota de Crédito emitida en ARCA');
-      printArcaDoc({ ...sale, ...updated }, ncDoc, tenant?.name ?? 'Mi Comercio', tenant?.address, tenant?.phone, afipMeta);
+      handlePrintArcaRespectingPaper(mergedSale, ncDoc, afipMeta, Boolean(updated.simulated));
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al emitir Nota de Crédito';
       toast.error(msg);
@@ -712,15 +785,36 @@ export default function BillingPage() {
                                 <button
                                   onClick={() => {
                                     if (isAfipDoc) {
-                                      printArcaDoc(sale, doc, tenant?.name ?? 'Mi Comercio', tenant?.address, tenant?.phone, afipMeta);
+                                      handlePrintArcaRespectingPaper(sale, doc, afipMeta);
                                     } else {
                                       printDoc(sale, doc, tenant?.name ?? 'Mi Comercio');
                                     }
                                   }}
-                                  className="p-0.5 text-ivory/35 hover:text-gold transition-colors" title="Reimprimir"
+                                  className="p-0.5 text-ivory/35 hover:text-gold transition-colors" title="Imprimir"
                                 >
                                   <Printer className="w-3 h-3" />
                                 </button>
+                                {isAfipDoc && (
+                                  <button
+                                    onClick={async () => {
+                                      const cfg = resolveTicketSettings(tenant);
+                                      const res = await saveInvoicePdfToFolder(buildPrintableInvoice(sale, doc, afipMeta), cfg);
+                                      if (res.ok) {
+                                        toast.success(
+                                          res.skippedDuplicate
+                                            ? 'Esta factura PDF ya estaba guardada en la carpeta'
+                                            : res.mode === 'folder'
+                                              ? `Factura guardada en /${cfg.folderName}/${res.relativePath}`
+                                              : `Factura descargada: ${res.fileName}`,
+                                        );
+                                      }
+                                    }}
+                                    className="p-0.5 text-ivory/35 hover:text-sky-300 transition-colors"
+                                    title="Guardar Factura PDF en carpeta facturas/DD-MM-YYYY"
+                                  >
+                                    <FileDown className="w-3 h-3" />
+                                  </button>
+                                )}
                                 {isAfipInvoice && (
                                   <button
                                     onClick={() => handleEmitCreditNote(sale, doc)}

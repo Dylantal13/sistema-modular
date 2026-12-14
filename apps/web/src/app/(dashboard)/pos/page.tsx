@@ -23,7 +23,10 @@ import {
   isWebUsbSupported,
   openBrowserPrintTicket,
   saveTicketPdfToFolder,
+  openBrowserPrintInvoice,
+  saveInvoicePdfToFolder,
   type PrintableTicketData,
+  type PrintableInvoiceData,
 } from '@/lib/ticket-printer';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
 
@@ -256,8 +259,16 @@ export default function POSPage() {
     menuOrderId?: string | null;
     pdfSaved?: boolean;
     printCount?: number;
+    emittedInvoice?: PrintableInvoiceData | null;
+    invoicePdfSaved?: boolean;
   } | null>(null);
   const [posReprintConfirm, setPosReprintConfirm] = useState(false);
+  const [autoInvoiceArca, setAutoInvoiceArca] = useState(false);
+  const [arcaPanelOpen, setArcaPanelOpen] = useState(false);
+  const [arcaType, setArcaType] = useState<'AFIP_C' | 'AFIP_B' | 'AFIP_A'>('AFIP_C');
+  const [arcaName, setArcaName] = useState('');
+  const [arcaDoc, setArcaDoc] = useState('');
+  const [emittingArca, setEmittingArca] = useState(false);
   const [submitError,  setSubmitError]  = useState<string | null>(null);
 
   // ── Cash change calculator ────────────────────────────────────────────
@@ -270,8 +281,12 @@ export default function POSPage() {
   const [selectedTableId, setSelectedTableId] = useState<string>('');
   const [sendingToTable, setSendingToTable] = useState(false);
 
-  // ── Integración POS → Pedidos ─────────────────────────────────────────
+  // ── Integración POS → Pedidos y Facturación ARCA ───────────────────────
   const posTurnEnabled = true;
+  const billingEnabled = Boolean(
+    subscription?.hasBilling &&
+    !(tenant?.disabledModules ?? []).includes('hasBilling'),
+  );
   const pedidosEnabled = Boolean(
     subscription?.hasMenu &&
     !(tenant?.disabledModules ?? []).includes('hasMenu') &&
@@ -691,8 +706,13 @@ export default function POSPage() {
         menuOrderId: data.menuOrderId ?? null,
         pdfSaved: false,
         printCount: 0,
+        emittedInvoice: null as PrintableInvoiceData | null,
+        invoicePdfSaved: false,
       };
       setPosReprintConfirm(false);
+      setArcaPanelOpen(false);
+      setArcaName('');
+      setArcaDoc('');
       setSaleResult(nextSaleResult);
       // Guardado silencioso automático de ticket PDF en carpeta configurada (si está activo)
       const ticketCfg = resolveTicketSettings(tenant);
@@ -716,6 +736,10 @@ export default function POSPage() {
           })
           .catch(() => {});
       }
+      // Si el cajero tildó "Facturar en ARCA al cobrar", emitir automáticamente Factura C Consumidor Final
+      if (billingEnabled && autoInvoiceArca) {
+        emitArcaForSale(nextSaleResult, { invoiceType: 'AFIP_C' });
+      }
       toast.success(
         data.turnNumber
           ? `Venta registrada · Turno #${String(data.turnNumber).padStart(3, '0')} · ${fmt(parseFloat(data.total))}`
@@ -728,6 +752,108 @@ export default function POSPage() {
       setSubmitError(msg);
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  const emitArcaForSale = async (
+    targetSale: {
+      id: string;
+      total: number;
+      items: CartItem[];
+      paymentMethod: PaymentMethod;
+    },
+    opts: { invoiceType: 'AFIP_A' | 'AFIP_B' | 'AFIP_C'; recipientName?: string; recipientDoc?: string },
+  ) => {
+    setEmittingArca(true);
+    try {
+      const cleanDoc = opts.recipientDoc?.replace(/\D/g, '') || undefined;
+      const { data } = await api.post<{
+        queued?: boolean;
+        message?: string;
+        newDocument?: {
+          id: string;
+          docType: string;
+          invoiceNumber?: number | null;
+          cae?: string | null;
+          caeExpiry?: string | null;
+          qrUrl?: string | null;
+          recipientName?: string | null;
+          recipientDoc?: string | null;
+          createdAt?: string;
+        };
+        simulated?: boolean;
+        afipMeta?: { cuit?: string | null; puntoVenta?: number | null };
+      }>(`/billing/emit/${targetSale.id}`, {
+        invoiceType: opts.invoiceType,
+        recipientName: opts.recipientName?.trim() || undefined,
+        recipientDoc: cleanDoc,
+        recipientDocType: cleanDoc ? (cleanDoc.length === 11 ? 80 : 96) : 99,
+      });
+
+      if (data.queued) {
+        toast.info(data.message ?? 'Factura encolada para reintento automático con ARCA');
+        return;
+      }
+
+      const doc = data.newDocument;
+      if (!doc) return;
+
+      const pvStr = String(data.afipMeta?.puntoVenta ?? 1).padStart(4, '0');
+      const numStr = String(doc.invoiceNumber ?? 0).padStart(8, '0');
+      const formattedDocNumber = `${pvStr}-${numStr}`;
+
+      const invData: PrintableInvoiceData = {
+        documentId: doc.id,
+        invoiceType: doc.docType,
+        docNumber: formattedDocNumber,
+        storeName: tenant?.name ?? 'Comercio',
+        storeAddress: tenant?.address ?? null,
+        storePhone: tenant?.phone ?? null,
+        emitterCuit: data.afipMeta?.cuit ?? null,
+        puntoVenta: data.afipMeta?.puntoVenta ?? 1,
+        dateLabel: new Date(doc.createdAt ?? Date.now()).toLocaleString('es-AR'),
+        createdAt: doc.createdAt ?? new Date(),
+        recipientName: doc.recipientName ?? 'Consumidor Final',
+        recipientDoc: doc.recipientDoc ?? null,
+        paymentMethodLabel: PAYMENT_OPTIONS.find((p) => p.value === targetSale.paymentMethod)?.label ?? targetSale.paymentMethod,
+        items: targetSale.items.map((i) => ({
+          name: i.name,
+          qty: i.qty,
+          unitPrice: i.price,
+          subtotal: i.price * i.qty,
+        })),
+        total: targetSale.total,
+        cae: doc.cae ?? null,
+        caeExpiry: doc.caeExpiry ? new Date(doc.caeExpiry).toLocaleDateString('es-AR') : null,
+        afipQrUrl: doc.qrUrl ?? null,
+        simulated: Boolean(data.simulated),
+      };
+
+      setSaleResult((prev) =>
+        prev && prev.id === targetSale.id ? { ...prev, emittedInvoice: invData } : prev,
+      );
+      setArcaPanelOpen(false);
+
+      const cfg = resolveTicketSettings(tenant);
+      if (cfg.autoSavePdf || cfg.folderName) {
+        const pdfRes = await saveInvoicePdfToFolder(invData, cfg).catch(() => null);
+        if (pdfRes?.ok) {
+          setSaleResult((prev) =>
+            prev && prev.id === targetSale.id ? { ...prev, invoicePdfSaved: true } : prev,
+          );
+          toast.success(
+            pdfRes.mode === 'folder'
+              ? `Factura ${formattedDocNumber} emitida · PDF guardado en /${cfg.folderName}/${pdfRes.relativePath}`
+              : `Factura ${formattedDocNumber} emitida · PDF descargado`,
+          );
+          return;
+        }
+      }
+      toast.success(`Factura ${formattedDocNumber} emitida${doc.cae ? ` · CAE ${doc.cae}` : ''}`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al emitir Factura ARCA');
+    } finally {
+      setEmittingArca(false);
     }
   };
 
@@ -1369,6 +1495,129 @@ export default function POSPage() {
                 Nueva Venta
               </button>
             </div>
+
+            {/* ── Facturación Electrónica ARCA desde el POS ── */}
+            {billingEnabled && (
+              <div className="w-full pt-3 border-t border-ivory/10 space-y-2.5">
+                {saleResult.emittedInvoice ? (
+                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 text-left space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-xs font-extrabold text-emerald-300">
+                        ✓ Factura ARCA {saleResult.emittedInvoice.docNumber}
+                      </span>
+                      {saleResult.emittedInvoice.cae && (
+                        <span className="text-[11px] font-mono text-emerald-200/80">
+                          CAE: {saleResult.emittedInvoice.cae}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ok = openBrowserPrintInvoice(saleResult.emittedInvoice!, resolveTicketSettings(tenant));
+                          if (!ok) toast.error('Habilitá las ventanas emergentes para imprimir la factura');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-xs font-bold"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Imprimir Factura
+                      </button>
+                      {!saleResult.invoicePdfSaved && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const cfg = resolveTicketSettings(tenant);
+                            const res = await saveInvoicePdfToFolder(saleResult.emittedInvoice!, cfg);
+                            if (res.ok) {
+                              setSaleResult((prev) => (prev ? { ...prev, invoicePdfSaved: true } : prev));
+                              toast.success(
+                                res.mode === 'folder'
+                                  ? `Factura guardada en /${cfg.folderName}/${res.relativePath}`
+                                  : `Factura descargada: ${res.fileName}`,
+                              );
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-ivory text-xs font-semibold"
+                        >
+                          <FileDown className="w-3.5 h-3.5 text-gold" /> Guardar Factura PDF
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : !arcaPanelOpen ? (
+                  <button
+                    type="button"
+                    disabled={emittingArca}
+                    onClick={() => setArcaPanelOpen(true)}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-bold transition-colors"
+                  >
+                    <Receipt className="w-3.5 h-3.5" />
+                    {emittingArca ? 'Emitiendo Factura ARCA...' : '¿El cliente pidió factura? Emitir Factura ARCA'}
+                  </button>
+                ) : (
+                  <div className="rounded-xl bg-navy/80 border border-sky-400/30 p-3 text-left space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-sky-300">Emitir Factura Electrónica ARCA</span>
+                      <button
+                        type="button"
+                        onClick={() => setArcaPanelOpen(false)}
+                        className="text-xs text-ivory/45 hover:text-ivory"
+                      >
+                        Cerrar
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {([
+                        { id: 'AFIP_C' as const, label: 'Factura C' },
+                        { id: 'AFIP_B' as const, label: 'Factura B' },
+                        { id: 'AFIP_A' as const, label: 'Factura A' },
+                      ]).map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setArcaType(t.id)}
+                          className={`py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                            arcaType === t.id
+                              ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                              : 'bg-white/5 border-ivory/10 text-ivory/60 hover:text-ivory'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        value={arcaName}
+                        onChange={(e) => setArcaName(e.target.value)}
+                        placeholder="Nombre / Razón social (opcional)"
+                        className="bg-navy border border-ivory/15 focus:border-sky-400 rounded-lg px-2.5 py-1.5 text-xs text-ivory placeholder-ivory/35 outline-none"
+                      />
+                      <input
+                        value={arcaDoc}
+                        onChange={(e) => setArcaDoc(e.target.value)}
+                        placeholder={arcaType === 'AFIP_A' ? 'CUIT receptor (obligatorio)' : 'DNI / CUIT (opcional)'}
+                        className="bg-navy border border-ivory/15 focus:border-sky-400 rounded-lg px-2.5 py-1.5 text-xs text-ivory placeholder-ivory/35 outline-none font-mono"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={emittingArca || (arcaType === 'AFIP_A' && arcaDoc.replace(/\D/g, '').length < 11)}
+                      onClick={() =>
+                        emitArcaForSale(saleResult, {
+                          invoiceType: arcaType,
+                          recipientName: arcaName,
+                          recipientDoc: arcaDoc,
+                        })
+                      }
+                      className="w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-navy font-extrabold text-xs disabled:opacity-45 transition-colors"
+                    >
+                      {emittingArca ? 'Conectando con ARCA...' : 'Emitir Factura y guardar PDF'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
         ) : isTabletMode ? (
@@ -1709,6 +1958,20 @@ export default function POSPage() {
                           checked={sendToOrders}
                           onChange={(e) => setSendToOrders(e.target.checked)}
                           className="w-4 h-4 accent-gold cursor-pointer"
+                        />
+                      </label>
+                    )}
+                    {billingEnabled && (
+                      <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-ivory/10 hover:border-sky-400/35 cursor-pointer select-none transition-colors">
+                        <span className="inline-flex items-center gap-2 text-xs font-semibold text-ivory/75">
+                          <Receipt className="w-3.5 h-3.5 text-sky-400" />
+                          Facturar en ARCA al cobrar
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={autoInvoiceArca}
+                          onChange={(e) => setAutoInvoiceArca(e.target.checked)}
+                          className="w-4 h-4 accent-sky-400 cursor-pointer"
                         />
                       </label>
                     )}
@@ -2139,6 +2402,20 @@ export default function POSPage() {
                           checked={sendToOrders}
                           onChange={(e) => setSendToOrders(e.target.checked)}
                           className="w-4 h-4 accent-gold cursor-pointer"
+                        />
+                      </label>
+                    )}
+                    {billingEnabled && (
+                      <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-ivory/10 hover:border-sky-400/35 cursor-pointer select-none transition-colors">
+                        <span className="inline-flex items-center gap-2 text-xs font-semibold text-ivory/75">
+                          <Receipt className="w-3.5 h-3.5 text-sky-400" />
+                          Facturar en ARCA al cobrar
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={autoInvoiceArca}
+                          onChange={(e) => setAutoInvoiceArca(e.target.checked)}
+                          className="w-4 h-4 accent-sky-400 cursor-pointer"
                         />
                       </label>
                     )}
