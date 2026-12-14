@@ -105,6 +105,8 @@ model Tenant {
   menuBannerUrl      String?  @db.Text
   menuSubtitle       String?
   menuAccentColor    String?
+  /// Orden de productos en Carta Digital: CUSTOM | PRICE_ASC
+  menuSortMode       String   @default("CUSTOM")
   orderNotifyWhatsappEnabled Boolean  @default(false)
   orderNotifyWhatsappPhones  String[] @default([])
   planId             String?
@@ -363,6 +365,8 @@ model Product {
   featured    Boolean  @default(false)
   /// Disponibilidad rápida en vivo para Carta / POS / KDS (true = Disponible, false = Agotado hoy)
   isAvailable            Boolean @default(true)
+  /// Orden personalizado dentro de la Carta Digital (menor primero)
+  menuSortOrder          Int     @default(0)
   /// Habilita contador numérico de stock en ítems de Carta Digital (scope = MENU)
   trackMenuStock         Boolean @default(false)
   /// Cantidad disponible en Carta Digital cuando trackMenuStock = true

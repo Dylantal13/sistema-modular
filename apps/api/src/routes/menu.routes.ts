@@ -19,7 +19,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
   try {
     const tenant = await prisma.tenant.findUnique({
       where: { slug: req.params.slug },
-      select: { id: true, name: true, slug: true, address: true, phone: true, isActive: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, isActive: true, operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuSortMode: true },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Carta no encontrada' });
@@ -27,6 +27,11 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     }
 
     const now = new Date();
+    const productOrderBy =
+      tenant.menuSortMode === 'PRICE_ASC'
+        ? [{ price: 'asc' as const }, { name: 'asc' as const }]
+        : [{ menuSortOrder: 'asc' as const }, { name: 'asc' as const }];
+
     const [products, promotions] = await Promise.all([
       // Incluye platos de la Carta (scope=MENU) + productos de Inventario marcados showInMenu=true
       // (Los agotados se devuelven igualmente para mostrarse grisados con badge "Agotado")
@@ -44,7 +49,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
             },
           ],
         },
-        orderBy: [{ featured: 'desc' }, { name: 'asc' }],
+        orderBy: productOrderBy,
         select: {
           id: true,
           name: true,
@@ -57,6 +62,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           scope: true,
           isService: true,
           isAvailable: true,
+          menuSortOrder: true,
           trackMenuStock: true,
           menuStock: true,
           menuLowStockThreshold: true,
@@ -668,6 +674,16 @@ const menuItemSchema = z.object({
 router.get('/items', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
+    const tenantCfg = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { menuSortMode: true },
+    });
+    const sortMode = tenantCfg?.menuSortMode === 'PRICE_ASC' ? 'PRICE_ASC' : 'CUSTOM';
+    const orderBy =
+      sortMode === 'PRICE_ASC'
+        ? [{ price: 'asc' as const }, { name: 'asc' as const }]
+        : [{ menuSortOrder: 'asc' as const }, { name: 'asc' as const }];
+
     const [categories, items] = await Promise.all([
       prisma.category.findMany({
         where: { tenantId, scope: 'MENU' },
@@ -676,20 +692,71 @@ router.get('/items', async (req: Request, res: Response) => {
       }),
       prisma.product.findMany({
         where: { tenantId, scope: 'MENU', deletedAt: null },
-        orderBy: [{ featured: 'desc' }, { name: 'asc' }],
+        orderBy,
         select: {
           id: true, name: true, description: true, imageUrl: true,
           menuTags: true, featured: true, price: true, isActive: true,
-          isAvailable: true, trackMenuStock: true, menuStock: true,
+          isAvailable: true, menuSortOrder: true, trackMenuStock: true, menuStock: true,
           menuLowStockThreshold: true, allowNegativeMenuStock: true,
           categoryId: true, category: { select: { id: true, name: true } },
         },
       }),
     ]);
-    res.json({ categories, items });
+    res.json({ categories, items, sortMode });
   } catch (err) {
     console.error('[Menu items GET]', err);
     res.status(500).json({ error: 'Error al cargar el menú' });
+  }
+});
+
+// PATCH /api/menu/sort-mode — Cambiar modo de orden de la Carta (CUSTOM | PRICE_ASC)
+router.patch('/sort-mode', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const { sortMode } = z.object({
+      sortMode: z.enum(['CUSTOM', 'PRICE_ASC']),
+    }).parse(req.body);
+
+    await prisma.tenant.update({
+      where: { id: tenantId },
+      data: { menuSortMode: sortMode },
+    });
+    realtimeBus.publish(tenantId, 'menu:updated');
+    res.json({ ok: true, sortMode });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Modo de orden inválido' }); return; }
+    console.error('[Menu sort-mode PATCH]', err);
+    res.status(500).json({ error: 'Error al actualizar el orden de la carta' });
+  }
+});
+
+// PATCH /api/menu/items/reorder — Guardar orden personalizado de productos en la Carta
+router.patch('/items/reorder', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const { orderedIds } = z.object({
+      orderedIds: z.array(z.string().min(1)).min(1),
+    }).parse(req.body);
+
+    await prisma.$transaction([
+      ...orderedIds.map((id, idx) =>
+        prisma.product.updateMany({
+          where: { id, tenantId, scope: 'MENU', deletedAt: null },
+          data: { menuSortOrder: idx },
+        }),
+      ),
+      prisma.tenant.update({
+        where: { id: tenantId },
+        data: { menuSortMode: 'CUSTOM' },
+      }),
+    ]);
+
+    realtimeBus.publish(tenantId, 'menu:updated');
+    res.json({ ok: true, sortMode: 'CUSTOM' });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Lista de orden inválida' }); return; }
+    console.error('[Menu items reorder PATCH]', err);
+    res.status(500).json({ error: 'Error al guardar el orden personalizado' });
   }
 });
 

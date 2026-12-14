@@ -4,8 +4,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   UtensilsCrossed, QrCode, RefreshCw, CheckCircle2, ChefHat,
   Bell, DollarSign, ExternalLink, Copy, Printer, XCircle, Loader2,
-  Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Sparkles, Clock, X, Info, Settings, ArrowRight,
-  Palette, MapPin, Phone, Image as ImageIcon, Save, Crop,
+  Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Sparkles, Clock, X, Info, Settings, ArrowRight, ArrowLeft,
+  Palette, MapPin, Phone, Image as ImageIcon, Save, Crop, Search, ArrowUpDown, GripVertical,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -195,6 +195,12 @@ export default function CartaAdminPage() {
   const [orders, setOrders] = useState<MenuOrder[]>([]);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [sortMode, setSortMode] = useState<'CUSTOM' | 'PRICE_ASC'>('CUSTOM');
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [menuSearch, setMenuSearch] = useState('');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+  const [dragItemId, setDragItemId] = useState<string | null>(null);
+  const [dragOverItemId, setDragOverItemId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tableCount, setTableCount] = useState(10);
   const [chargingId, setChargingId] = useState<string | null>(null);
@@ -234,11 +240,12 @@ export default function CartaAdminPage() {
     try {
       const [ordRes, menuRes] = await Promise.all([
         api.get<MenuOrder[]>('/menu/orders'),
-        api.get<{ categories: Category[]; items: MenuItem[] }>('/menu/items'),
+        api.get<{ categories: Category[]; items: MenuItem[]; sortMode?: 'CUSTOM' | 'PRICE_ASC' }>('/menu/items'),
       ]);
       setOrders(ordRes.data);
       setCategories(menuRes.data.categories ?? []);
       setItems(menuRes.data.items ?? []);
+      if (menuRes.data.sortMode) setSortMode(menuRes.data.sortMode);
     } catch {
       if (!silent) toast.error('Error al cargar Carta Digital');
     } finally {
@@ -255,6 +262,71 @@ export default function CartaAdminPage() {
   useRealtime(['menu:updated', 'kds:updated', 'sale:created'], () => {
     loadAll(true);
   });
+
+  const handleChangeSortMode = async (mode: 'CUSTOM' | 'PRICE_ASC') => {
+    if (mode === sortMode) return;
+    setSavingOrder(true);
+    try {
+      await api.patch('/menu/sort-mode', { sortMode: mode });
+      setSortMode(mode);
+      await loadAll(true);
+      toast.success(
+        mode === 'PRICE_ASC'
+          ? 'Orden automático activado: de más barato a más caro por categoría'
+          : 'Orden personalizado activado: arrastrá o usá las flechas para ordenar',
+      );
+    } catch {
+      toast.error('Error al cambiar el modo de orden');
+    } finally {
+      setSavingOrder(false);
+    }
+  };
+
+  const persistReorder = async (nextItems: MenuItem[]) => {
+    setItems(nextItems);
+    setSortMode('CUSTOM');
+    setSavingOrder(true);
+    try {
+      await api.patch('/menu/items/reorder', { orderedIds: nextItems.map((i) => i.id) });
+    } catch {
+      toast.error('Error al guardar el orden personalizado');
+      loadAll(true);
+    } finally {
+      setSavingOrder(false);
+    }
+  };
+
+  const handleDropOnItem = async (targetId: string) => {
+    if (!dragItemId || dragItemId === targetId) {
+      setDragItemId(null);
+      setDragOverItemId(null);
+      return;
+    }
+    const fromIdx = items.findIndex((i) => i.id === dragItemId);
+    const toIdx = items.findIndex((i) => i.id === targetId);
+    setDragItemId(null);
+    setDragOverItemId(null);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...items];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    await persistReorder(next);
+    toast.success('Orden actualizado en tu Carta Digital');
+  };
+
+  const moveVisibleItem = async (itemId: string, direction: -1 | 1, visibleList: MenuItem[]) => {
+    const vIdx = visibleList.findIndex((i) => i.id === itemId);
+    const targetVIdx = vIdx + direction;
+    if (vIdx === -1 || targetVIdx < 0 || targetVIdx >= visibleList.length) return;
+    const targetId = visibleList[targetVIdx].id;
+    const fromIdx = items.findIndex((i) => i.id === itemId);
+    const toIdx = items.findIndex((i) => i.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...items];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    await persistReorder(next);
+  };
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -669,30 +741,168 @@ export default function CartaAdminPage() {
       )}
 
       {/* ═══ TAB 2: GESTOR DE PLATOS Y FOTOS ═══ */}
-      {tab === 'menu' && (
+      {tab === 'menu' && (() => {
+        const q = menuSearch.trim().toLowerCase();
+        const filteredItems = items.filter((item) => {
+          if (selectedCategoryId !== 'all' && item.categoryId !== selectedCategoryId) return false;
+          if (!q) return true;
+          return (
+            item.name.toLowerCase().includes(q) ||
+            (item.description?.toLowerCase().includes(q) ?? false) ||
+            item.category.name.toLowerCase().includes(q)
+          );
+        });
+        const canReorder = sortMode === 'CUSTOM' && !q;
+
+        return (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-ivory/60">
-              Cargá fotos, descripciones, etiquetas y prendé o apagá platos si se agotan.
-            </p>
+          {/* Fila superior: buscador + selector de orden + agregar plato */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
+              <div className="relative flex-1 max-w-sm">
+                <Search className="w-4 h-4 text-ivory/40 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={menuSearch}
+                  onChange={(e) => setMenuSearch(e.target.value)}
+                  placeholder="Buscar por nombre o descripción..."
+                  className="w-full pl-9 pr-8 py-2 rounded-xl bg-navy-light border border-ivory/15 focus:border-gold/50 text-xs text-ivory placeholder:text-ivory/35 outline-none transition-colors"
+                />
+                {menuSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setMenuSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ivory/40 hover:text-ivory"
+                    title="Limpiar búsqueda"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Selector de modo de orden: Personalizado vs Más barato a más caro */}
+              <div className="inline-flex items-center p-1 rounded-xl bg-navy-light border border-ivory/15 self-start sm:self-auto">
+                <button
+                  type="button"
+                  disabled={savingOrder}
+                  onClick={() => handleChangeSortMode('CUSTOM')}
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-50',
+                    sortMode === 'CUSTOM'
+                      ? 'bg-gold text-navy shadow-sm'
+                      : 'text-ivory/65 hover:text-ivory',
+                  )}
+                >
+                  <GripVertical className="w-3.5 h-3.5" />
+                  Personalizado
+                </button>
+                <button
+                  type="button"
+                  disabled={savingOrder}
+                  onClick={() => handleChangeSortMode('PRICE_ASC')}
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-50',
+                    sortMode === 'PRICE_ASC'
+                      ? 'bg-gold text-navy shadow-sm'
+                      : 'text-ivory/65 hover:text-ivory',
+                  )}
+                >
+                  <ArrowUpDown className="w-3.5 h-3.5" />
+                  Más barato → caro
+                </button>
+              </div>
+            </div>
+
             <button
               onClick={openNewDish}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm shadow-lg shadow-gold/20"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm shadow-lg shadow-gold/20 flex-shrink-0"
             >
               <Plus className="w-4 h-4" /> Agregar Plato
             </button>
           </div>
 
+          {/* Filtros por categoría */}
+          {categories.length > 0 && (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setSelectedCategoryId('all')}
+                className={clsx(
+                  'px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all',
+                  selectedCategoryId === 'all'
+                    ? 'bg-gold/15 border-gold/40 text-gold'
+                    : 'bg-navy-light border-ivory/10 text-ivory/60 hover:text-ivory hover:border-ivory/25',
+                )}
+              >
+                Todas ({items.length})
+              </button>
+              {categories.map((cat) => {
+                const count = items.filter((i) => i.categoryId === cat.id).length;
+                if (count === 0) return null;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategoryId(cat.id)}
+                    className={clsx(
+                      'px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all',
+                      selectedCategoryId === cat.id
+                        ? 'bg-gold/15 border-gold/40 text-gold'
+                        : 'bg-navy-light border-ivory/10 text-ivory/60 hover:text-ivory hover:border-ivory/25',
+                    )}
+                  >
+                    {cat.name} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Aviso breve sobre el orden activo */}
+          <p className="text-[11px] text-ivory/50">
+            {sortMode === 'PRICE_ASC'
+              ? 'Orden automático activo: los productos se muestran de más barato a más caro dentro de cada categoría en tu Carta Pública.'
+              : 'Orden personalizado activo: arrastrá las tarjetas o usá las flechas ← → para cambiar el orden. Se respeta por categoría en la Carta Pública.'}
+          </p>
+
+          {filteredItems.length === 0 ? (
+            <div className="rounded-2xl bg-navy-light/60 border border-ivory/10 p-10 text-center text-sm text-ivory/45">
+              {items.length === 0
+                ? 'Todavía no cargaste productos en tu Carta Digital.'
+                : 'No se encontraron productos con ese filtro o búsqueda.'}
+            </div>
+          ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {items.map((item) => {
+            {filteredItems.map((item, visibleIdx) => {
               const isOutOfStock = !item.isAvailable || (item.trackMenuStock && (item.menuStock ?? 0) <= 0 && !item.allowNegativeMenuStock);
               const isLowStock = item.trackMenuStock && !isOutOfStock && (item.menuStock ?? 0) <= (item.menuLowStockThreshold ?? 5);
+              const isDragging = dragItemId === item.id;
+              const isDragOver = dragOverItemId === item.id && dragItemId !== item.id;
               return (
               <div
                 key={item.id}
+                draggable={canReorder}
+                onDragStart={() => canReorder && setDragItemId(item.id)}
+                onDragOver={(e) => {
+                  if (!canReorder) return;
+                  e.preventDefault();
+                  if (dragOverItemId !== item.id) setDragOverItemId(item.id);
+                }}
+                onDrop={(e) => {
+                  if (!canReorder) return;
+                  e.preventDefault();
+                  handleDropOnItem(item.id);
+                }}
+                onDragEnd={() => {
+                  setDragItemId(null);
+                  setDragOverItemId(null);
+                }}
                 className={clsx(
                   'rounded-2xl bg-navy-light border overflow-hidden flex flex-col justify-between transition-all',
-                  !isOutOfStock ? 'border-ivory/10' : 'border-red-500/30 opacity-75',
+                  canReorder && 'cursor-grab active:cursor-grabbing',
+                  isDragging && 'opacity-45 scale-[0.98]',
+                  isDragOver && 'ring-2 ring-gold border-gold',
+                  !isDragOver && (!isOutOfStock ? 'border-ivory/10' : 'border-red-500/30 opacity-75'),
                 )}
               >
                 <div>
@@ -792,13 +1002,37 @@ export default function CartaAdminPage() {
                   </button>
                 </div>
 
-                <div className="px-4 py-3 border-t border-ivory/10 flex items-center justify-between">
+                <div className="px-4 py-3 border-t border-ivory/10 flex items-center justify-between gap-2">
                   <button
                     onClick={() => openEditDish(item)}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/75 hover:text-gold"
                   >
                     <Pencil className="w-3.5 h-3.5" /> Editar
                   </button>
+
+                  {canReorder && (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={savingOrder || visibleIdx === 0}
+                        onClick={() => moveVisibleItem(item.id, -1, filteredItems)}
+                        title="Mover antes"
+                        className="p-1.5 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/10 hover:border-gold/30 text-ivory/70 hover:text-gold disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingOrder || visibleIdx === filteredItems.length - 1}
+                        onClick={() => moveVisibleItem(item.id, 1, filteredItems)}
+                        title="Mover después"
+                        className="p-1.5 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/10 hover:border-gold/30 text-ivory/70 hover:text-gold disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
                   <button
                     onClick={() => deleteDish(item)}
                     className="inline-flex items-center gap-1 text-xs text-red-400 hover:text-red-300"
@@ -810,8 +1044,10 @@ export default function CartaAdminPage() {
               );
             })}
           </div>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* ═══ TAB 3: CÓDIGOS QR POR MESA / CARTA (#04 y #07) ═══ */}
       {tab === 'qr' && baseCartaUrl && (
