@@ -872,31 +872,6 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* Barra rápida para cambiar entre subconfiguraciones sin volver atrás */}
-      {activeSection !== null && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {settingsSections.map((sec) => {
-            const Icon = sec.icon;
-            const isCurr = activeSection === sec.id;
-            return (
-              <button
-                key={sec.id}
-                type="button"
-                onClick={() => setActiveSection(sec.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap transition-all flex-shrink-0 ${
-                  isCurr
-                    ? 'bg-gold/15 border-gold/40 text-gold'
-                    : 'bg-navy-light border-ivory/10 text-ivory/60 hover:text-ivory hover:border-ivory/25'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {sec.title}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       {/* ── Comercio y Mi Cuenta unificados ────────────────────────────────── */}
       {activeSection === 'account' && (
       <div id="mi-cuenta" className="scroll-mt-6 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">

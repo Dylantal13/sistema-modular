@@ -93,6 +93,21 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
   // Filtros en la vista de inicio
   const [activeCategory, setActiveCategory] = useState<'all' | ModuleCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [recentHrefs, setRecentHrefs] = useState<string[]>([]);
+
+  const recentStorageKey = `simplified_recent_modules_${user?.id ?? 'default'}`;
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(recentStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setRecentHrefs(parsed.filter((x): x is string => typeof x === 'string'));
+        }
+      }
+    } catch {}
+  }, [recentStorageKey]);
 
   const loadSummary = useCallback(async () => {
     if (!cashEnabled) {
@@ -207,19 +222,42 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
     MonitorIcon,
   ]);
 
-  // Módulos principales del día (Nivel 1 — Hero cards y accesos rápidos en el header)
+  // Registrar automáticamente los módulos visitados recientemente
+  useEffect(() => {
+    if (!pathname || pathname === '/dashboard') return;
+    const matched = allAvailableModules.find(
+      (m) => pathname === m.href || pathname.startsWith(`${m.href}/`),
+    );
+    if (!matched) return;
+    setRecentHrefs((prev) => {
+      const next = [matched.href, ...prev.filter((h) => h !== matched.href)].slice(0, 8);
+      try {
+        localStorage.setItem(recentStorageKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, [pathname, allAvailableModules, recentStorageKey]);
+
+  // Módulos más recientes (Nivel 1 — completa hasta 4 con los principales del rubro si aún hay pocos)
   const primaryModules = useMemo(() => {
-    const priorityOrder =
+    const picks: SimplifiedModule[] = [];
+    for (const href of recentHrefs) {
+      const found = allAvailableModules.find((m) => m.href === href);
+      if (found && picks.length < 4) picks.push(found);
+    }
+
+    const fallbackOrder =
       tenant?.businessProfile === 'GASTRONOMY'
         ? ['/pos', '/pedidos', '/mesas', '/carta', '/caja']
         : tenant?.businessProfile === 'SERVICES'
           ? ['/pos', '/turnos', '/inventory', '/clientes', '/caja']
           : ['/pos', '/inventory', '/ventas', '/caja', '/clientes'];
 
-    const picks: SimplifiedModule[] = [];
-    for (const href of priorityOrder) {
+    for (const href of fallbackOrder) {
       const found = allAvailableModules.find((m) => m.href === href);
-      if (found && picks.length < 4) picks.push(found);
+      if (found && !picks.some((p) => p.href === found.href) && picks.length < 4) {
+        picks.push(found);
+      }
     }
     if (picks.length < 4) {
       for (const m of allAvailableModules) {
@@ -229,7 +267,7 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
       }
     }
     return picks;
-  }, [allAvailableModules, tenant?.businessProfile]);
+  }, [allAvailableModules, recentHrefs, tenant?.businessProfile]);
 
   const availableCategories = useMemo(() => {
     const present = new Set(allAvailableModules.map((m) => m.group));
@@ -401,15 +439,15 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
       {/* ── Inicio Simplificado (2 niveles: Operación diaria + Todas las herramientas) ── */}
       {isHome ? (
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
-          {/* Nivel 1: Operación diaria */}
+          {/* Nivel 1: Módulos recientes */}
           <section className="space-y-3.5">
             <div className="flex items-end justify-between gap-3 flex-wrap">
               <div>
                 <h2 className="text-lg sm:text-xl font-extrabold text-ivory tracking-tight">
-                  Operación diaria
+                  Recientes
                 </h2>
                 <p className="text-xs sm:text-sm text-ivory/50">
-                  Accesos principales para trabajar rápido en {tenant?.name ?? 'tu comercio'}
+                  Tus últimos módulos usados en {tenant?.name ?? 'tu comercio'}
                 </p>
               </div>
               {cashEnabled && (
