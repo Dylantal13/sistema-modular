@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
@@ -17,6 +17,14 @@ import { syncManager } from '@/lib/sync-manager';
 import { CustomSelect, CustomMultiSelect } from '@/components/ui/CustomSelect';
 import { useUiMode } from '@/context/UiModeContext';
 import TouchNumpad from '@/components/ui/TouchNumpad';
+import {
+  getTicketSettings,
+  getConnectedPrinters,
+  isWebUsbSupported,
+  openBrowserPrintTicket,
+  saveTicketPdfToFolder,
+  type PrintableTicketData,
+} from '@/lib/ticket-printer';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -153,6 +161,50 @@ export default function POSPage() {
       await setUiMode(next ? 'TABLET' : 'STANDARD');
     }
   };
+
+  // ── Impresora conectada + guardado automático PDF ─────────────────────
+  const [printerCount, setPrinterCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const check = () => {
+      getConnectedPrinters().then((list) => {
+        if (active) setPrinterCount(list.length);
+      });
+    };
+    check();
+    if (isWebUsbSupported()) {
+      const usb = (navigator as any).usb;
+      usb.addEventListener?.('connect', check);
+      usb.addEventListener?.('disconnect', check);
+      return () => {
+        active = false;
+        usb.removeEventListener?.('connect', check);
+        usb.removeEventListener?.('disconnect', check);
+      };
+    }
+    return () => { active = false; };
+  }, []);
+
+  const buildTicketPayload = useCallback(
+    (res: { id: string; total: number; items: CartItem[]; paymentMethod: PaymentMethod; turnNumber?: number | null }): PrintableTicketData => ({
+      storeName: tenant?.name ?? 'Comprobante de Venta',
+      storeAddress: tenant?.address ?? null,
+      storePhone: tenant?.phone ?? null,
+      ticketNumber: res.id.slice(-10).toUpperCase(),
+      orderNumber: res.turnNumber ?? null,
+      dateLabel: new Date().toLocaleString('es-AR'),
+      paymentMethodLabel: PAYMENT_OPTIONS.find((p) => p.value === res.paymentMethod)?.label ?? res.paymentMethod,
+      items: res.items.map((i) => ({
+        name: i.name,
+        qty: i.qty,
+        unitPrice: i.price,
+        subtotal: i.price * i.qty,
+      })),
+      total: res.total,
+    }),
+    [tenant?.name, tenant?.address, tenant?.phone],
+  );
 
   // ── Remote data ───────────────────────────────────────────────────────
   const [products,   setProducts]   = useState<Product[]>([]);
@@ -611,7 +663,19 @@ export default function POSPage() {
         assignTurn: posTurnEnabled ? assignTurn : false,
         sendToOrders: pedidosEnabled && sendToOrders && !selectedTable,
       });
-      setSaleResult({ id: data.id, total: parseFloat(data.total), items: [...cart], paymentMethod, turnNumber: data.turnNumber ?? null });
+      const nextSaleResult = { id: data.id, total: parseFloat(data.total), items: [...cart], paymentMethod, turnNumber: data.turnNumber ?? null };
+      setSaleResult(nextSaleResult);
+      // Guardado silencioso automático de ticket PDF en carpeta configurada (si está activo)
+      const ticketCfg = getTicketSettings();
+      if (ticketCfg.autoSavePdf) {
+        saveTicketPdfToFolder(buildTicketPayload(nextSaleResult), ticketCfg)
+          .then((pdfRes) => {
+            if (pdfRes.ok && pdfRes.mode === 'folder') {
+              toast.success(`Ticket PDF guardado en /${ticketCfg.folderName}/${pdfRes.fileName}`);
+            }
+          })
+          .catch(() => {});
+      }
       toast.success(
         data.turnNumber
           ? `Venta registrada · Turno #${String(data.turnNumber).padStart(3, '0')} · ${fmt(parseFloat(data.total))}`
@@ -1130,53 +1194,47 @@ export default function POSPage() {
                 <p className="text-2xl font-bold text-green-400">{fmt(change)}</p>
               </div>
             )}
+            {printerCount === 0 && (
+              <Link
+                href="/settings#impresion"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-300/90 hover:text-amber-200 text-[11px] font-medium transition-colors"
+                title="No se detectó una impresora conectada. Clic para configurar."
+              >
+                <Printer className="w-3.5 h-3.5 text-amber-400" />
+                <span>Sin impresora conectada</span>
+              </Link>
+            )}
             <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full justify-center flex-wrap">
               <button
                 type="button"
                 onClick={() => {
-                  const methodLabel = PAYMENT_OPTIONS.find((p) => p.value === saleResult.paymentMethod)?.label ?? saleResult.paymentMethod;
-                  const win = window.open('', '_blank', 'width=360,height=600');
-                  if (!win) {
-                    toast.error('Habilitá las ventanas emergentes para imprimir el ticket');
-                    return;
-                  }
-                  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                  const rowsHtml = saleResult.items
-                    .map(
-                      (i) =>
-                        `<tr><td style="padding:3px 0;">${i.qty}x ${esc(i.name)}</td><td style="text-align:right;white-space:nowrap;">${esc(fmt(i.price * i.qty))}</td></tr>`,
-                    )
-                    .join('');
-                  win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Ticket</title><style>
-                    body{font-family:monospace;font-size:12px;width:72mm;margin:0 auto;padding:8px;color:#000;}
-                    h2{margin:0 0 4px;font-size:15px;text-align:center;}
-                    .c{text-align:center;} .sep{border-top:1px dashed #000;margin:8px 0;}
-                    table{width:100%;border-collapse:collapse;}
-                    .tot{font-size:15px;font-weight:bold;}
-                    @media print{@page{margin:0;size:80mm auto;}}
-                  </style></head><body>
-                    <h2>${esc(tenant?.name ?? 'Comprobante de Venta')}</h2>
-                    ${tenant?.address ? `<div class="c">${esc(tenant.address)}</div>` : ''}
-                    ${tenant?.phone ? `<div class="c">Tel: ${esc(tenant.phone)}</div>` : ''}
-                    <div class="sep"></div>
-                    <div>Ticket: #${esc(saleResult.id.slice(-10).toUpperCase())}</div>
-                    <div>Fecha: ${esc(new Date().toLocaleString('es-AR'))}</div>
-                    ${saleResult.turnNumber != null ? `<div><strong>Turno: #${String(saleResult.turnNumber).padStart(3, '0')}</strong></div>` : ''}
-                    <div class="sep"></div>
-                    <table>${rowsHtml}</table>
-                    <div class="sep"></div>
-                    <table><tr class="tot"><td>TOTAL</td><td style="text-align:right;">${esc(fmt(saleResult.total))}</td></tr></table>
-                    <div style="margin-top:4px;">Medio de pago: ${esc(methodLabel)}</div>
-                    <div class="sep"></div>
-                    <div class="c">¡Gracias por tu compra!</div>
-                    <script>window.onload=function(){window.print();setTimeout(function(){window.close();},400);};</script>
-                  </body></html>`);
-                  win.document.close();
+                  const ok = openBrowserPrintTicket(buildTicketPayload(saleResult), getTicketSettings());
+                  if (!ok) toast.error('Habilitá las ventanas emergentes para imprimir el ticket');
                 }}
                 className="flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 border border-ivory/20 text-ivory text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
               >
                 <Printer className="w-4 h-4 text-gold" />
                 Imprimir Ticket
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const cfg = getTicketSettings();
+                  const res = await saveTicketPdfToFolder(buildTicketPayload(saleResult), cfg);
+                  if (res.ok) {
+                    toast.success(
+                      res.mode === 'folder'
+                        ? `PDF guardado en /${cfg.folderName}/${res.fileName}`
+                        : `PDF descargado: ${res.fileName}`,
+                    );
+                  } else {
+                    toast.error(res.error ?? 'No se pudo guardar el ticket PDF');
+                  }
+                }}
+                className="flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 border border-ivory/20 text-ivory text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
+              >
+                <FileDown className="w-4 h-4 text-gold" />
+                Guardar PDF
               </button>
               <button
                 onClick={() => {

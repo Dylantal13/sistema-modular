@@ -7,7 +7,7 @@ import {
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
   ChevronDown, ChevronUp, ChevronRight, ArrowLeft, AlertTriangle, CheckCircle2, Trash2,
   MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio, Camera,
-  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send,
+  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -17,6 +17,8 @@ import { ORDER_MONITOR_ICONS, BUSINESS_PRESET_LIST, type OrderMonitorIconKey } f
 import { getOrderMonitorIcon } from '@/components/ui/OrderMonitorIcon';
 import AvatarCropModal from '@/components/ui/AvatarCropModal';
 import BankTransferModal from '@/components/billing/BankTransferModal';
+import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
+import { getTicketSettings } from '@/lib/ticket-printer';
 import { PLAN_TIERS, PLAN_TIER_RANK, PlanTierUI, getPlanTierMeta, fmtARS } from '@/lib/plan-catalog';
 
 const PLAN_COLORS: Record<string, string> = {
@@ -111,16 +113,17 @@ export default function SettingsPage() {
   const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
   const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
   const [activeSection, setActiveSection] = useState<
-    null | 'account' | 'business' | 'modules' | 'plan' | 'integrations' | 'preferences'
+    null | 'account' | 'business' | 'modules' | 'plan' | 'printing' | 'integrations' | 'preferences'
   >(null);
   const [profileSaving, setProfileSaving] = useState(false);
 
-  // Abrir subconfiguración directa si se navega con hash (#plan, #perfil-negocio, #mi-cuenta)
+  // Abrir subconfiguración directa si se navega con hash (#plan, #perfil-negocio, #mi-cuenta, #impresion)
   useEffect(() => {
     const syncHash = () => {
       const hash = window.location.hash.replace('#', '');
       if (hash === 'perfil-negocio') setActiveSection('business');
       else if (hash === 'plan') setActiveSection('plan');
+      else if (hash === 'impresion') setActiveSection('printing');
       else if (hash === 'mi-cuenta') {
         setAccountTab('profile');
         setActiveSection('account');
@@ -782,6 +785,14 @@ export default function SettingsPage() {
       desc: 'Tu suscripción actual, comparativa de planes y upgrade por transferencia.',
       icon: CreditCard,
       badge: `Plan ${planLabel}`,
+      visible: true,
+    },
+    {
+      id: 'printing' as const,
+      title: 'Impresión y Tickets',
+      desc: 'Detección de impresoras, tamaño de hoja (58mm/80mm/A4) y carpeta automática de PDFs.',
+      icon: Printer,
+      badge: getTicketSettings().paperSize,
       visible: true,
     },
     {
@@ -1805,6 +1816,9 @@ export default function SettingsPage() {
         </div>
       </div>
       )}
+
+      {/* ── Impresión y Tickets ───────────────────────────────────────────── */}
+      {activeSection === 'printing' && <PrintingSettingsCard />}
 
       {/* ── WhatsApp Config & Bot de Pedidos (admin only) ───────────────── */}
       {activeSection === 'integrations' && user?.role === 'ADMIN' && (subscription?.hasWhatsapp || subscription?.hasMenu) && (
