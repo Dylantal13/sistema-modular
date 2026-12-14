@@ -174,6 +174,17 @@ router.get('/me', authenticate, requireSuperAdmin, async (req: Request, res: Res
 // GET /api/platform/stats — Estadísticas globales + MRR + salud del sistema
 // ─────────────────────────────────────────────────────────────────────────────
 
+const NON_DEMO_TENANT_WHERE = {
+  AND: [
+    { slug: { not: { startsWith: 'demo-' } } },
+    { slug: { not: { endsWith: '-demo' } } },
+    { slug: { not: { contains: 'demo', mode: 'insensitive' as const } } },
+    { email: { not: { endsWith: '.local' } } },
+    { name: { not: { contains: 'demo', mode: 'insensitive' as const } } },
+    { slug: { notIn: ['pesca-del-sur', 'prueba', 'test'] } },
+  ],
+};
+
 router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res: Response) => {
   try {
     const now = new Date();
@@ -182,6 +193,7 @@ router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res:
     const [
       totalTenants,
       activeTenants,
+      demoTenantsCount,
       tenantCountByPlan,
       totalRevenue,
       revenueThisMonth,
@@ -195,16 +207,25 @@ router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res:
       recentTenants,
       monthSalesByTenant,
     ] = await Promise.all([
-      prisma.tenant.count(),
-      prisma.tenant.count({ where: { isActive: true } }),
-      prisma.subscription.groupBy({ by: ['plan'], _count: { plan: true } }),
-      prisma.sale.aggregate({ _sum: { total: true }, where: { deletedAt: null } }),
+      prisma.tenant.count({ where: NON_DEMO_TENANT_WHERE }),
+      prisma.tenant.count({ where: { isActive: true, ...NON_DEMO_TENANT_WHERE } }),
+      prisma.tenant.count({ where: { NOT: NON_DEMO_TENANT_WHERE } }),
+      prisma.subscription.groupBy({
+        by: ['plan'],
+        where: { tenant: NON_DEMO_TENANT_WHERE },
+        _count: { plan: true },
+      }),
       prisma.sale.aggregate({
         _sum: { total: true },
-        where: { createdAt: { gte: startOfMonth }, deletedAt: null },
+        where: { deletedAt: null, tenant: NON_DEMO_TENANT_WHERE },
+      }),
+      prisma.sale.aggregate({
+        _sum: { total: true },
+        where: { createdAt: { gte: startOfMonth }, deletedAt: null, tenant: NON_DEMO_TENANT_WHERE },
       }),
       prisma.subscription.count({
         where: {
+          tenant: NON_DEMO_TENANT_WHERE,
           OR: [
             { paymentStatus: 'overdue' },
             { paymentStatus: 'pending', paymentDueDate: { lt: now } },
@@ -213,14 +234,15 @@ router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res:
       }),
       prisma.subscription.aggregate({
         _sum: { price: true },
-        where: { isActive: true, tenant: { isActive: true } },
+        where: { isActive: true, tenant: { isActive: true, ...NON_DEMO_TENANT_WHERE } },
       }),
-      prisma.user.count({ where: { deletedAt: null } }),
-      prisma.product.count({ where: { deletedAt: null } }),
-      prisma.sale.count({ where: { deletedAt: null } }),
-      prisma.menuOrder.count(),
-      prisma.auditLog.count(),
+      prisma.user.count({ where: { deletedAt: null, tenant: NON_DEMO_TENANT_WHERE } }),
+      prisma.product.count({ where: { deletedAt: null, tenant: NON_DEMO_TENANT_WHERE } }),
+      prisma.sale.count({ where: { deletedAt: null, tenant: NON_DEMO_TENANT_WHERE } }),
+      prisma.menuOrder.count({ where: { tenant: NON_DEMO_TENANT_WHERE } }),
+      prisma.auditLog.count({ where: { tenant: NON_DEMO_TENANT_WHERE } }),
       prisma.tenant.findMany({
+        where: NON_DEMO_TENANT_WHERE,
         take: 8,
         orderBy: { createdAt: 'desc' },
         include: {
@@ -233,7 +255,7 @@ router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res:
       }),
       prisma.sale.groupBy({
         by: ['tenantId'],
-        where: { createdAt: { gte: startOfMonth }, deletedAt: null },
+        where: { createdAt: { gte: startOfMonth }, deletedAt: null, tenant: NON_DEMO_TENANT_WHERE },
         _sum: { total: true },
         _count: { id: true },
         orderBy: { _sum: { total: 'desc' } },
@@ -257,6 +279,7 @@ router.get('/stats', authenticate, requireSuperAdmin, async (_req: Request, res:
       totalTenants,
       activeTenants,
       inactiveTenants: totalTenants - activeTenants,
+      demoTenantsCount,
       tenantCountByPlan: tenantCountByPlan.map((g) => ({ plan: g.plan, count: g._count.plan })),
       totalRevenue: Number(totalRevenue._sum.total ?? 0),
       revenueThisMonth: Number(revenueThisMonth._sum.total ?? 0),
