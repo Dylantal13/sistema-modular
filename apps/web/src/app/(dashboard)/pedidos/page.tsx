@@ -283,15 +283,16 @@ export default function MonitorPedidosPage() {
         cancelReason: reason,
       });
 
-      // 3. Guardar nuevo PDF con sello CANCELADO si hay carpeta / autoSavePdf configurado
-      if (cfg.autoSavePdf || cfg.folderName) {
-        await saveTicketPdfToFolder(cancelledTicket, cfg, { allowDuplicate: true }).catch(() => {});
+      // 3. Guardar automáticamente en silencio el nuevo PDF cancelado (cancelado-pedido-XXX.pdf) sin abrir cuadro de impresión
+      const pdfRes = await saveTicketPdfToFolder(cancelledTicket, cfg, { allowDuplicate: true }).catch(() => null);
+
+      if (pdfRes?.ok && pdfRes.mode === 'folder') {
+        toast.success(`Pedido #${order.orderNumber} cancelado · PDF guardado en /${cfg.folderName}/${pdfRes.relativePath}`);
+      } else if (pdfRes?.ok) {
+        toast.success(`Pedido #${order.orderNumber} cancelado · PDF descargado (${pdfRes.fileName})`);
+      } else {
+        toast.success(`Pedido #${order.orderNumber} cancelado`);
       }
-
-      // 4. Enviar a imprimir el ticket con la etiqueta grande CANCELADO
-      openBrowserPrintTicket(cancelledTicket, cfg);
-
-      toast.success(`Pedido #${order.orderNumber} cancelado · Ticket de anulación generado`);
       setCancelConfirmOrder(null);
       setCancelReason('');
       await loadOrders(true);
@@ -738,7 +739,7 @@ export default function MonitorPedidosPage() {
                   </h3>
                   <p className="text-xs text-ivory/65 mt-1">
                     {cancelConfirmOrder.customerName ? `${cancelConfirmOrder.customerName} · ` : ''}
-                    Total <span className="font-bold text-gold">{fmtARS(cancelConfirmOrder.total)}</span>. Se eliminará el PDF original (si existía) y se emitirá un ticket marcado como{' '}
+                    Total <span className="font-bold text-gold">{fmtARS(cancelConfirmOrder.total)}</span>. Se eliminará el PDF original (si existía) y se guardará automáticamente un PDF marcado como{' '}
                     <span className="font-bold text-red-300">CANCELADO</span>.
                   </p>
                 </div>

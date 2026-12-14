@@ -139,7 +139,7 @@ export function getCanonicalTicketFileName(ticket: {
     ticket.orderNumber != null
       ? `pedido-${String(ticket.orderNumber).padStart(3, '0')}`
       : ticket.ticketNumber.replace(/[^a-zA-Z0-9_-]/g, '');
-  return ticket.isCancelled ? `ticket-${base}-CANCELADO.pdf` : `ticket-${base}.pdf`;
+  return ticket.isCancelled ? `cancelado-${base}.pdf` : `ticket-${base}.pdf`;
 }
 
 export function getTicketSettings(): TicketPrintSettings {
@@ -279,7 +279,7 @@ export async function pickTicketDirectory(options?: {
 
 const DAY_META_FILE = '.tickets-meta.json';
 const DATE_FOLDER_RE = /^\d{2}-\d{2}-\d{4}$/;
-const TICKET_PDF_RE = /^ticket-[a-zA-Z0-9_-]+\.pdf$/i;
+const TICKET_PDF_RE = /^(ticket|cancelado)-[a-zA-Z0-9_-]+\.pdf$/i;
 let lastVerifyAt = 0;
 
 async function ensureDayFolderMeta(dayDir: any, dateFolder: string): Promise<void> {

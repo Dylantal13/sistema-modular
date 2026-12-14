@@ -271,7 +271,7 @@ export default function POSPage() {
   const [sendingToTable, setSendingToTable] = useState(false);
 
   // ── Integración POS → Pedidos ─────────────────────────────────────────
-  const posTurnEnabled = Boolean(tenant?.posTurnEnabled);
+  const posTurnEnabled = true;
   const pedidosEnabled = Boolean(
     subscription?.hasMenu &&
     !(tenant?.disabledModules ?? []).includes('hasMenu') &&

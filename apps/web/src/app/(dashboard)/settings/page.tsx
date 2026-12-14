@@ -1271,7 +1271,7 @@ export default function SettingsPage() {
               </div>
             </div>
             <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/5 border border-ivory/10 text-ivory/65">
-              {currentSourceLabel} · {tenant?.posTurnEnabled ? 'Con turnos' : 'Sin turnos'}
+              {currentSourceLabel}
             </span>
           </div>
 
@@ -1524,39 +1524,6 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              {/* 2. Sistema de Turnos en el POS */}
-              <div className="rounded-xl bg-navy/40 border border-ivory/10 p-4 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold text-ivory">Sistema de Turnos en el POS</p>
-                  <p className="text-[11px] text-ivory/45 mt-0.5">
-                    Número correlativo diario por venta para llamar retiros en mostrador.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={savingProfileCfg}
-                  onClick={async () => {
-                    setSavingProfileCfg(true);
-                    try {
-                      const next = !tenant?.posTurnEnabled;
-                      await api.patch('/auth/tenant', { posTurnEnabled: next });
-                      await refreshSession();
-                      toast.success(next ? 'Turnos en POS activados' : 'Turnos en POS desactivados');
-                    } catch {
-                      toast.error('No se pudo actualizar');
-                    } finally {
-                      setSavingProfileCfg(false);
-                    }
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex-shrink-0 ${
-                    tenant?.posTurnEnabled
-                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
-                      : 'bg-white/5 border-ivory/15 text-ivory/55'
-                  }`}
-                >
-                  {tenant?.posTurnEnabled ? 'Activo' : 'Inactivo'}
-                </button>
-              </div>
             </div>
           </div>
         </div>
