@@ -114,7 +114,7 @@ export default function SettingsPage() {
   const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
   const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
   const [activeSection, setActiveSection] = useState<
-    null | 'account' | 'business' | 'hours' | 'modules' | 'plan' | 'printing' | 'integrations' | 'preferences'
+    null | 'account' | 'business' | 'hours' | 'modules' | 'plan' | 'printing' | 'integrations'
   >(null);
   const [profileSaving, setProfileSaving] = useState(false);
 
@@ -753,7 +753,7 @@ export default function SettingsPage() {
     {
       id: 'account' as const,
       title: 'Comercio y Mi Cuenta',
-      desc: 'Nombre, slug, dirección, foto de perfil, email y PIN de acceso.',
+      desc: 'Nombre, slug, dirección, foto de perfil, email, contraseña y PIN de acceso.',
       icon: Store,
       badge: tenant?.name || 'Cuenta',
       visible: true,
@@ -761,7 +761,7 @@ export default function SettingsPage() {
     {
       id: 'business' as const,
       title: 'Rubro y Perfil Operativo',
-      desc: 'Tipo de negocio, modalidades de entrega, catálogo del POS / insumos y turnos.',
+      desc: 'Tipo de negocio, modalidades de entrega y catálogo del POS / insumos.',
       icon: UtensilsCrossed,
       badge:
         tenant?.businessProfile === 'GASTRONOMY'
@@ -813,14 +813,6 @@ export default function SettingsPage() {
       badge: afipConfig?.configured || whatsappStatus.wsStatus === 'connected' ? 'Configurado' : 'Opcional',
       visible: user?.role === 'ADMIN' && Boolean(subscription?.hasWhatsapp || subscription?.hasMenu || subscription?.hasBilling),
     },
-    {
-      id: 'preferences' as const,
-      title: 'Interfaz y Seguridad',
-      desc: 'Cambiar entre Modo Normal / Simplificado y actualizar tu contraseña.',
-      icon: Eye,
-      badge: uiMode === 'SIMPLIFIED' ? 'Simplificado' : 'Normal',
-      visible: true,
-    },
   ].filter((s) => s.visible);
 
   const activeSectionMeta = settingsSections.find((s) => s.id === activeSection) ?? null;
@@ -841,7 +833,7 @@ export default function SettingsPage() {
               : 'Elegí una sección para configurar tu comercio, módulos, plan e integraciones'}
           </p>
         </div>
-        {activeSection && (
+        {activeSection ? (
           <button
             type="button"
             onClick={() => {
@@ -853,6 +845,37 @@ export default function SettingsPage() {
             <ArrowLeft className="w-3.5 h-3.5 text-gold" />
             Volver a Configuración
           </button>
+        ) : (
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-navy-light border border-gold/20">
+            <span className="inline-flex items-center gap-1 px-2 text-[11px] font-semibold text-ivory/50">
+              <Eye className="w-3.5 h-3.5 text-gold/80" />
+              Vista:
+            </span>
+            {([
+              { id: 'STANDARD' as UiMode, label: 'Normal' },
+              { id: 'SIMPLIFIED' as UiMode, label: 'Simplificado' },
+            ]).map((opt) => {
+              const active = (uiMode === 'SIMPLIFIED' ? 'SIMPLIFIED' : 'STANDARD') === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={async () => {
+                    if (active) return;
+                    await setUiMode(opt.id);
+                    toast.success(`Interfaz cambiada a Modo ${opt.label}`);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    active
+                      ? 'bg-gold text-navy shadow-sm'
+                      : 'text-ivory/65 hover:text-ivory hover:bg-white/5'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
         )}
       </div>
 
@@ -1225,6 +1248,41 @@ export default function SettingsPage() {
                 </Row>
               </>
             )}
+
+            {/* ── Cambiar contraseña (integrado en Mi cuenta) ── */}
+            <div className="pt-3 border-t border-gold/10">
+              <div className="bg-navy/50 border border-gold/15 rounded-xl overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setPwSection((v) => !v)}
+                  className="w-full px-4 py-3 flex items-center justify-between hover:bg-white/[0.03] transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="w-3.5 h-3.5 text-gold/80" />
+                    <span className="text-xs font-semibold text-ivory">Cambiar contraseña</span>
+                  </div>
+                  <Shield className={`w-3.5 h-3.5 transition-transform ${pwSection ? 'text-gold' : 'text-ivory/35'}`} />
+                </button>
+
+                {pwSection && (
+                  <div className="border-t border-gold/10 px-4 py-4 space-y-3">
+                    <PwField label="Contraseña actual" value={currentPw} onChange={setCurrentPw} show={showCurrent} onToggle={() => setShowCurrent(v => !v)} />
+                    <PwField label="Nueva contraseña" value={newPw} onChange={setNewPw} show={showNew} onToggle={() => setShowNew(v => !v)} />
+                    <PwField label="Confirmar nueva contraseña" value={confirmPw} onChange={setConfirmPw} show={showNew} onToggle={() => setShowNew(v => !v)} />
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={handleChangePassword}
+                        disabled={pwSaving || !currentPw || !newPw || !confirmPw}
+                        className="px-4 py-2 bg-gold text-navy text-xs font-bold rounded-xl hover:bg-gold-light disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                      >
+                        {pwSaving ? 'Guardando…' : 'Actualizar contraseña'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -2138,90 +2196,6 @@ export default function SettingsPage() {
             </div>
           )}
         </div>
-      )}
-
-      {/* ── Modo Simplificado / Accesible ─────────────────────────────────── */}
-      {activeSection === 'preferences' && (
-      <div className="space-y-4">
-      <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Eye className="w-3.5 h-3.5 text-gold/70" />
-            <div>
-              <h3 className="text-sm font-semibold text-ivory">Modo de Interfaz</h3>
-              <p className="text-[11px] text-ivory/45">
-                Elegí entre la vista clásica con barra lateral o el Modo Simplificado con acceso limpio a todos tus módulos.
-              </p>
-            </div>
-          </div>
-        </div>
-        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {([
-            {
-              id: 'STANDARD' as UiMode,
-              title: 'Modo Normal',
-              desc: 'Vista completa con barra lateral, métricas y todas las herramientas.',
-            },
-            {
-              id: 'SIMPLIFIED' as UiMode,
-              title: 'Modo Simplificado',
-              desc: 'Tipografía grande (19px+), 4 botones esenciales y confirmaciones claras.',
-            },
-          ]).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={async () => {
-                await setUiMode(opt.id);
-                toast.success(`Interfaz cambiada a ${opt.title}`);
-              }}
-              className={`text-left rounded-xl p-4 border transition-all ${
-                (uiMode === 'SIMPLIFIED' ? 'SIMPLIFIED' : 'STANDARD') === opt.id
-                  ? 'bg-gold/15 border-gold text-ivory shadow-sm'
-                  : 'bg-white/5 border-ivory/10 text-ivory/70 hover:border-gold/35'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-sm font-bold text-ivory">{opt.title}</span>
-                {(uiMode === 'SIMPLIFIED' ? 'SIMPLIFIED' : 'STANDARD') === opt.id && <Check className="w-4 h-4 text-gold" />}
-              </div>
-              <p className="text-xs text-ivory/55 leading-relaxed">{opt.desc}</p>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ── Change password ───────────────────────────────────────────────── */}
-      <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-        <button
-          onClick={() => setPwSection((v) => !v)}
-          className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-white/3 transition-colors"
-        >
-          <div className="flex items-center gap-2">
-            <KeyRound className="w-3.5 h-3.5 text-gold/60" />
-            <h3 className="text-sm font-semibold text-ivory">Cambiar contraseña</h3>
-          </div>
-          <Shield className={`w-3.5 h-3.5 transition-transform ${pwSection ? 'text-gold rotate-0' : 'text-ivory/30'}`} />
-        </button>
-
-        {pwSection && (
-          <div className="border-t border-gold/10 px-5 py-4 space-y-3">
-            <PwField label="Contraseña actual" value={currentPw} onChange={setCurrentPw} show={showCurrent} onToggle={() => setShowCurrent(v => !v)} />
-            <PwField label="Nueva contraseña" value={newPw} onChange={setNewPw} show={showNew} onToggle={() => setShowNew(v => !v)} />
-            <PwField label="Confirmar nueva contraseña" value={confirmPw} onChange={setConfirmPw} show={showNew} onToggle={() => setShowNew(v => !v)} />
-            <div className="flex justify-end pt-1">
-              <button
-                onClick={handleChangePassword}
-                disabled={pwSaving || !currentPw || !newPw || !confirmPw}
-                className="px-4 py-2 bg-gold text-navy text-sm font-semibold rounded-xl hover:bg-gold-light disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >
-                {pwSaving ? 'Guardando…' : 'Actualizar contraseña'}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-      </div>
       )}
 
     </div>
