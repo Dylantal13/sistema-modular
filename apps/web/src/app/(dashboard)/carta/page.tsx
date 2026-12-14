@@ -946,14 +946,32 @@ export default function CartaAdminPage() {
                       </span>
                     )}
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={!isOutOfStock}
                       onClick={() => toggleDishAvailable(item)}
-                      title="Toque rápido para pausar o reactivar en Carta, POS y KDS"
+                      title={isOutOfStock ? 'Clic para volver a habilitar en Carta y POS' : 'Clic para marcar como Agotado'}
                       className={clsx(
-                        'absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[10px] font-bold shadow transition-colors',
-                        !isOutOfStock ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-red-600 hover:bg-red-500 text-white',
+                        'absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer shadow-md',
+                        isOutOfStock
+                          ? 'bg-navy/95 text-red-300 border-red-500/50 hover:bg-red-950/90'
+                          : 'bg-navy/95 text-ivory border-ivory/20 hover:border-red-500/40 hover:text-red-300',
                       )}
                     >
-                      {!isOutOfStock ? 'Disponible' : 'Agotado'}
+                      <span>{isOutOfStock ? 'Agotado' : 'Disponible'}</span>
+                      <span
+                        className={clsx(
+                          'relative inline-flex h-4 w-7 items-center rounded-full transition-colors flex-shrink-0',
+                          isOutOfStock ? 'bg-red-500/70' : 'bg-emerald-500',
+                        )}
+                      >
+                        <span
+                          className={clsx(
+                            'inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform',
+                            isOutOfStock ? 'translate-x-0.5' : 'translate-x-3.5',
+                          )}
+                        />
+                      </span>
                     </button>
                   </div>
 
@@ -1002,30 +1020,6 @@ export default function CartaAdminPage() {
                       )}
                     </div>
                   </div>
-                </div>
-
-                <div className="px-4 py-2.5 border-t border-ivory/10 flex items-center justify-between gap-2 bg-white/[0.02]">
-                  <span className={clsx('text-xs font-semibold', !item.isAvailable ? 'text-red-400' : 'text-ivory/65')}>
-                    {!item.isAvailable ? 'Agotado' : 'Marcar como agotado'}
-                  </span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={!item.isAvailable}
-                    onClick={() => toggleDishAvailable(item)}
-                    title={!item.isAvailable ? 'Quitar estado Agotado' : 'Marcar producto como Agotado'}
-                    className={clsx(
-                      'relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0',
-                      !item.isAvailable ? 'bg-red-500' : 'bg-white/15 hover:bg-white/25',
-                    )}
-                  >
-                    <span
-                      className={clsx(
-                        'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform',
-                        !item.isAvailable ? 'translate-x-6' : 'translate-x-1',
-                      )}
-                    />
-                  </button>
                 </div>
 
                 <div className="px-4 py-3 border-t border-ivory/10 flex items-center justify-between gap-2">

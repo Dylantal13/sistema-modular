@@ -962,38 +962,6 @@ export default function POSPage() {
                       </span>
                     )}
 
-                    {/* Quick 1-tap Disponible/Agotado toggle for MENU items */}
-                    {product.scope === 'MENU' && !inCart && (
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={!isOutOfStock}
-                        onClick={(e) => toggleMenuAvailability(e, product)}
-                        title={isOutOfStock ? 'Clic para volver a habilitar en Carta y POS' : 'Clic para marcar como Agotado'}
-                        className={clsx(
-                          'absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-lg text-[10px] font-semibold border transition-all cursor-pointer shadow-sm',
-                          isOutOfStock
-                            ? 'bg-red-500/20 text-red-300 border-red-500/40 hover:bg-red-500/30'
-                            : 'bg-navy text-ivory/80 border-ivory/15 hover:border-red-500/40 hover:text-red-300',
-                        )}
-                      >
-                        <span>{isOutOfStock ? 'Agotado' : 'Disponible'}</span>
-                        <span
-                          className={clsx(
-                            'relative inline-flex h-3.5 w-6 items-center rounded-full transition-colors flex-shrink-0',
-                            isOutOfStock ? 'bg-red-500/60' : 'bg-emerald-500',
-                          )}
-                        >
-                          <span
-                            className={clsx(
-                              'inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow transition-transform',
-                              isOutOfStock ? 'translate-x-0.5' : 'translate-x-3',
-                            )}
-                          />
-                        </span>
-                      </button>
-                    )}
-
                     {/* Foto del producto en el POS (proporción 4:3) */}
                     {product.imageUrl && (
                       <div className="relative -mx-4 -mt-4 mb-3 aspect-[4/3] bg-navy overflow-hidden rounded-t-2xl border-b border-ivory/10">
