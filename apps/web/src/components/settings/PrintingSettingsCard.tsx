@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Printer, FolderOpen, AlertTriangle, CheckCircle2, FileText,
-  RefreshCw, Trash2, ShieldAlert, Monitor, Save,
+  RefreshCw, Trash2, ShieldAlert, Monitor, Save, FolderSync, Copy, ArrowRightLeft, X, Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -17,13 +17,20 @@ import {
   isWebUsbSupported,
   isDirectoryPickerSupported,
   pickTicketDirectory,
+  saveTicketDirHandle,
   clearTicketDirHandle,
   getTicketDirHandle,
   saveTicketPdfToFolder,
   openBrowserPrintTicket,
+  checkTicketFolderHealth,
+  reactivateTicketFolderPermission,
+  verifyAndRepairTicketFolder,
+  inspectTicketFolderForMigration,
+  migrateTicketFolder,
   type TicketPaperSize,
   type TicketPrintSettings,
   type ConnectedPrinterInfo,
+  type TicketFolderHealthStatus,
 } from '@/lib/ticket-printer';
 
 const PAPER_SIZES: Array<{ id: TicketPaperSize; title: string; desc: string }> = [
@@ -41,7 +48,18 @@ export default function PrintingSettingsCard() {
   const [checkingPrinters, setCheckingPrinters] = useState(true);
   const [authDeniedMsg, setAuthDeniedMsg] = useState<string | null>(null);
   const [hasDirHandle, setHasDirHandle] = useState(false);
+  const [folderHealth, setFolderHealth] = useState<TicketFolderHealthStatus>('unconfigured');
   const [busyTest, setBusyTest] = useState(false);
+  const [migrationOffer, setMigrationOffer] = useState<{
+    oldHandle: any;
+    oldName: string;
+    newHandle: any;
+    newName: string;
+    dayFolders: number;
+    totalFiles: number;
+  } | null>(null);
+  const [migrating, setMigrating] = useState(false);
+  const [migrationProgress, setMigrationProgress] = useState<{ done: number; total: number }>({ done: 0, total: 0 });
 
   useEffect(() => {
     setSettings(resolveTicketSettings(tenant));
@@ -57,9 +75,18 @@ export default function PrintingSettingsCard() {
     }
   }, []);
 
+  const refreshFolderHealth = useCallback(async () => {
+    const h = await checkTicketFolderHealth();
+    setHasDirHandle(h.status !== 'unconfigured');
+    setFolderHealth(h.status);
+    if (h.status === 'ok') {
+      verifyAndRepairTicketFolder().catch(() => {});
+    }
+  }, []);
+
   useEffect(() => {
     refreshPrinters();
-    getTicketDirHandle().then((h) => setHasDirHandle(Boolean(h)));
+    refreshFolderHealth();
 
     if (isWebUsbSupported()) {
       const usb = (navigator as any).usb;
@@ -71,7 +98,7 @@ export default function PrintingSettingsCard() {
         usb.removeEventListener?.('disconnect', onChange);
       };
     }
-  }, [refreshPrinters]);
+  }, [refreshPrinters, refreshFolderHealth]);
 
   const updateLocalSettings = (partial: Partial<TicketPrintSettings>) => {
     const next = saveTicketSettings(partial);
@@ -114,15 +141,85 @@ export default function PrintingSettingsCard() {
     }
   };
 
+  const commitNewFolder = async (newHandle: any, newName: string) => {
+    await saveTicketDirHandle(newHandle);
+    setHasDirHandle(true);
+    setFolderHealth('ok');
+    updateLocalSettings({ folderName: newName, autoSavePdf: true });
+    if (isAdmin) {
+      await updateSharedTenantSettings({ ticketAutoSavePdf: true });
+    }
+    verifyAndRepairTicketFolder({ force: true }).catch(() => {});
+    toast.success(`Carpeta configurada: /${newName} (guardado automático activado)`);
+  };
+
   const handlePickFolder = async () => {
-    const res = await pickTicketDirectory();
-    if (res.ok && res.folderName) {
-      setHasDirHandle(true);
-      updateLocalSettings({ folderName: res.folderName, autoSavePdf: true });
-      if (isAdmin) {
-        await updateSharedTenantSettings({ ticketAutoSavePdf: true });
+    const oldHandle = await getTicketDirHandle();
+    const res = await pickTicketDirectory({ commit: false });
+    if (!res.ok || !res.handle || !res.folderName) {
+      if (res.error) toast.error(res.error);
+      return;
+    }
+
+    if (oldHandle) {
+      const isSame = await oldHandle.isSameEntry?.(res.handle).catch(() => false);
+      if (!isSame) {
+        const info = await inspectTicketFolderForMigration(oldHandle);
+        if (info.ok && info.totalFiles > 0) {
+          setMigrationOffer({
+            oldHandle,
+            oldName: info.folderName,
+            newHandle: res.handle,
+            newName: res.folderName,
+            dayFolders: info.dayFolders,
+            totalFiles: info.totalFiles,
+          });
+          return;
+        }
       }
-      toast.success(`Carpeta configurada: /${res.folderName} (guardado automático activado)`);
+    }
+
+    await commitNewFolder(res.handle, res.folderName);
+  };
+
+  const handleRunMigration = async (mode: 'copy' | 'move' | 'skip') => {
+    if (!migrationOffer) return;
+    const { oldHandle, newHandle, newName } = migrationOffer;
+    if (mode === 'skip') {
+      setMigrationOffer(null);
+      await commitNewFolder(newHandle, newName);
+      return;
+    }
+
+    setMigrating(true);
+    setMigrationProgress({ done: 0, total: migrationOffer.totalFiles });
+    try {
+      const res = await migrateTicketFolder(oldHandle, newHandle, mode, (done, total) => {
+        setMigrationProgress({ done, total });
+      });
+      await commitNewFolder(newHandle, newName);
+      if (res.ok) {
+        toast.success(
+          mode === 'move'
+            ? `Se movieron ${res.migratedFiles} ticket(s) a /${newName}`
+            : `Se copiaron ${res.migratedFiles} ticket(s) a /${newName} (respaldo mantenido)`,
+        );
+      } else {
+        toast.error(res.error ?? 'Hubo un problema al mudar algunos tickets');
+      }
+      setMigrationOffer(null);
+    } finally {
+      setMigrating(false);
+    }
+  };
+
+  const handleReactivateFolder = async () => {
+    const res = await reactivateTicketFolderPermission();
+    if (res.ok) {
+      setFolderHealth('ok');
+      setHasDirHandle(true);
+      if (res.folderName) updateLocalSettings({ folderName: res.folderName });
+      toast.success(`Acceso reactivado a /${res.folderName ?? settings.folderName}`);
     } else if (res.error) {
       toast.error(res.error);
     }
@@ -131,6 +228,7 @@ export default function PrintingSettingsCard() {
   const handleClearFolder = async () => {
     await clearTicketDirHandle();
     setHasDirHandle(false);
+    setFolderHealth('unconfigured');
     setSettings(getTicketSettings());
     toast.info('Carpeta de tickets desvinculada');
   };
@@ -365,34 +463,67 @@ export default function PrintingSettingsCard() {
           )}
 
           {hasDirHandle && settings.folderName ? (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <FolderOpen className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-emerald-200 truncate">
-                    Carpeta configurada: /{settings.folderName}
-                  </p>
-                  <p className="text-[11px] text-emerald-300/75">
-                    Los PDFs se guardan directamente aquí sin ventana emergente.
-                  </p>
+            <div className="space-y-2.5">
+              <div
+                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border ${
+                  folderHealth === 'ok'
+                    ? 'bg-emerald-500/10 border-emerald-500/30'
+                    : 'bg-amber-500/10 border-amber-500/35'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FolderOpen
+                    className={`w-5 h-5 flex-shrink-0 ${
+                      folderHealth === 'ok' ? 'text-emerald-400' : 'text-amber-400'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <p
+                      className={`text-xs font-bold truncate ${
+                        folderHealth === 'ok' ? 'text-emerald-200' : 'text-amber-200'
+                      }`}
+                    >
+                      Carpeta configurada: /{settings.folderName}
+                    </p>
+                    <p
+                      className={`text-[11px] ${
+                        folderHealth === 'ok' ? 'text-emerald-300/75' : 'text-amber-200/80'
+                      }`}
+                    >
+                      {folderHealth === 'missing'
+                        ? 'La carpeta fue eliminada o movida en Windows. Volvé a seleccionarla.'
+                        : folderHealth === 'needs_permission'
+                          ? 'El navegador requiere reactivar el permiso de escritura (1 clic).'
+                          : 'Organiza automáticamente en subcarpetas DD-MM-YYYY y se auto-verifica en segundo plano.'}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
-                <button
-                  type="button"
-                  onClick={handlePickFolder}
-                  className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-ivory text-xs font-semibold"
-                >
-                  Cambiar
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearFolder}
-                  className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300"
-                  title="Quitar carpeta"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
+                  {(folderHealth === 'needs_permission' || folderHealth === 'missing') && (
+                    <button
+                      type="button"
+                      onClick={handleReactivateFolder}
+                      className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-navy text-xs font-extrabold"
+                    >
+                      {folderHealth === 'missing' ? 'Re-seleccionar' : 'Reactivar acceso'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handlePickFolder}
+                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-ivory text-xs font-semibold"
+                  >
+                    Cambiar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearFolder}
+                    className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300"
+                    title="Quitar carpeta"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
@@ -454,6 +585,86 @@ export default function PrintingSettingsCard() {
           </div>
         </div>
       </div>
+      {/* Modal de mudanza de tickets al cambiar de carpeta */}
+      {migrationOffer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl bg-navy-light border border-gold/30 p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center shrink-0">
+                  <FolderSync className="w-5 h-5 text-gold" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-ivory">¿Mudar tickets a la nueva carpeta?</h3>
+                  <p className="text-xs text-ivory/65 mt-1">
+                    Encontramos <span className="font-bold text-gold">{migrationOffer.totalFiles}</span> ticket(s)
+                    {migrationOffer.dayFolders > 0 ? ` en ${migrationOffer.dayFolders} día(s)` : ''} dentro de{' '}
+                    <span className="font-semibold text-ivory">/{migrationOffer.oldName}</span>.
+                  </p>
+                </div>
+              </div>
+              {!migrating && (
+                <button
+                  type="button"
+                  onClick={() => setMigrationOffer(null)}
+                  className="text-ivory/40 hover:text-ivory"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            {migrating ? (
+              <div className="space-y-2 py-2">
+                <div className="flex items-center justify-between text-xs text-ivory/75">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-gold" />
+                    Mudando tickets a /{migrationOffer.newName}...
+                  </span>
+                  <span className="font-mono text-gold">
+                    {migrationProgress.done}/{migrationProgress.total}
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full bg-gold transition-all"
+                    style={{
+                      width: `${migrationProgress.total > 0 ? Math.round((migrationProgress.done / migrationProgress.total) * 100) : 100}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => handleRunMigration('copy')}
+                  className="w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-xs transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Copy className="w-4 h-4" /> Copiar todo (dejar respaldo)
+                  </span>
+                  <span className="text-[10px] uppercase opacity-75">Recomendado</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRunMigration('move')}
+                  className="w-full flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-ivory/15 text-ivory font-bold text-xs transition-colors"
+                >
+                  <ArrowRightLeft className="w-4 h-4 text-gold" /> Mover todo (limpiar carpeta anterior)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRunMigration('skip')}
+                  className="w-full px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-ivory/65 hover:text-ivory text-xs font-semibold transition-colors"
+                >
+                  Empezar vacía en /{migrationOffer.newName}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

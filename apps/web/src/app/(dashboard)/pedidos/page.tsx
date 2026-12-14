@@ -11,6 +11,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
+import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
 import {
   resolveTicketSettings,
   openBrowserPrintTicket,
@@ -487,6 +488,7 @@ export default function MonitorPedidosPage() {
 
   return (
     <div ref={kdsRef} className="space-y-5 bg-navy min-h-full">
+      <TicketFolderHealthBanner />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

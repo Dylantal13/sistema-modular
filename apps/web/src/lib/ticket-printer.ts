@@ -246,7 +246,9 @@ export function isDirectoryPickerSupported(): boolean {
   return typeof window !== 'undefined' && typeof (window as any).showDirectoryPicker === 'function';
 }
 
-export async function pickTicketDirectory(): Promise<{ ok: boolean; folderName?: string; error?: string }> {
+export async function pickTicketDirectory(options?: {
+  commit?: boolean;
+}): Promise<{ ok: boolean; folderName?: string; handle?: any; error?: string }> {
   if (!isDirectoryPickerSupported()) {
     return {
       ok: false,
@@ -259,14 +261,395 @@ export async function pickTicketDirectory(): Promise<{ ok: boolean; folderName?:
     if (perm && perm !== 'granted') {
       return { ok: false, error: 'Se necesita autorización de escritura en la carpeta elegida.' };
     }
-    await saveTicketDirHandle(handle);
-    saveTicketSettings({ folderName: handle.name || 'Carpeta seleccionada' });
-    return { ok: true, folderName: handle.name || 'Carpeta seleccionada' };
+    const folderName = handle.name || 'Carpeta seleccionada';
+    if (options?.commit !== false) {
+      await saveTicketDirHandle(handle);
+      saveTicketSettings({ folderName });
+    }
+    return { ok: true, folderName, handle };
   } catch (err: any) {
     if (err?.name === 'AbortError') {
       return { ok: false, error: 'Selección cancelada. Elegí una carpeta para guardar los tickets automáticamente.' };
     }
     return { ok: false, error: err?.message ?? 'No se pudo acceder a la carpeta' };
+  }
+}
+
+// ── Auto-verificación silenciosa, salud de carpeta y mudanza ─────────────────
+
+const DAY_META_FILE = '.tickets-meta.json';
+const DATE_FOLDER_RE = /^\d{2}-\d{2}-\d{4}$/;
+const TICKET_PDF_RE = /^ticket-[a-zA-Z0-9_-]+\.pdf$/i;
+let lastVerifyAt = 0;
+
+async function ensureDayFolderMeta(dayDir: any, dateFolder: string): Promise<void> {
+  try {
+    const fh = await dayDir.getFileHandle(DAY_META_FILE, { create: true });
+    const writable = await fh.createWritable();
+    await writable.write(JSON.stringify({ app: 'sistema-modular', dateFolder }));
+    await writable.close();
+  } catch {
+    /* ignore */
+  }
+}
+
+async function readDayFolderMeta(subDir: any): Promise<string | null> {
+  try {
+    const fh = await subDir.getFileHandle(DAY_META_FILE, { create: false });
+    const file = await fh.getFile();
+    const parsed = JSON.parse(await file.text());
+    if (parsed?.app === 'sistema-modular' && typeof parsed?.dateFolder === 'string' && DATE_FOLDER_RE.test(parsed.dateFolder)) {
+      return parsed.dateFolder;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function copyFileHandleToDir(fileHandle: any, targetDir: any, fileName: string, skipIfExists = true): Promise<boolean> {
+  if (skipIfExists) {
+    try {
+      await targetDir.getFileHandle(fileName, { create: false });
+      return false; // ya existe
+    } catch {
+      // continuar y copiar
+    }
+  }
+  const file = await fileHandle.getFile();
+  const dest = await targetDir.getFileHandle(fileName, { create: true });
+  const writable = await dest.createWritable();
+  await writable.write(file);
+  await writable.close();
+  return true;
+}
+
+export type TicketFolderHealthStatus = 'ok' | 'unconfigured' | 'needs_permission' | 'missing';
+
+export async function checkTicketFolderHealth(): Promise<{
+  status: TicketFolderHealthStatus;
+  folderName: string | null;
+}> {
+  const dirHandle = await getTicketDirHandle();
+  if (!dirHandle) return { status: 'unconfigured', folderName: null };
+  const folderName = dirHandle.name || getTicketSettings().folderName || 'Carpeta de tickets';
+
+  try {
+    const perm = await dirHandle.queryPermission?.({ mode: 'readwrite' });
+    if (perm !== 'granted') {
+      return { status: 'needs_permission', folderName };
+    }
+    // Comprobar que la carpeta raíz sigue existiendo en disco
+    for await (const _ of dirHandle.keys()) {
+      break;
+    }
+    return { status: 'ok', folderName };
+  } catch (err: any) {
+    if (err?.name === 'NotFoundError') {
+      return { status: 'missing', folderName };
+    }
+    return { status: 'needs_permission', folderName };
+  }
+}
+
+/** Reactiva el permiso de la carpeta con 1 clic (o abre el selector si fue eliminada/movida) */
+export async function reactivateTicketFolderPermission(): Promise<{
+  ok: boolean;
+  status: TicketFolderHealthStatus;
+  folderName?: string;
+  error?: string;
+}> {
+  const dirHandle = await getTicketDirHandle();
+  if (!dirHandle) {
+    const picked = await pickTicketDirectory({ commit: true });
+    return picked.ok
+      ? { ok: true, status: 'ok', folderName: picked.folderName }
+      : { ok: false, status: 'unconfigured', error: picked.error };
+  }
+  try {
+    const perm = await dirHandle.requestPermission?.({ mode: 'readwrite' });
+    if (perm !== 'granted') {
+      return { ok: false, status: 'needs_permission', error: 'Permiso no otorgado para la carpeta.' };
+    }
+    for await (const _ of dirHandle.keys()) {
+      break;
+    }
+    // Aprovechar el permiso recién otorgado para auto-verificar en segundo plano
+    verifyAndRepairTicketFolder({ force: true }).catch(() => {});
+    return { ok: true, status: 'ok', folderName: dirHandle.name || getTicketSettings().folderName || undefined };
+  } catch (err: any) {
+    if (err?.name === 'NotFoundError') {
+      const picked = await pickTicketDirectory({ commit: true });
+      return picked.ok
+        ? { ok: true, status: 'ok', folderName: picked.folderName }
+        : { ok: false, status: 'missing', error: picked.error ?? 'La carpeta anterior ya no existe.' };
+    }
+    return { ok: false, status: 'needs_permission', error: err?.message ?? 'No se pudo reactivar la carpeta' };
+  }
+}
+
+/**
+ * Verificación y auto-reparación silenciosa (sin interrumpir al usuario):
+ * - Si alguien renombró una subcarpeta DD-MM-YYYY (detectada por .tickets-meta.json o por contener
+ *   exclusivamente archivos ticket-*.pdf), restaura la subcarpeta DD-MM-YYYY y mueve los PDFs allí.
+ * - Si alguien arrastró archivos ticket-*.pdf sueltos a la raíz, los reubica en su DD-MM-YYYY.
+ * - NUNCA toca carpetas o archivos ajenos al sistema.
+ */
+export async function verifyAndRepairTicketFolder(options?: {
+  force?: boolean;
+}): Promise<{
+  status: TicketFolderHealthStatus;
+  repairedFolders: number;
+  repairedFiles: number;
+}> {
+  const now = Date.now();
+  if (!options?.force && now - lastVerifyAt < 30_000) {
+    return { status: 'ok', repairedFolders: 0, repairedFiles: 0 };
+  }
+
+  const dirHandle = await getTicketDirHandle();
+  if (!dirHandle) return { status: 'unconfigured', repairedFolders: 0, repairedFiles: 0 };
+
+  try {
+    const perm = await dirHandle.queryPermission?.({ mode: 'readwrite' });
+    if (perm !== 'granted') {
+      return { status: 'needs_permission', repairedFolders: 0, repairedFiles: 0 };
+    }
+  } catch {
+    return { status: 'needs_permission', repairedFolders: 0, repairedFiles: 0 };
+  }
+
+  lastVerifyAt = now;
+  let repairedFolders = 0;
+  let repairedFiles = 0;
+
+  try {
+    const entries: Array<[string, any]> = [];
+    for await (const pair of dirHandle.entries()) {
+      entries.push(pair);
+    }
+
+    for (const [name, handle] of entries) {
+      // 1. PDFs de ticket sueltos en la carpeta raíz -> reubicar en su DD-MM-YYYY
+      if (handle.kind === 'file' && TICKET_PDF_RE.test(name)) {
+        try {
+          const file = await handle.getFile();
+          const dateFolder = getDateFolderName(file.lastModified || Date.now());
+          const dayDir = await dirHandle.getDirectoryHandle(dateFolder, { create: true });
+          await ensureDayFolderMeta(dayDir, dateFolder);
+          await copyFileHandleToDir(handle, dayDir, name, true);
+          await dirHandle.removeEntry(name);
+          repairedFiles += 1;
+        } catch {
+          /* ignore */
+        }
+        continue;
+      }
+
+      // 2. Subcarpetas con nombre válido DD-MM-YYYY -> asegurar marca .tickets-meta.json si tiene PDFs nuestros
+      if (handle.kind === 'directory' && DATE_FOLDER_RE.test(name)) {
+        const existingMeta = await readDayFolderMeta(handle);
+        if (!existingMeta) {
+          let hasOurPdf = false;
+          for await (const [childName, childHandle] of handle.entries()) {
+            if (childHandle.kind === 'file' && TICKET_PDF_RE.test(childName)) {
+              hasOurPdf = true;
+              break;
+            }
+          }
+          if (hasOurPdf) {
+            await ensureDayFolderMeta(handle, name);
+          }
+        }
+        continue;
+      }
+
+      // 3. Subcarpetas que NO matchean DD-MM-YYYY -> chequear si fueron renombradas por error
+      if (handle.kind === 'directory' && !DATE_FOLDER_RE.test(name)) {
+        const metaDate = await readDayFolderMeta(handle);
+        const childFiles: Array<{ name: string; handle: any }> = [];
+        let hasForeignContent = false;
+
+        for await (const [childName, childHandle] of handle.entries()) {
+          if (childName === DAY_META_FILE) continue;
+          if (childHandle.kind === 'file' && TICKET_PDF_RE.test(childName)) {
+            childFiles.push({ name: childName, handle: childHandle });
+          } else {
+            hasForeignContent = true;
+          }
+        }
+
+        // Regla de seguridad: nunca tocar carpetas que contengan archivos ajenos
+        if (hasForeignContent) continue;
+        if (!metaDate && childFiles.length === 0) continue;
+
+        let targetDate = metaDate;
+        if (!targetDate && childFiles.length > 0) {
+          try {
+            const firstFile = await childFiles[0].handle.getFile();
+            targetDate = getDateFolderName(firstFile.lastModified || Date.now());
+          } catch {
+            continue;
+          }
+        }
+        if (!targetDate || !DATE_FOLDER_RE.test(targetDate)) continue;
+
+        try {
+          const dayDir = await dirHandle.getDirectoryHandle(targetDate, { create: true });
+          await ensureDayFolderMeta(dayDir, targetDate);
+          for (const cf of childFiles) {
+            await copyFileHandleToDir(cf.handle, dayDir, cf.name, true);
+            repairedFiles += 1;
+          }
+          await dirHandle.removeEntry(name, { recursive: true });
+          repairedFolders += 1;
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+
+    return { status: 'ok', repairedFolders, repairedFiles };
+  } catch (err: any) {
+    if (err?.name === 'NotFoundError') {
+      return { status: 'missing', repairedFolders: 0, repairedFiles: 0 };
+    }
+    return { status: 'ok', repairedFolders, repairedFiles };
+  }
+}
+
+/** Inspecciona una carpeta anterior para saber cuántos tickets nuestros hay para mudar */
+export async function inspectTicketFolderForMigration(oldDirHandle: any): Promise<{
+  ok: boolean;
+  folderName: string;
+  dayFolders: number;
+  totalFiles: number;
+}> {
+  if (!oldDirHandle) return { ok: false, folderName: '', dayFolders: 0, totalFiles: 0 };
+  const folderName = oldDirHandle.name || 'Carpeta anterior';
+  try {
+    let perm = await oldDirHandle.queryPermission?.({ mode: 'readwrite' });
+    if (perm !== 'granted') {
+      perm = await oldDirHandle.requestPermission?.({ mode: 'readwrite' });
+    }
+    if (perm !== 'granted') return { ok: false, folderName, dayFolders: 0, totalFiles: 0 };
+
+    let dayFolders = 0;
+    let totalFiles = 0;
+
+    for await (const [name, handle] of oldDirHandle.entries()) {
+      if (handle.kind === 'file' && TICKET_PDF_RE.test(name)) {
+        totalFiles += 1;
+      } else if (handle.kind === 'directory') {
+        const metaDate = await readDayFolderMeta(handle);
+        if (DATE_FOLDER_RE.test(name) || metaDate) {
+          let folderPdfs = 0;
+          for await (const [cn, ch] of handle.entries()) {
+            if (ch.kind === 'file' && TICKET_PDF_RE.test(cn)) folderPdfs += 1;
+          }
+          if (folderPdfs > 0) {
+            dayFolders += 1;
+            totalFiles += folderPdfs;
+          }
+        }
+      }
+    }
+
+    return { ok: true, folderName, dayFolders, totalFiles };
+  } catch {
+    return { ok: false, folderName, dayFolders: 0, totalFiles: 0 };
+  }
+}
+
+/** Muda (copia o mueve) todos los tickets y subcarpetas DD-MM-YYYY de una carpeta vieja a una nueva */
+export async function migrateTicketFolder(
+  oldDirHandle: any,
+  newDirHandle: any,
+  mode: 'copy' | 'move',
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ ok: boolean; migratedFiles: number; error?: string }> {
+  try {
+    const isSame = await oldDirHandle.isSameEntry?.(newDirHandle);
+    if (isSame) return { ok: true, migratedFiles: 0 };
+
+    const tasks: Array<{
+      srcDir: any;
+      srcSubfolderName: string | null;
+      targetDateFolder: string;
+      fileName: string;
+      fileHandle: any;
+    }> = [];
+
+    for await (const [name, handle] of oldDirHandle.entries()) {
+      if (handle.kind === 'file' && TICKET_PDF_RE.test(name)) {
+        const file = await handle.getFile();
+        tasks.push({
+          srcDir: oldDirHandle,
+          srcSubfolderName: null,
+          targetDateFolder: getDateFolderName(file.lastModified || Date.now()),
+          fileName: name,
+          fileHandle: handle,
+        });
+      } else if (handle.kind === 'directory') {
+        const metaDate = await readDayFolderMeta(handle);
+        const targetDate = metaDate ?? (DATE_FOLDER_RE.test(name) ? name : null);
+        if (!targetDate) continue;
+        for await (const [cn, ch] of handle.entries()) {
+          if (ch.kind === 'file' && TICKET_PDF_RE.test(cn)) {
+            tasks.push({
+              srcDir: handle,
+              srcSubfolderName: name,
+              targetDateFolder: targetDate,
+              fileName: cn,
+              fileHandle: ch,
+            });
+          }
+        }
+      }
+    }
+
+    let done = 0;
+    const total = tasks.length;
+    onProgress?.(0, total);
+    const touchedSubfolders = new Set<string>();
+
+    for (const t of tasks) {
+      const destDayDir = await newDirHandle.getDirectoryHandle(t.targetDateFolder, { create: true });
+      await ensureDayFolderMeta(destDayDir, t.targetDateFolder);
+      await copyFileHandleToDir(t.fileHandle, destDayDir, t.fileName, true);
+      if (mode === 'move') {
+        try {
+          await t.srcDir.removeEntry(t.fileName);
+          if (t.srcSubfolderName) touchedSubfolders.add(t.srcSubfolderName);
+        } catch {
+          /* ignore */
+        }
+      }
+      done += 1;
+      onProgress?.(done, total);
+    }
+
+    // Si fue 'move', limpiar subcarpetas vacías (o que solo tengan .tickets-meta.json) en la carpeta vieja
+    if (mode === 'move') {
+      for (const subName of touchedSubfolders) {
+        try {
+          const subDir = await oldDirHandle.getDirectoryHandle(subName, { create: false });
+          let remaining = 0;
+          for await (const [cn] of subDir.entries()) {
+            if (cn !== DAY_META_FILE) remaining += 1;
+          }
+          if (remaining === 0) {
+            await oldDirHandle.removeEntry(subName, { recursive: true });
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+
+    return { ok: true, migratedFiles: done };
+  } catch (err: any) {
+    return { ok: false, migratedFiles: 0, error: err?.message ?? 'Error al mudar los tickets' };
   }
 }
 
@@ -489,7 +872,11 @@ export async function saveTicketPdfToFolder(
         perm = await dirHandle.requestPermission?.({ mode: 'readwrite' });
       }
       if (perm === 'granted') {
+        // Verificación silenciosa en segundo plano (repara carpetas renombradas o PDFs sueltos)
+        verifyAndRepairTicketFolder().catch(() => {});
+
         const dayDir = await dirHandle.getDirectoryHandle(dateFolder, { create: true });
+        await ensureDayFolderMeta(dayDir, dateFolder);
 
         // Verificar también si el archivo ya existe en disco para evitar sobrescritura/duplicado
         if (!ticket.isCancelled && !options?.allowDuplicate) {
@@ -513,13 +900,16 @@ export async function saveTicketPdfToFolder(
         return { ok: true, mode: 'folder', fileName, relativePath };
       }
     } catch (err: any) {
-      return {
-        ok: false,
-        mode: 'folder',
-        fileName,
-        relativePath,
-        error: err?.message ?? 'No se pudo escribir en la carpeta configurada',
-      };
+      // Si la carpeta raíz fue borrada/movida, no perder el ticket: caer a descarga directa
+      if (err?.name !== 'NotFoundError') {
+        return {
+          ok: false,
+          mode: 'folder',
+          fileName,
+          relativePath,
+          error: err?.message ?? 'No se pudo escribir en la carpeta configurada',
+        };
+      }
     }
   }
 

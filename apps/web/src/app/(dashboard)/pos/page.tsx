@@ -25,6 +25,7 @@ import {
   saveTicketPdfToFolder,
   type PrintableTicketData,
 } from '@/lib/ticket-printer';
+import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -872,6 +873,9 @@ export default function POSPage() {
           : '-m-4 md:-m-6 h-[calc(100vh-3.5rem)]',
       )}
     >
+      <div className="px-3 pt-2 empty:hidden flex-shrink-0">
+        <TicketFolderHealthBanner />
+      </div>
       {!navigator.onLine && (
         <div className="flex-shrink-0 flex items-center gap-2 bg-red-500/10 border-b border-red-500/20 px-5 py-2 text-sm text-red-400">
           <WifiOff className="w-3.5 h-3.5" />
