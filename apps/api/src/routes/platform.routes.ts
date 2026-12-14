@@ -343,15 +343,22 @@ router.get('/tenants', authenticate, requireSuperAdmin, async (req: Request, res
     const status = req.query.status as string | undefined;
     const plan = req.query.plan as string | undefined;
     const paymentStatus = req.query.paymentStatus as string | undefined;
+    const includeDemos = req.query.includeDemos === 'true';
 
-    const where: any = {};
-    if (search) {
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { slug: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-      ];
+    const andConditions: any[] = [];
+    if (!includeDemos) {
+      andConditions.push(NON_DEMO_TENANT_WHERE);
     }
+    if (search) {
+      andConditions.push({
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { slug: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+        ],
+      });
+    }
+    const where: any = andConditions.length > 0 ? { AND: andConditions } : {};
     if (status === 'active') where.isActive = true;
     if (status === 'inactive') where.isActive = false;
     if (plan || paymentStatus) {
