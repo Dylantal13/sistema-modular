@@ -38,6 +38,8 @@ export interface AuthTenant {
   ticketPaperSize?: '58mm' | '80mm' | 'A4';
   ticketFooterText?: string | null;
   ticketAutoSavePdf?: boolean;
+  autoCashEnabled?: boolean;
+  businessHours?: Record<string, { enabled: boolean; open: string; close: string }> | null;
   orderNotifyWhatsappEnabled?: boolean;
   orderNotifyWhatsappPhones?: string[];
   franchiseId?: string | null;

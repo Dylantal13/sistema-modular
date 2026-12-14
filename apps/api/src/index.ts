@@ -52,6 +52,7 @@ import { authenticate } from './middleware/auth';
 import { requireEmployeeModule } from './middleware/employee-module.middleware';
 import { processBillingQueue } from './services/billing-queue.service';
 import { runExpiryCheck } from './services/expiry-cron';
+import { runAutoCashCheck } from './services/auto-cash-cron';
 
 // ── Global error handlers (prevent silent crashes in production) ─────────────
 process.on('uncaughtException', (err) => {
@@ -214,6 +215,14 @@ async function start() {
       setInterval(() => {
         runExpiryCheck().catch((err) => console.error('[ExpiryCron] Error:', err));
       }, 12 * 60 * 60 * 1000);
+
+      // Apertura / cierre automático de caja según horarios del comercio (cada 60s)
+      setTimeout(() => {
+        runAutoCashCheck().catch((err) => console.error('[AutoCashCron] Error:', err));
+      }, 15 * 1000);
+      setInterval(() => {
+        runAutoCashCheck().catch((err) => console.error('[AutoCashCron] Error:', err));
+      }, 60 * 1000);
     });
   } catch (err) {
     console.error('❌ Error al conectar a la base de datos:', err);

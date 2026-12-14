@@ -7,7 +7,7 @@ import {
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
   ChevronDown, ChevronUp, ChevronRight, ArrowLeft, AlertTriangle, CheckCircle2, Trash2,
   MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio, Camera,
-  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer,
+  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer, Clock,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -18,6 +18,7 @@ import { getOrderMonitorIcon } from '@/components/ui/OrderMonitorIcon';
 import AvatarCropModal from '@/components/ui/AvatarCropModal';
 import BankTransferModal from '@/components/billing/BankTransferModal';
 import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
+import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
 import { resolveTicketSettings } from '@/lib/ticket-printer';
 import { PLAN_TIERS, PLAN_TIER_RANK, PlanTierUI, getPlanTierMeta, fmtARS } from '@/lib/plan-catalog';
 
@@ -113,15 +114,16 @@ export default function SettingsPage() {
   const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
   const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
   const [activeSection, setActiveSection] = useState<
-    null | 'account' | 'business' | 'modules' | 'plan' | 'printing' | 'integrations' | 'preferences'
+    null | 'account' | 'business' | 'hours' | 'modules' | 'plan' | 'printing' | 'integrations' | 'preferences'
   >(null);
   const [profileSaving, setProfileSaving] = useState(false);
 
-  // Abrir subconfiguración directa si se navega con hash (#plan, #perfil-negocio, #mi-cuenta, #impresion)
+  // Abrir subconfiguración directa si se navega con hash (#plan, #perfil-negocio, #mi-cuenta, #impresion, #horarios)
   useEffect(() => {
     const syncHash = () => {
       const hash = window.location.hash.replace('#', '');
       if (hash === 'perfil-negocio') setActiveSection('business');
+      else if (hash === 'horarios') setActiveSection('hours');
       else if (hash === 'plan') setActiveSection('plan');
       else if (hash === 'impresion') setActiveSection('printing');
       else if (hash === 'mi-cuenta') {
@@ -770,6 +772,14 @@ export default function SettingsPage() {
               ? 'Híbrido'
               : 'Comercio',
       visible: user?.role === 'ADMIN',
+    },
+    {
+      id: 'hours' as const,
+      title: 'Horarios y Caja Automática',
+      desc: 'Días y horarios opcionales para abrir y cerrar la caja automáticamente.',
+      icon: Clock,
+      badge: tenant?.autoCashEnabled ? 'Automático' : 'Manual',
+      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCashRegister),
     },
     {
       id: 'modules' as const,
@@ -1816,6 +1826,9 @@ export default function SettingsPage() {
         </div>
       </div>
       )}
+
+      {/* ── Horarios y Caja Automática ────────────────────────────────────── */}
+      {activeSection === 'hours' && user?.role === 'ADMIN' && <BusinessHoursCard />}
 
       {/* ── Impresión y Tickets ───────────────────────────────────────────── */}
       {activeSection === 'printing' && <PrintingSettingsCard />}
