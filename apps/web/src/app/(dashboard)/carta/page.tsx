@@ -5,7 +5,7 @@ import {
   UtensilsCrossed, QrCode, RefreshCw, CheckCircle2, ChefHat,
   Bell, DollarSign, ExternalLink, Copy, Printer, XCircle, Loader2,
   Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Sparkles, Clock, X, Info, Settings, ArrowRight,
-  Palette, MapPin, Phone, Image as ImageIcon, Save,
+  Palette, MapPin, Phone, Image as ImageIcon, Save, Crop,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -14,6 +14,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import ImageCropModal from '@/components/ui/ImageCropModal';
 
 interface MenuOrderItem {
   productId: string;
@@ -151,6 +152,7 @@ export default function CartaAdminPage() {
   const [menuSubtitle, setMenuSubtitle] = useState(tenant?.menuSubtitle ?? '');
   const [menuAccentColor, setMenuAccentColor] = useState(tenant?.menuAccentColor ?? '#efba34');
   const [savingDesign, setSavingDesign] = useState(false);
+  const [cropTarget, setCropTarget] = useState<{ src: string; kind: 'dish' | 'banner' } | null>(null);
 
   useEffect(() => {
     if (tenant) {
@@ -160,7 +162,7 @@ export default function CartaAdminPage() {
     }
   }, [tenant]);
 
-  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBannerUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -168,13 +170,10 @@ export default function CartaAdminPage() {
       toast.error('Seleccioná un archivo de imagen (JPG, PNG, WebP)');
       return;
     }
-    try {
-      const dataUrl = await compressBannerFile(file);
-      setMenuBannerUrl(dataUrl);
-      toast.success('Imagen lista. Guardá los cambios para publicarla.');
-    } catch {
-      toast.error('No se pudo procesar la imagen');
-    }
+    const reader = new FileReader();
+    reader.onerror = () => toast.error('No se pudo leer la imagen');
+    reader.onload = () => setCropTarget({ src: String(reader.result), kind: 'banner' });
+    reader.readAsDataURL(file);
   };
 
   const handleSaveDesign = async () => {
@@ -320,16 +319,18 @@ export default function CartaAdminPage() {
     setDishModal(item);
   };
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    try {
-      const dataUrl = await compressImageFile(file);
-      setDishForm((f) => ({ ...f, imageUrl: dataUrl }));
-      toast.success('Foto cargada');
-    } catch {
-      toast.error('No se pudo procesar la foto');
+    if (!file.type.startsWith('image/')) {
+      toast.error('Seleccioná un archivo de imagen (JPG, PNG, WebP)');
+      return;
     }
+    const reader = new FileReader();
+    reader.onerror = () => toast.error('No se pudo leer la foto');
+    reader.onload = () => setCropTarget({ src: String(reader.result), kind: 'dish' });
+    reader.readAsDataURL(file);
   };
 
   const handleSaveDish = async (e: React.FormEvent) => {
@@ -695,7 +696,7 @@ export default function CartaAdminPage() {
                 )}
               >
                 <div>
-                  <div className="relative h-36 bg-navy-muted">
+                  <div className="relative aspect-[4/3] bg-navy-muted overflow-hidden">
                     {item.imageUrl ? (
                       <img src={item.imageUrl} alt={item.name} className={clsx('w-full h-full object-cover', isOutOfStock && 'grayscale')} />
                     ) : (
@@ -971,9 +972,14 @@ export default function CartaAdminPage() {
 
             {/* Foto de fondo */}
             <div className="space-y-2">
-              <label className="block text-xs font-semibold text-ivory/75">Foto de portada / fondo del comercio</label>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="block text-xs font-semibold text-ivory/75">Foto de portada / fondo del comercio</label>
+                <span className="px-2 py-0.5 rounded-md bg-gold/12 border border-gold/25 text-gold text-[10px] font-semibold">
+                  Recomendado: 1200 × 400 px (3:1)
+                </span>
+              </div>
               <p className="text-[11px] text-ivory/45">
-                Se muestra detrás del nombre de tu comercio en la Carta Pública con un degradado automático para mantener excelente lectura.
+                Al subir una foto se abre el recortador con la proporción exacta del banner superior de tu Carta Pública.
               </p>
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold cursor-pointer transition-colors">
@@ -1075,9 +1081,14 @@ export default function CartaAdminPage() {
 
             {/* Foto del plato */}
             <div className="space-y-2">
-              <label className="block text-xs font-semibold text-ivory/70">Foto del plato</label>
-              <div className="flex items-center gap-3">
-                <div className="w-20 h-20 rounded-2xl bg-navy-muted border border-ivory/15 overflow-hidden flex items-center justify-center flex-shrink-0">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="block text-xs font-semibold text-ivory/70">Foto del producto</label>
+                <span className="px-2 py-0.5 rounded-md bg-gold/12 border border-gold/25 text-gold text-[10px] font-semibold">
+                  Recomendado: 800 × 600 px (4:3)
+                </span>
+              </div>
+              <div className="flex items-start gap-3.5">
+                <div className="w-32 aspect-[4/3] rounded-2xl bg-navy-muted border border-ivory/15 overflow-hidden flex items-center justify-center flex-shrink-0">
                   {dishForm.imageUrl ? (
                     <img src={dishForm.imageUrl} alt="Preview" className="w-full h-full object-cover" />
                   ) : (
@@ -1085,16 +1096,31 @@ export default function CartaAdminPage() {
                   )}
                 </div>
                 <div className="flex-1 space-y-2">
-                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory cursor-pointer">
-                    <Upload className="w-3.5 h-3.5 text-gold" /> Subir foto desde celular/PC
-                    <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
-                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold cursor-pointer transition-colors">
+                      <Upload className="w-3.5 h-3.5" /> Subir y recortar foto
+                      <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+                    </label>
+                    {dishForm.imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setCropTarget({ src: dishForm.imageUrl, kind: 'dish' })}
+                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
+                        title="Recortar imagen actual"
+                      >
+                        <Crop className="w-3.5 h-3.5 text-gold" /> Recortar
+                      </button>
+                    )}
+                  </div>
                   <input
                     value={dishForm.imageUrl.startsWith('data:') ? '' : dishForm.imageUrl}
                     onChange={(e) => setDishForm({ ...dishForm, imageUrl: e.target.value })}
                     placeholder="O pegá una URL de imagen (https://...)"
                     className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none focus:border-gold"
                   />
+                  <p className="text-[10px] text-ivory/45">
+                    La vista previa muestra exactamente cómo se verá en la lista y en tu Carta Digital QR.
+                  </p>
                 </div>
               </div>
             </div>
@@ -1263,6 +1289,28 @@ export default function CartaAdminPage() {
             </div>
           </form>
         </div>
+      )}
+      {/* Modal de recorte de foto (producto 4:3 o portada 3:1) */}
+      {cropTarget && (
+        <ImageCropModal
+          imageSrc={cropTarget.src}
+          aspectRatio={cropTarget.kind === 'dish' ? 4 / 3 : 3 / 1}
+          outputWidth={cropTarget.kind === 'dish' ? 800 : 1200}
+          outputHeight={cropTarget.kind === 'dish' ? 600 : 400}
+          title={cropTarget.kind === 'dish' ? 'Recortar foto del producto' : 'Recortar foto de portada'}
+          recommendedLabel={cropTarget.kind === 'dish' ? '800 × 600 px (4:3)' : '1200 × 400 px (3:1)'}
+          onCancel={() => setCropTarget(null)}
+          onConfirm={(croppedDataUrl) => {
+            if (cropTarget.kind === 'dish') {
+              setDishForm((f) => ({ ...f, imageUrl: croppedDataUrl }));
+              toast.success('Foto recortada y lista');
+            } else {
+              setMenuBannerUrl(croppedDataUrl);
+              toast.success('Portada recortada. Guardá los cambios para publicarla.');
+            }
+            setCropTarget(null);
+          }}
+        />
       )}
     </div>
   );

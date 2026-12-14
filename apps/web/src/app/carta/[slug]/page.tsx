@@ -649,7 +649,7 @@ export default function PublicCartaPage() {
                       : 'border-gold/25 hover:border-gold/50'
                   }`}
                 >
-                  <div className="relative h-36 bg-navy-muted overflow-hidden">
+                  <div className="relative aspect-[4/3] bg-navy-muted overflow-hidden">
                     {p.imageUrl ? (
                       <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                     ) : (
@@ -789,7 +789,7 @@ export default function PublicCartaPage() {
                   </div>
 
                   {/* Foto derecha */}
-                  <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-navy-muted flex-shrink-0 border border-ivory/10">
+                  <div className="relative w-28 sm:w-32 aspect-[4/3] rounded-xl overflow-hidden bg-navy-muted flex-shrink-0 border border-ivory/10">
                     {p.imageUrl ? (
                       <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                     ) : (
@@ -824,7 +824,7 @@ export default function PublicCartaPage() {
               className="w-full max-w-md bg-navy-light border border-ivory/15 rounded-t-3xl sm:rounded-3xl overflow-hidden max-h-[92vh] flex flex-col shadow-2xl"
             >
               {/* Foto grande */}
-              <div className="relative h-52 bg-navy-muted flex-shrink-0">
+              <div className="relative aspect-[4/3] bg-navy-muted flex-shrink-0 overflow-hidden">
                 {selectedDish.imageUrl ? (
                   <img src={selectedDish.imageUrl} alt={selectedDish.name} className="w-full h-full object-cover" />
                 ) : (
