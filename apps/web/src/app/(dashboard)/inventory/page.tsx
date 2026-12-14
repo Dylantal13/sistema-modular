@@ -1,6 +1,6 @@
 'use client';
 
-import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check } from 'lucide-react';
+import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check, Crop } from 'lucide-react';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { resolveDomainLabels } from '@/lib/business-profiles';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import ImageCropModal from '@/components/ui/ImageCropModal';
 
 const LOW_STOCK = 8;
 const PAGE_SIZE  = 25;
@@ -20,12 +21,12 @@ interface ProductsResponse {
 
 interface Category { id: string; name: string; _count?: { products: number }; }
 interface Product {
-  id: string; name: string; sku: string | null; description: string | null;
+  id: string; name: string; sku: string | null; description: string | null; imageUrl?: string | null;
   price: string; stock: number; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean; durationMin?: number | null;
   category: Category;
 }
 
-const EMPTY_FORM = { name: '', sku: '', description: '', price: '', stock: '0', categoryId: '', isService: false, isInternalSupply: false, showInMenu: false, durationMin: '' };
+const EMPTY_FORM = { name: '', sku: '', description: '', imageUrl: '', price: '', stock: '0', categoryId: '', isService: false, isInternalSupply: false, showInMenu: false, durationMin: '' };
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
@@ -53,7 +54,22 @@ export default function InventoryPage() {
   const [modalOpen,  setModalOpen]  = useState(false);
   const [editTarget, setEditTarget] = useState<Product | null>(null);
   const [form,       setForm]       = useState(EMPTY_FORM);
+  const [cropSrc,    setCropSrc]    = useState<string | null>(null);
   const [saving,     setSaving]     = useState(false);
+
+  const handleProductPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Seleccioná un archivo de imagen (JPG, PNG, WebP)');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => toast.error('No se pudo leer la imagen');
+    reader.onload = () => setCropSrc(String(reader.result));
+    reader.readAsDataURL(file);
+  };
   const [formError,  setFormError]  = useState<string | null>(null);
 
   // ── Bulk price state ──────────────────────────────────────────────────
@@ -186,7 +202,7 @@ export default function InventoryPage() {
   const openEdit = (p: Product) => {
     setEditTarget(p);
     setForm({
-      name: p.name, sku: p.sku ?? '', description: p.description ?? '',
+      name: p.name, sku: p.sku ?? '', description: p.description ?? '', imageUrl: p.imageUrl ?? '',
       price: String(parseFloat(p.price)), stock: String(p.stock), categoryId: p.category.id,
       isService: Boolean(p.isService), isInternalSupply: Boolean(p.isInternalSupply),
       showInMenu: Boolean(p.showInMenu),
@@ -234,6 +250,7 @@ export default function InventoryPage() {
         name:             form.name.trim(),
         sku:              form.sku.trim() || undefined,
         description:      form.description.trim() || undefined,
+        imageUrl:         form.imageUrl.trim() || null,
         price:            form.price ? parseFloat(form.price) : 0,
         stock:            form.isService ? 0 : (parseInt(form.stock) || 0),
         categoryId:       form.categoryId,
@@ -492,7 +509,11 @@ export default function InventoryPage() {
                   <td className="px-5 py-3.5 font-mono text-xs text-ivory/30">{p.sku ?? '—'}</td>
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-2">
-                      {p.isInternalSupply ? (
+                      {p.imageUrl ? (
+                        <div className="w-12 aspect-[4/3] rounded-lg overflow-hidden bg-navy border border-ivory/15 flex-shrink-0">
+                          <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover" />
+                        </div>
+                      ) : p.isInternalSupply ? (
                         <Wrench className="w-4 h-4 text-amber-400/70 flex-shrink-0" />
                       ) : (
                         <Package className="w-4 h-4 text-ivory/25 flex-shrink-0" />
@@ -659,7 +680,7 @@ export default function InventoryPage() {
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setModalOpen(false)} />
 
           {/* Panel */}
-          <div className="relative w-full max-w-md bg-navy border border-gold/20 rounded-2xl shadow-2xl shadow-black/60 p-6 space-y-5">
+          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-navy border border-gold/20 rounded-2xl shadow-2xl shadow-black/60 p-6 space-y-5">
             {/* Header */}
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-ivory">
@@ -698,6 +719,58 @@ export default function InventoryPage() {
                   >
                     Servicio (sin stock)
                   </button>
+                </div>
+              </div>
+
+              {/* Foto del producto / servicio con recortador 4:3 */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="block text-xs font-medium text-ivory/50 uppercase tracking-wide">Foto (visible en POS)</label>
+                  <span className="px-2 py-0.5 rounded-md bg-gold/12 border border-gold/25 text-gold text-[10px] font-semibold">
+                    Recomendado: 800 × 600 px (4:3)
+                  </span>
+                </div>
+                <div className="flex items-start gap-3">
+                  <div className="w-28 aspect-[4/3] rounded-xl bg-navy-light border border-ivory/15 overflow-hidden flex items-center justify-center flex-shrink-0">
+                    {form.imageUrl ? (
+                      <img src={form.imageUrl} alt="Vista previa" className="w-full h-full object-cover" />
+                    ) : (
+                      <Package className="w-6 h-6 text-ivory/25" />
+                    )}
+                  </div>
+                  <div className="flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold cursor-pointer transition-colors">
+                        <Upload className="w-3.5 h-3.5" /> Subir y recortar
+                        <input type="file" accept="image/*" onChange={handleProductPhotoUpload} className="hidden" />
+                      </label>
+                      {form.imageUrl && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setCropSrc(form.imageUrl)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
+                          >
+                            <Crop className="w-3 h-3 text-gold" /> Recortar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setForm((f) => ({ ...f, imageUrl: '' }))}
+                            className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400"
+                            title="Quitar foto"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    <input
+                      value={form.imageUrl.startsWith('data:') ? '' : form.imageUrl}
+                      onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))}
+                      placeholder="O pegá una URL de imagen (https://...)"
+                      className="w-full bg-navy-light border border-gold/15 text-ivory placeholder-ivory/25 text-xs rounded-xl px-3 py-1.5 outline-none focus:border-gold/50"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1020,6 +1093,23 @@ export default function InventoryPage() {
           </div>
         </div>
       )}
+      {cropSrc && (
+        <ImageCropModal
+          imageSrc={cropSrc}
+          aspectRatio={4 / 3}
+          outputWidth={800}
+          outputHeight={600}
+          title="Recortar foto del producto"
+          recommendedLabel="800 × 600 px (4:3)"
+          onCancel={() => setCropSrc(null)}
+          onConfirm={(croppedDataUrl) => {
+            setForm((f) => ({ ...f, imageUrl: croppedDataUrl }));
+            setCropSrc(null);
+            toast.success('Foto recortada y lista');
+          }}
+        />
+      )}
+
     </div>
   );
 }

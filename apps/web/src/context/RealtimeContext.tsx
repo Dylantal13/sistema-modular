@@ -57,7 +57,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     const connect = () => {
       if (closed) return;
       const url = `${API_BASE}/realtime/events?token=${encodeURIComponent(token)}`;
-      es = new EventSource(url);
+      es = new EventSource(url, { withCredentials: true });
 
       es.onopen = () => setConnected(true);
       es.onerror = () => {

@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
@@ -35,6 +35,7 @@ interface Product {
   allowNegativeMenuStock?: boolean;
   durationMin?: number | null;
   description: string | null;
+  imageUrl?: string | null;
   isActive: boolean;
   category: { id: string; name: string };
 }
@@ -956,7 +957,7 @@ export default function POSPage() {
                   >
                     {/* In-cart badge */}
                     {inCart && !isOutOfStock && (
-                      <span className="absolute top-2.5 right-2.5 w-5 h-5 bg-gold rounded-full flex items-center justify-center text-navy text-[10px] font-bold shadow shadow-gold/30">
+                      <span className="absolute top-2.5 right-2.5 z-10 w-5 h-5 bg-gold rounded-full flex items-center justify-center text-navy text-[10px] font-bold shadow shadow-gold/30">
                         {inCart.qty}
                       </span>
                     )}
@@ -970,7 +971,7 @@ export default function POSPage() {
                         onClick={(e) => toggleMenuAvailability(e, product)}
                         title={isOutOfStock ? 'Clic para volver a habilitar en Carta y POS' : 'Clic para marcar como Agotado'}
                         className={clsx(
-                          'absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-lg text-[10px] font-semibold border transition-all cursor-pointer shadow-sm',
+                          'absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-lg text-[10px] font-semibold border transition-all cursor-pointer shadow-sm',
                           isOutOfStock
                             ? 'bg-red-500/20 text-red-300 border-red-500/40 hover:bg-red-500/30'
                             : 'bg-navy text-ivory/80 border-ivory/15 hover:border-red-500/40 hover:text-red-300',
@@ -991,6 +992,18 @@ export default function POSPage() {
                           />
                         </span>
                       </button>
+                    )}
+
+                    {/* Foto del producto en el POS (proporción 4:3) */}
+                    {product.imageUrl && (
+                      <div className="relative -mx-4 -mt-4 mb-3 aspect-[4/3] bg-navy overflow-hidden rounded-t-2xl border-b border-ivory/10">
+                        <img
+                          src={product.imageUrl}
+                          alt={product.name}
+                          loading="lazy"
+                          className={clsx('w-full h-full object-cover', isOutOfStock && 'grayscale')}
+                        />
+                      </div>
                     )}
 
                     {/* Category chip */}
@@ -1185,7 +1198,54 @@ export default function POSPage() {
                 <p className="text-2xl font-bold text-green-400">{fmt(change)}</p>
               </div>
             )}
-            <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full justify-center">
+            <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full justify-center flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  const methodLabel = PAYMENT_OPTIONS.find((p) => p.value === saleResult.paymentMethod)?.label ?? saleResult.paymentMethod;
+                  const win = window.open('', '_blank', 'width=360,height=600');
+                  if (!win) {
+                    toast.error('Habilitá las ventanas emergentes para imprimir el ticket');
+                    return;
+                  }
+                  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                  const rowsHtml = saleResult.items
+                    .map(
+                      (i) =>
+                        `<tr><td style="padding:3px 0;">${i.qty}x ${esc(i.name)}</td><td style="text-align:right;white-space:nowrap;">${esc(fmt(i.price * i.qty))}</td></tr>`,
+                    )
+                    .join('');
+                  win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Ticket</title><style>
+                    body{font-family:monospace;font-size:12px;width:72mm;margin:0 auto;padding:8px;color:#000;}
+                    h2{margin:0 0 4px;font-size:15px;text-align:center;}
+                    .c{text-align:center;} .sep{border-top:1px dashed #000;margin:8px 0;}
+                    table{width:100%;border-collapse:collapse;}
+                    .tot{font-size:15px;font-weight:bold;}
+                    @media print{@page{margin:0;size:80mm auto;}}
+                  </style></head><body>
+                    <h2>${esc(tenant?.name ?? 'Comprobante de Venta')}</h2>
+                    ${tenant?.address ? `<div class="c">${esc(tenant.address)}</div>` : ''}
+                    ${tenant?.phone ? `<div class="c">Tel: ${esc(tenant.phone)}</div>` : ''}
+                    <div class="sep"></div>
+                    <div>Ticket: #${esc(saleResult.id.slice(-10).toUpperCase())}</div>
+                    <div>Fecha: ${esc(new Date().toLocaleString('es-AR'))}</div>
+                    ${saleResult.turnNumber != null ? `<div><strong>Turno: #${String(saleResult.turnNumber).padStart(3, '0')}</strong></div>` : ''}
+                    <div class="sep"></div>
+                    <table>${rowsHtml}</table>
+                    <div class="sep"></div>
+                    <table><tr class="tot"><td>TOTAL</td><td style="text-align:right;">${esc(fmt(saleResult.total))}</td></tr></table>
+                    <div style="margin-top:4px;">Medio de pago: ${esc(methodLabel)}</div>
+                    <div class="sep"></div>
+                    <div class="c">¡Gracias por tu compra!</div>
+                    <script>window.onload=function(){window.print();setTimeout(function(){window.close();},400);};</script>
+                  </body></html>`);
+                  win.document.close();
+                }}
+                className="flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 border border-ivory/20 text-ivory text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
+              >
+                <Printer className="w-4 h-4 text-gold" />
+                Imprimir Ticket
+              </button>
               <button
                 onClick={() => {
                   const methodLabel = PAYMENT_OPTIONS.find((p) => p.value === saleResult.paymentMethod)?.label ?? saleResult.paymentMethod;

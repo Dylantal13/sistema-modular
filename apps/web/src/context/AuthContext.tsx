@@ -184,8 +184,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  /** Logout: limpia estado + almacenamiento + redirige */
+  /** Logout: limpia estado + cookie HttpOnly + almacenamiento + redirige */
   const logout = () => {
+    api.post('/auth/logout').catch(() => {});
     localStorage.removeItem('auth_token');
     document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     setState({ user: null, tenant: null, subscription: null, isLoading: false, isAuthenticated: false });

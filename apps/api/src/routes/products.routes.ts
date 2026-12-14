@@ -21,6 +21,7 @@ const productSchema = z.object({
   isInternalSupply: z.boolean().optional(),
   showInMenu:       z.boolean().optional(),
   durationMin:      z.number().int().positive().nullable().optional(),
+  imageUrl:         z.string().max(4_000_000).nullable().optional(),
 });
 
 // GET /api/products/export — Must be before /:id to avoid collision

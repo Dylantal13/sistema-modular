@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { realtimeBus, RealtimePayload } from '../lib/realtime';
-import type { JwtPayload } from '../middleware/auth';
+import { extractCookieValue, type JwtPayload } from '../middleware/auth';
 
 const router = Router();
 
@@ -11,11 +11,12 @@ const router = Router();
  * multi-dispositivo en tiempo real (mesas, KDS, multi-caja, POS).
  */
 router.get('/events', (req: Request, res: Response) => {
+  const cookieToken = extractCookieValue(req.headers.cookie, 'sm_session') ?? '';
   const queryToken = typeof req.query.token === 'string' ? req.query.token : '';
   const headerToken = req.headers.authorization?.startsWith('Bearer ')
     ? req.headers.authorization.split(' ')[1]
     : '';
-  const token = queryToken || headerToken;
+  const token = cookieToken || headerToken || queryToken;
 
   if (!token) {
     res.status(401).json({ error: 'Token requerido para conexión en tiempo real' });

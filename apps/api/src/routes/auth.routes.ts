@@ -14,6 +14,29 @@ import { realtimeBus } from '../lib/realtime';
 
 const router = Router();
 
+function setSessionCookie(res: Response, token: string) {
+  const isProd = process.env.NODE_ENV === 'production';
+  res.cookie('sm_session', token, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
+    path: '/',
+    maxAge: 8 * 60 * 60 * 1000,
+  });
+}
+
+// POST /api/auth/logout — Limpia la cookie HttpOnly de sesión
+router.post('/logout', (_req: Request, res: Response) => {
+  const isProd = process.env.NODE_ENV === 'production';
+  res.clearCookie('sm_session', {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
+    path: '/',
+  });
+  res.json({ ok: true });
+});
+
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
@@ -105,6 +128,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     const planName = subscription ? resolvePlanTier(subscription.plan).name : null;
     const billingStatus = await syncAndGetTenantBillingStatus(tenant.id);
 
+    setSessionCookie(res, token);
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },
@@ -158,6 +182,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
     });
     const planName2 = subscription ? resolvePlanTier(subscription.plan).name : null;
 
+    setSessionCookie(res, token);
     res.json({
       token,
       user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour, avatarUrl: matched.avatarUrl, permissions: matched.permissions, uiMode: matched.uiMode, franchiseId: matched.franchiseId },
@@ -1057,6 +1082,7 @@ router.post('/demo-login', async (req: Request, res: Response) => {
       { expiresIn: '8h' },
     );
 
+    setSessionCookie(res, token);
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },
