@@ -167,7 +167,7 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
       { href: '/pedidos',      label: 'Pedidos',          desc: 'Pedidos entrantes y preparación',     icon: MonitorIcon,   flag: 'hasOnlineOrders',  moduleKey: 'mod:pedidos', group: 'operacion', accent: 'text-orange-300' },
       { href: '/caja',         label: 'Caja',             desc: 'Turnos, ingresos, retiros y arqueo',  icon: Wallet,        flag: 'hasCashRegister',  group: 'operacion', accent: 'text-emerald-400' },
       { href: '/ventas',       label: 'Ventas',           desc: 'Historial de tickets y cobros',       icon: Receipt,       flag: 'hasPOS',           moduleKey: 'mod:ventas', group: 'operacion', accent: 'text-sky-400' },
-      { href: '/promociones',  label: 'Promociones',      desc: 'Descuentos y ofertas activas',        icon: Percent,       flag: 'hasPOS',           moduleKey: 'mod:promociones', group: 'operacion', accent: 'text-pink-300' },
+      { href: '/promociones',  label: 'Descuentos',       desc: 'Descuentos y ofertas activas',        icon: Percent,       flag: null,               moduleKey: 'mod:promociones', group: 'operacion', accent: 'text-pink-300' },
       { href: '/turnos',       label: 'Turnos',           desc: 'Agenda y reservas de servicios',      icon: CalendarCheck, flag: 'hasAppointments',  group: 'operacion', accent: 'text-violet-300' },
       { href: '/live',         label: 'Panel en Vivo',    desc: 'Actividad del local en tiempo real',  icon: Radio,         flag: 'hasLiveDashboard', group: 'operacion', accent: 'text-rose-400' },
 

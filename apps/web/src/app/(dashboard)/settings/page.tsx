@@ -445,13 +445,12 @@ export default function SettingsPage() {
   // Dependencias entre módulos acoplados (#06)
   const MODULE_DEPS: Record<string, string[]> = {
     'mod:pedidos':     ['hasMenu'],
-    'mod:promociones': ['hasPOS'],
     'mod:ventas':      ['hasPOS'],
     'mod:abonos':      ['hasCRM'],
   };
   const MODULE_DEPENDENTS: Record<string, string[]> = {
     hasMenu: ['mod:pedidos'],
-    hasPOS:  ['mod:promociones', 'mod:ventas'],
+    hasPOS:  ['mod:ventas'],
     hasCRM:  ['mod:abonos'],
   };
 
@@ -737,7 +736,7 @@ export default function SettingsPage() {
       items: [
         { key: 'hasPOS',          label: 'Punto de Venta (POS)',    desc: 'Cobro rápido en mostrador y celular.',                       icon: Package,         active: subscription?.hasPOS },
         { key: 'hasTables',       label: 'Mesas',                   desc: 'Mapa visual de salón, comandas, marchas a Pedidos y división de cuentas.', icon: UtensilsCrossed, active: subscription?.hasTables },
-        { key: 'mod:promociones', label: 'Promociones y Descuentos',desc: 'Reglas de descuento por producto o rubro (requiere POS).',  icon: Percent,         active: subscription?.hasPOS },
+        { key: 'mod:promociones', label: 'Descuentos',              desc: 'Reglas de descuento por producto, categoría o medio de pago.', icon: Percent,      active: true },
         { key: 'mod:ventas',      label: 'Historial de Ventas',     desc: 'Listado de tickets y comprobantes emitidos (requiere POS).', icon: Receipt,         active: subscription?.hasPOS },
         { key: 'mod:pedidos',     label: 'Pedidos',                 desc: 'Tablero de pedidos en tiempo real (requiere Carta Digital).', icon: ChefHat,         active: subscription?.hasMenu },
         { key: 'hasCashRegister', label: 'Control de Caja',         desc: 'Apertura, cierre, arqueo y movimientos diarios.',            icon: Wallet,          active: subscription?.hasCashRegister },

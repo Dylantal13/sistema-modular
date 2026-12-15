@@ -84,7 +84,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/pos',          label: 'Punto de Venta',   icon: ShoppingCart,    flag: 'hasPOS',          group: 'operacion' },
   { href: '/mesas',        label: 'Mesas',            icon: Armchair,        flag: 'hasTables',       group: 'operacion' },
   { href: '/pedidos',      label: 'Pedidos',          icon: ChefHat,         flag: 'hasOnlineOrders', moduleKey: 'mod:pedidos', group: 'operacion' },
-  { href: '/promociones',  label: 'Promociones',      icon: Percent,         flag: 'hasPOS',          moduleKey: 'mod:promociones', group: 'operacion' },
+  { href: '/promociones',  label: 'Descuentos',       icon: Percent,         flag: null,              moduleKey: 'mod:promociones', group: 'operacion' },
   { href: '/ventas',       label: 'Ventas',           icon: Receipt,         flag: 'hasPOS',          moduleKey: 'mod:ventas', group: 'operacion' },
   { href: '/caja',         label: 'Caja',             icon: Wallet,          flag: 'hasCashRegister', group: 'operacion' },
   { href: '/turnos',       label: 'Turnos',           icon: CalendarCheck,   flag: 'hasAppointments', group: 'operacion' },

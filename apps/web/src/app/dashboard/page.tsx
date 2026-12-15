@@ -55,7 +55,7 @@ function DashboardContent() {
 
   const quickActions = [
     { label: 'Punto de Venta',   desc: 'Cobrar nueva venta',    href: '/pos',         icon: ShoppingCart, enabled: !!subscription?.hasPOS },
-    { label: 'Promociones',      desc: 'Campañas y descuentos', href: '/promociones', icon: Percent,      enabled: !!subscription?.hasPOS },
+    { label: 'Descuentos',       desc: 'Descuentos y ofertas', href: '/promociones', icon: Percent,      enabled: true },
     { label: 'Inventario',       desc: 'Productos y stock',     href: '/inventory',   icon: Package,      enabled: true },
     { label: 'Facturación ARCA', desc: 'Facturas A, B, C y NC', href: '/billing',     icon: FileText,     enabled: !!subscription?.hasBilling },
   ].filter((a) => a.enabled);

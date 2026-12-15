@@ -22,7 +22,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/carta':            'Carta Digital QR',
   '/pedidos':          'Monitor de Pedidos / Cocina',
   '/abonos':           'Abonos y Cuotas',
-  '/promociones':      'Promociones y Descuentos',
+  '/promociones':      'Descuentos',
   '/ventas':           'Historial de Ventas',
   '/inventory':        'Inventario',
   '/categories':       'Categorías',

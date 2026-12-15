@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Percent, Plus, Trash2, Loader2, Tag, Calendar,
-  Sparkles, CheckCircle2, PauseCircle, X, Search, Pencil,
+  CheckCircle2, PauseCircle, X, Search, Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
@@ -207,10 +207,10 @@ export default function PromocionesPage() {
         <div>
           <h2 className="text-xl font-bold text-ivory flex items-center gap-2">
             <Percent className="w-5 h-5 text-gold" />
-            Promociones y Descuentos
+            Descuentos
           </h2>
           <p className="text-sm text-ivory/60 mt-0.5">
-            Creá campañas (Navidad, efectivo, categorías o productos) y aplicalas en 1 clic desde el Punto de Venta.
+            Creá descuentos por efectivo, categorías o productos y aplicalos en 1 clic desde el Punto de Venta o la Carta Digital.
           </p>
         </div>
         {isAdmin && (
@@ -219,7 +219,7 @@ export default function PromocionesPage() {
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm shadow-lg shadow-gold/20 transition-all active:scale-95"
           >
             <Plus className="w-4 h-4" />
-            Nueva Promoción
+            Nuevo Descuento
           </button>
         )}
       </div>
@@ -228,7 +228,7 @@ export default function PromocionesPage() {
       {isAdmin && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {[
-            { name: 'Promoción Navidad', description: 'Descuento especial en toda la tienda', value: '15', scope: 'ALL' as const },
+            { name: 'Descuento Temporada', description: 'Descuento especial en toda la tienda', value: '15', scope: 'ALL' as const },
             { name: 'Descuento Efectivo', description: '10% OFF abonando en efectivo', value: '10', paymentMethod: 'CASH' as const, scope: 'ALL' as const },
             { name: 'Liquidación Categoría', description: '20% OFF en categoría seleccionada', value: '20', scope: 'CATEGORY' as const },
           ].map((preset) => (
@@ -238,10 +238,10 @@ export default function PromocionesPage() {
               className="text-left p-4 rounded-2xl bg-navy-light border border-ivory/10 hover:border-gold/40 transition-all group"
             >
               <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-bold text-gold flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5" /> Plantilla rápida
+                <span className="text-xs font-bold text-gold">
+                  Plantilla rápida
                 </span>
-                <span className="text-xs font-bold text-ivory/60 group-hover:text-gold">+{preset.value}%</span>
+                <span className="text-xs font-bold text-ivory/60 group-hover:text-gold">-{preset.value}%</span>
               </div>
               <p className="text-sm font-semibold text-ivory">{preset.name}</p>
               <p className="text-xs text-ivory/50 mt-0.5">{preset.description}</p>
@@ -258,9 +258,9 @@ export default function PromocionesPage() {
       ) : promos.length === 0 ? (
         <div className="rounded-2xl bg-navy-light border border-ivory/10 p-10 text-center">
           <Percent className="w-10 h-10 text-gold/40 mx-auto mb-3" />
-          <h3 className="text-base font-semibold text-ivory">Todavía no tenés promociones</h3>
+          <h3 className="text-base font-semibold text-ivory">Todavía no tenés descuentos</h3>
           <p className="text-sm text-ivory/50 mt-1 max-w-md mx-auto">
-            Usá una plantilla rápida arriba o tocá &quot;Nueva Promoción&quot; para aplicar descuentos automáticos en el POS.
+            Usá una plantilla rápida arriba o tocá &quot;Nuevo Descuento&quot; para aplicar descuentos automáticos en tus ventas y carta.
           </p>
         </div>
       ) : (
