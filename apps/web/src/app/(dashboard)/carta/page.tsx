@@ -5,7 +5,7 @@ import {
   UtensilsCrossed, QrCode, RefreshCw, CheckCircle2, ChefHat,
   Bell, DollarSign, ExternalLink, Copy, Download, XCircle, Loader2,
   Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Sparkles, Clock, X, Info, Settings, ArrowRight, ArrowLeft,
-  Palette, MapPin, Phone, Image as ImageIcon, Save, Crop, Search, ArrowUpDown, GripVertical,
+  Palette, MapPin, Phone, Image as ImageIcon, Save, Crop, Search, ArrowUpDown, GripVertical, Percent,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -15,6 +15,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import ImageCropModal from '@/components/ui/ImageCropModal';
+import BulkPriceModal from '@/components/products/BulkPriceModal';
 
 interface MenuOrderItem {
   productId: string;
@@ -153,6 +154,7 @@ export default function CartaAdminPage() {
   const [menuAccentColor, setMenuAccentColor] = useState(tenant?.menuAccentColor ?? '#efba34');
   const [savingDesign, setSavingDesign] = useState(false);
   const [cropTarget, setCropTarget] = useState<{ src: string; kind: 'dish' | 'banner' } | null>(null);
+  const [bulkPriceOpen, setBulkPriceOpen] = useState(false);
 
   useEffect(() => {
     if (tenant) {
@@ -661,6 +663,17 @@ export default function CartaAdminPage() {
             )}
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
+          {user?.role === 'ADMIN' && (
+            <button
+              type="button"
+              onClick={() => setBulkPriceOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-gold/15 border border-gold/25 text-xs font-bold text-gold transition-colors"
+              title="Subir o bajar precios por porcentaje (inflación)"
+            >
+              <Percent className="w-3.5 h-3.5" />
+              Ajustar precios (%)
+            </button>
+          )}
           {baseCartaUrl && (
             <a
               href={baseCartaUrl}
@@ -1151,7 +1164,18 @@ export default function CartaAdminPage() {
                 </p>
               </div>
             </div>
-            {baseCartaUrl && (
+            {user?.role === 'ADMIN' && (
+            <button
+              type="button"
+              onClick={() => setBulkPriceOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-gold/15 border border-gold/25 text-xs font-bold text-gold transition-colors"
+              title="Subir o bajar precios por porcentaje (inflación)"
+            >
+              <Percent className="w-3.5 h-3.5" />
+              Ajustar precios (%)
+            </button>
+          )}
+          {baseCartaUrl && (
               <a
                 href={baseCartaUrl}
                 target="_blank"
@@ -1553,6 +1577,14 @@ export default function CartaAdminPage() {
             }
             setCropTarget(null);
           }}
+        />
+      )}
+      {bulkPriceOpen && (
+        <BulkPriceModal
+          scope="MENU"
+          categories={categories}
+          onClose={() => setBulkPriceOpen(false)}
+          onSuccess={loadAll}
         />
       )}
     </div>

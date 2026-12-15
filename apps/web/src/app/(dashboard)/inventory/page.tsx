@@ -10,6 +10,7 @@ import { resolveDomainLabels } from '@/lib/business-profiles';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import ImageCropModal from '@/components/ui/ImageCropModal';
+import BulkPriceModal from '@/components/products/BulkPriceModal';
 
 const LOW_STOCK = 8;
 const PAGE_SIZE  = 25;
@@ -417,9 +418,10 @@ export default function InventoryPage() {
                 className="flex items-center gap-1.5 text-xs font-medium text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-gold/15 px-3 py-2 rounded-xl transition-colors">
                 <Tag className="w-3.5 h-3.5 text-gold" /> Categorías ({categories.length})
               </button>
-              <button onClick={() => { setBulkCatId(categories[0]?.id ?? ''); setBulkResult(null); setBulkOpen(true); }}
-                className="flex items-center gap-1.5 text-xs font-medium text-ivory/60 hover:text-ivory bg-white/5 hover:bg-white/8 border border-gold/10 px-3 py-2 rounded-xl transition-colors">
-                <Percent className="w-3.5 h-3.5" /> Actualizar precios
+              <button onClick={() => setBulkOpen(true)}
+                className="flex items-center gap-1.5 text-xs font-bold text-gold bg-gold/10 hover:bg-gold/20 border border-gold/25 px-3 py-2 rounded-xl transition-colors"
+                title="Subir o bajar precios por porcentaje (inflación)">
+                <Percent className="w-3.5 h-3.5" /> Ajustar precios (%)
               </button>
               <button
                 onClick={openCreate}
@@ -617,60 +619,14 @@ export default function InventoryPage() {
         </div>
       )}
 
-      {/* ── Bulk price update modal ──────────────────────────────────── */}
+      {/* ── Bulk price update modal (Inflación / Porcentaje) ─────────── */}
       {bulkOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-navy border border-gold/20 rounded-3xl shadow-2xl w-full max-w-sm p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-ivory">Actualización Masiva de Precios</h3>
-              <button onClick={() => setBulkOpen(false)} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl"><X className="w-4 h-4" /></button>
-            </div>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs text-ivory/50 mb-1">Categoría</label>
-                <CustomSelect
-                  value={bulkCatId}
-                  onChange={setBulkCatId}
-                  placeholder="Seleccionar categoría..."
-                  searchable={categories.length > 5}
-                  options={categories.map((c) => ({ value: c.id, label: c.name }))}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {(['increase', 'decrease'] as const).map((op) => (
-                  <button key={op} onClick={() => setBulkOp(op)}
-                    className={`py-2 rounded-xl text-sm font-medium border transition-colors ${bulkOp === op ? 'bg-gold/15 border-gold/35 text-gold' : 'bg-white/5 border-gold/10 text-ivory/40 hover:text-ivory'}`}>
-                    {op === 'increase' ? '▲ Aumentar' : '▼ Reducir'}
-                  </button>
-                ))}
-              </div>
-              <div>
-                <label className="block text-xs text-ivory/50 mb-1">Porcentaje (%)</label>
-                <input type="number" min={0.1} max={1000} step={0.1} value={bulkPct} onChange={(e) => setBulkPct(e.target.value)}
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory text-sm rounded-xl px-4 py-2.5 outline-none" />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {(['price', 'both'] as const).map((f) => (
-                  <button key={f} onClick={() => setBulkField(f)}
-                    className={`py-2 rounded-xl text-xs font-medium border transition-colors ${bulkField === f ? 'bg-gold/15 border-gold/35 text-gold' : 'bg-white/5 border-gold/10 text-ivory/40 hover:text-ivory'}`}>
-                    {f === 'price' ? 'Solo precio de venta' : 'Venta + Costo'}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {bulkResult && (
-              <p className={`text-xs px-4 py-2 rounded-xl border ${bulkResult.startsWith('✓') ? 'bg-green-500/10 border-green-500/20 text-green-400' : 'bg-red-500/10 border-red-500/20 text-red-400'}`}>{bulkResult}</p>
-            )}
-            <div className="flex gap-2">
-              <button onClick={() => setBulkOpen(false)} className="flex-1 py-2.5 text-sm text-ivory/50 bg-white/5 border border-white/10 rounded-xl">Cerrar</button>
-              <button onClick={handleBulkPrice} disabled={bulkSaving || !bulkCatId}
-                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-sm font-bold rounded-xl">
-                {bulkSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Percent className="w-4 h-4" />}
-                Aplicar {bulkPct}%
-              </button>
-            </div>
-          </div>
-        </div>
+        <BulkPriceModal
+          scope="ALL"
+          categories={categories}
+          onClose={() => setBulkOpen(false)}
+          onSuccess={() => load(page, search, catFilter)}
+        />
       )}
 
       {/* ── Modal create/edit ─────────────────────────────────────────── */}

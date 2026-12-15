@@ -239,33 +239,84 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-// PATCH /api/products/bulk-price — Must be before /:id
+// PATCH /api/products/bulk-price — Must be before /:id (soporta todos los productos o una categoría + redondeo)
 router.patch('/bulk-price', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const schema = z.object({
-      categoryId: z.string().cuid(),
+      categoryId: z.string().optional().nullable(),
+      scope:      z.enum(['ALL', 'MENU', 'INVENTORY']).optional().default('ALL'),
       percentage: z.number().positive().max(1000),
       operation:  z.enum(['increase', 'decrease']),
       field:      z.enum(['price', 'both']).default('price'),
+      roundTo:    z.enum(['none', '10', '50', '100']).optional().default('none'),
     });
-    const { categoryId, percentage, operation, field } = schema.parse(req.body);
+    const { categoryId, scope, percentage, operation, field, roundTo } = schema.parse(req.body);
+
+    const whereClause: Record<string, unknown> = { tenantId, isActive: true };
+    if (categoryId && categoryId !== 'ALL') {
+      whereClause.categoryId = categoryId;
+    }
+    if (scope === 'MENU') {
+      whereClause.showInMenu = true;
+    } else if (scope === 'INVENTORY') {
+      whereClause.isInternalSupply = false;
+    }
 
     const products = await prisma.product.findMany({
-      where: { tenantId, categoryId, isActive: true },
+      where: whereClause,
       select: { id: true, price: true, costPrice: true },
     });
-    if (products.length === 0) { res.status(404).json({ error: 'No hay productos activos en esta categoría' }); return; }
+    if (products.length === 0) {
+      res.status(404).json({ error: 'No hay productos activos para actualizar con ese filtro' });
+      return;
+    }
 
-    const multiplier = operation === 'increase' ? 1 + percentage / 100 : 1 - percentage / 100;
+    const multiplier = operation === 'increase' ? 1 + percentage / 100 : Math.max(0, 1 - percentage / 100);
+    const roundStep = roundTo === 'none' ? 0 : Number(roundTo);
+    const applyRound = (val: number) => {
+      const clamped = Math.max(0, val);
+      if (roundStep > 0) return Math.round(clamped / roundStep) * roundStep;
+      return Math.round(clamped * 100) / 100;
+    };
+
     await Promise.all(
       products.map((p) => {
-        const newPrice     = Math.round(Number(p.price) * multiplier * 100) / 100;
-        const newCostPrice = p.costPrice && field === 'both' ? Math.round(Number(p.costPrice) * multiplier * 100) / 100 : undefined;
-        return prisma.product.update({ where: { id: p.id }, data: { price: newPrice, ...(newCostPrice != null ? { costPrice: newCostPrice } : {}) } });
+        const newPrice = applyRound(Number(p.price) * multiplier);
+        const newCostPrice =
+          p.costPrice && field === 'both'
+            ? applyRound(Number(p.costPrice) * multiplier)
+            : undefined;
+        return prisma.product.update({
+          where: { id: p.id },
+          data: {
+            price: newPrice,
+            ...(newCostPrice != null ? { costPrice: newCostPrice } : {}),
+          },
+        });
       }),
     );
-    await prisma.auditLog.create({ data: { tenantId, userId, action: 'UPDATE', entity: 'Product', entityId: categoryId, newValues: { bulk: true, categoryId, percentage, operation, affectedCount: products.length } as object } });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'UPDATE',
+        entity: 'Product',
+        entityId: categoryId && categoryId !== 'ALL' ? categoryId : 'ALL',
+        newValues: {
+          bulk: true,
+          scope,
+          categoryId: categoryId || 'ALL',
+          percentage,
+          operation,
+          field,
+          roundTo,
+          affectedCount: products.length,
+        } as object,
+      },
+    });
+
     res.json({ updated: products.length });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
