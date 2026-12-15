@@ -312,8 +312,18 @@ const updateTenantSelfSchema = z.object({
       z.enum(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']),
       z.object({
         enabled: z.boolean(),
-        open: z.string().regex(/^\d{2}:\d{2}$/),
-        close: z.string().regex(/^\d{2}:\d{2}$/),
+        open: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+        close: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+        shifts: z
+          .array(
+            z.object({
+              open: z.string().regex(/^\d{2}:\d{2}$/),
+              close: z.string().regex(/^\d{2}:\d{2}$/),
+            }),
+          )
+          .min(1)
+          .max(6)
+          .optional(),
       }),
     )
     .nullable()

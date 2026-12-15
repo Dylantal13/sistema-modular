@@ -4,10 +4,16 @@ import { realtimeBus } from '../lib/realtime';
 
 export type DayKey = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
 
-export interface DayHoursConfig {
-  enabled: boolean;
+export interface ShiftRange {
   open: string;  // "HH:MM"
   close: string; // "HH:MM"
+}
+
+export interface DayHoursConfig {
+  enabled: boolean;
+  open?: string;   // Formato legacy (1 solo tramo)
+  close?: string;  // Formato legacy (1 solo tramo)
+  shifts?: ShiftRange[];
 }
 
 export type BusinessHoursMap = Partial<Record<DayKey, DayHoursConfig>>;
@@ -24,6 +30,12 @@ const DAY_LABELS: Record<DayKey, string> = {
   sun: 'Domingo',
 };
 
+export interface PublicScheduleShift {
+  open: string;
+  close: string;
+  orderClose: string;
+}
+
 export interface PublicScheduleDay {
   dayKey: DayKey;
   label: string;
@@ -31,6 +43,7 @@ export interface PublicScheduleDay {
   open: string | null;
   close: string | null;
   orderClose: string | null;
+  shifts: PublicScheduleShift[];
   isToday: boolean;
 }
 
@@ -42,6 +55,7 @@ export interface PublicMenuScheduleStatus {
   reason: 'OPEN' | 'CUTOFF' | 'CLOSED';
   cutoffMinutes: number;
   todayHours: { open: string; close: string; orderClose: string } | null;
+  todayShifts: PublicScheduleShift[];
   nextOpenLabel: string | null;
   days: PublicScheduleDay[];
 }
@@ -62,27 +76,69 @@ function formatMinutes(totalMin: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-function getShiftWindow(cfg: DayHoursConfig | undefined, cutoffMinutes: number): {
+function formatArgentinaHHMM(date: Date): string {
+  const fmt = new Intl.DateTimeFormat('es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  return fmt.format(date);
+}
+
+interface ShiftWindow {
+  open: string;
+  close: string;
   openMin: number;
   closeMin: number;
   duration: number;
   orderDuration: number;
   orderClose: string;
-} | null {
-  if (!cfg?.enabled) return null;
-  const openMin = parseMinutes(cfg.open);
-  const closeMin = parseMinutes(cfg.close);
+}
+
+function getDayShifts(cfg: DayHoursConfig | undefined): ShiftRange[] {
+  if (!cfg?.enabled) return [];
+  if (Array.isArray(cfg.shifts) && cfg.shifts.length > 0) {
+    return cfg.shifts.filter((s) => {
+      if (!s || typeof s.open !== 'string' || typeof s.close !== 'string') return false;
+      const o = parseMinutes(s.open);
+      const c = parseMinutes(s.close);
+      return o !== null && c !== null && o !== c;
+    });
+  }
+  if (typeof cfg.open === 'string' && typeof cfg.close === 'string') {
+    const o = parseMinutes(cfg.open);
+    const c = parseMinutes(cfg.close);
+    if (o !== null && c !== null && o !== c) {
+      return [{ open: cfg.open, close: cfg.close }];
+    }
+  }
+  return [];
+}
+
+function getShiftWindow(shift: ShiftRange, cutoffMinutes: number): ShiftWindow | null {
+  const openMin = parseMinutes(shift.open);
+  const closeMin = parseMinutes(shift.close);
   if (openMin === null || closeMin === null || openMin === closeMin) return null;
   const duration = closeMin > openMin ? closeMin - openMin : 1440 - openMin + closeMin;
   const safeCutoff = Math.max(0, Math.min(cutoffMinutes, duration));
   const orderDuration = Math.max(0, duration - safeCutoff);
   return {
+    open: shift.open,
+    close: shift.close,
     openMin,
     closeMin,
     duration,
     orderDuration,
     orderClose: formatMinutes(openMin + orderDuration),
   };
+}
+
+function getDayWindows(cfg: DayHoursConfig | undefined, cutoffMinutes: number): ShiftWindow[] {
+  return getDayShifts(cfg)
+    .map((s) => getShiftWindow(s, cutoffMinutes))
+    .filter((w): w is ShiftWindow => w !== null)
+    .sort((a, b) => a.openMin - b.openMin);
 }
 
 /** Obtiene día de semana (0=Dom..6=Sáb) y minutos del día en zona horaria Argentina */
@@ -109,46 +165,56 @@ function getArgentinaNowParts(now = new Date()): { dayIdx: number; minutes: numb
 }
 
 /**
- * Determina si el comercio está actualmente dentro de su horario de funcionamiento,
- * soportando tanto horarios diurnos (ej. 09:00-21:00) como nocturnos (ej. 19:00-02:00).
+ * Devuelve el intervalo activo actual (con timestamp de inicio aproximado) si el comercio está
+ * dentro de algún tramo de horario de funcionamiento. Soporta múltiples intervalos por día
+ * (horarios cortados) y tramos nocturnos que cruzan la medianoche.
  */
-export function isWithinBusinessHours(hours: BusinessHoursMap | null | undefined, now = new Date()): boolean {
-  if (!hours || typeof hours !== 'object') return false;
+export function getActiveBusinessShift(
+  hours: BusinessHoursMap | null | undefined,
+  now = new Date(),
+): { open: string; close: string; startedAtMs: number } | null {
+  if (!hours || typeof hours !== 'object') return null;
   const { dayIdx, minutes } = getArgentinaNowParts(now);
 
   const todayKey = DAY_KEYS[dayIdx];
   const prevKey = DAY_KEYS[(dayIdx + 6) % 7];
 
-  const todayCfg = hours[todayKey];
-  if (todayCfg?.enabled) {
-    const openMin = parseMinutes(todayCfg.open);
-    const closeMin = parseMinutes(todayCfg.close);
-    if (openMin !== null && closeMin !== null && openMin !== closeMin) {
-      if (closeMin > openMin) {
-        if (minutes >= openMin && minutes < closeMin) return true;
-      } else {
-        // Horario nocturno que cruza medianoche (ej. 19:00 a 02:00)
-        if (minutes >= openMin) return true;
+  const todayWindows = getDayWindows(hours[todayKey], 0);
+  for (const w of todayWindows) {
+    if (w.closeMin > w.openMin) {
+      if (minutes >= w.openMin && minutes < w.closeMin) {
+        const elapsedMin = minutes - w.openMin;
+        return { open: w.open, close: w.close, startedAtMs: now.getTime() - elapsedMin * 60_000 };
       }
+    } else if (minutes >= w.openMin) {
+      // Turno nocturno que empieza hoy y cruza medianoche
+      const elapsedMin = minutes - w.openMin;
+      return { open: w.open, close: w.close, startedAtMs: now.getTime() - elapsedMin * 60_000 };
     }
   }
 
-  // Verificar si estamos en el tramo post-medianoche del horario de ayer
-  const prevCfg = hours[prevKey];
-  if (prevCfg?.enabled) {
-    const openMin = parseMinutes(prevCfg.open);
-    const closeMin = parseMinutes(prevCfg.close);
-    if (openMin !== null && closeMin !== null && closeMin < openMin) {
-      if (minutes < closeMin) return true;
+  // Verificar si estamos en el tramo post-medianoche de algún intervalo de ayer
+  const prevWindows = getDayWindows(hours[prevKey], 0);
+  for (const w of prevWindows) {
+    if (w.closeMin < w.openMin && minutes < w.closeMin) {
+      const elapsedMin = 1440 - w.openMin + minutes;
+      return { open: w.open, close: w.close, startedAtMs: now.getTime() - elapsedMin * 60_000 };
     }
   }
 
-  return false;
+  return null;
+}
+
+/**
+ * Determina si el comercio está actualmente dentro de su horario de funcionamiento.
+ */
+export function isWithinBusinessHours(hours: BusinessHoursMap | null | undefined, now = new Date()): boolean {
+  return Boolean(getActiveBusinessShift(hours, now));
 }
 
 /**
  * Evalúa el estado de horarios de funcionamiento para la Carta Pública,
- * incluyendo el corte anticipado de pedidos (`cutoffMinutes` antes del cierre).
+ * soportando múltiples intervalos por día y corte anticipado en cada cierre.
  */
 export function evaluatePublicMenuSchedule(
   hours: BusinessHoursMap | null | undefined,
@@ -163,14 +229,21 @@ export function evaluatePublicMenuSchedule(
 
   const days: PublicScheduleDay[] = DISPLAY_ORDER.map((dk) => {
     const cfg = hours && typeof hours === 'object' ? hours[dk] : undefined;
-    const win = getShiftWindow(cfg, safeCutoff);
+    const wins = getDayWindows(cfg, safeCutoff);
+    const shifts: PublicScheduleShift[] = wins.map((w) => ({
+      open: w.open,
+      close: w.close,
+      orderClose: w.orderClose,
+    }));
+    const first = shifts[0] ?? null;
     return {
       dayKey: dk,
       label: DAY_LABELS[dk],
-      enabled: Boolean(win),
-      open: win && cfg ? cfg.open : null,
-      close: win && cfg ? cfg.close : null,
-      orderClose: win ? win.orderClose : null,
+      enabled: shifts.length > 0,
+      open: first ? first.open : null,
+      close: first ? first.close : null,
+      orderClose: first ? first.orderClose : null,
+      shifts,
       isToday: dk === todayKey,
     };
   });
@@ -179,11 +252,12 @@ export function evaluatePublicMenuSchedule(
   const enforced = Boolean(menuHoursEnabled && hasSchedule);
 
   const todayCfg = hours && typeof hours === 'object' ? hours[todayKey] : undefined;
-  const todayWin = getShiftWindow(todayCfg, safeCutoff);
-  const todayHours =
-    todayWin && todayCfg
-      ? { open: todayCfg.open, close: todayCfg.close, orderClose: todayWin.orderClose }
-      : null;
+  const todayWindows = getDayWindows(todayCfg, safeCutoff);
+  const todayShifts: PublicScheduleShift[] = todayWindows.map((w) => ({
+    open: w.open,
+    close: w.close,
+    orderClose: w.orderClose,
+  }));
 
   if (!hasSchedule) {
     return {
@@ -194,6 +268,7 @@ export function evaluatePublicMenuSchedule(
       reason: 'OPEN',
       cutoffMinutes: safeCutoff,
       todayHours: null,
+      todayShifts: [],
       nextOpenLabel: null,
       days,
     };
@@ -201,53 +276,65 @@ export function evaluatePublicMenuSchedule(
 
   let inOpenWindow = false;
   let inOrderWindow = false;
+  let activeWindow: ShiftWindow | null = null;
 
-  // 1. Chequear turno de hoy
-  if (todayWin) {
-    if (todayWin.closeMin > todayWin.openMin) {
-      if (minutes >= todayWin.openMin && minutes < todayWin.closeMin) {
+  // 1. Chequear todos los intervalos de hoy
+  for (const w of todayWindows) {
+    if (w.closeMin > w.openMin) {
+      if (minutes >= w.openMin && minutes < w.closeMin) {
         inOpenWindow = true;
-        const elapsed = minutes - todayWin.openMin;
-        if (elapsed < todayWin.orderDuration) inOrderWindow = true;
+        activeWindow = w;
+        const elapsed = minutes - w.openMin;
+        if (elapsed < w.orderDuration) inOrderWindow = true;
+        break;
       }
-    } else {
-      // Turno nocturno que empieza hoy y termina mañana
-      if (minutes >= todayWin.openMin) {
-        inOpenWindow = true;
-        const elapsed = minutes - todayWin.openMin;
-        if (elapsed < todayWin.orderDuration) inOrderWindow = true;
-      }
+    } else if (minutes >= w.openMin) {
+      inOpenWindow = true;
+      activeWindow = w;
+      const elapsed = minutes - w.openMin;
+      if (elapsed < w.orderDuration) inOrderWindow = true;
+      break;
     }
   }
 
-  // 2. Chequear tramo post-medianoche del turno de ayer
+  // 2. Chequear tramo post-medianoche de algún intervalo de ayer
   if (!inOpenWindow) {
     const prevCfg = hours && typeof hours === 'object' ? hours[prevKey] : undefined;
-    const prevWin = getShiftWindow(prevCfg, safeCutoff);
-    if (prevWin && prevWin.closeMin < prevWin.openMin && minutes < prevWin.closeMin) {
-      inOpenWindow = true;
-      const elapsed = 1440 - prevWin.openMin + minutes;
-      if (elapsed < prevWin.orderDuration) inOrderWindow = true;
+    const prevWindows = getDayWindows(prevCfg, safeCutoff);
+    for (const w of prevWindows) {
+      if (w.closeMin < w.openMin && minutes < w.closeMin) {
+        inOpenWindow = true;
+        activeWindow = w;
+        const elapsed = 1440 - w.openMin + minutes;
+        if (elapsed < w.orderDuration) inOrderWindow = true;
+        break;
+      }
     }
   }
 
-  // Calcular próxima apertura para mostrar en el mensaje de cerrado
+  // Calcular próxima apertura (incluyendo un siguiente intervalo hoy)
   let nextOpenLabel: string | null = null;
   if (!inOrderWindow) {
-    if (todayWin && todayCfg && minutes < todayWin.openMin) {
-      nextOpenLabel = `Hoy a las ${todayCfg.open}`;
+    const nextToday = todayWindows.find((w) => w.openMin > minutes);
+    if (nextToday) {
+      nextOpenLabel = `Hoy a las ${nextToday.open}`;
     } else {
       for (let offset = 1; offset <= 7; offset++) {
         const dk = DAY_KEYS[(dayIdx + offset) % 7];
         const cfg = hours && typeof hours === 'object' ? hours[dk] : undefined;
-        const win = getShiftWindow(cfg, safeCutoff);
-        if (win && cfg) {
-          nextOpenLabel = offset === 1 ? `Mañana a las ${cfg.open}` : `${DAY_LABELS[dk]} a las ${cfg.open}`;
+        const wins = getDayWindows(cfg, safeCutoff);
+        if (wins.length > 0) {
+          nextOpenLabel = offset === 1 ? `Mañana a las ${wins[0].open}` : `${DAY_LABELS[dk]} a las ${wins[0].open}`;
           break;
         }
       }
     }
   }
+
+  const fallbackToday = activeWindow ?? todayWindows.find((w) => w.openMin > minutes) ?? todayWindows[0] ?? null;
+  const todayHours = fallbackToday
+    ? { open: fallbackToday.open, close: fallbackToday.close, orderClose: fallbackToday.orderClose }
+    : null;
 
   const reason: 'OPEN' | 'CUTOFF' | 'CLOSED' = inOrderWindow
     ? 'OPEN'
@@ -263,14 +350,58 @@ export function evaluatePublicMenuSchedule(
     reason: enforced ? reason : 'OPEN',
     cutoffMinutes: safeCutoff,
     todayHours,
+    todayShifts,
     nextOpenLabel,
     days,
   };
 }
 
+async function autoCloseRegister(
+  tenantId: string,
+  reg: { id: string; openedAt: Date; openingAmount: Prisma.Decimal; notes: string | null; movements: Array<{ type: string; amount: Prisma.Decimal }> },
+  now: Date,
+): Promise<void> {
+  const cashSalesAgg = await prisma.sale.aggregate({
+    where: {
+      tenantId,
+      paymentMethod: 'CASH',
+      deletedAt: null,
+      createdAt: { gte: reg.openedAt },
+      OR: [{ cashRegisterId: reg.id }, { cashRegisterId: null }],
+    },
+    _sum: { total: true },
+  });
+  const cashSales = Number(cashSalesAgg._sum.total ?? 0);
+  const movIn = reg.movements
+    .filter((m) => m.type === 'IN')
+    .reduce((acc, m) => acc + Number(m.amount), 0);
+  const movOut = reg.movements
+    .filter((m) => m.type === 'OUT')
+    .reduce((acc, m) => acc + Number(m.amount), 0);
+
+  const expectedAmount = Number(reg.openingAmount) + cashSales + movIn - movOut;
+  const openTimeLabel = formatArgentinaHHMM(reg.openedAt);
+  const closeTimeLabel = formatArgentinaHHMM(now);
+  const closeNote = `Cierre automático (${openTimeLabel} – ${closeTimeLabel})`;
+
+  await prisma.cashRegister.update({
+    where: { id: reg.id },
+    data: {
+      status: 'CLOSED',
+      closedAt: now,
+      closingAmount: expectedAmount,
+      expectedAmount,
+      difference: 0,
+      notes: reg.notes ? `${reg.notes} · ${closeNote}` : closeNote,
+    },
+  });
+
+  realtimeBus.publish(tenantId, 'cash:updated', { entityId: reg.id });
+}
+
 /**
- * Revisa comercios con `autoCashEnabled = true` y abre o cierra automáticamente
- * su caja según los días y horarios configurados (hora Argentina).
+ * Revisa comercios con apertura/cierre automático y abre o cierra N cajas por día
+ * según los N intervalos configurados (hora Argentina).
  */
 export async function runAutoCashCheck(): Promise<void> {
   const tenants = await prisma.tenant.findMany({
@@ -300,20 +431,36 @@ export async function runAutoCashCheck(): Promise<void> {
   for (const tenant of tenants) {
     if ((tenant.disabledModules ?? []).includes('hasCashRegister')) continue;
     const hours = tenant.businessHours as BusinessHoursMap | null;
-    const shouldBeOpen = isWithinBusinessHours(hours, now);
+    const activeShift = getActiveBusinessShift(hours, now);
+    const shouldBeOpen = Boolean(activeShift);
 
     // Compatibilidad hacia atrás: si tenía solo autoCashEnabled=true y ambos nuevos en false, aplicamos ambos
     const legacyBoth = tenant.autoCashEnabled && !tenant.autoCashOpenEnabled && !tenant.autoCashCloseEnabled;
     const canAutoOpen = tenant.autoCashOpenEnabled || legacyBoth;
     const canAutoClose = tenant.autoCashCloseEnabled || legacyBoth;
 
-    const openRegisters = await prisma.cashRegister.findMany({
+    let openRegisters = await prisma.cashRegister.findMany({
       where: { tenantId: tenant.id, status: 'OPEN' },
       include: { movements: true },
     });
 
-    if (canAutoOpen && shouldBeOpen && openRegisters.length === 0) {
-      // Abrir caja automáticamente usando el usuario admin principal del comercio
+    // Si estamos en un nuevo intervalo y hay una caja abierta de un intervalo anterior (ej. intervalos contiguos), cerrarla primero
+    if (canAutoClose && activeShift && openRegisters.length > 0) {
+      const staleRegisters = openRegisters.filter(
+        (r) => r.openedAt.getTime() < activeShift.startedAtMs - 60_000,
+      );
+      if (staleRegisters.length > 0) {
+        for (const reg of staleRegisters) {
+          await autoCloseRegister(tenant.id, reg, now);
+        }
+        openRegisters = openRegisters.filter(
+          (r) => !staleRegisters.some((s) => s.id === r.id),
+        );
+        console.log(`[AutoCash] ${staleRegisters.length} caja(s) de intervalo anterior cerrada(s) para ${tenant.name}`);
+      }
+    }
+
+    if (canAutoOpen && shouldBeOpen && activeShift && openRegisters.length === 0) {
       const admin = await prisma.user.findFirst({
         where: { tenantId: tenant.id, role: 'ADMIN', isActive: true, deletedAt: null },
         orderBy: { createdAt: 'asc' },
@@ -327,51 +474,16 @@ export async function runAutoCashCheck(): Promise<void> {
           openedById: admin.id,
           openingAmount: 0,
           status: 'OPEN',
-          notes: 'Apertura automática por horario del negocio',
+          notes: `Apertura automática · Turno ${activeShift.open}–${activeShift.close}`,
         },
         select: { id: true },
       });
 
       realtimeBus.publish(tenant.id, 'cash:updated', { entityId: created.id });
-      console.log(`[AutoCash] Caja abierta automáticamente para ${tenant.name}`);
+      console.log(`[AutoCash] Caja abierta automáticamente (${activeShift.open}–${activeShift.close}) para ${tenant.name}`);
     } else if (canAutoClose && !shouldBeOpen && openRegisters.length > 0) {
-      // Cerrar cajas abiertas al finalizar el horario de funcionamiento
       for (const reg of openRegisters) {
-        const cashSalesAgg = await prisma.sale.aggregate({
-          where: {
-            tenantId: tenant.id,
-            paymentMethod: 'CASH',
-            deletedAt: null,
-            createdAt: { gte: reg.openedAt },
-            OR: [{ cashRegisterId: reg.id }, { cashRegisterId: null }],
-          },
-          _sum: { total: true },
-        });
-        const cashSales = Number(cashSalesAgg._sum.total ?? 0);
-        const movIn = reg.movements
-          .filter((m) => m.type === 'IN')
-          .reduce((acc, m) => acc + Number(m.amount), 0);
-        const movOut = reg.movements
-          .filter((m) => m.type === 'OUT')
-          .reduce((acc, m) => acc + Number(m.amount), 0);
-
-        const expectedAmount = Number(reg.openingAmount) + cashSales + movIn - movOut;
-
-        await prisma.cashRegister.update({
-          where: { id: reg.id },
-          data: {
-            status: 'CLOSED',
-            closedAt: now,
-            closingAmount: expectedAmount,
-            expectedAmount,
-            difference: 0,
-            notes: reg.notes
-              ? `${reg.notes} · Cierre automático por horario`
-              : 'Cierre automático por horario del negocio',
-          },
-        });
-
-        realtimeBus.publish(tenant.id, 'cash:updated', { entityId: reg.id });
+        await autoCloseRegister(tenant.id, reg, now);
       }
       console.log(`[AutoCash] ${openRegisters.length} caja(s) cerrada(s) automáticamente para ${tenant.name}`);
     }

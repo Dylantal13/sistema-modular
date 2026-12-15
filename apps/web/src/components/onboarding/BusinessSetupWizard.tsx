@@ -5,7 +5,7 @@ import {
   Store, UtensilsCrossed, Truck, Clock, Package, Palette,
   Printer, CheckCircle2, ArrowRight, ArrowLeft, X, Loader2,
   Wallet, QrCode, MonitorSmartphone, Check, Users,
-  LayoutGrid, Zap, FolderOpen,
+  LayoutGrid, Zap, FolderOpen, Plus, Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -22,7 +22,8 @@ import {
 import { getOrCreateBrowserDeviceKey } from '@/components/settings/LinkedDevicesCard';
 
 type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
-type HoursMap = Record<DayKey, { enabled: boolean; open: string; close: string }>;
+type ShiftRange = { open: string; close: string };
+type HoursMap = Record<DayKey, { enabled: boolean; shifts: ShiftRange[] }>;
 
 const DAYS: { key: DayKey; label: string }[] = [
   { key: 'mon', label: 'Lun' },
@@ -35,13 +36,13 @@ const DAYS: { key: DayKey; label: string }[] = [
 ];
 
 const DEFAULT_HOURS: HoursMap = {
-  mon: { enabled: true, open: '09:00', close: '21:00' },
-  tue: { enabled: true, open: '09:00', close: '21:00' },
-  wed: { enabled: true, open: '09:00', close: '21:00' },
-  thu: { enabled: true, open: '09:00', close: '21:00' },
-  fri: { enabled: true, open: '09:00', close: '21:00' },
-  sat: { enabled: true, open: '09:00', close: '21:00' },
-  sun: { enabled: false, open: '10:00', close: '18:00' },
+  mon: { enabled: true, shifts: [{ open: '09:00', close: '21:00' }] },
+  tue: { enabled: true, shifts: [{ open: '09:00', close: '21:00' }] },
+  wed: { enabled: true, shifts: [{ open: '09:00', close: '21:00' }] },
+  thu: { enabled: true, shifts: [{ open: '09:00', close: '21:00' }] },
+  fri: { enabled: true, shifts: [{ open: '09:00', close: '21:00' }] },
+  sat: { enabled: true, shifts: [{ open: '09:00', close: '21:00' }] },
+  sun: { enabled: false, shifts: [{ open: '10:00', close: '18:00' }] },
 };
 
 const PROFILE_OPTIONS: { key: BusinessProfileKey; label: string; desc: string }[] = [
@@ -121,9 +122,23 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
   const [menuOrderCutoffMinutes, setMenuOrderCutoffMinutes] = useState<number>(Number(tenant?.menuOrderCutoffMinutes ?? 15));
   const [hours, setHours] = useState<HoursMap>(() => {
     const src = tenant?.businessHours ?? {};
-    const merged = { ...DEFAULT_HOURS };
+    const merged: HoursMap = {
+      mon: { enabled: DEFAULT_HOURS.mon.enabled, shifts: DEFAULT_HOURS.mon.shifts.map((s) => ({ ...s })) },
+      tue: { enabled: DEFAULT_HOURS.tue.enabled, shifts: DEFAULT_HOURS.tue.shifts.map((s) => ({ ...s })) },
+      wed: { enabled: DEFAULT_HOURS.wed.enabled, shifts: DEFAULT_HOURS.wed.shifts.map((s) => ({ ...s })) },
+      thu: { enabled: DEFAULT_HOURS.thu.enabled, shifts: DEFAULT_HOURS.thu.shifts.map((s) => ({ ...s })) },
+      fri: { enabled: DEFAULT_HOURS.fri.enabled, shifts: DEFAULT_HOURS.fri.shifts.map((s) => ({ ...s })) },
+      sat: { enabled: DEFAULT_HOURS.sat.enabled, shifts: DEFAULT_HOURS.sat.shifts.map((s) => ({ ...s })) },
+      sun: { enabled: DEFAULT_HOURS.sun.enabled, shifts: DEFAULT_HOURS.sun.shifts.map((s) => ({ ...s })) },
+    };
     for (const d of DAYS) {
-      if (src[d.key]) merged[d.key] = { ...merged[d.key], ...src[d.key] };
+      const item = src[d.key];
+      if (!item) continue;
+      if (Array.isArray(item.shifts) && item.shifts.length > 0) {
+        merged[d.key] = { enabled: Boolean(item.enabled), shifts: item.shifts.map((s) => ({ open: s.open, close: s.close })) };
+      } else if (item.open && item.close) {
+        merged[d.key] = { enabled: Boolean(item.enabled), shifts: [{ open: item.open, close: item.close }] };
+      }
     }
     return merged;
   });
@@ -285,7 +300,17 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
       }
 
       if (subscription?.hasCashRegister || subscription?.hasMenu) {
-        payload.businessHours = useHours ? hours : null;
+        if (useHours) {
+          const payloadHours: Record<string, { enabled: boolean; open: string; close: string; shifts: ShiftRange[] }> = {};
+          for (const d of DAYS) {
+            const cfg = hours[d.key];
+            const first = cfg.shifts[0] ?? { open: '09:00', close: '21:00' };
+            payloadHours[d.key] = { enabled: cfg.enabled, open: first.open, close: first.close, shifts: cfg.shifts };
+          }
+          payload.businessHours = payloadHours;
+        } else {
+          payload.businessHours = null;
+        }
         if (subscription?.hasCashRegister) {
           payload.autoCashOpenEnabled = useHours ? autoCashOpenEnabled : false;
           payload.autoCashCloseEnabled = useHours ? autoCashCloseEnabled : false;
@@ -605,12 +630,12 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="space-y-2">
                     {DAYS.map((d) => {
                       const cfg = hours[d.key];
                       return (
-                        <div key={d.key} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-navy/60 border border-ivory/10 text-xs">
-                          <label className="flex items-center gap-2 cursor-pointer min-w-[54px]">
+                        <div key={d.key} className="flex flex-wrap items-start justify-between gap-2 px-3 py-2 rounded-xl bg-navy/60 border border-ivory/10 text-xs">
+                          <label className="flex items-center gap-2 cursor-pointer min-w-[60px] pt-1">
                             <input
                               type="checkbox"
                               checked={cfg.enabled}
@@ -620,23 +645,79 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
                             <span className={cfg.enabled ? 'font-bold text-ivory' : 'text-ivory/35'}>{d.label}</span>
                           </label>
                           {cfg.enabled ? (
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="time"
-                                value={cfg.open}
-                                onChange={(e) => setHours((prev) => ({ ...prev, [d.key]: { ...prev[d.key], open: e.target.value } }))}
-                                className="bg-navy border border-ivory/15 rounded-lg px-1.5 py-1 text-[11px] text-ivory"
-                              />
-                              <span className="text-ivory/35">a</span>
-                              <input
-                                type="time"
-                                value={cfg.close}
-                                onChange={(e) => setHours((prev) => ({ ...prev, [d.key]: { ...prev[d.key], close: e.target.value } }))}
-                                className="bg-navy border border-ivory/15 rounded-lg px-1.5 py-1 text-[11px] text-ivory"
-                              />
+                            <div className="flex-1 min-w-[200px] space-y-1.5">
+                              {cfg.shifts.map((s, idx) => (
+                                <div key={idx} className="flex items-center gap-1.5 flex-wrap">
+                                  <input
+                                    type="time"
+                                    value={s.open}
+                                    onChange={(e) =>
+                                      setHours((prev) => ({
+                                        ...prev,
+                                        [d.key]: {
+                                          ...prev[d.key],
+                                          shifts: prev[d.key].shifts.map((sh, i) => (i === idx ? { ...sh, open: e.target.value } : sh)),
+                                        },
+                                      }))
+                                    }
+                                    className="bg-navy border border-ivory/15 rounded-lg px-1.5 py-1 text-[11px] text-ivory"
+                                  />
+                                  <span className="text-ivory/35">a</span>
+                                  <input
+                                    type="time"
+                                    value={s.close}
+                                    onChange={(e) =>
+                                      setHours((prev) => ({
+                                        ...prev,
+                                        [d.key]: {
+                                          ...prev[d.key],
+                                          shifts: prev[d.key].shifts.map((sh, i) => (i === idx ? { ...sh, close: e.target.value } : sh)),
+                                        },
+                                      }))
+                                    }
+                                    className="bg-navy border border-ivory/15 rounded-lg px-1.5 py-1 text-[11px] text-ivory"
+                                  />
+                                  {cfg.shifts.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setHours((prev) => ({
+                                          ...prev,
+                                          [d.key]: {
+                                            ...prev[d.key],
+                                            shifts: prev[d.key].shifts.filter((_, i) => i !== idx),
+                                          },
+                                        }))
+                                      }
+                                      className="p-1 rounded text-ivory/40 hover:text-red-400"
+                                      title="Quitar intervalo"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                  {idx === cfg.shifts.length - 1 && cfg.shifts.length < 6 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setHours((prev) => ({
+                                          ...prev,
+                                          [d.key]: {
+                                            ...prev[d.key],
+                                            shifts: [...prev[d.key].shifts, { open: '17:00', close: '21:00' }],
+                                          },
+                                        }))
+                                      }
+                                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white/5 hover:bg-gold/15 text-[10px] text-ivory/60 hover:text-gold"
+                                      title="Agregar intervalo"
+                                    >
+                                      <Plus className="w-3 h-3" /> Intervalo
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
                             </div>
                           ) : (
-                            <span className="text-[11px] text-ivory/30">Cerrado</span>
+                            <span className="text-[11px] text-ivory/30 pt-1">Cerrado</span>
                           )}
                         </div>
                       );

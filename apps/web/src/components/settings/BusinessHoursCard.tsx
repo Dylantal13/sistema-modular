@@ -1,17 +1,21 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Clock, Save, Loader2, Sparkles, Wallet, QrCode, TimerOff } from 'lucide-react';
+import { Clock, Save, Loader2, Wallet, QrCode, TimerOff, Plus, Trash2, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 
 type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
-interface DaySchedule {
-  enabled: boolean;
+interface ShiftRange {
   open: string;
   close: string;
+}
+
+interface DaySchedule {
+  enabled: boolean;
+  shifts: ShiftRange[];
 }
 
 type HoursState = Record<DayKey, DaySchedule>;
@@ -27,46 +31,83 @@ const DAYS: Array<{ key: DayKey; label: string }> = [
 ];
 
 const DEFAULT_HOURS: HoursState = {
-  mon: { enabled: true,  open: '09:00', close: '21:00' },
-  tue: { enabled: true,  open: '09:00', close: '21:00' },
-  wed: { enabled: true,  open: '09:00', close: '21:00' },
-  thu: { enabled: true,  open: '09:00', close: '21:00' },
-  fri: { enabled: true,  open: '09:00', close: '21:00' },
-  sat: { enabled: true,  open: '09:00', close: '21:00' },
-  sun: { enabled: false, open: '10:00', close: '20:00' },
+  mon: { enabled: true,  shifts: [{ open: '09:00', close: '21:00' }] },
+  tue: { enabled: true,  shifts: [{ open: '09:00', close: '21:00' }] },
+  wed: { enabled: true,  shifts: [{ open: '09:00', close: '21:00' }] },
+  thu: { enabled: true,  shifts: [{ open: '09:00', close: '21:00' }] },
+  fri: { enabled: true,  shifts: [{ open: '09:00', close: '21:00' }] },
+  sat: { enabled: true,  shifts: [{ open: '09:00', close: '21:00' }] },
+  sun: { enabled: false, shifts: [{ open: '10:00', close: '20:00' }] },
 };
 
-const CUTOFF_PRESETS = [0, 15, 30, 45, 60];
+type RawBusinessHours = Record<
+  string,
+  { enabled: boolean; open?: string; close?: string; shifts?: ShiftRange[] }
+> | null | undefined;
 
-function mergeHours(raw?: Record<string, { enabled: boolean; open: string; close: string }> | null): HoursState {
-  const out: HoursState = { ...DEFAULT_HOURS };
+function mergeHours(raw?: RawBusinessHours): HoursState {
+  const out: HoursState = {
+    mon: { enabled: DEFAULT_HOURS.mon.enabled, shifts: DEFAULT_HOURS.mon.shifts.map((s) => ({ ...s })) },
+    tue: { enabled: DEFAULT_HOURS.tue.enabled, shifts: DEFAULT_HOURS.tue.shifts.map((s) => ({ ...s })) },
+    wed: { enabled: DEFAULT_HOURS.wed.enabled, shifts: DEFAULT_HOURS.wed.shifts.map((s) => ({ ...s })) },
+    thu: { enabled: DEFAULT_HOURS.thu.enabled, shifts: DEFAULT_HOURS.thu.shifts.map((s) => ({ ...s })) },
+    fri: { enabled: DEFAULT_HOURS.fri.enabled, shifts: DEFAULT_HOURS.fri.shifts.map((s) => ({ ...s })) },
+    sat: { enabled: DEFAULT_HOURS.sat.enabled, shifts: DEFAULT_HOURS.sat.shifts.map((s) => ({ ...s })) },
+    sun: { enabled: DEFAULT_HOURS.sun.enabled, shifts: DEFAULT_HOURS.sun.shifts.map((s) => ({ ...s })) },
+  };
   if (!raw || typeof raw !== 'object') return out;
   for (const d of DAYS) {
     const item = raw[d.key];
-    if (item && typeof item.open === 'string' && typeof item.close === 'string') {
+    if (!item) continue;
+    if (Array.isArray(item.shifts) && item.shifts.length > 0) {
+      const validShifts = item.shifts
+        .filter((s) => s && typeof s.open === 'string' && typeof s.close === 'string')
+        .map((s) => ({ open: s.open, close: s.close }));
+      if (validShifts.length > 0) {
+        out[d.key] = { enabled: Boolean(item.enabled), shifts: validShifts };
+        continue;
+      }
+    }
+    if (typeof item.open === 'string' && typeof item.close === 'string') {
       out[d.key] = {
         enabled: Boolean(item.enabled),
-        open: item.open,
-        close: item.close,
+        shifts: [{ open: item.open, close: item.close }],
       };
     }
   }
   return out;
 }
 
+function parseMinutes(v: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(v.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h * 60 + min;
+}
+
 function computeOrderCutoffTime(open: string, close: string, cutoffMin: number): string | null {
-  const parse = (v: string) => {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(v.trim());
-    if (!m) return null;
-    return Number(m[1]) * 60 + Number(m[2]);
-  };
-  const o = parse(open);
-  const c = parse(close);
+  const o = parseMinutes(open);
+  const c = parseMinutes(close);
   if (o === null || c === null || o === c) return null;
   const dur = c > o ? c - o : 1440 - o + c;
   const safe = Math.max(0, Math.min(cutoffMin, dur));
   const end = ((o + dur - safe) % 1440 + 1440) % 1440;
   return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+}
+
+function suggestNextShift(existing: ShiftRange[]): ShiftRange {
+  const last = existing[existing.length - 1];
+  if (!last) return { open: '09:00', close: '13:00' };
+  const closeMin = parseMinutes(last.close);
+  if (closeMin !== null && closeMin <= 15 * 60) {
+    return { open: '17:00', close: '21:00' };
+  }
+  if (closeMin !== null && closeMin <= 19 * 60) {
+    return { open: '20:00', close: '23:30' };
+  }
+  return { open: '18:00', close: '22:00' };
 }
 
 export default function BusinessHoursCard() {
@@ -75,8 +116,8 @@ export default function BusinessHoursCard() {
   const [autoCashOpenEnabled, setAutoCashOpenEnabled] = useState(Boolean(tenant?.autoCashOpenEnabled || legacyBoth));
   const [autoCashCloseEnabled, setAutoCashCloseEnabled] = useState(Boolean(tenant?.autoCashCloseEnabled || legacyBoth));
   const [menuHoursEnabled, setMenuHoursEnabled] = useState(Boolean(tenant?.menuHoursEnabled));
-  const [menuOrderCutoffMinutes, setMenuOrderCutoffMinutes] = useState<number>(
-    Number(tenant?.menuOrderCutoffMinutes ?? 0),
+  const [menuOrderCutoffMinutes, setMenuOrderCutoffMinutes] = useState<string>(
+    String(Number(tenant?.menuOrderCutoffMinutes ?? 0)),
   );
   const [hours, setHours] = useState<HoursState>(() => mergeHours(tenant?.businessHours));
   const [saving, setSaving] = useState(false);
@@ -86,7 +127,7 @@ export default function BusinessHoursCard() {
     setAutoCashOpenEnabled(Boolean(tenant?.autoCashOpenEnabled || both));
     setAutoCashCloseEnabled(Boolean(tenant?.autoCashCloseEnabled || both));
     setMenuHoursEnabled(Boolean(tenant?.menuHoursEnabled));
-    setMenuOrderCutoffMinutes(Number(tenant?.menuOrderCutoffMinutes ?? 0));
+    setMenuOrderCutoffMinutes(String(Number(tenant?.menuOrderCutoffMinutes ?? 0)));
     setHours(mergeHours(tenant?.businessHours));
   }, [
     tenant?.autoCashEnabled,
@@ -97,26 +138,95 @@ export default function BusinessHoursCard() {
     tenant?.businessHours,
   ]);
 
-  const applyPreset = (open: string, close: string, enabledDays: DayKey[]) => {
-    const set = new Set(enabledDays);
-    const next = { ...hours };
-    for (const d of DAYS) {
-      next[d.key] = { enabled: set.has(d.key), open, close };
-    }
-    setHours(next);
+  const cutoffNum = Math.max(0, Math.min(240, Math.floor(Number(menuOrderCutoffMinutes) || 0)));
+
+  const updateShift = (day: DayKey, idx: number, field: 'open' | 'close', val: string) => {
+    setHours((prev) => ({
+      ...prev,
+      [day]: {
+        ...prev[day],
+        shifts: prev[day].shifts.map((s, i) => (i === idx ? { ...s, [field]: val } : s)),
+      },
+    }));
+  };
+
+  const addShift = (day: DayKey) => {
+    setHours((prev) => {
+      const current = prev[day].shifts;
+      if (current.length >= 6) return prev;
+      return {
+        ...prev,
+        [day]: {
+          ...prev[day],
+          shifts: [...current, suggestNextShift(current)],
+        },
+      };
+    });
+  };
+
+  const removeShift = (day: DayKey, idx: number) => {
+    setHours((prev) => {
+      const current = prev[day].shifts;
+      if (current.length <= 1) return prev;
+      return {
+        ...prev,
+        [day]: {
+          ...prev[day],
+          shifts: current.filter((_, i) => i !== idx),
+        },
+      };
+    });
+  };
+
+  const copyDayToEnabledDays = (sourceDay: DayKey) => {
+    const sourceShifts = hours[sourceDay].shifts.map((s) => ({ ...s }));
+    setHours((prev) => {
+      const next = { ...prev };
+      for (const d of DAYS) {
+        if (d.key !== sourceDay && next[d.key].enabled) {
+          next[d.key] = { ...next[d.key], shifts: sourceShifts.map((s) => ({ ...s })) };
+        }
+      }
+      return next;
+    });
+    toast.success('Intervalos copiados a los demás días activos');
   };
 
   const handleSave = async () => {
+    for (const d of DAYS) {
+      const cfg = hours[d.key];
+      if (!cfg.enabled) continue;
+      for (const s of cfg.shifts) {
+        const o = parseMinutes(s.open);
+        const c = parseMinutes(s.close);
+        if (o === null || c === null || o === c) {
+          toast.error(`Revisá los horarios de ${d.label}: apertura y cierre deben ser distintos.`);
+          return;
+        }
+      }
+    }
+
     setSaving(true);
     try {
-      const clampedCutoff = Math.max(0, Math.min(240, Math.floor(Number(menuOrderCutoffMinutes) || 0)));
+      const payloadHours: Record<string, { enabled: boolean; open: string; close: string; shifts: ShiftRange[] }> = {};
+      for (const d of DAYS) {
+        const cfg = hours[d.key];
+        const first = cfg.shifts[0] ?? { open: '09:00', close: '21:00' };
+        payloadHours[d.key] = {
+          enabled: cfg.enabled,
+          open: first.open,
+          close: first.close,
+          shifts: cfg.shifts,
+        };
+      }
+
       await api.patch('/auth/tenant', {
         autoCashEnabled: autoCashOpenEnabled || autoCashCloseEnabled,
         autoCashOpenEnabled,
         autoCashCloseEnabled,
         menuHoursEnabled,
-        menuOrderCutoffMinutes: clampedCutoff,
-        businessHours: hours,
+        menuOrderCutoffMinutes: cutoffNum,
+        businessHours: payloadHours,
       });
       await refreshSession();
       toast.success('Horarios de funcionamiento guardados correctamente');
@@ -134,7 +244,7 @@ export default function BusinessHoursCard() {
         <div>
           <h3 className="text-sm font-semibold text-ivory">Horarios de funcionamiento del negocio</h3>
           <p className="text-[11px] text-ivory/45">
-            Opcional · Definí tus días y horarios (hora Argentina) para automatizar la caja y/o limitar pedidos en la Carta Pública.
+            Opcional · Definí uno o más intervalos por día (horarios cortados, hora Argentina) para automatizar las cajas y/o limitar pedidos en la Carta Pública.
           </p>
         </div>
       </div>
@@ -156,7 +266,7 @@ export default function BusinessHoursCard() {
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-ivory">Apertura automática de caja</p>
                     <p className="text-[11px] text-ivory/50 mt-0.5">
-                      Abre la caja automáticamente al comenzar el horario del día.
+                      Abre una caja automáticamente al comenzar cada intervalo horario del día.
                     </p>
                   </div>
                 </div>
@@ -189,7 +299,7 @@ export default function BusinessHoursCard() {
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-ivory">Cierre automático de caja</p>
                     <p className="text-[11px] text-ivory/50 mt-0.5">
-                      Cierra automáticamente al finalizar el horario (si preferís que cierre el cajero con arqueo, dejalo apagado).
+                      Cierra automáticamente al finalizar cada intervalo (si preferís arqueo manual del cajero, dejalo apagado).
                     </p>
                   </div>
                 </div>
@@ -225,7 +335,7 @@ export default function BusinessHoursCard() {
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-ivory">Limitar pedidos en Carta Pública</p>
                   <p className="text-[11px] text-ivory/50 mt-0.5">
-                    Solo acepta pedidos online dentro del horario configurado y muestra los horarios al cliente.
+                    Solo acepta pedidos online dentro de los intervalos configurados y muestra los horarios al cliente.
                   </p>
                 </div>
               </div>
@@ -250,14 +360,14 @@ export default function BusinessHoursCard() {
 
         {/* Corte anticipado de pedidos en Carta Pública */}
         {subscription?.hasMenu && (
-          <div className="rounded-xl bg-navy/70 border border-gold/20 p-4 space-y-3">
-            <div className="flex items-start justify-between gap-3 flex-wrap">
-              <div className="flex items-start gap-2.5">
+          <div className="rounded-xl bg-navy/70 border border-gold/20 p-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-start gap-2.5 min-w-0">
                 <TimerOff className="w-4 h-4 text-gold mt-0.5 shrink-0" />
                 <div>
                   <p className="text-xs font-bold text-ivory">Corte de pedidos antes del cierre (Carta Pública)</p>
                   <p className="text-[11px] text-ivory/50 mt-0.5">
-                    Aceptá pedidos hasta X minutos antes de la hora de cierre para poder terminar de prepararlos a tiempo.
+                    Aceptá pedidos hasta X minutos antes del cierre de cada intervalo (0 = sin corte anticipado).
                   </p>
                 </div>
               </div>
@@ -266,139 +376,127 @@ export default function BusinessHoursCard() {
                   type="number"
                   min={0}
                   max={240}
-                  step={5}
+                  step={1}
                   value={menuOrderCutoffMinutes}
-                  onChange={(e) =>
-                    setMenuOrderCutoffMinutes(Math.max(0, Math.min(240, Number(e.target.value) || 0)))
-                  }
+                  onChange={(e) => setMenuOrderCutoffMinutes(e.target.value)}
+                  onBlur={() => setMenuOrderCutoffMinutes(String(cutoffNum))}
                   className="w-20 bg-navy border border-ivory/20 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory font-mono text-center outline-none"
                 />
                 <span className="text-xs text-ivory/60 font-medium">min antes</span>
               </div>
             </div>
-
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] text-ivory/45 mr-1">Atajos:</span>
-              {CUTOFF_PRESETS.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMenuOrderCutoffMinutes(m)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
-                    menuOrderCutoffMinutes === m
-                      ? 'bg-gold/20 border-gold text-gold'
-                      : 'bg-white/5 border-ivory/10 text-ivory/65 hover:text-ivory hover:bg-white/10'
-                  }`}
-                >
-                  {m === 0 ? 'Sin corte (0 min)' : `${m} min antes`}
-                </button>
-              ))}
-            </div>
           </div>
         )}
 
-        {/* Presets rápidos */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[11px] text-ivory/45 inline-flex items-center gap-1">
-            <Sparkles className="w-3 h-3 text-gold" /> Plantillas:
-          </span>
-          <button
-            type="button"
-            onClick={() => applyPreset('09:00', '18:00', ['mon', 'tue', 'wed', 'thu', 'fri'])}
-            className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/10 text-[11px] font-semibold text-ivory/75 hover:text-ivory"
-          >
-            Lun–Vie 09–18
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('09:00', '21:00', ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'])}
-            className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/10 text-[11px] font-semibold text-ivory/75 hover:text-ivory"
-          >
-            Lun–Sáb 09–21
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('19:00', '01:00', ['tue', 'wed', 'thu', 'fri', 'sat', 'sun'])}
-            className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/10 text-[11px] font-semibold text-ivory/75 hover:text-ivory"
-          >
-            Gastronomía noche 19–01
-          </button>
-        </div>
-
-        {/* Lista de días */}
-        <div className="space-y-2">
+        {/* Lista de días con intervalos */}
+        <div className="space-y-2.5">
           {DAYS.map((d) => {
             const cfg = hours[d.key];
-            const orderUntil =
-              cfg.enabled && menuOrderCutoffMinutes > 0
-                ? computeOrderCutoffTime(cfg.open, cfg.close, menuOrderCutoffMinutes)
-                : null;
             return (
               <div
                 key={d.key}
-                className={`flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border transition-colors ${
+                className={`px-3.5 py-3 rounded-xl border transition-colors ${
                   cfg.enabled
                     ? 'bg-navy/60 border-gold/20'
                     : 'bg-white/[0.02] border-ivory/10 opacity-60'
                 }`}
               >
-                <label className="flex items-center gap-2.5 cursor-pointer select-none min-w-[115px]">
-                  <input
-                    type="checkbox"
-                    checked={cfg.enabled}
-                    onChange={(e) =>
-                      setHours((prev) => ({
-                        ...prev,
-                        [d.key]: { ...prev[d.key], enabled: e.target.checked },
-                      }))
-                    }
-                    className="w-4 h-4 accent-gold cursor-pointer"
-                  />
-                  <span className="text-xs font-bold text-ivory">{d.label}</span>
-                </label>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none min-w-[115px] pt-1">
+                    <input
+                      type="checkbox"
+                      checked={cfg.enabled}
+                      onChange={(e) =>
+                        setHours((prev) => ({
+                          ...prev,
+                          [d.key]: { ...prev[d.key], enabled: e.target.checked },
+                        }))
+                      }
+                      className="w-4 h-4 accent-gold cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-ivory">{d.label}</span>
+                  </label>
 
-                {cfg.enabled ? (
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-ivory/45">Abre</span>
-                    <input
-                      type="time"
-                      value={cfg.open}
-                      onChange={(e) =>
-                        setHours((prev) => ({
-                          ...prev,
-                          [d.key]: { ...prev[d.key], open: e.target.value },
-                        }))
-                      }
-                      className="bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory font-mono outline-none"
-                    />
-                    <span className="text-ivory/45">Cierra</span>
-                    <input
-                      type="time"
-                      value={cfg.close}
-                      onChange={(e) =>
-                        setHours((prev) => ({
-                          ...prev,
-                          [d.key]: { ...prev[d.key], close: e.target.value },
-                        }))
-                      }
-                      className="bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory font-mono outline-none"
-                    />
-                    {orderUntil && (
-                      <span className="px-2 py-1 rounded-lg bg-gold/10 border border-gold/25 text-[11px] font-semibold text-gold">
-                        Pedidos hasta {orderUntil}
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <span className="text-xs text-ivory/40 italic">Cerrado</span>
-                )}
+                  {cfg.enabled ? (
+                    <div className="flex-1 min-w-[240px] space-y-2">
+                      {cfg.shifts.map((shift, idx) => {
+                        const orderUntil =
+                          cutoffNum > 0
+                            ? computeOrderCutoffTime(shift.open, shift.close, cutoffNum)
+                            : null;
+                        return (
+                          <div key={idx} className="flex flex-wrap items-center gap-2 text-xs">
+                            {cfg.shifts.length > 1 && (
+                              <span className="text-[10px] font-semibold text-ivory/40 min-w-[50px]">
+                                Tramo {idx + 1}
+                              </span>
+                            )}
+                            <span className="text-ivory/45">Abre</span>
+                            <input
+                              type="time"
+                              value={shift.open}
+                              onChange={(e) => updateShift(d.key, idx, 'open', e.target.value)}
+                              className="bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory font-mono outline-none"
+                            />
+                            <span className="text-ivory/45">Cierra</span>
+                            <input
+                              type="time"
+                              value={shift.close}
+                              onChange={(e) => updateShift(d.key, idx, 'close', e.target.value)}
+                              className="bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory font-mono outline-none"
+                            />
+                            {orderUntil && (
+                              <span className="px-2 py-1 rounded-lg bg-gold/10 border border-gold/25 text-[11px] font-semibold text-gold">
+                                Pedidos hasta {orderUntil}
+                              </span>
+                            )}
+                            {cfg.shifts.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => removeShift(d.key, idx)}
+                                title="Quitar intervalo"
+                                className="p-1.5 rounded-lg text-ivory/40 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        {cfg.shifts.length < 6 && (
+                          <button
+                            type="button"
+                            onClick={() => addShift(d.key)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/10 hover:border-gold/30 text-[11px] font-semibold text-ivory/70 hover:text-gold transition-colors"
+                          >
+                            <Plus className="w-3 h-3" />
+                            Agregar intervalo
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => copyDayToEnabledDays(d.key)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.03] hover:bg-white/10 border border-ivory/10 text-[11px] text-ivory/45 hover:text-ivory transition-colors"
+                          title="Copiar estos intervalos a todos los días activos"
+                        >
+                          <Copy className="w-3 h-3" />
+                          Copiar a días activos
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-ivory/40 italic pt-1">Cerrado</span>
+                  )}
+                </div>
               </div>
             );
           })}
         </div>
 
         <p className="text-[11px] text-ivory/45">
-          Soporta horarios nocturnos que cruzan la medianoche (ej. 19:00 a 02:00). Siempre podés abrir o cerrar caja manualmente cuando necesites.
+          Soporta horarios cortados (varios intervalos por día) y nocturnos que cruzan la medianoche (ej. 19:00 a 02:00). Con caja automática activa se abre y cierra una caja por cada intervalo configurado.
         </p>
 
         <div className="flex justify-end pt-2 border-t border-ivory/10">

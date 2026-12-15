@@ -209,7 +209,9 @@ export default function CajaPage() {
     );
   }
 
-  const fmtDate = (d: string) => new Date(d).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const fmtDate = (d: string) => new Date(d).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  const fmtOnlyDate = (d: string) => new Date(d).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+  const fmtTime = (d: string) => new Date(d).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
 
   const liveExpected = register?.status === 'OPEN' && register.salesByMethod
     ? Number(register.expectedAmount ?? 0)
@@ -441,7 +443,7 @@ export default function CajaPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gold/10">
-                  {['Apertura', 'Cierre', ...(subscription?.hasHR ? ['Abrió', 'Cerró'] : ['Tipo cierre']), 'Monto apertura', 'Monto cierre', 'Diferencia', 'Ventas'].map((h) => (
+                  {['Fecha y horario (Apertura → Cierre)', ...(subscription?.hasHR ? ['Abrió', 'Cerró'] : ['Tipo cierre']), 'Monto apertura', 'Monto cierre', 'Diferencia', 'Ventas'].map((h) => (
                     <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-ivory/40 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
@@ -449,8 +451,19 @@ export default function CajaPage() {
               <tbody className="divide-y divide-gold/5">
                 {history.map((r) => (
                   <tr key={r.id} className="hover:bg-white/3 transition-colors">
-                    <td className="px-5 py-3.5 text-ivory/70 text-xs">{fmtDate(r.openedAt)}</td>
-                    <td className="px-5 py-3.5 text-ivory/70 text-xs">{r.closedAt ? fmtDate(r.closedAt) : '—'}</td>
+                    <td className="px-5 py-3.5 text-xs">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="font-mono font-bold text-ivory">
+                          {fmtTime(r.openedAt)} → {r.closedAt ? fmtTime(r.closedAt) : 'Abierta'}
+                        </span>
+                        <span className="text-[11px] text-ivory/45">
+                          {fmtOnlyDate(r.openedAt)}
+                          {r.closedAt && fmtOnlyDate(r.closedAt) !== fmtOnlyDate(r.openedAt)
+                            ? ` al ${fmtOnlyDate(r.closedAt)}`
+                            : ''}
+                        </span>
+                      </div>
+                    </td>
                     {subscription?.hasHR && (
                       <td className="px-5 py-3.5 text-ivory text-xs">
                         <span className="font-medium">{r.openedBy.name}</span>
@@ -652,6 +665,11 @@ export default function CajaPage() {
               <Lock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
               <div className="text-xs text-amber-300/80 space-y-0.5">
                 <p className="font-semibold text-amber-400">Esta operación es permanente</p>
+                {register && (
+                  <p className="font-mono text-[11px] text-amber-200/90">
+                    Apertura: {fmtDate(register.openedAt)} · Cierre: {fmtTime(new Date().toISOString())}
+                  </p>
+                )}
                 <p>Se registrarán {register?.totalSalesCount ?? 0} ventas por {fmt(register?.totalSales ?? 0)}. No se puede reabrir el turno.</p>
               </div>
             </div>

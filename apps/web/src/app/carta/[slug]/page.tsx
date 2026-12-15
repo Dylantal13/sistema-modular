@@ -62,6 +62,12 @@ interface PublicPromotion {
   minPurchase?: string | null;
 }
 
+interface PublicScheduleShift {
+  open: string;
+  close: string;
+  orderClose: string;
+}
+
 interface PublicScheduleDay {
   dayKey: string;
   label: string;
@@ -69,6 +75,7 @@ interface PublicScheduleDay {
   open: string | null;
   close: string | null;
   orderClose: string | null;
+  shifts?: PublicScheduleShift[];
   isToday: boolean;
 }
 
@@ -80,6 +87,7 @@ interface PublicMenuScheduleStatus {
   reason: 'OPEN' | 'CUTOFF' | 'CLOSED';
   cutoffMinutes: number;
   todayHours: { open: string; close: string; orderClose: string } | null;
+  todayShifts?: PublicScheduleShift[];
   nextOpenLabel: string | null;
   days: PublicScheduleDay[];
 }
@@ -613,9 +621,11 @@ export default function PublicCartaPage() {
                     />
                     <Clock className="w-3 h-3 opacity-80" />
                     <span>
-                      {schedule.todayHours
-                        ? `Pedidos hoy: ${schedule.todayHours.open} a ${schedule.todayHours.orderClose}`
-                        : 'Hoy cerrado'}
+                      {schedule.todayShifts && schedule.todayShifts.length > 0
+                        ? `Pedidos hoy: ${schedule.todayShifts.map((s) => `${s.open}–${s.orderClose}`).join(' · ')}`
+                        : schedule.todayHours
+                          ? `Pedidos hoy: ${schedule.todayHours.open} a ${schedule.todayHours.orderClose}`
+                          : 'Hoy cerrado'}
                     </span>
                     <span className="underline opacity-75 ml-0.5">Ver horarios</span>
                   </button>
@@ -1514,7 +1524,13 @@ export default function PublicCartaPage() {
                         </span>
                       )}
                     </span>
-                    {d.enabled && d.open && d.orderClose ? (
+                    {d.enabled && d.shifts && d.shifts.length > 0 ? (
+                      <div className="flex flex-col items-end gap-0.5 font-mono text-ivory">
+                        {d.shifts.map((s, idx) => (
+                          <span key={idx}>{s.open} – {s.orderClose}</span>
+                        ))}
+                      </div>
+                    ) : d.enabled && d.open && d.orderClose ? (
                       <span className="font-mono text-ivory">
                         {d.open} – {d.orderClose}
                       </span>

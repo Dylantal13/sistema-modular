@@ -44,7 +44,10 @@ export interface AuthTenant {
   autoCashCloseEnabled?: boolean;
   menuHoursEnabled?: boolean;
   menuOrderCutoffMinutes?: number;
-  businessHours?: Record<string, { enabled: boolean; open: string; close: string }> | null;
+  businessHours?: Record<
+    string,
+    { enabled: boolean; open?: string; close?: string; shifts?: Array<{ open: string; close: string }> }
+  > | null;
   onboardingCompleted?: boolean;
   orderNotifyWhatsappEnabled?: boolean;
   orderNotifyWhatsappPhones?: string[];
