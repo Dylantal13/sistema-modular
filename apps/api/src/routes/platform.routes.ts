@@ -67,6 +67,7 @@ const SUBSCRIPTION_SELECT = {
   hasWhatsapp: true,
   hasExpiry: true,
   hasMenu: true,
+  hasOnlineOrders: true,
   hasTables: true,
   hasHR: true,
   hasFranchise: true,
@@ -806,7 +807,7 @@ const subscriptionFeatureShape = Object.fromEntries(
 ) as Record<(typeof FEATURE_FLAGS)[number], z.ZodOptional<z.ZodBoolean>>;
 
 const subscriptionUpdateSchema = z.object({
-  plan: z.enum(['FREE', 'BASIC', 'PLUS', 'PRO', 'ENTERPRISE']).optional(),
+  plan: z.enum(['FREE', 'MENU_ONLY', 'BASIC', 'PLUS', 'PRO', 'CUSTOM', 'ENTERPRISE']).optional(),
   planId: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
   price: nullableNumberSchema,
@@ -816,6 +817,7 @@ const subscriptionUpdateSchema = z.object({
   paymentDueDate: flexibleDateSchema,
   startsAt: flexibleDateSchema,
   expiresAt: flexibleDateSchema,
+  hasOnlineOrders: z.boolean().optional(),
   ...subscriptionFeatureShape,
 });
 
@@ -834,6 +836,10 @@ router.put('/tenants/:id/subscription', authenticate, requireSuperAdmin, async (
     }
     // startsAt no es nullable en Prisma; si vino null, no lo pisamos
     if (cleanData.startsAt === null) delete cleanData.startsAt;
+    // PLUS y PRO siempre incluyen Pedidos Online salvo desactivación explícita
+    if ((cleanData.plan === 'PLUS' || cleanData.plan === 'PRO') && cleanData.hasOnlineOrders === undefined) {
+      cleanData.hasOnlineOrders = true;
+    }
 
     const subscription = await prisma.subscription.upsert({
       where: { tenantId: req.params.id },

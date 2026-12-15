@@ -107,7 +107,11 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       now,
     );
 
-    const canOrderOnline = Boolean(tenant.subscription?.hasOnlineOrders);
+    const canOrderOnline = Boolean(
+      tenant.subscription?.hasOnlineOrders ||
+      tenant.subscription?.plan === 'PLUS' ||
+      tenant.subscription?.plan === 'PRO',
+    );
 
     res.json({ tenant, categories, products, promotions, schedule, canOrderOnline });
   } catch (err) {
@@ -201,7 +205,12 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
       return;
     }
 
-    if (!tenant.subscription?.hasOnlineOrders) {
+    const canOrderOnline = Boolean(
+      tenant.subscription?.hasOnlineOrders ||
+      tenant.subscription?.plan === 'PLUS' ||
+      tenant.subscription?.plan === 'PRO',
+    );
+    if (!canOrderOnline) {
       res.status(403).json({
         error: 'Esta carta digital es solo informativa y no admite pedidos online.',
         code: 'ONLINE_ORDERS_DISABLED',

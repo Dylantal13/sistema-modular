@@ -1,10 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { LogOut, Sun, Moon, Menu, ShoppingCart, Undo2, Redo2, HelpCircle } from 'lucide-react';
+import { LogOut, Sun, Moon, Menu, ShoppingCart, Undo2, Redo2, HelpCircle, UsersRound } from 'lucide-react';
 import NotificationsDropdown from './NotificationsDropdown';
 import ConnectivityIndicator from './ConnectivityIndicator';
+import PinSwitchModal from './PinSwitchModal';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
@@ -56,6 +58,7 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
   const { theme, toggleTheme } = useTheme();
   const { canUndo, canRedo, undo, redo, undoLabel, redoLabel } = useUndoRedo();
   const { startModuleTour } = useTour();
+  const [showPinSwitch, setShowPinSwitch] = useState(false);
   const activeTier = getPlanTierMeta(subscription?.planName || subscription?.plan);
   const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
 
@@ -184,6 +187,18 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
             </span>
           </Link>
 
+          {subscription?.hasHR && (
+            <button
+              type="button"
+              onClick={() => setShowPinSwitch(true)}
+              title="Cambiar cajero rápido con PIN de 4 dígitos"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/10 hover:border-gold/35 text-ivory/75 hover:text-gold text-xs font-semibold transition-colors flex-shrink-0"
+            >
+              <UsersRound className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Cambiar cajero</span>
+            </button>
+          )}
+
           <button
             onClick={logout}
             title="Cerrar sesión"
@@ -193,6 +208,8 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
           </button>
         </div>
       </div>
+
+      {showPinSwitch && <PinSwitchModal onClose={() => setShowPinSwitch(false)} />}
     </header>
   );
 }

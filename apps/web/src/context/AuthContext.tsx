@@ -40,6 +40,8 @@ export interface AuthTenant {
   ticketFooterText?: string | null;
   ticketAutoSavePdf?: boolean;
   autoCashEnabled?: boolean;
+  autoCashOpenEnabled?: boolean;
+  autoCashCloseEnabled?: boolean;
   menuHoursEnabled?: boolean;
   menuOrderCutoffMinutes?: number;
   businessHours?: Record<string, { enabled: boolean; open: string; close: string }> | null;

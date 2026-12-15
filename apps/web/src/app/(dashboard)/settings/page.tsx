@@ -7,7 +7,7 @@ import {
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
   ChevronDown, ChevronUp, ChevronRight, ArrowLeft, AlertTriangle, CheckCircle2, Trash2,
   MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio, Camera,
-  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer, Clock,
+  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer, Clock, MonitorSmartphone,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -21,6 +21,7 @@ import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
 import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
 import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
 import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
+import LinkedDevicesCard from '@/components/settings/LinkedDevicesCard';
 import { resolveTicketSettings } from '@/lib/ticket-printer';
 import {
   DEFAULT_PRICING,
@@ -131,11 +132,11 @@ export default function SettingsPage() {
   const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
   const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
   const [activeSection, setActiveSection] = useState<
-    null | 'account' | 'business' | 'hours' | 'colors' | 'modules' | 'plan' | 'printing' | 'integrations'
+    null | 'account' | 'business' | 'hours' | 'colors' | 'modules' | 'plan' | 'devices' | 'printing' | 'integrations'
   >(null);
   const [profileSaving, setProfileSaving] = useState(false);
 
-  // Abrir subconfiguración directa si se navega con hash (#plan, #perfil-negocio, #mi-cuenta, #impresion, #horarios)
+  // Abrir subconfiguración directa si se navega con hash (#plan, #perfil-negocio, #mi-cuenta, #dispositivos, #impresion, #horarios)
   useEffect(() => {
     const syncHash = () => {
       const hash = window.location.hash.replace('#', '');
@@ -143,6 +144,7 @@ export default function SettingsPage() {
       else if (hash === 'horarios') setActiveSection('hours');
       else if (hash === 'colores') setActiveSection('colors');
       else if (hash === 'plan') setActiveSection('plan');
+      else if (hash === 'dispositivos') setActiveSection('devices');
       else if (hash === 'impresion') setActiveSection('printing');
       else if (hash === 'mi-cuenta') {
         setAccountTab('profile');
@@ -821,6 +823,14 @@ export default function SettingsPage() {
       desc: 'Tu suscripción actual, comparativa de planes y upgrade por transferencia.',
       icon: CreditCard,
       badge: `Plan ${planLabel}`,
+      visible: true,
+    },
+    {
+      id: 'devices' as const,
+      title: 'Dispositivos vinculados',
+      desc: 'PCs, cajas y tablets registrados en tu comercio, quién los vinculó y reconexión.',
+      icon: MonitorSmartphone,
+      badge: resolveTicketSettings(tenant).stationName || 'Sin vincular',
       visible: true,
     },
     {
@@ -1915,6 +1925,9 @@ export default function SettingsPage() {
 
       {/* ── Colores del sistema ───────────────────────────────────────────── */}
       {activeSection === 'colors' && user?.role === 'ADMIN' && <ThemeColorsCard />}
+
+      {/* ── Dispositivos vinculados ────────────────────────────────────────── */}
+      {activeSection === 'devices' && <LinkedDevicesCard />}
 
       {/* ── Impresión y Tickets ───────────────────────────────────────────── */}
       {activeSection === 'printing' && <PrintingSettingsCard />}

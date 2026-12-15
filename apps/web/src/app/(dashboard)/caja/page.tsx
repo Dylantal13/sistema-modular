@@ -28,8 +28,11 @@ interface CashRegister {
   status: 'OPEN' | 'CLOSED';
   openedAt: string;
   closedAt: string | null;
-  openedBy: { name: string };
-  closedBy: { name: string } | null;
+  openedBy: { name: string; role?: string };
+  closedBy: { name: string; role?: string } | null;
+  isAutoClosed?: boolean;
+  lastActiveCashier?: { name: string; role?: string } | null;
+  cashierSummary?: { name: string; role?: string; count: number; total: number }[];
   movements: CashMovement[];
   // enriched fields (OPEN only)
   salesByMethod?: { CASH: SaleMethod; CARD: SaleMethod; TRANSFER: SaleMethod };
@@ -438,7 +441,7 @@ export default function CajaPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gold/10">
-                  {['Apertura', 'Cierre', ...(subscription?.hasHR ? ['Cajero'] : []), 'Monto apertura', 'Monto cierre', 'Diferencia', 'Ventas'].map((h) => (
+                  {['Apertura', 'Cierre', ...(subscription?.hasHR ? ['Abrió', 'Cerró'] : ['Tipo cierre']), 'Monto apertura', 'Monto cierre', 'Diferencia', 'Ventas'].map((h) => (
                     <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-ivory/40 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
@@ -448,7 +451,39 @@ export default function CajaPage() {
                   <tr key={r.id} className="hover:bg-white/3 transition-colors">
                     <td className="px-5 py-3.5 text-ivory/70 text-xs">{fmtDate(r.openedAt)}</td>
                     <td className="px-5 py-3.5 text-ivory/70 text-xs">{r.closedAt ? fmtDate(r.closedAt) : '—'}</td>
-                    {subscription?.hasHR && <td className="px-5 py-3.5 text-ivory">{r.openedBy.name}</td>}
+                    {subscription?.hasHR && (
+                      <td className="px-5 py-3.5 text-ivory text-xs">
+                        <span className="font-medium">{r.openedBy.name}</span>
+                        {r.openedBy.role && (
+                          <span className="ml-1.5 text-[10px] text-ivory/40">
+                            ({r.openedBy.role === 'ADMIN' ? 'Admin' : 'Empleado'})
+                          </span>
+                        )}
+                      </td>
+                    )}
+                    <td className="px-5 py-3.5 text-xs">
+                      {r.closedBy ? (
+                        <div>
+                          <span className="text-ivory font-medium">{r.closedBy.name}</span>
+                          {r.closedBy.role && (
+                            <span className="ml-1.5 text-[10px] text-ivory/40">
+                              ({r.closedBy.role === 'ADMIN' ? 'Admin' : 'Empleado'})
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="space-y-0.5">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/25">
+                            Cierre automático
+                          </span>
+                          {subscription?.hasHR && r.lastActiveCashier && (
+                            <p className="text-[10px] text-ivory/45">
+                              Último cajero: {r.lastActiveCashier.name}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-5 py-3.5 text-ivory tabular-nums">{fmt(r.openingAmount)}</td>
                     <td className="px-5 py-3.5 text-ivory tabular-nums">{fmt(r.closingAmount)}</td>
                     <td className={`px-5 py-3.5 font-bold tabular-nums ${parseFloat(r.difference ?? '0') < 0 ? 'text-red-400' : 'text-green-400'}`}>{fmt(r.difference)}</td>
@@ -491,6 +526,19 @@ export default function CajaPage() {
                 <div><p className="text-[10px] text-ivory/50 uppercase">Efectivo</p><p className="text-sm font-bold text-ivory tabular-nums">{fmt(salesModal.summary.cash)}</p></div>
                 <div><p className="text-[10px] text-ivory/50 uppercase">Tarjeta</p><p className="text-sm font-bold text-ivory tabular-nums">{fmt(salesModal.summary.card)}</p></div>
                 <div><p className="text-[10px] text-ivory/50 uppercase">Transferencia</p><p className="text-sm font-bold text-ivory tabular-nums">{fmt(salesModal.summary.transfer)}</p></div>
+              </div>
+            )}
+
+            {subscription?.hasHR && salesModal.register.cashierSummary && salesModal.register.cashierSummary.length > 0 && (
+              <div className="px-6 py-2.5 bg-navy/40 border-b border-ivory/10 flex flex-wrap items-center gap-2">
+                <span className="text-[10px] uppercase tracking-wider font-semibold text-ivory/45">Ventas por cajero:</span>
+                {salesModal.register.cashierSummary.map((c) => (
+                  <span key={c.name} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-ivory/10 text-[11px] text-ivory">
+                    <span className="font-semibold">{c.name}</span>
+                    <span className="text-ivory/45">({c.count})</span>
+                    <span className="text-gold font-bold tabular-nums">{fmt(c.total)}</span>
+                  </span>
+                ))}
               </div>
             )}
 

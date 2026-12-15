@@ -117,6 +117,8 @@ model Tenant {
   ticketAutoSavePdf  Boolean  @default(false)
   /// Horarios de funcionamiento opcionales para apertura/cierre automático de caja y Carta Pública
   autoCashEnabled        Boolean  @default(false)
+  autoCashOpenEnabled    Boolean  @default(false)
+  autoCashCloseEnabled   Boolean  @default(false)
   menuHoursEnabled       Boolean  @default(false)
   menuOrderCutoffMinutes Int      @default(0)
   businessHours          Json?
@@ -179,6 +181,7 @@ model Tenant {
   attendanceLogs       AttendanceLog[]
   payrollTaxRules      PayrollTaxRule[]
   payrollPeriods       PayrollPeriod[]
+  linkedDevices        TenantDevice[]
 
   @@index([franchiseId])
   @@map("tenants")
@@ -1792,4 +1795,31 @@ model PlatformBillingConfig {
   updatedAt    DateTime @updatedAt
 
   @@map("platform_billing_config")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TENANT DEVICE — Dispositivos (PCs / tablets) vinculados a un comercio
+// ─────────────────────────────────────────────────────────────────────────────
+
+model TenantDevice {
+  id            String   @id @default(cuid())
+  tenantId      String
+  /// Identificador estable almacenado en el navegador de esa PC/tablet
+  deviceKey     String
+  /// Nombre legible asignado al equipo (ej: "PC Mostrador 1", "Tablet Mozos")
+  name          String
+  platform      String?
+  browser       String?
+  createdById   String?
+  createdByName String?
+  createdByRole String?
+  lastSeenAt    DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, deviceKey])
+  @@index([tenantId])
+  @@map("tenant_devices")
 }

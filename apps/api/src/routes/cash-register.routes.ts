@@ -219,7 +219,7 @@ router.get('/current', async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/caja/history — Historial de cajas cerradas
+// GET /api/caja/history — Historial de cajas cerradas (con trazabilidad de quién cerró y desglose por cajero)
 router.get('/history', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
@@ -227,13 +227,69 @@ router.get('/history', async (req: Request, res: Response) => {
       where: { tenantId, status: 'CLOSED' },
       include: {
         terminal: { select: { id: true, name: true, code: true } },
-        openedBy: { select: { name: true } },
-        closedBy: { select: { name: true } },
+        openedBy: { select: { name: true, role: true } },
+        closedBy: { select: { name: true, role: true } },
       },
       orderBy: { openedAt: 'desc' },
       take: 60,
     });
-    res.json(registers);
+
+    const registerIds = registers.map((r) => r.id);
+    const salesByRegister = registerIds.length > 0
+      ? await prisma.sale.findMany({
+          where: {
+            tenantId,
+            deletedAt: null,
+            cashRegisterId: { in: registerIds },
+          },
+          select: {
+            cashRegisterId: true,
+            total: true,
+            createdAt: true,
+            user: { select: { id: true, name: true, role: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
+
+    const byReg = new Map<string, {
+      lastActiveCashier: { name: string; role: string } | null;
+      byUser: Map<string, { name: string; role: string; count: number; total: number }>;
+    }>();
+
+    for (const s of salesByRegister) {
+      if (!s.cashRegisterId || !s.user) continue;
+      let entry = byReg.get(s.cashRegisterId);
+      if (!entry) {
+        entry = { lastActiveCashier: { name: s.user.name, role: s.user.role }, byUser: new Map() };
+        byReg.set(s.cashRegisterId, entry);
+      }
+      const prev = entry.byUser.get(s.user.id);
+      if (prev) {
+        prev.count += 1;
+        prev.total += Number(s.total);
+      } else {
+        entry.byUser.set(s.user.id, {
+          name: s.user.name,
+          role: s.user.role,
+          count: 1,
+          total: Number(s.total),
+        });
+      }
+    }
+
+    const enriched = registers.map((r) => {
+      const stats = byReg.get(r.id);
+      const isAutoClosed = !r.closedById;
+      return {
+        ...r,
+        isAutoClosed,
+        lastActiveCashier: stats?.lastActiveCashier ?? null,
+        cashierSummary: stats ? Array.from(stats.byUser.values()).sort((a, b) => b.total - a.total) : [],
+      };
+    });
+
+    res.json(enriched);
   } catch (err: unknown) {
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });

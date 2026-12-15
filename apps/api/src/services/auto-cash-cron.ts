@@ -276,13 +276,20 @@ export async function runAutoCashCheck(): Promise<void> {
   const tenants = await prisma.tenant.findMany({
     where: {
       isActive: true,
-      autoCashEnabled: true,
+      OR: [
+        { autoCashEnabled: true },
+        { autoCashOpenEnabled: true },
+        { autoCashCloseEnabled: true },
+      ],
       businessHours: { not: Prisma.JsonNull },
       subscription: { hasCashRegister: true, isBlocked: false },
     },
     select: {
       id: true,
       name: true,
+      autoCashEnabled: true,
+      autoCashOpenEnabled: true,
+      autoCashCloseEnabled: true,
       businessHours: true,
       disabledModules: true,
     },
@@ -295,12 +302,17 @@ export async function runAutoCashCheck(): Promise<void> {
     const hours = tenant.businessHours as BusinessHoursMap | null;
     const shouldBeOpen = isWithinBusinessHours(hours, now);
 
+    // Compatibilidad hacia atrás: si tenía solo autoCashEnabled=true y ambos nuevos en false, aplicamos ambos
+    const legacyBoth = tenant.autoCashEnabled && !tenant.autoCashOpenEnabled && !tenant.autoCashCloseEnabled;
+    const canAutoOpen = tenant.autoCashOpenEnabled || legacyBoth;
+    const canAutoClose = tenant.autoCashCloseEnabled || legacyBoth;
+
     const openRegisters = await prisma.cashRegister.findMany({
       where: { tenantId: tenant.id, status: 'OPEN' },
       include: { movements: true },
     });
 
-    if (shouldBeOpen && openRegisters.length === 0) {
+    if (canAutoOpen && shouldBeOpen && openRegisters.length === 0) {
       // Abrir caja automáticamente usando el usuario admin principal del comercio
       const admin = await prisma.user.findFirst({
         where: { tenantId: tenant.id, role: 'ADMIN', isActive: true, deletedAt: null },
@@ -322,7 +334,7 @@ export async function runAutoCashCheck(): Promise<void> {
 
       realtimeBus.publish(tenant.id, 'cash:updated', { entityId: created.id });
       console.log(`[AutoCash] Caja abierta automáticamente para ${tenant.name}`);
-    } else if (!shouldBeOpen && openRegisters.length > 0) {
+    } else if (canAutoClose && !shouldBeOpen && openRegisters.length > 0) {
       // Cerrar cajas abiertas al finalizar el horario de funcionamiento
       for (const reg of openRegisters) {
         const cashSalesAgg = await prisma.sale.aggregate({

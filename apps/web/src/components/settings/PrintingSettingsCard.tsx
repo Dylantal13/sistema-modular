@@ -268,29 +268,25 @@ export default function PrintingSettingsCard() {
 
   return (
     <div className="space-y-4">
-      {/* 0. Identificación de este puesto (PC) */}
-      <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
-          <Monitor className="w-4 h-4 text-gold" />
-          <div>
-            <h3 className="text-sm font-semibold text-ivory">Este puesto / PC</h3>
+      {/* 0. Referencia al dispositivo vinculado */}
+      <div className="bg-navy-light border border-gold/15 rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Monitor className="w-4 h-4 text-gold shrink-0" />
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-ivory truncate">
+              Dispositivo actual: <span className="text-gold">{settings.stationName.trim() || 'Sin vincular'}</span>
+            </p>
             <p className="text-[11px] text-ivory/45">
-              Identificá esta computadora (ej. Caja 1, Mostrador, PC Cocina). La impresora y la carpeta local se guardan para este puesto, y el formato de hoja se sincroniza en todo el negocio.
+              La impresora y carpeta local se guardan en este equipo. Administrá tus PCs y tablets desde Dispositivos vinculados.
             </p>
           </div>
         </div>
-        <div className="p-5 flex flex-col sm:flex-row sm:items-center gap-3">
-          <input
-            value={settings.stationName}
-            onChange={(e) => updateLocalSettings({ stationName: e.target.value })}
-            maxLength={40}
-            placeholder="Ej: Caja 1 - Mostrador"
-            className="flex-1 bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2.5 text-sm text-ivory placeholder:text-ivory/30 outline-none"
-          />
-          <span className="px-3 py-1.5 rounded-xl bg-white/5 border border-ivory/10 text-[11px] font-semibold text-ivory/65 whitespace-nowrap">
-            {settings.stationName.trim() ? `Puesto: ${settings.stationName.trim()}` : 'Sin nombre asignado'}
-          </span>
-        </div>
+        <a
+          href="/settings#dispositivos"
+          className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/10 hover:border-gold/35 text-[11px] font-semibold text-ivory/75 hover:text-gold transition-colors whitespace-nowrap"
+        >
+          Gestionar dispositivos →
+        </a>
       </div>
 
       {/* 1. Detección y autorización de impresoras */}

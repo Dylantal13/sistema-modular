@@ -361,7 +361,9 @@ export default function EmployeesPage() {
                   placeholder="••••"
                   className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors tracking-[0.5em] text-center"
                 />
-                <p className="text-xs text-ivory/30 mt-1">Para acceso rápido en caja sin usar email/contraseña</p>
+                <p className="text-[11px] text-ivory/45 mt-1.5 leading-relaxed">
+                  El empleado puede usar este PIN en el <strong className="text-ivory/70">Login (pestaña PIN rápido)</strong> o desde el botón <strong className="text-ivory/70">Cambiar cajero</strong> de la barra superior para tomar turno en el mostrador.
+                </p>
               </div>
             </div>
 

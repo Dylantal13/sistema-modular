@@ -71,7 +71,9 @@ function computeOrderCutoffTime(open: string, close: string, cutoffMin: number):
 
 export default function BusinessHoursCard() {
   const { tenant, subscription, refreshSession } = useAuth();
-  const [autoCashEnabled, setAutoCashEnabled] = useState(Boolean(tenant?.autoCashEnabled));
+  const legacyBoth = Boolean(tenant?.autoCashEnabled && !tenant?.autoCashOpenEnabled && !tenant?.autoCashCloseEnabled);
+  const [autoCashOpenEnabled, setAutoCashOpenEnabled] = useState(Boolean(tenant?.autoCashOpenEnabled || legacyBoth));
+  const [autoCashCloseEnabled, setAutoCashCloseEnabled] = useState(Boolean(tenant?.autoCashCloseEnabled || legacyBoth));
   const [menuHoursEnabled, setMenuHoursEnabled] = useState(Boolean(tenant?.menuHoursEnabled));
   const [menuOrderCutoffMinutes, setMenuOrderCutoffMinutes] = useState<number>(
     Number(tenant?.menuOrderCutoffMinutes ?? 0),
@@ -80,12 +82,16 @@ export default function BusinessHoursCard() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setAutoCashEnabled(Boolean(tenant?.autoCashEnabled));
+    const both = Boolean(tenant?.autoCashEnabled && !tenant?.autoCashOpenEnabled && !tenant?.autoCashCloseEnabled);
+    setAutoCashOpenEnabled(Boolean(tenant?.autoCashOpenEnabled || both));
+    setAutoCashCloseEnabled(Boolean(tenant?.autoCashCloseEnabled || both));
     setMenuHoursEnabled(Boolean(tenant?.menuHoursEnabled));
     setMenuOrderCutoffMinutes(Number(tenant?.menuOrderCutoffMinutes ?? 0));
     setHours(mergeHours(tenant?.businessHours));
   }, [
     tenant?.autoCashEnabled,
+    tenant?.autoCashOpenEnabled,
+    tenant?.autoCashCloseEnabled,
     tenant?.menuHoursEnabled,
     tenant?.menuOrderCutoffMinutes,
     tenant?.businessHours,
@@ -105,7 +111,9 @@ export default function BusinessHoursCard() {
     try {
       const clampedCutoff = Math.max(0, Math.min(240, Math.floor(Number(menuOrderCutoffMinutes) || 0)));
       await api.patch('/auth/tenant', {
-        autoCashEnabled,
+        autoCashEnabled: autoCashOpenEnabled || autoCashCloseEnabled,
+        autoCashOpenEnabled,
+        autoCashCloseEnabled,
         menuHoursEnabled,
         menuOrderCutoffMinutes: clampedCutoff,
         businessHours: hours,
@@ -135,38 +143,73 @@ export default function BusinessHoursCard() {
         {/* Switches de aplicación: Caja automática y Carta Pública */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {subscription?.hasCashRegister && (
-            <div
-              className={`rounded-xl border p-3.5 flex items-start justify-between gap-3 transition-colors ${
-                autoCashEnabled
-                  ? 'bg-emerald-500/8 border-emerald-500/35'
-                  : 'bg-navy/60 border-ivory/10'
-              }`}
-            >
-              <div className="flex items-start gap-2.5 min-w-0">
-                <Wallet className={`w-4 h-4 mt-0.5 shrink-0 ${autoCashEnabled ? 'text-emerald-400' : 'text-ivory/45'}`} />
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-ivory">Caja automática</p>
-                  <p className="text-[11px] text-ivory/50 mt-0.5">
-                    Abre y cierra la caja automáticamente según estos horarios.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={autoCashEnabled}
-                onClick={() => setAutoCashEnabled((v) => !v)}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                  autoCashEnabled ? 'bg-emerald-500' : 'bg-white/20'
+            <>
+              <div
+                className={`rounded-xl border p-3.5 flex items-start justify-between gap-3 transition-colors ${
+                  autoCashOpenEnabled
+                    ? 'bg-emerald-500/8 border-emerald-500/35'
+                    : 'bg-navy/60 border-ivory/10'
                 }`}
               >
-                <span
-                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                    autoCashEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Wallet className={`w-4 h-4 mt-0.5 shrink-0 ${autoCashOpenEnabled ? 'text-emerald-400' : 'text-ivory/45'}`} />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ivory">Apertura automática de caja</p>
+                    <p className="text-[11px] text-ivory/50 mt-0.5">
+                      Abre la caja automáticamente al comenzar el horario del día.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoCashOpenEnabled}
+                  onClick={() => setAutoCashOpenEnabled((v) => !v)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                    autoCashOpenEnabled ? 'bg-emerald-500' : 'bg-white/20'
                   }`}
-                />
-              </button>
-            </div>
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                      autoCashOpenEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div
+                className={`rounded-xl border p-3.5 flex items-start justify-between gap-3 transition-colors ${
+                  autoCashCloseEnabled
+                    ? 'bg-amber-500/8 border-amber-500/35'
+                    : 'bg-navy/60 border-ivory/10'
+                }`}
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Wallet className={`w-4 h-4 mt-0.5 shrink-0 ${autoCashCloseEnabled ? 'text-amber-400' : 'text-ivory/45'}`} />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ivory">Cierre automático de caja</p>
+                    <p className="text-[11px] text-ivory/50 mt-0.5">
+                      Cierra automáticamente al finalizar el horario (si preferís que cierre el cajero con arqueo, dejalo apagado).
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoCashCloseEnabled}
+                  onClick={() => setAutoCashCloseEnabled((v) => !v)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                    autoCashCloseEnabled ? 'bg-amber-500' : 'bg-white/20'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                      autoCashCloseEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            </>
           )}
 
           {subscription?.hasMenu && (
