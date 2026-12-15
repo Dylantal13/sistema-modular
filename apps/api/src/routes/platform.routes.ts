@@ -813,7 +813,17 @@ const subscriptionUpdateSchema = z.object({
   isActive: z.boolean().optional(),
   price: nullableNumberSchema,
   currency: z.string().optional(),
-  paymentStatus: z.enum(['paid', 'pending', 'overdue', 'cancelled']).optional(),
+  paymentStatus: z.preprocess(
+    (v) => {
+      if (typeof v !== 'string') return v;
+      const norm = v.trim().toLowerCase();
+      if (norm === 'active' || norm === 'ok' || norm === 'approved') return 'paid';
+      if (norm === 'grace' || norm === 'past_due') return 'overdue';
+      if (norm === 'blocked' || norm === 'suspended') return 'cancelled';
+      return norm;
+    },
+    z.enum(['paid', 'pending', 'overdue', 'cancelled']).optional(),
+  ),
   lastPaymentDate: flexibleDateSchema,
   paymentDueDate: flexibleDateSchema,
   startsAt: flexibleDateSchema,

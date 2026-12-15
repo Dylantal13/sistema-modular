@@ -196,7 +196,14 @@ export default function TenantDetailPage() {
     setPlanEnum(normalizePlanKey(sub.plan));
     setSelectedPlanId(sub.planId ?? tenantPlanId ?? '');
     setPrice(sub.price != null ? String(sub.price) : '');
-    setPaymentStatus(sub.paymentStatus || 'pending');
+    const rawStatus = (sub.paymentStatus || 'pending').toLowerCase();
+    const normalizedStatus =
+      rawStatus === 'active' || rawStatus === 'ok' || rawStatus === 'approved'
+        ? 'paid'
+        : ['paid', 'pending', 'overdue', 'cancelled'].includes(rawStatus)
+          ? rawStatus
+          : 'pending';
+    setPaymentStatus(normalizedStatus);
     setPaymentDueDate(sub.paymentDueDate ? String(sub.paymentDueDate).slice(0, 10) : '');
     setLastPaymentDate(sub.lastPaymentDate ? String(sub.lastPaymentDate).slice(0, 10) : '');
     setSubActive(!!sub.isActive);
