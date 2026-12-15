@@ -179,7 +179,15 @@ function notifyCustomerOrderStatus(
   }
 
   if (!msg) return;
-  sendWhatsAppMessage(tenant.id, digits, msg).catch(() => {});
+  sendWhatsAppMessage(tenant.id, digits, msg)
+    .then((res) => {
+      if (!res.success) {
+        console.warn(`[Menu WA] No se pudo avisar al cliente ${digits} (pedido #${order.orderNumber}, estado ${nextStatus}): ${res.error}`);
+      }
+    })
+    .catch((err) => {
+      console.warn(`[Menu WA] Error enviando aviso a ${digits}:`, err);
+    });
 }
 
 // POST /api/menu/public/:slug/orders — Enviar pedido desde la Carta QR

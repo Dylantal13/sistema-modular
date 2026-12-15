@@ -215,6 +215,49 @@ export async function getOrCreateConnection(tenantId: string): Promise<{
   return { ...result, phoneNumber: session.phoneNumber };
 }
 
+/**
+ * Normaliza un número de teléfono (con soporte especial para celulares de Argentina:
+ * 1155551234, 011 15 5555-1234, 541155551234, +54 9 11 5555-1234, etc.)
+ * y resuelve el JID real en WhatsApp mediante `sock.onWhatsApp`.
+ */
+async function resolveWhatsAppJid(sock: WASocket, rawPhone: string): Promise<string> {
+  let digits = rawPhone.replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0') && digits.length >= 10 && digits.length <= 13) {
+    digits = digits.slice(1);
+  }
+
+  // Quitar "15" intermedio típico de Argentina (ej: 11 15 55551234 -> 1155551234)
+  if (!digits.startsWith('54') && digits.length === 12) {
+    if (digits.startsWith('1115')) digits = '11' + digits.slice(4);
+    else if (digits.slice(3, 5) === '15') digits = digits.slice(0, 3) + digits.slice(5);
+    else if (digits.slice(4, 6) === '15') digits = digits.slice(0, 4) + digits.slice(6);
+  }
+
+  const candidates: string[] = [];
+  if (digits.length === 10) {
+    // Número argentino sin código de país (ej. 1155551234)
+    candidates.push(`549${digits}`, `54${digits}`);
+  } else if (digits.startsWith('54') && !digits.startsWith('549') && digits.length === 12) {
+    // 54 + 10 dígitos sin el 9 móvil
+    candidates.push(`549${digits.slice(2)}`, digits);
+  } else if (digits.startsWith('549') && digits.length === 13) {
+    candidates.push(digits, `54${digits.slice(3)}`);
+  } else {
+    candidates.push(digits);
+  }
+
+  try {
+    const results = await sock.onWhatsApp(...candidates);
+    const match = results?.find((r) => r?.exists && r?.jid);
+    if (match?.jid) return match.jid;
+  } catch {
+    // Si onWhatsApp falla, usar el candidato principal normalizado
+  }
+
+  return `${candidates[0]}@s.whatsapp.net`;
+}
+
 export async function sendWhatsAppMessage(
   tenantId: string,
   to: string,
@@ -230,7 +273,7 @@ export async function sendWhatsAppMessage(
   }
 
   try {
-    const jid = `${to.replace(/\D/g, '')}@s.whatsapp.net`;
+    const jid = await resolveWhatsAppJid(session.sock!, to);
     await session.sock!.sendMessage(jid, { text: message });
     return { success: true };
   } catch (err: unknown) {
@@ -256,7 +299,7 @@ export async function sendWhatsAppPdf(
   }
 
   try {
-    const jid = `${to.replace(/\D/g, '')}@s.whatsapp.net`;
+    const jid = await resolveWhatsAppJid(session.sock!, to);
     await session.sock!.sendMessage(jid, {
       document: pdfBuffer,
       fileName: filename,
