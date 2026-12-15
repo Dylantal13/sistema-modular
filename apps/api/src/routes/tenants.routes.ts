@@ -46,8 +46,24 @@ const signupSchema = z.object({
   customModules:   z.array(z.string()).optional().default([]),
   billingCycle:    z.enum(['MONTHLY', 'ANNUAL']).optional().default('MONTHLY'),
   businessPreset:  z.string().trim().max(60).optional(),
-  receiptDataUrl:  z.string().max(5_000_000, 'El comprobante es demasiado pesado (máx 4MB)').optional(),
+  receiptDataUrl:  z.string().min(20, 'Debés adjuntar el comprobante de transferencia para completar el registro').max(5_000_000, 'El comprobante es demasiado pesado (máx 4MB)'),
   receiptFileName: z.string().max(180).optional(),
+});
+
+// GET /api/tenants/check-slug?slug=mi-comercio — Verifica disponibilidad del slug antes de elegir plan
+router.get('/check-slug', async (req: Request, res: Response) => {
+  try {
+    const slug = String(req.query.slug ?? '').trim().toLowerCase();
+    if (!/^[a-z0-9-]{2,40}$/.test(slug)) {
+      res.status(400).json({ available: false, error: 'Solo minúsculas, números y guiones (2 a 40 caracteres).' });
+      return;
+    }
+    const existing = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } });
+    res.json({ available: !existing });
+  } catch (err) {
+    console.error('[GET /tenants/check-slug]', err);
+    res.status(500).json({ available: false, error: 'Error al verificar disponibilidad' });
+  }
 });
 
 router.post('/signup', signupLimiter, async (req: Request, res: Response) => {

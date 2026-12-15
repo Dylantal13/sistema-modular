@@ -13,11 +13,23 @@ import {
   fmtARS,
 } from '@/lib/plan-catalog';
 
+export interface InitialSignupData {
+  storeName: string;
+  slug: string;
+  storeEmail?: string;
+  storePhone?: string;
+  adminName: string;
+  adminEmail: string;
+  adminPassword: string;
+  businessPreset?: string;
+}
+
 interface BankTransferModalProps {
   mode: 'signup' | 'upgrade' | 'renewal';
   plan: PlanTierUI;
   billingCycle: 'MONTHLY' | 'ANNUAL';
   customModules?: string[];
+  initialSignupData?: InitialSignupData;
   onClose: () => void;
   onSuccess?: () => void;
 }
@@ -37,6 +49,7 @@ export default function BankTransferModal({
   plan,
   billingCycle,
   customModules,
+  initialSignupData,
   onClose,
   onSuccess,
 }: BankTransferModalProps) {
@@ -68,14 +81,21 @@ export default function BankTransferModal({
 
   // Signup credentials (only for mode === 'signup')
   const [form, setForm] = useState({
-    storeName: '',
-    slug: '',
-    storePhone: '',
-    adminName: '',
-    adminEmail: '',
-    adminPassword: '',
+    storeName: initialSignupData?.storeName ?? '',
+    slug: initialSignupData?.slug ?? '',
+    storePhone: initialSignupData?.storePhone ?? '',
+    adminName: initialSignupData?.adminName ?? '',
+    adminEmail: initialSignupData?.adminEmail ?? '',
+    adminPassword: initialSignupData?.adminPassword ?? '',
   });
-  const [slugTouched, setSlugTouched] = useState(false);
+  const [slugTouched, setSlugTouched] = useState(Boolean(initialSignupData?.slug));
+  const hasPreloadedSignup = Boolean(
+    mode === 'signup' &&
+    initialSignupData?.storeName &&
+    initialSignupData?.adminName &&
+    initialSignupData?.adminEmail &&
+    initialSignupData?.adminPassword,
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,8 +172,8 @@ export default function BankTransferModal({
     }
   };
 
-  const handleSignupSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSignupSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!receiptDataUrl) {
       setError('Falta subir el comprobante de transferencia.');
       return;
@@ -172,11 +192,12 @@ export default function BankTransferModal({
         body: JSON.stringify({
           storeName: form.storeName.trim(),
           slug: (form.slug || toSlug(form.storeName)).trim(),
-          storeEmail: form.adminEmail.trim(),
+          storeEmail: (initialSignupData?.storeEmail || form.adminEmail).trim(),
           storePhone: form.storePhone.trim() || undefined,
           adminName: form.adminName.trim(),
           adminEmail: form.adminEmail.trim().toLowerCase(),
           adminPassword: form.adminPassword,
+          ...(initialSignupData?.businessPreset ? { businessPreset: initialSignupData.businessPreset } : {}),
           planKey: plan.key,
           ...(customModules && customModules.length > 0 ? { customModules } : {}),
           billingCycle,
@@ -206,7 +227,7 @@ export default function BankTransferModal({
     }
   };
 
-  const totalSteps = mode === 'signup' ? 3 : 2;
+  const totalSteps = mode === 'signup' && !hasPreloadedSignup ? 3 : 2;
 
   return (
     <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -451,6 +472,16 @@ export default function BankTransferModal({
                       >
                         {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                         {mode === 'renewal' ? 'Enviar comprobante para verificación' : `Confirmar y activar Plan ${plan.name}`}
+                      </button>
+                    ) : hasPreloadedSignup ? (
+                      <button
+                        type="button"
+                        disabled={!receiptDataUrl || submitting}
+                        onClick={() => handleSignupSubmit()}
+                        className="flex-1 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-45"
+                      >
+                        {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                        Confirmar y crear mi comercio
                       </button>
                     ) : (
                       <button
