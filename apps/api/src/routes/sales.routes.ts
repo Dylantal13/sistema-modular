@@ -7,6 +7,7 @@ import { sanitizeTextOrNull } from '../lib/sanitize';
 import { validateIdempotencyKey } from '../lib/idempotency';
 import { realtimeBus } from '../lib/realtime';
 import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
+import { applyLoyaltyForSaleTx, reverseLoyaltyForSaleTx } from '../services/loyalty.service';
 
 const router = Router();
 
@@ -28,6 +29,8 @@ const createSaleSchema = z.object({
   tableSessionId: z.string().optional().nullable(),
   assignTurn: z.boolean().optional(),
   sendToOrders: z.boolean().optional(),
+  clientId: z.string().optional().nullable(),
+  redeemRewardId: z.string().optional().nullable(),
 });
 
 const saleWhereClause = (tenantId: string) => ({
@@ -150,7 +153,7 @@ router.post('/', async (req: Request, res: Response) => {
       if (openRegs.length === 1) resolvedCashRegisterId = openRegs[0].id;
     }
 
-    const { sale, createdOrderId, createdOrderNumber } = await prisma.$transaction(async (tx) => {
+    const { sale, createdOrderId, createdOrderNumber, loyalty } = await prisma.$transaction(async (tx) => {
       // Descuento atómico de stock (INVENTORY físico y MENU con trackMenuStock)
       await deductProductStockTx(
         tx,
@@ -202,6 +205,7 @@ router.post('/', async (req: Request, res: Response) => {
         data: {
           tenantId,
           userId,
+          clientId: body.clientId || null,
           paymentMethod: body.paymentMethod,
           discount: body.discount,
           notes: sanitizedNotes,
@@ -216,6 +220,58 @@ router.post('/', async (req: Request, res: Response) => {
         include: { items: true },
       });
 
+      let loyaltyResult: {
+        pointsEarned: number;
+        pointsRedeemed: number;
+        rewardDiscount: number;
+        rewardAppliedName: string | null;
+        newBalance: number;
+      } | null = null;
+
+      let finalSale = createdSale;
+      let finalTotal = total;
+
+      if (body.clientId) {
+        const orderRef = turnNumber ? `Ticket #${String(turnNumber).padStart(3, '0')}` : `Venta #${createdSale.id.slice(-6).toUpperCase()}`;
+        const loyaltyItems = itemsData.map((it) => {
+          const prod = products.find((p) => p.id === it.productId);
+          return {
+            productId: it.productId,
+            categoryId: prod?.categoryId ?? null,
+            quantity: it.quantity,
+            unitPrice: it.unitPrice,
+          };
+        });
+        const saleSubtotal = itemsData.reduce((acc, it) => acc + it.subtotal, 0);
+        loyaltyResult = await applyLoyaltyForSaleTx(tx, {
+          tenantId,
+          clientId: body.clientId,
+          saleId: createdSale.id,
+          orderRef,
+          items: loyaltyItems,
+          subtotal: saleSubtotal,
+          manualDiscount: body.discount,
+          redeemRewardId: body.redeemRewardId || null,
+          createdById: userId,
+        });
+
+        const totalDiscount = body.discount + loyaltyResult.rewardDiscount;
+        finalTotal = Math.max(0, saleSubtotal - totalDiscount);
+
+        finalSale = await tx.sale.update({
+          where: { id: createdSale.id },
+          data: {
+            discount: totalDiscount,
+            total: finalTotal,
+            pointsEarned: loyaltyResult.pointsEarned,
+            pointsRedeemed: loyaltyResult.pointsRedeemed,
+            rewardAppliedName: loyaltyResult.rewardAppliedName,
+            rewardDiscount: loyaltyResult.rewardDiscount,
+          },
+          include: { items: true },
+        });
+      }
+
       let orderId: string | null = null;
       let orderNum: number | null = null;
       if (shouldSendToOrders && turnNumber !== null) {
@@ -229,17 +285,24 @@ router.post('/', async (req: Request, res: Response) => {
             subtotal: it.subtotal,
           };
         });
+        const linkedClient = body.clientId
+          ? await tx.client.findFirst({ where: { id: body.clientId, tenantId }, select: { name: true, phone: true } })
+          : null;
         const createdOrder = await tx.menuOrder.create({
           data: {
             tenantId,
             orderNumber: turnNumber,
             orderType: 'TAKEAWAY',
-            customerName: 'Mostrador (POS)',
+            customerName: linkedClient?.name || 'Mostrador (POS)',
+            customerPhone: linkedClient?.phone || null,
+            clientId: body.clientId || null,
+            pointsEarned: loyaltyResult?.pointsEarned ?? 0,
+            pointsAwarded: Boolean(body.clientId),
             status: 'PENDING',
             items: orderItemsJson,
-            total,
+            total: finalTotal,
             notes: sanitizedNotes,
-            saleId: createdSale.id,
+            saleId: finalSale.id,
           },
           select: { id: true, orderNumber: true },
         });
@@ -247,7 +310,7 @@ router.post('/', async (req: Request, res: Response) => {
         orderNum = createdOrder.orderNumber;
       }
 
-      return { sale: createdSale, createdOrderId: orderId, createdOrderNumber: orderNum };
+      return { sale: finalSale, createdOrderId: orderId, createdOrderNumber: orderNum, loyalty: loyaltyResult };
     });
 
     realtimeBus.publish(tenantId, 'sale:created', { entityId: sale.id, actorId: userId });
@@ -271,13 +334,20 @@ router.post('/', async (req: Request, res: Response) => {
       },
     });
 
-    res.status(201).json({ ...sale, orderNumber: createdOrderNumber, menuOrderId: createdOrderId });
+    res.status(201).json({ ...sale, orderNumber: createdOrderNumber, menuOrderId: createdOrderId, loyalty });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
       res.status(400).json({ error: 'Datos inválidos', details: err.errors });
       return;
     }
-    if (err instanceof StockValidationError || (err instanceof Error && err.message.startsWith('Stock insuficiente'))) {
+    if (
+      err instanceof StockValidationError ||
+      (err instanceof Error && (
+        err.message.startsWith('Stock insuficiente') ||
+        err.message.startsWith('Saldo insuficiente') ||
+        err.message.startsWith('La recompensa')
+      ))
+    ) {
       res.status(422).json({ error: err.message });
       return;
     }
@@ -312,6 +382,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
         select: { productId: true, quantity: true },
       });
       await restoreProductStockTx(tx, tenantId, saleItemsToRestore);
+      await reverseLoyaltyForSaleTx(tx, { tenantId, saleId: req.params.id, createdById: userId });
     });
     realtimeBus.publish(tenantId, 'menu:updated', { entityId: req.params.id, actorId: userId });
 

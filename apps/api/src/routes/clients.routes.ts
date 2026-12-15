@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
+import { normalizePhone, generateNextCustomerCodeTx, getTenantLoyaltyConfig } from '../services/loyalty.service';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
@@ -31,23 +32,43 @@ router.get('/', async (req: Request, res: Response) => {
     const where: any = { tenantId, isActive: true, deletedAt: null };
     if (active === 'inactive') { where.isActive = false; delete where.deletedAt; }
     if (search) {
+      const digits = search.replace(/\D/g, '');
       where.OR = [
         { name: { contains: search, mode: 'insensitive' } },
         { email: { contains: search, mode: 'insensitive' } },
         { document: { contains: search, mode: 'insensitive' } },
+        { customerCode: { contains: search, mode: 'insensitive' } },
+        { phone: { contains: search, mode: 'insensitive' } },
+        ...(digits.length >= 3 ? [{ phoneNormalized: { contains: digits } }] : []),
       ];
     }
 
-    const [clients, total] = await Promise.all([
+    const [clients, total, loyaltyCfg] = await Promise.all([
       prisma.client.findMany({
         where, skip: (page - 1) * limit, take: limit,
         orderBy: { name: 'asc' },
         include: { creditAccount: { select: { id: true, limit: true, balance: true, isActive: true } } },
       }),
       prisma.client.count({ where }),
+      getTenantLoyaltyConfig(tenantId),
     ]);
 
-    res.json({ clients, total, page, limit, totalPages: Math.ceil(total / limit) });
+    const minRewardCost = loyaltyCfg.rewards.length > 0
+      ? Math.min(...loyaltyCfg.rewards.map((r) => r.pointsCost))
+      : null;
+
+    res.json({
+      clients,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      loyalty: {
+        isEnabled: loyaltyCfg.program.isEnabled,
+        pointsLabel: loyaltyCfg.program.pointsLabel,
+        minRewardCost,
+      },
+    });
   } catch (err) { console.error(err); res.status(500).json({ error: 'Error interno' }); }
 });
 
@@ -92,8 +113,24 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const data = clientSchema.parse(req.body);
-    const client = await prisma.client.create({
-      data: { tenantId, ...data, email: data.email || null, phone: data.phone || null, document: data.document || null, address: data.address || null, notes: data.notes || null, tags: data.tags || null } as any,
+    const phoneNorm = normalizePhone(data.phone);
+    const client = await prisma.$transaction(async (tx) => {
+      const customerCode = await generateNextCustomerCodeTx(tx, tenantId);
+      return tx.client.create({
+        data: {
+          tenantId,
+          customerCode,
+          ...data,
+          email: data.email || null,
+          phone: data.phone || null,
+          phoneNormalized: phoneNorm,
+          document: data.document || null,
+          address: data.address || null,
+          notes: data.notes || null,
+          tags: data.tags || null,
+          source: 'MANUAL',
+        } as any,
+      });
     });
     await prisma.auditLog.create({
       data: { tenantId, userId, action: 'CREATE', entity: 'Client', entityId: client.id, newValues: data as object } as any,
@@ -110,9 +147,13 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const data = clientSchema.partial().parse(req.body);
+    const updatePayload: Record<string, unknown> = { ...data };
+    if (data.phone !== undefined) {
+      updatePayload.phoneNormalized = normalizePhone(data.phone);
+    }
     const client = await prisma.client.updateMany({
       where: { id: req.params.id, tenantId },
-      data: data as any,
+      data: updatePayload as any,
     });
     if (client.count === 0) { res.status(404).json({ error: 'Cliente no encontrado' }); return; }
     await prisma.auditLog.create({

@@ -294,6 +294,7 @@ export default function TenantDetailPage() {
       out.hasMobileApp = true;
       out.hasMenu = true;
       out.hasOnlineOrders = true;
+      out.hasCRM = true;
       return out;
     }
     if (tier === 'PLUS') {

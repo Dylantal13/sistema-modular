@@ -31,6 +31,13 @@ export interface PrintableTicketData {
   cancelledByName?: string | null;
   cancelReason?: string | null;
   cancelledAtLabel?: string | null;
+  loyaltySummary?: {
+    pointsEarned: number;
+    pointsRedeemed: number;
+    newBalance: number;
+    rewardName?: string | null;
+    pointsLabel?: string;
+  } | null;
 }
 
 const SETTINGS_KEY = 'sm_ticket_print_settings_v1';
@@ -885,6 +892,17 @@ export function buildTicketPdfBlob(ticket: PrintableTicketData, settings: Ticket
     'F2',
   );
   pushWrapped(`Pago: ${ticket.paymentMethodLabel}`);
+  if (ticket.loyaltySummary && !ticket.isCancelled) {
+    const lbl = ticket.loyaltySummary.pointsLabel || 'pts';
+    push(sep);
+    if (ticket.loyaltySummary.pointsRedeemed > 0) {
+      pushWrapped(`Canje: ${ticket.loyaltySummary.rewardName || 'Premio'} (-${ticket.loyaltySummary.pointsRedeemed} ${lbl})`);
+    }
+    if (ticket.loyaltySummary.pointsEarned > 0) {
+      pushWrapped(`Puntos ganados: +${ticket.loyaltySummary.pointsEarned} ${lbl}`);
+    }
+    pushWrapped(`Nuevo saldo: ${ticket.loyaltySummary.newBalance} ${lbl}`, 'F2');
+  }
   push(sep);
   if (ticket.isCancelled) {
     push(centerLine('COMPROBANTE DE ANULACION', maxChars), 'F2');
@@ -1216,6 +1234,10 @@ export function openBrowserPrintTicket(ticket: PrintableTicketData, settings = g
     <div class="sep"></div>
     <table><tr class="tot"><td>${ticket.isCancelled ? 'TOTAL ANULADO' : 'TOTAL'}</td><td style="text-align:right;">${esc(fmtARS(ticket.total))}</td></tr></table>
     <div style="margin-top:4px;">Medio de pago: ${esc(ticket.paymentMethodLabel)}</div>
+    ${ticket.loyaltySummary && !ticket.isCancelled ? `<div class="sep"></div>
+      ${ticket.loyaltySummary.pointsRedeemed > 0 ? `<div>Canje: ${esc(ticket.loyaltySummary.rewardName || 'Premio')} (-${ticket.loyaltySummary.pointsRedeemed} ${esc(ticket.loyaltySummary.pointsLabel || 'pts')})</div>` : ''}
+      ${ticket.loyaltySummary.pointsEarned > 0 ? `<div>Puntos ganados: <strong>+${ticket.loyaltySummary.pointsEarned} ${esc(ticket.loyaltySummary.pointsLabel || 'pts')}</strong></div>` : ''}
+      <div><strong>Nuevo saldo: ${ticket.loyaltySummary.newBalance} ${esc(ticket.loyaltySummary.pointsLabel || 'pts')}</strong></div>` : ''}
     <div class="sep"></div>
     <div class="c">${ticket.isCancelled ? '<strong>COMPROBANTE DE ANULACIÓN</strong>' : `<div style="font-size:10px;font-weight:bold;margin-bottom:4px;">DOCUMENTO NO VÁLIDO COMO FACTURA</div>${esc(settings.footerText || '¡Gracias por tu compra!')}`}</div>
     <script>window.onload=function(){window.print();setTimeout(function(){window.close();},400);};</script>

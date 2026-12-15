@@ -29,6 +29,10 @@ import {
   type PrintableInvoiceData,
 } from '@/lib/ticket-printer';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
+import PosClientLoyaltyBox, {
+  type PosSelectedClient,
+  type PosLoyaltyPreview,
+} from '@/components/pos/PosClientLoyaltyBox';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -202,6 +206,14 @@ export default function POSPage() {
         paymentMethod: PaymentMethod;
         turnNumber?: number | null;
         menuOrderId?: string | null;
+        customerName?: string | null;
+        loyalty?: {
+          pointsEarned: number;
+          pointsRedeemed: number;
+          newBalance: number;
+          rewardAppliedName?: string | null;
+          pointsLabel?: string;
+        } | null;
       },
       isReprint = false,
     ): PrintableTicketData => ({
@@ -211,7 +223,7 @@ export default function POSPage() {
       storePhone: tenant?.phone ?? null,
       ticketNumber: res.id.slice(-10).toUpperCase(),
       orderNumber: res.turnNumber ?? null,
-      customerName: res.menuOrderId ? 'Mostrador (POS)' : null,
+      customerName: res.customerName || (res.menuOrderId ? 'Mostrador (POS)' : null),
       dateLabel: new Date().toLocaleString('es-AR'),
       createdAt: new Date(),
       paymentMethodLabel: PAYMENT_OPTIONS.find((p) => p.value === res.paymentMethod)?.label ?? res.paymentMethod,
@@ -223,6 +235,15 @@ export default function POSPage() {
       })),
       total: res.total,
       isReprint,
+      loyaltySummary: res.loyalty
+        ? {
+            pointsEarned: res.loyalty.pointsEarned,
+            pointsRedeemed: res.loyalty.pointsRedeemed,
+            newBalance: res.loyalty.newBalance,
+            rewardName: res.loyalty.rewardAppliedName ?? null,
+            pointsLabel: res.loyalty.pointsLabel || 'pts',
+          }
+        : null,
     }),
     [tenant?.name, tenant?.address, tenant?.phone],
   );
@@ -251,6 +272,11 @@ export default function POSPage() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [notes,         setNotes]         = useState('');
 
+  // ── Cliente & Puntos de fidelidad (opcional en ticket) ────────────────
+  const [selectedClient, setSelectedClient] = useState<PosSelectedClient | null>(null);
+  const [selectedRewardId, setSelectedRewardId] = useState<string | null>(null);
+  const [loyaltyPreview, setLoyaltyPreview] = useState<PosLoyaltyPreview | null>(null);
+
   // ── Submit state ──────────────────────────────────────────────────────
   const [isProcessing, setIsProcessing] = useState(false);
   const [saleResult,   setSaleResult]   = useState<{
@@ -260,6 +286,15 @@ export default function POSPage() {
     paymentMethod: PaymentMethod;
     turnNumber?: number | null;
     menuOrderId?: string | null;
+    customerName?: string | null;
+    loyalty?: {
+      pointsEarned: number;
+      pointsRedeemed: number;
+      rewardDiscount: number;
+      rewardAppliedName: string | null;
+      newBalance: number;
+      pointsLabel?: string;
+    } | null;
     pdfSaved?: boolean;
     printCount?: number;
     emittedInvoice?: PrintableInvoiceData | null;
@@ -587,7 +622,8 @@ export default function POSPage() {
 
   const manualDiscount = Math.max(parseFloat(discount) || 0, 0);
   const discountAmount = Math.min(promosDiscountTotal + manualDiscount, subtotal);
-  const total          = subtotal - discountAmount;
+  const loyaltyRewardDiscount = Math.min(loyaltyPreview?.selectedRewardDiscount ?? 0, Math.max(0, subtotal - discountAmount));
+  const total          = Math.max(0, subtotal - discountAmount - loyaltyRewardDiscount);
   const cashNum        = parseFloat(cashReceived) || 0;
   const change         = cashNum > 0 ? cashNum - total : null;
 
@@ -690,7 +726,19 @@ export default function POSPage() {
     try {
       const promoSummary = appliedPromos.length > 0 ? `Promos: ${appliedPromos.map((p) => p.name).join(' + ')}` : '';
       const finalNotes = [notes.trim(), promoSummary].filter(Boolean).join(' · ') || undefined;
-      const { data } = await api.post<{ id: string; total: string; turnNumber?: number | null; menuOrderId?: string | null }>('/sales', {
+      const { data } = await api.post<{
+        id: string;
+        total: string;
+        turnNumber?: number | null;
+        menuOrderId?: string | null;
+        loyalty?: {
+          pointsEarned: number;
+          pointsRedeemed: number;
+          rewardDiscount: number;
+          rewardAppliedName: string | null;
+          newBalance: number;
+        } | null;
+      }>('/sales', {
         paymentMethod,
         discount:  discountAmount,
         notes:     finalNotes,
@@ -699,6 +747,8 @@ export default function POSPage() {
         cashRegisterId: selectedCashRegisterId || undefined,
         assignTurn: posTurnEnabled ? assignTurn : false,
         sendToOrders: pedidosEnabled && sendToOrders && !selectedTable,
+        clientId: selectedClient?.id ?? null,
+        redeemRewardId: selectedRewardId ?? null,
       });
       const nextSaleResult = {
         id: data.id,
@@ -707,6 +757,10 @@ export default function POSPage() {
         paymentMethod,
         turnNumber: data.turnNumber ?? null,
         menuOrderId: data.menuOrderId ?? null,
+        customerName: selectedClient?.name ?? null,
+        loyalty: data.loyalty
+          ? { ...data.loyalty, pointsLabel: loyaltyPreview?.pointsLabel || 'pts' }
+          : null,
         pdfSaved: false,
         printCount: 0,
         emittedInvoice: null as PrintableInvoiceData | null,
@@ -969,6 +1023,9 @@ export default function POSPage() {
     setNotes('');
     setPaymentMethod('CASH');
     setCashReceived('');
+    setSelectedClient(null);
+    setSelectedRewardId(null);
+    setLoyaltyPreview(null);
     setSaleResult(null);
     setSubmitError(null);
     loadCatalog();   // recarga stock actualizado
@@ -1312,6 +1369,30 @@ export default function POSPage() {
           )}
         </div>
 
+        {/* Bloque Cliente y Puntos de fidelidad (siempre disponible, nunca bloquea venta directa) */}
+        {!saleResult && (
+          <div className="flex-shrink-0 px-4 py-2.5 border-b border-gold/10 bg-navy/40">
+            <PosClientLoyaltyBox
+              selectedClient={selectedClient}
+              onSelectClient={setSelectedClient}
+              selectedRewardId={selectedRewardId}
+              onSelectRewardId={setSelectedRewardId}
+              cartItems={cart.map((i) => {
+                const prod = products.find((p) => p.id === i.productId);
+                return {
+                  productId: i.productId,
+                  categoryId: prod?.category?.id ?? null,
+                  quantity: i.qty,
+                  unitPrice: i.price,
+                };
+              })}
+              subtotal={subtotal}
+              manualDiscount={discountAmount}
+              onPreviewChange={setLoyaltyPreview}
+            />
+          </div>
+        )}
+
         {/* Selector de Mesa en vivo (sincronizado con /mesas y KDS) */}
         {tablesEnabled && tables.length > 0 && !saleResult && (
           <div className="flex-shrink-0 px-4 py-2.5 border-b border-gold/10 bg-navy/50 space-y-2">
@@ -1379,6 +1460,22 @@ export default function POSPage() {
               <div className="w-full bg-green-500/10 border border-green-500/20 rounded-2xl p-4 text-center">
                 <p className="text-xs text-green-400/60 mb-1">Vuelto a entregar</p>
                 <p className="text-2xl font-bold text-green-400">{fmt(change)}</p>
+              </div>
+            )}
+            {saleResult.loyalty && (saleResult.loyalty.pointsEarned > 0 || saleResult.loyalty.pointsRedeemed > 0) && (
+              <div className="w-full rounded-2xl bg-gold/10 border border-gold/25 px-4 py-3 text-center space-y-1">
+                <p className="text-xs font-bold text-gold">
+                  {saleResult.customerName ? `${saleResult.customerName} · ` : ''}Programa de puntos
+                </p>
+                <div className="flex items-center justify-center gap-3 text-xs font-semibold flex-wrap">
+                  {saleResult.loyalty.pointsEarned > 0 && (
+                    <span className="text-emerald-300">+{saleResult.loyalty.pointsEarned} {saleResult.loyalty.pointsLabel || 'pts'} ganados</span>
+                  )}
+                  {saleResult.loyalty.pointsRedeemed > 0 && (
+                    <span className="text-amber-300">-{saleResult.loyalty.pointsRedeemed} {saleResult.loyalty.pointsLabel || 'pts'} canjeados</span>
+                  )}
+                  <span className="text-ivory">Nuevo saldo: <strong>{saleResult.loyalty.newBalance}</strong></span>
+                </div>
               </div>
             )}
             {printerCount === 0 && (

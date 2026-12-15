@@ -7,6 +7,11 @@ import { tenantGuard } from '../middleware/tenant.middleware';
 import { sendWhatsAppMessage } from '../services/whatsapp.service';
 import { realtimeBus } from '../lib/realtime';
 import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
+import {
+  findOrCreateClientByPhoneTx,
+  awardLoyaltyForMenuOrderTx,
+  reverseLoyaltyForMenuOrderTx,
+} from '../services/loyalty.service';
 import { evaluatePublicMenuSchedule, type BusinessHoursMap } from '../services/auto-cash-cron';
 
 const router = Router();
@@ -409,6 +414,15 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
       ]);
       const nextOrderNumber = Math.max(lastOrder?.orderNumber ?? 0, lastTurn?.turnNumber ?? 0) + 1;
 
+      // Vincular o crear cliente automáticamente en CRM por teléfono de WhatsApp (origen QR_MENU)
+      const linkedClient = body.customerPhone
+        ? await findOrCreateClientByPhoneTx(tx, tenant.id, {
+            name: body.customerName,
+            phone: body.customerPhone,
+            source: 'QR_MENU',
+          })
+        : null;
+
       const created = await tx.menuOrder.create({
         data: {
           tenantId:        tenant.id,
@@ -416,6 +430,7 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
           tableNumber:     body.tableNumber || null,
           tableId:         matchedTableId,
           tableSessionId:  matchedSessionId,
+          clientId:        linkedClient?.id ?? null,
           customerName:    body.customerName || null,
           customerPhone:   body.customerPhone || null,
           deliveryAddress: body.deliveryAddress || null,
@@ -1029,7 +1044,7 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
         await restoreProductStockTx(tx, tenantId, orderItems);
       }
 
-      return tx.menuOrder.update({
+      const updatedRow = await tx.menuOrder.update({
         where: { id: existing.id },
         data: {
           status,
@@ -1043,6 +1058,19 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
             : {}),
         },
       });
+
+      if (status === 'DELIVERED') {
+        await awardLoyaltyForMenuOrderTx(tx, { tenantId, menuOrderId: existing.id, createdById: userId });
+      } else if (status === 'CANCELLED') {
+        await reverseLoyaltyForMenuOrderTx(tx, {
+          tenantId,
+          menuOrderId: existing.id,
+          createdById: userId,
+          reason: cancelReason?.trim() || undefined,
+        });
+      }
+
+      return updatedRow;
     });
 
     if (existing.status !== status) {
@@ -1114,6 +1142,7 @@ router.post('/orders/:id/convert-sale', async (req: Request, res: Response) => {
         data: {
           tenantId,
           userId,
+          clientId:      order.clientId || null,
           total:         order.total,
           discount:      0,
           paymentMethod,
@@ -1142,6 +1171,19 @@ router.post('/orders/:id/convert-sale', async (req: Request, res: Response) => {
         where: { id: order.id },
         data: { status: 'DELIVERED', saleId: createdSale.id, stockDeducted: true },
       });
+
+      // Acreditar puntos de fidelidad si corresponde (idempotente)
+      const { pointsEarned } = await awardLoyaltyForMenuOrderTx(tx, {
+        tenantId,
+        menuOrderId: order.id,
+        createdById: userId,
+      });
+      if (pointsEarned > 0) {
+        await tx.sale.update({
+          where: { id: createdSale.id },
+          data: { pointsEarned },
+        });
+      }
 
       return createdSale;
     });

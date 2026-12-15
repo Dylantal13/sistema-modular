@@ -7,7 +7,7 @@ import {
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
   ChevronDown, ChevronUp, ChevronRight, ArrowLeft, AlertTriangle, CheckCircle2, Trash2,
   MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio, Camera,
-  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer, Clock, MonitorSmartphone, Sparkles,
+  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer, Clock, MonitorSmartphone, Sparkles, Award,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -22,6 +22,7 @@ import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
 import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
 import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
 import LinkedDevicesCard from '@/components/settings/LinkedDevicesCard';
+import LoyaltySettingsCard from '@/components/settings/LoyaltySettingsCard';
 import BusinessSetupWizard from '@/components/onboarding/BusinessSetupWizard';
 import { resolveTicketSettings } from '@/lib/ticket-printer';
 import {
@@ -133,7 +134,7 @@ export default function SettingsPage() {
   const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
   const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
   const [activeSection, setActiveSection] = useState<
-    null | 'account' | 'business' | 'hours' | 'colors' | 'modules' | 'plan' | 'devices' | 'printing' | 'integrations'
+    null | 'account' | 'business' | 'hours' | 'colors' | 'loyalty' | 'modules' | 'plan' | 'devices' | 'printing' | 'integrations'
   >(null);
   const [showSetupWizard, setShowSetupWizard] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
@@ -145,6 +146,7 @@ export default function SettingsPage() {
       if (hash === 'perfil-negocio') setActiveSection('business');
       else if (hash === 'horarios') setActiveSection('hours');
       else if (hash === 'colores') setActiveSection('colors');
+      else if (hash === 'puntos') setActiveSection('loyalty');
       else if (hash === 'plan') setActiveSection('plan');
       else if (hash === 'dispositivos') setActiveSection('devices');
       else if (hash === 'impresion') setActiveSection('printing');
@@ -827,6 +829,14 @@ export default function SettingsPage() {
       icon: Palette,
       badge: tenant?.themeAccentColor ? 'Personalizado' : 'Original',
       visible: user?.role === 'ADMIN',
+    },
+    {
+      id: 'loyalty' as const,
+      title: 'Puntos y Recompensas',
+      desc: 'Reglas de acumulación por monto o producto/categoría y premios canjeables en POS.',
+      icon: Award,
+      badge: 'Fidelidad',
+      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCRM || subscription?.hasPOS),
     },
     {
       id: 'modules' as const,
@@ -1955,6 +1965,9 @@ export default function SettingsPage() {
 
       {/* ── Colores del sistema ───────────────────────────────────────────── */}
       {activeSection === 'colors' && user?.role === 'ADMIN' && <ThemeColorsCard />}
+
+      {/* ── Puntos y Recompensas ──────────────────────────────────────────── */}
+      {activeSection === 'loyalty' && <LoyaltySettingsCard />}
 
       {/* ── Dispositivos vinculados ────────────────────────────────────────── */}
       {activeSection === 'devices' && <LinkedDevicesCard />}

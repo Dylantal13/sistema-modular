@@ -48,6 +48,7 @@ import hrRoutes from './routes/hr.routes';
 import franchiseRoutes from './routes/franchise.routes';
 import posTurnsRoutes from './routes/pos-turns.routes';
 import devicesRoutes from './routes/devices.routes';
+import loyaltyRoutes from './routes/loyalty.routes';
 import { prisma } from './lib/prisma';
 import { authenticate } from './middleware/auth';
 import { requireEmployeeModule } from './middleware/employee-module.middleware';
@@ -180,6 +181,7 @@ app.use('/api/hr',           hrRoutes);
 app.use('/api/franchise',    franchiseRoutes);
 app.use('/api/pos-turns',    posTurnsRoutes);
 app.use('/api/devices',      devicesRoutes);
+app.use('/api/loyalty',      loyaltyRoutes);
 
 // ── 404 handler ────────────────────────────────────────────────────────────
 app.use((_req, res) => {

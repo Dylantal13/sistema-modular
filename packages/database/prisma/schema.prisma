@@ -184,6 +184,10 @@ model Tenant {
   payrollTaxRules      PayrollTaxRule[]
   payrollPeriods       PayrollPeriod[]
   linkedDevices        TenantDevice[]
+  loyaltyProgram       LoyaltyProgram?
+  loyaltyItemRules     LoyaltyItemRule[]
+  loyaltyRewards       LoyaltyReward[]
+  pointLedgers         PointLedger[]
 
   @@index([franchiseId])
   @@map("tenants")
@@ -620,6 +624,12 @@ model Sale {
   turnNumber     Int?
   /// Estado del turno en el POS: WAITING | CALLED | COMPLETED
   turnStatus     String?
+  /// Cliente vinculado y resumen de puntos de fidelidad
+  clientId          String?
+  pointsEarned      Int      @default(0)
+  pointsRedeemed    Int      @default(0)
+  rewardAppliedName String?
+  rewardDiscount    Decimal  @default(0) @db.Decimal(10, 2)
   /// Soft delete — si está seteado, la venta fue anulada
   deletedAt      DateTime?
 
@@ -629,15 +639,18 @@ model Sale {
   // Relations
   tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user               User                @relation(fields: [userId], references: [id])
+  client             Client?             @relation(fields: [clientId], references: [id], onDelete: SetNull)
   cashRegister       CashRegister?       @relation(fields: [cashRegisterId], references: [id], onDelete: SetNull)
   tableSession       TableSession?       @relation(fields: [tableSessionId], references: [id], onDelete: SetNull)
   items              SaleItem[]
   documents          SaleDocument[]
   paymentTransactions PaymentTransaction[]
   billingQueueItems  BillingQueueItem[]
+  pointLedgers       PointLedger[]
 
   @@index([tenantId, createdAt])
   @@index([tenantId, userId])
+  @@index([tenantId, clientId])
   @@index([tenantId, cashRegisterId])
   @@index([tenantId, idempotencyKey])
   @@map("sales")
@@ -863,19 +876,27 @@ model AfipConfig {
 // ─────────────────────────────────────────────────────────────────────────────
 
 model Client {
-  id        String   @id @default(cuid())
-  tenantId  String
-  name      String
-  email     String?
-  phone     String?
-  document  String?
-  address   String?
-  notes     String?
-  tags      String?
-  isActive  Boolean   @default(true)
-  deletedAt DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id              String   @id @default(cuid())
+  tenantId        String
+  /// Código secuencial de cliente por comercio (ej: "CLI-0001")
+  customerCode    String?
+  name            String
+  email           String?
+  phone           String?
+  /// Teléfono normalizado solo dígitos (ej: "5491155443322") para matching sin duplicados
+  phoneNormalized String?
+  document        String?
+  address         String?
+  notes           String?
+  tags            String?
+  /// Saldo actual de puntos de fidelidad (sincronizado atómicamente con point_ledger)
+  pointsBalance   Int      @default(0)
+  /// Origen de alta: MANUAL | POS | QR_MENU
+  source          String   @default("MANUAL")
+  isActive        Boolean   @default(true)
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   creditAccount   CreditAccount?
@@ -883,9 +904,14 @@ model Client {
   payments        Payment[]
   subscriptions   ClientSubscription[]
   attendances     ClientAttendance[]
+  sales           Sale[]
+  menuOrders      MenuOrder[]
+  pointLedgers    PointLedger[]
 
   @@index([tenantId, name])
   @@index([tenantId, isActive])
+  @@index([tenantId, phoneNormalized])
+  @@index([tenantId, customerCode])
   @@map("clients")
 }
 
@@ -1335,15 +1361,22 @@ model MenuOrder {
   cancelledByName   String?
   cancelReason      String?
   cancelledAt       DateTime?
+  /// Vinculación con cliente CRM y acreditación de puntos
+  clientId          String?
+  pointsEarned      Int       @default(0)
+  pointsAwarded     Boolean   @default(false)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client       Client?          @relation(fields: [clientId], references: [id], onDelete: SetNull)
   table        RestaurantTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
   tableSession TableSession?    @relation(fields: [tableSessionId], references: [id], onDelete: SetNull)
+  pointLedgers PointLedger[]
 
   @@index([tenantId, status, createdAt])
   @@index([tenantId, tableSessionId])
+  @@index([tenantId, clientId])
   @@map("menu_orders")
 }
 
@@ -1824,4 +1857,104 @@ model TenantDevice {
   @@unique([tenantId, deviceKey])
   @@index([tenantId])
   @@map("tenant_devices")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LOYALTY / PUNTOS Y RECOMPENSAS — Motor generalizado por comercio
+// ─────────────────────────────────────────────────────────────────────────────
+
+model LoyaltyProgram {
+  id              String   @id @default(cuid())
+  tenantId        String   @unique
+  isEnabled       Boolean  @default(false)
+  /// Nombre visible de los puntos (ej: "Puntos", "Estrellas", "Sellos")
+  pointsLabel     String   @default("Puntos")
+  /// Modo de acumulación: AMOUNT | ITEMS | BOTH
+  earnMode        String   @default("AMOUNT")
+  /// Puntos otorgados por cada `amountPerPoint` gastados (ej: 1 punto cada $1000)
+  pointsPerAmount Int      @default(1)
+  amountPerPoint  Decimal  @default(1000) @db.Decimal(12, 2)
+  /// Redondeo: FLOOR | ROUND
+  roundingMode    String   @default("FLOOR")
+  /// Acreditar puntos automáticamente en pedidos de Carta Digital QR al confirmarse/pagarse
+  awardOnQrMenu   Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("loyalty_programs")
+}
+
+model LoyaltyItemRule {
+  id            String   @id @default(cuid())
+  tenantId      String
+  /// PRODUCT | CATEGORY
+  targetType    String   @default("CATEGORY")
+  productId     String?
+  categoryId    String?
+  targetName    String?
+  /// Puntos por cada unidad comprada (ej: 1 punto por cada Sándwich)
+  pointsPerUnit Int      @default(1)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, isActive])
+  @@map("loyalty_item_rules")
+}
+
+model LoyaltyReward {
+  id            String   @id @default(cuid())
+  tenantId      String
+  name          String
+  description   String?
+  /// Costo en puntos (ej: 4 puntos)
+  pointsCost    Int
+  /// FREE_ITEM | DISCOUNT_FIXED | DISCOUNT_PERCENT
+  rewardType    String   @default("FREE_ITEM")
+  productId     String?
+  categoryId    String?
+  targetName    String?
+  /// Monto ($) o porcentaje (%) cuando rewardType es DISCOUNT_FIXED o DISCOUNT_PERCENT
+  discountValue Decimal? @db.Decimal(12, 2)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, isActive])
+  @@map("loyalty_rewards")
+}
+
+model PointLedger {
+  id           String   @id @default(cuid())
+  tenantId     String
+  clientId     String
+  saleId       String?
+  menuOrderId  String?
+  /// Referencia legible (ej: "Venta #A1B2", "Pedido QR #014", "Ajuste manual")
+  orderRef     String?
+  /// POS | QR_MENU | MANUAL
+  source       String   @default("POS")
+  /// EARN | REDEEM | ADJUSTMENT | REVERSAL
+  type         String
+  pointsDelta  Int
+  balanceAfter Int
+  description  String
+  createdById  String?
+  createdAt    DateTime @default(now())
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client    Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  sale      Sale?      @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  menuOrder MenuOrder? @relation(fields: [menuOrderId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, clientId, createdAt])
+  @@index([tenantId, saleId])
+  @@index([tenantId, menuOrderId])
+  @@map("point_ledger")
 }

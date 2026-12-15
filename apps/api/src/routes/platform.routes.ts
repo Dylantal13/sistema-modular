@@ -851,9 +851,10 @@ router.put('/tenants/:id/subscription', authenticate, requireSuperAdmin, async (
     if (cleanData.plan === 'MENU_ONLY' && cleanData.hasOnlineOrders === undefined) {
       cleanData.hasOnlineOrders = false;
     }
-    // BASIC, PLUS y PRO siempre incluyen Pedidos Online salvo desactivación explícita
-    if ((cleanData.plan === 'BASIC' || cleanData.plan === 'PLUS' || cleanData.plan === 'PRO') && cleanData.hasOnlineOrders === undefined) {
-      cleanData.hasOnlineOrders = true;
+    // BASIC, PLUS y PRO siempre incluyen Pedidos Online y Clientes/Puntos salvo desactivación explícita
+    if (cleanData.plan === 'BASIC' || cleanData.plan === 'PLUS' || cleanData.plan === 'PRO') {
+      if (cleanData.hasOnlineOrders === undefined) cleanData.hasOnlineOrders = true;
+      if (cleanData.hasCRM === undefined) cleanData.hasCRM = true;
     }
 
     // Actualizar maxUsers acorde al plan
