@@ -281,7 +281,7 @@ export default function BusinessHoursCard() {
                 >
                   <span
                     className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                      autoCashOpenEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                      autoCashOpenEnabled ? 'translate-x-[18px]' : 'translate-x-1'
                     }`}
                   />
                 </button>
@@ -314,7 +314,7 @@ export default function BusinessHoursCard() {
                 >
                   <span
                     className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                      autoCashCloseEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                      autoCashCloseEnabled ? 'translate-x-[18px]' : 'translate-x-1'
                     }`}
                   />
                 </button>
@@ -350,7 +350,7 @@ export default function BusinessHoursCard() {
               >
                 <span
                   className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                    menuHoursEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                    menuHoursEnabled ? 'translate-x-[18px]' : 'translate-x-1'
                   }`}
                 />
               </button>
@@ -359,7 +359,7 @@ export default function BusinessHoursCard() {
         </div>
 
         {/* Corte anticipado de pedidos en Carta Pública */}
-        {subscription?.hasMenu && (
+        {subscription?.hasMenu && menuHoursEnabled && (
           <div className="rounded-xl bg-navy/70 border border-gold/20 p-4">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-start gap-2.5 min-w-0">
@@ -421,7 +421,7 @@ export default function BusinessHoursCard() {
                     <div className="flex-1 min-w-[240px] space-y-2">
                       {cfg.shifts.map((shift, idx) => {
                         const orderUntil =
-                          cutoffNum > 0
+                          subscription?.hasMenu && menuHoursEnabled && cutoffNum > 0
                             ? computeOrderCutoffTime(shift.open, shift.close, cutoffNum)
                             : null;
                         return (
