@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Gift, Plus, Trash2, Save, Loader2, Award, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface ItemRuleDraft {
   targetType: 'CATEGORY' | 'PRODUCT';
@@ -136,11 +137,11 @@ export default function LoyaltySettingsCard() {
   const handleSave = async () => {
     for (const rw of rewards) {
       if (rw.name.trim().length < 2) {
-        toast.error('Cada recompensa debe tener un nombre (ej: 1 Sándwich gratis)');
+        toast.error('Cada premio debe tener un nombre (ej: 1 Sándwich gratis)');
         return;
       }
       if (rw.pointsCost < 1) {
-        toast.error('El costo en puntos de cada recompensa debe ser al menos 1');
+        toast.error('El costo en puntos de cada premio debe ser al menos 1');
         return;
       }
     }
@@ -195,383 +196,449 @@ export default function LoyaltySettingsCard() {
     );
   }
 
-  return (
-    <div className="space-y-4">
-      {/* 1. Activación y reglas generales */}
-      <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-gold/10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Award className="w-4 h-4 text-gold shrink-0" />
-            <div>
-              <h3 className="text-sm font-semibold text-ivory">Programa de Puntos y Recompensas</h3>
-              <p className="text-[11px] text-ivory/45">
-                Definí cómo acumulan puntos tus clientes en el POS y en la Carta Digital QR, y qué premios pueden canjear voluntariamente.
-              </p>
-            </div>
-          </div>
+  const labelShort = pointsLabel.trim() || 'Puntos';
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isEnabled}
-            onClick={() => setIsEnabled((v) => !v)}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-              isEnabled
-                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                : 'bg-white/5 border-ivory/15 text-ivory/50'
-            }`}
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            {isEnabled ? 'Programa Activo' : 'Desactivado'}
-          </button>
+  return (
+    <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+      {/* Cabecera unificada */}
+      <div className="px-5 py-4 border-b border-gold/10 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Award className="w-4 h-4 text-gold shrink-0" />
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-ivory">Programa de Puntos y Recompensas</h3>
+            <p className="text-[11px] text-ivory/45">
+              Configurá en un solo lugar cómo acumulan {labelShort.toLowerCase()} tus clientes y qué premios pueden canjear.
+            </p>
+          </div>
         </div>
 
-        <div className="p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-xs font-semibold text-ivory/60 mb-1">Nombre visible de los puntos</label>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isEnabled}
+          onClick={() => setIsEnabled((v) => !v)}
+          className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors shrink-0 ${
+            isEnabled
+              ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+              : 'bg-white/5 border-ivory/15 text-ivory/50 hover:text-ivory'
+          }`}
+        >
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          {isEnabled ? 'Programa Activo' : 'Desactivado'}
+        </button>
+      </div>
+
+      <div className="p-5 space-y-6">
+        {/* ═══ PASO 1: CÓMO SUMAN PUNTOS ═══ */}
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            <span className="w-5 h-5 rounded-full bg-gold/15 border border-gold/35 text-gold text-[11px] font-extrabold flex items-center justify-center shrink-0">
+              1
+            </span>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-ivory/80">
+              Cómo suman {labelShort.toLowerCase()} tus clientes
+            </h4>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+            <div className="md:col-span-4">
+              <label className="block text-xs text-ivory/55 mb-1.5">Nombre de los puntos</label>
               <input
                 value={pointsLabel}
                 onChange={(e) => setPointsLabel(e.target.value)}
                 maxLength={30}
-                placeholder="Ej: Puntos, Estrellas, Sellos..."
+                placeholder="Ej: Puntos, Sellos..."
                 className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2 text-sm text-ivory outline-none"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-ivory/60 mb-1">Modo de acumulación</label>
-              <select
-                value={earnMode}
-                onChange={(e) => setEarnMode(e.target.value as 'AMOUNT' | 'ITEMS' | 'BOTH')}
-                className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2 text-sm text-ivory outline-none"
-              >
-                <option value="AMOUNT">Por monto gastado (ej: 1 pto cada $1.000)</option>
-                <option value="ITEMS">Por unidades de producto / categoría (ej: 1 pto por sándwich)</option>
-                <option value="BOTH">Combinado (monto + unidades específicas)</option>
-              </select>
+            <div className="md:col-span-8">
+              <label className="block text-xs text-ivory/55 mb-1.5">Regla de acumulación</label>
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-navy border border-ivory/10">
+                {([
+                  { key: 'AMOUNT', label: 'Por monto ($)' },
+                  { key: 'ITEMS',  label: 'Por producto / rubro' },
+                  { key: 'BOTH',   label: 'Combinado' },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setEarnMode(opt.key)}
+                    className={`py-2 px-2 rounded-lg text-xs font-bold transition-all ${
+                      earnMode === opt.key
+                        ? 'bg-gold text-navy shadow-sm'
+                        : 'text-ivory/60 hover:text-ivory hover:bg-white/5'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
+          {/* Configuración por monto */}
           {(earnMode === 'AMOUNT' || earnMode === 'BOTH') && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-navy/60 border border-ivory/10">
-              <div>
-                <label className="block text-[11px] font-semibold text-ivory/55 mb-1">Otorgar (puntos)</label>
-                <input
-                  type="number"
-                  min={1}
-                  value={pointsPerAmount}
-                  onChange={(e) => setPointsPerAmount(Number(e.target.value) || 1)}
-                  className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-sm text-ivory outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-ivory/55 mb-1">Cada cuántos pesos ($)</label>
-                <input
-                  type="number"
-                  min={1}
-                  step={100}
-                  value={amountPerPoint}
-                  onChange={(e) => setAmountPerPoint(Number(e.target.value) || 1000)}
-                  className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-sm text-ivory outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-ivory/55 mb-1">Redondeo</label>
-                <select
-                  value={roundingMode}
-                  onChange={(e) => setRoundingMode(e.target.value as 'FLOOR' | 'ROUND')}
-                  className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-sm text-ivory outline-none"
-                >
-                  <option value="FLOOR">Hacia abajo (floor)</option>
-                  <option value="ROUND">Al entero más cercano</option>
-                </select>
+            <div className="p-3.5 rounded-xl bg-navy/60 border border-ivory/10 flex flex-wrap items-center gap-2.5 text-xs text-ivory/75">
+              <span>Sumar</span>
+              <input
+                type="number"
+                min={1}
+                value={pointsPerAmount}
+                onChange={(e) => setPointsPerAmount(Number(e.target.value) || 1)}
+                className="w-16 bg-navy border border-ivory/20 focus:border-gold rounded-lg px-2 py-1.5 text-center font-bold text-ivory outline-none"
+              />
+              <span>{labelShort.toLowerCase()} cada $</span>
+              <input
+                type="number"
+                min={1}
+                step={100}
+                value={amountPerPoint}
+                onChange={(e) => setAmountPerPoint(Number(e.target.value) || 1000)}
+                className="w-24 bg-navy border border-ivory/20 focus:border-gold rounded-lg px-2.5 py-1.5 text-center font-bold text-ivory outline-none"
+              />
+              <span>gastados · Redondeo:</span>
+              <div className="inline-flex rounded-lg bg-navy border border-ivory/15 p-0.5">
+                {([
+                  { key: 'FLOOR', label: 'Hacia abajo' },
+                  { key: 'ROUND', label: 'Más cercano' },
+                ] as const).map((r) => (
+                  <button
+                    key={r.key}
+                    type="button"
+                    onClick={() => setRoundingMode(r.key)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                      roundingMode === r.key ? 'bg-gold/20 text-gold' : 'text-ivory/50 hover:text-ivory'
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                ))}
               </div>
             </div>
           )}
 
-          <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-navy/60 border border-ivory/10 cursor-pointer">
-            <div>
-              <p className="text-xs font-bold text-ivory">Acreditar puntos automáticamente en pedidos de Carta Digital QR</p>
-              <p className="text-[11px] text-ivory/45">
-                Identifica o crea al cliente por su WhatsApp y suma los puntos cuando el pedido se confirma/paga (revierte si se cancela).
-              </p>
+          {/* Configuración por producto / categoría (inline dentro del Paso 1) */}
+          {(earnMode === 'ITEMS' || earnMode === 'BOTH') && (
+            <div className="rounded-xl bg-navy/50 border border-ivory/10 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="text-xs text-ivory/65">
+                  Elegí qué productos o categorías suman puntos por cada unidad vendida (ej: 1 pto por cada Sándwich):
+                </p>
+                <button
+                  type="button"
+                  onClick={addRule}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-bold transition-colors shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Agregar regla
+                </button>
+              </div>
+
+              {rules.length === 0 ? (
+                <p className="text-xs text-ivory/40 text-center py-3 border border-dashed border-ivory/15 rounded-xl">
+                  Sin reglas todavía. Tocá &quot;Agregar regla&quot; para elegir una categoría o producto.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {rules.map((r, idx) => (
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-navy border border-ivory/10">
+                      <div className="sm:col-span-3 grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-navy-light border border-ivory/10">
+                        {(['CATEGORY', 'PRODUCT'] as const).map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => {
+                              const first = t === 'CATEGORY' ? categories[0] : products[0];
+                              setRules((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx
+                                    ? {
+                                        ...row,
+                                        targetType: t,
+                                        categoryId: t === 'CATEGORY' ? (first?.id ?? '') : '',
+                                        productId: t === 'PRODUCT' ? (first?.id ?? '') : '',
+                                        targetName: first?.name ?? '',
+                                      }
+                                    : row,
+                                ),
+                              );
+                            }}
+                            className={`py-1 rounded-md text-[11px] font-bold transition-colors ${
+                              r.targetType === t ? 'bg-gold/20 text-gold' : 'text-ivory/50 hover:text-ivory'
+                            }`}
+                          >
+                            {t === 'CATEGORY' ? 'Categoría' : 'Producto'}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="sm:col-span-5">
+                        <CustomSelect
+                          value={r.targetType === 'CATEGORY' ? r.categoryId : r.productId}
+                          onChange={(id) => {
+                            const list = r.targetType === 'CATEGORY' ? categories : products;
+                            const found = list.find((o) => o.id === id);
+                            setRules((prev) =>
+                              prev.map((row, i) =>
+                                i === idx
+                                  ? {
+                                      ...row,
+                                      categoryId: r.targetType === 'CATEGORY' ? id : '',
+                                      productId: r.targetType === 'PRODUCT' ? id : '',
+                                      targetName: found?.name ?? '',
+                                    }
+                                  : row,
+                              ),
+                            );
+                          }}
+                          placeholder="Seleccionar..."
+                          searchable={(r.targetType === 'CATEGORY' ? categories : products).length > 5}
+                          buttonClassName="py-1.5 text-xs bg-navy-light border-ivory/15"
+                          options={(r.targetType === 'CATEGORY' ? categories : products).map((o) => ({
+                            value: o.id,
+                            label: o.name,
+                          }))}
+                        />
+                      </div>
+
+                      <div className="sm:col-span-3 flex items-center gap-1.5">
+                        <span className="text-[11px] text-ivory/45">Suma</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={r.pointsPerUnit}
+                          onChange={(e) =>
+                            setRules((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, pointsPerUnit: Number(e.target.value) || 1 } : row)),
+                            )
+                          }
+                          className="w-14 bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs font-bold text-ivory text-center outline-none"
+                        />
+                        <span className="text-[11px] text-ivory/45 truncate">pts / u.</span>
+                      </div>
+
+                      <div className="sm:col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setRules((prev) => prev.filter((_, i) => i !== idx))}
+                          className="p-1.5 rounded-lg text-ivory/40 hover:text-red-400 hover:bg-red-500/10"
+                          title="Quitar regla"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
+          )}
+        </div>
+
+        {/* Separador */}
+        <div className="border-t border-ivory/10" />
+
+        {/* ═══ PASO 2: PREMIOS CANJEABLES (EN LA MISMA TARJETA) ═══ */}
+        <div className="space-y-3.5">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="w-5 h-5 rounded-full bg-gold/15 border border-gold/35 text-gold text-[11px] font-extrabold flex items-center justify-center shrink-0">
+                2
+              </span>
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-ivory/80 flex items-center gap-1.5">
+                  <Gift className="w-3.5 h-3.5 text-gold" />
+                  Premios canjeables (canje voluntario)
+                </h4>
+                <p className="text-[11px] text-ivory/45">
+                  El cliente o cajero decide en el POS si canjear un premio o guardar los {labelShort.toLowerCase()} para más adelante.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={addReward}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-bold transition-colors shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" /> Agregar premio
+            </button>
+          </div>
+
+          {rewards.length === 0 ? (
+            <p className="text-xs text-ivory/40 text-center py-4 border border-dashed border-ivory/15 rounded-xl">
+              Todavía no creaste premios. Ej: &quot;4 {labelShort} = 1 Sándwich gratis&quot; o &quot;10 {labelShort} = $2.000 de descuento&quot;.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {rewards.map((rw, idx) => (
+                <div key={idx} className="p-3.5 rounded-xl bg-navy/60 border border-ivory/10 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                    <div className="sm:col-span-5">
+                      <label className="block text-[10px] text-ivory/45 mb-1">Nombre del premio</label>
+                      <input
+                        value={rw.name}
+                        onChange={(e) =>
+                          setRewards((prev) => prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row)))
+                        }
+                        placeholder="Ej: 1 Sándwich gratis"
+                        className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-3 py-2 text-xs text-ivory outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] text-ivory/45 mb-1">Costo ({labelShort})</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={rw.pointsCost}
+                        onChange={(e) =>
+                          setRewards((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, pointsCost: Number(e.target.value) || 1 } : row)),
+                          )
+                        }
+                        className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-2 text-xs font-bold text-gold text-center outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-4">
+                      <label className="block text-[10px] text-ivory/45 mb-1">Tipo de beneficio</label>
+                      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-navy border border-ivory/15">
+                        {([
+                          { key: 'FREE_ITEM',        label: 'Gratis' },
+                          { key: 'DISCOUNT_FIXED',   label: '$ Fijo' },
+                          { key: 'DISCOUNT_PERCENT', label: '% Desc.' },
+                        ] as const).map((t) => (
+                          <button
+                            key={t.key}
+                            type="button"
+                            onClick={() =>
+                              setRewards((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, rewardType: t.key } : row)),
+                              )
+                            }
+                            className={`py-1.5 rounded-md text-[11px] font-bold transition-colors ${
+                              rw.rewardType === t.key ? 'bg-gold text-navy' : 'text-ivory/55 hover:text-ivory'
+                            }`}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-1 flex justify-end pt-3 sm:pt-4">
+                      <button
+                        type="button"
+                        onClick={() => setRewards((prev) => prev.filter((_, i) => i !== idx))}
+                        className="p-1.5 rounded-lg text-ivory/40 hover:text-red-400 hover:bg-red-500/10"
+                        title="Eliminar premio"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {rw.rewardType === 'FREE_ITEM' ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[10px] text-ivory/45 mb-1">Aplica a categoría (opcional)</label>
+                        <CustomSelect
+                          value={rw.categoryId}
+                          onChange={(catId) => {
+                            const cat = categories.find((c) => c.id === catId);
+                            setRewards((prev) =>
+                              prev.map((row, i) =>
+                                i === idx ? { ...row, categoryId: catId, productId: '', targetName: cat?.name ?? '' } : row,
+                              ),
+                            );
+                          }}
+                          placeholder="Cualquier categoría del ticket"
+                          searchable={categories.length > 5}
+                          buttonClassName="py-1.5 text-xs bg-navy border-ivory/15"
+                          options={[
+                            { value: '', label: 'Cualquier categoría del ticket' },
+                            ...categories.map((c) => ({ value: c.id, label: c.name })),
+                          ]}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-ivory/45 mb-1">O producto puntual (opcional)</label>
+                        <CustomSelect
+                          value={rw.productId}
+                          onChange={(prodId) => {
+                            const prod = products.find((p) => p.id === prodId);
+                            setRewards((prev) =>
+                              prev.map((row, i) =>
+                                i === idx
+                                  ? {
+                                      ...row,
+                                      productId: prodId,
+                                      categoryId: prodId ? '' : row.categoryId,
+                                      targetName: prod?.name ?? row.targetName,
+                                    }
+                                  : row,
+                              ),
+                            );
+                          }}
+                          placeholder="Ningún producto puntual"
+                          searchable={products.length > 5}
+                          buttonClassName="py-1.5 text-xs bg-navy border-ivory/15"
+                          options={[
+                            { value: '', label: 'Ningún producto puntual' },
+                            ...products.map((p) => ({ value: p.id, label: p.name })),
+                          ]}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xs text-ivory/60">
+                        {rw.rewardType === 'DISCOUNT_FIXED' ? 'Descuento fijo ($):' : 'Porcentaje de descuento (%):'}
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={rw.rewardType === 'DISCOUNT_PERCENT' ? 100 : 10000000}
+                        value={rw.discountValue}
+                        onChange={(e) =>
+                          setRewards((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, discountValue: Number(e.target.value) || 0 } : row)),
+                          )
+                        }
+                        className="w-32 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-3 py-1.5 text-xs font-bold text-ivory outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Separador + Carta QR + Guardar */}
+        <div className="border-t border-ivory/10 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <label className="flex items-center gap-2.5 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={awardOnQrMenu}
               onChange={(e) => setAwardOnQrMenu(e.target.checked)}
               className="w-4 h-4 accent-gold cursor-pointer shrink-0"
             />
+            <span className="text-xs text-ivory/70">
+              Acreditar automáticamente en pedidos de <strong>Carta Digital QR</strong>
+            </span>
           </label>
-        </div>
-      </div>
 
-      {/* 2. Reglas por producto o categoría (visible en ITEMS o BOTH) */}
-      {(earnMode === 'ITEMS' || earnMode === 'BOTH') && (
-        <div className="bg-navy-light border border-gold/15 rounded-2xl p-5 space-y-3.5">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div>
-              <h4 className="text-sm font-semibold text-ivory">Reglas por producto o categoría</h4>
-              <p className="text-[11px] text-ivory/45">
-                Ej: 1 punto por cada unidad vendida de la categoría &quot;Sándwiches&quot; o &quot;Cafés&quot;.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={addRule}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-bold transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" /> Agregar regla
-            </button>
-          </div>
-
-          {rules.length === 0 ? (
-            <p className="text-xs text-ivory/40 text-center py-4 border border-dashed border-ivory/15 rounded-xl">
-              Sin reglas por ítem todavía. Tocá &quot;Agregar regla&quot; para configurar cuántas unidades suman puntos.
-            </p>
-          ) : (
-            <div className="space-y-2.5">
-              {rules.map((r, idx) => (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-3 rounded-xl bg-navy/60 border border-ivory/10">
-                  <select
-                    value={r.targetType}
-                    onChange={(e) => {
-                      const nextType = e.target.value as 'CATEGORY' | 'PRODUCT';
-                      const first = nextType === 'CATEGORY' ? categories[0] : products[0];
-                      setRules((prev) =>
-                        prev.map((row, i) =>
-                          i === idx
-                            ? {
-                                ...row,
-                                targetType: nextType,
-                                categoryId: nextType === 'CATEGORY' ? (first?.id ?? '') : '',
-                                productId: nextType === 'PRODUCT' ? (first?.id ?? '') : '',
-                                targetName: first?.name ?? '',
-                              }
-                            : row,
-                        ),
-                      );
-                    }}
-                    className="sm:col-span-3 bg-navy border border-ivory/15 rounded-lg px-2.5 py-2 text-xs text-ivory outline-none"
-                  >
-                    <option value="CATEGORY">Categoría</option>
-                    <option value="PRODUCT">Producto</option>
-                  </select>
-
-                  <select
-                    value={r.targetType === 'CATEGORY' ? r.categoryId : r.productId}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      const list = r.targetType === 'CATEGORY' ? categories : products;
-                      const found = list.find((o) => o.id === id);
-                      setRules((prev) =>
-                        prev.map((row, i) =>
-                          i === idx
-                            ? {
-                                ...row,
-                                categoryId: r.targetType === 'CATEGORY' ? id : '',
-                                productId: r.targetType === 'PRODUCT' ? id : '',
-                                targetName: found?.name ?? '',
-                              }
-                            : row,
-                        ),
-                      );
-                    }}
-                    className="sm:col-span-5 bg-navy border border-ivory/15 rounded-lg px-2.5 py-2 text-xs text-ivory outline-none"
-                  >
-                    <option value="">Seleccionar...</option>
-                    {(r.targetType === 'CATEGORY' ? categories : products).map((o) => (
-                      <option key={o.id} value={o.id}>{o.name}</option>
-                    ))}
-                  </select>
-
-                  <div className="sm:col-span-3 flex items-center gap-1.5">
-                    <input
-                      type="number"
-                      min={1}
-                      value={r.pointsPerUnit}
-                      onChange={(e) =>
-                        setRules((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, pointsPerUnit: Number(e.target.value) || 1 } : row)),
-                        )
-                      }
-                      className="w-16 bg-navy border border-ivory/15 rounded-lg px-2 py-2 text-xs text-ivory text-center outline-none"
-                    />
-                    <span className="text-[11px] text-ivory/50 truncate">pts / u.</span>
-                  </div>
-
-                  <div className="sm:col-span-1 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setRules((prev) => prev.filter((_, i) => i !== idx))}
-                      className="p-1.5 rounded-lg text-ivory/40 hover:text-red-400 hover:bg-red-500/10"
-                      title="Quitar regla"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 3. Catálogo de Recompensas (canje voluntario) */}
-      <div className="bg-navy-light border border-gold/15 rounded-2xl p-5 space-y-3.5">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <Gift className="w-4 h-4 text-gold shrink-0" />
-            <div>
-              <h4 className="text-sm font-semibold text-ivory">Catálogo de Recompensas (canje voluntario)</h4>
-              <p className="text-[11px] text-ivory/45">
-                Los puntos nunca se descuentan solos: el cajero o cliente elige cuándo canjear un premio o seguir acumulando.
-              </p>
-            </div>
-          </div>
           <button
             type="button"
-            onClick={addReward}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-bold transition-colors"
+            onClick={handleSave}
+            disabled={saving}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold shadow-lg shadow-gold/20 disabled:opacity-50 transition-colors shrink-0"
           >
-            <Plus className="w-3.5 h-3.5" /> Nueva recompensa
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            Guardar configuración
           </button>
         </div>
-
-        {rewards.length === 0 ? (
-          <p className="text-xs text-ivory/40 text-center py-4 border border-dashed border-ivory/15 rounded-xl">
-            Todavía no cargaste recompensas. Ej: &quot;4 puntos = 1 Sándwich gratis&quot; o &quot;10 puntos = $2.000 de descuento&quot;.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {rewards.map((rw, idx) => (
-              <div key={idx} className="p-3.5 rounded-xl bg-navy/60 border border-ivory/10 space-y-2.5">
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                  <input
-                    value={rw.name}
-                    onChange={(e) =>
-                      setRewards((prev) => prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row)))
-                    }
-                    placeholder="Nombre del premio (ej: 1 Sándwich gratis)"
-                    className="sm:col-span-6 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-3 py-2 text-xs text-ivory outline-none"
-                  />
-                  <div className="sm:col-span-3 flex items-center gap-1.5">
-                    <input
-                      type="number"
-                      min={1}
-                      value={rw.pointsCost}
-                      onChange={(e) =>
-                        setRewards((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, pointsCost: Number(e.target.value) || 1 } : row)),
-                        )
-                      }
-                      className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-2 text-xs text-ivory text-center outline-none"
-                    />
-                    <span className="text-[11px] text-ivory/50 shrink-0">pts</span>
-                  </div>
-                  <div className="sm:col-span-3 flex items-center justify-between gap-1.5">
-                    <select
-                      value={rw.rewardType}
-                      onChange={(e) =>
-                        setRewards((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, rewardType: e.target.value as RewardDraft['rewardType'] } : row,
-                          ),
-                        )
-                      }
-                      className="flex-1 bg-navy border border-ivory/15 rounded-lg px-2 py-2 text-xs text-ivory outline-none"
-                    >
-                      <option value="FREE_ITEM">Ítem gratis</option>
-                      <option value="DISCOUNT_FIXED">Descuento ($)</option>
-                      <option value="DISCOUNT_PERCENT">Descuento (%)</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => setRewards((prev) => prev.filter((_, i) => i !== idx))}
-                      className="p-1.5 rounded-lg text-ivory/40 hover:text-red-400 hover:bg-red-500/10 shrink-0"
-                      title="Eliminar recompensa"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {rw.rewardType === 'FREE_ITEM' ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <select
-                      value={rw.categoryId}
-                      onChange={(e) => {
-                        const catId = e.target.value;
-                        const cat = categories.find((c) => c.id === catId);
-                        setRewards((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, categoryId: catId, productId: '', targetName: cat?.name ?? '' } : row,
-                          ),
-                        );
-                      }}
-                      className="bg-navy border border-ivory/15 rounded-lg px-2.5 py-2 text-xs text-ivory outline-none"
-                    >
-                      <option value="">Cualquier categoría del ticket</option>
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>Categoría: {c.name}</option>
-                      ))}
-                    </select>
-                    <select
-                      value={rw.productId}
-                      onChange={(e) => {
-                        const prodId = e.target.value;
-                        const prod = products.find((p) => p.id === prodId);
-                        setRewards((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, productId: prodId, categoryId: prodId ? '' : row.categoryId, targetName: prod?.name ?? row.targetName } : row,
-                          ),
-                        );
-                      }}
-                      className="bg-navy border border-ivory/15 rounded-lg px-2.5 py-2 text-xs text-ivory outline-none"
-                    >
-                      <option value="">O producto puntual (opcional)</option>
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>Producto: {p.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-ivory/55">
-                      {rw.rewardType === 'DISCOUNT_FIXED' ? 'Descuento fijo ($):' : 'Porcentaje de descuento (%):'}
-                    </span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={rw.rewardType === 'DISCOUNT_PERCENT' ? 100 : 10000000}
-                      value={rw.discountValue}
-                      onChange={(e) =>
-                        setRewards((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, discountValue: Number(e.target.value) || 0 } : row)),
-                        )
-                      }
-                      className="w-32 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-3 py-1.5 text-xs text-ivory outline-none"
-                    />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Guardar */}
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold shadow-lg shadow-gold/20 disabled:opacity-50 transition-colors"
-        >
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          Guardar programa de puntos
-        </button>
       </div>
     </div>
   );
