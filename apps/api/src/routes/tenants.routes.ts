@@ -48,6 +48,7 @@ const signupSchema = z.object({
   businessPreset:  z.string().trim().max(60).optional(),
   receiptDataUrl:  z.string().min(20, 'Debés adjuntar el comprobante de transferencia para completar el registro').max(5_000_000, 'El comprobante es demasiado pesado (máx 4MB)'),
   receiptFileName: z.string().max(180).optional(),
+  rememberMe:      z.boolean().optional().default(true),
 });
 
 // GET /api/tenants/check-slug?slug=mi-comercio — Verifica disponibilidad del slug antes de elegir plan
@@ -181,7 +182,7 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
     const token = jwt.sign(
       { userId: result.admin.id, tenantId: result.tenant.id, role: result.admin.role },
       process.env.API_SECRET_KEY as string,
-      { expiresIn: '8h' },
+      { expiresIn: data.rememberMe ? '30d' : '8h' },
     );
 
     console.log(`[SIGNUP] Nuevo tenant: ${result.tenant.slug} (Plan ${tier.name}) — admin: ${result.admin.email}`);

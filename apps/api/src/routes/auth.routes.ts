@@ -21,14 +21,14 @@ import {
 
 const router = Router();
 
-function setSessionCookie(res: Response, token: string) {
+function setSessionCookie(res: Response, token: string, rememberMe = true) {
   const isProd = process.env.NODE_ENV === 'production';
   res.cookie('sm_session', token, {
     httpOnly: true,
     secure: isProd,
     sameSite: isProd ? 'none' : 'lax',
     path: '/',
-    maxAge: 8 * 60 * 60 * 1000,
+    ...(rememberMe ? { maxAge: 30 * 24 * 60 * 60 * 1000 } : {}),
   });
 }
 
@@ -48,6 +48,7 @@ const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
   tenantSlug: z.string().min(1),
+  rememberMe: z.boolean().optional().default(true),
 });
 
 const loginLimiter = rateLimit({
@@ -69,7 +70,7 @@ const forgotLimiter = rateLimit({
 // POST /api/auth/login
 router.post('/login', loginLimiter, async (req: Request, res: Response) => {
   try {
-    const { email, password, tenantSlug } = loginSchema.parse(req.body);
+    const { email, password, tenantSlug, rememberMe } = loginSchema.parse(req.body);
 
     const tenant = await prisma.tenant.findUnique({
       where: { slug: tenantSlug },
@@ -118,7 +119,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     const token = jwt.sign(
       { userId: user.id, tenantId: tenant.id, role: user.role, ...(user.franchiseId || tenant.franchiseId ? { franchiseId: user.franchiseId ?? tenant.franchiseId } : {}) },
       process.env.API_SECRET_KEY as string,
-      { expiresIn: '8h' },
+      { expiresIn: rememberMe ? '30d' : '8h' },
     );
 
     // Registrar LOGIN en auditoría sin bloquear la respuesta al cliente
@@ -137,12 +138,12 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     const planName = subscription ? resolvePlanTier(subscription.plan).name : null;
     const billingStatus = await syncAndGetTenantBillingStatus(tenant.id);
 
-    setSessionCookie(res, token);
+    setSessionCookie(res, token, rememberMe);
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, employeeAllowedModules: tenant.employeeAllowedModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, themeAccentColor: tenant.themeAccentColor, ticketPaperSize: tenant.ticketPaperSize, ticketFooterText: tenant.ticketFooterText, ticketAutoSavePdf: tenant.ticketAutoSavePdf, autoCashEnabled: tenant.autoCashEnabled, autoCashOpenEnabled: tenant.autoCashOpenEnabled, autoCashCloseEnabled: tenant.autoCashCloseEnabled, menuHoursEnabled: tenant.menuHoursEnabled, menuOrderCutoffMinutes: tenant.menuOrderCutoffMinutes, businessHours: tenant.businessHours, onboardingCompleted: tenant.onboardingCompleted, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
-      subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName, billingStatus } : null,
+      subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName, billingStatus } : null,
     });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
@@ -191,12 +192,12 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
     });
     const planName2 = subscription ? resolvePlanTier(subscription.plan).name : null;
 
-    setSessionCookie(res, token);
+    setSessionCookie(res, token, true);
     res.json({
       token,
       user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour, avatarUrl: matched.avatarUrl, permissions: matched.permissions, uiMode: matched.uiMode, franchiseId: matched.franchiseId },
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, employeeAllowedModules: tenant.employeeAllowedModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, themeAccentColor: tenant.themeAccentColor, ticketPaperSize: tenant.ticketPaperSize, ticketFooterText: tenant.ticketFooterText, ticketAutoSavePdf: tenant.ticketAutoSavePdf, autoCashEnabled: tenant.autoCashEnabled, autoCashOpenEnabled: tenant.autoCashOpenEnabled, autoCashCloseEnabled: tenant.autoCashCloseEnabled, menuHoursEnabled: tenant.menuHoursEnabled, menuOrderCutoffMinutes: tenant.menuOrderCutoffMinutes, businessHours: tenant.businessHours, onboardingCompleted: tenant.onboardingCompleted, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
-      subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName: planName2 } : null,
+      subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName: planName2 } : null,
     });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
@@ -269,7 +270,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
     res.json({
       user,
       tenant,
-      subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName, billingStatus } : null,
+      subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName, billingStatus } : null,
     });
   } catch (err: unknown) {
     console.error(err);
@@ -1144,7 +1145,7 @@ router.post('/demo-login', async (req: Request, res: Response) => {
       { expiresIn: '8h' },
     );
 
-    setSessionCookie(res, token);
+    setSessionCookie(res, token, true);
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },

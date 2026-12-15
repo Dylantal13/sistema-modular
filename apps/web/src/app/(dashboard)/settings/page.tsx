@@ -891,7 +891,6 @@ export default function SettingsPage() {
                 onClick={() => setShowSetupWizard(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold/12 hover:bg-gold/20 border border-gold/30 text-gold text-xs font-bold transition-colors"
               >
-                <Sparkles className="w-3.5 h-3.5" />
                 Asistente inicial
               </button>
             )}

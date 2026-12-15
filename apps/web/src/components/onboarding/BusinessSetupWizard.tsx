@@ -4,16 +4,21 @@ import { useState, useMemo } from 'react';
 import {
   Store, UtensilsCrossed, Truck, Clock, Package, Palette,
   Printer, CheckCircle2, ArrowRight, ArrowLeft, X, Loader2,
-  Wallet, QrCode, MonitorSmartphone, Sparkles, Check, Users,
-  LayoutGrid, Zap,
+  Wallet, QrCode, MonitorSmartphone, Check, Users,
+  LayoutGrid, Zap, FolderOpen,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useUiMode, type UiMode } from '@/context/UiModeContext';
-import { BUSINESS_PRESET_LIST, type BusinessProfileKey } from '@/lib/business-profiles';
+import { BUSINESS_PROFILES, type BusinessProfileKey } from '@/lib/business-profiles';
 import { DEFAULT_THEME_ACCENT, applyThemeAccentColor } from '@/lib/theme-accent';
-import { saveTicketSettings, type TicketPaperSize } from '@/lib/ticket-printer';
+import {
+  saveTicketSettings,
+  getTicketSettings,
+  pickTicketDirectory,
+  type TicketPaperSize,
+} from '@/lib/ticket-printer';
 import { getOrCreateBrowserDeviceKey } from '@/components/settings/LinkedDevicesCard';
 
 type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
@@ -96,7 +101,9 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
   const [businessProfile, setBusinessProfile] = useState<BusinessProfileKey>(
     ((tenant?.businessProfile ?? (isMenuOnly ? 'GASTRONOMY' : 'RETAIL')).toUpperCase() as BusinessProfileKey),
   );
-  const [businessPreset, setBusinessPreset] = useState<string | null>(tenant?.businessPreset ?? null);
+  const [posCatalogSource, setPosCatalogSource] = useState<'INVENTORY' | 'MENU' | 'BOTH'>(
+    ((tenant?.posCatalogSource ?? (isMenuOnly ? 'MENU' : 'INVENTORY')).toUpperCase() as 'INVENTORY' | 'MENU' | 'BOTH'),
+  );
 
   // Step 3: Modalidades de entrega
   const [operatesWithTables, setOperatesWithTables] = useState(tenant?.operatesWithTables ?? true);
@@ -140,6 +147,8 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
     tenant?.ticketFooterText ?? '¡Gracias por tu compra!',
   );
   const [ticketAutoSavePdf, setTicketAutoSavePdf] = useState(Boolean(tenant?.ticketAutoSavePdf));
+  const [ticketFolderName, setTicketFolderName] = useState<string | null>(() => getTicketSettings().folderName ?? null);
+  const [pickingFolder, setPickingFolder] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [skipping, setSkipping] = useState(false);
@@ -180,14 +189,30 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
     });
   }, [subscription]);
 
-  const applyPresetChoice = (presetKey: string) => {
-    const found = BUSINESS_PRESET_LIST.find((p) => p.key === presetKey);
-    if (!found) return;
-    setBusinessPreset(found.key);
-    setBusinessProfile(found.profile);
-    setOperatesWithTables(found.operatesWithTables);
-    setDeliveryModes(found.deliveryModes);
-    setDisabledModules(found.disabledModules);
+  const applyProfileChoice = (key: BusinessProfileKey) => {
+    const cfg = BUSINESS_PROFILES[key];
+    setBusinessProfile(key);
+    setPosCatalogSource(cfg.posCatalogSource);
+    setOperatesWithTables(cfg.operatesWithTables);
+    setDeliveryModes(cfg.operatesWithTables ? ['TABLE', 'TAKEAWAY', 'DELIVERY'] : ['TAKEAWAY', 'DELIVERY']);
+    setDisabledModules([...cfg.defaultDisabledModules]);
+  };
+
+  const handlePickPdfFolder = async () => {
+    setPickingFolder(true);
+    try {
+      const res = await pickTicketDirectory();
+      if (res.ok && res.folderName) {
+        setTicketFolderName(res.folderName);
+        setTicketAutoSavePdf(true);
+        saveTicketSettings({ autoSavePdf: true, folderName: res.folderName });
+        toast.success(`Carpeta "${res.folderName}" configurada para guardar tickets PDF`);
+      } else if (res.error) {
+        toast.error(res.error);
+      }
+    } finally {
+      setPickingFolder(false);
+    }
   };
 
   const toggleDeliveryMode = (mode: 'TABLE' | 'TAKEAWAY' | 'DELIVERY') => {
@@ -249,7 +274,8 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
 
       if (!isMenuOnly) {
         payload.businessProfile = businessProfile;
-        if (businessPreset) payload.businessPreset = businessPreset;
+        payload.businessPreset = null;
+        payload.posCatalogSource = posCatalogSource;
         payload.operatesWithTables = operatesWithTables;
         payload.deliveryModes = deliveryModes;
         payload.disabledModules = finalDisabled;
@@ -325,18 +351,13 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
         {/* Header + progreso */}
         <div className="px-6 py-4 border-b border-gold/15 bg-navy/60 space-y-3 shrink-0">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4 text-gold" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="text-base font-extrabold text-ivory truncate">
-                  Configuración inicial de tu negocio
-                </h2>
-                <p className="text-xs text-ivory/50">
-                  Paso {safeIdx + 1} de {steps.length} · {currentStep.label}
-                </p>
-              </div>
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold text-ivory truncate">
+                Configuración inicial de tu negocio
+              </h2>
+              <p className="text-xs text-ivory/50">
+                Paso {safeIdx + 1} de {steps.length} · {currentStep.label}
+              </p>
             </div>
             <button
               type="button"
@@ -416,21 +437,18 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
                 <h3 className="text-lg font-bold text-ivory">¿Qué tipo de negocio tenés?</h3>
               </div>
               <p className="text-xs text-ivory/55">
-                Elegí un perfil general o un rubro específico para que el POS y el menú se adapten automáticamente.
+                Al elegir tu perfil adaptamos automáticamente el POS, el catálogo y los módulos visibles.
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {PROFILE_OPTIONS.map((opt) => {
                   const active = businessProfile === opt.key;
                   return (
                     <button
                       key={opt.key}
                       type="button"
-                      onClick={() => {
-                        setBusinessProfile(opt.key);
-                        setBusinessPreset(null);
-                      }}
-                      className={`text-left p-3.5 rounded-2xl border transition-all ${
+                      onClick={() => applyProfileChoice(opt.key)}
+                      className={`text-left p-4 rounded-2xl border transition-all ${
                         active
                           ? 'bg-gold/12 border-gold text-ivory shadow-lg shadow-gold/10'
                           : 'bg-navy/60 border-ivory/10 text-ivory/75 hover:border-ivory/25'
@@ -440,35 +458,10 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
                         <span className="text-sm font-bold">{opt.label}</span>
                         {active && <Check className="w-4 h-4 text-gold shrink-0" />}
                       </div>
-                      <p className="text-[11px] text-ivory/50 mt-1">{opt.desc}</p>
+                      <p className="text-[11px] text-ivory/50 mt-1.5 leading-relaxed">{opt.desc}</p>
                     </button>
                   );
                 })}
-              </div>
-
-              <div className="pt-2 space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-ivory/45">
-                  O elegí un rubro preconfigurado (opcional):
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {BUSINESS_PRESET_LIST.map((p) => {
-                    const selected = businessPreset === p.key;
-                    return (
-                      <button
-                        key={p.key}
-                        type="button"
-                        onClick={() => applyPresetChoice(p.key)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                          selected
-                            ? 'bg-gold text-navy border-gold'
-                            : 'bg-white/5 border-ivory/10 text-ivory/70 hover:border-gold/40'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
             </div>
           )}
@@ -860,18 +853,45 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
                   />
                 </div>
 
-                <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-navy/60 border border-ivory/10 cursor-pointer">
-                  <div>
-                    <p className="text-xs font-bold text-ivory">Guardar tickets automáticamente en PDF</p>
-                    <p className="text-[11px] text-ivory/45">Organizados en carpetas por fecha (DD-MM-YYYY). Luego elegís la carpeta en Configuración → Impresión.</p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={ticketAutoSavePdf}
-                    onChange={(e) => setTicketAutoSavePdf(e.target.checked)}
-                    className="w-4 h-4 accent-gold"
-                  />
-                </label>
+                <div className="rounded-xl bg-navy/60 border border-ivory/10 p-3.5 space-y-3">
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <div>
+                      <p className="text-xs font-bold text-ivory">Guardar tickets automáticamente en PDF</p>
+                      <p className="text-[11px] text-ivory/45">Organizados en carpetas automáticas por fecha (DD-MM-YYYY).</p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={ticketAutoSavePdf}
+                      onChange={(e) => setTicketAutoSavePdf(e.target.checked)}
+                      className="w-4 h-4 accent-gold cursor-pointer"
+                    />
+                  </label>
+
+                  {ticketAutoSavePdf && (
+                    <div className="pt-2.5 border-t border-ivory/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="min-w-0">
+                        {ticketFolderName ? (
+                          <p className="text-xs text-emerald-300 font-semibold truncate">
+                            Carpeta seleccionada: <span className="font-mono text-ivory">{ticketFolderName}</span>
+                          </p>
+                        ) : (
+                          <p className="text-xs text-amber-300 font-medium">
+                            Todavía no elegiste la carpeta de destino en esta PC.
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handlePickPdfFolder}
+                        disabled={pickingFolder}
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors shrink-0 disabled:opacity-50"
+                      >
+                        {pickingFolder ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FolderOpen className="w-3.5 h-3.5" />}
+                        {ticketFolderName ? 'Cambiar carpeta' : 'Elegir carpeta en esta PC'}
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}

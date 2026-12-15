@@ -28,6 +28,7 @@ export default function LoginPage() {
   const pinRefs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
 
   const [isLoading, setIsLoading] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [error,     setError]     = useState<string | null>(null);
 
   // Prefetch /dashboard y leer ?slug=... de la URL
@@ -49,10 +50,11 @@ export default function LoginPage() {
   useEffect(() => {
     if (!isAuthenticated) return;
     try {
-      const token = localStorage.getItem('auth_token');
+      const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
       if (token) {
         const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-        document.cookie = `auth_token=${token}; path=/; max-age=${8 * 60 * 60}; SameSite=Lax${secure}`;
+        const persistent = Boolean(localStorage.getItem('auth_token'));
+        document.cookie = `auth_token=${token}; path=/${persistent ? `; max-age=${30 * 24 * 60 * 60}` : ''}; SameSite=Lax${secure}`;
       }
       const params = new URLSearchParams(window.location.search);
       const from = params.get('from');
@@ -83,7 +85,7 @@ export default function LoginPage() {
     setError(null);
     setIsLoading(true);
     try {
-      await login(form);
+      await login({ ...form, rememberMe });
       try { localStorage.setItem('sm_last_slug', form.tenantSlug.trim()); } catch { /* ignore */ }
       const params = new URLSearchParams(window.location.search);
       const from = params.get('from');
@@ -221,6 +223,16 @@ export default function LoginPage() {
                   </button>
                 </div>
               </div>
+              <label className="flex items-center gap-2 text-xs text-ivory/65 cursor-pointer select-none pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 rounded accent-gold cursor-pointer"
+                />
+                <span>Mantener sesión iniciada</span>
+              </label>
+
               <button type="submit" disabled={isLoading}
                 className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light disabled:bg-gold/50 disabled:cursor-not-allowed text-navy text-sm font-semibold rounded-xl py-2.5 transition-colors mt-2 shadow-lg shadow-gold/20">
                 {isLoading ? <><Loader2 className="w-4 h-4 animate-spin" />Ingresando...</> : 'Ingresar'}

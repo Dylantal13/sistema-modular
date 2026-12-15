@@ -55,6 +55,7 @@ function SignupPage() {
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPw, setAdminPw] = useState('');
   const [showPw, setShowPw] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [businessPreset, setBusinessPreset] = useState<BusinessPresetKey>('almacen-kiosco');
 
   const [checkingSlug, setCheckingSlug] = useState(false);
@@ -130,6 +131,7 @@ function SignupPage() {
     adminEmail: adminEmail.trim().toLowerCase(),
     adminPassword: adminPw,
     businessPreset,
+    rememberMe,
   };
 
   // ── PASO 2: ELEGÍ TU PLAN + PASARELA DE PAGO ─────────────────────────────
@@ -418,6 +420,17 @@ function SignupPage() {
               </div>
             </div>
           </div>
+
+          {/* Mantener sesión iniciada */}
+          <label className="flex items-center gap-2.5 px-1 text-xs text-ivory/70 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="w-4 h-4 rounded accent-gold cursor-pointer"
+            />
+            <span>Mantener sesión iniciada al crear mi cuenta</span>
+          </label>
 
           {/* Info */}
           <div className="flex items-start gap-2 text-xs text-ivory/35 px-1">

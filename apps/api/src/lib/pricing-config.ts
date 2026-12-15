@@ -182,7 +182,7 @@ export function buildSubscriptionFlagsForPlan(
       hasStats: true,
       hasMobileApp: true,
       hasMenu: true,
-      hasOnlineOrders: false,
+      hasOnlineOrders: true,
       hasTables: false,
       hasHR: false,
       maxUsers: 1,

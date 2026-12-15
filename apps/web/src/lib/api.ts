@@ -9,7 +9,7 @@ const api = axios.create({
 // ── Request: inyecta el JWT en cada petición ────────────────────────────────
 api.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('auth_token');
+    const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
     if (token) config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -22,6 +22,7 @@ api.interceptors.response.use(
     if (typeof window !== 'undefined') {
       if (error.response?.status === 401) {
         localStorage.removeItem('auth_token');
+        sessionStorage.removeItem('auth_token');
         document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
         window.location.href = '/login';
       } else if (

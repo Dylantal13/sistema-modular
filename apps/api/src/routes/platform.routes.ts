@@ -836,8 +836,8 @@ router.put('/tenants/:id/subscription', authenticate, requireSuperAdmin, async (
     }
     // startsAt no es nullable en Prisma; si vino null, no lo pisamos
     if (cleanData.startsAt === null) delete cleanData.startsAt;
-    // PLUS y PRO siempre incluyen Pedidos Online salvo desactivación explícita
-    if ((cleanData.plan === 'PLUS' || cleanData.plan === 'PRO') && cleanData.hasOnlineOrders === undefined) {
+    // BASIC, PLUS y PRO siempre incluyen Pedidos Online salvo desactivación explícita
+    if ((cleanData.plan === 'BASIC' || cleanData.plan === 'PLUS' || cleanData.plan === 'PRO') && cleanData.hasOnlineOrders === undefined) {
       cleanData.hasOnlineOrders = true;
     }
 

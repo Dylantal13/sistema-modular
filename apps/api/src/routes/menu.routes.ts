@@ -109,6 +109,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
 
     const canOrderOnline = Boolean(
       tenant.subscription?.hasOnlineOrders ||
+      tenant.subscription?.plan === 'BASIC' ||
       tenant.subscription?.plan === 'PLUS' ||
       tenant.subscription?.plan === 'PRO',
     );
@@ -207,6 +208,7 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
 
     const canOrderOnline = Boolean(
       tenant.subscription?.hasOnlineOrders ||
+      tenant.subscription?.plan === 'BASIC' ||
       tenant.subscription?.plan === 'PLUS' ||
       tenant.subscription?.plan === 'PRO',
     );

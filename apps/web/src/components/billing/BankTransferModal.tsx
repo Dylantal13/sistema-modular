@@ -22,6 +22,7 @@ export interface InitialSignupData {
   adminEmail: string;
   adminPassword: string;
   businessPreset?: string;
+  rememberMe?: boolean;
 }
 
 interface BankTransferModalProps {
@@ -203,6 +204,7 @@ export default function BankTransferModal({
           billingCycle,
           receiptDataUrl,
           receiptFileName,
+          rememberMe: initialSignupData?.rememberMe ?? true,
         }),
       });
       const json = await res.json();
@@ -210,9 +212,16 @@ export default function BankTransferModal({
 
       // Iniciar sesión automáticamente con el token devuelto
       if (json.token) {
-        localStorage.setItem('auth_token', json.token);
+        const keep = initialSignupData?.rememberMe ?? true;
+        if (keep) {
+          localStorage.setItem('auth_token', json.token);
+          sessionStorage.removeItem('auth_token');
+        } else {
+          sessionStorage.setItem('auth_token', json.token);
+          localStorage.removeItem('auth_token');
+        }
         const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-        document.cookie = `auth_token=${json.token}; path=/; max-age=${8 * 60 * 60}; SameSite=Lax${secure}`;
+        document.cookie = `auth_token=${json.token}; path=/${keep ? `; max-age=${30 * 24 * 60 * 60}` : ''}; SameSite=Lax${secure}`;
       }
 
       toast.success(`¡Cuenta creada con Plan ${plan.name}!`);

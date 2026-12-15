@@ -114,6 +114,7 @@ interface LoginCredentials {
   email: string;
   password: string;
   tenantSlug: string;
+  rememberMe?: boolean;
 }
 
 interface AuthContextType extends AuthState {
@@ -139,28 +140,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: false,
   });
 
-  /** Sincroniza el token en cookie para que Next.js middleware siempre lo vea */
-  const syncAuthCookie = (token: string) => {
+  /** Sincroniza el token en cookie y almacenamiento (persistente 30 días o solo sesión) */
+  const syncAuthCookie = (token: string, persistent = true) => {
     const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `auth_token=${token}; path=/; max-age=${8 * 60 * 60}; SameSite=Lax${secure}`;
+    const maxAgePart = persistent ? `; max-age=${30 * 24 * 60 * 60}` : '';
+    document.cookie = `auth_token=${token}; path=/${maxAgePart}; SameSite=Lax${secure}`;
   };
 
-  /** Restaura sesión desde /api/auth/me usando el token en localStorage */
+  const persistToken = (token: string, rememberMe = true) => {
+    if (rememberMe) {
+      localStorage.setItem('auth_token', token);
+      sessionStorage.removeItem('auth_token');
+    } else {
+      sessionStorage.setItem('auth_token', token);
+      localStorage.removeItem('auth_token');
+    }
+    syncAuthCookie(token, rememberMe);
+  };
+
+  /** Restaura sesión desde /api/auth/me usando localStorage o sessionStorage */
   const restoreSession = useCallback(async () => {
     try {
-      const token = localStorage.getItem('auth_token');
-      if (token) syncAuthCookie(token);
+      const persistentToken = localStorage.getItem('auth_token');
+      const sessionToken = sessionStorage.getItem('auth_token');
+      const token = persistentToken || sessionToken;
+      if (token) syncAuthCookie(token, Boolean(persistentToken));
       const { data } = await api.get<{ user: AuthUser; tenant: AuthTenant; subscription: AuthSubscription }>('/auth/me');
       setState({ user: data.user, tenant: data.tenant, subscription: data.subscription, isLoading: false, isAuthenticated: true });
     } catch {
       localStorage.removeItem('auth_token');
+      sessionStorage.removeItem('auth_token');
       document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
       setState({ user: null, tenant: null, subscription: null, isLoading: false, isAuthenticated: false });
     }
   }, []);
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token');
+    const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
     if (token) {
       restoreSession();
     } else {
@@ -178,16 +194,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /** Login: POST /api/auth/login → guarda token y actualiza estado */
   const login = async (credentials: LoginCredentials) => {
+    const rememberMe = credentials.rememberMe ?? true;
     const { data } = await api.post<{
       token: string;
       user: AuthUser;
       tenant: AuthTenant;
       subscription: AuthSubscription;
-    }>('/auth/login', credentials);
+    }>('/auth/login', { ...credentials, rememberMe });
 
-    localStorage.setItem('auth_token', data.token);
-    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `auth_token=${data.token}; path=/; max-age=${8 * 60 * 60}; SameSite=Lax${secure}`;
+    persistToken(data.token, rememberMe);
 
     setState({
       user: data.user,
@@ -202,6 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = () => {
     api.post('/auth/logout').catch(() => {});
     localStorage.removeItem('auth_token');
+    sessionStorage.removeItem('auth_token');
     document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     setState({ user: null, tenant: null, subscription: null, isLoading: false, isAuthenticated: false });
     window.location.href = '/login';

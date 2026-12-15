@@ -173,7 +173,7 @@ export function buildPlanTiers(pricing: PlatformPricingData = DEFAULT_PRICING): 
         'Tickets térmicos/A4 + guardado automático PDF en carpetas DD-MM-YYYY',
         'Inventario, Categorías, Promociones y Devoluciones',
         'Control de Caja (1 caja, manual o apertura/cierre automático)',
-        'Carta Digital QR solo lectura (sin pedidos online ni gestión de vendedores)',
+        'Carta Digital QR + Monitor de Pedidos (1 usuario, sin gestión de vendedores)',
       ],
     },
     {
@@ -262,7 +262,7 @@ const FEATURE_MIN_TIER: Record<string, PlanTierKey> = {
   hasReturns: 'BASIC',
   hasStats: 'BASIC',
   hasMobileApp: 'BASIC',
-  hasOnlineOrders: 'PLUS',
+  hasOnlineOrders: 'BASIC',
   hasTables: 'PLUS',
   hasBilling: 'PLUS',
   hasHR: 'PLUS',
