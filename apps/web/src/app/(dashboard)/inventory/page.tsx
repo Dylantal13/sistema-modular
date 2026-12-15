@@ -482,6 +482,17 @@ export default function InventoryPage() {
             </button>
           ))}
         </div>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setBulkOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/75 hover:text-gold transition-colors shrink-0"
+            title="Subir o bajar precios por porcentaje (inflación)"
+          >
+            <Percent className="w-3.5 h-3.5" />
+            Ajustar precios (%)
+          </button>
+        )}
       </div>
 
       {/* Table */}
@@ -611,20 +622,6 @@ export default function InventoryPage() {
               Siguiente <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
-        </div>
-      )}
-
-      {isAdmin && (
-        <div className="pt-1 flex items-center justify-end">
-          <button
-            type="button"
-            onClick={() => setBulkOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10 hover:border-gold/30 text-xs font-medium text-ivory/55 hover:text-gold transition-colors"
-            title="Subir o bajar precios por porcentaje (inflación)"
-          >
-            <Percent className="w-3.5 h-3.5" />
-            Ajustar precios por inflación (%)
-          </button>
         </div>
       )}
 
