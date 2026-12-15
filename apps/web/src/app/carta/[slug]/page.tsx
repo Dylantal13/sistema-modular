@@ -165,6 +165,41 @@ const TAG_STYLE: Record<string, { cls: string; icon?: React.ComponentType<{ clas
 const fmtARS = (n: number | string) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(n));
 
+const COUNTRY_CODES = [
+  { iso: 'AR', dial: '54',  label: '🇦🇷 +54',  placeholder: '11 5544-3322', maxDigits: 10, minDigits: 10, hint: 'Sin 0 ni 15 · Ej: 11 5544-3322' },
+  { iso: 'UY', dial: '598', label: '🇺🇾 +598', placeholder: '99 123 456',   maxDigits: 9,  minDigits: 8,  hint: 'Ingresá tu celular sin el 0 inicial' },
+  { iso: 'CL', dial: '56',  label: '🇨🇱 +56',  placeholder: '9 1234 5678',  maxDigits: 9,  minDigits: 9,  hint: '9 dígitos · Ej: 9 1234 5678' },
+  { iso: 'PY', dial: '595', label: '🇵🇾 +595', placeholder: '981 123 456',  maxDigits: 9,  minDigits: 9,  hint: 'Sin 0 inicial · Ej: 981 123 456' },
+  { iso: 'BO', dial: '591', label: '🇧🇴 +591', placeholder: '7123 4567',    maxDigits: 8,  minDigits: 8,  hint: '8 dígitos · Ej: 7123 4567' },
+  { iso: 'BR', dial: '55',  label: '🇧🇷 +55',  placeholder: '11 98765-4321',maxDigits: 11, minDigits: 10, hint: 'DDD + número · Ej: 11 98765-4321' },
+  { iso: 'PE', dial: '51',  label: '🇵🇪 +51',  placeholder: '987 654 321',  maxDigits: 9,  minDigits: 9,  hint: '9 dígitos · Ej: 987 654 321' },
+  { iso: 'CO', dial: '57',  label: '🇨🇴 +57',  placeholder: '300 123 4567', maxDigits: 10, minDigits: 10, hint: '10 dígitos · Ej: 300 123 4567' },
+  { iso: 'MX', dial: '52',  label: '🇲🇽 +52',  placeholder: '55 1234 5678', maxDigits: 10, minDigits: 10, hint: '10 dígitos · Ej: 55 1234 5678' },
+  { iso: 'ES', dial: '34',  label: '🇪🇸 +34',  placeholder: '612 345 678',  maxDigits: 9,  minDigits: 9,  hint: '9 dígitos · Ej: 612 345 678' },
+  { iso: 'US', dial: '1',   label: '🇺🇸 +1',   placeholder: '305 555 1234', maxDigits: 10, minDigits: 10, hint: '10 dígitos · Ej: 305 555 1234' },
+] as const;
+
+function formatLocalPhone(raw: string, dial: string, maxDigits: number): string {
+  let digits = raw.replace(/\D/g, '');
+  if (dial === '54' && digits.startsWith('0')) digits = digits.slice(1);
+  digits = digits.slice(0, maxDigits);
+  if (dial === '54') {
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 6) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
+    return `${digits.slice(0, 2)} ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  }
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 3)} ${digits.slice(3)}`;
+  return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+}
+
+function buildFullWhatsappNumber(dial: string, formatted: string): string | null {
+  const digits = formatted.replace(/\D/g, '');
+  if (!digits) return null;
+  if (dial === '54') return `549${digits}`;
+  return `${dial}${digits}`;
+}
+
 export default function PublicCartaPage() {
   const params = useParams();
   const slug = String(params?.slug ?? '');
@@ -188,7 +223,9 @@ export default function PublicCartaPage() {
   const [orderType, setOrderType] = useState<'TABLE' | 'TAKEAWAY' | 'DELIVERY'>('TABLE');
   const [tableNumber, setTableNumber] = useState('');
   const [customerName, setCustomerName] = useState('');
+  const [phoneDial, setPhoneDial] = useState<string>('54');
   const [customerPhone, setCustomerPhone] = useState('');
+  const selectedCountry = COUNTRY_CODES.find((c) => c.dial === phoneDial) ?? COUNTRY_CODES[0];
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -434,8 +471,13 @@ export default function PublicCartaPage() {
       alert('Indicá tu número de mesa');
       return;
     }
-    if ((orderType === 'TAKEAWAY' || orderType === 'DELIVERY') && customerPhone.replace(/\D/g, '').length < 8) {
-      alert('Ingresá un número de WhatsApp válido (mínimo 8 dígitos) para avisarte cuando esté listo');
+    const phoneDigits = customerPhone.replace(/\D/g, '');
+    if ((orderType === 'TAKEAWAY' || orderType === 'DELIVERY') && (phoneDigits.length < selectedCountry.minDigits || phoneDigits.length > selectedCountry.maxDigits)) {
+      alert(
+        selectedCountry.dial === '54'
+          ? 'Ingresá tu celular de 10 dígitos sin 0 ni 15 (ej: 11 5544-3322) para avisarte por WhatsApp cuando esté listo.'
+          : `Ingresá un número de WhatsApp válido (${selectedCountry.minDigits} dígitos) para avisarte cuando esté listo.`,
+      );
       return;
     }
     if (orderType === 'DELIVERY' && !deliveryAddress.trim()) {
@@ -453,7 +495,7 @@ export default function PublicCartaPage() {
           orderType,
           tableNumber: orderType === 'TABLE' ? tableNumber.trim() : null,
           customerName: customerName.trim() || null,
-          customerPhone: customerPhone.trim() || null,
+          customerPhone: buildFullWhatsappNumber(phoneDial, customerPhone),
           deliveryAddress: orderType === 'DELIVERY' ? deliveryAddress.trim() : null,
           notes: orderNotes.trim() || null,
           items: cart.map((i) => ({
@@ -474,7 +516,7 @@ export default function PublicCartaPage() {
         orderType: (json.orderType ?? orderType) as TrackedOrder['orderType'],
         status: (json.status ?? 'PENDING') as TrackedOrder['status'],
         deliveryAddress: json.deliveryAddress ?? null,
-        hasWhatsapp: customerPhone.replace(/\D/g, '').length >= 8,
+        hasWhatsapp: phoneDigits.length >= selectedCountry.minDigits,
       };
       prevStatusRef.current = tracked.status;
       setActiveOrder(tracked);
@@ -1351,15 +1393,36 @@ export default function PublicCartaPage() {
                       <label className="block text-xs text-ivory/65 mb-1">
                         Tu WhatsApp * (te avisamos cuando esté listo)
                       </label>
-                      <input
-                        required
-                        type="tel"
-                        minLength={8}
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        placeholder="ej: 11 5544-3322"
-                        className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                      />
+                      <div className="flex items-stretch gap-2">
+                        <select
+                          aria-label="Característica del país"
+                          value={phoneDial}
+                          onChange={(e) => {
+                            const nextDial = e.target.value;
+                            const nextCountry = COUNTRY_CODES.find((c) => c.dial === nextDial) ?? COUNTRY_CODES[0];
+                            setPhoneDial(nextDial);
+                            setCustomerPhone((prev) => formatLocalPhone(prev, nextDial, nextCountry.maxDigits));
+                          }}
+                          className="bg-navy-light border border-ivory/15 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-semibold text-ivory outline-none focus:border-gold shrink-0 cursor-pointer"
+                        >
+                          {COUNTRY_CODES.map((c) => (
+                            <option key={c.iso} value={c.dial} className="bg-navy text-ivory">
+                              {c.label}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          required
+                          type="tel"
+                          inputMode="numeric"
+                          autoComplete="tel-national"
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(formatLocalPhone(e.target.value, phoneDial, selectedCountry.maxDigits))}
+                          placeholder={selectedCountry.placeholder}
+                          className="flex-1 min-w-0 bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory font-mono tracking-wide outline-none focus:border-gold"
+                        />
+                      </div>
+                      <p className="text-[10px] text-ivory/40 mt-1">{selectedCountry.hint}</p>
                     </div>
                   )}
 
