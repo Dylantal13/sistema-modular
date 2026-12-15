@@ -1,8 +1,43 @@
 'use client';
 
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, Check, Search, X } from 'lucide-react';
 import { clsx } from 'clsx';
+
+interface DropdownPos {
+  top?: number;
+  bottom?: number;
+  left: number;
+  width: number;
+  maxHeight: number;
+}
+
+function computeDropdownPos(el: HTMLElement | null, minWidth = 0): DropdownPos | null {
+  if (!el || typeof window === 'undefined') return null;
+  const rect = el.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const width = Math.min(Math.max(rect.width, minWidth), vw - 16);
+  const left = Math.min(Math.max(8, rect.left), vw - width - 8);
+  const spaceBelow = vh - rect.bottom - 12;
+  const spaceAbove = rect.top - 12;
+  const flipUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+  if (flipUp) {
+    return {
+      bottom: vh - rect.top + 6,
+      left,
+      width,
+      maxHeight: Math.min(280, Math.max(120, spaceAbove - 12)),
+    };
+  }
+  return {
+    top: rect.bottom + 6,
+    left,
+    width,
+    maxHeight: Math.min(280, Math.max(120, spaceBelow - 12)),
+  };
+}
 
 export interface SelectOption {
   value: string;
@@ -41,8 +76,15 @@ export function CustomSelect({
 }: CustomSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [pos, setPos] = useState<DropdownPos | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const updatePos = useCallback(() => {
+    setPos(computeDropdownPos(buttonRef.current));
+  }, []);
 
   const selected = useMemo(
     () => options.find((o) => o.value === value) ?? null,
@@ -63,13 +105,20 @@ export function CustomSelect({
   useEffect(() => {
     if (!open) {
       setQuery('');
+      setPos(null);
       return;
     }
+    updatePos();
     if (searchable) {
       setTimeout(() => searchInputRef.current?.focus(), 30);
     }
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
@@ -78,15 +127,20 @@ export function CustomSelect({
     };
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
     };
-  }, [open, searchable]);
+  }, [open, searchable, updatePos]);
 
   return (
     <div ref={containerRef} className={clsx('relative', className)}>
       <button
+        ref={buttonRef}
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setOpen((v) => !v)}
@@ -126,8 +180,18 @@ export function CustomSelect({
         </div>
       </button>
 
-      {open && (
-        <div className="absolute left-0 right-0 z-[90] mt-1.5 w-full max-w-[calc(100vw-2rem)] rounded-xl bg-navy-light border border-gold/25 shadow-2xl shadow-black/50 overflow-hidden animate-scale-in">
+      {open && pos && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={menuRef}
+          style={{
+            position: 'fixed',
+            top: pos.top,
+            bottom: pos.bottom,
+            left: pos.left,
+            width: pos.width,
+          }}
+          className="z-[9999] rounded-xl bg-navy-light border border-gold/25 shadow-2xl shadow-black/60 overflow-hidden animate-scale-in"
+        >
           {searchable && (
             <div className="p-2 border-b border-ivory/10">
               <div className="relative">
@@ -144,7 +208,10 @@ export function CustomSelect({
             </div>
           )}
 
-          <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+          <div
+            style={{ maxHeight: searchable ? Math.max(100, pos.maxHeight - 48) : pos.maxHeight }}
+            className="overflow-y-auto p-1.5 space-y-0.5"
+          >
             {filtered.length === 0 ? (
               <p className="px-3 py-4 text-center text-xs text-ivory/40">{emptyText}</p>
             ) : (
@@ -186,7 +253,8 @@ export function CustomSelect({
               })
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
@@ -215,7 +283,14 @@ export function CustomMultiSelect({
 }: CustomMultiSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [pos, setPos] = useState<DropdownPos | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const updatePos = useCallback(() => {
+    setPos(computeDropdownPos(buttonRef.current, 220));
+  }, []);
 
   const selectedSet = useMemo(() => new Set(values), [values]);
   const selectedOptions = useMemo(
@@ -234,20 +309,36 @@ export function CustomMultiSelect({
   }, [options, query]);
 
   useEffect(() => {
-    if (!open) { setQuery(''); return; }
+    if (!open) {
+      setQuery('');
+      setPos(null);
+      return;
+    }
+    updatePos();
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
+        setOpen(false);
+      }
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
     };
-  }, [open]);
+  }, [open, updatePos]);
 
   const toggle = (val: string) => {
     if (selectedSet.has(val)) {
@@ -260,6 +351,7 @@ export function CustomMultiSelect({
   return (
     <div ref={containerRef} className={clsx('relative', className)}>
       <button
+        ref={buttonRef}
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setOpen((v) => !v)}
@@ -301,8 +393,18 @@ export function CustomMultiSelect({
         </div>
       )}
 
-      {open && (
-        <div className="absolute z-[90] mt-1.5 w-full min-w-[220px] rounded-xl bg-navy-light border border-gold/25 shadow-2xl shadow-black/50 overflow-hidden animate-scale-in">
+      {open && pos && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={menuRef}
+          style={{
+            position: 'fixed',
+            top: pos.top,
+            bottom: pos.bottom,
+            left: pos.left,
+            width: pos.width,
+          }}
+          className="z-[9999] rounded-xl bg-navy-light border border-gold/25 shadow-2xl shadow-black/60 overflow-hidden animate-scale-in"
+        >
           {searchable && (
             <div className="p-2 border-b border-ivory/10">
               <div className="relative">
@@ -317,7 +419,10 @@ export function CustomMultiSelect({
               </div>
             </div>
           )}
-          <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
+          <div
+            style={{ maxHeight: searchable ? Math.max(100, pos.maxHeight - 48) : pos.maxHeight }}
+            className="overflow-y-auto p-1.5 space-y-0.5"
+          >
             {filtered.length === 0 ? (
               <p className="px-3 py-3 text-center text-xs text-ivory/40">{emptyText}</p>
             ) : (
@@ -359,7 +464,8 @@ export function CustomMultiSelect({
               })
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
