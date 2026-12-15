@@ -203,6 +203,13 @@ async function start() {
         } catch (err) {
           console.error('[DemosSync] Error:', err);
         }
+        try {
+          const { restoreSavedWhatsAppSessions } = await import('./services/whatsapp.service');
+          const waCount = await restoreSavedWhatsAppSessions();
+          if (waCount > 0) console.log(`📱 [WhatsApp] Restaurando ${waCount} sesión(es) guardada(s)...`);
+        } catch (err) {
+          console.error('[WhatsApp] Error restaurando sesiones:', err);
+        }
       }, 2000);
 
       // ── Background jobs (cola de facturación ARCA + alertas de vencimiento) ──

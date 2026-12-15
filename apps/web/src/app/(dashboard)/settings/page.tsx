@@ -291,6 +291,10 @@ export default function SettingsPage() {
   };
 
   const handleTestWaOrderBot = async () => {
+    if (whatsappStatus.wsStatus !== 'connected') {
+      toast.error('Primero vinculá tu WhatsApp arriba con el botón "Vincular WhatsApp" para poder enviar avisos.');
+      return;
+    }
     setWaNotifyTesting(true);
     try {
       const { data } = await api.post('/menu/whatsapp-test');
@@ -540,6 +544,20 @@ export default function SettingsPage() {
   const [whatsappSection, setWhatsappSection] = useState(false);
   const [whatsappStatus,  setWhatsappStatus]  = useState<{ wsStatus: string; phoneNumber: string | null }>({ wsStatus: 'disconnected', phoneNumber: null });
   const [whatsappQr,      setWhatsappQr]      = useState<string | null>(null);
+
+  // Consultar estado real de WhatsApp apenas se entra a Configuración / Integraciones
+  useEffect(() => {
+    if (user?.role !== 'ADMIN' || (!subscription?.hasWhatsapp && !subscription?.hasMenu)) return;
+    api.get('/whatsapp/status')
+      .then(({ data }) => {
+        setWhatsappStatus({
+          wsStatus: data.wsStatus || 'disconnected',
+          phoneNumber: data.phoneNumber || null,
+        });
+        if (data.wsStatus === 'qr_pending' && data.qr) setWhatsappQr(data.qr);
+      })
+      .catch(() => {});
+  }, [user?.role, subscription?.hasWhatsapp, subscription?.hasMenu, activeSection]);
   const [whatsappLoading, setWhatsappLoading]  = useState(false);
 
   // Polling automático mientras se genera o espera escaneo del QR de WhatsApp
@@ -1966,7 +1984,9 @@ export default function SettingsPage() {
               <h3 className="text-sm font-semibold text-ivory">Notificaciones WhatsApp</h3>
               {whatsappStatus.wsStatus === 'connected'
                 ? <span className="ml-2 px-1.5 py-0.5 bg-green-500/10 text-green-400 border border-green-500/20 rounded text-[10px] font-semibold">Conectado</span>
-                : <span className="ml-2 px-1.5 py-0.5 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded text-[10px] font-semibold">No conectado</span>}
+                : whatsappStatus.wsStatus === 'connecting'
+                  ? <span className="ml-2 px-1.5 py-0.5 bg-sky-500/10 text-sky-400 border border-sky-500/20 rounded text-[10px] font-semibold">Reconectando…</span>
+                  : <span className="ml-2 px-1.5 py-0.5 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded text-[10px] font-semibold">No conectado</span>}
             </div>
             {whatsappSection
               ? <ChevronUp className="w-3.5 h-3.5 text-ivory/30" />
@@ -2075,7 +2095,7 @@ export default function SettingsPage() {
                   <div>
                     <p className="text-sm font-semibold text-ivory">Bot de avisos de nuevos pedidos</p>
                     <p className="text-xs text-ivory/45 mt-0.5">
-                      Envía automáticamente un WhatsApp a los números configurados cada vez que entra un pedido nuevo.
+                      Envía automáticamente un WhatsApp a los números destinatarios de abajo cada vez que entra un pedido nuevo (requiere tener tu WhatsApp vinculado arriba).
                     </p>
                   </div>
                   <button

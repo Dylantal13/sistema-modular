@@ -9,6 +9,7 @@ import {
   sendWhatsAppPdf,
   getWhatsAppStatus,
   disconnectWhatsApp,
+  ensureReconnectedIfSaved,
 } from '../services/whatsapp.service';
 
 const router = Router();
@@ -22,6 +23,7 @@ router.use(authenticate, tenantGuard);
 
 router.get('/status', async (req: Request, res: Response) => {
   const tenantId = req.user!.tenantId!;
+  ensureReconnectedIfSaved(tenantId);
   const status = getWhatsAppStatus(tenantId);
 
   if (status.status === 'connected') {

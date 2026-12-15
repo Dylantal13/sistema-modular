@@ -270,6 +270,43 @@ export async function sendWhatsAppPdf(
   }
 }
 
+export function hasSavedWhatsAppCredentials(tenantId: string): boolean {
+  const credsPath = join(SESSIONS_DIR, tenantId, 'creds.json');
+  return existsSync(credsPath);
+}
+
+export function ensureReconnectedIfSaved(tenantId: string): void {
+  if (!hasSavedWhatsAppCredentials(tenantId)) return;
+  const session = getSession(tenantId);
+  if (session.status === 'disconnected') {
+    connectTenant(tenantId).catch((err) => {
+      console.error(`[WhatsApp] Auto-reconexión falló para ${tenantId}:`, err);
+    });
+  }
+}
+
+export async function restoreSavedWhatsAppSessions(): Promise<number> {
+  if (!existsSync(SESSIONS_DIR)) return 0;
+  let restored = 0;
+  try {
+    const fs = require('fs');
+    const entries = fs.readdirSync(SESSIONS_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const tenantId = entry.name;
+      if (hasSavedWhatsAppCredentials(tenantId)) {
+        restored += 1;
+        connectTenant(tenantId).catch((err) => {
+          console.error(`[WhatsApp] Error restaurando sesión ${tenantId}:`, err);
+        });
+      }
+    }
+  } catch (err) {
+    console.error('[WhatsApp] Error escaneando sesiones guardadas:', err);
+  }
+  return restored;
+}
+
 export function getWhatsAppStatus(tenantId: string): {
   status: string;
   qr: string | null;
@@ -279,6 +316,16 @@ export function getWhatsAppStatus(tenantId: string): {
 } {
   const session = sessions.get(tenantId);
   if (!session) {
+    if (hasSavedWhatsAppCredentials(tenantId)) {
+      const s = getSession(tenantId);
+      return {
+        status: s.status,
+        qr: null,
+        phoneNumber: s.phoneNumber,
+        qrGeneratedAt: s.qrGeneratedAt,
+        lastError: s.lastError,
+      };
+    }
     return { status: 'disconnected', qr: null, phoneNumber: null, qrGeneratedAt: null, lastError: null };
   }
   return {
