@@ -846,6 +846,12 @@ router.put('/tenants/:id/subscription', authenticate, requireSuperAdmin, async (
       cleanData.hasOnlineOrders = true;
     }
 
+    // Actualizar maxUsers acorde al plan
+    if (cleanData.plan === 'MENU_ONLY' || cleanData.plan === 'BASIC') cleanData.maxUsers = 1;
+    else if (cleanData.plan === 'PLUS') cleanData.maxUsers = 6;
+    else if (cleanData.plan === 'PRO' || cleanData.plan === 'ENTERPRISE') cleanData.maxUsers = 999;
+    else if (cleanData.plan === 'CUSTOM') cleanData.maxUsers = cleanData.hasHR ? 6 : 1;
+
     const subscription = await prisma.subscription.upsert({
       where: { tenantId: req.params.id },
       update: cleanData,
@@ -857,12 +863,29 @@ router.put('/tenants/:id/subscription', authenticate, requireSuperAdmin, async (
       select: SUBSCRIPTION_SELECT,
     });
 
-    if (data.planId !== undefined) {
-      await prisma.tenant.update({
-        where: { id: req.params.id },
-        data: { planId: data.planId },
-      });
+    // Sincronizar tenant.planId y quitar de disabledModules los módulos recién habilitados
+    const currentTenant = await prisma.tenant.findUnique({
+      where: { id: req.params.id },
+      select: { disabledModules: true },
+    });
+    const enabledKeys = new Set<string>();
+    for (const [k, v] of Object.entries(cleanData)) {
+      if (k.startsWith('has') && v === true) enabledKeys.add(k);
     }
+    if (cleanData.hasOnlineOrders === true) enabledKeys.add('mod:pedidos');
+    if (cleanData.hasPOS === true) {
+      enabledKeys.add('mod:ventas');
+      enabledKeys.add('mod:promociones');
+    }
+    const nextDisabled = (currentTenant?.disabledModules ?? []).filter((m) => !enabledKeys.has(m));
+
+    await prisma.tenant.update({
+      where: { id: req.params.id },
+      data: {
+        ...(data.planId !== undefined ? { planId: data.planId } : {}),
+        disabledModules: nextDisabled,
+      },
+    });
 
     // Notificar en tiempo real al comercio para que refresque su sesión y vea el nuevo plan al instante
     realtimeBus.publish(req.params.id, 'tenant:updated', { actorId: req.user?.userId });

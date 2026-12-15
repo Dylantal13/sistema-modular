@@ -59,7 +59,7 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
   const { canUndo, canRedo, undo, redo, undoLabel, redoLabel } = useUndoRedo();
   const { startModuleTour } = useTour();
   const [showPinSwitch, setShowPinSwitch] = useState(false);
-  const activeTier = getPlanTierMeta(subscription?.planName || subscription?.plan);
+  const activeTier = getPlanTierMeta(subscription?.plan || subscription?.planName);
   const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
 
   const title =

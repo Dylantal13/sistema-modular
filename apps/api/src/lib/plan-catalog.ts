@@ -152,7 +152,13 @@ export const PLAN_CATALOG: Record<PlanTierKey, PlanTierDefinition> = {
 
 export function resolvePlanTier(key?: string | null): PlanTierDefinition {
   const norm = (key ?? '').toUpperCase().trim();
+  if (norm === 'MENU_ONLY' || norm === 'MENÚ QR' || norm === 'MENU QR') {
+    return { ...PLAN_CATALOG.BASIC, name: 'Menú QR' };
+  }
+  if (norm === 'CUSTOM' || norm === 'PERSONALIZADO') {
+    return { ...PLAN_CATALOG.PLUS, name: 'Personalizado' };
+  }
   if (norm === 'PRO' || norm === 'PREMIUM' || norm === 'ENTERPRISE') return PLAN_CATALOG.PRO;
   if (norm === 'PLUS' || norm === 'PROFESIONAL') return PLAN_CATALOG.PLUS;
-  return PLAN_CATALOG.BASIC;
+  return { ...PLAN_CATALOG.BASIC, name: 'Inicial' };
 }

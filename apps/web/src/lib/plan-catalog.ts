@@ -242,8 +242,8 @@ export const PLAN_TIER_RANK: Record<PlanTierKey, number> = {
 
 export function normalizePlanKey(plan?: string | null): PlanTierKey {
   const norm = (plan ?? '').toUpperCase().trim();
-  if (norm === 'MENU_ONLY') return 'MENU_ONLY';
-  if (norm === 'CUSTOM') return 'CUSTOM';
+  if (norm === 'MENU_ONLY' || norm === 'MENÚ QR' || norm === 'MENU QR') return 'MENU_ONLY';
+  if (norm === 'CUSTOM' || norm === 'PERSONALIZADO') return 'CUSTOM';
   if (norm === 'PRO' || norm === 'PREMIUM' || norm === 'ENTERPRISE') return 'PRO';
   if (norm === 'PLUS' || norm === 'PROFESIONAL') return 'PLUS';
   return 'BASIC';

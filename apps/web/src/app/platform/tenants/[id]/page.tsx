@@ -601,7 +601,18 @@ export default function TenantDetailPage() {
         <div className="space-y-6">
           {/* Plan, Billing & Status (único selector de plan) */}
           <div className="bg-navy-light border border-gold/10 rounded-2xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-ivory/90">Plan, Cobranza y Vigencia</h2>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <h2 className="text-sm font-semibold text-ivory/90">Plan, Cobranza y Vigencia</h2>
+              <button
+                type="button"
+                onClick={handleSaveSubscription}
+                disabled={saving}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-gold hover:bg-gold-light text-navy font-bold text-xs rounded-xl transition-colors disabled:opacity-50"
+              >
+                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                Guardar cambios
+              </button>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Plan del Cliente</label>
