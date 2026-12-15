@@ -12,6 +12,7 @@ import { resolvePlanTier } from '../lib/plan-catalog';
 import { getTelegramConfigStatus, sendTelegramTestMessage } from '../lib/telegram';
 import { evaluateBillingStatus } from '../lib/billing-status';
 import { getPlatformPricing, mergePlatformPricing } from '../lib/pricing-config';
+import { realtimeBus } from '../lib/realtime';
 
 const router = Router();
 
@@ -836,6 +837,10 @@ router.put('/tenants/:id/subscription', authenticate, requireSuperAdmin, async (
     }
     // startsAt no es nullable en Prisma; si vino null, no lo pisamos
     if (cleanData.startsAt === null) delete cleanData.startsAt;
+    // Si se cambia a MENU_ONLY, desactivar Pedidos Online salvo que se haya enviado explícitamente
+    if (cleanData.plan === 'MENU_ONLY' && cleanData.hasOnlineOrders === undefined) {
+      cleanData.hasOnlineOrders = false;
+    }
     // BASIC, PLUS y PRO siempre incluyen Pedidos Online salvo desactivación explícita
     if ((cleanData.plan === 'BASIC' || cleanData.plan === 'PLUS' || cleanData.plan === 'PRO') && cleanData.hasOnlineOrders === undefined) {
       cleanData.hasOnlineOrders = true;
@@ -847,7 +852,7 @@ router.put('/tenants/:id/subscription', authenticate, requireSuperAdmin, async (
       create: {
         tenantId: req.params.id,
         ...cleanData,
-        plan: cleanData.plan || 'FREE',
+        plan: cleanData.plan || 'BASIC',
       },
       select: SUBSCRIPTION_SELECT,
     });
@@ -858,6 +863,9 @@ router.put('/tenants/:id/subscription', authenticate, requireSuperAdmin, async (
         data: { planId: data.planId },
       });
     }
+
+    // Notificar en tiempo real al comercio para que refresque su sesión y vea el nuevo plan al instante
+    realtimeBus.publish(req.params.id, 'tenant:updated', { actorId: req.user?.userId });
 
     res.json({
       ...subscription,

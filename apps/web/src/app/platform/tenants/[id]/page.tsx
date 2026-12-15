@@ -19,14 +19,21 @@ import {
   ScrollText,
   Sliders,
   LayoutGrid,
-  Sparkles,
   CheckCircle2,
   XCircle,
   Loader2,
   ExternalLink,
 } from 'lucide-react';
 import platformApi from '@/lib/platformApi';
-import { getPlanTierMeta, normalizePlanKey, getRequiredPlanNameForFeature, PLAN_TIER_RANK, type PlanTierKey } from '@/lib/plan-catalog';
+import {
+  DEFAULT_PRICING,
+  buildPlanTiers,
+  fetchLivePricing,
+  getPlanTierMeta,
+  normalizePlanKey,
+  type PlanTierKey,
+  type PlatformPricingData,
+} from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 
 interface SubscriptionData {
@@ -114,7 +121,8 @@ interface ActivityData {
 
 const ALL_MODULES = [
   { key: 'hasPOS', label: 'POS / Ventas', desc: 'Punto de venta y cobros' },
-  { key: 'hasMenu', label: 'Carta Digital QR', desc: 'Menú con fotos + pedidos KDS' },
+  { key: 'hasMenu', label: 'Carta Digital QR', desc: 'Menú público con fotos y QR' },
+  { key: 'hasOnlineOrders', label: 'Pedidos Online (KDS)', desc: 'Pedidos desde Carta Pública y Monitor' },
   { key: 'hasCashRegister', label: 'Caja', desc: 'Control de caja registradora' },
   { key: 'hasBilling', label: 'Facturación ARCA', desc: 'Facturación electrónica AFIP' },
   { key: 'hasStats', label: 'Estadísticas', desc: 'Reportes y dashboards' },
@@ -158,11 +166,14 @@ export default function TenantDetailPage() {
   const [tenant, setTenant] = useState<TenantDetail | null>(null);
   const [revenue, setRevenue] = useState<MonthlyRevenue[]>([]);
   const [activity, setActivity] = useState<ActivityData | null>(null);
-  const [plans, setPlans] = useState<PlanOption[]>([]);
+  const [livePricing, setLivePricing] = useState<PlatformPricingData>(DEFAULT_PRICING);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [applyingPlan, setApplyingPlan] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    fetchLivePricing().then(setLivePricing);
+  }, []);
 
   // Editable tenant info
   const [name, setName] = useState('');
@@ -197,18 +208,16 @@ export default function TenantDetailPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [detailRes, revenueRes, activityRes, plansRes] = await Promise.all([
+      const [detailRes, revenueRes, activityRes] = await Promise.all([
         platformApi.get<TenantDetail>(`/platform/tenants/${tenantId}`),
         platformApi.get<MonthlyRevenue[]>(`/platform/tenants/${tenantId}/revenue`),
         platformApi.get<ActivityData>(`/platform/tenants/${tenantId}/activity`),
-        platformApi.get<PlanOption[]>('/platform/plans'),
       ]);
 
       const t = detailRes.data;
       setTenant(t);
       setRevenue(revenueRes.data || []);
       setActivity(activityRes.data || null);
-      setPlans(plansRes.data || []);
 
       setName(t.name);
       setEmail(t.email);
@@ -263,35 +272,49 @@ export default function TenantDetailPage() {
     }
   };
 
-  const handleApplyCatalogPlan = async () => {
-    if (!tenant || !selectedPlanId) {
-      toast.error('Seleccioná un plan del catálogo primero');
-      return;
+  const computeDefaultModulesForTier = (tier: PlanTierKey): Record<string, boolean> => {
+    const out: Record<string, boolean> = {};
+    for (const m of ALL_MODULES) out[m.key] = false;
+    if (tier === 'MENU_ONLY') {
+      out.hasMenu = true;
+      return out;
     }
-    setApplyingPlan(true);
-    try {
-      const { data } = await platformApi.put(`/platform/tenants/${tenant.id}/plan`, {
-        planId: selectedPlanId,
-      });
-      if (data.subscription) {
-        setTenant((prev) =>
-          prev
-            ? {
-                ...prev,
-                planId: data.planId,
-                plan: { id: data.planId, name: data.planName, monthlyPrice: data.subscription.price ?? 0 },
-                subscription: data.subscription,
-              }
-            : prev,
-        );
-        syncSubToForm(data.subscription, data.planId);
-      }
-      toast.success(`Plan "${data.planName}" aplicado con todos sus módulos`);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'Error al aplicar el plan');
-    } finally {
-      setApplyingPlan(false);
+    if (tier === 'BASIC') {
+      out.hasPOS = true;
+      out.hasCashRegister = true;
+      out.hasReturns = true;
+      out.hasStats = true;
+      out.hasMobileApp = true;
+      out.hasMenu = true;
+      out.hasOnlineOrders = true;
+      return out;
     }
+    if (tier === 'PLUS') {
+      out.hasPOS = true;
+      out.hasCashRegister = true;
+      out.hasReturns = true;
+      out.hasStats = true;
+      out.hasMobileApp = true;
+      out.hasMenu = true;
+      out.hasOnlineOrders = true;
+      out.hasTables = true;
+      out.hasHR = true;
+      out.hasBilling = true;
+      out.hasCRM = true;
+      out.hasCreditAccount = true;
+      out.hasSuppliers = true;
+      out.hasExpenses = true;
+      out.hasQuotes = true;
+      out.hasAppointments = true;
+      out.hasExpiry = true;
+      out.hasBarcodeScanner = true;
+      return out;
+    }
+    if (tier === 'PRO') {
+      for (const m of ALL_MODULES) out[m.key] = true;
+      return out;
+    }
+    return modules;
   };
 
   const handleSaveSubscription = async () => {
@@ -576,67 +599,34 @@ export default function TenantDetailPage() {
       {/* TAB 2: SUBSCRIPTION & MODULES */}
       {tab === 'subscription' && (
         <div className="space-y-6">
-          {/* Quick Catalog Plan Applier */}
-          <div className="bg-navy-light border border-gold/20 rounded-2xl p-5">
-            <h2 className="text-sm font-semibold text-ivory flex items-center gap-2 mb-1">
-              <Sparkles className="w-4 h-4 text-gold" />
-              Asignar Plan del Catálogo (actualiza precio y módulos automáticamente)
-            </h2>
-            <p className="text-xs text-ivory/45 mb-4">
-              Elegí un plan creado en la sección &quot;Planes&quot; y aplicá todos sus módulos en un clic, o ajustá los módulos manualmente abajo.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <select
-                value={selectedPlanId}
-                onChange={(e) => setSelectedPlanId(e.target.value)}
-                className="flex-1 px-3.5 py-2.5 bg-navy border border-gold/20 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-              >
-                <option value="">— Sin plan vinculado (personalizado) —</option>
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} — {formatCurrency(p.monthlyPrice)}/mes
-                  </option>
-                ))}
-              </select>
-              <button
-                onClick={handleApplyCatalogPlan}
-                disabled={applyingPlan || !selectedPlanId}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-gold hover:bg-gold-light text-navy font-bold text-sm rounded-xl transition-colors disabled:opacity-40"
-              >
-                {applyingPlan ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                Aplicar Plan
-              </button>
-            </div>
-          </div>
-
-          {/* Billing & Status */}
+          {/* Plan, Billing & Status (único selector de plan) */}
           <div className="bg-navy-light border border-gold/10 rounded-2xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-ivory/90">Cobranza y Vigencia</h2>
+            <h2 className="text-sm font-semibold text-ivory/90">Plan, Cobranza y Vigencia</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs text-ivory/50 mb-1">Nivel de Plan</label>
+                <label className="block text-xs text-ivory/50 mb-1">Plan del Cliente</label>
                 <select
                   value={planEnum}
                   onChange={(e) => {
                     const nextTier = normalizePlanKey(e.target.value);
                     setPlanEnum(nextTier);
-                    const nextRank = PLAN_TIER_RANK[nextTier];
-                    const nextMods: Record<string, boolean> = {};
-                    for (const m of ALL_MODULES) {
-                      const reqName = getRequiredPlanNameForFeature(m.key);
-                      const reqTier: PlanTierKey = reqName === 'Básico' ? 'BASIC' : reqName === 'Plus' ? 'PLUS' : 'PRO';
-                      nextMods[m.key] = PLAN_TIER_RANK[reqTier] <= nextRank;
+                    setSelectedPlanId('');
+                    if (nextTier !== 'CUSTOM') {
+                      setModules(computeDefaultModulesForTier(nextTier));
                     }
-                    setModules(nextMods);
-                    const meta = getPlanTierMeta(nextTier);
-                    setPrice(String(meta.monthlyPrice));
-                    toast.info(`Módulos preseleccionados para Plan ${meta.name}. Tocá "Guardar Suscripción" para aplicar.`);
+                    const tierMeta = buildPlanTiers(livePricing).find((t) => t.key === nextTier);
+                    if (tierMeta) {
+                      setPrice(String(tierMeta.monthlyPrice));
+                      toast.info(`Plan ${tierMeta.name} preseleccionado con sus módulos. Tocá "Guardar Suscripción" para aplicar.`);
+                    }
                   }}
                   className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
                 >
-                  <option value="BASIC">Plan Básico</option>
-                  <option value="PLUS">Plan Plus</option>
-                  <option value="PRO">Plan Pro</option>
+                  {buildPlanTiers(livePricing).map((t) => (
+                    <option key={t.key} value={t.key}>
+                      Plan {t.name} ({formatCurrency(t.monthlyPrice)}/mes)
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
