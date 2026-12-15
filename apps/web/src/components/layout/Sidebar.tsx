@@ -30,7 +30,6 @@ import {
   Radio,
   Calendar,
   Lock,
-  Sparkles,
   Percent,
   UtensilsCrossed,
   ChefHat,
@@ -602,7 +601,6 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                 className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-ivory/45 hover:text-gold transition-colors rounded-xl hover:bg-white/5"
               >
                 <span className="flex items-center gap-2">
-                  <Sparkles className="w-3.5 h-3.5 text-gold/70" />
                   Más módulos ({lockedItems.length})
                 </span>
                 <ChevronDown className={clsx('w-3.5 h-3.5 transition-transform', showLocked && 'rotate-180')} />
