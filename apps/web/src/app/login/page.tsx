@@ -234,6 +234,42 @@ export default function LoginPage() {
             </form>
           )}
 
+          {/* ── PIN form ───────────────────────────────────────────────────── */}
+          {mode === 'pin' && (
+            <div className="space-y-5">
+              <div>
+                <label className="block text-xs font-medium text-ivory/55 mb-1.5">Código del comercio</label>
+                <input type="text" value={pinSlug} onChange={(e) => setPinSlug(e.target.value)}
+                  placeholder="ej: mi-comercio"
+                  className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/45 focus:ring-1 focus:ring-gold/30 transition-colors" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-ivory/55 mb-3 text-center">PIN de 4 dígitos</label>
+                <div className="flex gap-3 justify-center">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <input
+                      key={idx}
+                      ref={pinRefs[idx]}
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={1}
+                      value={pin[idx] ?? ''}
+                      onChange={(e) => handlePinDigit(idx, e.target.value)}
+                      onKeyDown={(e) => handlePinKeyDown(idx, e)}
+                      className="w-14 h-14 text-center text-2xl font-bold bg-white/5 border border-gold/15 text-ivory rounded-2xl outline-none focus:border-gold/60 focus:ring-2 focus:ring-gold/30 transition-all"
+                    />
+                  ))}
+                </div>
+              </div>
+              {isLoading && (
+                <div className="flex justify-center">
+                  <Loader2 className="w-5 h-5 animate-spin text-gold" />
+                </div>
+              )}
+              <p className="text-xs text-ivory/40 text-center">El PIN es configurado por el administrador en la sección de empleados.</p>
+            </div>
+          )}
+
           {/* ── Demos por tipo de negocio ─────────────────────────────────── */}
           <div className="mt-6 pt-5 border-t border-ivory/10 space-y-2.5">
             <p className="text-[11px] font-semibold text-ivory/50 text-center">
@@ -276,42 +312,6 @@ export default function LoginPage() {
               ))}
             </div>
           </div>
-
-          {/* ── PIN form ───────────────────────────────────────────────────── */}
-          {mode === 'pin' && (
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-ivory/50 mb-1.5">Código del comercio</label>
-                <input type="text" value={pinSlug} onChange={(e) => setPinSlug(e.target.value)}
-                  placeholder="ej: mi-comercio"
-                  className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/40 focus:ring-1 focus:ring-gold/30 transition-colors" />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-ivory/50 mb-3">PIN de 4 dígitos</label>
-                <div className="flex gap-3 justify-center">
-                  {[0, 1, 2, 3].map((idx) => (
-                    <input
-                      key={idx}
-                      ref={pinRefs[idx]}
-                      type="password"
-                      inputMode="numeric"
-                      maxLength={1}
-                      value={pin[idx] ?? ''}
-                      onChange={(e) => handlePinDigit(idx, e.target.value)}
-                      onKeyDown={(e) => handlePinKeyDown(idx, e)}
-                      className="w-14 h-14 text-center text-2xl font-bold bg-white/5 border border-gold/15 text-ivory rounded-2xl outline-none focus:border-gold/60 focus:ring-2 focus:ring-gold/30 transition-all"
-                    />
-                  ))}
-                </div>
-              </div>
-              {isLoading && (
-                <div className="flex justify-center">
-                  <Loader2 className="w-5 h-5 animate-spin text-gold" />
-                </div>
-              )}
-              <p className="text-xs text-ivory/30 text-center">El PIN es configurado por el administrador en la sección de empleados.</p>
-            </div>
-          )}
 
           {/* Registro de nuevo comercio */}
           <div className="mt-6 pt-5 border-t border-gold/10 text-center">
