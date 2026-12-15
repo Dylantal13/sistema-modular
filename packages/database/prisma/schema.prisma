@@ -122,6 +122,8 @@ model Tenant {
   menuHoursEnabled       Boolean  @default(false)
   menuOrderCutoffMinutes Int      @default(0)
   businessHours          Json?
+  /// Indica si el administrador ya completó (u omitió) el asistente de configuración inicial
+  onboardingCompleted    Boolean  @default(false)
   orderNotifyWhatsappEnabled Boolean  @default(false)
   orderNotifyWhatsappPhones  String[] @default([])
   planId             String?

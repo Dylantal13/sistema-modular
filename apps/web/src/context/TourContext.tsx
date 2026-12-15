@@ -328,7 +328,7 @@ const TourContext = createContext<TourContextType | null>(null);
 
 export function TourProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { user, isAuthenticated, refreshSession } = useAuth();
+  const { user, tenant, isAuthenticated, refreshSession } = useAuth();
 
   const [isOpen, setIsOpen] = useState(false);
   const [isWelcomeMode, setIsWelcomeMode] = useState(false);
@@ -347,6 +347,10 @@ export function TourProvider({ children }: { children: ReactNode }) {
     if (pathname === '/' || pathname === '/login' || pathname === '/signup' || pathname.startsWith('/carta/')) {
       return;
     }
+    // Si el admin aún no completó el asistente de configuración inicial, no superponer el tour
+    if (user.role === 'ADMIN' && tenant?.onboardingCompleted === false) {
+      return;
+    }
     if (welcomeCheckedRef.current === user.id) return;
     welcomeCheckedRef.current = user.id;
 
@@ -360,7 +364,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       const t = setTimeout(() => setIsOpen(true), 450);
       return () => clearTimeout(t);
     }
-  }, [isAuthenticated, user, pathname]);
+  }, [isAuthenticated, user, tenant?.onboardingCompleted, pathname]);
 
   const startModuleTour = useCallback(
     (overridePath?: string) => {

@@ -16,6 +16,7 @@ import ProductTour from '@/components/onboarding/ProductTour';
 import SimplifiedShell from '@/components/simplified/SimplifiedShell';
 import BillingGraceBanner from '@/components/billing/BillingGraceBanner';
 import AccountSuspendedScreen from '@/components/billing/AccountSuspendedScreen';
+import BusinessSetupWizard from '@/components/onboarding/BusinessSetupWizard';
 import { applyThemeAccentColor, getSavedThemeAccent } from '@/lib/theme-accent';
 
 const PersistentPosPage = dynamic(() => import('@/app/(dashboard)/pos/page'), { ssr: false });
@@ -68,6 +69,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [wizardDismissed, setWizardDismissed] = useState(false);
   const [workspaceMounted, setWorkspaceMounted] = useState(
     () => pathname === '/pos' || pathname === '/pedidos',
   );
@@ -198,6 +200,13 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     </div>
   ) : null;
 
+  const showInitialWizard = Boolean(
+    user?.role === 'ADMIN' &&
+    tenant &&
+    tenant.onboardingCompleted === false &&
+    !wizardDismissed,
+  );
+
   if (isSimplifiedMode) {
     return (
       <div className="min-h-screen flex flex-col bg-navy">
@@ -208,6 +217,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
             {!isPosOrPedidos && renderedContent}
           </SimplifiedShell>
         </div>
+        {showInitialWizard && <BusinessSetupWizard onClose={() => setWizardDismissed(true)} />}
       </div>
     );
   }
@@ -244,6 +254,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
         </main>
       </div>
       <ProductTour />
+      {showInitialWizard && <BusinessSetupWizard onClose={() => setWizardDismissed(true)} />}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Delete, Hash, Loader2, UserCheck, AlertCircle } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
@@ -60,12 +61,14 @@ export default function PinSwitchModal({ onClose }: PinSwitchModalProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose, handleDigit, handleBackspace]);
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto"
       onClick={(e) => { if (e.target === e.currentTarget && !loading) onClose(); }}
     >
-      <div className="w-full max-w-xs bg-navy-light border border-gold/20 rounded-2xl shadow-2xl overflow-hidden animate-scale-in">
+      <div className="w-full max-w-xs max-h-[92vh] overflow-y-auto bg-navy-light border border-gold/20 rounded-2xl shadow-2xl animate-scale-in my-auto">
         <div className="px-5 py-4 border-b border-gold/10 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center">
@@ -166,6 +169,7 @@ export default function PinSwitchModal({ onClose }: PinSwitchModalProps) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -79,7 +79,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
         businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true,
         menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, themeAccentColor: true,
         ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true,
-        autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true,
+        autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true,
         orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true,
         franchiseId: true, branchCode: true, isHeadquarters: true,
         plan: { select: { id: true, name: true } },
@@ -141,7 +141,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, employeeAllowedModules: tenant.employeeAllowedModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, themeAccentColor: tenant.themeAccentColor, ticketPaperSize: tenant.ticketPaperSize, ticketFooterText: tenant.ticketFooterText, ticketAutoSavePdf: tenant.ticketAutoSavePdf, autoCashEnabled: tenant.autoCashEnabled, autoCashOpenEnabled: tenant.autoCashOpenEnabled, autoCashCloseEnabled: tenant.autoCashCloseEnabled, menuHoursEnabled: tenant.menuHoursEnabled, menuOrderCutoffMinutes: tenant.menuOrderCutoffMinutes, businessHours: tenant.businessHours, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, employeeAllowedModules: tenant.employeeAllowedModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, themeAccentColor: tenant.themeAccentColor, ticketPaperSize: tenant.ticketPaperSize, ticketFooterText: tenant.ticketFooterText, ticketAutoSavePdf: tenant.ticketAutoSavePdf, autoCashEnabled: tenant.autoCashEnabled, autoCashOpenEnabled: tenant.autoCashOpenEnabled, autoCashCloseEnabled: tenant.autoCashCloseEnabled, menuHoursEnabled: tenant.menuHoursEnabled, menuOrderCutoffMinutes: tenant.menuOrderCutoffMinutes, businessHours: tenant.businessHours, onboardingCompleted: tenant.onboardingCompleted, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
       subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName, billingStatus } : null,
     });
   } catch (err: unknown) {
@@ -195,7 +195,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour, avatarUrl: matched.avatarUrl, permissions: matched.permissions, uiMode: matched.uiMode, franchiseId: matched.franchiseId },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, employeeAllowedModules: tenant.employeeAllowedModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, themeAccentColor: tenant.themeAccentColor, ticketPaperSize: tenant.ticketPaperSize, ticketFooterText: tenant.ticketFooterText, ticketAutoSavePdf: tenant.ticketAutoSavePdf, autoCashEnabled: tenant.autoCashEnabled, autoCashOpenEnabled: tenant.autoCashOpenEnabled, autoCashCloseEnabled: tenant.autoCashCloseEnabled, menuHoursEnabled: tenant.menuHoursEnabled, menuOrderCutoffMinutes: tenant.menuOrderCutoffMinutes, businessHours: tenant.businessHours, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, employeeAllowedModules: tenant.employeeAllowedModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, themeAccentColor: tenant.themeAccentColor, ticketPaperSize: tenant.ticketPaperSize, ticketFooterText: tenant.ticketFooterText, ticketAutoSavePdf: tenant.ticketAutoSavePdf, autoCashEnabled: tenant.autoCashEnabled, autoCashOpenEnabled: tenant.autoCashOpenEnabled, autoCashCloseEnabled: tenant.autoCashCloseEnabled, menuHoursEnabled: tenant.menuHoursEnabled, menuOrderCutoffMinutes: tenant.menuOrderCutoffMinutes, businessHours: tenant.businessHours, onboardingCompleted: tenant.onboardingCompleted, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
       subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName: planName2 } : null,
     });
   } catch (err: unknown) {
@@ -245,7 +245,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
+        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
@@ -319,6 +319,7 @@ const updateTenantSelfSchema = z.object({
     .optional(),
   orderNotifyWhatsappEnabled: z.boolean().optional(),
   orderNotifyWhatsappPhones: z.array(z.string().trim().min(6).max(25)).max(10).optional(),
+  onboardingCompleted: z.boolean().optional(),
 });
 
 router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Response) => {
@@ -430,8 +431,9 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.businessHours !== undefined ? { businessHours: d.businessHours as any } : {}),
         ...(d.orderNotifyWhatsappEnabled !== undefined ? { orderNotifyWhatsappEnabled: d.orderNotifyWhatsappEnabled } : {}),
         ...(d.orderNotifyWhatsappPhones !== undefined ? { orderNotifyWhatsappPhones: d.orderNotifyWhatsappPhones.map((p) => p.replace(/\D/g, '')).filter(Boolean) } : {}),
+        ...(d.onboardingCompleted !== undefined ? { onboardingCompleted: d.onboardingCompleted } : {}),
       },
-      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
     });
 
     await prisma.auditLog.create({
@@ -1125,6 +1127,7 @@ router.post('/demo-login', async (req: Request, res: Response) => {
           posTurnEnabled: preset.posTurnEnabled,
           orderMonitorIcon: preset.orderMonitorIcon,
           disabledModules: preset.defaultDisabledModules,
+          onboardingCompleted: true,
         },
       });
     }
@@ -1152,8 +1155,9 @@ router.post('/demo-login', async (req: Request, res: Response) => {
         posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled,
         orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl,
         menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor,
+        onboardingCompleted: true,
       },
-      subscription: subscription ? { ...subscription, planName: 'Pro' } : null,
+      subscription: subscription ? { ...subscription, hasOnlineOrders: true, planName: 'Pro' } : null,
     });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Rubro demo inválido' }); return; }

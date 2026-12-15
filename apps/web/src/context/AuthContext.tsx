@@ -45,6 +45,7 @@ export interface AuthTenant {
   menuHoursEnabled?: boolean;
   menuOrderCutoffMinutes?: number;
   businessHours?: Record<string, { enabled: boolean; open: string; close: string }> | null;
+  onboardingCompleted?: boolean;
   orderNotifyWhatsappEnabled?: boolean;
   orderNotifyWhatsappPhones?: string[];
   franchiseId?: string | null;

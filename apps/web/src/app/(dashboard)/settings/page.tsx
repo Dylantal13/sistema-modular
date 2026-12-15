@@ -7,7 +7,7 @@ import {
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
   ChevronDown, ChevronUp, ChevronRight, ArrowLeft, AlertTriangle, CheckCircle2, Trash2,
   MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio, Camera,
-  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer, Clock, MonitorSmartphone,
+  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer, Clock, MonitorSmartphone, Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -22,6 +22,7 @@ import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
 import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
 import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
 import LinkedDevicesCard from '@/components/settings/LinkedDevicesCard';
+import BusinessSetupWizard from '@/components/onboarding/BusinessSetupWizard';
 import { resolveTicketSettings } from '@/lib/ticket-printer';
 import {
   DEFAULT_PRICING,
@@ -134,6 +135,7 @@ export default function SettingsPage() {
   const [activeSection, setActiveSection] = useState<
     null | 'account' | 'business' | 'hours' | 'colors' | 'modules' | 'plan' | 'devices' | 'printing' | 'integrations'
   >(null);
+  const [showSetupWizard, setShowSetupWizard] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
 
   // Abrir subconfiguración directa si se navega con hash (#plan, #perfil-negocio, #mi-cuenta, #dispositivos, #impresion, #horarios)
@@ -882,7 +884,18 @@ export default function SettingsPage() {
             Volver a Configuración
           </button>
         ) : (
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-navy-light border border-gold/20">
+          <div className="flex items-center gap-2 flex-wrap">
+            {user?.role === 'ADMIN' && (
+              <button
+                type="button"
+                onClick={() => setShowSetupWizard(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold/12 hover:bg-gold/20 border border-gold/30 text-gold text-xs font-bold transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Asistente inicial
+              </button>
+            )}
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-navy-light border border-gold/20">
             <span className="inline-flex items-center gap-1 px-2 text-[11px] font-semibold text-ivory/50">
               <Eye className="w-3.5 h-3.5 text-gold/80" />
               Vista:
@@ -911,6 +924,7 @@ export default function SettingsPage() {
                 </button>
               );
             })}
+            </div>
           </div>
         )}
       </div>
@@ -2270,6 +2284,10 @@ export default function SettingsPage() {
             </div>
           )}
         </div>
+      )}
+
+      {showSetupWizard && (
+        <BusinessSetupWizard isManualReplay onClose={() => setShowSetupWizard(false)} />
       )}
 
     </div>

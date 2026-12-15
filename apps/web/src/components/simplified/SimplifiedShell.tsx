@@ -73,7 +73,7 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
     (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('hasCashRegister')),
   );
   const pedidosVisible = Boolean(
-    subscription?.hasMenu &&
+    subscription?.hasOnlineOrders &&
     !disabledSet.has('hasMenu') &&
     !disabledSet.has('mod:pedidos') &&
     (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('mod:pedidos')),
@@ -164,7 +164,7 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
       // Operación
       { href: '/pos',          label: 'Punto de Venta',   desc: 'Cobrar ventas y emitir tickets',      icon: ShoppingCart,  flag: 'hasPOS',           group: 'operacion', accent: 'text-gold' },
       { href: '/mesas',        label: domainLabels.tablesLabel, desc: 'Mapa de salón y comandas',      icon: Armchair,      flag: 'hasTables',        group: 'operacion', accent: 'text-amber-300' },
-      { href: '/pedidos',      label: 'Pedidos',          desc: 'Pedidos entrantes y preparación',     icon: MonitorIcon,   flag: 'hasMenu',          moduleKey: 'mod:pedidos', group: 'operacion', accent: 'text-orange-300' },
+      { href: '/pedidos',      label: 'Pedidos',          desc: 'Pedidos entrantes y preparación',     icon: MonitorIcon,   flag: 'hasOnlineOrders',  moduleKey: 'mod:pedidos', group: 'operacion', accent: 'text-orange-300' },
       { href: '/caja',         label: 'Caja',             desc: 'Turnos, ingresos, retiros y arqueo',  icon: Wallet,        flag: 'hasCashRegister',  group: 'operacion', accent: 'text-emerald-400' },
       { href: '/ventas',       label: 'Ventas',           desc: 'Historial de tickets y cobros',       icon: Receipt,       flag: 'hasPOS',           moduleKey: 'mod:ventas', group: 'operacion', accent: 'text-sky-400' },
       { href: '/promociones',  label: 'Promociones',      desc: 'Descuentos y ofertas activas',        icon: Percent,       flag: 'hasPOS',           moduleKey: 'mod:promociones', group: 'operacion', accent: 'text-pink-300' },
@@ -323,11 +323,11 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-screen bg-navy text-ivory flex flex-col">
-      {/* ── Header superior limpio y funcional ──────────────────────────── */}
-      <header className="sticky top-0 z-30 bg-navy-light/95 backdrop-blur-md border-b border-ivory/10 px-4 sm:px-6 py-3">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 flex-wrap">
+      {/* ── Header superior limpio y funcional (altura fija en todas las pantallas) ── */}
+      <header className="sticky top-0 z-30 h-16 flex items-center bg-navy-light/95 backdrop-blur-md border-b border-ivory/10 px-4 sm:px-6">
+        <div className="w-full max-w-7xl mx-auto flex items-center justify-between gap-3 flex-nowrap min-w-0">
           {/* Identidad + navegación rápida cuando estás dentro de un módulo */}
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
             {!isHome ? (
               <button
                 type="button"
@@ -342,14 +342,14 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
                 <BrandLogo size="sm" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h1 className="text-base sm:text-lg font-extrabold text-ivory truncate leading-tight">
+                    <h1 className="text-sm sm:text-base font-extrabold text-ivory truncate leading-tight">
                       {tenant?.name ?? 'Mi Comercio'}
                     </h1>
-                    <span className="hidden sm:inline-flex px-2 py-0.5 rounded-md bg-gold/12 border border-gold/25 text-gold text-[10px] font-bold uppercase tracking-wide">
+                    <span className="hidden sm:inline-flex px-2 py-0.5 rounded-md bg-gold/12 border border-gold/25 text-gold text-[10px] font-bold uppercase tracking-wide flex-shrink-0">
                       {profile.shortLabel}
                     </span>
                   </div>
-                  <p className="text-xs text-ivory/50 truncate">
+                  <p className="text-[11px] text-ivory/50 truncate leading-tight">
                     Hola, {user?.name} · Vista Simplificada
                   </p>
                 </div>
@@ -358,7 +358,7 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
 
             {/* Accesos rápidos en el header cuando estás dentro de una sección */}
             {!isHome && (
-              <nav className="hidden md:flex items-center gap-1.5 pl-2 border-l border-ivory/10">
+              <nav className="hidden md:flex items-center gap-1.5 pl-2 border-l border-ivory/10 overflow-x-auto no-scrollbar min-w-0">
                 {primaryModules.map((m) => {
                   const Icon = m.icon;
                   const active = pathname === m.href || pathname.startsWith(`${m.href}/`);
@@ -367,13 +367,13 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
                       key={m.href}
                       href={m.href}
                       className={clsx(
-                        'h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all',
+                        'h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 transition-all',
                         active
                           ? 'bg-gold/15 text-gold border border-gold/30'
                           : 'text-ivory/65 hover:text-ivory hover:bg-white/5 border border-transparent',
                       )}
                     >
-                      <Icon className="w-3.5 h-3.5" />
+                      <Icon className="w-3.5 h-3.5 flex-shrink-0" />
                       <span>{m.label}</span>
                       {m.href === '/pedidos' && pendingOrdersCount > 0 && (
                         <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-extrabold leading-none">
