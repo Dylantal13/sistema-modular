@@ -171,7 +171,7 @@ export default function FloorMapCanvas({
         className="relative min-w-[780px] min-h-[540px] select-none touch-none"
         style={{
           backgroundImage:
-            'radial-gradient(circle, rgba(239,186,52,0.12) 1px, transparent 1px)',
+            'radial-gradient(circle, rgb(var(--color-ivory) / 0.14) 1px, transparent 1px)',
           backgroundSize: '24px 24px',
         }}
       >

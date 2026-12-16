@@ -14,9 +14,81 @@ function clampByte(v: number): number {
   return Math.max(0, Math.min(255, Math.round(v)));
 }
 
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case rn: h = (gn - bn) / d + (gn < bn ? 6 : 0); break;
+      case gn: h = (bn - rn) / d + 2; break;
+      default: h = (rn - gn) / d + 4; break;
+    }
+    h /= 6;
+  }
+  return [h, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  if (s === 0) {
+    const v = clampByte(l * 255);
+    return [v, v, v];
+  }
+  const hue2rgb = (p: number, q: number, t: number) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  return [
+    clampByte(hue2rgb(p, q, h + 1 / 3) * 255),
+    clampByte(hue2rgb(p, q, h) * 255),
+    clampByte(hue2rgb(p, q, h - 1 / 3) * 255),
+  ];
+}
+
+function relativeLuminance(r: number, g: number, b: number): number {
+  const toLin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+}
+
+/**
+ * Oscurece colores pastel/claros en Modo Claro para garantizar contraste WCAG AA+ (>= 5:1)
+ * tanto para texto sobre blanco (`text-gold`) como para texto blanco sobre botón (`bg-gold`).
+ */
+function ensureLightModeContrast(rgb: [number, number, number]): [number, number, number] {
+  let [h, s, l] = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+  if (s > 0.08 && s < 0.52) s = Math.min(0.68, s + 0.16);
+  let out = hslToRgb(h, s, Math.min(l, 0.36));
+  // Asegurar luminancia relativa <= 0.14 (~5.5:1 contra blanco #ffffff)
+  let guard = 0;
+  while (relativeLuminance(out[0], out[1], out[2]) > 0.14 && l > 0.14 && guard < 20) {
+    l -= 0.025;
+    out = hslToRgb(h, s, l);
+    guard++;
+  }
+  return out;
+}
+
 /**
  * Aplica el color de acento elegido a las variables CSS globales del sistema
- * (--color-gold, --color-gold-dark, --color-gold-light) para re-tematizar toda la app.
+ * (--color-gold, --color-gold-dark, --color-gold-light), adaptándolo automáticamente
+ * al contraste de Modo Claro cuando `html.light` está activo.
  */
 export function applyThemeAccentColor(hex?: string | null): void {
   if (typeof document === 'undefined') return;
@@ -31,15 +103,22 @@ export function applyThemeAccentColor(hex?: string | null): void {
     return;
   }
 
-  const rgb = hexToRgb(clean);
-  if (!rgb) return;
-  const [r, g, b] = rgb;
-  const dark: [number, number, number] = [clampByte(r * 0.78), clampByte(g * 0.78), clampByte(b * 0.78)];
-  const light: [number, number, number] = [
-    clampByte(r + (255 - r) * 0.35),
-    clampByte(g + (255 - g) * 0.35),
-    clampByte(b + (255 - b) * 0.35),
-  ];
+  const rawRgb = hexToRgb(clean);
+  if (!rawRgb) return;
+
+  const isLight = root.classList.contains('light');
+  const [r, g, b] = isLight ? ensureLightModeContrast(rawRgb) : rawRgb;
+
+  const dark: [number, number, number] = isLight
+    ? [clampByte(r * 0.78), clampByte(g * 0.78), clampByte(b * 0.78)]
+    : [clampByte(r * 0.78), clampByte(g * 0.78), clampByte(b * 0.78)];
+  const light: [number, number, number] = isLight
+    ? [clampByte(r * 0.88), clampByte(g * 0.88), clampByte(b * 0.88)]
+    : [
+        clampByte(r + (255 - r) * 0.35),
+        clampByte(g + (255 - g) * 0.35),
+        clampByte(b + (255 - b) * 0.35),
+      ];
 
   root.style.setProperty('--color-gold', `${r} ${g} ${b}`);
   root.style.setProperty('--color-gold-dark', `${dark[0]} ${dark[1]} ${dark[2]}`);
@@ -56,4 +135,9 @@ export function getSavedThemeAccent(): string | null {
   } catch {
     return null;
   }
+}
+
+export function reapplySavedThemeAccent(): void {
+  const saved = getSavedThemeAccent();
+  if (saved) applyThemeAccentColor(saved);
 }

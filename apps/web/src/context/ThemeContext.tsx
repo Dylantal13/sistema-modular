@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { reapplySavedThemeAccent } from '@/lib/theme-accent';
 
 type Theme = 'dark' | 'light';
 
@@ -22,6 +23,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const saved = (localStorage.getItem('theme') as Theme) ?? 'dark';
     setTheme(saved);
     document.documentElement.classList.toggle('light', saved === 'light');
+    reapplySavedThemeAccent();
   }, []);
 
   const toggleTheme = (e?: React.MouseEvent<HTMLElement>) => {
@@ -33,6 +35,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       });
       localStorage.setItem('theme', next);
       document.documentElement.classList.toggle('light', next === 'light');
+      reapplySavedThemeAccent();
     };
 
     const doc = document as Document & {

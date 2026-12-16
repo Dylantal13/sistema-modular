@@ -2,6 +2,7 @@
 
 import DashboardShell from '@/components/layout/DashboardShell';
 import { useAuth } from '@/context/AuthContext';
+import { useTheme } from '@/context/ThemeContext';
 import api from '@/lib/api';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -30,6 +31,8 @@ const fmt = (n: number) =>
 
 function DashboardContent() {
   const { user, tenant, subscription } = useAuth();
+  const { theme } = useTheme();
+  const isLight = theme === 'light';
 
   const { data: stats }  = useQuery<DashboardStats>({
     queryKey: ['dashboard-stats'],
@@ -147,28 +150,32 @@ function DashboardContent() {
             <AreaChart data={trends} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="gVentas" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="rgb(212 175 55)" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="rgb(212 175 55)" stopOpacity={0} />
+                  <stop offset="5%" stopColor="rgb(var(--color-gold))" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="rgb(var(--color-gold))" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="gCompras" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="rgb(96 165 250)" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="rgb(96 165 250)" stopOpacity={0} />
+                  <stop offset="5%" stopColor={isLight ? '#1d4ed8' : 'rgb(96 165 250)'} stopOpacity={0.22} />
+                  <stop offset="95%" stopColor={isLight ? '#1d4ed8' : 'rgb(96 165 250)'} stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(212,175,55,0.06)" />
-              <XAxis dataKey="mes" tick={{ fontSize: 11, fill: 'rgba(240,230,210,0.4)' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: 'rgba(240,230,210,0.4)' }} axisLine={false} tickLine={false}
+              <CartesianGrid strokeDasharray="3 3" stroke={isLight ? 'rgba(15,23,42,0.10)' : 'rgba(212,175,55,0.06)'} />
+              <XAxis dataKey="mes" tick={{ fontSize: 11, fill: isLight ? '#475569' : 'rgba(240,230,210,0.4)' }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 11, fill: isLight ? '#475569' : 'rgba(240,230,210,0.4)' }} axisLine={false} tickLine={false}
                 tickFormatter={(v: number) => v >= 1000 ? `$${(v/1000).toFixed(0)}k` : `$${v}`} />
               <Tooltip
-                contentStyle={{ background: 'rgb(15 20 40)', border: '1px solid rgba(212,175,55,0.15)', borderRadius: 12, fontSize: 12 }}
-                labelStyle={{ color: 'rgba(240,230,210,0.8)', marginBottom: 4 }}
+                contentStyle={
+                  isLight
+                    ? { background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 12, fontSize: 12, color: '#0f172a', boxShadow: '0 8px 24px -6px rgba(15,23,42,0.12)' }
+                    : { background: 'rgb(15 20 40)', border: '1px solid rgba(212,175,55,0.15)', borderRadius: 12, fontSize: 12 }
+                }
+                labelStyle={{ color: isLight ? '#334155' : 'rgba(240,230,210,0.8)', marginBottom: 4, fontWeight: 600 }}
                 formatter={(val: number, name: string) => [
                   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(val),
                   name === 'ventas' ? 'Ventas' : 'Compras',
                 ]}
               />
-              <Area type="monotone" dataKey="ventas"  stroke="rgb(212 175 55)" strokeWidth={2} fill="url(#gVentas)"  dot={false} />
-              <Area type="monotone" dataKey="compras" stroke="rgb(96 165 250)"  strokeWidth={2} fill="url(#gCompras)" dot={false} />
+              <Area type="monotone" dataKey="ventas"  stroke="rgb(var(--color-gold))" strokeWidth={2} fill="url(#gVentas)"  dot={false} />
+              <Area type="monotone" dataKey="compras" stroke={isLight ? '#1d4ed8' : 'rgb(96 165 250)'} strokeWidth={2} fill="url(#gCompras)" dot={false} />
             </AreaChart>
           </ResponsiveContainer>
         </div>

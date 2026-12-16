@@ -10,6 +10,7 @@ import {
   Star, Loader2, AlertCircle, RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useTheme } from '@/context/ThemeContext';
 import api from '@/lib/api';
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -69,6 +70,8 @@ function ChartTooltip({ active, payload, label }: TooltipProps) {
 
 export default function StatsPage() {
   const { subscription } = useAuth();
+  const { theme } = useTheme();
+  const isLight = theme === 'light';
 
   const [data,      setData]      = useState<StatsOverview | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -216,29 +219,29 @@ export default function StatsPage() {
               <CartesianGrid
                 vertical={false}
                 strokeDasharray="4 4"
-                stroke="rgba(239,186,52,0.07)"
+                stroke={isLight ? 'rgba(15,23,42,0.10)' : 'rgba(239,186,52,0.07)'}
               />
               <XAxis
                 dataKey="name"
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: '#8a9099', fontSize: 11 }}
+                tick={{ fill: isLight ? '#475569' : '#8a9099', fontSize: 11 }}
                 dy={6}
               />
               <YAxis
                 tickFormatter={fmtK}
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: '#5a6070', fontSize: 10 }}
+                tick={{ fill: isLight ? '#475569' : '#5a6070', fontSize: 10 }}
                 width={42}
               />
               <Tooltip
                 content={<ChartTooltip />}
-                cursor={{ fill: 'rgba(239,186,52,0.05)', radius: 6 }}
+                cursor={{ fill: isLight ? 'rgba(15,23,42,0.05)' : 'rgba(239,186,52,0.05)', radius: 6 }}
               />
               <Bar
                 dataKey="total"
-                fill="#EFBA34"
+                fill="rgb(var(--color-gold))"
                 radius={[5, 5, 0, 0]}
               />
             </BarChart>
