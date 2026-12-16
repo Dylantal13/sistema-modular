@@ -73,15 +73,15 @@ function relativeLuminance(r: number, g: number, b: number): number {
  */
 function ensureLightModeContrast(rgb: [number, number, number]): [number, number, number] {
   let [h, s, l] = rgbToHsl(rgb[0], rgb[1], rgb[2]);
-  // Si el color no es gris puro, elevar saturación para evitar aspecto lavado/petróleo apagado
+  // Si el color no es gris puro, elevar saturación para evitar aspecto lavado/apagado sin oscurecerlo de más
   if (s > 0.06) {
-    s = Math.min(0.82, Math.max(0.62, s + 0.24));
+    s = Math.min(0.84, Math.max(0.64, s + 0.22));
   }
-  l = Math.min(l, 0.34);
+  l = Math.min(l, 0.38);
   let out = hslToRgb(h, s, l);
-  // Asegurar luminancia relativa <= 0.13 (>= 5.8:1 contra blanco #ffffff)
+  // Asegurar luminancia relativa <= 0.155 (>= 5.0:1 contra blanco #ffffff) sin caer en tonos pantanosos muy oscuros
   let guard = 0;
-  while (relativeLuminance(out[0], out[1], out[2]) > 0.13 && l > 0.14 && guard < 20) {
+  while (relativeLuminance(out[0], out[1], out[2]) > 0.155 && l > 0.24 && guard < 16) {
     l -= 0.02;
     out = hslToRgb(h, s, l);
     guard++;

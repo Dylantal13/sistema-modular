@@ -267,7 +267,7 @@ export default function MesasPage() {
               setTableForm({ number: String(tables.length + 1), label: '', capacity: 4, shape: 'SQUARE' });
               setEditTableModal('new');
             }}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-xs shadow-lg shadow-gold/20"
+            className={`min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-xl font-extrabold text-xs transition-all ${ACTION_BTN.primary}`}
           >
             <Plus className="w-4 h-4" /> Nueva Mesa
           </button>

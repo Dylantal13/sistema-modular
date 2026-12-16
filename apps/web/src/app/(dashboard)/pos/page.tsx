@@ -35,7 +35,7 @@ import PosClientLoyaltyBox, {
   type PosLoyaltyPreview,
 } from '@/components/pos/PosClientLoyaltyBox';
 import { triggerVirtualKeyboard } from '@/components/ui/VirtualKeyboard';
-import { getCategoryBadgeClasses } from '@/lib/color-system';
+import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -1141,13 +1141,11 @@ export default function POSPage() {
                 href="/pedidos"
                 title="Ir a Pedidos"
                 className={clsx(
-                  'flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 transition-all font-extrabold text-xs shadow-md',
-                  isFullscreen
-                    ? 'h-12 px-4 bg-orange-500 hover:bg-orange-600 border-orange-600 text-white shadow-orange-500/30'
-                    : 'h-10 px-3.5 bg-orange-500 hover:bg-orange-600 border-orange-600 text-white shadow-orange-500/25',
+                  `flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl transition-all font-extrabold text-xs ${ACTION_BTN.orders}`,
+                  isFullscreen ? 'h-12 px-4' : 'h-10 px-3.5',
                 )}
               >
-                <ChefHat className={isFullscreen ? 'w-4 h-4' : 'w-4 h-4'} />
+                <ChefHat className="w-4 h-4" />
                 <span className="hidden sm:inline">Pedidos</span>
               </Link>
             )}
@@ -1245,8 +1243,8 @@ export default function POSPage() {
                       isOutOfStock
                         ? 'opacity-50 grayscale cursor-not-allowed border-red-500/30'
                         : inCart
-                          ? 'border-gold/55 bg-gold/5 hover:bg-gold/8 cursor-pointer shadow-sm'
-                          : 'border-ivory/15 hover:border-gold/45 hover:bg-white/3 active:scale-[0.98] cursor-pointer shadow-sm',
+                          ? 'border-gold/55 bg-gold/5 hover:border-gold hover:shadow-md cursor-pointer shadow-sm'
+                          : 'border-ivory/15 hover:border-gold/55 hover:shadow-md active:scale-[0.98] cursor-pointer shadow-sm',
                     )}
                   >
                     {/* In-cart badge */}
@@ -1958,10 +1956,10 @@ export default function POSPage() {
                       type="button"
                       onClick={() => setPaymentMethod(value)}
                       className={clsx(
-                        'flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition-all border',
+                        'flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all border',
                         paymentMethod === value
-                          ? 'bg-gold/15 border-gold/40 text-gold'
-                          : 'bg-white/5 border-ivory/10 text-ivory/50 hover:text-ivory/80',
+                          ? 'bg-gold text-navy border-gold shadow-sm'
+                          : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-gold/50 hover:text-ivory',
                       )}
                     >
                       <Icon className="w-3.5 h-3.5" />
@@ -2032,14 +2030,14 @@ export default function POSPage() {
 
                 {/* Alerta compacta de caja cerrada */}
                 {subscription?.hasCashRegister && cashOpen === false && (
-                  <div className="flex items-center justify-between gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-1.5">
-                    <span className="text-[11px] text-amber-300 inline-flex items-center gap-1.5">
+                  <div className="flex items-center justify-between gap-2 bg-amber-500/15 border-2 border-amber-500/50 rounded-xl px-3 py-1.5">
+                    <span className="text-[11px] font-bold text-amber-300 inline-flex items-center gap-1.5">
                       <Wallet className="w-3.5 h-3.5 flex-shrink-0" /> Caja cerrada
                     </span>
                     <button
                       type="button"
                       onClick={() => setCashAlertOpen(true)}
-                      className="text-[11px] font-bold text-amber-300 underline"
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-[11px] font-bold shadow-xs transition-colors flex-shrink-0"
                     >
                       Abrir Caja
                     </button>
@@ -2061,7 +2059,7 @@ export default function POSPage() {
                         type="button"
                         onClick={handleSendCartToTable}
                         disabled={sendingToTable || isProcessing}
-                        className="min-h-[44px] bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-navy font-extrabold text-xs px-3 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5"
+                        className="min-h-[44px] bg-amber-600 hover:bg-amber-700 active:bg-amber-800 disabled:opacity-40 text-white font-extrabold text-xs px-3 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-sm"
                       >
                         {sendingToTable ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChefHat className="w-4 h-4" />}
                         Enviar KDS
@@ -2084,30 +2082,40 @@ export default function POSPage() {
                 ) : (
                   <div className="space-y-2">
                     {pedidosEnabled && (
-                      <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.04] border border-ivory/10 hover:border-gold/30 cursor-pointer select-none transition-colors">
-                        <span className="inline-flex items-center gap-2 text-xs font-semibold text-ivory/85">
-                          <ChefHat className="w-3.5 h-3.5 text-gold" />
+                      <label className={clsx(
+                        'flex items-center justify-between gap-2 px-3 py-2 rounded-xl border cursor-pointer select-none transition-colors',
+                        sendToOrders
+                          ? 'bg-orange-500/15 border-orange-500/50 text-orange-400 font-bold'
+                          : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-orange-500/45 hover:bg-orange-500/10 font-semibold',
+                      )}>
+                        <span className="inline-flex items-center gap-2 text-xs">
+                          <ChefHat className={clsx('w-3.5 h-3.5', sendToOrders ? 'text-orange-400' : 'text-ivory/60')} />
                           Agregar a Pedidos
                         </span>
                         <input
                           type="checkbox"
                           checked={sendToOrders}
                           onChange={(e) => setSendToOrders(e.target.checked)}
-                          className="w-4 h-4 accent-gold cursor-pointer"
+                          className="w-4 h-4 accent-orange-500 cursor-pointer"
                         />
                       </label>
                     )}
                     {billingEnabled && (
-                      <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-ivory/10 hover:border-sky-400/35 cursor-pointer select-none transition-colors">
-                        <span className="inline-flex items-center gap-2 text-xs font-semibold text-ivory/75">
-                          <Receipt className="w-3.5 h-3.5 text-sky-400" />
+                      <label className={clsx(
+                        'flex items-center justify-between gap-2 px-3 py-2 rounded-xl border cursor-pointer select-none transition-colors',
+                        autoInvoiceArca
+                          ? 'bg-sky-500/15 border-sky-500/50 text-sky-300 font-bold'
+                          : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-sky-500/45 hover:bg-sky-500/10 font-semibold',
+                      )}>
+                        <span className="inline-flex items-center gap-2 text-xs">
+                          <Receipt className={clsx('w-3.5 h-3.5', autoInvoiceArca ? 'text-sky-400' : 'text-ivory/60')} />
                           Facturar en ARCA al cobrar
                         </span>
                         <input
                           type="checkbox"
                           checked={autoInvoiceArca}
                           onChange={(e) => setAutoInvoiceArca(e.target.checked)}
-                          className="w-4 h-4 accent-sky-400 cursor-pointer"
+                          className="w-4 h-4 accent-sky-500 cursor-pointer"
                         />
                       </label>
                     )}
@@ -2454,10 +2462,10 @@ export default function POSPage() {
                     type="button"
                     onClick={() => setShowCheckoutExtras((v) => !v)}
                     className={clsx(
-                      'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold transition-colors',
+                      'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors',
                       showCheckoutExtras || discountAmount > 0 || notes.trim() || cashReceived !== '' || appliedPromoIds.length > 0
-                        ? 'bg-gold/15 border-gold/35 text-gold'
-                        : 'bg-white/5 border-ivory/15 text-ivory/65 hover:text-ivory hover:border-gold/30',
+                        ? 'bg-gold/15 border-gold/45 text-gold'
+                        : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-gold/50 hover:text-gold',
                     )}
                   >
                     <Percent className="w-3 h-3" />
@@ -2488,10 +2496,10 @@ export default function POSPage() {
                       type="button"
                       onClick={() => setPaymentMethod(value)}
                       className={clsx(
-                        'flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition-all border',
+                        'flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all border',
                         paymentMethod === value
-                          ? 'bg-gold/15 border-gold/40 text-gold'
-                          : 'bg-white/5 border-gold/10 text-ivory/50 hover:text-ivory hover:border-gold/20',
+                          ? 'bg-gold text-navy border-gold shadow-sm'
+                          : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-gold/50 hover:text-ivory',
                       )}
                     >
                       <Icon className="w-3.5 h-3.5" />
@@ -2502,14 +2510,14 @@ export default function POSPage() {
 
                 {/* Alerta compacta de caja cerrada */}
                 {subscription?.hasCashRegister && cashOpen === false && (
-                  <div className="flex items-center justify-between gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-1.5">
-                    <span className="text-[11px] text-amber-300 inline-flex items-center gap-1.5">
+                  <div className="flex items-center justify-between gap-2 bg-amber-500/15 border-2 border-amber-500/50 rounded-xl px-3 py-1.5">
+                    <span className="text-[11px] font-bold text-amber-300 inline-flex items-center gap-1.5">
                       <Wallet className="w-3.5 h-3.5 flex-shrink-0" /> Caja cerrada
                     </span>
                     <button
                       type="button"
                       onClick={() => setCashAlertOpen(true)}
-                      className="text-[11px] font-bold text-amber-300 hover:text-amber-200 underline flex-shrink-0"
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-[11px] font-bold shadow-xs transition-colors flex-shrink-0"
                     >
                       Abrir Caja
                     </button>
@@ -2530,7 +2538,7 @@ export default function POSPage() {
                         type="button"
                         onClick={handleSendCartToTable}
                         disabled={sendingToTable || isProcessing}
-                        className="min-h-[44px] bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-navy font-extrabold text-xs py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5"
+                        className="min-h-[44px] bg-amber-600 hover:bg-amber-700 active:bg-amber-800 disabled:opacity-40 text-white font-extrabold text-xs py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-sm"
                       >
                         {sendingToTable ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChefHat className="w-4 h-4" />}
                         Enviar a Mesa
@@ -2555,30 +2563,40 @@ export default function POSPage() {
                     {(pedidosEnabled || billingEnabled) && (
                       <div className={clsx('grid gap-1.5', pedidosEnabled && billingEnabled ? 'grid-cols-2' : 'grid-cols-1')}>
                         {pedidosEnabled && (
-                          <label className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] border border-ivory/10 hover:border-gold/30 cursor-pointer select-none transition-colors">
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ivory/85 truncate">
-                              <ChefHat className="w-3.5 h-3.5 text-gold shrink-0" />
+                          <label className={clsx(
+                            'flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border cursor-pointer select-none transition-colors',
+                            sendToOrders
+                              ? 'bg-orange-500/15 border-orange-500/50 text-orange-400 font-bold'
+                              : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-orange-500/45 hover:bg-orange-500/10 font-semibold',
+                          )}>
+                            <span className="inline-flex items-center gap-1.5 text-[11px] truncate">
+                              <ChefHat className={clsx('w-3.5 h-3.5 shrink-0', sendToOrders ? 'text-orange-400' : 'text-ivory/60')} />
                               A Pedidos
                             </span>
                             <input
                               type="checkbox"
                               checked={sendToOrders}
                               onChange={(e) => setSendToOrders(e.target.checked)}
-                              className="w-3.5 h-3.5 accent-gold cursor-pointer shrink-0"
+                              className="w-3.5 h-3.5 accent-orange-500 cursor-pointer shrink-0"
                             />
                           </label>
                         )}
                         {billingEnabled && (
-                          <label className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-ivory/10 hover:border-sky-400/35 cursor-pointer select-none transition-colors">
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ivory/75 truncate">
-                              <Receipt className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                          <label className={clsx(
+                            'flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border cursor-pointer select-none transition-colors',
+                            autoInvoiceArca
+                              ? 'bg-sky-500/15 border-sky-500/50 text-sky-300 font-bold'
+                              : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-sky-500/45 hover:bg-sky-500/10 font-semibold',
+                          )}>
+                            <span className="inline-flex items-center gap-1.5 text-[11px] truncate">
+                              <Receipt className={clsx('w-3.5 h-3.5 shrink-0', autoInvoiceArca ? 'text-sky-400' : 'text-ivory/60')} />
                               ARCA
                             </span>
                             <input
                               type="checkbox"
                               checked={autoInvoiceArca}
                               onChange={(e) => setAutoInvoiceArca(e.target.checked)}
-                              className="w-3.5 h-3.5 accent-sky-400 cursor-pointer shrink-0"
+                              className="w-3.5 h-3.5 accent-sky-500 cursor-pointer shrink-0"
                             />
                           </label>
                         )}

@@ -18,7 +18,7 @@ import ImageCropModal from '@/components/ui/ImageCropModal';
 import BulkPriceModal from '@/components/products/BulkPriceModal';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getTenantProductTags } from '@/lib/product-tags';
-import { getCategoryBadgeClasses } from '@/lib/color-system';
+import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 
 interface MenuOrderItem {
   productId: string;
@@ -712,12 +712,12 @@ export default function CartaAdminPage() {
         <div className="flex items-center gap-2 flex-wrap">
           <Link
             href="/pedidos"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold shadow-md shadow-gold/20 transition-all"
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${ACTION_BTN.orders}`}
           >
             <ChefHat className="w-4 h-4" />
             Pedidos
             {pendingOrders.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-navy text-gold text-[10px] font-extrabold">
+              <span className="px-1.5 py-0.5 rounded-full bg-white text-orange-700 text-[10px] font-extrabold">
                 {pendingOrders.length}
               </span>
             )}
@@ -728,7 +728,7 @@ export default function CartaAdminPage() {
               href={baseCartaUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/20 hover:border-gold/45 text-xs font-semibold text-ivory transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5 text-gold" /> Ver Carta Pública
             </a>
@@ -915,7 +915,7 @@ export default function CartaAdminPage() {
 
             <button
               onClick={openNewDish}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm shadow-lg shadow-gold/20 flex-shrink-0"
+              className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex-shrink-0 ${ACTION_BTN.primary}`}
             >
               <Plus className="w-4 h-4" /> Agregar Plato
             </button>
@@ -1767,7 +1767,7 @@ export default function CartaAdminPage() {
               <button
                 type="submit"
                 disabled={savingDish}
-                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50 shadow-md shadow-gold/20 transition-colors"
+                className={`inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl font-bold text-sm disabled:opacity-50 transition-colors ${ACTION_BTN.primary}`}
               >
                 {savingDish && <Loader2 className="w-4 h-4 animate-spin" />}
                 Guardar Plato

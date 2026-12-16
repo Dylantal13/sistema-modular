@@ -13,7 +13,7 @@ import ImageCropModal from '@/components/ui/ImageCropModal';
 import BulkPriceModal from '@/components/products/BulkPriceModal';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getTenantProductTags } from '@/lib/product-tags';
-import { getCategoryBadgeClasses } from '@/lib/color-system';
+import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 
 const LOW_STOCK = 8;
 const PAGE_SIZE  = 25;
@@ -475,7 +475,7 @@ export default function InventoryPage() {
               </button>
               <button
                 onClick={openCreate}
-                className="flex items-center gap-2 bg-gold hover:bg-gold-light text-navy text-sm font-bold px-4 py-2 rounded-xl transition-colors shadow-lg shadow-gold/20"
+                className={`flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-xl transition-colors ${ACTION_BTN.primary}`}
               >
                 <Plus className="w-4 h-4" /> Nuevo {domainLabels.inventorySingular.toLowerCase()}
               </button>
@@ -1096,7 +1096,7 @@ export default function InventoryPage() {
                 <button
                   onClick={handleSave}
                   disabled={saving}
-                  className="flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-bold text-navy bg-gold hover:bg-gold-light disabled:bg-gold/40 disabled:cursor-not-allowed rounded-xl transition-colors shadow-lg shadow-gold/20"
+                  className={`flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors ${ACTION_BTN.primary}`}
                 >
                   {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   {saving ? 'Guardando...' : editTarget ? 'Guardar cambios' : 'Crear producto'}
