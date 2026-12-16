@@ -615,32 +615,32 @@ export default function BillingPage() {
 
       {/* ── Summary cards ───────────────────────────────────────── */}
       {!isLoading && sales.length > 0 && (
-        <div className="grid grid-cols-3 gap-4">
-          <div className="bg-navy-light border border-gold/10 rounded-2xl p-4 flex items-center gap-3.5">
-            <div className="p-2.5 bg-gold/10 rounded-xl">
-              <CheckCircle2 className="w-4 h-4 text-gold" />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="bg-navy-light border-2 border-emerald-500/40 border-l-4 border-l-emerald-600 rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
+            <div className="p-2.5 bg-emerald-600 text-white rounded-xl shadow-sm">
+              <CheckCircle2 className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-xs text-ivory/40">Facturadas</p>
-              <p className="text-xl font-bold text-ivory">{issued}</p>
+              <p className="text-xs font-bold text-emerald-400 uppercase tracking-wide">Facturadas</p>
+              <p className="text-xl font-extrabold text-ivory tabular-nums">{issued}</p>
             </div>
           </div>
-          <div className="bg-navy-light border border-gold/10 rounded-2xl p-4 flex items-center gap-3.5">
-            <div className="p-2.5 bg-gold/10 rounded-xl">
-              <Clock className="w-4 h-4 text-gold" />
+          <div className="bg-navy-light border-2 border-amber-500/40 border-l-4 border-l-amber-500 rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
+            <div className="p-2.5 bg-amber-500 text-white rounded-xl shadow-sm">
+              <Clock className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-xs text-ivory/40">Sin facturar</p>
-              <p className="text-xl font-bold text-ivory">{pending}</p>
+              <p className="text-xs font-bold text-amber-400 uppercase tracking-wide">Sin facturar</p>
+              <p className="text-xl font-extrabold text-ivory tabular-nums">{pending}</p>
             </div>
           </div>
-          <div className="bg-navy-light border border-gold/10 rounded-2xl p-4 flex items-center gap-3.5">
-            <div className="p-2.5 bg-gold/10 rounded-xl">
-              <FileText className="w-4 h-4 text-gold" />
+          <div className="bg-navy-light border-2 border-indigo-500/40 border-l-4 border-l-indigo-600 rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
+            <div className="p-2.5 bg-indigo-600 text-white rounded-xl shadow-sm">
+              <FileText className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-xs text-ivory/40">Total página</p>
-              <p className="text-xl font-bold text-gold">
+              <p className="text-xs font-bold text-indigo-400 uppercase tracking-wide">Total página</p>
+              <p className="text-xl font-extrabold text-indigo-400 tabular-nums">
                 {fmt(sales.reduce((s, v) => s + Number(v.total), 0))}
               </p>
             </div>
@@ -649,7 +649,7 @@ export default function BillingPage() {
       )}
 
       {/* ── Table ───────────────────────────────────────────────── */}
-      <div className="bg-navy border border-gold/10 rounded-2xl overflow-hidden">
+      <div className="bg-navy-light border border-ivory/15 rounded-2xl overflow-hidden shadow-sm">
         <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-ivory">Historial de ventas</h3>
           {meta && (
@@ -747,8 +747,8 @@ export default function BillingPage() {
                       <td className="px-5 py-4">
                         <div className="space-y-1.5">
                           {docs.length === 0 && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold border bg-white/5 text-ivory/30 border-white/10">
-                              <Clock className="w-2.5 h-2.5" /> Sin comprobante
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold border bg-amber-500/15 text-amber-400 border-amber-500/40">
+                              <Clock className="w-3 h-3" /> Sin comprobante
                             </span>
                           )}
                           {docs.map((doc) => {
@@ -830,19 +830,19 @@ export default function BillingPage() {
                         </div>
                       </td>
 
-                      {/* Acción — siempre muestra los 3 botones */}
+                      {/* Acción — siempre muestra los 3 botones con contraste sólido y diferenciado */}
                       <td className="px-5 py-4">
-                        <div className="flex flex-col gap-1">
+                        <div className="flex flex-col gap-1.5">
                           <button onClick={() => openDocModal(sale, 'REMITO')}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20 hover:bg-blue-500/20 transition-colors">
+                            className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white border border-sky-700 shadow-xs transition-colors">
                             <Truck className="w-3 h-3" /> Remito
                           </button>
                           <button onClick={() => openDocModal(sale, 'MANUAL')}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-purple-500/10 text-purple-400 border border-purple-500/20 hover:bg-purple-500/20 transition-colors">
+                            className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-violet-600 hover:bg-violet-700 active:bg-violet-800 text-white border border-violet-700 shadow-xs transition-colors">
                             <FilePenLine className="w-3 h-3" /> Fact. interna
                           </button>
                           <button onClick={() => openAfipModal(sale)}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-gold/10 text-gold border border-gold/20 hover:bg-gold/20 transition-colors">
+                            className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white border border-emerald-700 shadow-xs transition-colors">
                             <Send className="w-3 h-3" /> {afipDocs.length > 0 ? 'Nueva ARCA' : 'Factura ARCA'}
                           </button>
                         </div>

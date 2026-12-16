@@ -305,12 +305,16 @@ export default function CajaPage() {
       )}
 
       {/* ── Tabs ── */}
-      <div className="flex gap-1 bg-navy-light border border-gold/10 rounded-xl p-1 w-fit">
+      <div className="flex gap-1.5 bg-navy-light border border-ivory/15 rounded-xl p-1 w-fit shadow-xs">
         {(['current', 'history'] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${tab === t ? 'bg-gold/15 text-gold' : 'text-ivory/40 hover:text-ivory'}`}
+            className={`px-4 py-1.5 rounded-lg text-sm font-bold transition-all ${
+              tab === t
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-ivory/65 hover:text-ivory hover:bg-white/5'
+            }`}
           >
             {t === 'current' ? 'Turno actual' : 'Historial'}
           </button>

@@ -48,45 +48,60 @@ export default function LiveDashboardPage() {
         <span className="text-xs text-ivory/20">Actualizado: {new Date(snapshot.timestamp).toLocaleTimeString('es-AR')}</span>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         {[
-          { label: 'Ventas hoy', value: snapshot.today.transactions, icon: ShoppingCart, color: 'text-blue-400' },
-          { label: 'Productos vendidos', value: snapshot.today.itemsSold, icon: TrendingUp, color: 'text-emerald-400' },
-          { label: 'Ingresos hoy', value: formatCurrency(snapshot.today.revenue), icon: DollarSign, color: 'text-gold' },
-          { label: 'Stock bajo', value: snapshot.lowStockCount, icon: AlertTriangle, color: snapshot.lowStockCount > 0 ? 'text-amber-400' : 'text-emerald-400' },
+          { label: 'Ventas hoy', value: snapshot.today.transactions, icon: ShoppingCart, cardCls: 'border-2 border-blue-500/40 border-l-4 border-l-blue-600', iconCls: 'bg-blue-600 text-white', labelCls: 'text-blue-400' },
+          { label: 'Productos vendidos', value: snapshot.today.itemsSold, icon: TrendingUp, cardCls: 'border-2 border-emerald-500/40 border-l-4 border-l-emerald-600', iconCls: 'bg-emerald-600 text-white', labelCls: 'text-emerald-400' },
+          { label: 'Ingresos hoy', value: formatCurrency(snapshot.today.revenue), icon: DollarSign, cardCls: 'border-2 border-indigo-500/40 border-l-4 border-l-indigo-600', iconCls: 'bg-indigo-600 text-white', labelCls: 'text-indigo-400' },
+          {
+            label: 'Stock bajo',
+            value: snapshot.lowStockCount,
+            icon: AlertTriangle,
+            cardCls: snapshot.lowStockCount > 0 ? 'border-2 border-amber-500/45 border-l-4 border-l-amber-500' : 'border-2 border-emerald-500/40 border-l-4 border-l-emerald-600',
+            iconCls: snapshot.lowStockCount > 0 ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white',
+            labelCls: snapshot.lowStockCount > 0 ? 'text-amber-400' : 'text-emerald-400',
+          },
         ].map(k => (
-          <div key={k.label} className="bg-navy-light border border-gold/10 rounded-xl p-4 animate-in fade-in">
-            <k.icon className={`w-4 h-4 ${k.color} mb-1`} />
-            <p className="text-xl font-bold text-ivory">{k.value}</p>
-            <p className="text-[10px] text-ivory/40">{k.label}</p>
+          <div key={k.label} className={`bg-navy-light rounded-2xl p-4 shadow-sm animate-in fade-in ${k.cardCls}`}>
+            <div className="flex items-center justify-between mb-2">
+              <p className={`text-xs font-bold uppercase tracking-wide ${k.labelCls}`}>{k.label}</p>
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-xs ${k.iconCls}`}>
+                <k.icon className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-2xl font-extrabold text-ivory tabular-nums">{k.value}</p>
           </div>
         ))}
       </div>
 
       {snapshot.openRegister && (
-        <div className="bg-navy-light border border-emerald-500/20 rounded-xl p-4 flex items-center gap-3">
-          <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+        <div className="bg-navy-light border-2 border-emerald-500/40 border-l-4 border-l-emerald-600 rounded-2xl p-4 flex items-center gap-3 shadow-sm">
+          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
           <div>
-            <p className="text-sm text-ivory/80">Caja abierta por <span className="text-emerald-400">{snapshot.openRegister.openedBy.name}</span></p>
-            <p className="text-xs text-ivory/30">Desde {new Date(snapshot.openRegister.openedAt).toLocaleTimeString('es-AR')} · Apertura: ${Number(snapshot.openRegister.openingAmount).toLocaleString('es-AR')}</p>
+            <p className="text-sm font-semibold text-ivory">Caja abierta por <span className="text-emerald-400 font-bold">{snapshot.openRegister.openedBy.name}</span></p>
+            <p className="text-xs text-ivory/55">Desde {new Date(snapshot.openRegister.openedAt).toLocaleTimeString('es-AR')} · Apertura: ${Number(snapshot.openRegister.openingAmount).toLocaleString('es-AR')}</p>
           </div>
         </div>
       )}
 
-      <div className="bg-navy-light border border-gold/10 rounded-xl overflow-hidden">
-        <div className="px-5 py-3 border-b border-gold/10">
-          <h2 className="text-sm font-semibold text-ivory/80 flex items-center gap-2"><Clock className="w-4 h-4 text-ivory/40" /> Últimas ventas</h2>
+      <div className="bg-navy-light border border-ivory/15 rounded-2xl overflow-hidden shadow-sm">
+        <div className="px-5 py-3.5 border-b border-ivory/10">
+          <h2 className="text-sm font-bold text-ivory flex items-center gap-2"><Clock className="w-4 h-4 text-indigo-400" /> Últimas ventas</h2>
         </div>
         <table className="w-full text-sm">
           <tbody>
             {snapshot.lastSales.length === 0 ? (
-              <tr><td className="px-5 py-8 text-center text-ivory/30 text-sm">Sin ventas hoy</td></tr>
+              <tr><td className="px-5 py-8 text-center text-ivory/50 text-sm">Sin ventas hoy</td></tr>
             ) : snapshot.lastSales.map(s => (
-              <tr key={s.id} className="border-b border-gold/5">
-                <td className="px-5 py-2 text-ivory/60 text-xs">{formatCurrency(s.total)}</td>
-                <td className="px-5 py-2 text-ivory/40 text-xs">{s.paymentMethod}</td>
-                <td className="px-5 py-2 text-ivory/30 text-xs flex items-center gap-1"><User className="w-3 h-3" /> {s.user.name}</td>
-                <td className="px-5 py-2 text-ivory/20 text-xs">{new Date(s.createdAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</td>
+              <tr key={s.id} className="border-b border-ivory/10">
+                <td className="px-5 py-3 text-ivory font-extrabold text-xs tabular-nums">{formatCurrency(s.total)}</td>
+                <td className="px-5 py-3">
+                  <span className="inline-flex px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/35 text-indigo-300 text-[11px] font-bold">
+                    {s.paymentMethod}
+                  </span>
+                </td>
+                <td className="px-5 py-3 text-ivory/75 text-xs font-medium flex items-center gap-1"><User className="w-3.5 h-3.5 text-ivory/50" /> {s.user.name}</td>
+                <td className="px-5 py-3 text-ivory/55 text-xs font-mono">{new Date(s.createdAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</td>
               </tr>
             ))}
           </tbody>

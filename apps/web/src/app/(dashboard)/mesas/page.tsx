@@ -13,6 +13,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import FloorMapCanvas, { type RestaurantTableDTO } from '@/components/tables/FloorMapCanvas';
 import TableSessionDrawer from '@/components/tables/TableSessionDrawer';
+import { ACTION_BTN } from '@/lib/color-system';
 
 interface FloorZoneDTO {
   id: string;
@@ -237,15 +238,15 @@ export default function MesasPage() {
         <div className="flex items-center gap-2 flex-wrap">
           <Link
             href="/pedidos"
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
+            className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.orders}`}
           >
-            <ChefHat className="w-4 h-4 text-gold" /> KDS / Cocina
+            <ChefHat className="w-4 h-4" /> KDS / Cocina
           </Link>
           <Link
             href="/pos"
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
+            className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.pos}`}
           >
-            <ShoppingCart className="w-4 h-4 text-gold" /> POS
+            <ShoppingCart className="w-4 h-4" /> POS
           </Link>
           <button
             type="button"

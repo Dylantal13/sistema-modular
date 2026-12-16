@@ -238,14 +238,20 @@ export default function ClientsPage() {
                     ) : <span className="text-ivory/25 text-xs">—</span>}
                   </td>
                   <td className="px-5 py-3">
-                    <span className={`text-xs font-medium ${c.isActive ? 'text-emerald-400' : 'text-red-400'}`}>{c.isActive ? 'Activo' : 'Inactivo'}</span>
+                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                      c.isActive
+                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                        : 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+                    }`}>
+                      {c.isActive ? 'Activo' : 'Inactivo'}
+                    </span>
                   </td>
                   <td className="px-5 py-3 text-right">
                     <div className="inline-flex items-center justify-end gap-1.5">
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); setHistoryClientId(c.id); }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/30 text-ivory/75 hover:text-gold text-xs font-semibold transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-600 border border-indigo-500/35 text-indigo-300 hover:text-white text-xs font-bold transition-colors"
                         title="Ver historial de compras y puntos"
                       >
                         <History className="w-3.5 h-3.5" />
@@ -254,7 +260,7 @@ export default function ClientsPage() {
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); openEdit(c); }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500 border border-amber-500/35 text-amber-300 hover:text-white text-xs font-bold transition-colors"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                         <span className="hidden sm:inline">Editar</span>
@@ -262,7 +268,7 @@ export default function ClientsPage() {
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); setDeleteTarget(c); }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 text-xs font-semibold transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 border border-rose-500/35 text-rose-300 hover:text-white text-xs font-bold transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span className="hidden sm:inline">Eliminar</span>

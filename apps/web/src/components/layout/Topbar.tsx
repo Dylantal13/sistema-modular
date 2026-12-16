@@ -13,6 +13,7 @@ import { useUndoRedo } from '@/context/UndoRedoContext';
 import { useTour } from '@/context/TourContext';
 import { getPlanTierMeta } from '@/lib/plan-catalog';
 import { getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
+import { ACTION_BTN } from '@/lib/color-system';
 
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard':        'Dashboard',
@@ -137,7 +138,7 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
         {posEnabled && pathname !== '/pos' && (
           <Link
             href="/pos"
-            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-semibold whitespace-nowrap flex-shrink-0 transition-colors"
+            className={`hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap flex-shrink-0 transition-all active:scale-95 ${ACTION_BTN.pos}`}
           >
             <ShoppingCart className="w-3.5 h-3.5 flex-shrink-0" />
             Abrir POS

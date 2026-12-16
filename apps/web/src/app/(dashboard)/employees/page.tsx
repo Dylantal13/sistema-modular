@@ -156,20 +156,20 @@ export default function EmployeesPage() {
         </button>
       </div>
 
-      {/* ── KPI strip ── */}
-      <div className="grid grid-cols-3 gap-4">
+      {/* ── KPI strip con identidad cromática por métrica ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
-          { label: 'Empleados', value: staffList.length, icon: Users },
-          { label: 'Activos',   value: activos,          icon: Power },
-          { label: 'Admins',    value: admins,           icon: ShieldCheck },
-        ].map(({ label, value, icon: Icon }) => (
-          <div key={label} className="bg-navy-light border border-gold/10 rounded-2xl p-4 flex items-center gap-3">
-            <div className="w-9 h-9 bg-gold/10 rounded-xl flex items-center justify-center flex-shrink-0">
-              <Icon className="w-4 h-4 text-gold" />
+          { label: 'Empleados', value: staffList.length, icon: Users,       cardCls: 'border-2 border-indigo-500/40 border-l-4 border-l-indigo-600', iconCls: 'bg-indigo-600 text-white', labelCls: 'text-indigo-400' },
+          { label: 'Activos',   value: activos,          icon: Power,       cardCls: 'border-2 border-emerald-500/40 border-l-4 border-l-emerald-600', iconCls: 'bg-emerald-600 text-white', labelCls: 'text-emerald-400' },
+          { label: 'Admins',    value: admins,           icon: ShieldCheck, cardCls: 'border-2 border-violet-500/40 border-l-4 border-l-violet-600', iconCls: 'bg-violet-600 text-white', labelCls: 'text-violet-400' },
+        ].map(({ label, value, icon: Icon, cardCls, iconCls, labelCls }) => (
+          <div key={label} className={`bg-navy-light rounded-2xl p-4 flex items-center gap-3.5 shadow-sm ${cardCls}`}>
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 shadow-xs ${iconCls}`}>
+              <Icon className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-xl font-bold text-ivory tabular-nums">{value}</p>
-              <p className="text-xs text-ivory/40">{label}</p>
+              <p className="text-xl font-extrabold text-ivory tabular-nums">{value}</p>
+              <p className={`text-xs font-bold uppercase tracking-wide ${labelCls}`}>{label}</p>
             </div>
           </div>
         ))}
@@ -177,18 +177,18 @@ export default function EmployeesPage() {
 
       {/* ── Bloque separado: Titular / Administrador Principal ── */}
       {ownerUser && (
-        <div className="bg-gradient-to-r from-gold/10 via-navy-light to-navy-light border border-gold/30 rounded-2xl p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-gold to-gold-dark flex items-center justify-center text-navy font-extrabold text-sm flex-shrink-0">
+        <div className="bg-navy-light border-2 border-amber-500/45 border-l-4 border-l-amber-500 rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
+          <div className="w-10 h-10 rounded-full bg-amber-500 flex items-center justify-center text-white font-extrabold text-sm flex-shrink-0 shadow-sm">
             {ownerUser.name.charAt(0).toUpperCase()}
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <p className="text-sm font-bold text-ivory">{ownerUser.name}</p>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-gold/20 text-gold border border-gold/35">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500 text-white">
                 Titular / Administrador Principal
               </span>
             </div>
-            <p className="text-xs text-ivory/50 mt-0.5">{ownerUser.email}</p>
+            <p className="text-xs text-ivory/60 mt-0.5">{ownerUser.email}</p>
           </div>
         </div>
       )}
@@ -224,7 +224,7 @@ export default function EmployeesPage() {
                 <tr key={emp.id} className="hover:bg-white/3 transition-colors group">
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 bg-gradient-to-br from-gold/60 to-gold-dark/60 rounded-full flex items-center justify-center text-navy text-xs font-bold flex-shrink-0">
+                      <div className="w-8 h-8 bg-indigo-600 rounded-full flex items-center justify-center text-white text-xs font-extrabold flex-shrink-0">
                         {emp.name.charAt(0).toUpperCase()}
                       </div>
                       <div>
@@ -246,17 +246,21 @@ export default function EmployeesPage() {
                     </span>
                   </td>
                   <td className="px-5 py-3.5">
-                    <span className={`inline-flex items-center gap-1 text-xs font-medium ${emp.isActive ? 'text-green-400' : 'text-ivory/30'}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${emp.isActive ? 'bg-green-400' : 'bg-ivory/20'}`} />
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                      emp.isActive
+                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                        : 'bg-slate-500/15 text-ivory/60 border-slate-500/35'
+                    }`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${emp.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                       {emp.isActive ? 'Activo' : 'Inactivo'}
                     </span>
                   </td>
-                  <td className="px-5 py-3.5 text-xs text-ivory/40">{fmt(emp.createdAt)}</td>
+                  <td className="px-5 py-3.5 text-xs text-ivory/55">{fmt(emp.createdAt)}</td>
                   <td className="px-5 py-3.5 text-right">
                     <div className="inline-flex items-center justify-end gap-1.5">
                       <button
                         onClick={() => openEdit(emp)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-indigo-300 hover:text-white bg-indigo-500/15 hover:bg-indigo-600 border border-indigo-500/35 transition-colors"
                       >
                         <Pencil className="w-3.5 h-3.5" /> Editar
                       </button>

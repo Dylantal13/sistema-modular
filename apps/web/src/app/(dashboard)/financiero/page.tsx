@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { TrendingUp, TrendingDown, DollarSign, Save, Loader2 } from 'lucide-react';
+import { getCategoryBadgeClasses } from '@/lib/color-system';
 import api from '@/lib/api';
 import { toast } from 'sonner';
 
@@ -79,10 +80,14 @@ export default function FinancialPage() {
         <p className="text-sm text-ivory/40">Ganancias, pérdidas y márgenes</p>
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex gap-2 flex-wrap">
         {(['pnl', 'margins', 'cashflow'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-2 rounded-lg text-sm border transition-all ${tab === t ? 'bg-gold/10 text-gold border-gold/30' : 'text-ivory/40 border-gold/10 hover:text-ivory'}`}>
+            className={`px-4 py-2 rounded-xl text-sm font-bold border transition-all ${
+              tab === t
+                ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm shadow-indigo-600/20'
+                : 'bg-navy-light text-ivory/75 border-ivory/20 hover:border-indigo-500/45 hover:text-ivory'
+            }`}>
             {t === 'pnl' ? 'Ganancias y Pérdidas' : t === 'margins' ? 'Márgenes' : 'Flujo de Caja'}
           </button>
         ))}
@@ -90,28 +95,39 @@ export default function FinancialPage() {
 
       {tab === 'pnl' && pnl && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
             {[
-              { label: 'Ventas', value: formatCurrency(pnl.totals.sales), icon: TrendingUp, color: 'text-emerald-400' },
-              { label: 'Compras', value: formatCurrency(pnl.totals.purchases), icon: TrendingDown, color: 'text-red-400' },
-              { label: 'Gastos', value: formatCurrency(pnl.totals.expenses), icon: DollarSign, color: 'text-amber-400' },
-              { label: 'Ganancia Neta', value: formatCurrency(pnl.totals.profit), icon: TrendingUp, color: pnl.totals.profit >= 0 ? 'text-gold' : 'text-red-400' },
+              { label: 'Ventas', value: formatCurrency(pnl.totals.sales), icon: TrendingUp, cardCls: 'border-2 border-emerald-500/40 border-l-4 border-l-emerald-600', iconBg: 'bg-emerald-600 text-white', labelCls: 'text-emerald-400' },
+              { label: 'Compras', value: formatCurrency(pnl.totals.purchases), icon: TrendingDown, cardCls: 'border-2 border-rose-500/40 border-l-4 border-l-rose-600', iconBg: 'bg-rose-600 text-white', labelCls: 'text-rose-400' },
+              { label: 'Gastos', value: formatCurrency(pnl.totals.expenses), icon: DollarSign, cardCls: 'border-2 border-amber-500/40 border-l-4 border-l-amber-500', iconBg: 'bg-amber-500 text-white', labelCls: 'text-amber-400' },
+              {
+                label: 'Ganancia Neta',
+                value: formatCurrency(pnl.totals.profit),
+                icon: TrendingUp,
+                cardCls: pnl.totals.profit >= 0 ? 'border-2 border-indigo-500/45 border-l-4 border-l-indigo-600' : 'border-2 border-rose-500/45 border-l-4 border-l-rose-600',
+                iconBg: pnl.totals.profit >= 0 ? 'bg-indigo-600 text-white' : 'bg-rose-600 text-white',
+                labelCls: pnl.totals.profit >= 0 ? 'text-indigo-400' : 'text-rose-400',
+              },
             ].map(k => (
-              <div key={k.label} className="bg-navy-light border border-gold/10 rounded-xl p-4">
-                <k.icon className={`w-4 h-4 ${k.color} mb-1`} />
-                <p className="text-lg font-bold text-ivory">{k.value}</p>
-                <p className="text-xs text-ivory/40">{k.label}</p>
+              <div key={k.label} className={`bg-navy-light rounded-2xl p-4 shadow-sm ${k.cardCls}`}>
+                <div className="flex items-center justify-between mb-2">
+                  <p className={`text-xs font-bold uppercase tracking-wide ${k.labelCls}`}>{k.label}</p>
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-xs ${k.iconBg}`}>
+                    <k.icon className="w-4 h-4" />
+                  </div>
+                </div>
+                <p className="text-xl font-extrabold text-ivory tabular-nums">{k.value}</p>
               </div>
             ))}
           </div>
-          <div className="bg-navy-light border border-gold/10 rounded-xl p-5">
-            <div className="flex items-end gap-2 h-48">
+          <div className="bg-navy-light border border-ivory/15 rounded-2xl p-5 shadow-sm">
+            <div className="flex items-end gap-2.5 h-52">
               {pnl.monthly.map((m) => (
-                <div key={m.month} className="flex-1 flex flex-col items-center gap-1 min-w-0">
-                  <span className="text-[10px] text-ivory/30">{formatCurrency(m.profit)}</span>
-                  <div className={`w-full rounded-t ${m.profit >= 0 ? 'bg-emerald-500/80' : 'bg-red-500/80'}`}
-                    style={{ height: `${Math.max(4, Math.abs(m.profit) / Math.max(...pnl.monthly.map(x => Math.abs(x.profit)), 1) * 100)}%` }} />
-                  <span className="text-[10px] text-ivory/30">{m.month.slice(5)}</span>
+                <div key={m.month} className="flex-1 flex flex-col items-center gap-1.5 min-w-0">
+                  <span className="text-[11px] font-bold text-ivory/75 tabular-nums truncate max-w-full">{formatCurrency(m.profit)}</span>
+                  <div className={`w-full rounded-t-lg ${m.profit >= 0 ? 'bg-emerald-500' : 'bg-rose-500'}`}
+                    style={{ height: `${Math.max(8, Math.abs(m.profit) / Math.max(...pnl.monthly.map(x => Math.abs(x.profit)), 1) * 100)}%` }} />
+                  <span className="text-[11px] font-semibold text-ivory/60">{m.month.slice(5)}</span>
                 </div>
               ))}
             </div>
@@ -142,7 +158,11 @@ export default function FinancialPage() {
                 return (
                   <tr key={m.id} className="border-b border-ivory/10 hover:bg-white/3">
                     <td className="px-4 py-2.5 text-ivory font-medium text-xs">{m.name}</td>
-                    <td className="px-4 py-2.5 text-ivory/55 text-xs">{m.category}</td>
+                    <td className="px-4 py-2.5">
+                      <span className={`inline-flex px-2 py-0.5 rounded-md text-[11px] font-bold border ${getCategoryBadgeClasses(m.category)}`}>
+                        {m.category}
+                      </span>
+                    </td>
                     <td className="px-4 py-2.5">
                       <input
                         type="number"

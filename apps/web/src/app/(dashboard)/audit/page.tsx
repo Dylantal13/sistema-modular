@@ -32,10 +32,10 @@ interface AuditResponse {
 // ── Config maps ───────────────────────────────────────────────────────────
 
 const ACTION_CFG = {
-  CREATE: { label: 'Crear',    cls: 'bg-green-500/10 text-green-400  border-green-500/20'  },
-  UPDATE: { label: 'Editar',   cls: 'bg-gold/10       text-gold        border-gold/20'        },
-  DELETE: { label: 'Eliminar', cls: 'bg-red-500/10   text-red-400    border-red-500/20'    },
-  LOGIN:  { label: 'Login',    cls: 'bg-purple-500/10 text-purple-400 border-purple-500/20' },
+  CREATE: { label: 'Crear',    cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40 font-bold' },
+  UPDATE: { label: 'Editar',   cls: 'bg-sky-500/15     text-sky-400     border-sky-500/40 font-bold'     },
+  DELETE: { label: 'Eliminar', cls: 'bg-rose-500/15    text-rose-400    border-rose-500/40 font-bold'    },
+  LOGIN:  { label: 'Login',    cls: 'bg-violet-500/15  text-violet-400  border-violet-500/40 font-bold'  },
 } as const;
 
 const ENTITY_LABELS: Record<string, string> = {

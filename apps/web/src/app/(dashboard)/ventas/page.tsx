@@ -290,7 +290,9 @@ export default function VentasPage() {
                             {fiscal.label}
                           </span>
                         ) : (
-                          <span className="text-xs text-ivory/25">Sin factura</span>
+                          <span className="inline-flex px-2 py-0.5 text-[11px] font-bold rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-400">
+                            Sin factura
+                          </span>
                         )}
                       </td>
                       <td className="px-5 py-3.5 text-ivory/50 tabular-nums text-sm">
@@ -300,7 +302,7 @@ export default function VentasPage() {
                       <td className="px-5 py-3.5">
                         <button
                           onClick={() => setTicket(s)}
-                          className="opacity-0 group-hover:opacity-100 flex items-center gap-1.5 text-xs text-ivory/40 hover:text-gold transition-all"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/35 text-xs font-bold transition-all"
                         >
                           <Receipt className="w-3.5 h-3.5" /> Ver ticket
                         </button>

@@ -47,10 +47,14 @@ export default function NotificationsPage() {
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
       <h1 className="text-xl font-bold text-ivory">Notificaciones</h1>
 
-      <div className="flex gap-2">
+      <div className="flex gap-2 flex-wrap">
         {(['rules', 'alerts', 'logs'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-2 rounded-lg text-sm border transition-all ${tab === t ? 'bg-gold/10 text-gold border-gold/30' : 'text-ivory/40 border-gold/10 hover:text-ivory'}`}>
+            className={`px-4 py-2 rounded-xl text-sm font-bold border transition-all ${
+              tab === t
+                ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm shadow-indigo-600/20'
+                : 'bg-navy-light text-ivory/75 border-ivory/20 hover:border-indigo-500/45 hover:text-ivory'
+            }`}>
             {t === 'rules' ? 'Reglas' : t === 'alerts' ? 'Alertas' : 'Historial'}
           </button>
         ))}
@@ -78,7 +82,7 @@ export default function NotificationsPage() {
                   placeholder="Email destino" type="email"
                   className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-lg text-sm text-ivory" />
               )}
-              <button type="submit" className="w-full px-4 py-2 bg-gold/90 text-navy font-semibold text-sm rounded-lg flex items-center justify-center gap-2">
+              <button type="submit" className="w-full px-4 py-2.5 bg-gold hover:bg-gold-light text-navy font-bold text-sm rounded-xl flex items-center justify-center gap-2 shadow-sm transition-colors">
                 <Plus className="w-4 h-4" /> Crear regla
               </button>
             </form>
@@ -105,17 +109,19 @@ export default function NotificationsPage() {
 
       {tab === 'alerts' && alerts && (
         <div className="space-y-4">
-          <div className="bg-navy-light border border-gold/10 rounded-xl p-5">
+          <div className={`bg-navy-light rounded-2xl p-5 shadow-sm border-2 ${alerts.lowStock.count > 0 ? 'border-amber-500/45 border-l-4 border-l-amber-500' : 'border-emerald-500/40 border-l-4 border-l-emerald-600'}`}>
             <div className="flex items-center gap-3 mb-4">
-              <AlertTriangle className={`w-5 h-5 ${alerts.lowStock.count > 0 ? 'text-amber-400' : 'text-emerald-400'}`} />
-              <span className="text-ivory/80 font-medium">{alerts.lowStock.count} productos con stock bajo</span>
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-white shadow-xs ${alerts.lowStock.count > 0 ? 'bg-amber-500' : 'bg-emerald-600'}`}>
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <span className="text-ivory font-bold">{alerts.lowStock.count} productos con stock bajo</span>
             </div>
             {alerts.lowStock.items.length > 0 && (
               <div className="space-y-2">
                 {alerts.lowStock.items.map((p: any) => (
-                  <div key={p.id} className="flex justify-between text-sm bg-navy rounded-lg p-3">
-                    <span className="text-ivory/60">{p.name}</span>
-                    <span className="text-red-400">{p.stock} / mín {p.minStock}</span>
+                  <div key={p.id} className="flex justify-between items-center text-sm bg-rose-500/10 border border-rose-500/30 rounded-xl px-3.5 py-2.5">
+                    <span className="text-ivory font-semibold">{p.name}</span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-xs font-bold tabular-nums">{p.stock} / mín {p.minStock}</span>
                   </div>
                 ))}
               </div>

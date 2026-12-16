@@ -73,7 +73,7 @@ export default function ReportesPage() {
           <div className="flex gap-1 bg-navy-light border border-gold/10 rounded-xl p-1">
             {[7, 30, 90].map((d) => (
               <button key={d} onClick={() => setDays(d)}
-                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${days === d ? 'bg-gold/15 text-gold' : 'text-ivory/40 hover:text-ivory'}`}>
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors ${days === d ? 'bg-indigo-600 text-white shadow-xs' : 'text-ivory/60 hover:text-ivory'}`}>
                 {d}d
               </button>
             ))}
@@ -114,7 +114,7 @@ export default function ReportesPage() {
                         <span className="text-xs font-bold text-ivory/30">#{idx + 1}</span>
                       )}
                     </div>
-                    <div className="w-8 h-8 bg-gradient-to-br from-gold/60 to-gold-dark/60 rounded-full flex items-center justify-center text-navy text-xs font-bold flex-shrink-0">
+                    <div className="w-8 h-8 bg-indigo-600 rounded-full flex items-center justify-center text-white text-xs font-extrabold flex-shrink-0">
                       {emp.name.charAt(0).toUpperCase()}
                     </div>
                     <div className="flex-1 min-w-0">

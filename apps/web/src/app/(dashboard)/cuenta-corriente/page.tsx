@@ -116,7 +116,7 @@ export default function CreditAccountPage() {
               <div className="text-2xl font-bold text-ivory">${Number(selected.balance).toLocaleString('es-AR')}</div>
               <p className="text-xs text-ivory/40">Límite: ${Number(selected.limit).toLocaleString('es-AR')}</p>
               <button onClick={() => setShowPayment(!showPayment)}
-                className="w-full px-4 py-2 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-lg text-sm hover:bg-emerald-500/30">
+                className="w-full px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 rounded-xl text-sm font-bold shadow-sm transition-colors">
                 Registrar pago
               </button>
               {showPayment && (
@@ -127,7 +127,7 @@ export default function CreditAccountPage() {
                     className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-lg text-sm text-ivory">
                     <option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option>
                   </select>
-                  <button type="submit" className="w-full px-4 py-2 bg-gold/90 text-navy font-semibold text-sm rounded-lg">Confirmar pago</button>
+                  <button type="submit" className="w-full px-4 py-2.5 bg-gold hover:bg-gold-light text-navy font-bold text-sm rounded-xl shadow-sm transition-colors">Confirmar pago</button>
                 </form>
               )}
               <div className="space-y-2 mt-4">

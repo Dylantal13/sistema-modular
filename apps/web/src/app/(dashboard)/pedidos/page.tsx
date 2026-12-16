@@ -11,6 +11,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
+import { ACTION_BTN } from '@/lib/color-system';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
 import {
   resolveTicketSettings,
@@ -543,7 +544,7 @@ export default function MonitorPedidosPage() {
           {posEnabled && (
             <Link
               href="/pos"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.pos}`}
             >
               <ShoppingCart className="w-3.5 h-3.5" /> Ir al POS
             </Link>

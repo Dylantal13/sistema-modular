@@ -68,17 +68,21 @@ function relativeLuminance(r: number, g: number, b: number): number {
 }
 
 /**
- * Oscurece colores pastel/claros en Modo Claro para garantizar contraste WCAG AA+ (>= 5:1)
- * tanto para texto sobre blanco (`text-gold`) como para texto blanco sobre botón (`bg-gold`).
+ * Oscurece y satura colores pastel/apagados en Modo Claro para garantizar contraste WCAG AA+ (>= 5.5:1)
+ * evitando tonos gris petróleo lavados tanto en texto (`text-gold`) como en botones (`bg-gold`).
  */
 function ensureLightModeContrast(rgb: [number, number, number]): [number, number, number] {
   let [h, s, l] = rgbToHsl(rgb[0], rgb[1], rgb[2]);
-  if (s > 0.08 && s < 0.52) s = Math.min(0.68, s + 0.16);
-  let out = hslToRgb(h, s, Math.min(l, 0.36));
-  // Asegurar luminancia relativa <= 0.14 (~5.5:1 contra blanco #ffffff)
+  // Si el color no es gris puro, elevar saturación para evitar aspecto lavado/petróleo apagado
+  if (s > 0.06) {
+    s = Math.min(0.82, Math.max(0.62, s + 0.24));
+  }
+  l = Math.min(l, 0.34);
+  let out = hslToRgb(h, s, l);
+  // Asegurar luminancia relativa <= 0.13 (>= 5.8:1 contra blanco #ffffff)
   let guard = 0;
-  while (relativeLuminance(out[0], out[1], out[2]) > 0.14 && l > 0.14 && guard < 20) {
-    l -= 0.025;
+  while (relativeLuminance(out[0], out[1], out[2]) > 0.13 && l > 0.14 && guard < 20) {
+    l -= 0.02;
     out = hslToRgb(h, s, l);
     guard++;
   }

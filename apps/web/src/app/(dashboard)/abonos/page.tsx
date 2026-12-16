@@ -601,10 +601,10 @@ export default function AbonosPage() {
             <button
               key={f.id}
               onClick={() => setFilter(f.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
                 filter === f.id
-                  ? 'bg-gold/15 text-gold border-gold/30'
-                  : 'bg-navy-light text-ivory/55 border-gold/10 hover:text-ivory'
+                  ? 'bg-indigo-600 text-white border-indigo-700 shadow-xs'
+                  : 'bg-navy-light text-ivory/70 border-ivory/20 hover:border-indigo-500/45 hover:text-ivory'
               }`}
             >
               {f.label}

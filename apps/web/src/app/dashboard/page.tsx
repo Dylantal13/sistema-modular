@@ -50,17 +50,17 @@ function DashboardContent() {
   });
 
   const kpis = [
-    { label: 'Productos activos', value: stats ? String(stats.productCount) : '—',        icon: Package,     color: 'text-blue-400',   bg: 'bg-blue-500/10'   },
-    { label: 'Ventas hoy',        value: stats ? String(stats.todayCount)    : '—',        icon: ShoppingCart, color: 'text-green-400',  bg: 'bg-green-500/10'  },
-    { label: 'Ingresos hoy',      value: stats ? fmt(stats.todayRevenue)     : '—',        icon: TrendingUp,  color: 'text-purple-400', bg: 'bg-purple-500/10' },
-    { label: 'Usuarios',          value: stats ? String(stats.userCount)     : '—',        icon: Users,       color: 'text-orange-400', bg: 'bg-orange-500/10' },
+    { label: 'Productos activos', value: stats ? String(stats.productCount) : '—', icon: Package,      cardCls: 'border-2 border-blue-500/40 border-l-4 border-l-blue-600',       iconCls: 'bg-blue-600 text-white',    labelCls: 'text-blue-400' },
+    { label: 'Ventas hoy',        value: stats ? String(stats.todayCount)    : '—', icon: ShoppingCart, cardCls: 'border-2 border-emerald-500/40 border-l-4 border-l-emerald-600', iconCls: 'bg-emerald-600 text-white', labelCls: 'text-emerald-400' },
+    { label: 'Ingresos hoy',      value: stats ? fmt(stats.todayRevenue)     : '—', icon: TrendingUp,   cardCls: 'border-2 border-violet-500/40 border-l-4 border-l-violet-600',   iconCls: 'bg-violet-600 text-white',  labelCls: 'text-violet-400' },
+    { label: 'Usuarios',          value: stats ? String(stats.userCount)     : '—', icon: Users,        cardCls: 'border-2 border-orange-500/40 border-l-4 border-l-orange-500',   iconCls: 'bg-orange-500 text-white',  labelCls: 'text-orange-400' },
   ];
 
   const quickActions = [
-    { label: 'Punto de Venta',   desc: 'Cobrar nueva venta',    href: '/pos',         icon: ShoppingCart, enabled: !!subscription?.hasPOS },
-    { label: 'Descuentos',       desc: 'Descuentos y ofertas', href: '/promociones', icon: Percent,      enabled: true },
-    { label: 'Inventario',       desc: 'Productos y stock',     href: '/inventory',   icon: Package,      enabled: true },
-    { label: 'Facturación ARCA', desc: 'Facturas A, B, C y NC', href: '/billing',     icon: FileText,     enabled: !!subscription?.hasBilling },
+    { label: 'Punto de Venta',   desc: 'Cobrar nueva venta',    href: '/pos',         icon: ShoppingCart, iconCls: 'bg-indigo-600 text-white',  enabled: !!subscription?.hasPOS },
+    { label: 'Descuentos',       desc: 'Descuentos y ofertas',  href: '/promociones', icon: Percent,      iconCls: 'bg-orange-500 text-white',  enabled: true },
+    { label: 'Inventario',       desc: 'Productos y stock',     href: '/inventory',   icon: Package,      iconCls: 'bg-sky-600 text-white',     enabled: true },
+    { label: 'Facturación ARCA', desc: 'Facturas A, B, C y NC', href: '/billing',     icon: FileText,     iconCls: 'bg-emerald-600 text-white', enabled: !!subscription?.hasBilling },
   ].filter((a) => a.enabled);
 
   return (
@@ -88,18 +88,18 @@ function DashboardContent() {
 
       {/* KPI cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {kpis.map(({ label, value, icon: Icon, color, bg }, i) => (
+        {kpis.map(({ label, value, icon: Icon, cardCls, iconCls, labelCls }, i) => (
           <motion.div
             key={label}
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: i * 0.05 }}
-            className="bg-navy-light border border-ivory/10 hover:border-gold/30 rounded-2xl p-5 transition-colors"
+            className={`bg-navy-light rounded-2xl p-5 shadow-sm transition-colors ${cardCls}`}
           >
             <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-semibold text-ivory/55">{label}</p>
-              <div className={`p-2 ${bg} rounded-xl`}>
-                <Icon className={`w-4 h-4 ${color}`} />
+              <p className={`text-xs font-bold uppercase tracking-wide ${labelCls}`}>{label}</p>
+              <div className={`p-2 rounded-xl shadow-xs ${iconCls}`}>
+                <Icon className="w-4 h-4" />
               </div>
             </div>
             <p className="text-2xl sm:text-3xl font-extrabold text-ivory tabular-nums">{value}</p>
@@ -109,9 +109,9 @@ function DashboardContent() {
 
       {/* Accesos rápidos grandes y claros */}
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-ivory/45 mb-3">Accesos rápidos</h3>
+        <h3 className="text-xs font-bold uppercase tracking-wider text-ivory/55 mb-3">Accesos rápidos</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {quickActions.map(({ label, desc, href, icon: Icon }, i) => (
+          {quickActions.map(({ label, desc, href, icon: Icon, iconCls }, i) => (
             <motion.div
               key={href}
               initial={{ opacity: 0, y: 10 }}
@@ -120,16 +120,16 @@ function DashboardContent() {
             >
               <Link
                 href={href}
-                className="group flex items-center gap-3.5 p-4 rounded-2xl bg-navy-light border border-ivory/10 hover:border-gold/40 transition-all hover:-translate-y-0.5 active:scale-[0.98]"
+                className="group flex items-center gap-3.5 p-4 rounded-2xl bg-navy-light border border-ivory/15 hover:border-indigo-500/50 shadow-sm transition-all hover:-translate-y-0.5 active:scale-[0.98]"
               >
-                <div className="w-11 h-11 rounded-xl bg-gold/12 border border-gold/25 flex items-center justify-center flex-shrink-0 group-hover:bg-gold/20 transition-colors">
-                  <Icon className="w-5 h-5 text-gold" />
+                <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 shadow-sm ${iconCls}`}>
+                  <Icon className="w-5 h-5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-ivory group-hover:text-gold transition-colors truncate">{label}</p>
-                  <p className="text-xs text-ivory/50 truncate">{desc}</p>
+                  <p className="text-sm font-bold text-ivory group-hover:text-indigo-400 transition-colors truncate">{label}</p>
+                  <p className="text-xs text-ivory/55 truncate">{desc}</p>
                 </div>
-                <ArrowRight className="w-4 h-4 text-ivory/30 group-hover:text-gold group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                <ArrowRight className="w-4 h-4 text-ivory/40 group-hover:text-indigo-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
               </Link>
             </motion.div>
           ))}

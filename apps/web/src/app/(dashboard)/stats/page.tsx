@@ -137,60 +137,73 @@ export default function StatsPage() {
     ? monthSales.total / monthSales.count
     : 0;
 
-  // ── KPI cards ────────────────────────────────────────────────────────
+  // ── KPI cards con identidad cromática variada ────────────────────────
   const kpis = [
     {
       label: 'Ventas hoy',
       value: fmt(todaySales.total),
       sub:   `${todaySales.count} ${todaySales.count === 1 ? 'transacción' : 'transacciones'}`,
       icon:  DollarSign,
-      color: 'text-gold',
-      bg:    'bg-gold/10',
+      cardCls: 'border-2 border-emerald-500/40 border-l-4 border-l-emerald-600',
+      iconCls: 'bg-emerald-600 text-white',
+      labelCls: 'text-emerald-400',
     },
     {
       label: 'Ingresos del mes',
       value: fmt(monthSales.total),
       sub:   `${monthSales.count} ventas totales`,
       icon:  TrendingUp,
-      color: 'text-gold',
-      bg:    'bg-gold/10',
+      cardCls: 'border-2 border-indigo-500/40 border-l-4 border-l-indigo-600',
+      iconCls: 'bg-indigo-600 text-white',
+      labelCls: 'text-indigo-400',
     },
     {
       label: 'Ticket promedio',
       value: fmt(avgTicket),
       sub:   'este mes',
       icon:  ShoppingCart,
-      color: 'text-gold',
-      bg:    'bg-gold/10',
+      cardCls: 'border-2 border-sky-500/40 border-l-4 border-l-sky-600',
+      iconCls: 'bg-sky-600 text-white',
+      labelCls: 'text-sky-400',
     },
     {
       label: 'Más vendido',
       value: bestSellerMonth?.name ?? '—',
       sub:   bestSellerMonth ? `${bestSellerMonth.qty} unidades` : 'Sin ventas este mes',
       icon:  Star,
-      color: 'text-gold-light',
-      bg:    'bg-gold/10',
+      cardCls: 'border-2 border-amber-500/40 border-l-4 border-l-amber-500',
+      iconCls: 'bg-amber-500 text-white',
+      labelCls: 'text-amber-400',
       truncate: true,
     },
   ];
 
+  const rankBarColors = ['bg-amber-500', 'bg-indigo-500', 'bg-emerald-500', 'bg-sky-500', 'bg-violet-500'];
+  const rankBadgeColors = [
+    'bg-amber-500 text-white',
+    'bg-indigo-600 text-white',
+    'bg-emerald-600 text-white',
+    'bg-sky-600 text-white',
+    'bg-violet-600 text-white',
+  ];
+
   return (
-    <div className="space-y-6 max-w-6xl">
+    <div className="space-y-6 w-full max-w-7xl">
 
       {/* ── KPI row ───────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {kpis.map(({ label, value, sub, icon: Icon, color, bg, truncate }) => (
-          <div key={label} className="bg-navy-light border border-gold/10 rounded-2xl p-5">
+        {kpis.map(({ label, value, sub, icon: Icon, cardCls, iconCls, labelCls, truncate }) => (
+          <div key={label} className={`bg-navy-light rounded-2xl p-5 shadow-sm ${cardCls}`}>
             <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-medium text-ivory/40 uppercase tracking-wide">{label}</p>
-              <div className={`p-2 ${bg} rounded-xl`}>
-                <Icon className={`w-3.5 h-3.5 ${color}`} />
+              <p className={`text-xs font-bold uppercase tracking-wide ${labelCls}`}>{label}</p>
+              <div className={`p-2 rounded-xl shadow-xs ${iconCls}`}>
+                <Icon className="w-4 h-4" />
               </div>
             </div>
-            <p className={`font-bold text-ivory mb-1 ${truncate ? 'text-sm line-clamp-2 leading-tight' : 'text-2xl'}`}>
+            <p className={`font-extrabold text-ivory mb-1 ${truncate ? 'text-sm line-clamp-2 leading-tight' : 'text-2xl tabular-nums'}`}>
               {value}
             </p>
-            <p className="text-xs text-ivory/30">{sub}</p>
+            <p className="text-xs text-ivory/55">{sub}</p>
           </div>
         ))}
       </div>
@@ -241,8 +254,8 @@ export default function StatsPage() {
               />
               <Bar
                 dataKey="total"
-                fill="rgb(var(--color-gold))"
-                radius={[5, 5, 0, 0]}
+                fill={isLight ? '#4f46e5' : 'rgb(var(--color-gold))'}
+                radius={[6, 6, 0, 0]}
               />
             </BarChart>
           </ResponsiveContainer>
@@ -276,29 +289,25 @@ export default function StatsPage() {
             <div className="space-y-4">
               {top5.map((p, i) => (
                 <div key={p.name} className="flex items-center gap-3">
-                  <span className={`w-5 h-5 flex-shrink-0 flex items-center justify-center rounded-full text-[10px] font-bold ${
-                    i === 0 ? 'bg-gold/20 text-gold' :
-                    i === 1 ? 'bg-white/8 text-ivory/60' :
-                              'bg-white/5 text-ivory/30'
-                  }`}>
+                  <span className={`w-6 h-6 flex-shrink-0 flex items-center justify-center rounded-full text-[11px] font-extrabold shadow-xs ${rankBadgeColors[i] ?? 'bg-slate-600 text-white'}`}>
                     {i + 1}
                   </span>
 
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-medium text-ivory truncate">{p.name}</p>
-                    <div className="flex items-center gap-2 mt-1">
-                      <div className="flex-1 h-1 bg-white/8 rounded-full overflow-hidden">
+                    <p className="text-xs font-semibold text-ivory truncate">{p.name}</p>
+                    <div className="flex items-center gap-2 mt-1.5">
+                      <div className="flex-1 h-2 bg-white/10 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-gold/60 rounded-full transition-all"
+                          className={`h-full rounded-full transition-all ${rankBarColors[i] ?? 'bg-indigo-500'}`}
                           style={{ width: `${(p.qty / (top5[0]?.qty || 1)) * 100}%` }}
                         />
                       </div>
-                      <span className="text-[10px] text-ivory/30 flex-shrink-0">{p.qty} u.</span>
+                      <span className="text-[11px] font-semibold text-ivory/60 flex-shrink-0 tabular-nums">{p.qty} u.</span>
                     </div>
                   </div>
 
                   <div className="text-right flex-shrink-0">
-                    <p className="text-xs font-bold text-gold">{fmt(p.revenue)}</p>
+                    <p className="text-xs font-extrabold text-ivory tabular-nums">{fmt(p.revenue)}</p>
                   </div>
                 </div>
               ))}

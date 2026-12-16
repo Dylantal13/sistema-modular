@@ -34,11 +34,11 @@ const WINDOW_LABELS: Record<number, string> = {
   60: 'Próximos 60 días',
 };
 
-const WINDOW_COLORS: Record<number, string> = {
-  7: 'bg-red-500/10 border-red-500/20 text-red-400',
-  15: 'bg-amber-500/10 border-amber-500/20 text-amber-400',
-  30: 'bg-yellow-500/10 border-yellow-500/20 text-yellow-400',
-  60: 'bg-blue-500/10 border-blue-500/20 text-blue-400',
+const WINDOW_COLORS: Record<number, { card: string; badge: string; label: string }> = {
+  7:  { card: 'bg-rose-500/15 border-2 border-rose-500/50',   badge: 'bg-rose-600 text-white',   label: 'text-rose-400' },
+  15: { card: 'bg-orange-500/15 border-2 border-orange-500/50', badge: 'bg-orange-500 text-white', label: 'text-orange-400' },
+  30: { card: 'bg-amber-500/15 border-2 border-amber-500/50', badge: 'bg-amber-500 text-white',  label: 'text-amber-400' },
+  60: { card: 'bg-sky-500/15 border-2 border-sky-500/50',     badge: 'bg-sky-600 text-white',    label: 'text-sky-400' },
 };
 
 export default function ExpiryPage() {
@@ -108,28 +108,38 @@ export default function ExpiryPage() {
         </div>
         <button
           onClick={handleCheckNow}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-gold/10 border border-gold/20 text-gold text-xs font-semibold rounded-xl hover:bg-gold/15 transition-colors"
+          className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-700 text-xs font-bold rounded-xl shadow-sm transition-colors"
         >
-          <RefreshCw className="w-3 h-3" /> Actualizar alertas
+          <RefreshCw className="w-3.5 h-3.5" /> Actualizar alertas
         </button>
       </div>
 
       {dashboard && (
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-4">
-            <p className="text-xs text-red-400/60 mb-1">Vencidos</p>
-            <p className="text-2xl font-bold text-red-400">{dashboard.expiredCount}</p>
+          <div className="bg-red-500/15 border-2 border-red-500/55 rounded-2xl p-4 flex flex-col justify-between shadow-sm">
+            <p className="text-xs font-bold text-red-400 uppercase tracking-wide mb-2">Vencidos</p>
+            <div className="flex items-center justify-between">
+              <span className="px-2.5 py-0.5 rounded-lg bg-red-600 text-white text-lg font-extrabold tabular-nums">
+                {dashboard.expiredCount}
+              </span>
+              <XCircle className="w-5 h-5 text-red-400" />
+            </div>
           </div>
-          {dashboard.windows.map((w) => (
-            <button
-              key={w}
-              onClick={() => setSelectedWindow(w)}
-              className={`rounded-2xl p-4 text-left transition-all ${selectedWindow === w ? 'ring-1 ring-gold/40' : ''} ${WINDOW_COLORS[w] || 'bg-white/5 border-white/10 text-ivory/50'}`}
-            >
-              <p className="text-xs opacity-60 mb-1">{WINDOW_LABELS[w] || `${w}d`}</p>
-              <p className="text-2xl font-bold">{dashboard.countsByWindow[`within${w}`] || 0}</p>
-            </button>
-          ))}
+          {dashboard.windows.map((w) => {
+            const st = WINDOW_COLORS[w] ?? { card: 'bg-navy-light border-2 border-ivory/20', badge: 'bg-slate-600 text-white', label: 'text-ivory/75' };
+            return (
+              <button
+                key={w}
+                onClick={() => setSelectedWindow(w)}
+                className={`rounded-2xl p-4 text-left transition-all shadow-sm ${st.card} ${selectedWindow === w ? 'ring-2 ring-indigo-500 scale-[1.01]' : 'opacity-85 hover:opacity-100'}`}
+              >
+                <p className={`text-xs font-bold uppercase tracking-wide mb-2 ${st.label}`}>{WINDOW_LABELS[w] || `${w}d`}</p>
+                <span className={`inline-block px-2.5 py-0.5 rounded-lg text-lg font-extrabold tabular-nums ${st.badge}`}>
+                  {dashboard.countsByWindow[`within${w}`] || 0}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
