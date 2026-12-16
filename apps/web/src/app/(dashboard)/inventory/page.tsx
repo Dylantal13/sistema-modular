@@ -695,168 +695,242 @@ export default function InventoryPage() {
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           {/* Backdrop */}
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setModalOpen(false)} />
+          <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={() => setModalOpen(false)} />
 
-          {/* Panel */}
-          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-navy border border-gold/20 rounded-2xl shadow-2xl shadow-black/60 p-6 space-y-5">
+          {/* Panel ancho en 2 columnas para evitar scroll vertical en desktop */}
+          <div className="relative w-full max-w-4xl max-h-[92vh] overflow-y-auto bg-navy border border-gold/20 rounded-3xl shadow-2xl shadow-black/60 p-5 sm:p-6 space-y-5">
             {/* Header */}
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-ivory">
-                {editTarget ? `Editar ${domainLabels.inventorySingular.toLowerCase()}` : `Nuevo ${domainLabels.inventorySingular.toLowerCase()}`}
-              </h3>
-              <button onClick={() => setModalOpen(false)} className="p-1.5 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-lg transition-colors">
+            <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-ivory/10">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-ivory leading-tight">
+                  {editTarget ? `Editar ${domainLabels.inventorySingular.toLowerCase()}` : `Nuevo ${domainLabels.inventorySingular.toLowerCase()}`}
+                </h3>
+                <p className="text-xs text-ivory/50 mt-0.5">
+                  Configurá los datos comerciales, precio, stock, categorías y etiquetas del ítem.
+                </p>
+              </div>
+              <button onClick={() => setModalOpen(false)} className="p-2 text-ivory/40 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors flex-shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Form */}
-            <div className="space-y-3.5">
-              {/* Tipo: Producto físico vs Servicio */}
-              <div>
-                <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Tipo de ítem</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, isService: false }))}
-                    className={`py-2 rounded-xl text-xs font-semibold border transition-colors ${
-                      !form.isService
-                        ? 'bg-gold/15 border-gold/40 text-gold'
-                        : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
-                    }`}
-                  >
-                    Producto físico
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, isService: true }))}
-                    className={`py-2 rounded-xl text-xs font-semibold border transition-colors ${
-                      form.isService
-                        ? 'bg-purple-500/15 border-purple-500/40 text-purple-300'
-                        : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
-                    }`}
-                  >
-                    Servicio (sin stock)
-                  </button>
-                </div>
-              </div>
-
-              {/* Foto del producto / servicio con recortador 4:3 */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <label className="block text-xs font-medium text-ivory/50 uppercase tracking-wide">Foto (visible en POS)</label>
-                  <span className="px-2 py-0.5 rounded-md bg-gold/12 border border-gold/25 text-gold text-[10px] font-semibold">
-                    Recomendado: 800 × 600 px (4:3)
-                  </span>
-                </div>
-                <div className="flex items-start gap-3">
-                  <div className="w-28 aspect-[4/3] rounded-xl bg-navy-light border border-ivory/15 overflow-hidden flex items-center justify-center flex-shrink-0">
-                    {form.imageUrl ? (
-                      <img src={form.imageUrl} alt="Vista previa" className="w-full h-full object-cover" />
-                    ) : (
-                      <Package className="w-6 h-6 text-ivory/25" />
-                    )}
+            {/* Form en 2 columnas */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+              {/* ── COLUMNA IZQUIERDA: Tipo, Foto, Nombre/SKU, Precio/Stock y Descripción ── */}
+              <div className="space-y-4">
+                {/* Tipo: Producto físico vs Servicio */}
+                <div>
+                  <label className="block text-xs font-medium text-ivory/60 mb-1.5 uppercase tracking-wide">Tipo de ítem</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, isService: false }))}
+                      className={`py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                        !form.isService
+                          ? 'bg-gold/15 border-gold/40 text-gold'
+                          : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
+                      }`}
+                    >
+                      Producto físico
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, isService: true }))}
+                      className={`py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                        form.isService
+                          ? 'bg-purple-500/15 border-purple-500/40 text-purple-300'
+                          : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
+                      }`}
+                    >
+                      Servicio (sin stock)
+                    </button>
                   </div>
-                  <div className="flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold cursor-pointer transition-colors">
-                        <Upload className="w-3.5 h-3.5" /> Subir y recortar
-                        <input type="file" accept="image/*" onChange={handleProductPhotoUpload} className="hidden" />
-                      </label>
-                      {form.imageUrl && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setCropSrc(form.imageUrl)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
-                          >
-                            <Crop className="w-3 h-3 text-gold" /> Recortar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setForm((f) => ({ ...f, imageUrl: '' }))}
-                            className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400"
-                            title="Quitar foto"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </>
+                </div>
+
+                {/* Foto del producto / servicio con recortador 4:3 */}
+                <div className="rounded-2xl bg-white/[0.03] border border-ivory/10 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <label className="block text-xs font-medium text-ivory/60 uppercase tracking-wide">Foto (visible en POS)</label>
+                    <span className="px-2 py-0.5 rounded-md bg-gold/12 border border-gold/25 text-gold text-[10px] font-semibold">
+                      Recomendado: 800 × 600 px (4:3)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="w-28 aspect-[4/3] rounded-xl bg-navy-light border border-ivory/15 overflow-hidden flex items-center justify-center flex-shrink-0">
+                      {form.imageUrl ? (
+                        <img src={form.imageUrl} alt="Vista previa" className="w-full h-full object-cover" />
+                      ) : (
+                        <Package className="w-6 h-6 text-ivory/25" />
                       )}
                     </div>
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold cursor-pointer transition-colors">
+                          <Upload className="w-3.5 h-3.5" /> Subir y recortar
+                          <input type="file" accept="image/*" onChange={handleProductPhotoUpload} className="hidden" />
+                        </label>
+                        {form.imageUrl && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setCropSrc(form.imageUrl)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
+                            >
+                              <Crop className="w-3 h-3 text-gold" /> Recortar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setForm((f) => ({ ...f, imageUrl: '' }))}
+                              className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400"
+                              title="Quitar foto"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      <p className="text-[11px] leading-snug text-ivory/45">
+                        Se actualiza en tiempo real en tu catálogo y POS.
+                      </p>
+                    </div>
+                  </div>
+                  <input
+                    value={form.imageUrl.startsWith('data:') ? '' : form.imageUrl}
+                    onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))}
+                    placeholder="O pegá una URL de imagen (https://...)"
+                    className="w-full bg-navy-light border border-gold/15 text-ivory placeholder-ivory/25 text-xs leading-normal rounded-xl px-3 py-2 outline-none focus:border-gold/50"
+                  />
+                </div>
+
+                {/* Name + SKU */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">Nombre *</label>
                     <input
-                      value={form.imageUrl.startsWith('data:') ? '' : form.imageUrl}
-                      onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))}
-                      placeholder="O pegá una URL de imagen (https://...)"
-                      className="w-full bg-navy-light border border-gold/15 text-ivory placeholder-ivory/25 text-xs rounded-xl px-3 py-1.5 outline-none focus:border-gold/50"
+                      value={form.name}
+                      onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                      className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2 outline-none focus:border-gold/50 transition-colors"
+                      placeholder="Ej: Caña Shimano Catana 2.70m"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">SKU</label>
+                    <input
+                      value={form.sku}
+                      onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))}
+                      className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3 py-2 outline-none focus:border-gold/50 transition-colors"
+                      placeholder="CAÑ-001"
                     />
                   </div>
                 </div>
-              </div>
 
-              {/* Name */}
-              <div>
-                <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Nombre *</label>
-                <input
-                  value={form.name}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/50 transition-colors"
-                  placeholder="Ej: Caña Shimano Catana 2.70m"
-                />
-              </div>
-
-              {/* Destino: Producto de Venta vs Insumo Interno (#16) */}
-              <div>
-                <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Clasificación comercial</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, isInternalSupply: false }))}
-                    className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
-                      !form.isInternalSupply
-                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                        : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
-                    }`}
-                  >
-                    <ShoppingBag className="w-3.5 h-3.5" /> Producto de Venta
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, isInternalSupply: true }))}
-                    className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
-                      form.isInternalSupply
-                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                        : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
-                    }`}
-                  >
-                    <Wrench className="w-3.5 h-3.5" /> Insumo Interno
-                  </button>
+                {/* Price + Stock row */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">Precio *</label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ivory/30 text-sm pointer-events-none">$</span>
+                      <input
+                        type="number" min={0}
+                        value={form.price}
+                        onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+                        className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl pl-7 pr-3.5 py-2 outline-none focus:border-gold/50 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        placeholder="0"
+                      />
+                    </div>
+                  </div>
+                  {form.isService ? (
+                    <div>
+                      <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">Duración (min)</label>
+                      <input
+                        type="number" min={1}
+                        value={form.durationMin}
+                        onChange={(e) => setForm((f) => ({ ...f, durationMin: e.target.value }))}
+                        placeholder="Ej: 45 (opcional)"
+                        className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 outline-none focus:border-gold/50 transition-colors"
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">Stock</label>
+                      <input
+                        type="number" min={0}
+                        value={form.stock}
+                        onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
+                        className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2 outline-none focus:border-gold/50 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                    </div>
+                  )}
                 </div>
-                {form.isInternalSupply ? (
-                  <p className="text-[11px] text-amber-300/80 mt-1">
-                    Los insumos internos (limpieza, papelería, herramientas) se ocultan automáticamente en POS, Carta Digital y Devoluciones.
-                  </p>
-                ) : (
-                  <label className="mt-2.5 flex items-start gap-2.5 p-2.5 rounded-xl bg-white/5 border border-ivory/10 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={form.showInMenu}
-                      onChange={(e) => setForm((f) => ({ ...f, showInMenu: e.target.checked }))}
-                      className="accent-gold mt-0.5 w-4 h-4"
-                    />
-                    <span className="text-xs text-ivory/80 leading-snug">
-                      <strong className="text-ivory">Publicar en Carta Digital QR</strong>
-                      <span className="block text-[11px] text-ivory/45">
-                        Ideal para bebidas o envasados: se oculta automáticamente de la carta pública si el stock llega a 0.
-                      </span>
-                    </span>
-                  </label>
-                )}
+
+                {/* Description */}
+                <div>
+                  <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">Descripción</label>
+                  <textarea
+                    value={form.description}
+                    onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                    rows={2}
+                    className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2 outline-none focus:border-gold/50 transition-colors resize-none"
+                    placeholder="Descripción opcional..."
+                  />
+                </div>
               </div>
 
-              {/* Categorías múltiples + SKU */}
-              <div className="space-y-3">
+              {/* ── COLUMNA DERECHA: Clasificación comercial, Categorías y Etiquetas ── */}
+              <div className="space-y-4">
+                {/* Destino: Producto de Venta vs Insumo Interno (#16) */}
+                <div>
+                  <label className="block text-xs font-medium text-ivory/60 mb-1.5 uppercase tracking-wide">Clasificación comercial</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, isInternalSupply: false }))}
+                      className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
+                        !form.isInternalSupply
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                          : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
+                      }`}
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5" /> Producto de Venta
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, isInternalSupply: true }))}
+                      className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
+                        form.isInternalSupply
+                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                          : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
+                      }`}
+                    >
+                      <Wrench className="w-3.5 h-3.5" /> Insumo Interno
+                    </button>
+                  </div>
+                  {form.isInternalSupply ? (
+                    <p className="text-[11px] text-amber-300/80 mt-2 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
+                      Los insumos internos (limpieza, papelería, herramientas) se ocultan automáticamente en POS, Carta Digital y Devoluciones.
+                    </p>
+                  ) : (
+                    <label className="mt-2.5 flex items-start gap-2.5 p-2.5 rounded-xl bg-white/5 border border-ivory/10 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={form.showInMenu}
+                        onChange={(e) => setForm((f) => ({ ...f, showInMenu: e.target.checked }))}
+                        className="accent-gold mt-0.5 w-4 h-4 flex-shrink-0"
+                      />
+                      <span className="text-xs text-ivory/80 leading-snug">
+                        <strong className="text-ivory">Publicar en Carta Digital QR</strong>
+                        <span className="block text-[11px] text-ivory/45">
+                          Ideal para bebidas o envasados: se oculta automáticamente de la carta pública si el stock llega a 0.
+                        </span>
+                      </span>
+                    </label>
+                  )}
+                </div>
+
+                {/* Categorías múltiples */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-medium text-ivory/50 uppercase tracking-wide">
+                    <label className="block text-xs font-medium text-ivory/60 uppercase tracking-wide">
                       Categorías * <span className="normal-case font-normal text-ivory/40">(una o varias)</span>
                     </label>
                     {isAdmin && (
@@ -915,9 +989,9 @@ export default function InventoryPage() {
                 </div>
 
                 {/* Etiquetas editables por rubro + Promoción */}
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="block text-xs font-medium text-ivory/50 uppercase tracking-wide">Etiquetas</label>
+                    <label className="block text-xs font-medium text-ivory/60 uppercase tracking-wide">Etiquetas</label>
                     <div className="flex items-center gap-1">
                       <input
                         value={newTagInput}
@@ -930,13 +1004,13 @@ export default function InventoryPage() {
                         }}
                         maxLength={30}
                         placeholder="Nueva etiqueta..."
-                        className="w-32 bg-white/5 border border-ivory/15 focus:border-gold rounded-lg px-2 py-1 text-[11px] text-ivory outline-none"
+                        className="w-36 bg-white/5 border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1 text-[11px] text-ivory outline-none"
                       />
                       <button
                         type="button"
                         disabled={savingTags || !newTagInput.trim()}
                         onClick={handleAddCustomTag}
-                        className="px-2 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-[11px] font-bold text-gold disabled:opacity-40"
+                        className="px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-[11px] font-bold text-gold disabled:opacity-40"
                       >
                         + Agregar
                       </button>
@@ -991,67 +1065,6 @@ export default function InventoryPage() {
                     </label>
                   )}
                 </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">SKU</label>
-                  <input
-                    value={form.sku}
-                    onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))}
-                    className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/50 transition-colors"
-                    placeholder="CAÑ-001"
-                  />
-                </div>
-              </div>
-
-              {/* Price + Stock row */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Precio *</label>
-                  <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ivory/30 text-sm pointer-events-none">$</span>
-                    <input
-                      type="number" min={0}
-                      value={form.price}
-                      onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
-                      className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl pl-7 pr-3.5 py-2.5 outline-none focus:border-gold/50 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                      placeholder="0"
-                    />
-                  </div>
-                </div>
-                {form.isService ? (
-                  <div>
-                    <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Duración (min)</label>
-                    <input
-                      type="number" min={1}
-                      value={form.durationMin}
-                      onChange={(e) => setForm((f) => ({ ...f, durationMin: e.target.value }))}
-                      placeholder="Ej: 45 (opcional)"
-                      className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/50 transition-colors"
-                    />
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Stock</label>
-                    <input
-                      type="number" min={0}
-                      value={form.stock}
-                      onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
-                      className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/50 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Description */}
-              <div>
-                <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">Descripción</label>
-                <textarea
-                  value={form.description}
-                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                  rows={2}
-                  className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/50 transition-colors resize-none"
-                  placeholder="Descripción opcional..."
-                />
               </div>
             </div>
 
@@ -1061,30 +1074,34 @@ export default function InventoryPage() {
             )}
 
             {/* Actions */}
-            <div className="flex gap-2.5 pt-1">
-              {editTarget && (
+            <div className="flex items-center justify-between gap-2.5 pt-3.5 border-t border-ivory/10">
+              <div>
+                {editTarget && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(editTarget)}
+                    className="px-3.5 py-2.5 text-sm font-semibold text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 rounded-xl transition-colors inline-flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-4 h-4" /> Eliminar
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2.5">
                 <button
-                  type="button"
-                  onClick={() => setDeleteTarget(editTarget)}
-                  className="px-3.5 py-2.5 text-sm font-semibold text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-xl transition-colors inline-flex items-center gap-1.5"
+                  onClick={() => setModalOpen(false)}
+                  className="px-5 py-2.5 text-sm font-medium text-ivory/70 hover:text-ivory bg-white/5 hover:bg-white/10 border border-ivory/15 rounded-xl transition-colors"
                 >
-                  <Trash2 className="w-4 h-4" /> Eliminar
+                  Cancelar
                 </button>
-              )}
-              <button
-                onClick={() => setModalOpen(false)}
-                className="flex-1 py-2.5 text-sm font-medium text-ivory/50 hover:text-ivory bg-white/5 hover:bg-white/10 rounded-xl transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-bold text-navy bg-gold hover:bg-gold-light disabled:bg-gold/40 disabled:cursor-not-allowed rounded-xl transition-colors shadow-lg shadow-gold/20"
-              >
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                {saving ? 'Guardando...' : editTarget ? 'Guardar cambios' : 'Crear producto'}
-              </button>
+                <button
+                  onClick={handleSave}
+                  disabled={saving}
+                  className="flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-bold text-navy bg-gold hover:bg-gold-light disabled:bg-gold/40 disabled:cursor-not-allowed rounded-xl transition-colors shadow-lg shadow-gold/20"
+                >
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                  {saving ? 'Guardando...' : editTarget ? 'Guardar cambios' : 'Crear producto'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

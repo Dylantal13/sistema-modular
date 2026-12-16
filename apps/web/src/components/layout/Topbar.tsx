@@ -71,7 +71,7 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
   return (
     <header
       data-tour="topbar"
-      className="h-14 flex-shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 md:px-6 bg-navy-light/80 backdrop-blur-xl border-b border-ivory/10 relative z-[50] overflow-visible"
+      className="h-14 flex-shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 md:px-6 bg-navy-light/80 backdrop-blur-xl border-b border-ivory/10 relative z-30 overflow-visible"
     >
       {/* ── Page title ──────────────────────────────────────── */}
       <div className="flex items-center gap-2.5 min-w-0 flex-1">

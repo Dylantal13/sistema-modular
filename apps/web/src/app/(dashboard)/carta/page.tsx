@@ -1434,99 +1434,130 @@ export default function CartaAdminPage() {
       {/* ═══ TAB 4: PERSONALIZAR CARTA PÚBLICA ═══ */}
       {/* ═══ MODAL CREAR / EDITAR PLATO ═══ */}
       {dishModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDishModal(null);
+          }}
+        >
           <form
             onSubmit={handleSaveDish}
-            className="bg-navy-light border border-ivory/15 rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-4"
+            className="bg-navy-light border border-ivory/15 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 space-y-5"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-ivory">
-                {dishModal === 'new' ? 'Nuevo plato en la Carta' : 'Editar plato'}
-              </h3>
-              <button type="button" onClick={() => setDishModal(null)} className="p-2 text-ivory/50 hover:text-ivory rounded-xl">
+            <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-ivory/10">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-ivory leading-tight">
+                  {dishModal === 'new' ? 'Nuevo plato en la Carta' : 'Editar plato'}
+                </h3>
+                <p className="text-xs text-ivory/50 mt-0.5">
+                  Completá los datos del producto, categorías y opciones de visibilidad en tu Carta Digital QR.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDishModal(null)}
+                className="p-2 text-ivory/50 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors flex-shrink-0"
+                aria-label="Cerrar"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Foto del plato */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <label className="block text-xs font-semibold text-ivory/70">Foto del producto</label>
-                <span className="px-2 py-0.5 rounded-md bg-gold/12 border border-gold/25 text-gold text-[10px] font-semibold">
-                  Recomendado: 800 × 600 px (4:3)
-                </span>
-              </div>
-              <div className="flex items-start gap-3.5">
-                <div className="w-32 aspect-[4/3] rounded-2xl bg-navy-muted border border-ivory/15 overflow-hidden flex items-center justify-center flex-shrink-0">
-                  {dishForm.imageUrl ? (
-                    <img src={dishForm.imageUrl} alt="Preview" className="w-full h-full object-cover" />
-                  ) : (
-                    <UtensilsCrossed className="w-7 h-7 text-ivory/25" />
-                  )}
-                </div>
-                <div className="flex-1 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold cursor-pointer transition-colors">
-                      <Upload className="w-3.5 h-3.5" /> Subir y recortar foto
-                      <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
-                    </label>
-                    {dishForm.imageUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setCropTarget({ src: dishForm.imageUrl, kind: 'dish' })}
-                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
-                        title="Recortar imagen actual"
-                      >
-                        <Crop className="w-3.5 h-3.5 text-gold" /> Recortar
-                      </button>
-                    )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+              {/* Columna izquierda: Foto + Nombre + Precio + Descripción */}
+              <div className="space-y-4">
+                <div className="rounded-2xl bg-white/[0.03] border border-ivory/10 p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <label className="block text-xs font-semibold text-ivory/80">Foto del producto</label>
+                    <span className="px-2 py-0.5 rounded-md bg-gold/12 border border-gold/25 text-gold text-[10px] font-semibold">
+                      Recomendado: 800 × 600 px (4:3)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-32 aspect-[4/3] rounded-2xl bg-navy-muted border border-ivory/15 overflow-hidden flex items-center justify-center flex-shrink-0">
+                      {dishForm.imageUrl ? (
+                        <img src={dishForm.imageUrl} alt="Preview" className="w-full h-full object-cover" />
+                      ) : (
+                        <UtensilsCrossed className="w-7 h-7 text-ivory/25" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold cursor-pointer transition-colors">
+                          <Upload className="w-3.5 h-3.5" /> Subir y recortar
+                          <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+                        </label>
+                        {dishForm.imageUrl && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setCropTarget({ src: dishForm.imageUrl, kind: 'dish' })}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
+                              title="Recortar imagen actual"
+                            >
+                              <Crop className="w-3.5 h-3.5 text-gold" /> Recortar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDishForm((f) => ({ ...f, imageUrl: '' }))}
+                              className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400"
+                              title="Quitar foto"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      <p className="text-[11px] leading-snug text-ivory/50">
+                        Se muestra con esta proporción en la lista, el POS y tu Carta Digital QR.
+                      </p>
+                    </div>
                   </div>
                   <input
                     value={dishForm.imageUrl.startsWith('data:') ? '' : dishForm.imageUrl}
                     onChange={(e) => setDishForm({ ...dishForm, imageUrl: e.target.value })}
                     placeholder="O pegá una URL de imagen (https://...)"
-                    className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none focus:border-gold"
+                    className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-xs leading-normal text-ivory outline-none focus:border-gold"
                   />
-                  <p className="text-[10px] text-ivory/45">
-                    La vista previa muestra exactamente cómo se verá en la lista y en tu Carta Digital QR.
-                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-ivory/75 mb-1">Nombre del plato *</label>
+                    <input
+                      required
+                      value={dishForm.name}
+                      onChange={(e) => setDishForm({ ...dishForm, name: e.target.value })}
+                      placeholder="ej: Hamburguesa Doble Cheddar"
+                      className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-sm text-ivory outline-none focus:border-gold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-ivory/75 mb-1">Precio ($) *</label>
+                    <input
+                      type="number" min="0" required
+                      value={dishForm.price}
+                      onChange={(e) => setDishForm({ ...dishForm, price: e.target.value })}
+                      placeholder="9500"
+                      className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-ivory/75 mb-1">Descripción breve</label>
+                  <textarea
+                    rows={3}
+                    value={dishForm.description}
+                    onChange={(e) => setDishForm({ ...dishForm, description: e.target.value })}
+                    placeholder="ej: Medallón 180g, cheddar fundido, panceta crocante y papas fritas..."
+                    className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-sm text-ivory outline-none focus:border-gold resize-none"
+                  />
                 </div>
               </div>
-            </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2">
-                <label className="block text-xs font-semibold text-ivory/70 mb-1">Nombre del plato *</label>
-                <input
-                  required
-                  value={dishForm.name}
-                  onChange={(e) => setDishForm({ ...dishForm, name: e.target.value })}
-                  placeholder="ej: Hamburguesa Doble Cheddar"
-                  className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-sm text-ivory outline-none focus:border-gold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ivory/70 mb-1">Precio ($) *</label>
-                <input
-                  type="number" min="0" required
-                  value={dishForm.price}
-                  onChange={(e) => setDishForm({ ...dishForm, price: e.target.value })}
-                  placeholder="9500"
-                  className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-ivory/70 mb-1">Descripción breve</label>
-              <textarea
-                rows={2}
-                value={dishForm.description}
-                onChange={(e) => setDishForm({ ...dishForm, description: e.target.value })}
-                placeholder="ej: Medallón 180g, cheddar fundido, panceta crocante y papas fritas..."
-                className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-sm text-ivory outline-none focus:border-gold resize-none"
-              />
-            </div>
+              {/* Columna derecha: Categorías + Etiquetas + Destacados + Stock */}
+              <div className="space-y-4">
 
             {/* Categorías múltiples (chips tocables + crear nueva) */}
             <div className="space-y-2">
@@ -1722,18 +1753,21 @@ export default function CartaAdminPage() {
               )}
             </div>
 
-            <div className="flex gap-2 pt-2">
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-3.5 border-t border-ivory/10">
               <button
                 type="button"
                 onClick={() => setDishModal(null)}
-                className="flex-1 py-2.5 rounded-xl bg-white/5 border border-ivory/10 text-sm text-ivory/70"
+                className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-sm font-medium text-ivory/75 transition-colors"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={savingDish}
-                className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50 shadow-md shadow-gold/20 transition-colors"
               >
                 {savingDish && <Loader2 className="w-4 h-4 animate-spin" />}
                 Guardar Plato

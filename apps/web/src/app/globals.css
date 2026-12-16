@@ -632,3 +632,8 @@ html.theme-transitioning *::after {
     border-radius: 9999px;
   }
 }
+
+/* Evita que contenedores padre con space-y-* / space-x-* desplacen overlays y modales fixed inset-0 */
+.fixed.inset-0 {
+  margin: 0 !important;
+}

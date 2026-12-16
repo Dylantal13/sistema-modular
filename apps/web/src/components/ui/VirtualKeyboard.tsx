@@ -175,8 +175,13 @@ export default function VirtualKeyboard() {
 
     const onViewportChange = () => {
       syncPortalTarget();
-      if (activeElRef.current && activeElRef.current.getAttribute('data-vk-inline') !== 'true') {
-        updateTriggerPos(activeElRef.current);
+      const el = activeElRef.current;
+      if (
+        el &&
+        document.activeElement === el &&
+        el.getAttribute('data-vk-inline') !== 'true'
+      ) {
+        updateTriggerPos(el);
       } else {
         setTriggerPos(null);
       }

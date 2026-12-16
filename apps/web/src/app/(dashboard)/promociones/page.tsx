@@ -404,205 +404,230 @@ export default function PromocionesPage() {
 
       {/* Create Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setModalOpen(false);
+              setEditingPromo(null);
+            }
+          }}
+        >
           <form
             onSubmit={handleSave}
-            className="bg-navy-light border border-ivory/15 rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-4"
+            className="bg-navy-light border border-ivory/15 rounded-3xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 space-y-5"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-ivory">
-                {editingPromo ? 'Editar Promoción' : 'Nueva Promoción'}
-              </h3>
-              <button type="button" onClick={() => { setModalOpen(false); setEditingPromo(null); }} className="p-2 text-ivory/50 hover:text-ivory rounded-xl">
+            <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-ivory/10">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-ivory leading-tight">
+                  {editingPromo ? 'Editar Descuento' : 'Nuevo Descuento'}
+                </h3>
+                <p className="text-xs text-ivory/50 mt-0.5">
+                  Definí el beneficio, alcance, condiciones y vigencia del descuento automático.
+                </p>
+              </div>
+              <button type="button" onClick={() => { setModalOpen(false); setEditingPromo(null); }} className="p-2 text-ivory/50 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors flex-shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-ivory/70 mb-1">Nombre de la promoción *</label>
-                <input
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="ej: Promoción Navidad 15% OFF"
-                  className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2.5 text-sm text-ivory outline-none focus:border-gold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-ivory/70 mb-1">Descripción (opcional)</label>
-                <input
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="ej: Válido para compras en el local"
-                  className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2.5 text-sm text-ivory outline-none focus:border-gold"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+              {/* Columna izquierda: Identidad, beneficio y vigencia */}
+              <div className="space-y-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-ivory/70 mb-1">Tipo de descuento</label>
-                  <select
-                    value={form.type}
-                    onChange={(e) => setForm({ ...form, type: e.target.value as 'PERCENTAGE' | 'FIXED' })}
-                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2.5 text-sm text-ivory outline-none focus:border-gold"
-                  >
-                    <option value="PERCENTAGE">Porcentaje (%)</option>
-                    <option value="FIXED">Monto fijo ($)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ivory/70 mb-1">
-                    {form.type === 'PERCENTAGE' ? 'Porcentaje (%)' : 'Descuento ($)'} *
-                  </label>
+                  <label className="block text-xs font-semibold text-ivory/75 mb-1">Nombre del descuento *</label>
                   <input
-                    type="number"
-                    min="1"
-                    max={form.type === 'PERCENTAGE' ? '100' : undefined}
                     required
-                    value={form.value}
-                    onChange={(e) => setForm({ ...form, value: e.target.value })}
-                    className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2.5 text-sm text-ivory outline-none focus:border-gold"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    placeholder="ej: Descuento Efectivo 15% OFF"
+                    className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-sm text-ivory outline-none focus:border-gold"
                   />
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-ivory/70 mb-1">¿A qué productos aplica?</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { v: 'ALL', l: 'Toda la tienda' },
-                    { v: 'CATEGORY', l: 'Una categoría' },
-                    { v: 'PRODUCTS', l: 'Productos elegidos' },
-                  ].map((opt) => (
-                    <button
-                      type="button"
-                      key={opt.v}
-                      onClick={() => setForm({ ...form, scope: opt.v as 'ALL' | 'CATEGORY' | 'PRODUCTS' })}
-                      className={clsx(
-                        'py-2 px-2 rounded-xl text-xs font-semibold border transition-colors',
-                        form.scope === opt.v
-                          ? 'bg-gold text-navy border-gold'
-                          : 'bg-white/5 text-ivory/70 border-ivory/10 hover:border-gold/40',
-                      )}
-                    >
-                      {opt.l}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {form.scope === 'CATEGORY' && (
                 <div>
-                  <label className="block text-xs font-semibold text-ivory/70 mb-1">Categoría</label>
-                  <select
-                    value={form.categoryId}
-                    onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
-                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2.5 text-sm text-ivory outline-none focus:border-gold"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
+                  <label className="block text-xs font-semibold text-ivory/75 mb-1">Descripción (opcional)</label>
+                  <input
+                    value={form.description}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    placeholder="ej: Válido para compras en el local"
+                    className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-sm text-ivory outline-none focus:border-gold"
+                  />
                 </div>
-              )}
 
-              {form.scope === 'PRODUCTS' && (
-                <div className="space-y-2">
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-ivory/40 absolute left-3 top-1/2 -translate-y-1/2" />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-ivory/75 mb-1">Tipo de descuento</label>
+                    <select
+                      value={form.type}
+                      onChange={(e) => setForm({ ...form, type: e.target.value as 'PERCENTAGE' | 'FIXED' })}
+                      className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                    >
+                      <option value="PERCENTAGE">Porcentaje (%)</option>
+                      <option value="FIXED">Monto fijo ($)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-ivory/75 mb-1">
+                      {form.type === 'PERCENTAGE' ? 'Porcentaje (%)' : 'Descuento ($)'} *
+                    </label>
                     <input
-                      value={prodSearch}
-                      onChange={(e) => setProdSearch(e.target.value)}
-                      placeholder="Buscar producto..."
-                      className="w-full bg-white/5 border border-ivory/15 rounded-xl pl-8 pr-3 py-2 text-xs text-ivory outline-none focus:border-gold"
+                      type="number"
+                      min="1"
+                      max={form.type === 'PERCENTAGE' ? '100' : undefined}
+                      required
+                      value={form.value}
+                      onChange={(e) => setForm({ ...form, value: e.target.value })}
+                      className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-sm text-ivory outline-none focus:border-gold"
                     />
                   </div>
-                  <div className="max-h-36 overflow-y-auto rounded-xl border border-ivory/10 p-2 space-y-1">
-                    {filteredProducts.map((p) => {
-                      const checked = form.productIds.includes(p.id);
-                      return (
-                        <label
-                          key={p.id}
-                          className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-white/5 cursor-pointer text-xs"
-                        >
-                          <span className="flex items-center gap-2 text-ivory">
-                            <input type="checkbox" checked={checked} onChange={() => toggleProduct(p.id)} className="accent-gold" />
-                            {p.name}
-                          </span>
-                          <span className="text-ivory/50">{fmtARS(p.price)}</span>
-                        </label>
-                      );
-                    })}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-ivory/75 mb-1">Medio de pago (opcional)</label>
+                    <select
+                      value={form.paymentMethod}
+                      onChange={(e) => setForm({ ...form, paymentMethod: e.target.value as '' | 'CASH' | 'CARD' | 'TRANSFER' })}
+                      className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                    >
+                      <option value="">Todos los medios</option>
+                      <option value="CASH">Solo Efectivo</option>
+                      <option value="CARD">Solo Tarjeta</option>
+                      <option value="TRANSFER">Solo Transferencia</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-ivory/75 mb-1">Compra mínima ($)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.minPurchase}
+                      onChange={(e) => setForm({ ...form, minPurchase: e.target.value })}
+                      placeholder="Sin mínimo"
+                      className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-sm text-ivory outline-none focus:border-gold"
+                    />
                   </div>
                 </div>
-              )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-ivory/70 mb-1">Medio de pago (opcional)</label>
-                  <select
-                    value={form.paymentMethod}
-                    onChange={(e) => setForm({ ...form, paymentMethod: e.target.value as '' | 'CASH' | 'CARD' | 'TRANSFER' })}
-                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2.5 text-sm text-ivory outline-none focus:border-gold"
-                  >
-                    <option value="">Todos los medios</option>
-                    <option value="CASH">Solo Efectivo</option>
-                    <option value="CARD">Solo Tarjeta</option>
-                    <option value="TRANSFER">Solo Transferencia</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ivory/70 mb-1">Compra mínima ($)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={form.minPurchase}
-                    onChange={(e) => setForm({ ...form, minPurchase: e.target.value })}
-                    placeholder="Sin mínimo"
-                    className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2.5 text-sm text-ivory outline-none focus:border-gold"
-                  />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-ivory/75 mb-1">Desde (opcional)</label>
+                    <input
+                      type="date"
+                      value={form.startsAt}
+                      onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
+                      className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-ivory/75 mb-1">Hasta (opcional)</label>
+                    <input
+                      type="date"
+                      value={form.endsAt}
+                      onChange={(e) => setForm({ ...form, endsAt: e.target.value })}
+                      className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              {/* Columna derecha: Alcance de productos */}
+              <div className="space-y-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-ivory/70 mb-1">Desde (opcional)</label>
-                  <input
-                    type="date"
-                    value={form.startsAt}
-                    onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
-                    className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                  />
+                  <label className="block text-xs font-semibold text-ivory/75 mb-1.5">¿A qué productos aplica?</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { v: 'ALL', l: 'Toda la tienda' },
+                      { v: 'CATEGORY', l: 'Una categoría' },
+                      { v: 'PRODUCTS', l: 'Elegidos' },
+                    ].map((opt) => (
+                      <button
+                        type="button"
+                        key={opt.v}
+                        onClick={() => setForm({ ...form, scope: opt.v as 'ALL' | 'CATEGORY' | 'PRODUCTS' })}
+                        className={clsx(
+                          'py-2 px-2 rounded-xl text-xs font-semibold border transition-colors',
+                          form.scope === opt.v
+                            ? 'bg-gold text-navy border-gold'
+                            : 'bg-white/5 text-ivory/70 border-ivory/10 hover:border-gold/40',
+                        )}
+                      >
+                        {opt.l}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ivory/70 mb-1">Hasta (opcional)</label>
-                  <input
-                    type="date"
-                    value={form.endsAt}
-                    onChange={(e) => setForm({ ...form, endsAt: e.target.value })}
-                    className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                  />
-                </div>
+
+                {form.scope === 'ALL' && (
+                  <div className="rounded-2xl bg-white/[0.03] border border-ivory/10 p-4 text-xs text-ivory/65 leading-relaxed">
+                    El descuento se aplicará automáticamente sobre el total de cualquier venta que cumpla las condiciones elegidas.
+                  </div>
+                )}
+
+                {form.scope === 'CATEGORY' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-ivory/75 mb-1">Categoría</label>
+                    <select
+                      value={form.categoryId}
+                      onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+                      className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2.5 text-sm text-ivory outline-none focus:border-gold"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {form.scope === 'PRODUCTS' && (
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-ivory/40 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        value={prodSearch}
+                        onChange={(e) => setProdSearch(e.target.value)}
+                        placeholder="Buscar producto..."
+                        className="w-full bg-white/5 border border-ivory/15 rounded-xl pl-8 pr-3 py-2 text-xs text-ivory outline-none focus:border-gold"
+                      />
+                    </div>
+                    <div className="max-h-52 overflow-y-auto rounded-xl border border-ivory/10 p-2 space-y-1">
+                      {filteredProducts.map((p) => {
+                        const checked = form.productIds.includes(p.id);
+                        return (
+                          <label
+                            key={p.id}
+                            className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-white/5 cursor-pointer text-xs"
+                          >
+                            <span className="flex items-center gap-2 text-ivory">
+                              <input type="checkbox" checked={checked} onChange={() => toggleProduct(p.id)} className="accent-gold" />
+                              {p.name}
+                            </span>
+                            <span className="text-ivory/50">{fmtARS(p.price)}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
-            <div className="flex gap-2 pt-2">
+            <div className="flex items-center justify-end gap-2.5 pt-3.5 border-t border-ivory/10">
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
-                className="flex-1 py-2.5 rounded-xl bg-white/5 border border-ivory/10 text-sm font-medium text-ivory/70 hover:text-ivory"
+                onClick={() => { setModalOpen(false); setEditingPromo(null); }}
+                className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-sm font-medium text-ivory/75 transition-colors"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50 shadow-md shadow-gold/20 transition-colors"
               >
                 {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                Guardar Promoción
+                Guardar Descuento
               </button>
             </div>
           </form>
