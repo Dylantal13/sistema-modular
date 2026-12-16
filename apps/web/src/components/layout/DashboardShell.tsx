@@ -17,6 +17,7 @@ import SimplifiedShell from '@/components/simplified/SimplifiedShell';
 import BillingGraceBanner from '@/components/billing/BillingGraceBanner';
 import AccountSuspendedScreen from '@/components/billing/AccountSuspendedScreen';
 import BusinessSetupWizard from '@/components/onboarding/BusinessSetupWizard';
+import VirtualKeyboard from '@/components/ui/VirtualKeyboard';
 import { applyThemeAccentColor, getSavedThemeAccent } from '@/lib/theme-accent';
 
 const PersistentPosPage = dynamic(() => import('@/app/(dashboard)/pos/page'), { ssr: false });
@@ -218,6 +219,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
           </SimplifiedShell>
         </div>
         {showInitialWizard && <BusinessSetupWizard onClose={() => setWizardDismissed(true)} />}
+        <VirtualKeyboard />
       </div>
     );
   }
@@ -255,6 +257,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
       </div>
       <ProductTour />
       {showInitialWizard && <BusinessSetupWizard onClose={() => setWizardDismissed(true)} />}
+      <VirtualKeyboard />
     </div>
   );
 }

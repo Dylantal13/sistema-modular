@@ -1,0 +1,530 @@
+'use client';
+
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import { Keyboard, Delete, X, Check, Calculator, CornerDownLeft } from 'lucide-react';
+
+type EditableEl = HTMLInputElement | HTMLTextAreaElement;
+type VkMode = 'numeric' | 'text';
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  'checkbox', 'radio', 'button', 'submit', 'reset', 'file',
+  'color', 'date', 'datetime-local', 'month', 'week', 'time', 'range', 'hidden',
+]);
+
+function isEditableField(el: Element | null): el is EditableEl {
+  if (!el) return false;
+  if (el instanceof HTMLTextAreaElement) {
+    return !el.readOnly && !el.disabled;
+  }
+  if (el instanceof HTMLInputElement) {
+    if (el.readOnly || el.disabled) return false;
+    const t = (el.type || 'text').toLowerCase();
+    return !NON_TEXT_INPUT_TYPES.has(t);
+  }
+  return false;
+}
+
+function detectMode(el: EditableEl): VkMode {
+  const explicit = el.getAttribute('data-vk');
+  if (explicit === 'numeric') return 'numeric';
+  if (explicit === 'text') return 'text';
+  if (el instanceof HTMLInputElement) {
+    const t = (el.type || 'text').toLowerCase();
+    const im = (el.inputMode || '').toLowerCase();
+    if (t === 'number' || t === 'tel' || im === 'numeric' || im === 'decimal') {
+      return 'numeric';
+    }
+  }
+  return 'text';
+}
+
+function getFieldLabel(el: EditableEl): string {
+  const aria = el.getAttribute('aria-label');
+  if (aria) return aria;
+  if (el.placeholder) return el.placeholder;
+  if (el.id) {
+    const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+    if (lbl?.textContent?.trim()) return lbl.textContent.trim();
+  }
+  return detectMode(el) === 'numeric' ? 'Teclado numérico' : 'Teclado digital';
+}
+
+function setNativeReactValue(el: EditableEl, nextValue: string) {
+  const proto =
+    el instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+  const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+  if (descriptor?.set) {
+    descriptor.set.call(el, nextValue);
+  } else {
+    el.value = nextValue;
+  }
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+export function triggerVirtualKeyboard(el: EditableEl | null, mode?: VkMode) {
+  if (!el) return;
+  el.focus();
+  window.dispatchEvent(
+    new CustomEvent('virtual-keyboard:open', { detail: { element: el, mode } }),
+  );
+}
+
+const QWERTY_ROWS = [
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+  ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'ñ'],
+  ['z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '-'],
+];
+
+export default function VirtualKeyboard() {
+  const [mounted, setMounted] = useState(false);
+  const [activeEl, setActiveEl] = useState<EditableEl | null>(null);
+  const [triggerPos, setTriggerPos] = useState<{ top: number; left: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<VkMode>('numeric');
+  const [shift, setShift] = useState(false);
+  const [previewVal, setPreviewVal] = useState('');
+  const [pendingDecimal, setPendingDecimal] = useState(false);
+  const [portalTarget, setPortalTarget] = useState<Element | null>(null);
+
+  const activeElRef = useRef<EditableEl | null>(null);
+  const pendingDecimalRef = useRef(false);
+
+  const syncPortalTarget = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    setPortalTarget(document.fullscreenElement || document.body);
+  }, []);
+
+  const updateTriggerPos = useCallback((el: EditableEl | null) => {
+    if (!el || !document.contains(el)) {
+      setTriggerPos(null);
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      setTriggerPos(null);
+      return;
+    }
+    const btnWidth = 34;
+    const btnHeight = 30;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    // Posicionar discretamente en el borde derecho externo o esquina superior derecha del input
+    const left = Math.min(Math.max(8, rect.right - btnWidth - 4), vw - btnWidth - 8);
+    const top = Math.min(Math.max(8, rect.top - btnHeight - 4), vh - btnHeight - 8);
+    setTriggerPos({ top, left });
+  }, []);
+
+  useEffect(() => {
+    setMounted(true);
+    syncPortalTarget();
+
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target as Element | null;
+      if (isEditableField(target)) {
+        activeElRef.current = target;
+        pendingDecimalRef.current = false;
+        setPendingDecimal(false);
+        setActiveEl(target);
+        setMode(detectMode(target));
+        setPreviewVal(target.value);
+        updateTriggerPos(target);
+      }
+    };
+
+    const onInput = (e: Event) => {
+      if (e.target === activeElRef.current && activeElRef.current) {
+        setPreviewVal(activeElRef.current.value);
+      }
+    };
+
+    const onCustomOpen = (e: Event) => {
+      const detail = (e as CustomEvent<{ element?: EditableEl; mode?: VkMode }>).detail;
+      const el = detail?.element ?? activeElRef.current;
+      if (el && isEditableField(el)) {
+        activeElRef.current = el;
+        pendingDecimalRef.current = false;
+        setPendingDecimal(false);
+        setActiveEl(el);
+        setMode(detail?.mode ?? detectMode(el));
+        setPreviewVal(el.value);
+        updateTriggerPos(el);
+        setOpen(true);
+      }
+    };
+
+    const onViewportChange = () => {
+      syncPortalTarget();
+      if (activeElRef.current) {
+        updateTriggerPos(activeElRef.current);
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('input', onInput, true);
+    document.addEventListener('fullscreenchange', onViewportChange);
+    window.addEventListener('virtual-keyboard:open', onCustomOpen);
+    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('resize', onViewportChange);
+    document.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('input', onInput, true);
+      document.removeEventListener('fullscreenchange', onViewportChange);
+      window.removeEventListener('virtual-keyboard:open', onCustomOpen);
+      window.removeEventListener('scroll', onViewportChange, true);
+      window.removeEventListener('resize', onViewportChange);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [syncPortalTarget, updateTriggerPos]);
+
+  const appendChar = (char: string) => {
+    const el = activeElRef.current;
+    if (!el) return;
+    el.focus();
+
+    const isNumberInput = el instanceof HTMLInputElement && el.type.toLowerCase() === 'number';
+    const current = el.value ?? '';
+
+    if (char === ',' && mode === 'numeric') {
+      if (isNumberInput) {
+        if (current.includes('.') || pendingDecimalRef.current) return;
+        const base = current === '' ? '0' : current;
+        if (current === '') setNativeReactValue(el, '0');
+        pendingDecimalRef.current = true;
+        setPendingDecimal(true);
+        setPreviewVal(`${base},`);
+        return;
+      }
+      if (current.includes(',') || current.includes('.')) return;
+      const next = (current === '' ? '0' : current) + ',';
+      setNativeReactValue(el, next);
+      setPreviewVal(next);
+      return;
+    }
+
+    if (isNumberInput) {
+      const cleanDigit = char.replace(/[^0-9]/g, '');
+      if (!cleanDigit) return;
+      let next: string;
+      if (pendingDecimalRef.current) {
+        const base = current === '' ? '0' : current;
+        next = `${base}.${cleanDigit}`;
+        pendingDecimalRef.current = false;
+        setPendingDecimal(false);
+      } else {
+        next = current + cleanDigit;
+      }
+      setNativeReactValue(el, next);
+      setPreviewVal(next.replace('.', ','));
+      return;
+    }
+
+    // Text / textarea input: insertar en la posición del cursor si existe
+    const start = el.selectionStart ?? current.length;
+    const end = el.selectionEnd ?? current.length;
+    const next = current.slice(0, start) + char + current.slice(end);
+    setNativeReactValue(el, next);
+    setPreviewVal(next);
+    try {
+      const nextCursor = start + char.length;
+      el.setSelectionRange(nextCursor, nextCursor);
+    } catch {}
+    if (shift) setShift(false);
+  };
+
+  const handleBackspace = () => {
+    const el = activeElRef.current;
+    if (!el) return;
+    el.focus();
+
+    if (pendingDecimalRef.current) {
+      pendingDecimalRef.current = false;
+      setPendingDecimal(false);
+      setPreviewVal((el.value ?? '').replace('.', ','));
+      return;
+    }
+
+    const current = el.value ?? '';
+    if (!current) return;
+    const isNumberInput = el instanceof HTMLInputElement && el.type.toLowerCase() === 'number';
+    if (isNumberInput) {
+      const next = current.slice(0, -1);
+      setNativeReactValue(el, next);
+      setPreviewVal(next.replace('.', ','));
+      return;
+    }
+
+    const start = el.selectionStart ?? current.length;
+    const end = el.selectionEnd ?? current.length;
+    let next: string;
+    let nextPos: number;
+    if (start !== end) {
+      next = current.slice(0, start) + current.slice(end);
+      nextPos = start;
+    } else if (start > 0) {
+      next = current.slice(0, start - 1) + current.slice(end);
+      nextPos = start - 1;
+    } else {
+      return;
+    }
+    setNativeReactValue(el, next);
+    setPreviewVal(next);
+    try {
+      el.setSelectionRange(nextPos, nextPos);
+    } catch {}
+  };
+
+  const handleClear = () => {
+    const el = activeElRef.current;
+    if (!el) return;
+    el.focus();
+    pendingDecimalRef.current = false;
+    setPendingDecimal(false);
+    setNativeReactValue(el, '');
+    setPreviewVal('');
+  };
+
+  if (!mounted || !portalTarget) return null;
+
+  const displayPreview = pendingDecimal
+    ? previewVal
+    : mode === 'numeric'
+      ? previewVal.replace('.', ',')
+      : previewVal;
+
+  return createPortal(
+    <>
+      {/* Botoncito flotante de teclado digital junto al campo enfocado */}
+      {activeEl && triggerPos && !open && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            setMode(detectMode(activeEl));
+            setPreviewVal(activeEl.value);
+            setOpen(true);
+          }}
+          style={{
+            position: 'fixed',
+            top: triggerPos.top,
+            left: triggerPos.left,
+          }}
+          title={detectMode(activeEl) === 'numeric' ? 'Abrir teclado numérico' : 'Abrir teclado digital'}
+          aria-label="Abrir teclado digital"
+          className="z-[9998] h-[30px] px-2 rounded-lg bg-navy-light border border-gold/45 text-gold hover:bg-gold hover:text-navy shadow-lg shadow-black/40 inline-flex items-center gap-1 text-[11px] font-bold transition-colors animate-fade-in"
+        >
+          {detectMode(activeEl) === 'numeric' ? (
+            <Calculator className="w-3.5 h-3.5" />
+          ) : (
+            <Keyboard className="w-3.5 h-3.5" />
+          )}
+        </button>
+      )}
+
+      {/* Panel flotante del Teclado Digital */}
+      {open && activeEl && (
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[10000] w-[calc(100vw-1.5rem)] bg-navy-light border border-gold/35 rounded-2xl shadow-2xl shadow-black/70 overflow-hidden animate-scale-in"
+          style={{ maxWidth: mode === 'numeric' ? 320 : 660 }}
+        >
+          {/* Header del teclado con vista previa */}
+          <div className="px-3.5 py-2.5 bg-navy/80 border-b border-ivory/10 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ivory/45 truncate">
+                {getFieldLabel(activeEl)}
+              </p>
+              <p className="text-sm font-mono font-bold text-gold truncate min-h-[20px]">
+                {displayPreview || <span className="text-ivory/25 font-sans font-normal">Vacío</span>}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setMode((m) => (m === 'numeric' ? 'text' : 'numeric'))}
+                className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/15 text-[11px] font-bold text-ivory/80 hover:text-gold transition-colors"
+                title="Cambiar entre teclado numérico y completo"
+              >
+                {mode === 'numeric' ? 'ABC' : '123'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10"
+                title="Cerrar teclado"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Cuerpo del teclado */}
+          {mode === 'numeric' ? (
+            <div className="p-3 grid grid-cols-4 gap-2">
+              {['7', '8', '9'].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => appendChar(d)}
+                  className="h-12 rounded-xl bg-navy hover:bg-white/10 active:scale-95 border border-ivory/15 text-ivory text-lg font-bold transition-all"
+                >
+                  {d}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={handleBackspace}
+                className="h-12 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 active:scale-95 border border-amber-500/30 text-amber-300 flex items-center justify-center transition-all"
+                title="Borrar último dígito"
+              >
+                <Delete className="w-5 h-5" />
+              </button>
+
+              {['4', '5', '6'].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => appendChar(d)}
+                  className="h-12 rounded-xl bg-navy hover:bg-white/10 active:scale-95 border border-ivory/15 text-ivory text-lg font-bold transition-all"
+                >
+                  {d}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={handleClear}
+                className="h-12 rounded-xl bg-red-500/12 hover:bg-red-500/22 active:scale-95 border border-red-500/25 text-red-300 text-xs font-bold transition-all"
+              >
+                Limpiar
+              </button>
+
+              {['1', '2', '3'].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => appendChar(d)}
+                  className="h-12 rounded-xl bg-navy hover:bg-white/10 active:scale-95 border border-ivory/15 text-ivory text-lg font-bold transition-all"
+                >
+                  {d}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => appendChar('00')}
+                className="h-12 rounded-xl bg-navy hover:bg-white/10 active:scale-95 border border-ivory/15 text-ivory/85 text-sm font-bold transition-all"
+              >
+                00
+              </button>
+
+              <button
+                type="button"
+                onClick={() => appendChar('0')}
+                className="h-12 rounded-xl bg-navy hover:bg-white/10 active:scale-95 border border-ivory/15 text-ivory text-lg font-bold transition-all"
+              >
+                0
+              </button>
+              <button
+                type="button"
+                onClick={() => appendChar(',')}
+                className="h-12 rounded-xl bg-navy hover:bg-gold/15 active:scale-95 border border-gold/30 text-gold text-2xl font-extrabold transition-all"
+                title="Separador decimal"
+              >
+                ,
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="col-span-2 h-12 rounded-xl bg-gold hover:bg-gold-light active:scale-95 text-navy text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all shadow-md shadow-gold/20"
+              >
+                <Check className="w-4 h-4" />
+                Listo
+              </button>
+            </div>
+          ) : (
+            <div className="p-2.5 space-y-1.5">
+              {QWERTY_ROWS.map((row, rIdx) => (
+                <div key={rIdx} className="grid grid-cols-10 gap-1">
+                  {row.map((key) => {
+                    const out = shift && /[a-zñ]/.test(key) ? key.toUpperCase() : key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => appendChar(out)}
+                        className="h-10 rounded-lg bg-navy hover:bg-white/10 active:scale-95 border border-ivory/15 text-ivory text-sm font-bold transition-all"
+                      >
+                        {out}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+              <div className="grid grid-cols-12 gap-1 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setShift((s) => !s)}
+                  className={`col-span-2 h-10 rounded-lg border text-xs font-bold transition-all ${
+                    shift
+                      ? 'bg-gold text-navy border-gold'
+                      : 'bg-navy hover:bg-white/10 border-ivory/15 text-ivory/80'
+                  }`}
+                >
+                  Mayús
+                </button>
+                <button
+                  type="button"
+                  onClick={() => appendChar('@')}
+                  className="col-span-1 h-10 rounded-lg bg-navy hover:bg-white/10 border border-ivory/15 text-ivory/80 text-xs font-bold"
+                >
+                  @
+                </button>
+                <button
+                  type="button"
+                  onClick={() => appendChar(' ')}
+                  className="col-span-4 h-10 rounded-lg bg-navy hover:bg-white/10 active:scale-95 border border-ivory/15 text-ivory/75 text-xs font-semibold"
+                >
+                  Espacio
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBackspace}
+                  className="col-span-2 h-10 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 flex items-center justify-center"
+                  title="Borrar"
+                >
+                  <Delete className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="col-span-1 h-10 rounded-lg bg-red-500/12 hover:bg-red-500/22 border border-red-500/25 text-red-300 text-[10px] font-bold"
+                  title="Limpiar campo"
+                >
+                  CLR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="col-span-2 h-10 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold inline-flex items-center justify-center gap-1"
+                >
+                  <CornerDownLeft className="w-3.5 h-3.5" />
+                  Listo
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </>,
+    portalTarget,
+  );
+}

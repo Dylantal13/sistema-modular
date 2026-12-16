@@ -33,6 +33,7 @@ import PosClientLoyaltyBox, {
   type PosSelectedClient,
   type PosLoyaltyPreview,
 } from '@/components/pos/PosClientLoyaltyBox';
+import { triggerVirtualKeyboard } from '@/components/ui/VirtualKeyboard';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -270,6 +271,8 @@ export default function POSPage() {
   const [cart,          setCart]          = useState<CartItem[]>([]);
   const [discount,      setDiscount]      = useState('');
   const [showCheckoutExtras, setShowCheckoutExtras] = useState(false);
+  const discountInputRef = useRef<HTMLInputElement>(null);
+  const cashReceivedInputRef = useRef<HTMLInputElement>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [notes,         setNotes]         = useState('');
 
@@ -2294,29 +2297,46 @@ export default function POSPage() {
                             </span>
                           )}
                         </div>
-                        <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
-                          <input
-                            type="number"
-                            min={0}
-                            max={subtotal}
-                            value={discount}
-                            onChange={(e) => setDiscount(e.target.value)}
-                            placeholder="0"
-                            className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-xs rounded-xl pl-7 pr-3 py-1.5 outline-none text-right tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                          />
+                        <div className="flex items-center gap-1.5">
+                          <div className="relative flex-1">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
+                            <input
+                              ref={discountInputRef}
+                              type="number"
+                              step="any"
+                              min={0}
+                              max={subtotal}
+                              aria-label="Descuento manual ($)"
+                              value={discount}
+                              onChange={(e) => setDiscount(e.target.value)}
+                              placeholder="0"
+                              className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-xs rounded-xl pl-7 pr-3 py-1.5 outline-none text-right tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => triggerVirtualKeyboard(discountInputRef.current, 'numeric')}
+                            title="Teclado numérico"
+                            className="p-1.5 rounded-lg bg-white/5 hover:bg-gold/20 border border-ivory/15 text-ivory/70 hover:text-gold transition-colors shrink-0"
+                          >
+                            <Calculator className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
                     </div>
 
                     {paymentMethod === 'CASH' && (
                       <div className="space-y-1.5 pt-1 border-t border-ivory/10">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
                           <label className="text-[11px] text-ivory/50 flex-shrink-0">Recibido</label>
                           <div className="relative flex-1">
                             <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
                             <input
-                              type="number" min={0}
+                              ref={cashReceivedInputRef}
+                              type="number"
+                              step="any"
+                              min={0}
+                              aria-label="Monto recibido ($)"
                               value={cashReceived}
                               onChange={(e) => setCashReceived(e.target.value)}
                               placeholder={String(Math.ceil(total / 100) * 100)}
@@ -2333,6 +2353,14 @@ export default function POSPage() {
                               </button>
                             )}
                           </div>
+                          <button
+                            type="button"
+                            onClick={() => triggerVirtualKeyboard(cashReceivedInputRef.current, 'numeric')}
+                            title="Teclado numérico"
+                            className="p-1.5 rounded-lg bg-white/5 hover:bg-gold/20 border border-ivory/15 text-ivory/70 hover:text-gold transition-colors shrink-0"
+                          >
+                            <Calculator className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                         <div className="grid grid-cols-5 gap-1">
                           <button
