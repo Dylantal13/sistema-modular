@@ -1,7 +1,7 @@
 'use client';
 
 import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check, Crop } from 'lucide-react';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -11,6 +11,7 @@ import { useUndoRedo } from '@/context/UndoRedoContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import ImageCropModal from '@/components/ui/ImageCropModal';
 import BulkPriceModal from '@/components/products/BulkPriceModal';
+import { getTenantProductTags } from '@/lib/product-tags';
 
 const LOW_STOCK = 8;
 const PAGE_SIZE  = 25;
@@ -24,19 +25,65 @@ interface Category { id: string; name: string; _count?: { products: number }; }
 interface Product {
   id: string; name: string; sku: string | null; description: string | null; imageUrl?: string | null;
   price: string; stock: number; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean; durationMin?: number | null;
+  extraCategoryIds?: string[]; menuTags?: string[]; isPromo?: boolean;
   category: Category;
 }
 
-const EMPTY_FORM = { name: '', sku: '', description: '', imageUrl: '', price: '', stock: '0', categoryId: '', isService: false, isInternalSupply: false, showInMenu: false, durationMin: '' };
+const EMPTY_FORM = {
+  name: '', sku: '', description: '', imageUrl: '', price: '', stock: '0',
+  categoryId: '', extraCategoryIds: [] as string[], menuTags: [] as string[], isPromo: false,
+  isService: false, isInternalSupply: false, showInMenu: false, durationMin: '',
+};
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
 export default function InventoryPage() {
-  const { user, tenant } = useAuth();
+  const { user, tenant, refreshSession } = useAuth();
   const { pushAction } = useUndoRedo();
   const isAdmin = user?.role === 'ADMIN';
   const domainLabels = resolveDomainLabels(tenant?.businessPreset, tenant?.businessProfile);
+  const availableTags = useMemo(
+    () => getTenantProductTags(tenant?.customProductTags, tenant?.businessProfile),
+    [tenant?.customProductTags, tenant?.businessProfile],
+  );
+  const [newTagInput, setNewTagInput] = useState('');
+  const [savingTags, setSavingTags] = useState(false);
+
+  const handleAddCustomTag = async () => {
+    const clean = newTagInput.trim();
+    if (!clean || clean.length > 30) return;
+    if (availableTags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+      setNewTagInput('');
+      return;
+    }
+    const next = [...availableTags, clean];
+    setSavingTags(true);
+    try {
+      await api.patch('/auth/tenant', { customProductTags: next });
+      await refreshSession();
+      setForm((f) => ({ ...f, menuTags: [...f.menuTags, clean] }));
+      setNewTagInput('');
+    } catch {
+      toast.error('No se pudo agregar la etiqueta');
+    } finally {
+      setSavingTags(false);
+    }
+  };
+
+  const handleRemoveCustomTag = async (tagToRemove: string) => {
+    const next = availableTags.filter((t) => t !== tagToRemove);
+    setSavingTags(true);
+    try {
+      await api.patch('/auth/tenant', { customProductTags: next });
+      await refreshSession();
+      setForm((f) => ({ ...f, menuTags: f.menuTags.filter((t) => t !== tagToRemove) }));
+    } catch {
+      toast.error('No se pudo quitar la etiqueta');
+    } finally {
+      setSavingTags(false);
+    }
+  };
 
   const [products,   setProducts]   = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -205,6 +252,9 @@ export default function InventoryPage() {
     setForm({
       name: p.name, sku: p.sku ?? '', description: p.description ?? '', imageUrl: p.imageUrl ?? '',
       price: String(parseFloat(p.price)), stock: String(p.stock), categoryId: p.category.id,
+      extraCategoryIds: p.extraCategoryIds ?? [],
+      menuTags: p.menuTags ?? [],
+      isPromo: Boolean(p.isPromo),
       isService: Boolean(p.isService), isInternalSupply: Boolean(p.isInternalSupply),
       showInMenu: Boolean(p.showInMenu),
       durationMin: p.durationMin ? String(p.durationMin) : '',
@@ -255,6 +305,9 @@ export default function InventoryPage() {
         price:            form.price ? parseFloat(form.price) : 0,
         stock:            form.isService ? 0 : (parseInt(form.stock) || 0),
         categoryId:       form.categoryId,
+        extraCategoryIds: form.extraCategoryIds,
+        menuTags:         form.menuTags,
+        isPromo:          form.isPromo,
         isService:        form.isService,
         isInternalSupply: form.isInternalSupply,
         showInMenu:       !form.isInternalSupply && form.showInMenu,
@@ -796,11 +849,13 @@ export default function InventoryPage() {
                 )}
               </div>
 
-              {/* Category + SKU row */}
-              <div className="grid grid-cols-2 gap-3">
+              {/* Categorías múltiples + SKU */}
+              <div className="space-y-3">
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-medium text-ivory/50 uppercase tracking-wide">Categoría *</label>
+                    <label className="block text-xs font-medium text-ivory/50 uppercase tracking-wide">
+                      Categorías * <span className="normal-case font-normal text-ivory/40">(una o varias)</span>
+                    </label>
                     {isAdmin && (
                       <button
                         type="button"
@@ -820,15 +875,120 @@ export default function InventoryPage() {
                       <Plus className="w-3.5 h-3.5" /> Crear primera categoría
                     </button>
                   ) : (
-                    <CustomSelect
-                      value={form.categoryId}
-                      onChange={(val) => setForm((f) => ({ ...f, categoryId: val }))}
-                      placeholder="Seleccionar..."
-                      searchable={categories.length > 5}
-                      options={categories.map((c) => ({ value: c.id, label: c.name }))}
-                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {categories.map((c) => {
+                        const isPrimary = form.categoryId === c.id;
+                        const isExtra = form.extraCategoryIds.includes(c.id);
+                        const selected = isPrimary || isExtra;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setForm((f) => {
+                                if (selected) {
+                                  if (isPrimary) {
+                                    const [nextPrimary, ...rest] = f.extraCategoryIds;
+                                    return { ...f, categoryId: nextPrimary ?? '', extraCategoryIds: rest };
+                                  }
+                                  return { ...f, extraCategoryIds: f.extraCategoryIds.filter((id) => id !== c.id) };
+                                }
+                                if (!f.categoryId) return { ...f, categoryId: c.id };
+                                return { ...f, extraCategoryIds: [...f.extraCategoryIds, c.id] };
+                              });
+                            }}
+                            className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                              selected
+                                ? 'bg-gold text-navy border-gold'
+                                : 'bg-white/5 text-ivory/65 border-ivory/15 hover:border-gold/40'
+                            }`}
+                          >
+                            {c.name}
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
+
+                {/* Etiquetas editables por rubro + Promoción */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-medium text-ivory/50 uppercase tracking-wide">Etiquetas</label>
+                    <div className="flex items-center gap-1">
+                      <input
+                        value={newTagInput}
+                        onChange={(e) => setNewTagInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddCustomTag();
+                          }
+                        }}
+                        maxLength={30}
+                        placeholder="Nueva etiqueta..."
+                        className="w-32 bg-white/5 border border-ivory/15 focus:border-gold rounded-lg px-2 py-1 text-[11px] text-ivory outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={savingTags || !newTagInput.trim()}
+                        onClick={handleAddCustomTag}
+                        className="px-2 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-[11px] font-bold text-gold disabled:opacity-40"
+                      >
+                        + Agregar
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {availableTags.map((tag) => {
+                      const active = form.menuTags.includes(tag);
+                      return (
+                        <span
+                          key={tag}
+                          className={`inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                            active ? 'bg-gold text-navy border-gold' : 'bg-white/5 text-ivory/65 border-ivory/15'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setForm((f) => ({
+                                ...f,
+                                menuTags: active ? f.menuTags.filter((t) => t !== tag) : [...f.menuTags, tag],
+                              }))
+                            }
+                          >
+                            {tag}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCustomTag(tag)}
+                            title={`Eliminar etiqueta "${tag}"`}
+                            className="p-0.5 rounded-full hover:bg-black/20 opacity-60 hover:opacity-100"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                  {!form.isInternalSupply && (
+                    <label className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
+                      form.isPromo
+                        ? 'bg-gold/15 border-gold/45 text-gold font-bold'
+                        : 'bg-white/[0.03] border-ivory/10 text-ivory/80 hover:border-gold/30'
+                    }`}>
+                      <input
+                        type="checkbox"
+                        checked={form.isPromo}
+                        onChange={(e) => setForm((f) => ({ ...f, isPromo: e.target.checked }))}
+                        className="accent-gold"
+                      />
+                      <span>Marcar como <b>{tenant?.menuPromoTitle || 'Promoción'}</b> (arriba de la Carta)</span>
+                    </label>
+                  )}
+                </div>
+
                 <div>
                   <label className="block text-xs font-medium text-ivory/50 mb-1.5 uppercase tracking-wide">SKU</label>
                   <input

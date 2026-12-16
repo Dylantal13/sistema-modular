@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   UtensilsCrossed, QrCode, RefreshCw, CheckCircle2, ChefHat,
   Bell, DollarSign, ExternalLink, Copy, Download, XCircle, Loader2,
@@ -16,6 +16,7 @@ import { useRealtime } from '@/context/RealtimeContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import ImageCropModal from '@/components/ui/ImageCropModal';
 import BulkPriceModal from '@/components/products/BulkPriceModal';
+import { getTenantProductTags } from '@/lib/product-tags';
 
 interface MenuOrderItem {
   productId: string;
@@ -46,6 +47,8 @@ interface MenuItem {
   description: string | null;
   imageUrl: string | null;
   menuTags: string[];
+  extraCategoryIds?: string[];
+  isPromo?: boolean;
   featured: boolean;
   price: string;
   isActive: boolean;
@@ -152,17 +155,63 @@ export default function CartaAdminPage() {
   const [menuBannerUrl, setMenuBannerUrl] = useState(tenant?.menuBannerUrl ?? '');
   const [menuSubtitle, setMenuSubtitle] = useState(tenant?.menuSubtitle ?? '');
   const [menuAccentColor, setMenuAccentColor] = useState(tenant?.menuAccentColor ?? '#efba34');
+  const [menuTheme, setMenuTheme] = useState<'DARK' | 'LIGHT'>(tenant?.menuTheme === 'LIGHT' ? 'LIGHT' : 'DARK');
+  const [menuPromoTitle, setMenuPromoTitle] = useState(tenant?.menuPromoTitle ?? 'Promociones');
   const [savingDesign, setSavingDesign] = useState(false);
   const [cropTarget, setCropTarget] = useState<{ src: string; kind: 'dish' | 'banner' } | null>(null);
   const [bulkPriceOpen, setBulkPriceOpen] = useState(false);
+  const [newTagInput, setNewTagInput] = useState('');
+  const [savingTags, setSavingTags] = useState(false);
+
+  const availableTags = useMemo(
+    () => getTenantProductTags(tenant?.customProductTags, tenant?.businessProfile),
+    [tenant?.customProductTags, tenant?.businessProfile],
+  );
 
   useEffect(() => {
     if (tenant) {
       setMenuBannerUrl(tenant.menuBannerUrl ?? '');
       setMenuSubtitle(tenant.menuSubtitle ?? '');
       setMenuAccentColor(tenant.menuAccentColor ?? '#efba34');
+      setMenuTheme(tenant.menuTheme === 'LIGHT' ? 'LIGHT' : 'DARK');
+      setMenuPromoTitle(tenant.menuPromoTitle ?? 'Promociones');
     }
   }, [tenant]);
+
+  const handleAddCustomTag = async () => {
+    const clean = newTagInput.trim();
+    if (!clean || clean.length > 30) return;
+    if (availableTags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+      setNewTagInput('');
+      return;
+    }
+    const next = [...availableTags, clean];
+    setSavingTags(true);
+    try {
+      await api.patch('/auth/tenant', { customProductTags: next });
+      await refreshSession();
+      setDishForm((f) => ({ ...f, menuTags: [...f.menuTags, clean] }));
+      setNewTagInput('');
+    } catch {
+      toast.error('No se pudo agregar la etiqueta');
+    } finally {
+      setSavingTags(false);
+    }
+  };
+
+  const handleRemoveCustomTag = async (tagToRemove: string) => {
+    const next = availableTags.filter((t) => t !== tagToRemove);
+    setSavingTags(true);
+    try {
+      await api.patch('/auth/tenant', { customProductTags: next });
+      await refreshSession();
+      setDishForm((f) => ({ ...f, menuTags: f.menuTags.filter((t) => t !== tagToRemove) }));
+    } catch {
+      toast.error('No se pudo quitar la etiqueta');
+    } finally {
+      setSavingTags(false);
+    }
+  };
 
   const handleBannerUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -185,6 +234,8 @@ export default function CartaAdminPage() {
         menuBannerUrl: menuBannerUrl.trim() || null,
         menuSubtitle: menuSubtitle.trim() || null,
         menuAccentColor: menuAccentColor || '#efba34',
+        menuTheme,
+        menuPromoTitle: menuPromoTitle.trim() || 'Promociones',
       });
       await refreshSession();
       toast.success('Personalización de la Carta Pública guardada');
@@ -218,9 +269,11 @@ export default function CartaAdminPage() {
     description: '',
     price: '',
     categoryId: '',
+    extraCategoryIds: [] as string[],
     newCategoryName: '',
     imageUrl: '',
     menuTags: [] as string[],
+    isPromo: false,
     featured: false,
     isActive: true,
     isAvailable: true,
@@ -391,8 +444,9 @@ export default function CartaAdminPage() {
     setDishForm({
       name: '', description: '', price: '',
       categoryId: categories[0]?.id ?? '',
+      extraCategoryIds: [],
       newCategoryName: '', imageUrl: '',
-      menuTags: [], featured: false, isActive: true,
+      menuTags: [], isPromo: false, featured: false, isActive: true,
       isAvailable: true, trackMenuStock: false,
       menuStock: '20', menuLowStockThreshold: '5', allowNegativeMenuStock: false,
     });
@@ -405,9 +459,11 @@ export default function CartaAdminPage() {
       description: item.description ?? '',
       price: String(Number(item.price)),
       categoryId: item.categoryId,
+      extraCategoryIds: item.extraCategoryIds ?? [],
       newCategoryName: '',
       imageUrl: item.imageUrl ?? '',
       menuTags: item.menuTags ?? [],
+      isPromo: Boolean(item.isPromo),
       featured: item.featured,
       isActive: item.isActive,
       isAvailable: item.isAvailable ?? true,
@@ -447,9 +503,11 @@ export default function CartaAdminPage() {
         description: dishForm.description.trim() || null,
         price: priceNum,
         categoryId: dishForm.newCategoryName.trim() ? undefined : (dishForm.categoryId || undefined),
+        extraCategoryIds: dishForm.extraCategoryIds,
         newCategoryName: dishForm.newCategoryName.trim() || undefined,
         imageUrl: dishForm.imageUrl.trim() || null,
         menuTags: dishForm.menuTags,
+        isPromo: dishForm.isPromo,
         featured: dishForm.featured,
         isActive: dishForm.isActive,
         isAvailable: dishForm.isAvailable,
@@ -1304,6 +1362,48 @@ export default function CartaAdminPage() {
               </div>
             </div>
 
+            {/* Tema visual de la Carta Pública (Oscuro / Claro) + Título de Promociones */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-ivory/75">Tema de la Carta Pública</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    { id: 'DARK' as const, label: 'Modo Oscuro', desc: 'Fondo oscuro elegante' },
+                    { id: 'LIGHT' as const, label: 'Modo Claro', desc: 'Fondo claro luminoso' },
+                  ]).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setMenuTheme(opt.id)}
+                      className={clsx(
+                        'p-3 rounded-xl border text-left transition-all',
+                        menuTheme === opt.id
+                          ? 'bg-gold/15 border-gold text-gold'
+                          : 'bg-navy border-ivory/15 text-ivory/70 hover:text-ivory hover:border-gold/30',
+                      )}
+                    >
+                      <p className="text-xs font-bold">{opt.label}</p>
+                      <p className="text-[10px] opacity-70 mt-0.5">{opt.desc}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-ivory/75">Título de la sección Promociones</label>
+                <input
+                  value={menuPromoTitle}
+                  onChange={(e) => setMenuPromoTitle(e.target.value)}
+                  maxLength={40}
+                  placeholder="Promociones"
+                  className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2.5 text-sm text-ivory placeholder:text-ivory/30 outline-none focus:border-gold"
+                />
+                <p className="text-[10px] text-ivory/45">
+                  Solo aparece arriba de la Carta cuando tenés al menos 1 producto marcado como Promoción.
+                </p>
+              </div>
+            </div>
+
             <div className="flex justify-end pt-2 border-t border-ivory/10">
               <button
                 type="button"
@@ -1416,63 +1516,146 @@ export default function CartaAdminPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-ivory/70 mb-1">Sección / Categoría</label>
-                <CustomSelect
-                  value={dishForm.categoryId}
-                  onChange={(val) => setDishForm({ ...dishForm, categoryId: val })}
-                  options={categories.map((c) => ({ value: c.id, label: c.name }))}
-                  placeholder="Elegir sección..."
-                  emptyText="Sin secciones aún — creá una al lado"
-                />
+            {/* Categorías múltiples (chips tocables + crear nueva) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-ivory/70">
+                  Categorías <span className="font-normal text-ivory/45">(podés elegir una o varias)</span>
+                </label>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-ivory/70 mb-1">O crear nueva sección</label>
-                <input
-                  value={dishForm.newCategoryName}
-                  onChange={(e) => setDishForm({ ...dishForm, newCategoryName: e.target.value })}
-                  placeholder="ej: Hamburguesas"
-                  className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                />
-              </div>
+              {categories.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {categories.map((c) => {
+                    const isPrimary = dishForm.categoryId === c.id;
+                    const isExtra = dishForm.extraCategoryIds.includes(c.id);
+                    const selected = isPrimary || isExtra;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setDishForm((f) => {
+                            if (selected) {
+                              if (isPrimary) {
+                                const [nextPrimary, ...rest] = f.extraCategoryIds;
+                                return { ...f, categoryId: nextPrimary ?? '', extraCategoryIds: rest };
+                              }
+                              return { ...f, extraCategoryIds: f.extraCategoryIds.filter((id) => id !== c.id) };
+                            }
+                            if (!f.categoryId) return { ...f, categoryId: c.id };
+                            return { ...f, extraCategoryIds: [...f.extraCategoryIds, c.id] };
+                          });
+                        }}
+                        className={clsx(
+                          'px-3 py-1 rounded-full text-xs font-semibold border transition-colors',
+                          selected
+                            ? 'bg-gold text-navy border-gold'
+                            : 'bg-white/5 text-ivory/65 border-ivory/15 hover:border-gold/40',
+                        )}
+                      >
+                        {c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <input
+                value={dishForm.newCategoryName}
+                onChange={(e) => setDishForm({ ...dishForm, newCategoryName: e.target.value })}
+                placeholder="+ O escribir nombre de nueva categoría (ej: Hamburguesas)"
+                className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-xs text-ivory outline-none focus:border-gold"
+              />
             </div>
 
-            {/* Etiquetas + Destacado */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-ivory/70">Etiquetas</label>
-              <div className="flex flex-wrap gap-2">
-                {AVAILABLE_TAGS.map((tag) => {
+            {/* Etiquetas editables por rubro + Promoción + Destacado */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-ivory/70">Etiquetas</label>
+                <div className="flex items-center gap-1">
+                  <input
+                    value={newTagInput}
+                    onChange={(e) => setNewTagInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomTag();
+                      }
+                    }}
+                    maxLength={30}
+                    placeholder="Nueva etiqueta..."
+                    className="w-32 bg-white/5 border border-ivory/15 focus:border-gold rounded-lg px-2 py-1 text-[11px] text-ivory outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingTags || !newTagInput.trim()}
+                    onClick={handleAddCustomTag}
+                    className="px-2 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-[11px] font-bold text-gold disabled:opacity-40"
+                  >
+                    + Agregar
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {availableTags.map((tag) => {
                   const active = dishForm.menuTags.includes(tag);
                   return (
-                    <button
-                      type="button"
+                    <span
                       key={tag}
-                      onClick={() =>
-                        setDishForm((f) => ({
-                          ...f,
-                          menuTags: active ? f.menuTags.filter((t) => t !== tag) : [...f.menuTags, tag],
-                        }))
-                      }
                       className={clsx(
-                        'px-3 py-1 rounded-full text-xs font-semibold border transition-colors',
+                        'inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full text-xs font-semibold border transition-colors',
                         active ? 'bg-gold text-navy border-gold' : 'bg-white/5 text-ivory/65 border-ivory/15',
                       )}
                     >
-                      {tag}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDishForm((f) => ({
+                            ...f,
+                            menuTags: active ? f.menuTags.filter((t) => t !== tag) : [...f.menuTags, tag],
+                          }))
+                        }
+                      >
+                        {tag}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCustomTag(tag)}
+                        title={`Eliminar etiqueta "${tag}"`}
+                        className="p-0.5 rounded-full hover:bg-black/20 opacity-60 hover:opacity-100"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
                   );
                 })}
               </div>
-              <label className="inline-flex items-center gap-2 text-xs text-ivory/80 pt-1 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={dishForm.featured}
-                  onChange={(e) => setDishForm({ ...dishForm, featured: e.target.checked })}
-                  className="accent-gold"
-                />
-                Mostrar en el carrusel de <b>Recomendados</b> arriba de la Carta
-              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <label className={clsx(
+                  'flex items-center gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors',
+                  dishForm.isPromo
+                    ? 'bg-gold/15 border-gold/45 text-gold font-bold'
+                    : 'bg-white/[0.03] border-ivory/10 text-ivory/80 hover:border-gold/30',
+                )}>
+                  <input
+                    type="checkbox"
+                    checked={dishForm.isPromo}
+                    onChange={(e) => setDishForm({ ...dishForm, isPromo: e.target.checked })}
+                    className="accent-gold"
+                  />
+                  <span>Marcar como <b>{menuPromoTitle || 'Promoción'}</b> (arriba de la Carta)</span>
+                </label>
+
+                <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-ivory/10 text-xs text-ivory/80 cursor-pointer hover:border-gold/30">
+                  <input
+                    type="checkbox"
+                    checked={dishForm.featured}
+                    onChange={(e) => setDishForm({ ...dishForm, featured: e.target.checked })}
+                    className="accent-gold"
+                  />
+                  <span>Mostrar en <b>Recomendados</b></span>
+                </label>
+              </div>
             </div>
 
             {/* Control de disponibilidad y Stock Numérico en Carta */}

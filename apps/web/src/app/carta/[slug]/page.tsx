@@ -16,6 +16,8 @@ interface MenuProduct {
   description: string | null;
   imageUrl: string | null;
   menuTags: string[];
+  extraCategoryIds?: string[];
+  isPromo?: boolean;
   featured: boolean;
   price: string;
   stock: number;
@@ -104,6 +106,8 @@ interface MenuData {
     menuBannerUrl?: string | null;
     menuSubtitle?: string | null;
     menuAccentColor?: string | null;
+    menuTheme?: 'DARK' | 'LIGHT';
+    menuPromoTitle?: string | null;
   };
   categories: Array<{ id: string; name: string }>;
   products: MenuProduct[];
@@ -217,7 +221,8 @@ export default function PublicCartaPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
-  const [activeCat, setActiveCat] = useState<string>('all');
+  const [selectedCats, setSelectedCats] = useState<string[]>([]);
+  const [promoOnly, setPromoOnly] = useState<boolean>(false);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [hoursModalOpen, setHoursModalOpen] = useState(false);
@@ -390,6 +395,28 @@ export default function PublicCartaPage() {
     DELIVERY: 'Delivery',
   };
 
+  // Sincronizar tema Claro/Oscuro configurado para la Carta Pública
+  useEffect(() => {
+    if (!data?.tenant) return;
+    const html = document.documentElement;
+    const prevWasLight = html.classList.contains('light');
+    if (data.tenant.menuTheme === 'LIGHT') {
+      html.classList.add('light');
+    } else {
+      html.classList.remove('light');
+    }
+    return () => {
+      if (prevWasLight) html.classList.add('light');
+      else html.classList.remove('light');
+    };
+  }, [data?.tenant?.menuTheme]);
+
+  const promoProducts = useMemo(
+    () => (data?.products ?? []).filter((p) => Boolean(p.isPromo)),
+    [data],
+  );
+  const promoTitle = data?.tenant.menuPromoTitle?.trim() || 'Promociones';
+
   const featuredProducts = useMemo(
     () => (data?.products ?? []).filter((p) => p.featured),
     [data],
@@ -399,11 +426,23 @@ export default function PublicCartaPage() {
     if (!data) return [];
     const q = search.trim().toLowerCase();
     return data.products.filter((p) => {
-      const matchCat = activeCat === 'all' || p.categoryId === activeCat;
+      if (promoOnly && !p.isPromo) return false;
+      if (selectedCats.length > 0) {
+        const productCatIds = [p.categoryId, ...(p.extraCategoryIds ?? [])];
+        // Filtro AND: el producto debe pertenecer a TODAS las categorías seleccionadas
+        const matchesAll = selectedCats.every((cid) => productCatIds.includes(cid));
+        if (!matchesAll) return false;
+      }
       const matchQ = !q || p.name.toLowerCase().includes(q) || (p.description?.toLowerCase().includes(q) ?? false);
-      return matchCat && matchQ;
+      return matchQ;
     });
-  }, [data, search, activeCat]);
+  }, [data, search, selectedCats, promoOnly]);
+
+  const toggleCategoryFilter = (catId: string) => {
+    setSelectedCats((prev) =>
+      prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId],
+    );
+  };
 
   const openDish = (p: MenuProduct) => {
     if (isProductSoldOut(p)) return;
@@ -579,7 +618,7 @@ export default function PublicCartaPage() {
           <div aria-hidden className="pointer-events-none absolute -top-24 right-0 w-80 h-80 rounded-full bg-gold/15 blur-[100px]" />
         )}
         <div
-          className={`relative max-w-4xl mx-auto px-4 sm:px-6 ${
+          className={`relative max-w-6xl mx-auto px-4 sm:px-6 ${
             data.tenant.menuBannerUrl ? 'pt-20 sm:pt-28 pb-7' : 'pt-8 pb-6'
           }`}
         >
@@ -646,47 +685,75 @@ export default function PublicCartaPage() {
       </div>
 
       {/* ── BARRA STICKY DE BÚSQUEDA Y CATEGORÍAS ── */}
-      <div className="sticky top-0 z-30 bg-navy/90 backdrop-blur-xl border-b border-ivory/10">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-3 space-y-2.5">
+      <div className="sticky top-0 z-30 bg-navy/95 backdrop-blur-xl border-b border-ivory/10">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 space-y-2.5">
           <div className="relative">
             <Search className="w-4 h-4 text-ivory/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar platos, bebidas, postres..."
+              placeholder="Buscar productos, platos, bebidas..."
               className="w-full bg-navy-light border border-ivory/15 focus:border-gold rounded-xl pl-10 pr-4 py-2.5 text-sm text-ivory placeholder-ivory/40 outline-none"
             />
           </div>
 
-          <div className="flex gap-2 overflow-x-auto pb-0.5">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
             <button
-              onClick={() => setActiveCat('all')}
+              type="button"
+              onClick={() => { setSelectedCats([]); setPromoOnly(false); }}
               className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
-                activeCat === 'all'
+                selectedCats.length === 0 && !promoOnly
                   ? 'bg-gold text-navy shadow-md shadow-gold/20'
                   : 'bg-navy-light border border-ivory/10 text-ivory/70 hover:text-ivory'
               }`}
             >
               Toda la carta
             </button>
-            {data.categories.map((c) => (
+            {promoProducts.length > 0 && (
               <button
-                key={c.id}
-                onClick={() => setActiveCat(c.id)}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
-                  activeCat === c.id
+                type="button"
+                onClick={() => setPromoOnly((v) => !v)}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all inline-flex items-center gap-1.5 ${
+                  promoOnly
                     ? 'bg-gold text-navy shadow-md shadow-gold/20'
-                    : 'bg-navy-light border border-ivory/10 text-ivory/70 hover:text-ivory'
+                    : 'bg-gold/15 border border-gold/35 text-gold hover:bg-gold/25'
                 }`}
               >
-                {c.name}
+                <Percent className="w-3 h-3" />
+                {promoTitle}
               </button>
-            ))}
+            )}
+            {data.categories.map((c) => {
+              const isSelected = selectedCats.includes(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => toggleCategoryFilter(c.id)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+                    isSelected
+                      ? 'bg-gold text-navy shadow-md shadow-gold/20'
+                      : 'bg-navy-light border border-ivory/10 text-ivory/70 hover:text-ivory'
+                  }`}
+                >
+                  {c.name}
+                </button>
+              );
+            })}
+            {(selectedCats.length > 1 || (selectedCats.length > 0 && promoOnly)) && (
+              <button
+                type="button"
+                onClick={() => { setSelectedCats([]); setPromoOnly(false); }}
+                className="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-white/5 border border-ivory/15 text-ivory/65 hover:text-ivory"
+              >
+                Limpiar filtros
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 space-y-8">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-8">
         {/* ── AVISO DE HORARIO DE FUNCIONAMIENTO / CORTE DE PEDIDOS ── */}
         {canOrderOnline && ordersBlocked && schedule && (
           <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -766,8 +833,87 @@ export default function PublicCartaPage() {
           </div>
         )}
 
+        {/* ── SECCIÓN ESPECIAL PROMOCIONES ARRIBA DEL TODO (solo si existen productos marcados como promoción) ── */}
+        {promoProducts.length > 0 && selectedCats.length === 0 && !promoOnly && !search && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-gold flex items-center gap-1.5">
+                <Percent className="w-4 h-4" /> {promoTitle}
+              </h2>
+              <span className="text-xs text-ivory/45">{promoProducts.length} {promoProducts.length === 1 ? 'opción' : 'opciones'}</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {promoProducts.map((p) => {
+                const qtyInCart = cart.filter((c) => c.productId === p.id).reduce((s, c) => s + c.qty, 0);
+                const soldOut = isProductSoldOut(p);
+                return (
+                  <motion.button
+                    key={`promo-${p.id}`}
+                    type="button"
+                    disabled={soldOut}
+                    whileHover={soldOut ? undefined : { y: -2 }}
+                    whileTap={soldOut ? undefined : { scale: 0.985 }}
+                    onClick={() => openDish(p)}
+                    className={`group text-left rounded-2xl bg-navy-light border p-3.5 flex gap-3.5 items-stretch transition-all shadow-sm ${
+                      soldOut
+                        ? 'border-ivory/10 opacity-55 grayscale cursor-not-allowed'
+                        : 'border-gold/35 hover:border-gold'
+                    }`}
+                  >
+                    <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold text-navy text-[9px] font-extrabold uppercase tracking-wide">
+                            {promoTitle}
+                          </span>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-ivory/45">
+                            {p.category.name}
+                          </span>
+                        </div>
+                        <h3 className="text-sm font-bold leading-snug text-ivory group-hover:text-gold transition-colors">
+                          {p.name}
+                        </h3>
+                        {p.description && (
+                          <p className="text-xs text-ivory/55 mt-1 line-clamp-2 leading-relaxed">
+                            {p.description}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between mt-3">
+                        <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(p.price)}</span>
+                        {soldOut ? (
+                          <span className="px-2 py-0.5 rounded-lg bg-red-500/20 text-red-400 text-[10px] font-bold">
+                            Agotado
+                          </span>
+                        ) : qtyInCart > 0 ? (
+                          <span className="px-2.5 py-1 rounded-lg bg-gold text-navy text-xs font-extrabold">
+                            {qtyInCart} en pedido
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-gold inline-flex items-center gap-1">
+                            Pedir <Plus className="w-3.5 h-3.5" />
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="relative w-24 sm:w-28 aspect-[4/3] rounded-xl overflow-hidden bg-navy-muted flex-shrink-0 border border-ivory/10">
+                      {p.imageUrl ? (
+                        <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gold/10 to-navy">
+                          <Percent className="w-6 h-6 text-gold/35" />
+                        </div>
+                      )}
+                    </div>
+                  </motion.button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* ── CARRUSEL DESTACADOS DEL CHEF ── */}
-        {featuredProducts.length > 0 && activeCat === 'all' && !search && (
+        {featuredProducts.length > 0 && selectedCats.length === 0 && !promoOnly && !search && (
           <section className="space-y-3">
             <h2 className="text-sm font-extrabold uppercase tracking-wider text-gold flex items-center gap-1.5">
               <Sparkles className="w-4 h-4" /> Recomendados
@@ -832,12 +978,19 @@ export default function PublicCartaPage() {
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-extrabold uppercase tracking-wider text-ivory/60">
-              {activeCat === 'all' ? 'Menú completo' : data.categories.find((c) => c.id === activeCat)?.name}
+              {selectedCats.length === 0 && !promoOnly
+                ? 'Menú completo'
+                : [
+                    ...(promoOnly ? [promoTitle] : []),
+                    ...selectedCats
+                      .map((cid) => data.categories.find((c) => c.id === cid)?.name)
+                      .filter(Boolean),
+                  ].join(' + ')}
             </h2>
             <span className="text-xs text-ivory/40">{filteredProducts.length} opciones</span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {filteredProducts.map((p) => {
               const qtyInCart = cart.filter((c) => c.productId === p.id).reduce((s, c) => s + c.qty, 0);
               const soldOut = isProductSoldOut(p);

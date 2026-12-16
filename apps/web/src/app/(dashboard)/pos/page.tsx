@@ -269,6 +269,7 @@ export default function POSPage() {
   // ── Cart state ────────────────────────────────────────────────────────
   const [cart,          setCart]          = useState<CartItem[]>([]);
   const [discount,      setDiscount]      = useState('');
+  const [showCheckoutExtras, setShowCheckoutExtras] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [notes,         setNotes]         = useState('');
 
@@ -1347,7 +1348,7 @@ export default function POSPage() {
         </button>
 
         {/* Ticket header */}
-        <div className="flex-shrink-0 h-14 px-5 border-b border-gold/10 flex items-center justify-between">
+        <div className="flex-shrink-0 h-12 px-4 border-b border-gold/10 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Receipt className="w-4 h-4 text-gold" />
             <span className="text-sm font-semibold text-ivory">
@@ -1361,8 +1362,8 @@ export default function POSPage() {
           </div>
           {cart.length > 0 && !saleResult && (
             <button
-              onClick={() => { setCart([]); setDiscount(''); setNotes(''); setSubmitError(null); }}
-              className="text-xs text-ivory/30 hover:text-red-400 transition-colors"
+              onClick={() => { setCart([]); setDiscount(''); setNotes(''); setCashReceived(''); setShowCheckoutExtras(false); setSubmitError(null); }}
+              className="text-xs text-ivory/35 hover:text-red-400 transition-colors"
             >
               Limpiar
             </button>
@@ -1371,7 +1372,7 @@ export default function POSPage() {
 
         {/* Bloque Cliente y Puntos de fidelidad (siempre disponible, nunca bloquea venta directa) */}
         {!saleResult && (
-          <div className="flex-shrink-0 px-4 py-2.5 border-b border-gold/10 bg-navy/40">
+          <div className="flex-shrink-0 px-3.5 py-2 border-b border-gold/10 bg-navy/40">
             <PosClientLoyaltyBox
               selectedClient={selectedClient}
               onSelectClient={setSelectedClient}
@@ -1393,40 +1394,39 @@ export default function POSPage() {
           </div>
         )}
 
-        {/* Selector de Mesa en vivo (sincronizado con /mesas y KDS) */}
+        {/* Selector de Mesa en vivo (compacto en 1 fila) */}
         {tablesEnabled && tables.length > 0 && !saleResult && (
-          <div className="flex-shrink-0 px-4 py-2.5 border-b border-gold/10 bg-navy/50 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-ivory/60 inline-flex items-center gap-1">
-                <LayoutGrid className="w-3.5 h-3.5 text-gold" /> Destino del pedido
-              </span>
-              <Link href="/mesas" className="text-[11px] text-gold hover:underline">
-                Ver mapa
+          <div className="flex-shrink-0 px-3.5 py-2 border-b border-gold/10 bg-navy/50 space-y-1.5">
+            <div className="flex items-center gap-2">
+              <div className="flex-1 min-w-0">
+                <CustomSelect
+                  value={selectedTableId}
+                  onChange={setSelectedTableId}
+                  placeholder="Mostrador (venta directa)"
+                  buttonClassName="py-1.5 text-xs bg-navy border-gold/25"
+                  options={[
+                    { value: '', label: 'Mostrador (venta directa)' },
+                    ...tables.map((t) => ({
+                      value: t.id,
+                      label: `Mesa ${t.number}${t.label ? ` · ${t.label}` : ''}`,
+                      badge:
+                        t.status === 'FREE'
+                          ? 'Libre'
+                          : t.activeSession
+                            ? fmt(t.activeSession.remainingAmount)
+                            : 'Ocupada',
+                    })),
+                  ]}
+                />
+              </div>
+              <Link href="/mesas" className="text-[11px] font-semibold text-gold hover:underline shrink-0">
+                Mapa
               </Link>
             </div>
-            <CustomSelect
-              value={selectedTableId}
-              onChange={setSelectedTableId}
-              placeholder="Mostrador (venta directa)"
-              buttonClassName="py-2 text-xs bg-navy border-gold/25"
-              options={[
-                { value: '', label: 'Mostrador (venta directa)' },
-                ...tables.map((t) => ({
-                  value: t.id,
-                  label: `Mesa ${t.number}${t.label ? ` · ${t.label}` : ''}`,
-                  badge:
-                    t.status === 'FREE'
-                      ? 'Libre'
-                      : t.activeSession
-                        ? fmt(t.activeSession.remainingAmount)
-                        : 'Ocupada',
-                })),
-              ]}
-            />
             {selectedTable?.activeSession && selectedTable.activeSession.items.length > 0 && (
-              <div className="rounded-xl bg-gold/10 border border-gold/25 px-3 py-2 text-[11px] flex items-center justify-between gap-2">
+              <div className="rounded-xl bg-gold/10 border border-gold/25 px-3 py-1.5 text-[11px] flex items-center justify-between gap-2">
                 <span className="text-ivory/80">
-                  Ya en Mesa {selectedTable.number}: <strong>{selectedTable.activeSession.items.length} ítems</strong>
+                  En Mesa {selectedTable.number}: <strong>{selectedTable.activeSession.items.length} ítems</strong>
                 </span>
                 <span className="font-extrabold text-gold tabular-nums">
                   {fmt(selectedTable.activeSession.remainingAmount)}
@@ -2248,214 +2248,223 @@ export default function POSPage() {
               )}
             </div>
 
-            {/* ── SUMMARY + PAYMENT ────────────────────────────── */}
+            </div>
+
+            {/* ── CHECKOUT FIJO INFERIOR (sin scroll para cobrar) ── */}
             {(cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
-              <div className="border-t border-gold/10 px-4 pt-3 pb-4 space-y-3">
+              <div className="flex-shrink-0 border-t border-gold/15 bg-navy-light px-4 py-3 space-y-2.5">
 
-                {/* Totals */}
-                <div className="space-y-2">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-ivory/40">Subtotal</span>
-                    <span className="text-ivory tabular-nums">{fmt(subtotal)}</span>
-                  </div>
+                {/* Panel desplegable de opciones secundarias: Descuento, Promos, Vuelto, Nota */}
+                {showCheckoutExtras && (
+                  <div className="rounded-xl bg-navy/70 border border-gold/20 p-3 space-y-2.5 max-h-[38vh] overflow-y-auto">
+                    <div className={clsx('grid gap-2', promotions.length > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
+                      {promotions.length > 0 && (
+                        <div data-tour="pos-promos" className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[11px] font-medium text-gold flex items-center gap-1">
+                              <Percent className="w-3 h-3" /> Descuentos
+                            </label>
+                            {promosDiscountTotal > 0 && (
+                              <span className="text-[11px] font-semibold text-emerald-400 tabular-nums">
+                                -{fmt(promosDiscountTotal)}
+                              </span>
+                            )}
+                          </div>
+                          <CustomMultiSelect
+                            values={appliedPromoIds}
+                            onChange={handlePromosChange}
+                            placeholder="Seleccionar..."
+                            searchable={promotions.length > 5}
+                            options={promotions.map((p) => ({
+                              value: p.id,
+                              label: p.name,
+                              badge: p.type === 'PERCENTAGE' ? `${Number(p.value)}%` : fmt(Number(p.value)),
+                              sublabel: p.minPurchase ? `Mín. ${fmt(Number(p.minPurchase))}` : undefined,
+                            }))}
+                          />
+                        </div>
+                      )}
 
-                  {/* Promociones + Descuento manual lado a lado para mejor distribución */}
-                  <div className={clsx('grid gap-2.5', promotions.length > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
-                    {promotions.length > 0 && (
-                      <div data-tour="pos-promos" className="space-y-1">
+                      <div className="space-y-1">
                         <div className="flex items-center justify-between">
-                          <label className="text-[11px] font-medium text-gold flex items-center gap-1">
-                            <Percent className="w-3 h-3" /> Promociones
-                          </label>
-                          {promosDiscountTotal > 0 && (
-                            <span className="text-[11px] font-semibold text-emerald-400 tabular-nums">
-                              -{fmt(promosDiscountTotal)}
+                          <label className="text-[11px] text-ivory/50">Desc. manual ($)</label>
+                          {discountAmount > 0 && (
+                            <span className="text-[11px] text-red-400 font-semibold tabular-nums">
+                              -{fmt(discountAmount)}
                             </span>
                           )}
                         </div>
-                        <CustomMultiSelect
-                          values={appliedPromoIds}
-                          onChange={handlePromosChange}
-                          placeholder="Seleccionar promos..."
-                          searchable={promotions.length > 5}
-                          options={promotions.map((p) => ({
-                            value: p.id,
-                            label: p.name,
-                            badge: p.type === 'PERCENTAGE' ? `${Number(p.value)}%` : fmt(Number(p.value)),
-                            sublabel: p.minPurchase ? `Mín. ${fmt(Number(p.minPurchase))}` : undefined,
-                          }))}
-                        />
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={subtotal}
+                            value={discount}
+                            onChange={(e) => setDiscount(e.target.value)}
+                            placeholder="0"
+                            className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-xs rounded-xl pl-7 pr-3 py-1.5 outline-none text-right tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {paymentMethod === 'CASH' && (
+                      <div className="space-y-1.5 pt-1 border-t border-ivory/10">
+                        <div className="flex items-center gap-2">
+                          <label className="text-[11px] text-ivory/50 flex-shrink-0">Recibido</label>
+                          <div className="relative flex-1">
+                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
+                            <input
+                              type="number" min={0}
+                              value={cashReceived}
+                              onChange={(e) => setCashReceived(e.target.value)}
+                              placeholder={String(Math.ceil(total / 100) * 100)}
+                              className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-xs font-semibold rounded-lg pl-6 pr-8 py-1.5 outline-none text-right tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            />
+                            {cashReceived !== '' && (
+                              <button
+                                type="button"
+                                onClick={() => setCashReceived('')}
+                                title="Limpiar monto"
+                                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded bg-white/10 hover:bg-red-500/20 text-ivory/60 hover:text-red-300 flex items-center justify-center"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-5 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setCashReceived(String(total))}
+                            className="text-[10px] font-bold py-1 rounded-lg bg-white/5 hover:bg-gold/15 text-ivory/75 hover:text-gold border border-gold/15"
+                          >
+                            Exacto
+                          </button>
+                          {[1000, 5000, 10000, 20000].map((bill) => (
+                            <button
+                              key={bill}
+                              type="button"
+                              onClick={() => setCashReceived(String((parseFloat(cashReceived) || 0) + bill))}
+                              className="text-[10px] font-bold py-1 rounded-lg bg-gold/10 hover:bg-gold/20 text-gold border border-gold/20 tabular-nums"
+                            >
+                              +{bill / 1000}k
+                            </button>
+                          ))}
+                        </div>
+                        {change !== null && (
+                          <div
+                            className={clsx(
+                              'flex items-center justify-between px-3 py-1.5 rounded-lg border text-xs',
+                              change < 0
+                                ? 'bg-red-500/12 border-red-500/30 text-red-300'
+                                : 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300',
+                            )}
+                          >
+                            <span className="font-bold uppercase text-[11px]">{change < 0 ? 'Falta' : 'Vuelto'}</span>
+                            <span className="text-base font-extrabold tabular-nums">{fmt(Math.abs(change))}</span>
+                          </div>
+                        )}
                       </div>
                     )}
 
-                    {/* Discount row (descuento manual adicional) */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <label className="text-[11px] text-ivory/50">Desc. manual ($)</label>
-                        {discountAmount > 0 && (
-                          <span className="text-[11px] text-red-400 font-semibold tabular-nums">
-                            -{fmt(discountAmount)}
-                          </span>
-                        )}
-                      </div>
-                      <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={subtotal}
-                          value={discount}
-                          onChange={(e) => setDiscount(e.target.value)}
-                          placeholder="0"
-                          className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl pl-7 pr-3 py-2 outline-none text-right transition-colors tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                        />
-                      </div>
+                    <input
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Nota de la venta (opcional)..."
+                      className="w-full bg-white/5 border border-gold/10 focus:border-gold/30 text-ivory/90 placeholder-ivory/25 text-xs rounded-lg px-3 py-1.5 outline-none"
+                    />
+
+                    {subscription?.hasCashRegister && openRegisters.length > 1 && (
+                      <CustomSelect
+                        value={selectedCashRegisterId ?? ''}
+                        onChange={(val) => {
+                          setSelectedCashRegisterId(val || null);
+                          try { localStorage.setItem('pos_cash_register_id', val); } catch {}
+                        }}
+                        options={openRegisters.map((r) => ({
+                          value: r.id,
+                          label: r.terminalName || 'Caja Principal',
+                        }))}
+                        buttonClassName="py-1.5 text-xs font-semibold text-gold bg-navy border-gold/20"
+                      />
+                    )}
+                  </div>
+                )}
+
+                {/* Fila Total + toggle compacto de Opciones/Vuelto/Descuento */}
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-ivory/50 uppercase tracking-wider">Total</span>
+                      {(discountAmount > 0 || promosDiscountTotal > 0) && (
+                        <span className="text-[10px] font-semibold text-emerald-400">
+                          (-{fmt(discountAmount + promosDiscountTotal)})
+                        </span>
+                      )}
                     </div>
+                    <span className="text-2xl font-extrabold text-gold tabular-nums leading-tight block">
+                      {fmt(total)}
+                    </span>
                   </div>
 
-                  {/* Total */}
-                  <div className="flex items-center justify-between pt-2 border-t border-gold/10">
-                    <span className="text-sm font-bold text-ivory">Total</span>
-                    <span className="text-2xl font-extrabold text-gold tabular-nums">{fmt(total)}</span>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCheckoutExtras((v) => !v)}
+                    className={clsx(
+                      'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold transition-colors',
+                      showCheckoutExtras || discountAmount > 0 || notes.trim() || cashReceived !== '' || appliedPromoIds.length > 0
+                        ? 'bg-gold/15 border-gold/35 text-gold'
+                        : 'bg-white/5 border-ivory/15 text-ivory/65 hover:text-ivory hover:border-gold/30',
+                    )}
+                  >
+                    <Percent className="w-3 h-3" />
+                    {showCheckoutExtras ? 'Ocultar' : 'Vuelto / Desc / Nota'}
+                  </button>
                 </div>
 
-                {/* Payment method */}
-                <div className="grid grid-cols-3 gap-2">
+                {/* Resumen rápido de vuelto si ya se ingresó y el panel está cerrado */}
+                {!showCheckoutExtras && paymentMethod === 'CASH' && change !== null && (
+                  <div
+                    className={clsx(
+                      'flex items-center justify-between px-3 py-1 rounded-lg border text-xs',
+                      change < 0
+                        ? 'bg-red-500/12 border-red-500/30 text-red-300'
+                        : 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300',
+                    )}
+                  >
+                    <span className="font-semibold">{change < 0 ? 'Falta' : 'Vuelto'}</span>
+                    <span className="font-extrabold tabular-nums">{fmt(Math.abs(change))}</span>
+                  </div>
+                )}
+
+                {/* Medio de pago compacto en 1 fila */}
+                <div className="grid grid-cols-3 gap-1.5">
                   {PAYMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
                     <button
                       key={value}
+                      type="button"
                       onClick={() => setPaymentMethod(value)}
                       className={clsx(
-                        'flex flex-col items-center gap-1.5 py-2.5 rounded-xl text-xs font-medium transition-all border',
+                        'flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition-all border',
                         paymentMethod === value
-                          ? 'bg-gold/15 border-gold/35 text-gold'
-                          : 'bg-white/5 border-gold/10 text-ivory/40 hover:text-ivory/70 hover:border-gold/20',
+                          ? 'bg-gold/15 border-gold/40 text-gold'
+                          : 'bg-white/5 border-gold/10 text-ivory/50 hover:text-ivory hover:border-gold/20',
                       )}
                     >
-                      <Icon className="w-4 h-4" />
-                      {label}
+                      <Icon className="w-3.5 h-3.5" />
+                      <span className="truncate">{label}</span>
                     </button>
                   ))}
                 </div>
 
-                {/* Cash received / change — only for CASH */}
-                {paymentMethod === 'CASH' && (
-                  <div className="bg-white/3 border border-gold/10 rounded-xl p-3 space-y-2">
-                    <div className="flex items-center gap-2">
-                      <label className="text-xs text-ivory/50 flex-shrink-0">Monto recibido</label>
-                      <div className="relative flex-1">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
-                        <input
-                          type="number" min={0}
-                          value={cashReceived}
-                          onChange={(e) => setCashReceived(e.target.value)}
-                          placeholder={String(Math.ceil(total / 100) * 100)}
-                          className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm font-semibold rounded-xl pl-7 pr-9 py-2 outline-none text-right transition-colors tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                        />
-                        {cashReceived !== '' && (
-                          <button
-                            type="button"
-                            onClick={() => setCashReceived('')}
-                            title="Limpiar monto recibido"
-                            aria-label="Limpiar monto recibido"
-                            className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg bg-white/10 hover:bg-red-500/20 text-ivory/60 hover:text-red-300 flex items-center justify-center transition-colors"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    {/* Botones rápidos de billetes (única fila, sin duplicar) */}
-                    <div className="grid grid-cols-5 gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setCashReceived(String(total))}
-                        className="text-[11px] font-bold py-1.5 rounded-lg bg-white/5 hover:bg-gold/15 text-ivory/75 hover:text-gold border border-gold/15 transition-colors"
-                      >
-                        Exacto
-                      </button>
-                      {[1000, 5000, 10000, 20000].map((bill) => (
-                        <button
-                          key={bill}
-                          type="button"
-                          onClick={() => setCashReceived(String((parseFloat(cashReceived) || 0) + bill))}
-                          className="text-[11px] font-bold py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 text-gold border border-gold/20 transition-colors tabular-nums"
-                        >
-                          +{bill / 1000}k
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Vuelto / Falta bien destacado */}
-                    {change !== null && (
-                      <div
-                        className={clsx(
-                          'flex items-center justify-between px-3.5 py-2 rounded-xl border',
-                          change < 0
-                            ? 'bg-red-500/12 border-red-500/30 text-red-300'
-                            : 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300',
-                        )}
-                      >
-                        <span className="text-xs font-bold uppercase tracking-wide">
-                          {change < 0 ? 'Falta' : 'Vuelto'}
-                        </span>
-                        <span className="text-xl font-extrabold tabular-nums">
-                          {fmt(Math.abs(change))}
-                        </span>
-                      </div>
-                    )}
-
-                    {isTabletMode && (
-                      <div className="pt-1">
-                        <TouchNumpad
-                          compact
-                          quickAmounts={[]}
-                          value={cashReceived}
-                          onChange={setCashReceived}
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Notes libres (#06 — sincronizado y limpio, sin pisar con promos) */}
-                <div className="space-y-1">
-                  <label className="text-[11px] text-ivory/45 block">Nota libre de la venta (opcional)</label>
-                  <input
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Ej: Cliente pidió factura, entrega a domicilio..."
-                    className="w-full bg-white/5 border border-gold/10 focus:border-gold/30 text-ivory/90 placeholder-ivory/25 text-xs rounded-xl px-3.5 py-2 outline-none transition-colors"
-                  />
-                </div>
-
-                {/* Selector de caja activa (Multi-Caja Concurrente) */}
-                {subscription?.hasCashRegister && openRegisters.length > 1 && (
-                  <div className="space-y-1">
-                    <span className="text-[11px] text-ivory/55 font-medium block">Caja activa</span>
-                    <CustomSelect
-                      value={selectedCashRegisterId ?? ''}
-                      onChange={(val) => {
-                        setSelectedCashRegisterId(val || null);
-                        try { localStorage.setItem('pos_cash_register_id', val); } catch {}
-                      }}
-                      options={openRegisters.map((r) => ({
-                        value: r.id,
-                        label: r.terminalName || 'Caja Principal',
-                      }))}
-                      buttonClassName="py-1.5 text-xs font-semibold text-gold bg-navy border-gold/20"
-                    />
-                  </div>
-                )}
-
-                {/* Alerta preventiva si caja cerrada (#11) */}
+                {/* Alerta compacta de caja cerrada */}
                 {subscription?.hasCashRegister && cashOpen === false && (
-                  <div className="flex items-center justify-between gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Wallet className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                      <p className="text-[11px] text-amber-300 leading-tight">La caja del día está cerrada.</p>
-                    </div>
+                  <div className="flex items-center justify-between gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-1.5">
+                    <span className="text-[11px] text-amber-300 inline-flex items-center gap-1.5">
+                      <Wallet className="w-3.5 h-3.5 flex-shrink-0" /> Caja cerrada
+                    </span>
                     <button
                       type="button"
                       onClick={() => setCashAlertOpen(true)}
@@ -2466,31 +2475,24 @@ export default function POSPage() {
                   </div>
                 )}
 
-                {/* Error */}
                 {submitError && (
-                  <div className="flex items-start gap-2 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
-                    <AlertCircle className="w-3.5 h-3.5 text-red-400 flex-shrink-0 mt-0.5" />
-                    <p className="text-xs text-red-400 leading-relaxed">{submitError}</p>
+                  <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
+                    <p className="text-[11px] text-red-400 truncate">{submitError}</p>
                   </div>
                 )}
-              </div>
-            )}
-            </div>
 
-            {/* Footer fijo inferior: botones de Cobro / Mesa siempre visibles sin desborde */}
-            {(cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
-              <div className="flex-shrink-0 border-t border-gold/15 bg-navy-light px-4 py-3">
                 {selectedTable ? (
-                  <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
                     {cart.length > 0 && (
                       <button
                         type="button"
                         onClick={handleSendCartToTable}
                         disabled={sendingToTable || isProcessing}
-                        className="w-full min-h-[44px] bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-navy font-extrabold text-sm py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
+                        className="min-h-[44px] bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-navy font-extrabold text-xs py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5"
                       >
                         {sendingToTable ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChefHat className="w-4 h-4" />}
-                        Enviar a Mesa {selectedTable.number} y KDS
+                        Enviar a Mesa
                       </button>
                     )}
                     <button
@@ -2498,47 +2500,54 @@ export default function POSPage() {
                       data-tour="pos-checkout"
                       onClick={handleCheckoutSelectedTable}
                       disabled={isProcessing || sendingToTable || (cart.length === 0 && !selectedTable.activeSession)}
-                      className="w-full min-h-[44px] bg-gold hover:bg-gold-light active:scale-[0.99] disabled:opacity-40 text-navy font-bold text-sm py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-gold/20"
+                      className={clsx(
+                        'min-h-[44px] bg-gold hover:bg-gold-light active:scale-[0.99] disabled:opacity-40 text-navy font-bold text-xs py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-gold/20',
+                        cart.length === 0 && 'col-span-2',
+                      )}
                     >
                       {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                      Cobrar Mesa {selectedTable.number} ({fmt((selectedTable.activeSession?.remainingAmount ?? 0) + total)})
+                      Cobrar {fmt((selectedTable.activeSession?.remainingAmount ?? 0) + total)}
                     </button>
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {pedidosEnabled && (
-                      <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.04] border border-ivory/10 hover:border-gold/30 cursor-pointer select-none transition-colors">
-                        <span className="inline-flex items-center gap-2 text-xs font-semibold text-ivory/85">
-                          <ChefHat className="w-3.5 h-3.5 text-gold" />
-                          Agregar a Pedidos
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={sendToOrders}
-                          onChange={(e) => setSendToOrders(e.target.checked)}
-                          className="w-4 h-4 accent-gold cursor-pointer"
-                        />
-                      </label>
-                    )}
-                    {billingEnabled && (
-                      <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-ivory/10 hover:border-sky-400/35 cursor-pointer select-none transition-colors">
-                        <span className="inline-flex items-center gap-2 text-xs font-semibold text-ivory/75">
-                          <Receipt className="w-3.5 h-3.5 text-sky-400" />
-                          Facturar en ARCA al cobrar
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={autoInvoiceArca}
-                          onChange={(e) => setAutoInvoiceArca(e.target.checked)}
-                          className="w-4 h-4 accent-sky-400 cursor-pointer"
-                        />
-                      </label>
+                    {(pedidosEnabled || billingEnabled) && (
+                      <div className={clsx('grid gap-1.5', pedidosEnabled && billingEnabled ? 'grid-cols-2' : 'grid-cols-1')}>
+                        {pedidosEnabled && (
+                          <label className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] border border-ivory/10 hover:border-gold/30 cursor-pointer select-none transition-colors">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ivory/85 truncate">
+                              <ChefHat className="w-3.5 h-3.5 text-gold shrink-0" />
+                              A Pedidos
+                            </span>
+                            <input
+                              type="checkbox"
+                              checked={sendToOrders}
+                              onChange={(e) => setSendToOrders(e.target.checked)}
+                              className="w-3.5 h-3.5 accent-gold cursor-pointer shrink-0"
+                            />
+                          </label>
+                        )}
+                        {billingEnabled && (
+                          <label className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-ivory/10 hover:border-sky-400/35 cursor-pointer select-none transition-colors">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ivory/75 truncate">
+                              <Receipt className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                              ARCA
+                            </span>
+                            <input
+                              type="checkbox"
+                              checked={autoInvoiceArca}
+                              onChange={(e) => setAutoInvoiceArca(e.target.checked)}
+                              className="w-3.5 h-3.5 accent-sky-400 cursor-pointer shrink-0"
+                            />
+                          </label>
+                        )}
+                      </div>
                     )}
                     <button
                       data-tour="pos-checkout"
                       onClick={() => (isSimplifiedMode ? setConfirmSimpleCharge(true) : handleProcessSale(false))}
                       disabled={isProcessing || cart.length === 0}
-                      className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-bold py-3 rounded-xl transition-colors shadow-lg shadow-gold/20"
+                      className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-extrabold py-3 rounded-xl transition-colors shadow-lg shadow-gold/20"
                     >
                       {isProcessing ? (
                         <>

@@ -883,7 +883,7 @@ export default function SettingsPage() {
   const activeSectionMeta = settingsSections.find((s) => s.id === activeSection) ?? null;
 
   return (
-    <div className="space-y-6 max-w-3xl pb-24 md:pb-16 animate-fade-in">
+    <div className={`space-y-5 pb-16 animate-fade-in ${activeSection === null ? 'w-full' : 'w-full max-w-5xl'}`}>
 
       {/* Header */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -955,9 +955,9 @@ export default function SettingsPage() {
         )}
       </div>
 
-      {/* Hub principal de subconfiguraciones */}
+      {/* Hub principal de subconfiguraciones — aprovecha el viewport completo sin scroll vertical */}
       {activeSection === null && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {settingsSections.map((sec) => {
             const Icon = sec.icon;
             return (
@@ -965,24 +965,24 @@ export default function SettingsPage() {
                 key={sec.id}
                 type="button"
                 onClick={() => setActiveSection(sec.id)}
-                className="group text-left rounded-2xl bg-navy-light hover:bg-white/[0.06] border border-gold/15 hover:border-gold/40 p-5 flex flex-col justify-between gap-4 transition-all active:scale-[0.99]"
+                className="group text-left rounded-2xl bg-navy-light hover:bg-white/[0.06] border border-gold/15 hover:border-gold/40 p-4 flex flex-col justify-between gap-3 transition-all active:scale-[0.99]"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="w-11 h-11 rounded-xl bg-gold/10 border border-gold/25 flex items-center justify-center text-gold flex-shrink-0">
-                    <Icon className="w-5 h-5" />
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-gold/10 border border-gold/25 flex items-center justify-center text-gold flex-shrink-0">
+                    <Icon className="w-4 h-4" />
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-ivory/10 text-[10px] font-semibold text-ivory/65 truncate max-w-[130px]">
+                  <div className="flex items-center gap-1">
+                    <span className="px-2 py-0.5 rounded-full bg-white/5 border border-ivory/10 text-[10px] font-semibold text-ivory/65 truncate max-w-[120px]">
                       {sec.badge}
                     </span>
                     <ChevronRight className="w-4 h-4 text-ivory/30 group-hover:text-gold group-hover:translate-x-0.5 transition-all" />
                   </div>
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-ivory group-hover:text-gold transition-colors">
+                  <h3 className="text-sm font-bold text-ivory group-hover:text-gold transition-colors leading-snug">
                     {sec.title}
                   </h3>
-                  <p className="text-xs text-ivory/50 mt-1 leading-relaxed">
+                  <p className="text-[11px] text-ivory/50 mt-1 leading-relaxed line-clamp-2">
                     {sec.desc}
                   </p>
                 </div>

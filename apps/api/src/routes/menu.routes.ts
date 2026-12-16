@@ -28,7 +28,8 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       select: {
         id: true, name: true, slug: true, address: true, phone: true, isActive: true,
         operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true,
-        menuAccentColor: true, menuSortMode: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true,
+        menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true,
+        menuSortMode: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true,
         businessHours: true,
         subscription: { select: { plan: true, hasOnlineOrders: true } },
       },
@@ -68,6 +69,8 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           description: true,
           imageUrl: true,
           menuTags: true,
+          extraCategoryIds: true,
+          isPromo: true,
           featured: true,
           price: true,
           stock: true,
@@ -96,11 +99,24 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       }),
     ]);
 
-    // Categorías presentes en los productos visibles de la carta (evita mostrar categorías vacías si se agotó todo el stock)
+    // Categorías presentes en los productos visibles de la carta (principales + adicionales)
     const catMap = new Map<string, { id: string; name: string }>();
+    const missingExtraIds = new Set<string>();
     for (const p of products) {
       if (p.category && !catMap.has(p.category.id)) {
         catMap.set(p.category.id, p.category);
+      }
+      for (const ecId of p.extraCategoryIds ?? []) {
+        if (ecId && !catMap.has(ecId)) missingExtraIds.add(ecId);
+      }
+    }
+    if (missingExtraIds.size > 0) {
+      const extraCats = await prisma.category.findMany({
+        where: { tenantId: tenant.id, id: { in: Array.from(missingExtraIds) } },
+        select: { id: true, name: true },
+      });
+      for (const c of extraCats) {
+        catMap.set(c.id, c);
       }
     }
     const categories = Array.from(catMap.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -750,9 +766,11 @@ const menuItemSchema = z.object({
   description:            z.string().trim().max(500).optional().nullable(),
   price:                  z.number().nonnegative('Precio inválido'),
   categoryId:             z.string().optional(),
+  extraCategoryIds:       z.array(z.string()).max(12).optional().default([]),
   newCategoryName:        z.string().trim().min(2).max(60).optional(),
   imageUrl:               z.string().max(1_500_000).optional().nullable(),
   menuTags:               z.array(z.string().trim().max(30)).optional().default([]),
+  isPromo:                z.boolean().optional().default(false),
   featured:               z.boolean().optional().default(false),
   isActive:               z.boolean().optional().default(true),
   isAvailable:            z.boolean().optional().default(true),
@@ -787,7 +805,7 @@ router.get('/items', async (req: Request, res: Response) => {
         orderBy,
         select: {
           id: true, name: true, description: true, imageUrl: true,
-          menuTags: true, featured: true, price: true, isActive: true,
+          menuTags: true, extraCategoryIds: true, isPromo: true, featured: true, price: true, isActive: true,
           isAvailable: true, menuSortOrder: true, trackMenuStock: true, menuStock: true,
           menuLowStockThreshold: true, allowNegativeMenuStock: true,
           categoryId: true, category: { select: { id: true, name: true } },
@@ -887,6 +905,8 @@ router.post('/items', async (req: Request, res: Response) => {
         description:            data.description || null,
         imageUrl:               data.imageUrl || null,
         menuTags:               data.menuTags,
+        extraCategoryIds:       Array.from(new Set((data.extraCategoryIds ?? []).filter((id) => id && id !== categoryId))),
+        isPromo:                data.isPromo,
         featured:               data.featured,
         price:                  data.price,
         stock:                  999,
@@ -956,6 +976,12 @@ router.patch('/items/:id', async (req: Request, res: Response) => {
         ...(data.description !== undefined && { description: data.description || null }),
         ...(data.imageUrl !== undefined && { imageUrl: data.imageUrl || null }),
         ...(data.menuTags !== undefined && { menuTags: data.menuTags }),
+        ...(data.extraCategoryIds !== undefined && {
+          extraCategoryIds: Array.from(
+            new Set(data.extraCategoryIds.filter((id) => id && id !== (categoryId ?? existing.categoryId))),
+          ),
+        }),
+        ...(data.isPromo !== undefined && { isPromo: data.isPromo }),
         ...(data.featured !== undefined && { featured: data.featured }),
         ...(data.price !== undefined && { price: data.price }),
         ...(data.isActive !== undefined && { isActive: data.isActive }),

@@ -136,6 +136,15 @@
     background-color: rgba(239, 186, 52, 0.22);
     color: #efba34;
   }
+  html.light select {
+    color-scheme: light;
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+  html.light select option {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
 }
 
 /* ── Circular expanding theme transition (View Transitions API) ── */
@@ -174,14 +183,14 @@ html.theme-transitioning *::after {
     color-scheme: dark;
   }
 
-  /* ── Light theme — Crisp Daylight Editorial (High Legibility WCAG AA) ── */
+  /* ── Light theme — Soft Warm Slate & Crisp White Cards (Easy on Eyes, WCAG AA+) ── */
   html.light {
-    --color-navy:         244 246 249;
-    --color-navy-light:   255 255 255;
-    --color-navy-muted:   232 236 242;
-    --color-gold:         161 98 7;
-    --color-gold-dark:    120 72 4;
-    --color-gold-light:   194 120 12;
+    --color-navy:         236 240 245;
+    --color-navy-light:   252 253 255;
+    --color-navy-muted:   223 229 238;
+    --color-gold:         146 86 6;
+    --color-gold-dark:    112 64 4;
+    --color-gold-light:   180 108 10;
     --color-maroon:       127 29 29;
     --color-maroon-light: 153 27 27;
     --color-ivory:        15 23 42;
@@ -208,31 +217,52 @@ html.theme-transitioning *::after {
 
   /* Premium depth & high-contrast legibility in Light mode */
   html.light body {
-    background-image: radial-gradient(ellipse 80% 50% at 50% -15%, rgb(217 150 18 / 0.08), transparent 60%);
+    background-image: none;
+    background-color: rgb(236 240 245);
   }
-  html.light .bg-gold.text-navy {
+  html.light .bg-gold.text-navy,
+  html.light .bg-gold.text-navy * {
     color: #ffffff !important;
   }
   html.light .bg-white\/5,
-  html.light .bg-white\/3 {
-    background-color: rgb(15 23 42 / 0.04) !important;
+  html.light .bg-white\/3,
+  html.light .bg-white\/\[0\.02\],
+  html.light .bg-white\/\[0\.03\],
+  html.light .bg-white\/\[0\.04\] {
+    background-color: rgb(15 23 42 / 0.045) !important;
   }
   html.light .bg-white\/10,
   html.light .hover\:bg-white\/10:hover,
-  html.light .hover\:bg-white\/5:hover {
-    background-color: rgb(15 23 42 / 0.08) !important;
+  html.light .hover\:bg-white\/5:hover,
+  html.light .hover\:bg-white\/\[0\.06\]:hover {
+    background-color: rgb(15 23 42 / 0.085) !important;
   }
   html.light .bg-navy-light {
-    border-color: rgb(15 23 42 / 0.1) !important;
+    background-color: #ffffff;
+    border-color: rgb(15 23 42 / 0.12) !important;
     box-shadow:
-      0 1px 2px 0 rgb(15 23 42 / 0.05),
-      0 6px 20px -6px rgb(15 23 42 / 0.08);
+      0 1px 2px 0 rgb(15 23 42 / 0.06),
+      0 4px 14px -4px rgb(15 23 42 / 0.07);
+  }
+  html.light .bg-navy\/60,
+  html.light .bg-navy\/70,
+  html.light .bg-navy\/80,
+  html.light .bg-navy\/90 {
+    background-color: rgb(241 245 249 / 0.92) !important;
+  }
+  html.light input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+  html.light textarea {
+    background-color: #ffffff !important;
+    border-color: rgb(148 163 184 / 0.55) !important;
+    color: #0f172a !important;
   }
   html.light .border-gold\/10,
   html.light .border-gold\/15,
+  html.light .border-gold\/20,
   html.light .border-ivory\/10,
+  html.light .border-ivory\/15,
   html.light .border-white\/10 {
-    border-color: rgb(15 23 42 / 0.13) !important;
+    border-color: rgb(15 23 42 / 0.14) !important;
   }
   html.light .text-ivory\/20,
   html.light .text-ivory\/25,
@@ -250,15 +280,18 @@ html.theme-transitioning *::after {
   }
   html.light .text-ivory\/70,
   html.light .text-ivory\/75,
-  html.light .text-ivory\/80 {
+  html.light .text-ivory\/80,
+  html.light .text-ivory\/85 {
     color: rgb(30 41 59) !important;
   }
   html.light .placeholder-ivory\/20::placeholder,
-  html.light .placeholder\:text-ivory\/25::placeholder {
+  html.light .placeholder\:text-ivory\/25::placeholder,
+  html.light .placeholder\:text-ivory\/30::placeholder,
+  html.light .placeholder\:text-ivory\/35::placeholder {
     color: rgb(100 116 139) !important;
   }
 
-  /* Alto contraste para badges y etiquetas de planes en modo claro */
+  /* Alto contraste para badges y estados semánticos en modo claro */
   html.light .text-sky-300,
   html.light .text-sky-400 {
     color: rgb(3 105 161) !important;
@@ -273,11 +306,18 @@ html.theme-transitioning *::after {
   html.light .text-purple-400 {
     color: rgb(107 33 168) !important;
   }
-  html.light .text-emerald-300 {
+  html.light .text-emerald-300,
+  html.light .text-emerald-400,
+  html.light .text-green-400 {
     color: rgb(4 120 87) !important;
   }
-  html.light .text-amber-300 {
+  html.light .text-amber-300,
+  html.light .text-amber-400 {
     color: rgb(180 83 9) !important;
+  }
+  html.light .text-red-300,
+  html.light .text-red-400 {
+    color: rgb(185 28 28) !important;
   }
 
   /* Better focus ring for accessibility across all ages */

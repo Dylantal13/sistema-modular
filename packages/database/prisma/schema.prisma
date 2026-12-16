@@ -107,6 +107,12 @@ model Tenant {
   menuBannerUrl      String?  @db.Text
   menuSubtitle       String?
   menuAccentColor    String?
+  /// Tema visual de la Carta Pública: DARK | LIGHT
+  menuTheme          String   @default("DARK")
+  /// Título editable de la sección destacada de promociones en la Carta Pública
+  menuPromoTitle     String   @default("Promociones")
+  /// Etiquetas personalizables de productos por comercio (adaptadas al rubro)
+  customProductTags  String[] @default([])
   /// Color principal de la interfaz del sistema POS/Dashboard (hex, ej. #f5ba46)
   themeAccentColor   String?
   /// Orden de productos en Carta Digital: CUSTOM | PRICE_ASC
@@ -389,6 +395,10 @@ model Product {
   imageUrl    String?
   /// Etiquetas para Carta Digital (Destacado, Veggie, Sin TACC, Picante, etc.)
   menuTags    String[] @default([])
+  /// Categorías adicionales elegidas para el producto (además de categoryId)
+  extraCategoryIds String[] @default([])
+  /// Marca el producto en la sección especial "Promociones" arriba de la Carta Pública
+  isPromo     Boolean  @default(false)
   /// Destacado en el carrusel principal de la Carta Digital
   featured    Boolean  @default(false)
   /// Disponibilidad rápida en vivo para Carta / POS / KDS (true = Disponible, false = Agotado hoy)

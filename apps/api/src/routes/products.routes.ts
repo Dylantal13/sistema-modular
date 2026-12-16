@@ -10,6 +10,7 @@ router.use(authenticate, tenantGuard);
 
 const productSchema = z.object({
   categoryId:       z.string().cuid(),
+  extraCategoryIds: z.array(z.string()).max(12).optional(),
   name:             z.string().min(1),
   description:      z.string().optional(),
   sku:              z.string().optional(),
@@ -20,6 +21,9 @@ const productSchema = z.object({
   isService:        z.boolean().optional(),
   isInternalSupply: z.boolean().optional(),
   showInMenu:       z.boolean().optional(),
+  isPromo:          z.boolean().optional(),
+  featured:         z.boolean().optional(),
+  menuTags:         z.array(z.string().trim().max(30)).max(15).optional(),
   durationMin:      z.number().int().positive().nullable().optional(),
   imageUrl:         z.string().max(4_000_000).nullable().optional(),
 });
@@ -105,7 +109,7 @@ router.get('/', async (req: Request, res: Response) => {
       deletedAt: null,
       ...scopeFilter,
       ...(search   ? { name: { contains: search, mode: 'insensitive' as const } } : {}),
-      ...(category ? { categoryId: category } : {}),
+      ...(category ? { OR: [{ categoryId: category }, { extraCategoryIds: { has: category } }] } : {}),
       ...(typeFilter === 'SERVICE' ? { isService: true } : typeFilter === 'PRODUCT' ? { isService: false } : {}),
       ...(!forSale && supplyFilter === 'SALE'
         ? { isInternalSupply: false }
@@ -212,6 +216,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     const product = await prisma.product.create({
       data: {
         ...data,
+        extraCategoryIds: Array.from(new Set((data.extraCategoryIds ?? []).filter((id) => id && id !== data.categoryId))),
         tenantId,
         scope: 'INVENTORY',
         price: data.price,
@@ -335,7 +340,14 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
       return;
     }
     const data = productSchema.partial().parse(req.body);
-    const updated = await prisma.product.update({ where: { id: req.params.id }, data });
+    const nextCatId = data.categoryId ?? existing.categoryId;
+    const cleanData = {
+      ...data,
+      ...(data.extraCategoryIds !== undefined
+        ? { extraCategoryIds: Array.from(new Set(data.extraCategoryIds.filter((id) => id && id !== nextCatId))) }
+        : {}),
+    };
+    const updated = await prisma.product.update({ where: { id: req.params.id }, data: cleanData });
     await prisma.auditLog.create({
       data: {
         tenantId,
