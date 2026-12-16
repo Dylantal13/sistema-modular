@@ -132,8 +132,20 @@ export default function VirtualKeyboard() {
         setActiveEl(target);
         setMode(detectMode(target));
         setPreviewVal(target.value);
-        updateTriggerPos(target);
+        if (target.getAttribute('data-vk-inline') === 'true') {
+          setTriggerPos(null);
+        } else {
+          updateTriggerPos(target);
+        }
       }
+    };
+
+    const onFocusOut = () => {
+      setTimeout(() => {
+        if (!isEditableField(document.activeElement)) {
+          setTriggerPos(null);
+        }
+      }, 120);
     };
 
     const onInput = (e: Event) => {
@@ -152,15 +164,21 @@ export default function VirtualKeyboard() {
         setActiveEl(el);
         setMode(detail?.mode ?? detectMode(el));
         setPreviewVal(el.value);
-        updateTriggerPos(el);
+        if (el.getAttribute('data-vk-inline') === 'true') {
+          setTriggerPos(null);
+        } else {
+          updateTriggerPos(el);
+        }
         setOpen(true);
       }
     };
 
     const onViewportChange = () => {
       syncPortalTarget();
-      if (activeElRef.current) {
+      if (activeElRef.current && activeElRef.current.getAttribute('data-vk-inline') !== 'true') {
         updateTriggerPos(activeElRef.current);
+      } else {
+        setTriggerPos(null);
       }
     };
 
@@ -169,6 +187,7 @@ export default function VirtualKeyboard() {
     };
 
     document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('focusout', onFocusOut, true);
     document.addEventListener('input', onInput, true);
     document.addEventListener('fullscreenchange', onViewportChange);
     window.addEventListener('virtual-keyboard:open', onCustomOpen);
@@ -178,6 +197,7 @@ export default function VirtualKeyboard() {
 
     return () => {
       document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('focusout', onFocusOut, true);
       document.removeEventListener('input', onInput, true);
       document.removeEventListener('fullscreenchange', onViewportChange);
       window.removeEventListener('virtual-keyboard:open', onCustomOpen);

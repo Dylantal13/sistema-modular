@@ -2319,6 +2319,7 @@ export default function POSPage() {
                             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
                             <input
                               ref={discountInputRef}
+                              data-vk-inline="true"
                               type="number"
                               step="any"
                               min={0}
@@ -2350,6 +2351,7 @@ export default function POSPage() {
                             <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
                             <input
                               ref={cashReceivedInputRef}
+                              data-vk-inline="true"
                               type="number"
                               step="any"
                               min={0}
