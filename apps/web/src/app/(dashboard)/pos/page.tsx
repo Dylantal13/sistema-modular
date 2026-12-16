@@ -7,6 +7,7 @@ import {
   Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown,
 } from 'lucide-react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import api from '@/lib/api';
@@ -131,6 +132,7 @@ const fmt = (n: number) =>
 // ══════════════════════════════════════════════════════════════════════════
 
 export default function POSPage() {
+  const pathname = usePathname();
   const { user, subscription, tenant } = useAuth();
   const appointmentsEnabled = Boolean(
     subscription?.hasAppointments && !(tenant?.disabledModules ?? []).includes('hasAppointments'),
@@ -417,15 +419,17 @@ export default function POSPage() {
     } catch {}
   }, [tablesEnabled, loadTables]);
 
-  useRealtime(['table:updated', 'session:updated', 'kds:updated', 'menu:updated', 'sale:created'], () => {
+  useRealtime(['table:updated', 'session:updated', 'kds:updated', 'sale:created'], () => {
     loadTables();
     loadTurnQueue();
   });
 
   // ── Load catalog ──────────────────────────────────────────────────────
-  const loadCatalog = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError(null);
+  const loadCatalog = useCallback(async (silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+      setLoadError(null);
+    }
 
     if (!navigator.onLine) {
       try {
@@ -509,9 +513,22 @@ export default function POSPage() {
         setLoadError('No se pudo cargar el catálogo. Verificá la conexión con la API.');
       }
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
-  }, []);
+  }, [subscription?.hasCashRegister]);
+
+  // Actualizar catálogo en vivo en el POS cuando cambian fotos, precios o platos en Carta QR / Inventario
+  useRealtime(['menu:updated'], () => {
+    loadCatalog(true);
+    loadTables();
+    loadTurnQueue();
+  });
+
+  useEffect(() => {
+    if (pathname === '/pos') {
+      loadCatalog(true);
+    }
+  }, [pathname, loadCatalog]);
 
   useEffect(() => { loadCatalog(); }, [loadCatalog]);
 
@@ -1195,7 +1212,7 @@ export default function POSPage() {
               <AlertCircle className="w-8 h-8 text-red-400" />
               <p className="text-sm text-ivory/40 max-w-xs">{loadError}</p>
               <button
-                onClick={loadCatalog}
+                onClick={() => loadCatalog(false)}
                 className="flex items-center gap-1.5 text-xs text-gold hover:text-gold-light transition-colors"
               >
                 <RefreshCw className="w-3 h-3" /> Reintentar

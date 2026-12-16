@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
+import { realtimeBus } from '../lib/realtime';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 
@@ -234,6 +235,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
         newValues: product as object,
       },
     });
+    realtimeBus.publish(tenantId, 'menu:updated', { entityId: product.id });
     res.status(201).json(product);
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
@@ -322,6 +324,7 @@ router.patch('/bulk-price', requireAdmin, async (req: Request, res: Response) =>
       },
     });
 
+    realtimeBus.publish(tenantId, 'menu:updated', { entityId: tenantId });
     res.json({ updated: products.length });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
@@ -359,6 +362,7 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
         newValues: updated as object,
       },
     });
+    realtimeBus.publish(tenantId, 'menu:updated', { entityId: updated.id });
     res.json(updated);
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
