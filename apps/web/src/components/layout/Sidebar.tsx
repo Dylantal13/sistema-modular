@@ -123,9 +123,6 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const [upgradeModal, setUpgradeModal] = useState<{ feature: string; planName: string } | null>(null);
   const [showLocked, setShowLocked] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState<number>(SIDEBAR_DEFAULT_WIDTH);
-  const [isResizing, setIsResizing] = useState(false);
-  const resizeStartRef = useRef<{ x: number; w: number } | null>(null);
 
   // ── Drag & Drop ordering for groups and items within each group ──────────
   type GroupKey = NavItem['group'];
@@ -151,37 +148,8 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       if (localStorage.getItem('sidebar_collapsed') === '1') {
         setCollapsed(true);
       }
-      const savedW = Number(localStorage.getItem('sidebar_width'));
-      if (savedW && savedW >= SIDEBAR_MIN_WIDTH && savedW <= SIDEBAR_MAX_WIDTH) {
-        setSidebarWidth(savedW);
-      }
     } catch {}
   }, []);
-
-  useEffect(() => {
-    if (!isResizing) return;
-    const onMove = (e: MouseEvent) => {
-      if (!resizeStartRef.current) return;
-      const delta = e.clientX - resizeStartRef.current.x;
-      const next = Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, resizeStartRef.current.w + delta));
-      setSidebarWidth(next);
-    };
-    const onUp = () => {
-      setIsResizing(false);
-      resizeStartRef.current = null;
-      try { localStorage.setItem('sidebar_width', String(sidebarWidth)); } catch {}
-    };
-    document.body.style.userSelect = 'none';
-    document.body.style.cursor = 'col-resize';
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return () => {
-      document.body.style.userSelect = '';
-      document.body.style.cursor = '';
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-  }, [isResizing, sidebarWidth]);
 
   useEffect(() => {
     try {
@@ -345,37 +313,13 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
       <aside
         data-tour="sidebar"
-        style={!collapsed ? { width: undefined, ['--sidebar-w' as string]: `${sidebarWidth}px` } : undefined}
         className={clsx(
-          'flex flex-col bg-navy-light/95 border-r border-ivory/10 relative',
-          !isResizing && 'transition-all duration-200',
-          collapsed ? 'w-64 md:w-[76px]' : 'w-64 md:w-[var(--sidebar-w)]',
+          'flex flex-col bg-navy-light/95 border-r border-ivory/10 relative transition-all duration-200',
+          collapsed ? 'w-64 md:w-[76px]' : 'w-64',
           'md:relative md:flex md:flex-shrink-0',
           isOpen ? 'fixed inset-y-0 left-0 z-50 shadow-2xl' : 'hidden md:flex',
         )}
       >
-        {/* Borde arrastrable para redimensionar la barra lateral en escritorio */}
-        {!collapsed && (
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Redimensionar barra lateral"
-            title="Arrastrá para ajustar el ancho (doble clic para restablecer)"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              resizeStartRef.current = { x: e.clientX, w: sidebarWidth };
-              setIsResizing(true);
-            }}
-            onDoubleClick={() => {
-              setSidebarWidth(SIDEBAR_DEFAULT_WIDTH);
-              try { localStorage.setItem('sidebar_width', String(SIDEBAR_DEFAULT_WIDTH)); } catch {}
-            }}
-            className={clsx(
-              'hidden md:block absolute top-0 right-0 w-1.5 h-full cursor-col-resize z-30 transition-colors',
-              isResizing ? 'bg-gold/60' : 'hover:bg-gold/40',
-            )}
-          />
-        )}
         {/* Brand + Collapse Toggle */}
         <div
           className={clsx(
