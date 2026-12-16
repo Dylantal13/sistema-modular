@@ -2417,13 +2417,6 @@ export default function POSPage() {
                       </div>
                     )}
 
-                    <input
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Nota de la venta (opcional)..."
-                      className="w-full bg-white/5 border border-gold/10 focus:border-gold/30 text-ivory/90 placeholder-ivory/25 text-xs rounded-lg px-3 py-1.5 outline-none"
-                    />
-
                     {subscription?.hasCashRegister && openRegisters.length > 1 && (
                       <CustomSelect
                         value={selectedCashRegisterId ?? ''}
@@ -2468,7 +2461,7 @@ export default function POSPage() {
                     )}
                   >
                     <Percent className="w-3 h-3" />
-                    {showCheckoutExtras ? 'Ocultar' : 'Vuelto / Desc / Nota'}
+                    {showCheckoutExtras ? 'Ocultar' : 'Vuelto / Descuento'}
                   </button>
                 </div>
 
