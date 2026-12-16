@@ -201,15 +201,17 @@ export default function PromocionesPage() {
   );
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="w-full max-w-6xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-ivory flex items-center gap-2">
-            <Percent className="w-5 h-5 text-gold" />
+            <span className="w-9 h-9 rounded-xl bg-gold text-navy flex items-center justify-center shadow-sm">
+              <Percent className="w-5 h-5" />
+            </span>
             Descuentos
           </h2>
-          <p className="text-sm text-ivory/60 mt-0.5">
+          <p className="text-sm text-ivory/60 mt-1">
             Creá descuentos por efectivo, categorías o productos y aplicalos en 1 clic desde el Punto de Venta o la Carta Digital.
           </p>
         </div>
@@ -224,27 +226,57 @@ export default function PromocionesPage() {
         )}
       </div>
 
-      {/* Quick templates for easy 1-click setup */}
+      {/* Quick templates for easy 1-click setup — con identidad cromática clara */}
       {isAdmin && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           {[
-            { name: 'Descuento Temporada', description: 'Descuento especial en toda la tienda', value: '15', scope: 'ALL' as const },
-            { name: 'Descuento Efectivo', description: '10% OFF abonando en efectivo', value: '10', paymentMethod: 'CASH' as const, scope: 'ALL' as const },
-            { name: 'Liquidación Categoría', description: '20% OFF en categoría seleccionada', value: '20', scope: 'CATEGORY' as const },
+            {
+              name: 'Descuento Temporada',
+              description: 'Descuento especial en toda la tienda',
+              value: '15',
+              scope: 'ALL' as const,
+              cardCls: 'border-amber-500/40 border-l-4 border-l-amber-500 hover:border-amber-500',
+              labelCls: 'text-amber-400',
+              pillCls: 'bg-amber-500 text-white',
+            },
+            {
+              name: 'Descuento Efectivo',
+              description: '10% OFF abonando en efectivo',
+              value: '10',
+              paymentMethod: 'CASH' as const,
+              scope: 'ALL' as const,
+              cardCls: 'border-emerald-500/40 border-l-4 border-l-emerald-600 hover:border-emerald-500',
+              labelCls: 'text-emerald-400',
+              pillCls: 'bg-emerald-600 text-white',
+            },
+            {
+              name: 'Liquidación Categoría',
+              description: '20% OFF en categoría seleccionada',
+              value: '20',
+              scope: 'CATEGORY' as const,
+              cardCls: 'border-violet-500/40 border-l-4 border-l-violet-600 hover:border-violet-500',
+              labelCls: 'text-violet-400',
+              pillCls: 'bg-violet-600 text-white',
+            },
           ].map((preset) => (
             <button
               key={preset.name}
               onClick={() => openPreset(preset)}
-              className="text-left p-4 rounded-2xl bg-navy-light border border-ivory/10 hover:border-gold/40 transition-all group"
+              className={clsx(
+                'text-left p-4 rounded-2xl bg-navy-light border-2 transition-all group shadow-sm hover:-translate-y-0.5',
+                preset.cardCls,
+              )}
             >
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-bold text-gold">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className={clsx('text-[11px] font-extrabold uppercase tracking-wider', preset.labelCls)}>
                   Plantilla rápida
                 </span>
-                <span className="text-xs font-bold text-ivory/60 group-hover:text-gold">-{preset.value}%</span>
+                <span className={clsx('px-2.5 py-0.5 rounded-lg text-xs font-extrabold shadow-sm', preset.pillCls)}>
+                  -{preset.value}%
+                </span>
               </div>
-              <p className="text-sm font-semibold text-ivory">{preset.name}</p>
-              <p className="text-xs text-ivory/50 mt-0.5">{preset.description}</p>
+              <p className="text-sm font-bold text-ivory">{preset.name}</p>
+              <p className="text-xs text-ivory/60 mt-0.5">{preset.description}</p>
             </button>
           ))}
         </div>
@@ -256,10 +288,12 @@ export default function PromocionesPage() {
           <Loader2 className="w-6 h-6 animate-spin text-gold" />
         </div>
       ) : promos.length === 0 ? (
-        <div className="rounded-2xl bg-navy-light border border-ivory/10 p-10 text-center">
-          <Percent className="w-10 h-10 text-gold/40 mx-auto mb-3" />
-          <h3 className="text-base font-semibold text-ivory">Todavía no tenés descuentos</h3>
-          <p className="text-sm text-ivory/50 mt-1 max-w-md mx-auto">
+        <div className="rounded-2xl bg-navy-light border-2 border-dashed border-gold/30 p-10 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-gold/15 border border-gold/30 text-gold flex items-center justify-center mx-auto mb-3">
+            <Percent className="w-6 h-6" />
+          </div>
+          <h3 className="text-base font-bold text-ivory">Todavía no tenés descuentos</h3>
+          <p className="text-sm text-ivory/60 mt-1 max-w-md mx-auto">
             Usá una plantilla rápida arriba o tocá &quot;Nuevo Descuento&quot; para aplicar descuentos automáticos en tus ventas y carta.
           </p>
         </div>
@@ -271,49 +305,60 @@ export default function PromocionesPage() {
               p.scope === 'ALL' ? 'Toda la tienda'
               : p.scope === 'CATEGORY' ? `Categoría: ${catName ?? 'Seleccionada'}`
               : `${p.productIds.length} producto(s)`;
+            const isExpired = Boolean(p.endsAt && new Date(p.endsAt).getTime() < Date.now());
 
             return (
               <div
                 key={p.id}
                 className={clsx(
-                  'rounded-2xl bg-navy-light border p-5 flex flex-col justify-between gap-4 transition-all',
-                  p.isActive ? 'border-gold/25' : 'border-ivory/10 opacity-70',
+                  'rounded-2xl bg-navy-light border-2 p-5 flex flex-col justify-between gap-4 transition-all shadow-sm',
+                  isExpired
+                    ? 'border-rose-500/40 border-l-4 border-l-rose-600'
+                    : p.isActive
+                      ? 'border-emerald-500/40 border-l-4 border-l-emerald-600'
+                      : 'border-ivory/20 opacity-80',
                 )}
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="text-base font-bold text-ivory">{p.name}</h3>
                         <span className={clsx(
-                          'text-[10px] font-bold uppercase px-2 py-0.5 rounded-full',
-                          p.isActive
-                            ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/25'
-                            : 'bg-ivory/10 text-ivory/50',
+                          'text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full',
+                          isExpired
+                            ? 'bg-rose-600 text-white'
+                            : p.isActive
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-600 text-white',
                         )}>
-                          {p.isActive ? 'Activa' : 'Pausada'}
+                          {isExpired ? 'Vencida' : p.isActive ? 'Activa' : 'Pausada'}
                         </span>
                       </div>
-                      {p.description && <p className="text-xs text-ivory/55 mt-1">{p.description}</p>}
+                      {p.description && <p className="text-xs text-ivory/65 mt-1">{p.description}</p>}
                     </div>
-                    <div className="px-3 py-1.5 rounded-xl bg-gold/15 border border-gold/30 text-gold font-extrabold text-sm flex-shrink-0">
+                    <div className="px-3.5 py-1.5 rounded-xl bg-gold text-navy font-extrabold text-sm flex-shrink-0 shadow-sm">
                       {p.type === 'PERCENTAGE' ? `${Number(p.value)}% OFF` : `-${fmtARS(p.value)}`}
                     </div>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap gap-2 text-xs text-ivory/60">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5">
-                      <Tag className="w-3 h-3 text-gold" /> {scopeLabel}
+                  <div className="mt-3.5 flex flex-wrap gap-2 text-xs font-semibold">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/35 text-indigo-300">
+                      <Tag className="w-3 h-3" /> {scopeLabel}
                     </span>
                     {p.paymentMethod && (
-                      <span className="px-2.5 py-1 rounded-lg bg-white/5">{PAYMENT_LABELS[p.paymentMethod]}</span>
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
+                        {PAYMENT_LABELS[p.paymentMethod]}
+                      </span>
                     )}
                     {p.minPurchase && Number(p.minPurchase) > 0 && (
-                      <span className="px-2.5 py-1 rounded-lg bg-white/5">Mín. {fmtARS(p.minPurchase)}</span>
+                      <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-300">
+                        Mín. {fmtARS(p.minPurchase)}
+                      </span>
                     )}
                     {(p.startsAt || p.endsAt) && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5">
-                        <Calendar className="w-3 h-3 text-gold" />
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/35 text-sky-300">
+                        <Calendar className="w-3 h-3" />
                         {p.startsAt ? new Date(p.startsAt).toLocaleDateString('es-AR') : 'Hoy'} →{' '}
                         {p.endsAt ? new Date(p.endsAt).toLocaleDateString('es-AR') : 'Sin límite'}
                       </span>
@@ -322,18 +367,23 @@ export default function PromocionesPage() {
                 </div>
 
                 {isAdmin && (
-                  <div className="flex items-center justify-between pt-3 border-t border-ivory/10 gap-2">
-                    <div className="flex items-center gap-4">
+                  <div className="flex items-center justify-between pt-3 border-t border-ivory/15 gap-2">
+                    <div className="flex items-center gap-2">
                       <button
                         onClick={() => handleToggle(p)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/70 hover:text-gold transition-colors"
+                        className={clsx(
+                          'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors',
+                          p.isActive
+                            ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/35 text-amber-300'
+                            : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300',
+                        )}
                       >
-                        {p.isActive ? <PauseCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4 text-emerald-500" />}
+                        {p.isActive ? <PauseCircle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                         {p.isActive ? 'Pausar' : 'Activar'}
                       </button>
                       <button
                         onClick={() => openEdit(p)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/70 hover:text-gold transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 text-indigo-300 text-xs font-bold transition-colors"
                       >
                         <Pencil className="w-3.5 h-3.5" /> Editar
                       </button>

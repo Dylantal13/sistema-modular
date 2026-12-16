@@ -1140,13 +1140,13 @@ export default function POSPage() {
                 href="/pedidos"
                 title="Ir a Pedidos"
                 className={clsx(
-                  'flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl border transition-all font-semibold text-xs',
+                  'flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 transition-all font-extrabold text-xs shadow-md',
                   isFullscreen
-                    ? 'h-12 px-3.5 bg-gold/15 hover:bg-gold/25 border-gold/40 text-gold'
-                    : 'h-9 px-3 bg-white/5 hover:bg-gold/15 border-ivory/15 hover:border-gold/35 text-ivory/80 hover:text-gold',
+                    ? 'h-12 px-4 bg-orange-500 hover:bg-orange-600 border-orange-600 text-white shadow-orange-500/30'
+                    : 'h-10 px-3.5 bg-orange-500 hover:bg-orange-600 border-orange-600 text-white shadow-orange-500/25',
                 )}
               >
-                <ChefHat className={isFullscreen ? 'w-4 h-4' : 'w-3.5 h-3.5'} />
+                <ChefHat className={isFullscreen ? 'w-4 h-4' : 'w-4 h-4'} />
                 <span className="hidden sm:inline">Pedidos</span>
               </Link>
             )}
@@ -1268,36 +1268,36 @@ export default function POSPage() {
                     )}
 
                     {/* Category chip */}
-                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border mb-2.5 ${cs}`}>
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border mb-2.5 ${cs}`}>
                       <Tag className="w-2.5 h-2.5" />
                       {product.category.name}
                     </span>
 
                     {/* Name */}
-                    <p className="text-sm font-medium text-ivory leading-snug mb-3 line-clamp-2 min-h-[2.5rem]">
+                    <p className="text-sm font-semibold text-ivory leading-snug mb-3 line-clamp-2 min-h-[2.5rem]">
                       {product.name}
                     </p>
 
                     {/* Price + stock */}
                     <div className="flex items-end justify-between mb-3">
-                      <span className="text-base font-bold text-gold">
+                      <span className="text-base font-extrabold text-gold tabular-nums">
                         {fmt(parseFloat(product.price))}
                       </span>
                       <span className={clsx(
-                        'text-[10px] font-semibold px-1.5 py-0.5 rounded-md',
+                        'text-[10px] font-bold px-2 py-0.5 rounded-md border',
                         isOutOfStock
-                          ? 'bg-red-500/15 text-red-400'
+                          ? 'bg-red-500/15 text-red-400 border-red-500/35'
                           : product.scope === 'MENU'
                             ? product.trackMenuStock
                               ? isMenuLow
-                                ? 'bg-amber-500/15 text-amber-300'
-                                : 'bg-emerald-500/15 text-emerald-300'
-                              : 'bg-gold/15 text-gold'
+                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                              : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35'
                             : product.isService
-                              ? 'bg-purple-500/15 text-purple-300'
+                              ? 'bg-purple-500/15 text-purple-300 border-purple-500/35'
                               : product.stock <= 5
-                                ? 'bg-amber-500/10 text-amber-400'
-                                : 'bg-green-500/10 text-green-400',
+                                ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
+                                : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
                       )}>
                         {isOutOfStock
                           ? 'Agotado'
@@ -1313,10 +1313,10 @@ export default function POSPage() {
 
                     {/* Add CTA */}
                     <div className={clsx(
-                      'w-full py-1.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1 transition-all',
+                      'w-full py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all border',
                       isOutOfStock
-                        ? 'bg-red-500/10 text-red-300/70'
-                        : 'bg-white/5 group-hover:bg-gold text-ivory/40 group-hover:text-navy',
+                        ? 'bg-red-500/10 border-red-500/25 text-red-400'
+                        : 'bg-gold/15 border-gold/35 text-gold group-hover:bg-gold group-hover:text-navy group-hover:border-gold',
                     )}>
                       {isOutOfStock ? (
                         'Agotado'

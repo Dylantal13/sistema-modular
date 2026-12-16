@@ -226,7 +226,9 @@ html.theme-transitioning *::after {
   html.light .bg-gold.text-navy,
   html.light .bg-gold.text-navy *,
   html.light .bg-gold-light.text-navy,
-  html.light .bg-gold-dark.text-navy {
+  html.light .bg-gold-dark.text-navy,
+  html.light .group:hover .group-hover\:bg-gold.group-hover\:text-navy,
+  html.light .group:hover .group-hover\:bg-gold.group-hover\:text-navy * {
     color: #ffffff !important;
   }
   html.light .bg-gold\/10,
@@ -238,16 +240,18 @@ html.theme-transitioning *::after {
     background-color: rgb(var(--color-gold) / 0.14) !important;
   }
 
-  /* Elevated surfaces (cards, sidebar, topbar, modals, tables) */
+  /* Elevated surfaces (cards, sidebar, topbar, modals, tables) — sin pisar bordes de color semántico */
   html.light .bg-navy-light,
   html.light .bg-navy-light\/95,
   html.light .bg-navy-light\/90,
   html.light .bg-navy-light\/80 {
     background-color: #ffffff;
-    border-color: #cbd5e1 !important;
     box-shadow:
-      0 1px 2px 0 rgb(15 23 42 / 0.05),
-      0 4px 12px -4px rgb(15 23 42 / 0.06);
+      0 1px 2px 0 rgb(15 23 42 / 0.06),
+      0 4px 14px -4px rgb(15 23 42 / 0.07);
+  }
+  html.light .bg-navy-light:not([class*="border-emerald"]):not([class*="border-amber"]):not([class*="border-blue"]):not([class*="border-indigo"]):not([class*="border-rose"]):not([class*="border-violet"]):not([class*="border-sky"]):not([class*="border-gold"]) {
+    border-color: #cbd5e1 !important;
   }
   html.light header.bg-navy-light\/80 {
     background-color: rgb(255 255 255 / 0.94) !important;

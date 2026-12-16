@@ -281,23 +281,43 @@ export default function MesasPage() {
         </div>
       </div>
 
-      {/* Leyenda de estados + KPIs rápidos */}
+      {/* Leyenda de estados + KPIs rápidos con codificación cromática de alto contraste */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 flex items-center justify-between">
-          <span className="text-xs font-semibold text-emerald-300">Libres</span>
-          <span className="text-lg font-extrabold text-emerald-300 tabular-nums">{stats.free}</span>
+        <div className="rounded-xl bg-emerald-500/15 border-2 border-emerald-500/50 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+            <span className="text-xs font-bold text-emerald-300">Libres</span>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-lg bg-emerald-600 text-white text-sm font-extrabold tabular-nums">
+            {stats.free}
+          </span>
         </div>
-        <div className="rounded-xl bg-gold/10 border border-gold/30 px-3.5 py-2.5 flex items-center justify-between">
-          <span className="text-xs font-semibold text-gold">Ocupadas</span>
-          <span className="text-lg font-extrabold text-gold tabular-nums">{stats.occupied}</span>
+        <div className="rounded-xl bg-indigo-500/15 border-2 border-indigo-500/55 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0" />
+            <span className="text-xs font-bold text-indigo-300">Ocupadas</span>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white text-sm font-extrabold tabular-nums">
+            {stats.occupied}
+          </span>
         </div>
-        <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 flex items-center justify-between">
-          <span className="text-xs font-semibold text-rose-300">Esperando cuenta</span>
-          <span className="text-lg font-extrabold text-rose-300 tabular-nums">{stats.waiting}</span>
+        <div className="rounded-xl bg-rose-500/15 border-2 border-rose-500/55 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
+            <span className="text-xs font-bold text-rose-300">Esperando cuenta</span>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-lg bg-rose-600 text-white text-sm font-extrabold tabular-nums">
+            {stats.waiting}
+          </span>
         </div>
-        <div className="rounded-xl bg-sky-500/10 border border-sky-500/25 px-3.5 py-2.5 flex items-center justify-between">
-          <span className="text-xs font-semibold text-sky-300">Reservadas</span>
-          <span className="text-lg font-extrabold text-sky-300 tabular-nums">{stats.reserved}</span>
+        <div className="rounded-xl bg-sky-500/15 border-2 border-sky-500/50 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
+            <span className="text-xs font-bold text-sky-300">Reservadas</span>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-lg bg-sky-600 text-white text-sm font-extrabold tabular-nums">
+            {stats.reserved}
+          </span>
         </div>
       </div>
 

@@ -139,25 +139,29 @@ export default function FloorMapCanvas({
     }
   };
 
-  const statusStyles: Record<RestaurantTableDTO['status'], { box: string; badge: string; label: string }> = {
+  const statusStyles: Record<RestaurantTableDTO['status'], { box: string; badge: string; amount: string; label: string }> = {
     FREE: {
-      box: 'bg-emerald-500/10 border-emerald-500/40 hover:border-emerald-400 text-ivory',
-      badge: 'bg-emerald-500/20 text-emerald-300',
+      box: 'bg-emerald-500/15 border-emerald-600/65 hover:border-emerald-500 text-ivory shadow-sm',
+      badge: 'bg-emerald-600 text-white',
+      amount: 'text-emerald-400',
       label: 'Libre',
     },
     OCCUPIED: {
-      box: 'bg-gold/15 border-gold/55 hover:border-gold text-ivory shadow-lg shadow-gold/10',
-      badge: 'bg-gold text-navy',
+      box: 'bg-indigo-500/15 border-indigo-600/70 hover:border-indigo-500 text-ivory shadow-md shadow-indigo-500/15',
+      badge: 'bg-indigo-600 text-white',
+      amount: 'text-indigo-300',
       label: 'Ocupada',
     },
     WAITING_BILL: {
-      box: 'bg-rose-500/15 border-rose-500/60 hover:border-rose-400 text-ivory shadow-lg shadow-rose-500/15 animate-pulse',
-      badge: 'bg-rose-500 text-white',
+      box: 'bg-rose-500/18 border-rose-600/75 hover:border-rose-500 text-ivory shadow-md shadow-rose-500/20 animate-pulse',
+      badge: 'bg-rose-600 text-white',
+      amount: 'text-rose-300',
       label: 'Cuenta',
     },
     RESERVED: {
-      box: 'bg-sky-500/15 border-sky-500/45 hover:border-sky-400 text-ivory',
-      badge: 'bg-sky-500/25 text-sky-300',
+      box: 'bg-sky-500/18 border-sky-600/65 hover:border-sky-500 text-ivory shadow-sm',
+      badge: 'bg-sky-600 text-white',
+      amount: 'text-sky-300',
       label: 'Reservada',
     },
   };
@@ -229,10 +233,10 @@ export default function FloorMapCanvas({
               {/* Datos en tiempo real según estado */}
               {sess ? (
                 <div className="mt-1 flex flex-col items-center gap-0.5 text-[10px]">
-                  <span className="font-extrabold text-gold tabular-nums text-xs">
+                  <span className={clsx('font-extrabold tabular-nums text-xs', st.amount)}>
                     {fmtARS(sess.remainingAmount)}
                   </span>
-                  <div className="flex items-center gap-2 text-ivory/70">
+                  <div className="flex items-center gap-2 text-ivory/80 font-semibold">
                     <span className="inline-flex items-center gap-0.5">
                       <Clock className="w-2.5 h-2.5" /> {elapsedLabel(sess.openedAt)}
                     </span>
