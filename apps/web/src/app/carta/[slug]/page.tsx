@@ -9,6 +9,8 @@ import {
   MessageCircle, Sparkles, Flame, Leaf, WheatOff, ChefHat, Trash2,
   Clock, Bell, Truck, PackageCheck, XCircle,
 } from 'lucide-react';
+import MediaThumbnail from '@/components/ui/MediaThumbnail';
+import { getCategoryBadgeClasses, getTagBadgeClasses } from '@/lib/color-system';
 
 interface MenuProduct {
   id: string;
@@ -896,15 +898,15 @@ export default function PublicCartaPage() {
                         )}
                       </div>
                     </div>
-                    <div className="relative w-24 sm:w-28 aspect-[4/3] rounded-xl overflow-hidden bg-navy-muted flex-shrink-0 border border-ivory/10">
-                      {p.imageUrl ? (
-                        <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gold/10 to-navy">
-                          <Percent className="w-6 h-6 text-gold/35" />
-                        </div>
-                      )}
-                    </div>
+                    <MediaThumbnail
+                      src={p.imageUrl}
+                      alt={p.name}
+                      kind="dish"
+                      aspect="4/3"
+                      dimmed={soldOut}
+                      className="w-24 sm:w-28"
+                      iconClassName="w-6 h-6"
+                    />
                   </motion.button>
                 );
               })}
@@ -933,14 +935,15 @@ export default function PublicCartaPage() {
                       : 'border-gold/25 hover:border-gold/50'
                   }`}
                 >
-                  <div className="relative aspect-[4/3] bg-navy-muted overflow-hidden">
-                    {p.imageUrl ? (
-                      <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gold/10 to-navy">
-                        <ChefHat className="w-10 h-10 text-gold/35" />
-                      </div>
-                    )}
+                  <MediaThumbnail
+                    src={p.imageUrl}
+                    alt={p.name}
+                    kind="dish"
+                    aspect="4/3"
+                    dimmed={soldOut}
+                    className="w-full rounded-none border-0 border-b border-ivory/10"
+                    iconClassName="w-10 h-10"
+                  >
                     {soldOut ? (
                       <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold shadow">
                         Agotado
@@ -950,7 +953,7 @@ export default function PublicCartaPage() {
                         Destacado
                       </span>
                     )}
-                  </div>
+                  </MediaThumbnail>
                   <div className="p-3.5">
                     <h3 className="text-sm font-bold text-ivory truncate">{p.name}</h3>
                     {p.description && <p className="text-[11px] text-ivory/55 line-clamp-2 mt-0.5 min-h-[30px]">{p.description}</p>}
@@ -1015,24 +1018,25 @@ export default function PublicCartaPage() {
                   <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
                     <div>
                       <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-ivory/45">
+                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider border ${getCategoryBadgeClasses(p.category.name)}`}>
                           {p.category.name}
                         </span>
                         {soldOut && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-red-600/90 text-white uppercase tracking-wide">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-red-600 text-white uppercase tracking-wide">
                             Agotado
                           </span>
                         )}
                         {showLowStock && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/35">
                             ¡Quedan {maxQty}!
                           </span>
                         )}
                         {p.menuTags.map((tag) => {
-                          const st = TAG_STYLE[tag] ?? { cls: 'bg-white/10 text-ivory/75 border-ivory/15' };
-                          const Icon = st.icon;
+                          const st = TAG_STYLE[tag];
+                          const Icon = st?.icon;
+                          const badgeCls = st?.cls ?? getTagBadgeClasses(tag);
                           return (
-                            <span key={tag} className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold border ${st.cls}`}>
+                            <span key={tag} className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold border ${badgeCls}`}>
                               {Icon && <Icon className="w-2.5 h-2.5" />}
                               {tag}
                             </span>
@@ -1080,22 +1084,23 @@ export default function PublicCartaPage() {
                   </div>
 
                   {/* Foto derecha */}
-                  <div className="relative w-28 sm:w-32 aspect-[4/3] rounded-xl overflow-hidden bg-navy-muted flex-shrink-0 border border-ivory/10">
-                    {p.imageUrl ? (
-                      <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gold/10 to-navy">
-                        <UtensilsCrossed className="w-7 h-7 text-gold/30" />
-                      </div>
-                    )}
+                  <MediaThumbnail
+                    src={p.imageUrl}
+                    alt={p.name}
+                    kind="dish"
+                    aspect="4/3"
+                    dimmed={soldOut}
+                    className="w-28 sm:w-32"
+                    iconClassName="w-7 h-7"
+                  >
                     {soldOut && (
-                      <div className="absolute inset-0 bg-navy/60 flex items-center justify-center">
+                      <div className="absolute inset-0 bg-black/45 flex items-center justify-center">
                         <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-wider">
                           Agotado
                         </span>
                       </div>
                     )}
-                  </div>
+                  </MediaThumbnail>
                 </motion.button>
               );
             })}

@@ -35,6 +35,7 @@ import PosClientLoyaltyBox, {
   type PosLoyaltyPreview,
 } from '@/components/pos/PosClientLoyaltyBox';
 import { triggerVirtualKeyboard } from '@/components/ui/VirtualKeyboard';
+import { getCategoryBadgeClasses } from '@/lib/color-system';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -1230,7 +1231,7 @@ export default function POSPage() {
                 const inCart       = cart.find((i) => i.productId === product.id);
                 const isOutOfStock = isProductOutOfStock(product);
                 const isMenuLow    = product.scope === 'MENU' && product.trackMenuStock && !isOutOfStock && (product.menuStock ?? 0) <= (product.menuLowStockThreshold ?? 5);
-                const cs           = catStyle(product.category.name);
+                const cs           = getCategoryBadgeClasses(product.category.name);
 
                 return (
                   <div
@@ -1242,10 +1243,10 @@ export default function POSPage() {
                     className={clsx(
                       'group relative text-left bg-navy-light border rounded-2xl p-4 transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/30',
                       isOutOfStock
-                        ? 'opacity-50 grayscale cursor-not-allowed border-red-500/20'
+                        ? 'opacity-50 grayscale cursor-not-allowed border-red-500/30'
                         : inCart
-                          ? 'border-gold/40 bg-gold/5 hover:bg-gold/8 cursor-pointer'
-                          : 'border-white/5 hover:border-gold/20 hover:bg-white/3 active:scale-[0.98] cursor-pointer',
+                          ? 'border-gold/55 bg-gold/5 hover:bg-gold/8 cursor-pointer shadow-sm'
+                          : 'border-ivory/15 hover:border-gold/45 hover:bg-white/3 active:scale-[0.98] cursor-pointer shadow-sm',
                     )}
                   >
                     {/* In-cart badge */}

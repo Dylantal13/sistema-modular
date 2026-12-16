@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Tag, Plus, Pencil, Trash2, X, Check, Package } from 'lucide-react';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { getEntityColor } from '@/lib/color-system';
 
 interface Category {
   id: string;
@@ -187,8 +188,10 @@ export default function CategoriesPage() {
                       />
                     ) : (
                       <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full bg-gold/40 flex-shrink-0" />
-                        <span className="font-medium text-ivory">{cat.name}</span>
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${getEntityColor(cat.name).badge}`}>
+                          <span className={`w-2 h-2 rounded-full flex-shrink-0 ${getEntityColor(cat.name).dot}`} />
+                          {cat.name}
+                        </span>
                       </div>
                     )}
                   </td>

@@ -11,7 +11,9 @@ import { useUndoRedo } from '@/context/UndoRedoContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import ImageCropModal from '@/components/ui/ImageCropModal';
 import BulkPriceModal from '@/components/products/BulkPriceModal';
+import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getTenantProductTags } from '@/lib/product-tags';
+import { getCategoryBadgeClasses } from '@/lib/color-system';
 
 const LOW_STOCK = 8;
 const PAGE_SIZE  = 25;
@@ -569,17 +571,16 @@ export default function InventoryPage() {
                 <tr key={p.id} className="hover:bg-white/3 transition-colors group">
                   <td className="px-5 py-3.5 font-mono text-xs text-ivory/30">{p.sku ?? '—'}</td>
                   <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-2">
-                      {p.imageUrl ? (
-                        <div className="w-12 aspect-[4/3] rounded-lg overflow-hidden bg-navy border border-ivory/15 flex-shrink-0">
-                          <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover" />
-                        </div>
-                      ) : p.isInternalSupply ? (
-                        <Wrench className="w-4 h-4 text-amber-400/70 flex-shrink-0" />
-                      ) : (
-                        <Package className="w-4 h-4 text-ivory/25 flex-shrink-0" />
-                      )}
-                      <span className="font-medium text-ivory">{p.name}</span>
+                    <div className="flex items-center gap-2.5">
+                      <MediaThumbnail
+                        src={p.imageUrl}
+                        alt={p.name}
+                        kind="product"
+                        aspect="4/3"
+                        className="w-12 rounded-lg"
+                        iconClassName="w-4 h-4"
+                      />
+                      <span className="font-semibold text-ivory">{p.name}</span>
                     </div>
                   </td>
                   <td className="px-5 py-3.5">
@@ -594,7 +595,9 @@ export default function InventoryPage() {
                     )}
                   </td>
                   <td className="px-5 py-3.5">
-                    <span className="px-2 py-0.5 bg-white/5 text-ivory/50 text-xs rounded-lg">{p.category.name}</span>
+                    <span className={`inline-flex items-center px-2 py-0.5 text-xs font-bold rounded-lg border ${getCategoryBadgeClasses(p.category.name)}`}>
+                      {p.category.name}
+                    </span>
                   </td>
                   <td className="px-5 py-3.5 font-semibold text-gold tabular-nums">{fmt(parseFloat(p.price))}</td>
                   <td className="px-5 py-3.5">

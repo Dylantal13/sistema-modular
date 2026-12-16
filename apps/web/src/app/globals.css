@@ -468,6 +468,62 @@ html.theme-transitioning *::after {
     color: #115e59 !important; /* Teal 800 */
   }
 
+  /* Bordes semánticos nítidos para toda la paleta de 10 tonos en modo claro */
+  html.light .border-indigo-500\/30,
+  html.light .border-indigo-500\/35,
+  html.light .border-indigo-500\/40,
+  html.light .border-indigo-500\/45 {
+    border-color: rgb(79 70 229 / 0.45) !important;
+  }
+  html.light .border-blue-500\/30,
+  html.light .border-blue-500\/35,
+  html.light .border-blue-500\/40,
+  html.light .border-blue-500\/45 {
+    border-color: rgb(37 99 235 / 0.45) !important;
+  }
+  html.light .border-orange-500\/30,
+  html.light .border-orange-500\/35,
+  html.light .border-orange-500\/40,
+  html.light .border-orange-500\/45 {
+    border-color: rgb(234 88 12 / 0.48) !important;
+  }
+  html.light .border-teal-500\/30,
+  html.light .border-teal-500\/40,
+  html.light .border-teal-500\/45 {
+    border-color: rgb(13 148 136 / 0.45) !important;
+  }
+  html.light .border-pink-500\/30,
+  html.light .border-pink-500\/40,
+  html.light .border-pink-500\/45 {
+    border-color: rgb(219 39 119 / 0.45) !important;
+  }
+  html.light .border-violet-500\/40,
+  html.light .border-violet-500\/45 {
+    border-color: rgb(124 58 237 / 0.45) !important;
+  }
+  html.light .border-emerald-500\/45,
+  html.light .border-emerald-500\/50 {
+    border-color: rgb(5 150 105 / 0.5) !important;
+  }
+  html.light .border-amber-500\/40,
+  html.light .border-amber-500\/45 {
+    border-color: rgb(217 119 6 / 0.5) !important;
+  }
+  html.light .border-rose-500\/45,
+  html.light .border-rose-500\/55 {
+    border-color: rgb(225 29 72 / 0.5) !important;
+  }
+  html.light .border-sky-500\/40,
+  html.light .border-sky-500\/50 {
+    border-color: rgb(2 132 199 / 0.48) !important;
+  }
+
+  /* Contenedores multimedia y placeholders sin foto en modo claro */
+  html.light .bg-navy-muted\/70,
+  html.light .bg-navy-muted {
+    background-color: #e2e8f0 !important;
+  }
+
   /* Scrollbar legible en modo claro */
   html.light ::-webkit-scrollbar-thumb {
     background-color: rgb(15 23 42 / 0.22);

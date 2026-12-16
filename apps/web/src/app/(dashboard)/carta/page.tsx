@@ -16,7 +16,9 @@ import { useRealtime } from '@/context/RealtimeContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import ImageCropModal from '@/components/ui/ImageCropModal';
 import BulkPriceModal from '@/components/products/BulkPriceModal';
+import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getTenantProductTags } from '@/lib/product-tags';
+import { getCategoryBadgeClasses } from '@/lib/color-system';
 
 interface MenuOrderItem {
   productId: string;
@@ -1004,19 +1006,27 @@ export default function CartaAdminPage() {
                 )}
               >
                 <div>
-                  <div className="relative aspect-[4/3] bg-navy-muted overflow-hidden">
-                    {item.imageUrl ? (
-                      <img src={item.imageUrl} alt={item.name} className={clsx('w-full h-full object-cover', isOutOfStock && 'grayscale')} />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <UtensilsCrossed className="w-8 h-8 text-gold/25" />
-                      </div>
-                    )}
-                    {item.featured && (
-                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold inline-flex items-center gap-1">
-                        <Sparkles className="w-3 h-3" /> Destacado
-                      </span>
-                    )}
+                  <MediaThumbnail
+                    src={item.imageUrl}
+                    alt={item.name}
+                    kind="dish"
+                    aspect="4/3"
+                    dimmed={isOutOfStock}
+                    className="w-full rounded-none border-0 border-b border-ivory/10"
+                    iconClassName="w-8 h-8"
+                  >
+                    <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 flex-wrap">
+                      {item.isPromo && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-orange-500 text-white text-[10px] font-extrabold shadow">
+                          {menuPromoTitle || 'Promoción'}
+                        </span>
+                      )}
+                      {item.featured && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold inline-flex items-center gap-1 shadow">
+                          <Sparkles className="w-3 h-3" /> Destacado
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="button"
                       role="switch"
@@ -1026,15 +1036,15 @@ export default function CartaAdminPage() {
                       className={clsx(
                         'absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer shadow-md',
                         isOutOfStock
-                          ? 'bg-navy/95 text-red-300 border-red-500/50 hover:bg-red-950/90'
-                          : 'bg-navy/95 text-ivory border-ivory/20 hover:border-red-500/40 hover:text-red-300',
+                          ? 'bg-navy-light text-red-400 border-red-500/50'
+                          : 'bg-navy-light text-ivory border-ivory/20 hover:border-red-500/40 hover:text-red-400',
                       )}
                     >
                       <span>{isOutOfStock ? 'Agotado' : 'Disponible'}</span>
                       <span
                         className={clsx(
                           'relative inline-flex h-4 w-7 items-center rounded-full transition-colors flex-shrink-0',
-                          isOutOfStock ? 'bg-red-500/70' : 'bg-emerald-500',
+                          isOutOfStock ? 'bg-red-500/80' : 'bg-emerald-500',
                         )}
                       >
                         <span
@@ -1045,11 +1055,13 @@ export default function CartaAdminPage() {
                         />
                       </span>
                     </button>
-                  </div>
+                  </MediaThumbnail>
 
                   <div className="p-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-gold/80">{item.category.name}</span>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${getCategoryBadgeClasses(item.category.name)}`}>
+                        {item.category.name}
+                      </span>
                       {item.trackMenuStock && (
                         <span className={clsx(
                           'text-[10px] font-bold px-2 py-0.5 rounded-full',
