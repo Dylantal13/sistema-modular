@@ -18,6 +18,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-17
 
+### `feat(carta)` (15:50) — Etiquetas y categorías completas en tarjetas (Carta, POS y Carta Pública) + filtro único en Carta Pública
+- **Tarjetas con categorías y etiquetas (`carta/page.tsx`, `pos/page.tsx`, `carta/[slug]/page.tsx`):** Las tarjetas de Carta Digital QR, POS y Carta Pública (promociones, grilla principal y modal de detalle) ahora muestran la categoría principal, las categorías adicionales (`extraCategoryIds`) y todas las etiquetas (`menuTags`) usando los badges determinísticos de `color-system.ts`. También se sumaron `extraCategoryIds` al filtro/conteo del gestor y `menuTags` a la búsqueda.
+- **Filtro único en Carta Pública (`carta/[slug]/page.tsx`):** Se reemplazó la selección múltiple con lógica `AND` por un filtro de selección única (mutuamente excluyente entre **Toda la carta**, **Promociones** y cada categoría); volver a tocar el filtro activo regresa a **Toda la carta**.
+- **Archivos:** `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(catalog)` (00:32) — Categoría opcional en productos/platos y borrado libre de categorías (`ON DELETE SET NULL`)
 - **Base de datos (`schema.prisma`, migración SQL):** `Product.categoryId` pasó a ser nullable (`String?`) con relación `onDelete: SetNull`, permitiendo platos/productos sin categoría.
 - **Borrado sin bloqueos (`menu.routes.ts`, `categories.routes.ts`):** Eliminar una categoría con platos/productos asignados ya no devuelve `409`; si el ítem tiene otra categoría en `extraCategoryIds` la promueve a principal y, si no, queda simplemente sin categoría (`categoryId = null`).

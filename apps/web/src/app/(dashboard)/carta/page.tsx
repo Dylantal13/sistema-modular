@@ -5,7 +5,7 @@ import {
   UtensilsCrossed, QrCode, RefreshCw, CheckCircle2, ChefHat,
   Bell, DollarSign, ExternalLink, Copy, Download, XCircle, Loader2,
   Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Sparkles, Clock, X, Info, Settings, ArrowRight, ArrowLeft,
-  Palette, MapPin, Phone, Image as ImageIcon, Save, Crop, Search, ArrowUpDown, GripVertical, Percent,
+  Palette, MapPin, Phone, Image as ImageIcon, Save, Crop, Search, ArrowUpDown, GripVertical, Percent, Tag,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -18,7 +18,7 @@ import ImageCropModal from '@/components/ui/ImageCropModal';
 import BulkPriceModal from '@/components/products/BulkPriceModal';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getTenantProductTags } from '@/lib/product-tags';
-import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
+import { getCategoryBadgeClasses, getTagBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 
 interface MenuOrderItem {
   productId: string;
@@ -886,12 +886,17 @@ export default function CartaAdminPage() {
         const catRankMap = new Map(categories.map((c, idx) => [c.id, idx]));
         const filteredItems = items
           .filter((item) => {
-            if (selectedCategoryId !== 'all' && item.categoryId !== selectedCategoryId) return false;
+            if (
+              selectedCategoryId !== 'all' &&
+              item.categoryId !== selectedCategoryId &&
+              !(item.extraCategoryIds ?? []).includes(selectedCategoryId)
+            ) return false;
             if (!q) return true;
             return (
               item.name.toLowerCase().includes(q) ||
               (item.description?.toLowerCase().includes(q) ?? false) ||
-              (item.category?.name.toLowerCase().includes(q) ?? false)
+              (item.category?.name.toLowerCase().includes(q) ?? false) ||
+              (item.menuTags ?? []).some((t) => t.toLowerCase().includes(q))
             );
           })
           .sort((a, b) => {
@@ -997,7 +1002,9 @@ export default function CartaAdminPage() {
                 Todas ({items.length})
               </button>
               {categories.map((cat) => {
-                const count = items.filter((i) => i.categoryId === cat.id).length;
+                const count = items.filter(
+                  (i) => i.categoryId === cat.id || (i.extraCategoryIds ?? []).includes(cat.id),
+                ).length;
                 if (count === 0) return null;
                 const isDraggingThis = dragCatId === cat.id;
                 const isDropTarget = dragOverCatId === cat.id && dragCatId && dragCatId !== cat.id;
@@ -1138,27 +1145,55 @@ export default function CartaAdminPage() {
                   </MediaThumbnail>
 
                   <div className="p-4">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      {item.category ? (
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${getCategoryBadgeClasses(item.category.name)}`}>
-                          {item.category.name}
-                        </span>
-                      ) : (
-                        <span />
-                      )}
-                      {item.trackMenuStock && (
-                        <span className={clsx(
-                          'text-[10px] font-bold px-2 py-0.5 rounded-full',
-                          isOutOfStock
-                            ? 'bg-red-500/20 text-red-300'
-                            : isLowStock
-                              ? 'bg-amber-500/20 text-amber-300'
-                              : 'bg-emerald-500/15 text-emerald-300',
-                        )}>
-                          {isOutOfStock ? 'Sin stock' : isLowStock ? `Bajo: ${item.menuStock ?? 0} u.` : `Stock: ${item.menuStock ?? 0} u.`}
-                        </span>
-                      )}
-                    </div>
+                    {(() => {
+                      const extraCats = (item.extraCategoryIds ?? [])
+                        .filter((cid) => cid !== item.categoryId)
+                        .map((cid) => categories.find((c) => c.id === cid))
+                        .filter((c): c is Category => Boolean(c));
+                      const tags = item.menuTags ?? [];
+                      const hasMeta = Boolean(item.category) || extraCats.length > 0 || tags.length > 0 || item.trackMenuStock;
+                      if (!hasMeta) return null;
+                      return (
+                        <div className="flex items-start justify-between gap-2 mb-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                            {item.category && (
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${getCategoryBadgeClasses(item.category.name)}`}>
+                                {item.category.name}
+                              </span>
+                            )}
+                            {extraCats.map((cat) => (
+                              <span
+                                key={cat.id}
+                                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${getCategoryBadgeClasses(cat.name)}`}
+                              >
+                                {cat.name}
+                              </span>
+                            ))}
+                            {tags.map((tag) => (
+                              <span
+                                key={tag}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${getTagBadgeClasses(tag)}`}
+                              >
+                                <Tag className="w-2.5 h-2.5 shrink-0" />
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                          {item.trackMenuStock && (
+                            <span className={clsx(
+                              'text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0',
+                              isOutOfStock
+                                ? 'bg-red-500/20 text-red-300'
+                                : isLowStock
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : 'bg-emerald-500/15 text-emerald-300',
+                            )}>
+                              {isOutOfStock ? 'Sin stock' : isLowStock ? `Bajo: ${item.menuStock ?? 0} u.` : `Stock: ${item.menuStock ?? 0} u.`}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <h3 className="text-sm font-bold text-ivory mt-0.5">{item.name}</h3>
                     {item.description && <p className="text-xs text-ivory/55 mt-1 line-clamp-2">{item.description}</p>}
                     <div className="flex items-center justify-between gap-2 mt-2">

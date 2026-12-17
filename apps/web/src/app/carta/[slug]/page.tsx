@@ -223,7 +223,7 @@ export default function PublicCartaPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
-  const [selectedCats, setSelectedCats] = useState<string[]>([]);
+  const [selectedCat, setSelectedCat] = useState<string | null>(null);
   const [promoOnly, setPromoOnly] = useState<boolean>(false);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -426,13 +426,15 @@ export default function PublicCartaPage() {
     return data.products
       .filter((p) => {
         if (promoOnly && !(p.isPromo || p.featured)) return false;
-        if (selectedCats.length > 0) {
+        if (selectedCat) {
           const productCatIds = [p.categoryId, ...(p.extraCategoryIds ?? [])].filter((id): id is string => Boolean(id));
-          // Filtro AND: el producto debe pertenecer a TODAS las categorías seleccionadas
-          const matchesAll = selectedCats.every((cid) => productCatIds.includes(cid));
-          if (!matchesAll) return false;
+          if (!productCatIds.includes(selectedCat)) return false;
         }
-        const matchQ = !q || p.name.toLowerCase().includes(q) || (p.description?.toLowerCase().includes(q) ?? false);
+        const matchQ =
+          !q ||
+          p.name.toLowerCase().includes(q) ||
+          (p.description?.toLowerCase().includes(q) ?? false) ||
+          (p.menuTags ?? []).some((t) => t.toLowerCase().includes(q));
         return matchQ;
       })
       .sort((a, b) => {
@@ -440,12 +442,11 @@ export default function PublicCartaPage() {
         const rb = (b.categoryId ? catRank.get(b.categoryId) : undefined) ?? Number.MAX_SAFE_INTEGER;
         return ra - rb;
       });
-  }, [data, search, selectedCats, promoOnly]);
+  }, [data, search, selectedCat, promoOnly]);
 
-  const toggleCategoryFilter = (catId: string) => {
-    setSelectedCats((prev) =>
-      prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId],
-    );
+  const selectCategoryFilter = (catId: string) => {
+    setPromoOnly(false);
+    setSelectedCat((prev) => (prev === catId ? null : catId));
   };
 
   const openDish = (p: MenuProduct) => {
@@ -704,9 +705,9 @@ export default function PublicCartaPage() {
           <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
             <button
               type="button"
-              onClick={() => { setSelectedCats([]); setPromoOnly(false); }}
+              onClick={() => { setSelectedCat(null); setPromoOnly(false); }}
               className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
-                selectedCats.length === 0 && !promoOnly
+                !selectedCat && !promoOnly
                   ? 'bg-gold text-navy shadow-md shadow-gold/20'
                   : 'bg-navy-light border border-ivory/10 text-ivory/70 hover:text-ivory'
               }`}
@@ -716,7 +717,10 @@ export default function PublicCartaPage() {
             {promoProducts.length > 0 && (
               <button
                 type="button"
-                onClick={() => setPromoOnly((v) => !v)}
+                onClick={() => {
+                  setSelectedCat(null);
+                  setPromoOnly((v) => !v);
+                }}
                 className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all inline-flex items-center gap-1.5 ${
                   promoOnly
                     ? 'bg-gold text-navy shadow-md shadow-gold/20'
@@ -730,12 +734,12 @@ export default function PublicCartaPage() {
             {data.categories
               .filter((c) => c.name.trim().toLowerCase() !== promoTitle.trim().toLowerCase())
               .map((c) => {
-              const isSelected = selectedCats.includes(c.id);
+              const isSelected = selectedCat === c.id;
               return (
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => toggleCategoryFilter(c.id)}
+                  onClick={() => selectCategoryFilter(c.id)}
                   className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
                     isSelected
                       ? 'bg-gold text-navy shadow-md shadow-gold/20'
@@ -746,15 +750,6 @@ export default function PublicCartaPage() {
                 </button>
               );
             })}
-            {(selectedCats.length > 1 || (selectedCats.length > 0 && promoOnly)) && (
-              <button
-                type="button"
-                onClick={() => { setSelectedCats([]); setPromoOnly(false); }}
-                className="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-white/5 border border-ivory/15 text-ivory/65 hover:text-ivory"
-              >
-                Limpiar filtros
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -840,7 +835,7 @@ export default function PublicCartaPage() {
         )}
 
         {/* ── SECCIÓN ESPECIAL PROMOCIONES ARRIBA DEL TODO (solo si existen productos marcados como promoción) ── */}
-        {promoProducts.length > 0 && selectedCats.length === 0 && !promoOnly && !search && (
+        {promoProducts.length > 0 && !selectedCat && !promoOnly && !search && (
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-extrabold uppercase tracking-wider text-gold flex items-center gap-1.5">
@@ -873,10 +868,30 @@ export default function PublicCartaPage() {
                             {promoTitle}
                           </span>
                           {p.category && (
-                            <span className="text-[10px] font-semibold uppercase tracking-wider text-ivory/45">
+                            <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider border ${getCategoryBadgeClasses(p.category.name)}`}>
                               {p.category.name}
                             </span>
                           )}
+                          {(p.extraCategoryIds ?? [])
+                            .filter((cid) => cid !== p.categoryId)
+                            .map((cid) => data.categories.find((c) => c.id === cid))
+                            .filter((c): c is { id: string; name: string } => Boolean(c && c.name.trim().toLowerCase() !== promoTitle.trim().toLowerCase()))
+                            .map((cat) => (
+                              <span key={cat.id} className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider border ${getCategoryBadgeClasses(cat.name)}`}>
+                                {cat.name}
+                              </span>
+                            ))}
+                          {(p.menuTags ?? []).map((tag) => {
+                            const st = TAG_STYLE[tag];
+                            const Icon = st?.icon;
+                            const badgeCls = st?.cls ?? getTagBadgeClasses(tag);
+                            return (
+                              <span key={tag} className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold border ${badgeCls}`}>
+                                {Icon && <Icon className="w-2.5 h-2.5" />}
+                                {tag}
+                              </span>
+                            );
+                          })}
                         </div>
                         <h3 className="text-sm font-bold leading-snug text-ivory group-hover:text-gold transition-colors">
                           {p.name}
@@ -924,14 +939,11 @@ export default function PublicCartaPage() {
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-extrabold uppercase tracking-wider text-ivory/60">
-              {selectedCats.length === 0 && !promoOnly
-                ? 'Menú completo'
-                : [
-                    ...(promoOnly ? [promoTitle] : []),
-                    ...selectedCats
-                      .map((cid) => data.categories.find((c) => c.id === cid)?.name)
-                      .filter(Boolean),
-                  ].join(' + ')}
+              {promoOnly
+                ? promoTitle
+                : selectedCat
+                  ? (data.categories.find((c) => c.id === selectedCat)?.name ?? 'Menú completo')
+                  : 'Menú completo'}
             </h2>
             <span className="text-xs text-ivory/40">{filteredProducts.length} opciones</span>
           </div>
@@ -966,6 +978,15 @@ export default function PublicCartaPage() {
                             {p.category.name}
                           </span>
                         )}
+                        {(p.extraCategoryIds ?? [])
+                          .filter((cid) => cid !== p.categoryId)
+                          .map((cid) => data.categories.find((c) => c.id === cid))
+                          .filter((c): c is { id: string; name: string } => Boolean(c && c.name.trim().toLowerCase() !== promoTitle.trim().toLowerCase()))
+                          .map((cat) => (
+                            <span key={cat.id} className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider border ${getCategoryBadgeClasses(cat.name)}`}>
+                              {cat.name}
+                            </span>
+                          ))}
                         {soldOut && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-red-600 text-white uppercase tracking-wide">
                             Agotado
@@ -1083,9 +1104,33 @@ export default function PublicCartaPage() {
 
               <div className="p-5 overflow-y-auto space-y-4">
                 <div>
-                  {selectedDish.category && (
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-gold">{selectedDish.category.name}</span>
-                  )}
+                  <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                    {selectedDish.category && (
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${getCategoryBadgeClasses(selectedDish.category.name)}`}>
+                        {selectedDish.category.name}
+                      </span>
+                    )}
+                    {(selectedDish.extraCategoryIds ?? [])
+                      .filter((cid) => cid !== selectedDish.categoryId)
+                      .map((cid) => data.categories.find((c) => c.id === cid))
+                      .filter((c): c is { id: string; name: string } => Boolean(c && c.name.trim().toLowerCase() !== promoTitle.trim().toLowerCase()))
+                      .map((cat) => (
+                        <span key={cat.id} className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${getCategoryBadgeClasses(cat.name)}`}>
+                          {cat.name}
+                        </span>
+                      ))}
+                    {(selectedDish.menuTags ?? []).map((tag) => {
+                      const st = TAG_STYLE[tag];
+                      const Icon = st?.icon;
+                      const badgeCls = st?.cls ?? getTagBadgeClasses(tag);
+                      return (
+                        <span key={tag} className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-bold border ${badgeCls}`}>
+                          {Icon && <Icon className="w-2.5 h-2.5" />}
+                          {tag}
+                        </span>
+                      );
+                    })}
+                  </div>
                   <h2 className="text-xl font-extrabold text-ivory mt-0.5">{selectedDish.name}</h2>
                   {selectedDish.description && (
                     <p className="text-sm text-ivory/65 mt-1.5 leading-relaxed">{selectedDish.description}</p>

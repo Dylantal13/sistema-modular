@@ -35,7 +35,7 @@ import PosClientLoyaltyBox, {
   type PosLoyaltyPreview,
 } from '@/components/pos/PosClientLoyaltyBox';
 import { triggerVirtualKeyboard } from '@/components/ui/VirtualKeyboard';
-import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
+import { getCategoryBadgeClasses, getTagBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -55,6 +55,8 @@ interface Product {
   durationMin?: number | null;
   description: string | null;
   imageUrl?: string | null;
+  menuTags?: string[];
+  extraCategoryIds?: string[];
   isActive: boolean;
   category: { id: string; name: string } | null;
 }
@@ -1267,13 +1269,42 @@ export default function POSPage() {
                       </div>
                     )}
 
-                    {/* Category chip */}
-                    {product.category && (
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border mb-2.5 ${cs}`}>
-                        <Tag className="w-2.5 h-2.5" />
-                        {product.category.name}
-                      </span>
-                    )}
+                    {/* Category & tag chips */}
+                    {(() => {
+                      const extraCats = (product.extraCategoryIds ?? [])
+                        .filter((cid) => cid !== product.category?.id)
+                        .map((cid) => categories.find((c) => c.id === cid))
+                        .filter((c): c is Category => Boolean(c));
+                      const tags = product.menuTags ?? [];
+                      if (!product.category && extraCats.length === 0 && tags.length === 0) return null;
+                      return (
+                        <div className="flex items-center gap-1 flex-wrap mb-2.5">
+                          {product.category && (
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${cs}`}>
+                              <Tag className="w-2.5 h-2.5" />
+                              {product.category.name}
+                            </span>
+                          )}
+                          {extraCats.map((cat) => (
+                            <span
+                              key={cat.id}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${getCategoryBadgeClasses(cat.name)}`}
+                            >
+                              <Tag className="w-2.5 h-2.5" />
+                              {cat.name}
+                            </span>
+                          ))}
+                          {tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border ${getTagBadgeClasses(tag)}`}
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      );
+                    })()}
 
                     {/* Name */}
                     <p className="text-sm font-semibold text-ivory leading-snug mb-3 line-clamp-2 min-h-[2.5rem]">
