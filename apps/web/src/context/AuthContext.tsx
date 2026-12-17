@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import api from '@/lib/api';
+import api, { invalidateApiCache } from '@/lib/api';
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -221,6 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /** Logout: limpia estado + cookie HttpOnly + almacenamiento + redirige */
   const logout = () => {
+    invalidateApiCache();
     api.post('/auth/logout').catch(() => {});
     localStorage.removeItem('auth_token');
     sessionStorage.removeItem('auth_token');

@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { useAuth } from './AuthContext';
+import { invalidateApiCache } from '@/lib/api';
 
 export type RealtimeEventType =
   | 'table:updated'
@@ -47,7 +48,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    const token =
+      typeof window !== 'undefined'
+        ? localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token')
+        : null;
     if (!token) return;
 
     let es: EventSource | null = null;
@@ -82,6 +86,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         es.addEventListener(evt, (e: MessageEvent) => {
           try {
             const parsed = JSON.parse(e.data) as RealtimeMessage;
+            // Cualquier evento real del servidor invalida la caché GET local para refrescar datos al instante
+            if (parsed.type !== 'ping') {
+              invalidateApiCache();
+            }
             listenersRef.current.forEach((sub) => {
               if (sub.types.includes(parsed.type)) {
                 sub.fn(parsed);

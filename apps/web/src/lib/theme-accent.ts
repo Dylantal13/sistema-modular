@@ -1,7 +1,13 @@
 'use client';
 
 export const DEFAULT_THEME_ACCENT = '#f5ba46';
+export const TENANT_THEME_ROOT_ID = 'tenant-dashboard-root';
 const STORAGE_KEY = 'sm_theme_accent_v1';
+
+function getTenantThemeRoot(): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  return document.getElementById(TENANT_THEME_ROOT_ID);
+}
 
 function hexToRgb(hex: string): [number, number, number] | null {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -90,32 +96,34 @@ function ensureLightModeContrast(rgb: [number, number, number]): [number, number
 }
 
 /**
- * Aplica el color de acento elegido a las variables CSS globales del sistema
- * (--color-gold, --color-gold-dark, --color-gold-light), adaptándolo automáticamente
- * al contraste de Modo Claro cuando `html.light` está activo.
+ * Aplica el color de acento personalizado exclusivamente al contenedor raíz del panel del comercio
+ * (`#tenant-dashboard-root`), sin tocar nunca `:root` ni el DOM global (landing, login, registro, carta pública, platform).
  */
 export function applyThemeAccentColor(hex?: string | null): void {
   if (typeof document === 'undefined') return;
-  const root = document.documentElement;
+  const target = getTenantThemeRoot();
   const clean = hex && /^#[0-9a-f]{6}$/i.test(hex.trim()) ? hex.trim() : null;
 
   if (!clean) {
-    root.style.removeProperty('--color-gold');
-    root.style.removeProperty('--color-gold-dark');
-    root.style.removeProperty('--color-gold-light');
+    if (target) {
+      target.style.removeProperty('--color-gold');
+      target.style.removeProperty('--color-gold-dark');
+      target.style.removeProperty('--color-gold-light');
+    }
     try { localStorage.removeItem(STORAGE_KEY); } catch {}
     return;
   }
 
+  try { localStorage.setItem(STORAGE_KEY, clean); } catch {}
+  if (!target) return;
+
   const rawRgb = hexToRgb(clean);
   if (!rawRgb) return;
 
-  const isLight = root.classList.contains('light');
+  const isLight = document.documentElement.classList.contains('light');
   const [r, g, b] = isLight ? ensureLightModeContrast(rawRgb) : rawRgb;
 
-  const dark: [number, number, number] = isLight
-    ? [clampByte(r * 0.78), clampByte(g * 0.78), clampByte(b * 0.78)]
-    : [clampByte(r * 0.78), clampByte(g * 0.78), clampByte(b * 0.78)];
+  const dark: [number, number, number] = [clampByte(r * 0.78), clampByte(g * 0.78), clampByte(b * 0.78)];
   const light: [number, number, number] = isLight
     ? [clampByte(r * 0.88), clampByte(g * 0.88), clampByte(b * 0.88)]
     : [
@@ -124,11 +132,9 @@ export function applyThemeAccentColor(hex?: string | null): void {
         clampByte(b + (255 - b) * 0.35),
       ];
 
-  root.style.setProperty('--color-gold', `${r} ${g} ${b}`);
-  root.style.setProperty('--color-gold-dark', `${dark[0]} ${dark[1]} ${dark[2]}`);
-  root.style.setProperty('--color-gold-light', `${light[0]} ${light[1]} ${light[2]}`);
-
-  try { localStorage.setItem(STORAGE_KEY, clean); } catch {}
+  target.style.setProperty('--color-gold', `${r} ${g} ${b}`);
+  target.style.setProperty('--color-gold-dark', `${dark[0]} ${dark[1]} ${dark[2]}`);
+  target.style.setProperty('--color-gold-light', `${light[0]} ${light[1]} ${light[2]}`);
 }
 
 export function getSavedThemeAccent(): string | null {
@@ -141,20 +147,8 @@ export function getSavedThemeAccent(): string | null {
   }
 }
 
-export function clearThemeAccentFromDom(): void {
-  if (typeof document === 'undefined') return;
-  const root = document.documentElement;
-  root.style.removeProperty('--color-gold');
-  root.style.removeProperty('--color-gold-dark');
-  root.style.removeProperty('--color-gold-light');
-}
-
 export function reapplySavedThemeAccent(): void {
-  if (typeof document === 'undefined') return;
-  if (!document.documentElement.hasAttribute('data-dashboard-shell')) {
-    clearThemeAccentFromDom();
-    return;
-  }
+  if (!getTenantThemeRoot()) return;
   const saved = getSavedThemeAccent();
   if (saved) applyThemeAccentColor(saved);
 }

@@ -170,6 +170,6 @@ export default function PinSwitchModal({ onClose }: PinSwitchModalProps) {
         </div>
       </div>
     </div>,
-    document.body,
+    document.getElementById('tenant-dashboard-root') ?? document.body,
   );
 }

@@ -1,17 +1,119 @@
-import axios from 'axios';
+import axios, { type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api';
 
 const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api',
+  baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
   withCredentials: true,
 });
 
+// ── Caché inteligente en RAM + deduplicación de peticiones GET en vuelo ──────
+// Hace que volver a cualquier módulo resuelva en 0 ms sin spinners redundantes,
+// invalidándose automáticamente ante cualquier mutación (POST/PUT/PATCH/DELETE),
+// evento SSE en tiempo real o cierre de sesión.
+interface CacheEntry {
+  response: AxiosResponse;
+  expiresAt: number;
+}
+
+const GET_CACHE_TTL_MS = 15_000;
+const getCache = new Map<string, CacheEntry>();
+const inFlightGets = new Map<string, Promise<AxiosResponse>>();
+
+function getAuthToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
+}
+
+function buildCacheKey(config: InternalAxiosRequestConfig): string {
+  const token = getAuthToken() ?? '';
+  const tokenKey = token.slice(-16);
+  const url = config.url ?? '';
+  let paramsStr = '';
+  if (config.params) {
+    try {
+      paramsStr = typeof config.params === 'string'
+        ? config.params
+        : JSON.stringify(config.params);
+    } catch {
+      paramsStr = String(config.params);
+    }
+  }
+  return `${tokenKey}|${url}|${paramsStr}`;
+}
+
+function isCacheableGet(config: InternalAxiosRequestConfig): boolean {
+  if (typeof window === 'undefined') return false;
+  if ((config.method ?? 'get').toLowerCase() !== 'get') return false;
+  if (config.responseType && config.responseType !== 'json' && config.responseType !== 'text') return false;
+  const headers = config.headers as Record<string, unknown> | undefined;
+  if (headers?.['x-no-cache']) return false;
+  const url = config.url ?? '';
+  if (url.startsWith('/auth/') || url.startsWith('/realtime/')) return false;
+  return true;
+}
+
+/** Limpia la caché GET en memoria (completa o por prefijo de ruta) */
+export function invalidateApiCache(urlPrefix?: string): void {
+  if (!urlPrefix) {
+    getCache.clear();
+    return;
+  }
+  for (const key of getCache.keys()) {
+    const [, url] = key.split('|');
+    if (url && url.startsWith(urlPrefix)) {
+      getCache.delete(key);
+    }
+  }
+}
+
+const defaultAdapter = axios.getAdapter(api.defaults.adapter);
+
+api.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
+  const method = (config.method ?? 'get').toLowerCase();
+
+  // Cualquier escritura invalida inmediatamente la caché GET para garantizar consistencia 100%
+  if (method !== 'get' && method !== 'head' && method !== 'options') {
+    invalidateApiCache();
+    return defaultAdapter(config);
+  }
+
+  if (!isCacheableGet(config)) {
+    return defaultAdapter(config);
+  }
+
+  const key = buildCacheKey(config);
+  const now = Date.now();
+  const cached = getCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return cached.response;
+  }
+
+  const pending = inFlightGets.get(key);
+  if (pending) {
+    return pending;
+  }
+
+  const reqPromise = defaultAdapter(config)
+    .then((res) => {
+      if (res.status >= 200 && res.status < 300) {
+        getCache.set(key, { response: res, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+      }
+      return res;
+    })
+    .finally(() => {
+      inFlightGets.delete(key);
+    });
+
+  inFlightGets.set(key, reqPromise);
+  return reqPromise;
+};
+
 // ── Request: inyecta el JWT en cada petición ────────────────────────────────
 api.interceptors.request.use((config) => {
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
-    if (token) config.headers.Authorization = `Bearer ${token}`;
-  }
+  const token = getAuthToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
@@ -21,6 +123,7 @@ api.interceptors.response.use(
   (error) => {
     if (typeof window !== 'undefined') {
       if (error.response?.status === 401) {
+        invalidateApiCache();
         localStorage.removeItem('auth_token');
         sessionStorage.removeItem('auth_token');
         document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';

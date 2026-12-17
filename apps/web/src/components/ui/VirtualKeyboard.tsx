@@ -96,7 +96,11 @@ export default function VirtualKeyboard() {
 
   const syncPortalTarget = useCallback(() => {
     if (typeof document === 'undefined') return;
-    setPortalTarget(document.fullscreenElement || document.body);
+    setPortalTarget(
+      document.fullscreenElement ||
+        document.getElementById('tenant-dashboard-root') ||
+        document.body,
+    );
   }, []);
 
   const updateTriggerPos = useCallback((el: EditableEl | null) => {
@@ -104,18 +108,34 @@ export default function VirtualKeyboard() {
       setTriggerPos(null);
       return;
     }
-    const rect = el.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) {
+    const fieldMode = detectMode(el);
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    // En mobile, ocultar teclado digital en campos de texto (usar teclado nativo); mantenerlo solo en numéricos
+    if (isMobile && fieldMode === 'text') {
       setTriggerPos(null);
       return;
     }
-    const btnWidth = 34;
-    const btnHeight = 30;
+    const rect = el.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    // Posicionar discretamente en el borde derecho externo o esquina superior derecha del input
-    const left = Math.min(Math.max(8, rect.right - btnWidth - 4), vw - btnWidth - 8);
-    const top = Math.min(Math.max(8, rect.top - btnHeight - 4), vh - btnHeight - 8);
+    if (
+      (rect.width === 0 && rect.height === 0) ||
+      rect.width < 56 ||
+      rect.bottom < 0 ||
+      rect.top > vh
+    ) {
+      setTriggerPos(null);
+      return;
+    }
+    const btnWidth = 28;
+    const btnHeight = 26;
+    // Alinear adentro del campo sobre el borde derecho, centrado verticalmente (o arriba-derecha en textarea)
+    const left = Math.min(Math.max(6, rect.right - btnWidth - 6), vw - btnWidth - 6);
+    const rawTop =
+      el instanceof HTMLTextAreaElement
+        ? rect.top + 6
+        : rect.top + (rect.height - btnHeight) / 2;
+    const top = Math.min(Math.max(6, rawTop), vh - btnHeight - 6);
     setTriggerPos({ top, left });
   }, []);
 
@@ -346,7 +366,7 @@ export default function VirtualKeyboard() {
           }}
           title={detectMode(activeEl) === 'numeric' ? 'Abrir teclado numérico' : 'Abrir teclado digital'}
           aria-label="Abrir teclado digital"
-          className="z-[9998] h-[30px] px-2 rounded-lg bg-navy-light border border-gold/45 text-gold hover:bg-gold hover:text-navy shadow-lg shadow-black/40 inline-flex items-center gap-1 text-[11px] font-bold transition-colors animate-fade-in"
+          className="z-[9998] w-[28px] h-[26px] rounded-md bg-navy-light/95 border border-gold/40 text-gold hover:bg-gold hover:text-navy shadow-sm inline-flex items-center justify-center transition-colors animate-fade-in"
         >
           {detectMode(activeEl) === 'numeric' ? (
             <Calculator className="w-3.5 h-3.5" />

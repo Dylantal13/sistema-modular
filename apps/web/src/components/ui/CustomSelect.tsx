@@ -254,7 +254,7 @@ export function CustomSelect({
             )}
           </div>
         </div>,
-        document.body,
+        document.getElementById('tenant-dashboard-root') ?? document.body,
       )}
     </div>
   );
@@ -465,7 +465,7 @@ export function CustomMultiSelect({
             )}
           </div>
         </div>,
-        document.body,
+        document.getElementById('tenant-dashboard-root') ?? document.body,
       )}
     </div>
   );

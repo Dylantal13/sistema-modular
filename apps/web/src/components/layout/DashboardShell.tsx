@@ -1,10 +1,9 @@
 'use client';
 
-import { useState, useEffect, ReactNode } from 'react';
+import { useState, useEffect, ReactNode, ComponentType } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
 import { Lock } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -18,10 +17,29 @@ import BillingGraceBanner from '@/components/billing/BillingGraceBanner';
 import AccountSuspendedScreen from '@/components/billing/AccountSuspendedScreen';
 import BusinessSetupWizard from '@/components/onboarding/BusinessSetupWizard';
 import VirtualKeyboard from '@/components/ui/VirtualKeyboard';
-import { applyThemeAccentColor, clearThemeAccentFromDom, getSavedThemeAccent } from '@/lib/theme-accent';
+import { applyThemeAccentColor, getSavedThemeAccent, TENANT_THEME_ROOT_ID } from '@/lib/theme-accent';
 
-const PersistentPosPage = dynamic(() => import('@/app/(dashboard)/pos/page'), { ssr: false });
-const PersistentPedidosPage = dynamic(() => import('@/app/(dashboard)/pedidos/page'), { ssr: false });
+// ── Registro Keep-Alive de módulos operativos ───────────────────────────────
+// Cada módulo se carga bajo demanda la primera vez que se visita (next/dynamic)
+// y permanece montado en memoria para que cambiar entre pestañas tenga latencia 0 ms,
+// sin recargar la página ni perder filtros, scroll ni pantalla completa.
+const KEEP_ALIVE_MODULES: Record<string, ComponentType> = {
+  '/pos':          dynamic(() => import('@/app/(dashboard)/pos/page'), { ssr: false }),
+  '/pedidos':      dynamic(() => import('@/app/(dashboard)/pedidos/page'), { ssr: false }),
+  '/mesas':        dynamic(() => import('@/app/(dashboard)/mesas/page'), { ssr: false }),
+  '/carta':        dynamic(() => import('@/app/(dashboard)/carta/page'), { ssr: false }),
+  '/caja':         dynamic(() => import('@/app/(dashboard)/caja/page'), { ssr: false }),
+  '/ventas':       dynamic(() => import('@/app/(dashboard)/ventas/page'), { ssr: false }),
+  '/inventory':    dynamic(() => import('@/app/(dashboard)/inventory/page'), { ssr: false }),
+  '/clientes':     dynamic(() => import('@/app/(dashboard)/clientes/page'), { ssr: false }),
+  '/promociones':  dynamic(() => import('@/app/(dashboard)/promociones/page'), { ssr: false }),
+  '/categories':   dynamic(() => import('@/app/(dashboard)/categories/page'), { ssr: false }),
+  '/billing':      dynamic(() => import('@/app/(dashboard)/billing/page'), { ssr: false }),
+  '/stats':        dynamic(() => import('@/app/(dashboard)/stats/page'), { ssr: false }),
+  '/employees':    dynamic(() => import('@/app/(dashboard)/employees/page'), { ssr: false }),
+  '/live':         dynamic(() => import('@/app/(dashboard)/live/page'), { ssr: false }),
+  '/settings':     dynamic(() => import('@/app/(dashboard)/settings/page'), { ssr: false }),
+};
 
 const DEFAULT_EMPLOYEE_MODULES = ['hasPOS', 'mod:inventory', 'hasMenu'];
 
@@ -71,8 +89,8 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [wizardDismissed, setWizardDismissed] = useState(false);
-  const [workspaceMounted, setWorkspaceMounted] = useState(
-    () => pathname === '/pos' || pathname === '/pedidos',
+  const [mountedRoutes, setMountedRoutes] = useState<string[]>(() =>
+    pathname && pathname in KEEP_ALIVE_MODULES ? [pathname] : [],
   );
 
   // Sincronización en tiempo real: si el admin cambia módulos o permisos de empleados, actualizar al instante
@@ -80,21 +98,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     refreshSession();
   });
 
-  // Marcar que estamos dentro del panel del comercio y limpiar tema/colores al salir
-  // (para que la landing page, login, carta pública y platform nunca hereden los colores del comercio)
-  useEffect(() => {
-    const root = document.documentElement;
-    root.setAttribute('data-dashboard-shell', 'true');
-    const savedTheme = localStorage.getItem('theme');
-    root.classList.toggle('light', savedTheme === 'light');
-    return () => {
-      root.removeAttribute('data-dashboard-shell');
-      root.classList.remove('light');
-      clearThemeAccentFromDom();
-    };
-  }, []);
-
-  // Aplicar paleta de color personalizada del comercio únicamente dentro del dashboard
+  // Aplicar paleta de color personalizada exclusivamente sobre #tenant-dashboard-root
   useEffect(() => {
     const saved = getSavedThemeAccent();
     if (tenant?.themeAccentColor) {
@@ -104,15 +108,27 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     } else if (saved) {
       applyThemeAccentColor(saved);
     }
-  }, [tenant?.themeAccentColor, tenant]);
+  }, [tenant?.themeAccentColor, tenant, isSimplifiedMode]);
 
-  // Cierra el sidebar en mobile al cambiar de ruta y activa el workspace persistente POS <-> Pedidos
+  // Cierra el sidebar en mobile al cambiar de ruta y registra el módulo en el pool Keep-Alive
   useEffect(() => {
     setSidebarOpen(false);
-    if (pathname === '/pos' || pathname === '/pedidos') {
-      setWorkspaceMounted(true);
-    }
+    if (!pathname || !(pathname in KEEP_ALIVE_MODULES)) return;
+    setMountedRoutes((prev) => {
+      const next = new Set(prev);
+      next.add(pathname);
+      // Pre-montar el par POS <-> Pedidos juntos para alternancia instantánea desde el primer clic
+      if (pathname === '/pos') next.add('/pedidos');
+      if (pathname === '/pedidos') next.add('/pos');
+      return next.size === prev.length ? prev : Array.from(next);
+    });
   }, [pathname]);
+
+  // Al cambiar de comercio o cerrar sesión, reiniciar el pool de módulos montados
+  useEffect(() => {
+    setMountedRoutes(pathname && pathname in KEEP_ALIVE_MODULES ? [pathname] : []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenant?.id]);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -185,33 +201,32 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   ) : children;
 
   const isPos = pathname === '/pos';
-  const isPedidos = pathname === '/pedidos';
-  const isPosOrPedidos = (isPos || isPedidos) && !isRouteRestricted;
+  const isKeepAliveActive = Boolean(pathname && pathname in KEEP_ALIVE_MODULES && !isRouteRestricted);
   const disabledModules = tenant?.disabledModules ?? [];
-  const canMountPos = Boolean(
-    subscription?.hasPOS &&
-    !disabledModules.includes('hasPOS') &&
-    (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('hasPOS')),
-  );
-  const canMountPedidos = Boolean(
-    subscription?.hasOnlineOrders &&
-    !disabledModules.includes('hasMenu') &&
-    !disabledModules.includes('mod:pedidos') &&
-    (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('mod:pedidos')),
-  );
+  const canMountRoute = (route: string): boolean => {
+    if (user?.role === 'EMPLOYEE' && ADMIN_ONLY_ROUTES.has(route)) return false;
+    const gKey = ROUTE_MODULE_GUARD[route];
+    if (gKey && disabledModules.includes(gKey)) return false;
+    if (route === '/mesas' && tenant?.operatesWithTables === false) return false;
+    if (route === '/pos' && !subscription?.hasPOS) return false;
+    if (route === '/pedidos' && (!subscription?.hasOnlineOrders || disabledModules.includes('hasMenu'))) return false;
+    if (user?.role === 'EMPLOYEE' && gKey && !employeeAllowedSet.has(gKey)) return false;
+    return true;
+  };
 
-  const persistentWorkspace = workspaceMounted ? (
-    <div className={clsx(isPosOrPedidos ? (isPos ? 'h-full' : 'min-h-full pb-8 md:pb-10') : 'hidden')}>
-      {canMountPos && (
-        <div className={isPos ? 'h-full' : 'hidden'}>
-          <PersistentPosPage />
-        </div>
-      )}
-      {canMountPedidos && (
-        <div className={isPedidos ? 'min-h-full' : 'hidden'}>
-          <PersistentPedidosPage />
-        </div>
-      )}
+  const activeMountedRoutes = mountedRoutes.filter((r) => r in KEEP_ALIVE_MODULES && canMountRoute(r));
+
+  const persistentWorkspace = activeMountedRoutes.length > 0 ? (
+    <div key={tenant?.id ?? 'default'} className={clsx(isKeepAliveActive ? (isPos ? 'h-full' : 'min-h-full pb-8 md:pb-10') : 'hidden')}>
+      {activeMountedRoutes.map((route) => {
+        const PageComponent = KEEP_ALIVE_MODULES[route];
+        const isActive = pathname === route && !isRouteRestricted;
+        return (
+          <div key={route} className={isActive ? (route === '/pos' ? 'h-full' : 'min-h-full') : 'hidden'}>
+            <PageComponent />
+          </div>
+        );
+      })}
     </div>
   ) : null;
 
@@ -224,12 +239,12 @@ export default function DashboardShell({ children }: DashboardShellProps) {
 
   if (isSimplifiedMode) {
     return (
-      <div className="min-h-screen flex flex-col bg-navy">
+      <div id={TENANT_THEME_ROOT_ID} className="min-h-screen flex flex-col bg-navy">
         <BillingGraceBanner />
         <div className="flex-1 min-h-0">
           <SimplifiedShell>
             {persistentWorkspace}
-            {!isPosOrPedidos && renderedContent}
+            {!isKeepAliveActive && renderedContent}
           </SimplifiedShell>
         </div>
         {showInitialWizard && <BusinessSetupWizard onClose={() => setWizardDismissed(true)} />}
@@ -239,7 +254,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   }
 
   return (
-    <div className="flex h-screen bg-navy overflow-hidden">
+    <div id={TENANT_THEME_ROOT_ID} className="flex h-screen bg-navy overflow-hidden">
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -253,19 +268,10 @@ export default function DashboardShell({ children }: DashboardShellProps) {
           )}
         >
           {persistentWorkspace}
-          {!isPosOrPedidos && (
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={pathname}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className="min-h-full pb-8 md:pb-10"
-              >
-                {renderedContent}
-              </motion.div>
-            </AnimatePresence>
+          {!isKeepAliveActive && (
+            <div className="min-h-full pb-8 md:pb-10">
+              {renderedContent}
+            </div>
           )}
         </main>
       </div>
