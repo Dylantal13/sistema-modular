@@ -886,12 +886,21 @@ router.post('/items', async (req: Request, res: Response) => {
       categoryId = cat.id;
     }
     if (!categoryId) {
-      const first = await prisma.category.findFirst({ where: { tenantId, scope: 'MENU' } });
-      if (first) {
-        categoryId = first.id;
+      if (data.isPromo || data.featured) {
+        const tenantRow = await prisma.tenant.findUnique({
+          where: { id: tenantId },
+          select: { menuPromoTitle: true },
+        });
+        const promoCatName = tenantRow?.menuPromoTitle?.trim() || 'Promociones';
+        const promoCat = await prisma.category.upsert({
+          where: { tenantId_name_scope: { tenantId, name: promoCatName, scope: 'MENU' } },
+          update: {},
+          create: { tenantId, name: promoCatName, scope: 'MENU' },
+        });
+        categoryId = promoCat.id;
       } else {
-        const created = await prisma.category.create({ data: { tenantId, name: 'Menú Principal', scope: 'MENU' } });
-        categoryId = created.id;
+        res.status(400).json({ error: 'Debés seleccionar o crear al menos una categoría' });
+        return;
       }
     }
 

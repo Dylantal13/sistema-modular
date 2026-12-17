@@ -414,21 +414,16 @@ export default function PublicCartaPage() {
   }, [data?.tenant?.menuTheme]);
 
   const promoProducts = useMemo(
-    () => (data?.products ?? []).filter((p) => Boolean(p.isPromo)),
+    () => (data?.products ?? []).filter((p) => Boolean(p.isPromo || p.featured)),
     [data],
   );
   const promoTitle = data?.tenant.menuPromoTitle?.trim() || 'Promociones';
-
-  const featuredProducts = useMemo(
-    () => (data?.products ?? []).filter((p) => p.featured),
-    [data],
-  );
 
   const filteredProducts = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
     return data.products.filter((p) => {
-      if (promoOnly && !p.isPromo) return false;
+      if (promoOnly && !(p.isPromo || p.featured)) return false;
       if (selectedCats.length > 0) {
         const productCatIds = [p.categoryId, ...(p.extraCategoryIds ?? [])];
         // Filtro AND: el producto debe pertenecer a TODAS las categorías seleccionadas
@@ -725,7 +720,9 @@ export default function PublicCartaPage() {
                 {promoTitle}
               </button>
             )}
-            {data.categories.map((c) => {
+            {data.categories
+              .filter((c) => c.name.trim().toLowerCase() !== promoTitle.trim().toLowerCase())
+              .map((c) => {
               const isSelected = selectedCats.includes(c.id);
               return (
                 <button
@@ -908,69 +905,6 @@ export default function PublicCartaPage() {
                       iconClassName="w-6 h-6"
                     />
                   </motion.button>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* ── CARRUSEL DESTACADOS DEL CHEF ── */}
-        {featuredProducts.length > 0 && selectedCats.length === 0 && !promoOnly && !search && (
-          <section className="space-y-3">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider text-gold flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4" /> Recomendados
-            </h2>
-            <div className="flex gap-4 overflow-x-auto pb-2 snap-x">
-              {featuredProducts.map((p) => {
-                const soldOut = isProductSoldOut(p);
-                return (
-                <motion.button
-                  key={p.id}
-                  whileTap={soldOut ? undefined : { scale: 0.97 }}
-                  onClick={() => openDish(p)}
-                  disabled={soldOut}
-                  className={`snap-start flex-shrink-0 w-60 rounded-2xl bg-navy-light border overflow-hidden text-left shadow-lg transition-all group ${
-                    soldOut
-                      ? 'border-ivory/10 opacity-55 grayscale cursor-not-allowed'
-                      : 'border-gold/25 hover:border-gold/50'
-                  }`}
-                >
-                  <MediaThumbnail
-                    src={p.imageUrl}
-                    alt={p.name}
-                    kind="dish"
-                    aspect="4/3"
-                    dimmed={soldOut}
-                    className="w-full rounded-none border-0 border-b border-ivory/10"
-                    iconClassName="w-10 h-10"
-                  >
-                    {soldOut ? (
-                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold shadow">
-                        Agotado
-                      </span>
-                    ) : (
-                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold shadow">
-                        Destacado
-                      </span>
-                    )}
-                  </MediaThumbnail>
-                  <div className="p-3.5">
-                    <h3 className="text-sm font-bold text-ivory truncate">{p.name}</h3>
-                    {p.description && <p className="text-[11px] text-ivory/55 line-clamp-2 mt-0.5 min-h-[30px]">{p.description}</p>}
-                    <div className="flex items-center justify-between mt-2.5">
-                      <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(p.price)}</span>
-                      {soldOut ? (
-                        <span className="px-2 py-0.5 rounded-md bg-red-500/20 text-red-300 text-[10px] font-bold">
-                          Agotado
-                        </span>
-                      ) : (
-                        <span className="w-7 h-7 rounded-lg bg-gold text-navy flex items-center justify-center font-bold">
-                          <Plus className="w-4 h-4" />
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </motion.button>
                 );
               })}
             </div>

@@ -445,7 +445,7 @@ export default function CartaAdminPage() {
   const openNewDish = () => {
     setDishForm({
       name: '', description: '', price: '',
-      categoryId: categories[0]?.id ?? '',
+      categoryId: '',
       extraCategoryIds: [],
       newCategoryName: '', imageUrl: '',
       menuTags: [], isPromo: false, featured: false, isActive: true,
@@ -456,17 +456,22 @@ export default function CartaAdminPage() {
   };
 
   const openEditDish = (item: MenuItem) => {
+    const promoNorm = (menuPromoTitle || 'Promociones').trim().toLowerCase();
+    const isPromoOnlyPrimary = item.category?.name?.trim().toLowerCase() === promoNorm;
     setDishForm({
       name: item.name,
       description: item.description ?? '',
       price: String(Number(item.price)),
-      categoryId: item.categoryId,
-      extraCategoryIds: item.extraCategoryIds ?? [],
+      categoryId: isPromoOnlyPrimary ? '' : item.categoryId,
+      extraCategoryIds: (item.extraCategoryIds ?? []).filter((id) => {
+        const cat = categories.find((c) => c.id === id);
+        return cat ? cat.name.trim().toLowerCase() !== promoNorm : true;
+      }),
       newCategoryName: '',
       imageUrl: item.imageUrl ?? '',
       menuTags: item.menuTags ?? [],
-      isPromo: Boolean(item.isPromo),
-      featured: item.featured,
+      isPromo: Boolean(item.isPromo || item.featured || isPromoOnlyPrimary),
+      featured: false,
       isActive: item.isActive,
       isAvailable: item.isAvailable ?? true,
       trackMenuStock: Boolean(item.trackMenuStock),
@@ -498,19 +503,33 @@ export default function CartaAdminPage() {
       toast.error('Completá nombre y precio válido');
       return;
     }
+    const hasAnyCategory = Boolean(
+      dishForm.categoryId ||
+      dishForm.extraCategoryIds.length > 0 ||
+      dishForm.newCategoryName.trim() ||
+      dishForm.isPromo,
+    );
+    if (!hasAnyCategory) {
+      toast.error('Elegí al menos una categoría (o creá una nueva) antes de guardar');
+      return;
+    }
     setSavingDish(true);
     try {
+      const promoFallbackName =
+        !dishForm.categoryId && !dishForm.newCategoryName.trim() && dishForm.isPromo
+          ? (menuPromoTitle || 'Promociones')
+          : undefined;
       const payload = {
         name: dishForm.name.trim(),
         description: dishForm.description.trim() || null,
         price: priceNum,
-        categoryId: dishForm.newCategoryName.trim() ? undefined : (dishForm.categoryId || undefined),
+        categoryId: (dishForm.newCategoryName.trim() || promoFallbackName) ? undefined : (dishForm.categoryId || undefined),
         extraCategoryIds: dishForm.extraCategoryIds,
-        newCategoryName: dishForm.newCategoryName.trim() || undefined,
+        newCategoryName: dishForm.newCategoryName.trim() || promoFallbackName,
         imageUrl: dishForm.imageUrl.trim() || null,
         menuTags: dishForm.menuTags,
         isPromo: dishForm.isPromo,
-        featured: dishForm.featured,
+        featured: false,
         isActive: dishForm.isActive,
         isAvailable: dishForm.isAvailable,
         trackMenuStock: dishForm.trackMenuStock,
@@ -1559,16 +1578,33 @@ export default function CartaAdminPage() {
               {/* Columna derecha: Categorías + Etiquetas + Destacados + Stock */}
               <div className="space-y-4">
 
-            {/* Categorías múltiples (chips tocables + crear nueva) */}
+            {/* Categorías múltiples (incluye categoría fija no eliminable Promociones y Recomendados) */}
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <label className="block text-xs font-semibold text-ivory/70">
-                  Categorías <span className="font-normal text-ivory/45">(podés elegir una o varias)</span>
+                <label className="block text-xs font-semibold text-ivory/75">
+                  Categorías * <span className="font-normal text-ivory/45">(obligatorio · podés elegir una o varias)</span>
                 </label>
               </div>
-              {categories.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {categories.map((c) => {
+              <div className="flex flex-wrap gap-1.5">
+                {/* Categoría especial unificada y no eliminable: Promociones / Recomendados */}
+                <button
+                  type="button"
+                  onClick={() => setDishForm((f) => ({ ...f, isPromo: !f.isPromo, featured: false }))}
+                  title="Categoría del sistema no eliminable: muestra el plato destacado arriba de la Carta"
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors',
+                    dishForm.isPromo
+                      ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                      : 'bg-amber-500/10 text-amber-400 border-amber-500/35 hover:bg-amber-500/20',
+                  )}
+                >
+                  <Sparkles className="w-3 h-3" />
+                  {menuPromoTitle || 'Promociones'}
+                </button>
+
+                {categories
+                  .filter((c) => c.name.trim().toLowerCase() !== (menuPromoTitle || 'Promociones').trim().toLowerCase())
+                  .map((c) => {
                     const isPrimary = dishForm.categoryId === c.id;
                     const isExtra = dishForm.extraCategoryIds.includes(c.id);
                     const selected = isPrimary || isExtra;
@@ -1600,8 +1636,7 @@ export default function CartaAdminPage() {
                       </button>
                     );
                   })}
-                </div>
-              )}
+              </div>
               <input
                 value={dishForm.newCategoryName}
                 onChange={(e) => setDishForm({ ...dishForm, newCategoryName: e.target.value })}
@@ -1610,10 +1645,10 @@ export default function CartaAdminPage() {
               />
             </div>
 
-            {/* Etiquetas editables por rubro + Promoción + Destacado */}
+            {/* Etiquetas editables por rubro */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <label className="block text-xs font-semibold text-ivory/70">Etiquetas</label>
+                <label className="block text-xs font-semibold text-ivory/75">Etiquetas</label>
                 <div className="flex items-center gap-1">
                   <input
                     value={newTagInput}
@@ -1671,33 +1706,6 @@ export default function CartaAdminPage() {
                     </span>
                   );
                 })}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                <label className={clsx(
-                  'flex items-center gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors',
-                  dishForm.isPromo
-                    ? 'bg-gold/15 border-gold/45 text-gold font-bold'
-                    : 'bg-white/[0.03] border-ivory/10 text-ivory/80 hover:border-gold/30',
-                )}>
-                  <input
-                    type="checkbox"
-                    checked={dishForm.isPromo}
-                    onChange={(e) => setDishForm({ ...dishForm, isPromo: e.target.checked })}
-                    className="accent-gold"
-                  />
-                  <span>Marcar como <b>{menuPromoTitle || 'Promoción'}</b> (arriba de la Carta)</span>
-                </label>
-
-                <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-ivory/10 text-xs text-ivory/80 cursor-pointer hover:border-gold/30">
-                  <input
-                    type="checkbox"
-                    checked={dishForm.featured}
-                    onChange={(e) => setDishForm({ ...dishForm, featured: e.target.checked })}
-                    className="accent-gold"
-                  />
-                  <span>Mostrar en <b>Recomendados</b></span>
-                </label>
               </div>
             </div>
 
