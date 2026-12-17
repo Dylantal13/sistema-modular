@@ -1592,13 +1592,12 @@ export default function CartaAdminPage() {
                   onClick={() => setDishForm((f) => ({ ...f, isPromo: !f.isPromo, featured: false }))}
                   title="Categoría del sistema no eliminable: muestra el plato destacado arriba de la Carta"
                   className={clsx(
-                    'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors',
+                    'px-3 py-1 rounded-full text-xs font-semibold border transition-colors',
                     dishForm.isPromo
-                      ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
-                      : 'bg-amber-500/10 text-amber-400 border-amber-500/35 hover:bg-amber-500/20',
+                      ? 'bg-gold text-navy border-gold'
+                      : 'bg-white/5 text-ivory/65 border-ivory/15 hover:border-gold/40',
                   )}
                 >
-                  <Sparkles className="w-3 h-3" />
                   {menuPromoTitle || 'Promociones'}
                 </button>
 

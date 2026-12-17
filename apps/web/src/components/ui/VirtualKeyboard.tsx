@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Keyboard, Delete, X, Check, Calculator, CornerDownLeft } from 'lucide-react';
+import { Keyboard, Delete, X, Check, Calculator, CornerDownLeft, GripHorizontal } from 'lucide-react';
 
 type EditableEl = HTMLInputElement | HTMLTextAreaElement;
 type VkMode = 'numeric' | 'text';
@@ -90,9 +90,72 @@ export default function VirtualKeyboard() {
   const [previewVal, setPreviewVal] = useState('');
   const [pendingDecimal, setPendingDecimal] = useState(false);
   const [portalTarget, setPortalTarget] = useState<Element | null>(null);
+  const [panelPos, setPanelPos] = useState<{ x: number; y: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
   const activeElRef = useRef<EditableEl | null>(null);
   const pendingDecimalRef = useRef(false);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{ startX: number; startY: number; origX: number; origY: number; width: number; height: number } | null>(null);
+
+  const clampPanelPos = useCallback((x: number, y: number, width: number, height: number) => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+    const maxX = Math.max(8, vw - width - 8);
+    const maxY = Math.max(8, vh - height - 8);
+    return {
+      x: Math.min(Math.max(8, x), maxX),
+      y: Math.min(Math.max(8, y), maxY),
+    };
+  }, []);
+
+  const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    e.preventDefault();
+    const rect = panel.getBoundingClientRect();
+    dragStateRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: rect.left,
+      origY: rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+    setPanelPos({ x: rect.left, y: rect.top });
+    setIsDragging(true);
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+  };
+
+  const handleHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag) return;
+    const next = clampPanelPos(
+      drag.origX + (e.clientX - drag.startX),
+      drag.origY + (e.clientY - drag.startY),
+      drag.width,
+      drag.height,
+    );
+    setPanelPos(next);
+  };
+
+  const handleHeaderPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStateRef.current) return;
+    dragStateRef.current = null;
+    setIsDragging(false);
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+  };
+
+  // Re-ajustar posición si cambia el modo (numérico <-> texto) o el tamaño de ventana
+  useEffect(() => {
+    if (!open || !panelPos || !panelRef.current) return;
+    const rect = panelRef.current.getBoundingClientRect();
+    const clamped = clampPanelPos(panelPos.x, panelPos.y, rect.width, rect.height);
+    if (clamped.x !== panelPos.x || clamped.y !== panelPos.y) {
+      setPanelPos(clamped);
+    }
+  }, [mode, open, panelPos, clampPanelPos]);
 
   const syncPortalTarget = useCallback(() => {
     if (typeof document === 'undefined') return;
@@ -376,22 +439,39 @@ export default function VirtualKeyboard() {
         </button>
       )}
 
-      {/* Panel flotante del Teclado Digital */}
+      {/* Panel flotante del Teclado Digital (arrastrable desde la barra superior) */}
       {open && activeEl && (
         <div
+          ref={panelRef}
           onMouseDown={(e) => e.preventDefault()}
-          className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[10000] w-[calc(100vw-1.5rem)] bg-navy-light border border-gold/35 rounded-2xl shadow-2xl shadow-black/70 overflow-hidden animate-scale-in"
-          style={{ maxWidth: mode === 'numeric' ? 320 : 660 }}
+          className={`fixed z-[10000] w-[calc(100vw-1.5rem)] bg-navy-light border border-gold/35 rounded-2xl shadow-2xl shadow-black/70 overflow-hidden ${
+            panelPos ? '' : 'bottom-3 left-1/2 -translate-x-1/2 animate-scale-in'
+          } ${isDragging ? 'ring-2 ring-gold/50' : ''}`}
+          style={{
+            maxWidth: mode === 'numeric' ? 320 : 660,
+            ...(panelPos ? { left: panelPos.x, top: panelPos.y } : {}),
+          }}
         >
-          {/* Header del teclado con vista previa */}
-          <div className="px-3.5 py-2.5 bg-navy/80 border-b border-ivory/10 flex items-center justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-ivory/45 truncate">
-                {getFieldLabel(activeEl)}
-              </p>
-              <p className="text-sm font-mono font-bold text-gold truncate min-h-[20px]">
-                {displayPreview || <span className="text-ivory/25 font-sans font-normal">Vacío</span>}
-              </p>
+          {/* Header arrastrable del teclado con vista previa */}
+          <div
+            onPointerDown={handleHeaderPointerDown}
+            onPointerMove={handleHeaderPointerMove}
+            onPointerUp={handleHeaderPointerEnd}
+            onPointerCancel={handleHeaderPointerEnd}
+            onDoubleClick={() => setPanelPos(null)}
+            title="Arrastrá para mover el teclado (doble clic para centrar)"
+            className="px-3.5 py-2.5 bg-navy/80 border-b border-ivory/10 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing touch-none select-none"
+          >
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <GripHorizontal className="w-4 h-4 text-ivory/35 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-ivory/45 truncate">
+                  {getFieldLabel(activeEl)}
+                </p>
+                <p className="text-sm font-mono font-bold text-gold truncate min-h-[20px]">
+                  {displayPreview || <span className="text-ivory/25 font-sans font-normal">Vacío</span>}
+                </p>
+              </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button

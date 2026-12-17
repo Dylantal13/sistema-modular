@@ -320,6 +320,8 @@ export default function POSPage() {
   const [cashReceived, setCashReceived] = useState('');
   const [tabletDrawer, setTabletDrawer] = useState<null | 'promo' | 'discount' | 'notes'>(null);
   const [tabletNumpadOpen, setTabletNumpadOpen] = useState(false);
+  const [tabletNumpadOffset, setTabletNumpadOffset] = useState({ x: 0, y: 0 });
+  const tabletNumpadDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const [openRegisters, setOpenRegisters] = useState<Array<{ id: string; terminalName?: string; status: string }>>([]);
   const [selectedCashRegisterId, setSelectedCashRegisterId] = useState<string | null>(null);
   const [tables, setTables] = useState<PosTableDTO[]>([]);
@@ -337,7 +339,6 @@ export default function POSPage() {
     !(tenant?.disabledModules ?? []).includes('hasMenu') &&
     !(tenant?.disabledModules ?? []).includes('mod:pedidos'),
   );
-  const [sendToOrders, setSendToOrders] = useState(true);
   const [assignTurn, setAssignTurn] = useState(true);
   const [turnsModalOpen, setTurnsModalOpen] = useState(false);
   const [advancingTurn, setAdvancingTurn] = useState(false);
@@ -768,7 +769,7 @@ export default function POSPage() {
         idempotencyKey,
         cashRegisterId: selectedCashRegisterId || undefined,
         assignTurn: posTurnEnabled ? assignTurn : false,
-        sendToOrders: pedidosEnabled && sendToOrders && !selectedTable,
+        sendToOrders: pedidosEnabled && !selectedTable,
         clientId: selectedClient?.id ?? null,
         redeemRewardId: selectedRewardId ?? null,
       });
@@ -1893,6 +1894,7 @@ export default function POSPage() {
                       onChange={handlePromosChange}
                       placeholder="Seleccionar promociones..."
                       searchable={promotions.length > 5}
+                      closeOnSelect
                       options={promotions.map((p) => ({
                         value: p.id,
                         label: p.name,
@@ -2081,25 +2083,6 @@ export default function POSPage() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {pedidosEnabled && (
-                      <label className={clsx(
-                        'flex items-center justify-between gap-2 px-3 py-2 rounded-xl border cursor-pointer select-none transition-colors',
-                        sendToOrders
-                          ? 'bg-orange-500/15 border-orange-500/50 text-orange-400 font-bold'
-                          : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-orange-500/45 hover:bg-orange-500/10 font-semibold',
-                      )}>
-                        <span className="inline-flex items-center gap-2 text-xs">
-                          <ChefHat className={clsx('w-3.5 h-3.5', sendToOrders ? 'text-orange-400' : 'text-ivory/60')} />
-                          Agregar a Pedidos
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={sendToOrders}
-                          onChange={(e) => setSendToOrders(e.target.checked)}
-                          className="w-4 h-4 accent-orange-500 cursor-pointer"
-                        />
-                      </label>
-                    )}
                     {billingEnabled && (
                       <label className={clsx(
                         'flex items-center justify-between gap-2 px-3 py-2 rounded-xl border cursor-pointer select-none transition-colors',
@@ -2142,18 +2125,50 @@ export default function POSPage() {
               </div>
             )}
 
-            {/* Modal flotante del Teclado Táctil en Modo Tablet (solo cuando el cajero lo abre) */}
+            {/* Modal flotante del Teclado Táctil en Modo Tablet (arrastrable desde la cabecera) */}
             {tabletNumpadOpen && (
               <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-                <div className="w-full max-w-sm rounded-3xl bg-navy-light border border-gold/25 p-5 space-y-3 shadow-2xl">
-                  <div className="flex items-center justify-between">
+                <div
+                  className="w-full max-w-sm rounded-3xl bg-navy-light border border-gold/25 p-5 space-y-3 shadow-2xl"
+                  style={{ transform: `translate3d(${tabletNumpadOffset.x}px, ${tabletNumpadOffset.y}px, 0)` }}
+                >
+                  <div
+                    onPointerDown={(e) => {
+                      if ((e.target as HTMLElement).closest('button')) return;
+                      e.preventDefault();
+                      tabletNumpadDragRef.current = {
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origX: tabletNumpadOffset.x,
+                        origY: tabletNumpadOffset.y,
+                      };
+                      try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                    }}
+                    onPointerMove={(e) => {
+                      const d = tabletNumpadDragRef.current;
+                      if (!d) return;
+                      setTabletNumpadOffset({
+                        x: d.origX + (e.clientX - d.startX),
+                        y: d.origY + (e.clientY - d.startY),
+                      });
+                    }}
+                    onPointerUp={(e) => {
+                      if (!tabletNumpadDragRef.current) return;
+                      tabletNumpadDragRef.current = null;
+                      try { e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+                    }}
+                    onPointerCancel={() => { tabletNumpadDragRef.current = null; }}
+                    onDoubleClick={() => setTabletNumpadOffset({ x: 0, y: 0 })}
+                    title="Arrastrá para mover el teclado (doble clic para centrar)"
+                    className="flex items-center justify-between cursor-grab active:cursor-grabbing touch-none select-none"
+                  >
                     <div>
                       <p className="text-sm font-bold text-ivory">Monto recibido en efectivo</p>
                       <p className="text-xs text-ivory/50">Total a cobrar: <strong className="text-gold">{fmt(total)}</strong></p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setTabletNumpadOpen(false)}
+                      onClick={() => { setTabletNumpadOpen(false); setTabletNumpadOffset({ x: 0, y: 0 }); }}
                       className="p-2 rounded-xl text-ivory/50 hover:text-ivory hover:bg-white/5"
                     >
                       <X className="w-4 h-4" />
@@ -2303,6 +2318,7 @@ export default function POSPage() {
                             values={appliedPromoIds}
                             onChange={handlePromosChange}
                             placeholder="Seleccionar..."
+                            closeOnSelect
                             searchable={promotions.length > 5}
                             options={promotions.map((p) => ({
                               value: p.id,
@@ -2560,47 +2576,24 @@ export default function POSPage() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {(pedidosEnabled || billingEnabled) && (
-                      <div className={clsx('grid gap-1.5', pedidosEnabled && billingEnabled ? 'grid-cols-2' : 'grid-cols-1')}>
-                        {pedidosEnabled && (
-                          <label className={clsx(
-                            'flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border cursor-pointer select-none transition-colors',
-                            sendToOrders
-                              ? 'bg-orange-500/15 border-orange-500/50 text-orange-400 font-bold'
-                              : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-orange-500/45 hover:bg-orange-500/10 font-semibold',
-                          )}>
-                            <span className="inline-flex items-center gap-1.5 text-[11px] truncate">
-                              <ChefHat className={clsx('w-3.5 h-3.5 shrink-0', sendToOrders ? 'text-orange-400' : 'text-ivory/60')} />
-                              A Pedidos
-                            </span>
-                            <input
-                              type="checkbox"
-                              checked={sendToOrders}
-                              onChange={(e) => setSendToOrders(e.target.checked)}
-                              className="w-3.5 h-3.5 accent-orange-500 cursor-pointer shrink-0"
-                            />
-                          </label>
-                        )}
-                        {billingEnabled && (
-                          <label className={clsx(
-                            'flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border cursor-pointer select-none transition-colors',
-                            autoInvoiceArca
-                              ? 'bg-sky-500/15 border-sky-500/50 text-sky-300 font-bold'
-                              : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-sky-500/45 hover:bg-sky-500/10 font-semibold',
-                          )}>
-                            <span className="inline-flex items-center gap-1.5 text-[11px] truncate">
-                              <Receipt className={clsx('w-3.5 h-3.5 shrink-0', autoInvoiceArca ? 'text-sky-400' : 'text-ivory/60')} />
-                              ARCA
-                            </span>
-                            <input
-                              type="checkbox"
-                              checked={autoInvoiceArca}
-                              onChange={(e) => setAutoInvoiceArca(e.target.checked)}
-                              className="w-3.5 h-3.5 accent-sky-500 cursor-pointer shrink-0"
-                            />
-                          </label>
-                        )}
-                      </div>
+                    {billingEnabled && (
+                      <label className={clsx(
+                        'flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border cursor-pointer select-none transition-colors',
+                        autoInvoiceArca
+                          ? 'bg-sky-500/15 border-sky-500/50 text-sky-300 font-bold'
+                          : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-sky-500/45 hover:bg-sky-500/10 font-semibold',
+                      )}>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] truncate">
+                          <Receipt className={clsx('w-3.5 h-3.5 shrink-0', autoInvoiceArca ? 'text-sky-400' : 'text-ivory/60')} />
+                          ARCA
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={autoInvoiceArca}
+                          onChange={(e) => setAutoInvoiceArca(e.target.checked)}
+                          className="w-3.5 h-3.5 accent-sky-500 cursor-pointer shrink-0"
+                        />
+                      </label>
                     )}
                     <button
                       data-tour="pos-checkout"

@@ -269,6 +269,7 @@ interface CustomMultiSelectProps {
   disabled?: boolean;
   className?: string;
   emptyText?: string;
+  closeOnSelect?: boolean;
 }
 
 export function CustomMultiSelect({
@@ -280,6 +281,7 @@ export function CustomMultiSelect({
   disabled = false,
   className,
   emptyText = 'Sin opciones disponibles',
+  closeOnSelect = false,
 }: CustomMultiSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -345,6 +347,10 @@ export function CustomMultiSelect({
       onChange(values.filter((v) => v !== val));
     } else {
       onChange([...values, val]);
+    }
+    if (closeOnSelect) {
+      setOpen(false);
+      setQuery('');
     }
   };
 
