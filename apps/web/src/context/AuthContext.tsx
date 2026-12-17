@@ -129,6 +129,7 @@ interface AuthContextType extends AuthState {
   demoLogin: (profile: 'GASTRONOMY' | 'RETAIL' | 'SERVICES' | 'HYBRID') => Promise<void>;
   logout: () => void;
   refreshSession: () => Promise<void>;
+  patchTenantLocal: (partial: Partial<AuthTenant>) => void;
 }
 
 // ── Context ─────────────────────────────────────────────────────────────────
@@ -274,7 +275,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  return <AuthContext.Provider value={{ ...state, login, pinLogin, demoLogin, logout, refreshSession: restoreSession }}>{children}</AuthContext.Provider>;
+  const patchTenantLocal = useCallback((partial: Partial<AuthTenant>) => {
+    setState((prev) => (prev.tenant ? { ...prev, tenant: { ...prev.tenant, ...partial } } : prev));
+  }, []);
+
+  return <AuthContext.Provider value={{ ...state, login, pinLogin, demoLogin, logout, refreshSession: restoreSession, patchTenantLocal }}>{children}</AuthContext.Provider>;
 }
 
 // ── Hook ─────────────────────────────────────────────────────────────────────

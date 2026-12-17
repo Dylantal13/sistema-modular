@@ -41,7 +41,7 @@ const fmt = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
 export default function InventoryPage() {
-  const { user, tenant, refreshSession } = useAuth();
+  const { user, tenant, patchTenantLocal } = useAuth();
   const { pushAction } = useUndoRedo();
   const isAdmin = user?.role === 'ADMIN';
   const domainLabels = resolveDomainLabels(tenant?.businessPreset, tenant?.businessProfile);
@@ -59,14 +59,18 @@ export default function InventoryPage() {
       setNewTagInput('');
       return;
     }
-    const next = [...availableTags, clean];
+    const prevTags = availableTags;
+    const next = [...prevTags, clean];
+    // Actualización optimista inmediata (0 ms)
+    patchTenantLocal({ customProductTags: next });
+    setForm((f) => ({ ...f, menuTags: f.menuTags.includes(clean) ? f.menuTags : [...f.menuTags, clean] }));
+    setNewTagInput('');
     setSavingTags(true);
     try {
       await api.patch('/auth/tenant', { customProductTags: next });
-      await refreshSession();
-      setForm((f) => ({ ...f, menuTags: [...f.menuTags, clean] }));
-      setNewTagInput('');
     } catch {
+      patchTenantLocal({ customProductTags: prevTags });
+      setForm((f) => ({ ...f, menuTags: f.menuTags.filter((t) => t !== clean) }));
       toast.error('No se pudo agregar la etiqueta');
     } finally {
       setSavingTags(false);
@@ -74,16 +78,22 @@ export default function InventoryPage() {
   };
 
   const handleRemoveCustomTag = async (tagToRemove: string) => {
-    const next = availableTags.filter((t) => t !== tagToRemove);
-    setSavingTags(true);
+    const prevTags = availableTags;
+    const next = prevTags.filter((t) => t !== tagToRemove);
+    const wasSelected = form.menuTags.includes(tagToRemove);
+    // Actualización optimista inmediata (0 ms)
+    patchTenantLocal({ customProductTags: next });
+    if (wasSelected) {
+      setForm((f) => ({ ...f, menuTags: f.menuTags.filter((t) => t !== tagToRemove) }));
+    }
     try {
       await api.patch('/auth/tenant', { customProductTags: next });
-      await refreshSession();
-      setForm((f) => ({ ...f, menuTags: f.menuTags.filter((t) => t !== tagToRemove) }));
     } catch {
+      patchTenantLocal({ customProductTags: prevTags });
+      if (wasSelected) {
+        setForm((f) => ({ ...f, menuTags: f.menuTags.includes(tagToRemove) ? f.menuTags : [...f.menuTags, tagToRemove] }));
+      }
       toast.error('No se pudo quitar la etiqueta');
-    } finally {
-      setSavingTags(false);
     }
   };
 
@@ -183,16 +193,18 @@ export default function InventoryPage() {
 
   const handleDeleteCategory = async (c: Category) => {
     if (!confirm(`¿Eliminar la categoría "${c.name}"?`)) return;
-    setCatSaving(true);
+    const prevCategories = categories;
+    const prevCatFilter = catFilter;
+    // Actualización optimista inmediata (0 ms)
+    setCategories((prev) => prev.filter((item) => item.id !== c.id));
+    if (catFilter === c.id) handleCat('');
     try {
       await api.delete(`/categories/${c.id}`);
-      await reloadCategories();
-      if (catFilter === c.id) handleCat('');
       toast.success('Categoría eliminada');
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || 'No se puede eliminar (tiene productos activos)');
-    } finally {
-      setCatSaving(false);
+      setCategories(prevCategories);
+      if (prevCatFilter === c.id) handleCat(prevCatFilter);
+      toast.error(err?.response?.data?.error || 'No se pudo eliminar la categoría');
     }
   };
 

@@ -100,21 +100,35 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
       select: { id: true, categoryId: true, extraCategoryIds: true },
     });
 
-    await prisma.$transaction([
-      ...affected.map((p) => {
-        const nextExtras = (p.extraCategoryIds ?? []).filter((id) => id !== catId);
-        if (p.categoryId === catId) {
-          const [promoted, ...restExtras] = nextExtras;
-          return prisma.product.update({
+    const simpleIds: string[] = [];
+    const complexUpdates = [];
+    for (const p of affected) {
+      const nextExtras = (p.extraCategoryIds ?? []).filter((id) => id !== catId);
+      if (p.categoryId === catId && nextExtras.length === 0 && (p.extraCategoryIds ?? []).length === 0) {
+        simpleIds.push(p.id);
+      } else if (p.categoryId === catId) {
+        const [promoted, ...restExtras] = nextExtras;
+        complexUpdates.push(
+          prisma.product.update({
             where: { id: p.id },
             data: { categoryId: promoted ?? null, extraCategoryIds: restExtras },
-          });
-        }
-        return prisma.product.update({
-          where: { id: p.id },
-          data: { extraCategoryIds: nextExtras },
-        });
-      }),
+          }),
+        );
+      } else {
+        complexUpdates.push(
+          prisma.product.update({
+            where: { id: p.id },
+            data: { extraCategoryIds: nextExtras },
+          }),
+        );
+      }
+    }
+
+    await prisma.$transaction([
+      ...(simpleIds.length > 0
+        ? [prisma.product.updateMany({ where: { id: { in: simpleIds } }, data: { categoryId: null } })]
+        : []),
+      ...complexUpdates,
       prisma.category.delete({ where: { id: catId } }),
     ]);
 

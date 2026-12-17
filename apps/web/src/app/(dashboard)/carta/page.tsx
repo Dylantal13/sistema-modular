@@ -149,7 +149,7 @@ async function compressImageFile(file: File): Promise<string> {
 }
 
 export default function CartaAdminPage() {
-  const { tenant, subscription, user, refreshSession } = useAuth();
+  const { tenant, subscription, user, refreshSession, patchTenantLocal } = useAuth();
   const [tab, setTab] = useState<'kds' | 'menu' | 'qr' | 'design'>('menu');
   const operatesWithTables = tenant?.operatesWithTables !== false;
 
@@ -187,14 +187,18 @@ export default function CartaAdminPage() {
       setNewTagInput('');
       return;
     }
-    const next = [...availableTags, clean];
+    const prevTags = availableTags;
+    const next = [...prevTags, clean];
+    // Actualización optimista inmediata (0 ms)
+    patchTenantLocal({ customProductTags: next });
+    setDishForm((f) => ({ ...f, menuTags: f.menuTags.includes(clean) ? f.menuTags : [...f.menuTags, clean] }));
+    setNewTagInput('');
     setSavingTags(true);
     try {
       await api.patch('/auth/tenant', { customProductTags: next });
-      await refreshSession();
-      setDishForm((f) => ({ ...f, menuTags: [...f.menuTags, clean] }));
-      setNewTagInput('');
     } catch {
+      patchTenantLocal({ customProductTags: prevTags });
+      setDishForm((f) => ({ ...f, menuTags: f.menuTags.filter((t) => t !== clean) }));
       toast.error('No se pudo agregar la etiqueta');
     } finally {
       setSavingTags(false);
@@ -202,16 +206,22 @@ export default function CartaAdminPage() {
   };
 
   const handleRemoveCustomTag = async (tagToRemove: string) => {
-    const next = availableTags.filter((t) => t !== tagToRemove);
-    setSavingTags(true);
+    const prevTags = availableTags;
+    const next = prevTags.filter((t) => t !== tagToRemove);
+    const wasSelected = dishForm.menuTags.includes(tagToRemove);
+    // Actualización optimista inmediata (0 ms)
+    patchTenantLocal({ customProductTags: next });
+    if (wasSelected) {
+      setDishForm((f) => ({ ...f, menuTags: f.menuTags.filter((t) => t !== tagToRemove) }));
+    }
     try {
       await api.patch('/auth/tenant', { customProductTags: next });
-      await refreshSession();
-      setDishForm((f) => ({ ...f, menuTags: f.menuTags.filter((t) => t !== tagToRemove) }));
     } catch {
+      patchTenantLocal({ customProductTags: prevTags });
+      if (wasSelected) {
+        setDishForm((f) => ({ ...f, menuTags: f.menuTags.includes(tagToRemove) ? f.menuTags : [...f.menuTags, tagToRemove] }));
+      }
       toast.error('No se pudo quitar la etiqueta');
-    } finally {
-      setSavingTags(false);
     }
   };
 
@@ -374,21 +384,45 @@ export default function CartaAdminPage() {
   };
 
   const handleDeleteMenuCategory = async (cat: Category) => {
+    const prevCategories = categories;
+    const prevItems = items;
+    const prevDishForm = dishForm;
+    const prevSelectedCat = selectedCategoryId;
+
+    // Actualización optimista inmediata (0 ms)
+    const remainingCats = prevCategories.filter((c) => c.id !== cat.id);
+    setCategories(remainingCats);
+    setItems((prev) =>
+      prev.map((it) => {
+        const nextExtras = (it.extraCategoryIds ?? []).filter((id) => id !== cat.id);
+        if (it.categoryId === cat.id) {
+          const [promotedId, ...rest] = nextExtras;
+          const promotedCat = promotedId ? remainingCats.find((c) => c.id === promotedId) ?? null : null;
+          return { ...it, categoryId: promotedId ?? null, category: promotedCat, extraCategoryIds: rest };
+        }
+        return nextExtras.length !== (it.extraCategoryIds ?? []).length
+          ? { ...it, extraCategoryIds: nextExtras }
+          : it;
+      }),
+    );
+    setDishForm((f) => {
+      const nextExtras = f.extraCategoryIds.filter((id) => id !== cat.id);
+      if (f.categoryId === cat.id) {
+        const [nextPrimary, ...rest] = nextExtras;
+        return { ...f, categoryId: nextPrimary ?? '', extraCategoryIds: rest };
+      }
+      return { ...f, extraCategoryIds: nextExtras };
+    });
+    if (selectedCategoryId === cat.id) setSelectedCategoryId('all');
+
     try {
       await api.delete(`/menu/categories/${cat.id}`);
-      setCategories((prev) => prev.filter((c) => c.id !== cat.id));
-      setDishForm((f) => {
-        const nextExtras = f.extraCategoryIds.filter((id) => id !== cat.id);
-        if (f.categoryId === cat.id) {
-          const [nextPrimary, ...rest] = nextExtras;
-          return { ...f, categoryId: nextPrimary ?? '', extraCategoryIds: rest };
-        }
-        return { ...f, extraCategoryIds: nextExtras };
-      });
-      if (selectedCategoryId === cat.id) setSelectedCategoryId('all');
       toast.success(`Categoría "${cat.name}" eliminada`);
-      loadAll(true);
     } catch (err: unknown) {
+      setCategories(prevCategories);
+      setItems(prevItems);
+      setDishForm(prevDishForm);
+      setSelectedCategoryId(prevSelectedCat);
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'No se pudo eliminar la categoría';
       toast.error(msg);
     }
