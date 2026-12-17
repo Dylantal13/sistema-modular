@@ -124,8 +124,8 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     );
     const catRank = new Map(categories.map((c, idx) => [c.id, idx]));
     const orderedProducts = [...products].sort((a, b) => {
-      const ra = catRank.get(a.categoryId) ?? Number.MAX_SAFE_INTEGER;
-      const rb = catRank.get(b.categoryId) ?? Number.MAX_SAFE_INTEGER;
+      const ra = (a.categoryId ? catRank.get(a.categoryId) : undefined) ?? Number.MAX_SAFE_INTEGER;
+      const rb = (b.categoryId ? catRank.get(b.categoryId) : undefined) ?? Number.MAX_SAFE_INTEGER;
       return ra - rb;
     });
 
@@ -325,12 +325,12 @@ router.post('/public/:slug/orders', async (req: Request, res: Response) => {
       select: { id: true, name: true, value: true, scope: true, categoryId: true, productIds: true },
     });
 
-    const getBestPctForProduct = (prod: { id: string; categoryId: string }): number => {
+    const getBestPctForProduct = (prod: { id: string; categoryId: string | null }): number => {
       let best = 0;
       for (const pr of activeAutoPromos) {
         const applies =
           pr.scope === 'ALL' ||
-          (pr.scope === 'CATEGORY' && pr.categoryId === prod.categoryId) ||
+          (pr.scope === 'CATEGORY' && Boolean(prod.categoryId) && pr.categoryId === prod.categoryId) ||
           (pr.scope === 'PRODUCTS' && pr.productIds.includes(prod.id));
         if (applies) {
           const v = Number(pr.value);
@@ -773,7 +773,7 @@ const menuItemSchema = z.object({
   name:                   z.string().trim().min(2, 'Nombre requerido'),
   description:            z.string().trim().max(500).optional().nullable(),
   price:                  z.number().nonnegative('Precio inválido'),
-  categoryId:             z.string().optional(),
+  categoryId:             z.string().nullable().optional(),
   extraCategoryIds:       z.array(z.string()).max(12).optional().default([]),
   newCategoryName:        z.string().trim().min(2).max(60).optional(),
   imageUrl:               z.string().max(1_500_000).optional().nullable(),
@@ -904,14 +904,14 @@ router.patch('/categories/reorder', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/menu/categories/:id — Eliminar categoría de Carta Digital (si no es del sistema ni tiene platos activos)
+// DELETE /api/menu/categories/:id — Eliminar categoría de Carta Digital (los platos quedan sin categoría o promueven su categoría adicional)
 router.delete('/categories/:id', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const catId = req.params.id;
     const existing = await prisma.category.findFirst({
       where: { id: catId, tenantId, scope: 'MENU' },
-      include: { _count: { select: { products: { where: { deletedAt: null } } } } },
+      select: { id: true, name: true },
     });
     if (!existing) {
       res.status(404).json({ error: 'Categoría no encontrada' });
@@ -929,25 +929,29 @@ router.delete('/categories/:id', async (req: Request, res: Response) => {
       return;
     }
 
-    if (existing._count.products > 0) {
-      res.status(409).json({
-        error: `No se puede eliminar "${existing.name}" porque tiene ${existing._count.products} plato(s) asignado(s). Cambiales la categoría primero.`,
-      });
-      return;
-    }
-
-    // Quitar referencias de extraCategoryIds en otros platos antes de borrar la categoría
-    const withExtra = await prisma.product.findMany({
-      where: { tenantId, extraCategoryIds: { has: catId } },
-      select: { id: true, extraCategoryIds: true },
+    const affectedProducts = await prisma.product.findMany({
+      where: {
+        tenantId,
+        OR: [{ categoryId: catId }, { extraCategoryIds: { has: catId } }],
+      },
+      select: { id: true, categoryId: true, extraCategoryIds: true },
     });
+
     await prisma.$transaction([
-      ...withExtra.map((p) =>
-        prisma.product.update({
+      ...affectedProducts.map((p) => {
+        const nextExtras = (p.extraCategoryIds ?? []).filter((id) => id !== catId);
+        if (p.categoryId === catId) {
+          const [promoted, ...restExtras] = nextExtras;
+          return prisma.product.update({
+            where: { id: p.id },
+            data: { categoryId: promoted ?? null, extraCategoryIds: restExtras },
+          });
+        }
+        return prisma.product.update({
           where: { id: p.id },
-          data: { extraCategoryIds: p.extraCategoryIds.filter((id) => id !== catId) },
-        }),
-      ),
+          data: { extraCategoryIds: nextExtras },
+        });
+      }),
       prisma.category.delete({ where: { id: catId } }),
     ]);
 
@@ -959,13 +963,13 @@ router.delete('/categories/:id', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/menu/items — Crear plato en la Carta
+// POST /api/menu/items — Crear plato en la Carta (categoría opcional)
 router.post('/items', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const data = menuItemSchema.parse(req.body);
 
-    let categoryId = data.categoryId;
+    let categoryId: string | null = data.categoryId || null;
     if (data.newCategoryName) {
       const cat = await prisma.category.upsert({
         where: { tenantId_name_scope: { tenantId, name: data.newCategoryName, scope: 'MENU' } },
@@ -973,24 +977,6 @@ router.post('/items', async (req: Request, res: Response) => {
         create: { tenantId, name: data.newCategoryName, scope: 'MENU' },
       });
       categoryId = cat.id;
-    }
-    if (!categoryId) {
-      if (data.isPromo || data.featured) {
-        const tenantRow = await prisma.tenant.findUnique({
-          where: { id: tenantId },
-          select: { menuPromoTitle: true },
-        });
-        const promoCatName = tenantRow?.menuPromoTitle?.trim() || 'Promociones';
-        const promoCat = await prisma.category.upsert({
-          where: { tenantId_name_scope: { tenantId, name: promoCatName, scope: 'MENU' } },
-          update: {},
-          create: { tenantId, name: promoCatName, scope: 'MENU' },
-        });
-        categoryId = promoCat.id;
-      } else {
-        res.status(400).json({ error: 'Debés seleccionar o crear al menos una categoría' });
-        return;
-      }
     }
 
     const item = await prisma.product.create({

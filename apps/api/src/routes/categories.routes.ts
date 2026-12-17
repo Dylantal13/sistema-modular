@@ -77,24 +77,49 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/categories/:id — solo si no tiene productos activos
+// DELETE /api/categories/:id — desasigna productos afectados y elimina la categoría
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
-    const existing = await prisma.category.findFirst({ where: { id: req.params.id, tenantId, scope: 'INVENTORY' }, include: { _count: { select: { products: { where: { isActive: true, deletedAt: null } } } } } });
+    const catId = req.params.id;
+    const existing = await prisma.category.findFirst({
+      where: { id: catId, tenantId, scope: 'INVENTORY' },
+    });
     if (!existing) { res.status(404).json({ error: 'Categoría no encontrada' }); return; }
     const normName = existing.name.trim().toLowerCase();
     if (normName === 'promociones' || normName === 'recomendados') {
       res.status(400).json({ error: 'La categoría Promociones/Recomendados es del sistema y no se puede eliminar.' });
       return;
     }
-    if (existing._count.products > 0) {
-      res.status(409).json({ error: `No se puede eliminar: tiene ${existing._count.products} producto(s) activo(s).` });
-      return;
-    }
-    await prisma.category.delete({ where: { id: req.params.id } });
+
+    const affected = await prisma.product.findMany({
+      where: {
+        tenantId,
+        OR: [{ categoryId: catId }, { extraCategoryIds: { has: catId } }],
+      },
+      select: { id: true, categoryId: true, extraCategoryIds: true },
+    });
+
+    await prisma.$transaction([
+      ...affected.map((p) => {
+        const nextExtras = (p.extraCategoryIds ?? []).filter((id) => id !== catId);
+        if (p.categoryId === catId) {
+          const [promoted, ...restExtras] = nextExtras;
+          return prisma.product.update({
+            where: { id: p.id },
+            data: { categoryId: promoted ?? null, extraCategoryIds: restExtras },
+          });
+        }
+        return prisma.product.update({
+          where: { id: p.id },
+          data: { extraCategoryIds: nextExtras },
+        });
+      }),
+      prisma.category.delete({ where: { id: catId } }),
+    ]);
+
     await prisma.auditLog.create({
-      data: { tenantId, userId, action: 'DELETE', entity: 'Category', entityId: req.params.id, oldValues: existing as object },
+      data: { tenantId, userId, action: 'DELETE', entity: 'Category', entityId: catId, oldValues: existing as object },
     });
     res.status(204).send();
   } catch (err: unknown) {

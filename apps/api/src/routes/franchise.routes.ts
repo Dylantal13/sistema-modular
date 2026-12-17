@@ -261,22 +261,24 @@ router.post('/catalog/sync', async (req: Request, res: Response) => {
 
     for (const branch of targetBranches) {
       for (const p of hqProducts) {
-        // Asegurar categoría equivalente en la sucursal
-        const cat = await prisma.category.upsert({
-          where: {
-            tenantId_name_scope: {
-              tenantId: branch.id,
-              name: p.category.name,
-              scope: p.category.scope,
-            },
-          },
-          update: {},
-          create: {
-            tenantId: branch.id,
-            name: p.category.name,
-            scope: p.category.scope,
-          },
-        });
+        // Asegurar categoría equivalente en la sucursal (si el producto tiene categoría)
+        const cat = p.category
+          ? await prisma.category.upsert({
+              where: {
+                tenantId_name_scope: {
+                  tenantId: branch.id,
+                  name: p.category.name,
+                  scope: p.category.scope,
+                },
+              },
+              update: {},
+              create: {
+                tenantId: branch.id,
+                name: p.category.name,
+                scope: p.category.scope,
+              },
+            })
+          : null;
 
         const existing = await prisma.product.findFirst({
           where: { tenantId: branch.id, masterProductId: p.id, deletedAt: null },
@@ -290,7 +292,7 @@ router.post('/catalog/sync', async (req: Request, res: Response) => {
             data: {
               name: p.name,
               description: p.description,
-              categoryId: cat.id,
+              categoryId: cat?.id ?? null,
               imageUrl: p.imageUrl,
               menuTags: p.menuTags,
               priceLockedByHq: lockPrice,
@@ -301,7 +303,7 @@ router.post('/catalog/sync', async (req: Request, res: Response) => {
           await prisma.product.create({
             data: {
               tenantId: branch.id,
-              categoryId: cat.id,
+              categoryId: cat?.id ?? null,
               name: p.name,
               description: p.description,
               scope: p.scope,

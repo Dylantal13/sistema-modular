@@ -30,8 +30,8 @@ interface MenuProduct {
   menuStock?: number | null;
   menuLowStockThreshold?: number | null;
   allowNegativeMenuStock?: boolean;
-  categoryId: string;
-  category: { id: string; name: string };
+  categoryId: string | null;
+  category: { id: string; name: string } | null;
 }
 
 function isProductSoldOut(p: MenuProduct): boolean {
@@ -427,7 +427,7 @@ export default function PublicCartaPage() {
       .filter((p) => {
         if (promoOnly && !(p.isPromo || p.featured)) return false;
         if (selectedCats.length > 0) {
-          const productCatIds = [p.categoryId, ...(p.extraCategoryIds ?? [])];
+          const productCatIds = [p.categoryId, ...(p.extraCategoryIds ?? [])].filter((id): id is string => Boolean(id));
           // Filtro AND: el producto debe pertenecer a TODAS las categorías seleccionadas
           const matchesAll = selectedCats.every((cid) => productCatIds.includes(cid));
           if (!matchesAll) return false;
@@ -436,8 +436,8 @@ export default function PublicCartaPage() {
         return matchQ;
       })
       .sort((a, b) => {
-        const ra = catRank.get(a.categoryId) ?? Number.MAX_SAFE_INTEGER;
-        const rb = catRank.get(b.categoryId) ?? Number.MAX_SAFE_INTEGER;
+        const ra = (a.categoryId ? catRank.get(a.categoryId) : undefined) ?? Number.MAX_SAFE_INTEGER;
+        const rb = (b.categoryId ? catRank.get(b.categoryId) : undefined) ?? Number.MAX_SAFE_INTEGER;
         return ra - rb;
       });
   }, [data, search, selectedCats, promoOnly]);
@@ -872,9 +872,11 @@ export default function PublicCartaPage() {
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold text-navy text-[9px] font-extrabold uppercase tracking-wide">
                             {promoTitle}
                           </span>
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-ivory/45">
-                            {p.category.name}
-                          </span>
+                          {p.category && (
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-ivory/45">
+                              {p.category.name}
+                            </span>
+                          )}
                         </div>
                         <h3 className="text-sm font-bold leading-snug text-ivory group-hover:text-gold transition-colors">
                           {p.name}
@@ -959,9 +961,11 @@ export default function PublicCartaPage() {
                   <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
                     <div>
                       <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider border ${getCategoryBadgeClasses(p.category.name)}`}>
-                          {p.category.name}
-                        </span>
+                        {p.category && (
+                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider border ${getCategoryBadgeClasses(p.category.name)}`}>
+                            {p.category.name}
+                          </span>
+                        )}
                         {soldOut && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-red-600 text-white uppercase tracking-wide">
                             Agotado
@@ -1079,7 +1083,9 @@ export default function PublicCartaPage() {
 
               <div className="p-5 overflow-y-auto space-y-4">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gold">{selectedDish.category.name}</span>
+                  {selectedDish.category && (
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-gold">{selectedDish.category.name}</span>
+                  )}
                   <h2 className="text-xl font-extrabold text-ivory mt-0.5">{selectedDish.name}</h2>
                   {selectedDish.description && (
                     <p className="text-sm text-ivory/65 mt-1.5 leading-relaxed">{selectedDish.description}</p>

@@ -10,7 +10,7 @@ const router = Router();
 router.use(authenticate, tenantGuard);
 
 const productSchema = z.object({
-  categoryId:       z.string().cuid(),
+  categoryId:       z.string().cuid().nullable().optional(),
   extraCategoryIds: z.array(z.string()).max(12).optional(),
   name:             z.string().min(1),
   description:      z.string().optional(),

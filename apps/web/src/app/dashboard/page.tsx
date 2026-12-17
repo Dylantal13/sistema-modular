@@ -207,7 +207,7 @@ function DashboardContent() {
                 <tr key={p.id} className="hover:bg-white/3 transition-colors">
                   <td className="px-5 py-3.5 font-medium text-ivory">{p.name}</td>
                   <td className="px-5 py-3.5">
-                    <span className="px-2 py-0.5 bg-white/5 text-ivory/50 text-xs rounded-lg">{p.category.name}</span>
+                    <span className="px-2 py-0.5 bg-white/5 text-ivory/50 text-xs rounded-lg">{p.category?.name ?? 'Sin categoría'}</span>
                   </td>
                   <td className="px-5 py-3.5 font-semibold text-gold">{fmt(Number(p.price))}</td>
                   <td className="px-5 py-3.5">

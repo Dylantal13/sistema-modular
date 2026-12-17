@@ -56,7 +56,7 @@ interface Product {
   description: string | null;
   imageUrl?: string | null;
   isActive: boolean;
-  category: { id: string; name: string };
+  category: { id: string; name: string } | null;
 }
 
 interface PosTableDTO {
@@ -539,7 +539,7 @@ export default function POSPage() {
     const q = search.toLowerCase();
     return products.filter((p) => {
       const matchSearch = p.name.toLowerCase().includes(q) || (p.sku?.toLowerCase().includes(q) ?? false);
-      const matchCat    = activeCategoryId === 'all' || p.category.id === activeCategoryId;
+      const matchCat    = activeCategoryId === 'all' || p.category?.id === activeCategoryId;
       return matchSearch && matchCat && p.isActive;
     });
   }, [products, search, activeCategoryId]);
@@ -1230,7 +1230,7 @@ export default function POSPage() {
                 const inCart       = cart.find((i) => i.productId === product.id);
                 const isOutOfStock = isProductOutOfStock(product);
                 const isMenuLow    = product.scope === 'MENU' && product.trackMenuStock && !isOutOfStock && (product.menuStock ?? 0) <= (product.menuLowStockThreshold ?? 5);
-                const cs           = getCategoryBadgeClasses(product.category.name);
+                const cs           = getCategoryBadgeClasses(product.category?.name);
 
                 return (
                   <div
@@ -1268,10 +1268,12 @@ export default function POSPage() {
                     )}
 
                     {/* Category chip */}
-                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border mb-2.5 ${cs}`}>
-                      <Tag className="w-2.5 h-2.5" />
-                      {product.category.name}
-                    </span>
+                    {product.category && (
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border mb-2.5 ${cs}`}>
+                        <Tag className="w-2.5 h-2.5" />
+                        {product.category.name}
+                      </span>
+                    )}
 
                     {/* Name */}
                     <p className="text-sm font-semibold text-ivory leading-snug mb-3 line-clamp-2 min-h-[2.5rem]">

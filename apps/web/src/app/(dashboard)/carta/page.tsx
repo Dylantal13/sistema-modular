@@ -59,8 +59,8 @@ interface MenuItem {
   menuStock: number | null;
   menuLowStockThreshold: number | null;
   allowNegativeMenuStock: boolean;
-  categoryId: string;
-  category: { id: string; name: string };
+  categoryId: string | null;
+  category: { id: string; name: string } | null;
 }
 
 interface Category { id: string; name: string }
@@ -387,6 +387,7 @@ export default function CartaAdminPage() {
       });
       if (selectedCategoryId === cat.id) setSelectedCategoryId('all');
       toast.success(`Categoría "${cat.name}" eliminada`);
+      loadAll(true);
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'No se pudo eliminar la categoría';
       toast.error(msg);
@@ -508,7 +509,7 @@ export default function CartaAdminPage() {
       name: item.name,
       description: item.description ?? '',
       price: String(Number(item.price)),
-      categoryId: isPromoOnlyPrimary ? '' : item.categoryId,
+      categoryId: isPromoOnlyPrimary ? '' : (item.categoryId ?? ''),
       extraCategoryIds: (item.extraCategoryIds ?? []).filter((id) => {
         const cat = categories.find((c) => c.id === id);
         return cat ? cat.name.trim().toLowerCase() !== promoNorm : true;
@@ -549,29 +550,15 @@ export default function CartaAdminPage() {
       toast.error('Completá nombre y precio válido');
       return;
     }
-    const hasAnyCategory = Boolean(
-      dishForm.categoryId ||
-      dishForm.extraCategoryIds.length > 0 ||
-      dishForm.newCategoryName.trim() ||
-      dishForm.isPromo,
-    );
-    if (!hasAnyCategory) {
-      toast.error('Elegí al menos una categoría (o creá una nueva) antes de guardar');
-      return;
-    }
     setSavingDish(true);
     try {
-      const promoFallbackName =
-        !dishForm.categoryId && !dishForm.newCategoryName.trim() && dishForm.isPromo
-          ? (menuPromoTitle || 'Promociones')
-          : undefined;
       const payload = {
         name: dishForm.name.trim(),
         description: dishForm.description.trim() || null,
         price: priceNum,
-        categoryId: (dishForm.newCategoryName.trim() || promoFallbackName) ? undefined : (dishForm.categoryId || undefined),
+        categoryId: dishForm.newCategoryName.trim() ? undefined : (dishForm.categoryId || null),
         extraCategoryIds: dishForm.extraCategoryIds,
-        newCategoryName: dishForm.newCategoryName.trim() || promoFallbackName,
+        newCategoryName: dishForm.newCategoryName.trim() || undefined,
         imageUrl: dishForm.imageUrl.trim() || null,
         menuTags: dishForm.menuTags,
         isPromo: dishForm.isPromo,
@@ -904,13 +891,13 @@ export default function CartaAdminPage() {
             return (
               item.name.toLowerCase().includes(q) ||
               (item.description?.toLowerCase().includes(q) ?? false) ||
-              item.category.name.toLowerCase().includes(q)
+              (item.category?.name.toLowerCase().includes(q) ?? false)
             );
           })
           .sort((a, b) => {
             if (selectedCategoryId !== 'all') return 0;
-            const ra = catRankMap.get(a.categoryId) ?? Number.MAX_SAFE_INTEGER;
-            const rb = catRankMap.get(b.categoryId) ?? Number.MAX_SAFE_INTEGER;
+            const ra = (a.categoryId ? catRankMap.get(a.categoryId) : undefined) ?? Number.MAX_SAFE_INTEGER;
+            const rb = (b.categoryId ? catRankMap.get(b.categoryId) : undefined) ?? Number.MAX_SAFE_INTEGER;
             return ra - rb;
           });
         const canReorder = sortMode === 'CUSTOM' && !q;
@@ -1152,9 +1139,13 @@ export default function CartaAdminPage() {
 
                   <div className="p-4">
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${getCategoryBadgeClasses(item.category.name)}`}>
-                        {item.category.name}
-                      </span>
+                      {item.category ? (
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${getCategoryBadgeClasses(item.category.name)}`}>
+                          {item.category.name}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
                       {item.trackMenuStock && (
                         <span className={clsx(
                           'text-[10px] font-bold px-2 py-0.5 rounded-full',
@@ -1656,7 +1647,7 @@ export default function CartaAdminPage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label className="block text-xs font-semibold text-ivory/75">
-                  Categorías * <span className="font-normal text-ivory/45">(obligatorio · podés elegir una o varias)</span>
+                  Categorías <span className="font-normal text-ivory/45">(opcional · podés elegir una o varias)</span>
                 </label>
               </div>
               <div className="flex flex-wrap gap-1.5">

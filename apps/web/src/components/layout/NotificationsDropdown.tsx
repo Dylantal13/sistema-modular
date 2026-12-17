@@ -89,7 +89,7 @@ export default function NotificationsDropdown() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-medium text-ivory truncate">{p.name}</p>
-                      <p className="text-[11px] text-ivory/40">{p.category.name}</p>
+                      <p className="text-[11px] text-ivory/40">{p.category?.name ?? 'Sin categoría'}</p>
                     </div>
                     <div className="text-right flex-shrink-0">
                       <p className="text-xs font-bold text-red-400 tabular-nums">{p.stock}</p>

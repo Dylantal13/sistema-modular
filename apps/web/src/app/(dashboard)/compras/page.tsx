@@ -255,7 +255,7 @@ export default function ComprasPage() {
                         className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-white/5 transition-colors text-left">
                         <div>
                           <p className="text-sm text-ivory">{p.name}</p>
-                          <p className="text-xs text-ivory/40">{p.category.name}{p.sku ? ` · ${p.sku}` : ''}</p>
+                          <p className="text-xs text-ivory/40">{p.category?.name ?? 'Sin categoría'}{p.sku ? ` · ${p.sku}` : ''}</p>
                         </div>
                         <span className="text-xs text-gold tabular-nums">{fmt(p.price)}</span>
                       </button>

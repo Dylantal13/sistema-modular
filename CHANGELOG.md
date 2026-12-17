@@ -18,7 +18,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-17
 
-### `feat(carta)` (00:09) — Categorías arrastrables para ordenar la Carta + eliminación con `×` en chips
+### `feat(catalog)` (00:32) — Categoría opcional en productos/platos y borrado libre de categorías (`ON DELETE SET NULL`)
+- **Base de datos (`schema.prisma`, migración SQL):** `Product.categoryId` pasó a ser nullable (`String?`) con relación `onDelete: SetNull`, permitiendo platos/productos sin categoría.
+- **Borrado sin bloqueos (`menu.routes.ts`, `categories.routes.ts`):** Eliminar una categoría con platos/productos asignados ya no devuelve `409`; si el ítem tiene otra categoría en `extraCategoryIds` la promueve a principal y, si no, queda simplemente sin categoría (`categoryId = null`).
+- **Categoría opcional y blindaje null-safe en todo el frontend:** Quitada la obligatoriedad de categoría en Carta (`carta/page.tsx`) e Inventario (`inventory/page.tsx` y `products.routes.ts`) y protegidos los accesos `category?.name` / `category?.id` en Carta Pública, POS, Compras, Vencimientos, Reportes, Dashboard, Notificaciones y Franquicias.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261217032000_make_product_category_optional/migration.sql`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/categories.routes.ts`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/franchise.routes.ts`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/app/(dashboard)/expiry/page.tsx`, `apps/web/src/app/(dashboard)/reportes/page.tsx`, `apps/web/src/app/dashboard/page.tsx`, `apps/web/src/components/layout/NotificationsDropdown.tsx`, `CHANGELOG.md`.
+
+### `b349861` (00:09) — Categorías arrastrables para ordenar la Carta + eliminación con `×` en chips
 - **Reordenamiento drag-and-drop de categorías (`carta/page.tsx`):** Las tarjetas/pills de categorías en Carta Digital QR ahora son arrastrables (salvo `Todas`, fija al inicio) y se eliminó el subtítulo inferior para dejar una interfaz minimalista. Al reordenar, el listado de platos y la Carta Pública actualizan su orden al instante.
 - **Orden reflejado en Carta Pública (`carta/[slug]/page.tsx`, `menu.routes.ts`):** Las pestañas de categorías se muestran de izquierda a derecha y los productos de izquierda a derecha y de arriba hacia abajo respetando `Category.sortOrder`.
 - **Persistencia en DB y API (`schema.prisma`, migración SQL, `menu.routes.ts`):** Agregado `Category.sortOrder Int @default(0)` con migración segura (`ADD COLUMN IF NOT EXISTS`) y endpoint `PATCH /api/menu/categories/reorder`.

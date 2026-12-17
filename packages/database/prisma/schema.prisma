@@ -380,7 +380,7 @@ model Category {
 model Product {
   id          String   @id @default(cuid())
   tenantId    String
-  categoryId  String
+  categoryId  String?
   name        String
   description String?
   /// INVENTORY | MENU — separa ítems de Inventario de platos de Carta Digital
@@ -440,7 +440,7 @@ model Product {
 
   // Relations
   tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  category      Category       @relation(fields: [categoryId], references: [id])
+  category      Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   saleItems     SaleItem[]
   purchaseItems PurchaseItem[]
   quoteItems    QuoteItem[]

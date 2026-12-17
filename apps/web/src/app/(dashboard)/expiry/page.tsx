@@ -187,7 +187,7 @@ export default function ExpiryPage() {
                       <tr key={b.id} className="border-b border-gold/5 hover:bg-white/3 transition-colors">
                         <td className="px-5 py-3">
                           <p className="text-ivory font-medium">{b.product.name}</p>
-                          <p className="text-xs text-ivory/30">{b.product.sku} · {b.product.category.name}</p>
+                          <p className="text-xs text-ivory/30">{b.product.sku}{b.product.category?.name ? ` · ${b.product.category.name}` : ''}</p>
                         </td>
                         <td className="px-5 py-3 text-ivory/50 text-xs">
                           Lote {b.id.slice(-6)}

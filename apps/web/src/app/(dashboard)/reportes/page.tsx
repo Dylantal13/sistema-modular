@@ -146,7 +146,7 @@ export default function ReportesPage() {
                   <div key={p.id} className="flex items-center gap-3 px-5 py-3">
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-ivory truncate">{p.name}</p>
-                      <p className="text-xs text-ivory/40">{p.category.name}{p.sku ? ` · ${p.sku}` : ''}</p>
+                      <p className="text-xs text-ivory/40">{p.category?.name ?? 'Sin categoría'}{p.sku ? ` · ${p.sku}` : ''}</p>
                     </div>
                     <div className="text-right flex-shrink-0">
                       <p className="text-sm font-bold text-red-400 tabular-nums">{p.stock}</p>
@@ -189,7 +189,7 @@ export default function ReportesPage() {
                       <tr key={p.id} className="hover:bg-white/3 transition-colors">
                         <td className="px-5 py-3 font-medium text-ivory">{p.name}</td>
                         <td className="px-5 py-3">
-                          <span className="px-2 py-0.5 bg-white/5 text-ivory/50 text-xs rounded-lg">{p.category.name}</span>
+                          <span className="px-2 py-0.5 bg-white/5 text-ivory/50 text-xs rounded-lg">{p.category?.name ?? 'Sin categoría'}</span>
                         </td>
                         <td className="px-5 py-3 font-mono text-xs text-ivory/30">{p.sku ?? '—'}</td>
                         <td className="px-5 py-3 text-right tabular-nums text-ivory/60">{p.stock}</td>

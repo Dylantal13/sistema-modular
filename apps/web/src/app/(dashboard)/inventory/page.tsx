@@ -28,7 +28,7 @@ interface Product {
   id: string; name: string; sku: string | null; description: string | null; imageUrl?: string | null;
   price: string; stock: number; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean; durationMin?: number | null;
   extraCategoryIds?: string[]; menuTags?: string[]; isPromo?: boolean;
-  category: Category;
+  category: Category | null;
 }
 
 const EMPTY_FORM = {
@@ -253,7 +253,7 @@ export default function InventoryPage() {
     setEditTarget(p);
     setForm({
       name: p.name, sku: p.sku ?? '', description: p.description ?? '', imageUrl: p.imageUrl ?? '',
-      price: String(parseFloat(p.price)), stock: String(p.stock), categoryId: p.category.id,
+      price: String(parseFloat(p.price)), stock: String(p.stock), categoryId: p.category?.id ?? '',
       extraCategoryIds: p.extraCategoryIds ?? [],
       menuTags: p.menuTags ?? [],
       isPromo: Boolean(p.isPromo),
@@ -292,8 +292,8 @@ export default function InventoryPage() {
   };
 
   const handleSave = async () => {
-    if (!form.name.trim() || !form.categoryId || (!form.isInternalSupply && !form.price)) {
-      setFormError('Nombre, categoría y precio son obligatorios.');
+    if (!form.name.trim() || (!form.isInternalSupply && !form.price)) {
+      setFormError('Nombre y precio son obligatorios.');
       return;
     }
     setSaving(true);
@@ -306,7 +306,7 @@ export default function InventoryPage() {
         imageUrl:         form.imageUrl.trim() || null,
         price:            form.price ? parseFloat(form.price) : 0,
         stock:            form.isService ? 0 : (parseInt(form.stock) || 0),
-        categoryId:       form.categoryId,
+        categoryId:       form.categoryId || null,
         extraCategoryIds: form.extraCategoryIds,
         menuTags:         form.menuTags,
         isPromo:          form.isPromo,
@@ -322,7 +322,7 @@ export default function InventoryPage() {
           description: editTarget.description ?? undefined,
           price: parseFloat(editTarget.price),
           stock: editTarget.stock,
-          categoryId: editTarget.category.id,
+          categoryId: editTarget.category?.id ?? null,
           isService: Boolean(editTarget.isService),
           isInternalSupply: Boolean(editTarget.isInternalSupply),
           durationMin: editTarget.durationMin ?? null,
@@ -595,9 +595,13 @@ export default function InventoryPage() {
                     )}
                   </td>
                   <td className="px-5 py-3.5">
-                    <span className={`inline-flex items-center px-2 py-0.5 text-xs font-bold rounded-lg border ${getCategoryBadgeClasses(p.category.name)}`}>
-                      {p.category.name}
-                    </span>
+                    {p.category ? (
+                      <span className={`inline-flex items-center px-2 py-0.5 text-xs font-bold rounded-lg border ${getCategoryBadgeClasses(p.category.name)}`}>
+                        {p.category.name}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-ivory/35">Sin categoría</span>
+                    )}
                   </td>
                   <td className="px-5 py-3.5 font-semibold text-gold tabular-nums">{fmt(parseFloat(p.price))}</td>
                   <td className="px-5 py-3.5">
@@ -931,7 +935,7 @@ export default function InventoryPage() {
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="block text-xs font-medium text-ivory/60 uppercase tracking-wide">
-                      Categorías * <span className="normal-case font-normal text-ivory/40">(una o varias)</span>
+                      Categorías <span className="normal-case font-normal text-ivory/40">(opcional · una o varias)</span>
                     </label>
                     {isAdmin && (
                       <button
