@@ -1,0 +1,103 @@
+# Changelog & Registro de Cambios — Sistema Modular (`pos.crmprisma.com.ar`)
+
+Documento vivo con el detalle de **cada push por día**, pensado para dar contexto inmediato al abrir un nuevo chat en Antigravity.  
+> Mantenido automáticamente por la regla definida en `AGENTS.md` en cada push.
+
+---
+
+## Arquitectura clave vigente (resumen rápido para nuevos chats)
+
+- **Stack:** Monorepo Next.js 16 (`apps/web`) + Express/TypeScript (`apps/api`) + Prisma/PostgreSQL (`packages/database`). Deploy automático por Dokploy en `pos.crmprisma.com.ar`.
+- **Navegación 0 ms (Keep-Alive SPA):** `DashboardShell.tsx` mantiene montados bajo demanda los 15 módulos operativos principales (`/pos`, `/pedidos`, `/mesas`, `/carta`, `/caja`, `/ventas`, `/inventory`, `/clientes`, `/promociones`, `/categories`, `/billing`, `/stats`, `/employees`, `/live`, `/settings`) alternando visibilidad CSS sin desmontar estado ni pantalla completa. (`/dashboard` no entra en el pool porque envuelve su propio `DashboardShell` y ya usa React Query).
+- **Caché GET en RAM + SSE:** `apps/web/src/lib/api.ts` cachea `GET` JSON por 15 s (aislado por token) y deduplica requests en vuelo; se invalida automáticamente en cualquier `POST/PUT/PATCH/DELETE`, en cada evento SSE (`RealtimeContext.tsx`), en `401` y en `logout` (`AuthContext.tsx`).
+- **Aislamiento de colores por comercio:** `:root` (`<html>`) conserva siempre el `#f5ba46` original de marca para landing, login, registro, precios, carta pública y platform. El color personalizado del comercio (`--color-gold*`) se escribe **únicamente** en `#tenant-dashboard-root` (`theme-accent.ts` + `DashboardShell.tsx`). Los 3 portales (`CustomSelect`, `PinSwitchModal`, `VirtualKeyboard`) montan dentro de `#tenant-dashboard-root` (fallback `document.body`).
+- **Sistema de colores y Light Mode (WCAG AA+):** `apps/web/src/lib/color-system.ts` centraliza `TONE_PALETTE` (10 tonos determinísticos), `KPI_STYLE` y `ACTION_BTN` (`primary` índigo, `pos` índigo, `orders` naranja, `remito` slate, `internal` sky, `arca` emerald, `danger` rose, `amber`, `violet`).
+- **Reglas globales críticas en `globals.css`:** `.fixed.inset-0 { margin: 0 !important; }` evita el desfase de 24 px en modales dentro de contenedores `space-y-*`; y las reglas `:hover` / `.group:hover` / `:active` en `html.light` garantizan contraste alto (nunca texto claro sobre fondo claro).
+
+---
+
+## 2026-12-16
+
+### `docs/rules` (23:43) — Creación de `CHANGELOG.md` y regla automática permanente `AGENTS.md`
+- Creado `CHANGELOG.md` en la raíz con el historial completo de pushes del día y la guía de arquitectura vigente para handoff entre chats de Antigravity.
+- Creado `AGENTS.md` con la regla permanente para actualizar `CHANGELOG.md` automáticamente en cada push, verificar `tsc --noEmit`, limpiar `tsconfig.tsbuildinfo` y mantener el aislamiento de colores en `#tenant-dashboard-root`.
+- **Archivos:** `CHANGELOG.md`, `AGENTS.md`.
+
+### `f69e9a2` (23:35) — Teclados arrastrables, Pedidos automático en POS, cierre de Descuentos y chip Promociones neutro
+- **Teclados arrastrables:** El teclado digital global (texto QWERTY y numérico) y el teclado táctil modal de efectivo en POS (Modo Tablet) ahora se pueden arrastrar con mouse o táctil desde la barra superior (con límites de viewport y doble clic para centrar).
+- **POS sin toggle "A Pedidos":** Si el módulo de Pedidos está habilitado para el comercio (`pedidosEnabled`), se oculta el recuadro interactivo `"A Pedidos"` / `"Agregar a Pedidos"` en Desktop y Tablet y queda siempre activo por defecto en la venta (`sendToOrders: pedidosEnabled && !selectedTable`).
+- **Cierre automático de Descuentos:** `CustomMultiSelect` suma la prop `closeOnSelect`; activada en el selector de Descuentos del POS (Desktop y Tablet) para cerrar la lista al marcar/desmarcar y no tapar los botones rápidos (`Exacto`, `+1k`, `+5k`, `+10k`).
+- **Chip "Promociones" neutro:** En el modal Crear/Editar plato, se quitó el ícono `✨` y el estilo ámbar especial del chip **Promociones**, dejándolo con el mismo estilo neutro estándar del resto de categorías.
+- **Archivos:** `apps/web/src/components/ui/VirtualKeyboard.tsx`, `apps/web/src/components/ui/CustomSelect.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/carta/page.tsx`.
+
+### `25bff66` (22:33) — Arquitectura Keep-Alive 0 ms, caché GET en RAM, aislamiento DOM de colores y teclado alineado
+- **Keep-Alive SPA (`DashboardShell.tsx`):** Eliminado `AnimatePresence mode="wait"` (320 ms de delay artificial) y agregado pool Keep-Alive bajo demanda para los 15 módulos operativos principales.
+- **Caché GET + deduplicación (`api.ts`, `RealtimeContext.tsx`, `AuthContext.tsx`):** Caché en RAM de 15 s con deduplicación en vuelo e invalidación automática en mutaciones, SSE y logout. Fix de token `sessionStorage` en `RealtimeContext`.
+- **Aislamiento físico de colores del comercio (`theme-accent.ts`, `DashboardShell.tsx`, `ThemeContext.tsx`, `layout.tsx`):** Las variables `--color-gold*` personalizadas del comercio solo se aplican sobre `#tenant-dashboard-root`, dejando `:root` intacto con `#f5ba46` para landing, login, registro, carta pública y platform. Portales (`CustomSelect`, `PinSwitchModal`, `VirtualKeyboard`) apuntan a `#tenant-dashboard-root`.
+- **Teclado digital inline (`VirtualKeyboard.tsx`):** El botón disparador ahora se posiciona adentro del campo alineado a la derecha y centrado verticalmente; en mobile (`< 768 px`) se oculta en campos de texto y se mantiene solo en campos numéricos.
+- **Archivos:** `apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/lib/api.ts`, `apps/web/src/context/RealtimeContext.tsx`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/lib/theme-accent.ts`, `apps/web/src/context/ThemeContext.tsx`, `apps/web/src/app/layout.tsx`, `apps/web/src/components/ui/CustomSelect.tsx`, `apps/web/src/components/layout/PinSwitchModal.tsx`, `apps/web/src/components/ui/VirtualKeyboard.tsx`.
+
+### `8d0d7a7` (22:19) — Categoría obligatoria sin preselección y unificación de Promociones/Recomendados
+- **Sin categoría preseleccionada + obligatoria:** Al crear un plato en Carta Digital QR no viene ninguna categoría marcada por defecto y es obligatorio elegir al menos una (o escribir una nueva), validado tanto en frontend como en `POST /api/menu/items`.
+- **Unificación Promociones/Recomendados:** Se eliminaron los 2 checkboxes separados (`Marcar como Promociones` y `Mostrar en Recomendados`) y se unificaron en una única categoría del sistema no eliminable dentro de `Categorías *`. En Carta Pública (`/carta/[slug]`) se unificó en una sola sección superior (sin duplicar carrusel de Recomendados ni filtro en barra de categorías) y en `DELETE /api/categories/:id` se bloqueó su eliminación.
+- **Archivos:** `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/categories.routes.ts`.
+
+### `98d7844` (22:13) — Primer ajuste de alcance de tema/colores al DashboardShell
+- Primera iteración para evitar que el tema y color del comercio afecten rutas públicas (luego simplificado y optimizado a nivel DOM con `#tenant-dashboard-root` en `25bff66`).
+- **Archivos:** `apps/web/src/app/layout.tsx`, `apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/context/ThemeContext.tsx`, `apps/web/src/lib/theme-accent.ts`.
+
+### `8ece5cf` (15:44) — Contraste en `:hover`/`:active`, unificación de botones Pedidos y dock inferior del POS
+- **Fix de `:hover` en Light Mode (`globals.css`):** Eliminado `!important` en tintes base `.bg-gold/10..20` y agregadas reglas explícitas de `:hover` / `.group:hover` / `:active` para evitar texto blanco sobre fondo claro (especialmente `+ Agregar otro` / `+ Agregar al ticket` en tarjetas del POS).
+- **Unificación de botones (`color-system.ts`):** Agregado `ACTION_BTN.primary` (índigo limpio, reemplazando el verde oscuro pesado en `+ Agregar Plato`, `+ Nuevo producto` y `+ Nueva Mesa`) y unificado `ACTION_BTN.orders` (naranja) en POS, Carta Digital QR y Mesas.
+- **Dock inferior del POS (`pos/page.tsx`):** Mejorado contraste de medios de pago, `Vuelto / Descuento`, alerta `Caja cerrada` + botón sólido `Abrir Caja`, toggles y `Enviar KDS / Mesa`.
+- **Archivos:** `apps/web/src/app/globals.css`, `apps/web/src/lib/color-system.ts`, `apps/web/src/lib/theme-accent.ts`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/mesas/page.tsx`.
+
+### `bfd913f` (15:38) — Fix global de franja clara en modales y modales anchos en 2 columnas sin scroll
+- **Fix global de franja clara superior:** Agregado `.fixed.inset-0 { margin: 0 !important; }` en `globals.css` (evita el `margin-top: 24px` heredado de `space-y-6`) y bajado `Topbar.tsx` de `z-[50]` a `z-30`. También corregido ícono fantasma de `VirtualKeyboard` al scrollear modales.
+- **Modales anchos sin scroll en desktop:** Rediseñados en 2 columnas (`max-w-4xl` / `max-w-3xl`) los modales de Crear/Editar plato (`carta`), Crear/Editar producto (`inventory`) y Crear/Editar descuento (`promociones`).
+- **Archivos:** `apps/web/src/app/globals.css`, `apps/web/src/components/layout/Topbar.tsx`, `apps/web/src/components/ui/VirtualKeyboard.tsx`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/promociones/page.tsx`.
+
+### `e121d31` (15:23) — Revisión integral de Modo Claro en todo el sitio (21 archivos)
+- Refactor exhaustivo de contraste, botones de acción (`Abrir POS`, `Remito`, `Fact. interna`, `Factura ARCA`), KPIs, badges, gráficos y tablas en modo claro en todos los módulos restantes: Topbar, Billing, Ventas, Financiero, Stats, Employees, Notifications, Expiry, Pedidos, Mesas, Caja, Live, Dashboard, Abonos, Audit, Clientes, Cuenta Corriente y Reportes.
+- **Archivos:** 21 archivos en `apps/web/src/` (`globals.css`, `color-system.ts`, `theme-accent.ts`, `Topbar.tsx`, `dashboard/page.tsx` y 16 páginas de `(dashboard)`).
+
+### `3290083` (15:04) — Eliminación del campo "Nota de la venta" en el POS
+- Quitado el campo opcional `"Nota de la venta (opcional)..."` del panel de opciones de cobro en el POS.
+- **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`.
+
+### `7f9ee46` (15:03) — Motor dinámico de colores (WCAG AA+) y `MediaThumbnail` estandarizado
+- Creado `apps/web/src/lib/color-system.ts` con paleta determinística de 10 tonos para categorías, etiquetas y estados.
+- Creado `apps/web/src/components/ui/MediaThumbnail.tsx` para unificar fotos y placeholders sin imagen en POS, Carta, Inventario, Categorías y Carta Pública.
+- **Archivos:** `color-system.ts`, `MediaThumbnail.tsx`, `globals.css`, `pos`, `carta`, `inventory`, `categories`, `carta/[slug]`.
+
+### `7eab9d1` (14:55) — Fix de ícono duplicado en VirtualKeyboard
+- Oculta el botón flotante al hacer `focusout` y evita duplicar el botón en inputs del POS que ya tienen disparador inline (`data-vk-inline="true"`).
+- **Archivos:** `apps/web/src/components/ui/VirtualKeyboard.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`.
+
+### `6a8fa72` (14:53) — Codificación cromática de alto contraste en Mesas, Pedidos, POS y Descuentos
+- Botón `Pedidos` naranja en POS, 4 estados bien diferenciados en Mesas (Libre verde, Ocupada índigo, Esperando cuenta rojo/coral, Reservada celeste), encabezados con color en tablero de Pedidos y recuperación de color en tarjetas de Descuentos.
+- **Archivos:** `mesas/page.tsx`, `FloorMapCanvas.tsx`, `pedidos/page.tsx`, `pos/page.tsx`, `promociones/page.tsx`, `globals.css`.
+
+### `c867d22` (14:43) — Auditoría base de Modo Claro (WCAG AA+)
+- Jerarquía de superficies (`#F1F5F9` fondo base vs `#FFFFFF` tarjetas con borde `#CBD5E1`), auto-contraste en `theme-accent.ts`, paleta semántica completa en `globals.css` y gráficos Recharts adaptados al tema claro/oscuro.
+- **Archivos:** `globals.css`, `theme-accent.ts`, `ThemeContext.tsx`, `dashboard/page.tsx`, `stats/page.tsx`, `FloorMapCanvas.tsx`.
+
+### `41a6529` (14:39) — Actualización dinámica en vivo de fotos y catálogo en POS
+- `products.routes.ts` publica `menu:updated` al editar productos y `pos/page.tsx` refresca catálogo silenciosamente al recibir `menu:updated` o volver a `/pos`.
+- **Archivos:** `apps/api/src/routes/products.routes.ts`, `apps/web/src/app/(dashboard)/pos/page.tsx`.
+
+### `bafb6dc` (14:34) — Teclado digital global en pantalla (numérico con `,` y QWERTY español)
+- Creado `VirtualKeyboard.tsx` montado en `DashboardShell.tsx` para todos los campos editables (con soporte decimal por coma `,` en numéricos y funcionamiento en pantalla completa).
+- **Archivos:** `VirtualKeyboard.tsx`, `DashboardShell.tsx`, `pos/page.tsx`.
+
+### `76008d2` (14:28) — Reglas y premios de Puntos en acordeones múltiples
+- Refactor de `LoyaltySettingsCard.tsx` para soportar múltiples reglas de acumulación y premios en listas desplegables tipo acordeón, cargando catálogos de Carta e Inventario.
+- **Archivos:** `apps/web/src/components/settings/LoyaltySettingsCard.tsx`.
+
+### `dd871cd` (14:22) — Eliminado resize manual del Sidebar
+- Quitado el tirador arrastrable del borde del Sidebar para no interferir con la barra de scroll.
+- **Archivos:** `apps/web/src/components/layout/Sidebar.tsx`.
+
+### `a69b0b9` (14:18) — Rediseño de Configuración y POS, categorías múltiples (AND), etiquetas por rubro, sección Promociones y tema de Carta Pública
+- Hub de Configuración en 3–4 columnas sin scroll; panel Ticket de Venta del POS rediseñado en 3 zonas fijas; categorías múltiples (`extraCategoryIds`) con filtro **AND** en Carta Pública; etiquetas editables adaptadas al rubro (`product-tags.ts`, `customProductTags`); sección superior `Promociones` (`isPromo`, `menuPromoTitle`, oculta si está vacía); tema Claro/Oscuro configurable en Carta Pública (`menuTheme`); actualización del `BusinessSetupWizard` y migración Prisma.
+- **Archivos:** `schema.prisma`, migración SQL, `auth.routes.ts`, `menu.routes.ts`, `products.routes.ts`, `product-tags.ts`, `carta`, `inventory`, `pos`, `settings`, `carta/[slug]`, `BusinessSetupWizard`, `AuthContext`, `globals.css`.

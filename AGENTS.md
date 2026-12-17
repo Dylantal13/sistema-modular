@@ -1,0 +1,24 @@
+---
+description: Reglas permanentes del repositorio Sistema Modular (actualización automática de CHANGELOG.md en cada push y buenas prácticas de deploy).
+---
+
+# Reglas del Workspace — Sistema Modular
+
+## 1. Actualización automática de `CHANGELOG.md` en cada push (OBLIGATORIO)
+- **Siempre que realices un `git push` (o prepares un commit para pushear)**, debés actualizar automáticamente `CHANGELOG.md` en la raíz del proyecto **sin que el usuario tenga que pedírtelo**.
+- Incluí la actualización de `CHANGELOG.md` dentro del mismo commit (o en un commit inmediato si el push ya tenía hash confirmado) siguiendo este formato:
+  - Agrupar bajo el encabezado de la fecha del día (`## YYYY-MM-DD`, más reciente arriba).
+  - Por cada push/commit, agregar una entrada con:
+    - `### \`<hash o título>\` (HH:MM) — <Resumen claro>`
+    - Viñetas concisas explicando **qué se cambió, por qué y cómo afecta al flujo del negocio**.
+    - Lista de **Archivos** modificados.
+  - Si un cambio modifica alguna decisión de arquitectura importante (caché, rutas, DB, tema/colores, permisos, deploy), actualizar también la sección **"Arquitectura clave vigente"** al principio de `CHANGELOG.md` para que cualquier nuevo chat tenga el contexto exacto al instante.
+
+## 2. Verificación y limpieza antes de pushear
+- Correr siempre `npx tsc --noEmit` en `apps/web` y/o `apps/api` según qué partes se hayan modificado antes de commitear y pushear.
+- **Nunca** commitear `apps/web/tsconfig.tsbuildinfo`, archivos `.env` ni secretos. En Windows PowerShell 5.1, limpiar con `git checkout -- apps/web/tsconfig.tsbuildinfo 2>$null` antes del `git add`.
+- Recordar que la shell local es Windows PowerShell 5.1: no usar `&&` ni `||` (usar `;` y verificar `$LASTEXITCODE`), y entrecomillar rutas con `(dashboard)` o `[slug]`.
+
+## 3. Aislamiento de estilos y arquitectura
+- **Nunca** escribir variables CSS personalizadas del comercio (`--color-gold*`) sobre `:root` / `document.documentElement`; siempre aplicarlas únicamente sobre `#tenant-dashboard-root` para no afectar landing, login, registro, carta pública ni platform.
+- Respetar el motor centralizado de colores (`apps/web/src/lib/color-system.ts`) y verificar contraste legible en ambos temas (Claro y Oscuro), incluidos los estados `:hover` y `:active`.
