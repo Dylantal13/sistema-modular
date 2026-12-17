@@ -141,7 +141,20 @@ export function getSavedThemeAccent(): string | null {
   }
 }
 
+export function clearThemeAccentFromDom(): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.style.removeProperty('--color-gold');
+  root.style.removeProperty('--color-gold-dark');
+  root.style.removeProperty('--color-gold-light');
+}
+
 export function reapplySavedThemeAccent(): void {
+  if (typeof document === 'undefined') return;
+  if (!document.documentElement.hasAttribute('data-dashboard-shell')) {
+    clearThemeAccentFromDom();
+    return;
+  }
   const saved = getSavedThemeAccent();
   if (saved) applyThemeAccentColor(saved);
 }

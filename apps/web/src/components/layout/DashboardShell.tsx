@@ -18,7 +18,7 @@ import BillingGraceBanner from '@/components/billing/BillingGraceBanner';
 import AccountSuspendedScreen from '@/components/billing/AccountSuspendedScreen';
 import BusinessSetupWizard from '@/components/onboarding/BusinessSetupWizard';
 import VirtualKeyboard from '@/components/ui/VirtualKeyboard';
-import { applyThemeAccentColor, getSavedThemeAccent } from '@/lib/theme-accent';
+import { applyThemeAccentColor, clearThemeAccentFromDom, getSavedThemeAccent } from '@/lib/theme-accent';
 
 const PersistentPosPage = dynamic(() => import('@/app/(dashboard)/pos/page'), { ssr: false });
 const PersistentPedidosPage = dynamic(() => import('@/app/(dashboard)/pedidos/page'), { ssr: false });
@@ -80,7 +80,21 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     refreshSession();
   });
 
-  // Aplicar paleta de color personalizada del comercio en toda la app
+  // Marcar que estamos dentro del panel del comercio y limpiar tema/colores al salir
+  // (para que la landing page, login, carta pública y platform nunca hereden los colores del comercio)
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-dashboard-shell', 'true');
+    const savedTheme = localStorage.getItem('theme');
+    root.classList.toggle('light', savedTheme === 'light');
+    return () => {
+      root.removeAttribute('data-dashboard-shell');
+      root.classList.remove('light');
+      clearThemeAccentFromDom();
+    };
+  }, []);
+
+  // Aplicar paleta de color personalizada del comercio únicamente dentro del dashboard
   useEffect(() => {
     const saved = getSavedThemeAccent();
     if (tenant?.themeAccentColor) {

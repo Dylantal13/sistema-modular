@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { reapplySavedThemeAccent } from '@/lib/theme-accent';
+import { reapplySavedThemeAccent, clearThemeAccentFromDom } from '@/lib/theme-accent';
 
 type Theme = 'dark' | 'light';
 
@@ -22,8 +22,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const saved = (localStorage.getItem('theme') as Theme) ?? 'dark';
     setTheme(saved);
-    document.documentElement.classList.toggle('light', saved === 'light');
-    reapplySavedThemeAccent();
+    // Solo aplicar el tema claro y acento personalizado si estamos dentro del panel del comercio (DashboardShell).
+    // La landing, login, carta pública y panel platform siempre conservan su paleta original.
+    const inDashboard = document.documentElement.hasAttribute('data-dashboard-shell');
+    document.documentElement.classList.toggle('light', inDashboard && saved === 'light');
+    if (inDashboard) {
+      reapplySavedThemeAccent();
+    } else {
+      clearThemeAccentFromDom();
+    }
   }, []);
 
   const toggleTheme = (e?: React.MouseEvent<HTMLElement>) => {
@@ -34,8 +41,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         setTheme(next);
       });
       localStorage.setItem('theme', next);
-      document.documentElement.classList.toggle('light', next === 'light');
-      reapplySavedThemeAccent();
+      const inDashboard = document.documentElement.hasAttribute('data-dashboard-shell');
+      document.documentElement.classList.toggle('light', inDashboard && next === 'light');
+      if (inDashboard) {
+        reapplySavedThemeAccent();
+      } else {
+        clearThemeAccentFromDom();
+      }
     };
 
     const doc = document as Document & {
