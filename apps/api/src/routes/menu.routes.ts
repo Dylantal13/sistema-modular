@@ -83,7 +83,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           menuLowStockThreshold: true,
           allowNegativeMenuStock: true,
           categoryId: true,
-          category: { select: { id: true, name: true } },
+          category: { select: { id: true, name: true, sortOrder: true } },
         },
       }),
       prisma.promotion.findMany({
@@ -99,8 +99,8 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       }),
     ]);
 
-    // Categorías presentes en los productos visibles de la carta (principales + adicionales)
-    const catMap = new Map<string, { id: string; name: string }>();
+    // Categorías presentes en los productos visibles de la carta (principales + adicionales), ordenadas por sortOrder
+    const catMap = new Map<string, { id: string; name: string; sortOrder: number }>();
     const missingExtraIds = new Set<string>();
     for (const p of products) {
       if (p.category && !catMap.has(p.category.id)) {
@@ -113,13 +113,21 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     if (missingExtraIds.size > 0) {
       const extraCats = await prisma.category.findMany({
         where: { tenantId: tenant.id, id: { in: Array.from(missingExtraIds) } },
-        select: { id: true, name: true },
+        select: { id: true, name: true, sortOrder: true },
       });
       for (const c of extraCats) {
         catMap.set(c.id, c);
       }
     }
-    const categories = Array.from(catMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+    const categories = Array.from(catMap.values()).sort(
+      (a, b) => (a.sortOrder - b.sortOrder) || a.name.localeCompare(b.name),
+    );
+    const catRank = new Map(categories.map((c, idx) => [c.id, idx]));
+    const orderedProducts = [...products].sort((a, b) => {
+      const ra = catRank.get(a.categoryId) ?? Number.MAX_SAFE_INTEGER;
+      const rb = catRank.get(b.categoryId) ?? Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
 
     const schedule = evaluatePublicMenuSchedule(
       tenant.businessHours as BusinessHoursMap | null,
@@ -135,7 +143,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       tenant.subscription?.plan === 'PRO',
     );
 
-    res.json({ tenant, categories, products, promotions, schedule, canOrderOnline });
+    res.json({ tenant, categories, products: orderedProducts, promotions, schedule, canOrderOnline });
   } catch (err) {
     console.error('[Menu public GET]', err);
     res.status(500).json({ error: 'Error al cargar la carta' });
@@ -797,8 +805,8 @@ router.get('/items', async (req: Request, res: Response) => {
     const [categories, items] = await Promise.all([
       prisma.category.findMany({
         where: { tenantId, scope: 'MENU' },
-        orderBy: { name: 'asc' },
-        select: { id: true, name: true },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        select: { id: true, name: true, sortOrder: true },
       }),
       prisma.product.findMany({
         where: { tenantId, scope: 'MENU', deletedAt: null },
@@ -808,7 +816,7 @@ router.get('/items', async (req: Request, res: Response) => {
           menuTags: true, extraCategoryIds: true, isPromo: true, featured: true, price: true, isActive: true,
           isAvailable: true, menuSortOrder: true, trackMenuStock: true, menuStock: true,
           menuLowStockThreshold: true, allowNegativeMenuStock: true,
-          categoryId: true, category: { select: { id: true, name: true } },
+          categoryId: true, category: { select: { id: true, name: true, sortOrder: true } },
         },
       }),
     ]);
@@ -867,6 +875,87 @@ router.patch('/items/reorder', async (req: Request, res: Response) => {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Lista de orden inválida' }); return; }
     console.error('[Menu items reorder PATCH]', err);
     res.status(500).json({ error: 'Error al guardar el orden personalizado' });
+  }
+});
+
+// PATCH /api/menu/categories/reorder — Guardar orden de categorías en la Carta
+router.patch('/categories/reorder', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const { orderedIds } = z.object({
+      orderedIds: z.array(z.string().min(1)).min(1).max(200),
+    }).parse(req.body);
+
+    await prisma.$transaction(
+      orderedIds.map((id, idx) =>
+        prisma.category.updateMany({
+          where: { id, tenantId, scope: 'MENU' },
+          data: { sortOrder: idx },
+        }),
+      ),
+    );
+
+    realtimeBus.publish(tenantId, 'menu:updated');
+    res.json({ ok: true });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Lista de categorías inválida' }); return; }
+    console.error('[Menu categories reorder PATCH]', err);
+    res.status(500).json({ error: 'Error al guardar el orden de categorías' });
+  }
+});
+
+// DELETE /api/menu/categories/:id — Eliminar categoría de Carta Digital (si no es del sistema ni tiene platos activos)
+router.delete('/categories/:id', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const catId = req.params.id;
+    const existing = await prisma.category.findFirst({
+      where: { id: catId, tenantId, scope: 'MENU' },
+      include: { _count: { select: { products: { where: { deletedAt: null } } } } },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Categoría no encontrada' });
+      return;
+    }
+
+    const tenantRow = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { menuPromoTitle: true },
+    });
+    const norm = existing.name.trim().toLowerCase();
+    const promoNorm = (tenantRow?.menuPromoTitle?.trim() || 'Promociones').toLowerCase();
+    if (norm === 'promociones' || norm === 'recomendados' || norm === promoNorm) {
+      res.status(400).json({ error: 'La categoría Promociones es del sistema y no se puede eliminar.' });
+      return;
+    }
+
+    if (existing._count.products > 0) {
+      res.status(409).json({
+        error: `No se puede eliminar "${existing.name}" porque tiene ${existing._count.products} plato(s) asignado(s). Cambiales la categoría primero.`,
+      });
+      return;
+    }
+
+    // Quitar referencias de extraCategoryIds en otros platos antes de borrar la categoría
+    const withExtra = await prisma.product.findMany({
+      where: { tenantId, extraCategoryIds: { has: catId } },
+      select: { id: true, extraCategoryIds: true },
+    });
+    await prisma.$transaction([
+      ...withExtra.map((p) =>
+        prisma.product.update({
+          where: { id: p.id },
+          data: { extraCategoryIds: p.extraCategoryIds.filter((id) => id !== catId) },
+        }),
+      ),
+      prisma.category.delete({ where: { id: catId } }),
+    ]);
+
+    realtimeBus.publish(tenantId, 'menu:updated');
+    res.status(204).send();
+  } catch (err) {
+    console.error('[Menu categories DELETE]', err);
+    res.status(500).json({ error: 'Error al eliminar categoría' });
   }
 });
 

@@ -422,17 +422,24 @@ export default function PublicCartaPage() {
   const filteredProducts = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
-    return data.products.filter((p) => {
-      if (promoOnly && !(p.isPromo || p.featured)) return false;
-      if (selectedCats.length > 0) {
-        const productCatIds = [p.categoryId, ...(p.extraCategoryIds ?? [])];
-        // Filtro AND: el producto debe pertenecer a TODAS las categorías seleccionadas
-        const matchesAll = selectedCats.every((cid) => productCatIds.includes(cid));
-        if (!matchesAll) return false;
-      }
-      const matchQ = !q || p.name.toLowerCase().includes(q) || (p.description?.toLowerCase().includes(q) ?? false);
-      return matchQ;
-    });
+    const catRank = new Map(data.categories.map((c, idx) => [c.id, idx]));
+    return data.products
+      .filter((p) => {
+        if (promoOnly && !(p.isPromo || p.featured)) return false;
+        if (selectedCats.length > 0) {
+          const productCatIds = [p.categoryId, ...(p.extraCategoryIds ?? [])];
+          // Filtro AND: el producto debe pertenecer a TODAS las categorías seleccionadas
+          const matchesAll = selectedCats.every((cid) => productCatIds.includes(cid));
+          if (!matchesAll) return false;
+        }
+        const matchQ = !q || p.name.toLowerCase().includes(q) || (p.description?.toLowerCase().includes(q) ?? false);
+        return matchQ;
+      })
+      .sort((a, b) => {
+        const ra = catRank.get(a.categoryId) ?? Number.MAX_SAFE_INTEGER;
+        const rb = catRank.get(b.categoryId) ?? Number.MAX_SAFE_INTEGER;
+        return ra - rb;
+      });
   }, [data, search, selectedCats, promoOnly]);
 
   const toggleCategoryFilter = (catId: string) => {

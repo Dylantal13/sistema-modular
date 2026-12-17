@@ -16,6 +16,17 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2026-12-17
+
+### `feat(carta)` (00:09) — Categorías arrastrables para ordenar la Carta + eliminación con `×` en chips
+- **Reordenamiento drag-and-drop de categorías (`carta/page.tsx`):** Las tarjetas/pills de categorías en Carta Digital QR ahora son arrastrables (salvo `Todas`, fija al inicio) y se eliminó el subtítulo inferior para dejar una interfaz minimalista. Al reordenar, el listado de platos y la Carta Pública actualizan su orden al instante.
+- **Orden reflejado en Carta Pública (`carta/[slug]/page.tsx`, `menu.routes.ts`):** Las pestañas de categorías se muestran de izquierda a derecha y los productos de izquierda a derecha y de arriba hacia abajo respetando `Category.sortOrder`.
+- **Persistencia en DB y API (`schema.prisma`, migración SQL, `menu.routes.ts`):** Agregado `Category.sortOrder Int @default(0)` con migración segura (`ADD COLUMN IF NOT EXISTS`) y endpoint `PATCH /api/menu/categories/reorder`.
+- **Eliminación rápida de categorías con `×` (`carta/page.tsx`, `menu.routes.ts`):** Cada categoría del comercio dentro de `Categorías *` en el modal Crear/Editar plato ahora muestra botón `×` igual que Etiquetas (manteniendo `Promociones` protegida sin `×`), respaldado por `DELETE /api/menu/categories/:id` con limpieza de `extraCategoryIds` y aviso si tiene platos activos asignados.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261217030500_add_category_sort_order/migration.sql`, `apps/api/src/routes/menu.routes.ts`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `CHANGELOG.md`.
+
+---
+
 ## 2026-12-16
 
 ### `docs/rules` (23:43) — Creación de `CHANGELOG.md` y regla automática permanente `AGENTS.md`

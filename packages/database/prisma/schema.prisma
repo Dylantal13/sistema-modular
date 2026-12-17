@@ -358,6 +358,8 @@ model Category {
   name      String
   /// INVENTORY | MENU — separa categorías de Inventario de las de Carta Digital
   scope     String   @default("INVENTORY")
+  /// Orden manual de visualización en la Carta Digital (de izquierda a derecha y de arriba hacia abajo)
+  sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

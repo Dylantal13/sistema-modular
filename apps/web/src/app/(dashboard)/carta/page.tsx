@@ -256,6 +256,8 @@ export default function CartaAdminPage() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [dragItemId, setDragItemId] = useState<string | null>(null);
   const [dragOverItemId, setDragOverItemId] = useState<string | null>(null);
+  const [dragCatId, setDragCatId] = useState<string | null>(null);
+  const [dragOverCatId, setDragOverCatId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tableCount, setTableCount] = useState(10);
   const [chargingId, setChargingId] = useState<string | null>(null);
@@ -369,6 +371,50 @@ export default function CartaAdminPage() {
     next.splice(toIdx, 0, moved);
     await persistReorder(next);
     toast.success('Orden actualizado en tu Carta Digital');
+  };
+
+  const handleDeleteMenuCategory = async (cat: Category) => {
+    try {
+      await api.delete(`/menu/categories/${cat.id}`);
+      setCategories((prev) => prev.filter((c) => c.id !== cat.id));
+      setDishForm((f) => {
+        const nextExtras = f.extraCategoryIds.filter((id) => id !== cat.id);
+        if (f.categoryId === cat.id) {
+          const [nextPrimary, ...rest] = nextExtras;
+          return { ...f, categoryId: nextPrimary ?? '', extraCategoryIds: rest };
+        }
+        return { ...f, extraCategoryIds: nextExtras };
+      });
+      if (selectedCategoryId === cat.id) setSelectedCategoryId('all');
+      toast.success(`Categoría "${cat.name}" eliminada`);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'No se pudo eliminar la categoría';
+      toast.error(msg);
+    }
+  };
+
+  const handleDropOnCategory = async (targetCatId: string) => {
+    if (!dragCatId || dragCatId === targetCatId) {
+      setDragCatId(null);
+      setDragOverCatId(null);
+      return;
+    }
+    const fromIdx = categories.findIndex((c) => c.id === dragCatId);
+    const toIdx = categories.findIndex((c) => c.id === targetCatId);
+    setDragCatId(null);
+    setDragOverCatId(null);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...categories];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setCategories(next);
+    try {
+      await api.patch('/menu/categories/reorder', { orderedIds: next.map((c) => c.id) });
+      toast.success('Orden de categorías actualizado');
+    } catch {
+      toast.error('Error al guardar el orden de categorías');
+      loadAll(true);
+    }
   };
 
   const moveVisibleItem = async (itemId: string, direction: -1 | 1, visibleList: MenuItem[]) => {
@@ -850,15 +896,23 @@ export default function CartaAdminPage() {
       {/* ═══ TAB 2: GESTOR DE PLATOS Y FOTOS ═══ */}
       {tab === 'menu' && (() => {
         const q = menuSearch.trim().toLowerCase();
-        const filteredItems = items.filter((item) => {
-          if (selectedCategoryId !== 'all' && item.categoryId !== selectedCategoryId) return false;
-          if (!q) return true;
-          return (
-            item.name.toLowerCase().includes(q) ||
-            (item.description?.toLowerCase().includes(q) ?? false) ||
-            item.category.name.toLowerCase().includes(q)
-          );
-        });
+        const catRankMap = new Map(categories.map((c, idx) => [c.id, idx]));
+        const filteredItems = items
+          .filter((item) => {
+            if (selectedCategoryId !== 'all' && item.categoryId !== selectedCategoryId) return false;
+            if (!q) return true;
+            return (
+              item.name.toLowerCase().includes(q) ||
+              (item.description?.toLowerCase().includes(q) ?? false) ||
+              item.category.name.toLowerCase().includes(q)
+            );
+          })
+          .sort((a, b) => {
+            if (selectedCategoryId !== 'all') return 0;
+            const ra = catRankMap.get(a.categoryId) ?? Number.MAX_SAFE_INTEGER;
+            const rb = catRankMap.get(b.categoryId) ?? Number.MAX_SAFE_INTEGER;
+            return ra - rb;
+          });
         const canReorder = sortMode === 'CUSTOM' && !q;
 
         return (
@@ -940,7 +994,7 @@ export default function CartaAdminPage() {
             </button>
           </div>
 
-          {/* Filtros por categoría */}
+          {/* Filtros de categorías arrastrables (definen el orden en la Carta Pública) */}
           {categories.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
@@ -958,31 +1012,51 @@ export default function CartaAdminPage() {
               {categories.map((cat) => {
                 const count = items.filter((i) => i.categoryId === cat.id).length;
                 if (count === 0) return null;
+                const isDraggingThis = dragCatId === cat.id;
+                const isDropTarget = dragOverCatId === cat.id && dragCatId && dragCatId !== cat.id;
                 return (
                   <button
                     key={cat.id}
                     type="button"
+                    draggable
+                    onDragStart={(e) => {
+                      setDragCatId(cat.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverCatId !== cat.id) setDragOverCatId(cat.id);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverCatId === cat.id) setDragOverCatId(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleDropOnCategory(cat.id);
+                    }}
+                    onDragEnd={() => {
+                      setDragCatId(null);
+                      setDragOverCatId(null);
+                    }}
                     onClick={() => setSelectedCategoryId(cat.id)}
+                    title="Arrastrá para reordenar cómo aparece en la Carta"
                     className={clsx(
-                      'px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all',
+                      'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-grab active:cursor-grabbing select-none',
                       selectedCategoryId === cat.id
                         ? 'bg-gold/15 border-gold/40 text-gold'
                         : 'bg-navy-light border-ivory/10 text-ivory/60 hover:text-ivory hover:border-ivory/25',
+                      isDraggingThis && 'opacity-45 scale-95',
+                      isDropTarget && 'ring-2 ring-gold/60 border-gold',
                     )}
                   >
+                    <GripVertical className="w-3 h-3 opacity-45 shrink-0" />
                     {cat.name} ({count})
                   </button>
                 );
               })}
             </div>
           )}
-
-          {/* Aviso breve sobre el orden activo */}
-          <p className="text-[11px] text-ivory/50">
-            {sortMode === 'PRICE_ASC'
-              ? 'Orden automático activo: los productos se muestran de más barato a más caro dentro de cada categoría en tu Carta Pública.'
-              : 'Orden personalizado activo: arrastrá las tarjetas o usá las flechas ← → para cambiar el orden. Se respeta por categoría en la Carta Pública.'}
-          </p>
 
           {filteredItems.length === 0 ? (
             <div className="rounded-2xl bg-navy-light/60 border border-ivory/10 p-10 text-center text-sm text-ivory/45">
@@ -1608,31 +1682,42 @@ export default function CartaAdminPage() {
                     const isExtra = dishForm.extraCategoryIds.includes(c.id);
                     const selected = isPrimary || isExtra;
                     return (
-                      <button
+                      <span
                         key={c.id}
-                        type="button"
-                        onClick={() => {
-                          setDishForm((f) => {
-                            if (selected) {
-                              if (isPrimary) {
-                                const [nextPrimary, ...rest] = f.extraCategoryIds;
-                                return { ...f, categoryId: nextPrimary ?? '', extraCategoryIds: rest };
-                              }
-                              return { ...f, extraCategoryIds: f.extraCategoryIds.filter((id) => id !== c.id) };
-                            }
-                            if (!f.categoryId) return { ...f, categoryId: c.id };
-                            return { ...f, extraCategoryIds: [...f.extraCategoryIds, c.id] };
-                          });
-                        }}
                         className={clsx(
-                          'px-3 py-1 rounded-full text-xs font-semibold border transition-colors',
+                          'inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full text-xs font-semibold border transition-colors',
                           selected
                             ? 'bg-gold text-navy border-gold'
                             : 'bg-white/5 text-ivory/65 border-ivory/15 hover:border-gold/40',
                         )}
                       >
-                        {c.name}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDishForm((f) => {
+                              if (selected) {
+                                if (isPrimary) {
+                                  const [nextPrimary, ...rest] = f.extraCategoryIds;
+                                  return { ...f, categoryId: nextPrimary ?? '', extraCategoryIds: rest };
+                                }
+                                return { ...f, extraCategoryIds: f.extraCategoryIds.filter((id) => id !== c.id) };
+                              }
+                              if (!f.categoryId) return { ...f, categoryId: c.id };
+                              return { ...f, extraCategoryIds: [...f.extraCategoryIds, c.id] };
+                            });
+                          }}
+                        >
+                          {c.name}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMenuCategory(c)}
+                          title={`Eliminar categoría "${c.name}"`}
+                          className="p-0.5 rounded-full hover:bg-black/20 opacity-60 hover:opacity-100"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
                     );
                   })}
               </div>
