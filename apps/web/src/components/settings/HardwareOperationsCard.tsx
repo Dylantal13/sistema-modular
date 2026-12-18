@@ -134,7 +134,7 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
           <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
             <Printer className="w-4 h-4 text-gold" />
             {mode === 'hardware'
-              ? 'Periféricos de Mostrador (Cajón, Visor y Balanza)'
+              ? 'Periféricos de Mostrador (Cajón y Visor Cliente)'
               : mode === 'pos'
                 ? 'Funciones Opcionales del POS y Carta'
                 : 'Hardware de Mostrador y Operativa Avanzada'}
@@ -252,7 +252,8 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
         </div>
         )}
 
-        {/* 3. Balanzas y venta por peso */}
+        {/* 3. Balanzas y venta por peso (solo en Funciones del POS y Carta) */}
+        {showPos && (
         <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
@@ -293,6 +294,7 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
             </div>
           )}
         </div>
+        )}
 
         {/* 4. Modificadores con precio */}
         {showPos && (

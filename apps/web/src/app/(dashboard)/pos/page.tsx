@@ -2649,14 +2649,116 @@ export default function POSPage() {
                   </div>
                 )}
 
+                {/* Barra de Descuentos y Promos en 1 click (siempre visible cuando hay ítems) */}
+                {cart.length > 0 && (
+                  <div className="space-y-1.5">
+                    {promotions.length > 0 && (
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-ivory/45 flex items-center gap-1 mr-0.5">
+                          <Percent className="w-3 h-3 text-gold" /> Promos:
+                        </span>
+                        {promotions.slice(0, 3).map((p) => {
+                          const active = appliedPromoIds.includes(p.id);
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                const next = active
+                                  ? appliedPromoIds.filter((id) => id !== p.id)
+                                  : [...appliedPromoIds, p.id];
+                                handlePromosChange(next);
+                              }}
+                              className={clsx(
+                                'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all',
+                                active
+                                  ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                                  : 'bg-white/5 border-ivory/15 text-ivory/75 hover:border-gold/40 hover:text-ivory',
+                              )}
+                            >
+                              <span className="truncate max-w-[110px]">{p.name}</span>
+                              <span className="text-[10px] opacity-80 tabular-nums">
+                                {p.type === 'PERCENTAGE' ? `-${Number(p.value)}%` : `-${fmt(Number(p.value))}`}
+                              </span>
+                            </button>
+                          );
+                        })}
+                        {promotions.length > 3 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowCheckoutExtras(true)}
+                            className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/5 border border-ivory/15 text-ivory/60 hover:text-gold hover:border-gold/35 transition-colors"
+                          >
+                            +{promotions.length - 3} más
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-ivory/45 mr-0.5">
+                        Desc:
+                      </span>
+                      {[5, 10, 15, 20].map((pct) => {
+                        const targetAmt = Math.round((subtotal * pct) / 100);
+                        const isSelected = targetAmt > 0 && Math.abs(manualDiscount - targetAmt) < 1;
+                        return (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => setDiscount(isSelected ? '' : String(targetAmt))}
+                            className={clsx(
+                              'px-2 py-0.5 rounded-lg text-[11px] font-bold border transition-all tabular-nums',
+                              isSelected
+                                ? 'bg-gold text-navy border-gold'
+                                : 'bg-white/5 border-ivory/15 text-ivory/70 hover:border-gold/40 hover:text-gold',
+                            )}
+                          >
+                            -{pct}%
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowCheckoutExtras(true);
+                          setTimeout(() => discountInputRef.current?.focus(), 60);
+                        }}
+                        title="Ingresar descuento manual en pesos"
+                        className={clsx(
+                          'px-2 py-0.5 rounded-lg text-[11px] font-bold border transition-all',
+                          manualDiscount > 0 && ![5, 10, 15, 20].some((pct) => Math.abs(manualDiscount - Math.round((subtotal * pct) / 100)) < 1)
+                            ? 'bg-gold/20 border-gold/50 text-gold'
+                            : 'bg-white/5 border-ivory/15 text-ivory/70 hover:border-gold/40 hover:text-gold',
+                        )}
+                      >
+                        $ otro
+                      </button>
+                      {(manualDiscount > 0 || appliedPromoIds.length > 0) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDiscount('');
+                            if (appliedPromoIds.length > 0) handlePromosChange([]);
+                          }}
+                          title="Quitar descuentos"
+                          className="px-1.5 py-0.5 rounded-lg text-[10px] font-bold bg-red-500/10 border border-red-500/25 text-red-400 hover:bg-red-500/20 transition-colors"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Fila Total + toggle compacto de Opciones/Vuelto/Descuento */}
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-semibold text-ivory/50 uppercase tracking-wider">Total</span>
-                      {(discountAmount > 0 || promosDiscountTotal > 0) && (
-                        <span className="text-[10px] font-semibold text-emerald-400">
-                          (-{fmt(discountAmount + promosDiscountTotal)})
+                      {discountAmount > 0 && (
+                        <span className="text-[10px] font-semibold text-emerald-400 tabular-nums">
+                          (-{fmt(discountAmount)})
                         </span>
                       )}
                     </div>
