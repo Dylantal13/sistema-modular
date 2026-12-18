@@ -514,4 +514,25 @@ router.post('/:id/movement', requirePermission('manage_cash'), async (req: Reque
   }
 });
 
+// POST /api/caja/drawer-opened — Registra apertura manual del cajón de dinero en AuditLog
+router.post('/drawer-opened', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.slice(0, 120) : 'Apertura manual desde POS/Caja';
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'OPEN_DRAWER',
+        entity: 'CashRegister',
+        newValues: { reason, at: new Date().toISOString() },
+      },
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[Caja drawer-opened]', err);
+    res.status(500).json({ error: 'Error al registrar apertura de cajón' });
+  }
+});
+
 export default router;

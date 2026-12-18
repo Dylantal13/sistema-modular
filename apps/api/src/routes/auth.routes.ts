@@ -88,6 +88,10 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
         businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true,
         menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true,
         ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true,
+        cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true,
+        weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true,
+        allowNegativeRecipeStock: true, kitchenSectorsConfig: true,
+        mpPointEnabled: true, mpPosId: true, mpStoreId: true,
         autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true,
         orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true,
         franchiseId: true, branchCode: true, isHeadquarters: true,
@@ -150,7 +154,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, employeeAllowedModules: tenant.employeeAllowedModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, menuTheme: tenant.menuTheme, menuPromoTitle: tenant.menuPromoTitle, customProductTags: tenant.customProductTags, themeAccentColor: tenant.themeAccentColor, ticketPaperSize: tenant.ticketPaperSize, ticketFooterText: tenant.ticketFooterText, ticketAutoSavePdf: tenant.ticketAutoSavePdf, autoCashEnabled: tenant.autoCashEnabled, autoCashOpenEnabled: tenant.autoCashOpenEnabled, autoCashCloseEnabled: tenant.autoCashCloseEnabled, menuHoursEnabled: tenant.menuHoursEnabled, menuOrderCutoffMinutes: tenant.menuOrderCutoffMinutes, businessHours: tenant.businessHours, onboardingCompleted: tenant.onboardingCompleted, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, employeeAllowedModules: tenant.employeeAllowedModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, menuTheme: tenant.menuTheme, menuPromoTitle: tenant.menuPromoTitle, customProductTags: tenant.customProductTags, themeAccentColor: tenant.themeAccentColor, ticketPaperSize: tenant.ticketPaperSize, ticketFooterText: tenant.ticketFooterText, ticketAutoSavePdf: tenant.ticketAutoSavePdf, cashDrawerEnabled: tenant.cashDrawerEnabled, cashDrawerAutoOpen: tenant.cashDrawerAutoOpen, customerDisplayEnabled: tenant.customerDisplayEnabled, weighingScaleEnabled: tenant.weighingScaleEnabled, modifiersEnabled: tenant.modifiersEnabled, recipesEnabled: tenant.recipesEnabled, allowNegativeRecipeStock: tenant.allowNegativeRecipeStock, kitchenSectorsConfig: tenant.kitchenSectorsConfig, mpPointEnabled: tenant.mpPointEnabled, mpPosId: tenant.mpPosId, mpStoreId: tenant.mpStoreId, autoCashEnabled: tenant.autoCashEnabled, autoCashOpenEnabled: tenant.autoCashOpenEnabled, autoCashCloseEnabled: tenant.autoCashCloseEnabled, menuHoursEnabled: tenant.menuHoursEnabled, menuOrderCutoffMinutes: tenant.menuOrderCutoffMinutes, businessHours: tenant.businessHours, onboardingCompleted: tenant.onboardingCompleted, orderNotifyWhatsappEnabled: tenant.orderNotifyWhatsappEnabled, orderNotifyWhatsappPhones: tenant.orderNotifyWhatsappPhones, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
       subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), hasCRM: Boolean(subscription.hasCRM || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName, billingStatus } : null,
     });
   } catch (err: unknown) {
@@ -204,7 +208,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
     res.json({
       token,
       user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour, avatarUrl: matched.avatarUrl, permissions: matched.permissions, uiMode: matched.uiMode, franchiseId: matched.franchiseId },
-      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, employeeAllowedModules: tenant.employeeAllowedModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, menuTheme: tenant.menuTheme, menuPromoTitle: tenant.menuPromoTitle, customProductTags: tenant.customProductTags, themeAccentColor: tenant.themeAccentColor, ticketPaperSize: tenant.ticketPaperSize, ticketFooterText: tenant.ticketFooterText, ticketAutoSavePdf: tenant.ticketAutoSavePdf, autoCashEnabled: tenant.autoCashEnabled, autoCashOpenEnabled: tenant.autoCashOpenEnabled, autoCashCloseEnabled: tenant.autoCashCloseEnabled, menuHoursEnabled: tenant.menuHoursEnabled, menuOrderCutoffMinutes: tenant.menuOrderCutoffMinutes, businessHours: tenant.businessHours, onboardingCompleted: tenant.onboardingCompleted, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone, disabledModules: tenant.disabledModules, employeeAllowedModules: tenant.employeeAllowedModules, operatesWithTables: tenant.operatesWithTables, deliveryModes: tenant.deliveryModes, businessProfile: tenant.businessProfile, businessPreset: tenant.businessPreset, posCatalogSource: tenant.posCatalogSource, posTurnEnabled: tenant.posTurnEnabled, orderMonitorIcon: tenant.orderMonitorIcon, menuBannerUrl: tenant.menuBannerUrl, menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor, menuTheme: tenant.menuTheme, menuPromoTitle: tenant.menuPromoTitle, customProductTags: tenant.customProductTags, themeAccentColor: tenant.themeAccentColor, ticketPaperSize: tenant.ticketPaperSize, ticketFooterText: tenant.ticketFooterText, ticketAutoSavePdf: tenant.ticketAutoSavePdf, cashDrawerEnabled: tenant.cashDrawerEnabled, cashDrawerAutoOpen: tenant.cashDrawerAutoOpen, customerDisplayEnabled: tenant.customerDisplayEnabled, weighingScaleEnabled: tenant.weighingScaleEnabled, modifiersEnabled: tenant.modifiersEnabled, recipesEnabled: tenant.recipesEnabled, allowNegativeRecipeStock: tenant.allowNegativeRecipeStock, kitchenSectorsConfig: tenant.kitchenSectorsConfig, mpPointEnabled: tenant.mpPointEnabled, mpPosId: tenant.mpPosId, mpStoreId: tenant.mpStoreId, autoCashEnabled: tenant.autoCashEnabled, autoCashOpenEnabled: tenant.autoCashOpenEnabled, autoCashCloseEnabled: tenant.autoCashCloseEnabled, menuHoursEnabled: tenant.menuHoursEnabled, menuOrderCutoffMinutes: tenant.menuOrderCutoffMinutes, businessHours: tenant.businessHours, onboardingCompleted: tenant.onboardingCompleted, franchiseId: tenant.franchiseId, branchCode: tenant.branchCode, isHeadquarters: tenant.isHeadquarters },
       subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), hasCRM: Boolean(subscription.hasCRM || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName: planName2 } : null,
     });
   } catch (err: unknown) {
@@ -254,7 +258,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
+        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
@@ -313,6 +317,22 @@ const updateTenantSelfSchema = z.object({
   ticketPaperSize: z.enum(['58mm', '80mm', 'A4']).optional(),
   ticketFooterText: z.string().trim().max(160).nullable().optional(),
   ticketAutoSavePdf: z.boolean().optional(),
+  cashDrawerEnabled: z.boolean().optional(),
+  cashDrawerAutoOpen: z.boolean().optional(),
+  customerDisplayEnabled: z.boolean().optional(),
+  weighingScaleEnabled: z.boolean().optional(),
+  modifiersEnabled: z.boolean().optional(),
+  recipesEnabled: z.boolean().optional(),
+  allowNegativeRecipeStock: z.boolean().optional(),
+  kitchenSectorsConfig: z.array(z.object({
+    id: z.string().min(1).max(40),
+    name: z.string().trim().min(1).max(40),
+    categoryIds: z.array(z.string()).default([]),
+    autoPrint: z.boolean().optional().default(false),
+  })).max(8).nullable().optional(),
+  mpPointEnabled: z.boolean().optional(),
+  mpPosId: z.string().trim().max(80).nullable().optional(),
+  mpStoreId: z.string().trim().max(80).nullable().optional(),
   autoCashEnabled: z.boolean().optional(),
   autoCashOpenEnabled: z.boolean().optional(),
   autoCashCloseEnabled: z.boolean().optional(),
@@ -450,6 +470,17 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.ticketPaperSize !== undefined ? { ticketPaperSize: d.ticketPaperSize } : {}),
         ...(d.ticketFooterText !== undefined ? { ticketFooterText: d.ticketFooterText || null } : {}),
         ...(d.ticketAutoSavePdf !== undefined ? { ticketAutoSavePdf: d.ticketAutoSavePdf } : {}),
+        ...(d.cashDrawerEnabled !== undefined ? { cashDrawerEnabled: d.cashDrawerEnabled } : {}),
+        ...(d.cashDrawerAutoOpen !== undefined ? { cashDrawerAutoOpen: d.cashDrawerAutoOpen } : {}),
+        ...(d.customerDisplayEnabled !== undefined ? { customerDisplayEnabled: d.customerDisplayEnabled } : {}),
+        ...(d.weighingScaleEnabled !== undefined ? { weighingScaleEnabled: d.weighingScaleEnabled } : {}),
+        ...(d.modifiersEnabled !== undefined ? { modifiersEnabled: d.modifiersEnabled } : {}),
+        ...(d.recipesEnabled !== undefined ? { recipesEnabled: d.recipesEnabled } : {}),
+        ...(d.allowNegativeRecipeStock !== undefined ? { allowNegativeRecipeStock: d.allowNegativeRecipeStock } : {}),
+        ...(d.kitchenSectorsConfig !== undefined ? { kitchenSectorsConfig: d.kitchenSectorsConfig as any } : {}),
+        ...(d.mpPointEnabled !== undefined ? { mpPointEnabled: d.mpPointEnabled } : {}),
+        ...(d.mpPosId !== undefined ? { mpPosId: d.mpPosId || null } : {}),
+        ...(d.mpStoreId !== undefined ? { mpStoreId: d.mpStoreId || null } : {}),
         ...(autoCashTouched ? { autoCashEnabled: nextAutoCashEnabled, autoCashOpenEnabled: nextAutoCashOpen, autoCashCloseEnabled: nextAutoCashClose } : {}),
         ...(d.menuHoursEnabled !== undefined ? { menuHoursEnabled: d.menuHoursEnabled } : {}),
         ...(d.menuOrderCutoffMinutes !== undefined ? { menuOrderCutoffMinutes: d.menuOrderCutoffMinutes } : {}),
@@ -458,7 +489,7 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.orderNotifyWhatsappPhones !== undefined ? { orderNotifyWhatsappPhones: d.orderNotifyWhatsappPhones.map((p) => p.replace(/\D/g, '')).filter(Boolean) } : {}),
         ...(d.onboardingCompleted !== undefined ? { onboardingCompleted: d.onboardingCompleted } : {}),
       },
-      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
     });
 
     await prisma.auditLog.create({

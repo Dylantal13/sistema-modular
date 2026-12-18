@@ -7,6 +7,94 @@ import { checkFeature } from '../middleware/feature.middleware';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
+
+// POST /api/payments/point-qr — Crear orden de cobro QR dinámico / Point en mostrador
+const pointQrSchema = z.object({
+  amount: z.number().positive(),
+  description: z.string().max(140).optional(),
+  saleId: z.string().optional(),
+});
+
+router.post('/point-qr', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const body = pointQrSchema.parse(req.body);
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { name: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true },
+    });
+    const externalId = `mp_qr_${Date.now()}_${Math.floor(Math.random() * 9000 + 1000)}`;
+    const qrPayload = `https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=${externalId}&amount=${body.amount.toFixed(2)}`;
+
+    const transaction = await prisma.paymentTransaction.create({
+      data: {
+        tenantId,
+        amount: body.amount,
+        gateway: 'mercadopago_point_qr',
+        status: 'pending',
+        externalId,
+        saleId: body.saleId || null,
+        metadata: {
+          mode: tenant?.mpPosId ? 'point_qr' : 'sandbox_qr',
+          posId: tenant?.mpPosId ?? null,
+          storeId: tenant?.mpStoreId ?? null,
+          description: body.description ?? `Cobro ${tenant?.name ?? 'POS'}`,
+          qrData: qrPayload,
+        },
+      } as any,
+    });
+
+    res.status(201).json({
+      id: transaction.id,
+      externalId: transaction.externalId,
+      status: transaction.status,
+      amount: Number(transaction.amount),
+      qrData: qrPayload,
+      sandbox: !tenant?.mpPosId,
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Monto inválido' }); return; }
+    console.error('[Payments point-qr]', err);
+    res.status(500).json({ error: 'Error al generar cobro QR / Point' });
+  }
+});
+
+// GET /api/payments/:id/status — Consultar estado de un cobro QR / Point
+router.get('/:id/status', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const tx = await prisma.paymentTransaction.findFirst({
+      where: { id: req.params.id, tenantId },
+      select: { id: true, status: true, amount: true, externalId: true, updatedAt: true },
+    });
+    if (!tx) { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
+    res.json(tx);
+  } catch (err) {
+    console.error('[Payments status]', err);
+    res.status(500).json({ error: 'Error al consultar estado de cobro' });
+  }
+});
+
+// POST /api/payments/:id/simulate-approve — Aprobación de prueba (sandbox/localhost)
+router.post('/:id/simulate-approve', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const existing = await prisma.paymentTransaction.findFirst({
+      where: { id: req.params.id, tenantId },
+    });
+    if (!existing) { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
+    const updated = await prisma.paymentTransaction.update({
+      where: { id: existing.id },
+      data: { status: 'approved' },
+      select: { id: true, status: true, amount: true, externalId: true },
+    });
+    res.json(updated);
+  } catch (err) {
+    console.error('[Payments simulate-approve]', err);
+    res.status(500).json({ error: 'Error al aprobar cobro de prueba' });
+  }
+});
+
 router.use(checkFeature('hasPaymentGateway'));
 
 // POST /api/payments/create-preference — crear preferencia de pago (MercadoPago mock)

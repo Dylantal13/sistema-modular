@@ -22,8 +22,9 @@ import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
 import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
 import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
 import LinkedDevicesCard from '@/components/settings/LinkedDevicesCard';
+import HardwareOperationsCard from '@/components/settings/HardwareOperationsCard';
 import LoyaltySettingsCard from '@/components/settings/LoyaltySettingsCard';
-import BusinessSetupWizard from '@/components/onboarding/BusinessSetupWizard';
+import BusinessSetupWizard, { type StepId as WizardStepId } from '@/components/onboarding/BusinessSetupWizard';
 import { resolveTicketSettings } from '@/lib/ticket-printer';
 import {
   DEFAULT_PRICING,
@@ -137,6 +138,7 @@ export default function SettingsPage() {
     null | 'account' | 'business' | 'hours' | 'colors' | 'loyalty' | 'modules' | 'plan' | 'devices' | 'printing' | 'integrations'
   >(null);
   const [showSetupWizard, setShowSetupWizard] = useState(false);
+  const [wizardInitialStep, setWizardInitialStep] = useState<WizardStepId | undefined>(undefined);
   const [profileSaving, setProfileSaving] = useState(false);
 
   // Abrir subconfiguración directa si se navega con hash (#plan, #perfil-negocio, #mi-cuenta, #dispositivos, #impresion, #horarios)
@@ -1972,8 +1974,18 @@ export default function SettingsPage() {
       {/* ── Dispositivos vinculados ────────────────────────────────────────── */}
       {activeSection === 'devices' && <LinkedDevicesCard />}
 
-      {/* ── Impresión y Tickets ───────────────────────────────────────────── */}
-      {activeSection === 'printing' && <PrintingSettingsCard />}
+      {/* ── Impresión y Tickets + Hardware y Operativa ────────────────────── */}
+      {activeSection === 'printing' && (
+        <div className="space-y-6">
+          <PrintingSettingsCard />
+          <HardwareOperationsCard
+            onOpenWizard={() => {
+              setWizardInitialStep('hardware');
+              setShowSetupWizard(true);
+            }}
+          />
+        </div>
+      )}
 
       {/* ── WhatsApp Config & Bot de Pedidos (admin only) ───────────────── */}
       {activeSection === 'integrations' && user?.role === 'ADMIN' && (subscription?.hasWhatsapp || subscription?.hasMenu) && (
@@ -2318,7 +2330,14 @@ export default function SettingsPage() {
       )}
 
       {showSetupWizard && (
-        <BusinessSetupWizard isManualReplay onClose={() => setShowSetupWizard(false)} />
+        <BusinessSetupWizard
+          isManualReplay
+          initialStep={wizardInitialStep}
+          onClose={() => {
+            setShowSetupWizard(false);
+            setWizardInitialStep(undefined);
+          }}
+        />
       )}
 
     </div>

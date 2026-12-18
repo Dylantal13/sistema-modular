@@ -27,6 +27,10 @@ const productSchema = z.object({
   menuTags:         z.array(z.string().trim().max(30)).max(15).optional(),
   durationMin:      z.number().int().positive().nullable().optional(),
   imageUrl:         z.string().max(4_000_000).nullable().optional(),
+  sellByWeight:     z.boolean().optional(),
+  unit:             z.enum(['u', 'kg', 'g', 'lt', 'm']).optional(),
+  scalePlu:         z.string().trim().max(12).nullable().optional(),
+  modifierGroups:   z.any().nullable().optional(),
 });
 
 // GET /api/products/export — Must be before /:id to avoid collision
@@ -418,5 +422,116 @@ router.post('/:id/restore', requireAdmin, async (req: Request, res: Response) =>
   }
 });
 
+
+// GET /api/products/:id/recipe — Obtener receta / escandallo + costo y margen
+router.get('/:id/recipe', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const product = await prisma.product.findFirst({
+      where: { id: req.params.id, tenantId, deletedAt: null },
+      select: { id: true, name: true, price: true },
+    });
+    if (!product) { res.status(404).json({ error: 'Producto no encontrado' }); return; }
+
+    const ingredients = await prisma.recipeIngredient.findMany({
+      where: { tenantId, productId: product.id },
+      include: {
+        ingredient: {
+          select: { id: true, name: true, costPrice: true, price: true, stock: true, minStock: true, unit: true, isInternalSupply: true },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const totalCost = ingredients.reduce(
+      (sum, row) => sum + Number(row.quantity) * Number(row.ingredient.costPrice ?? row.ingredient.price ?? 0),
+      0,
+    );
+    const salePrice = Number(product.price);
+    const marginAmount = salePrice - totalCost;
+    const marginPct = salePrice > 0 ? Math.round((marginAmount / salePrice) * 1000) / 10 : 0;
+
+    res.json({
+      productId: product.id,
+      ingredients: ingredients.map((r) => ({
+        id: r.id,
+        ingredientId: r.ingredientId,
+        quantity: Number(r.quantity),
+        unit: r.unit,
+        ingredient: r.ingredient,
+      })),
+      totalCost: Math.round(totalCost * 100) / 100,
+      salePrice,
+      marginAmount: Math.round(marginAmount * 100) / 100,
+      marginPct,
+    });
+  } catch (err) {
+    console.error('[Product recipe GET]', err);
+    res.status(500).json({ error: 'Error al obtener receta' });
+  }
+});
+
+// PUT /api/products/:id/recipe — Guardar receta / escandallo completo de un producto
+const recipeSaveSchema = z.object({
+  ingredients: z.array(z.object({
+    ingredientId: z.string().cuid(),
+    quantity: z.number().positive(),
+    unit: z.string().trim().max(12).optional().default('u'),
+  })).max(50),
+});
+
+router.put('/:id/recipe', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const product = await prisma.product.findFirst({
+      where: { id: req.params.id, tenantId, deletedAt: null },
+      select: { id: true, price: true },
+    });
+    if (!product) { res.status(404).json({ error: 'Producto no encontrado' }); return; }
+
+    const { ingredients } = recipeSaveSchema.parse(req.body);
+    const validIngredients = ingredients.filter((i) => i.ingredientId !== product.id);
+    const ingIds = Array.from(new Set(validIngredients.map((i) => i.ingredientId)));
+    if (ingIds.length > 0) {
+      const found = await prisma.product.findMany({
+        where: { id: { in: ingIds }, tenantId, deletedAt: null },
+        select: { id: true, costPrice: true, price: true },
+      });
+      if (found.length !== ingIds.length) {
+        res.status(400).json({ error: 'Uno o más insumos no existen en tu catálogo' });
+        return;
+      }
+      const totalCost = validIngredients.reduce((s, item) => {
+        const ref = found.find((f) => f.id === item.ingredientId);
+        return s + item.quantity * Number(ref?.costPrice ?? ref?.price ?? 0);
+      }, 0);
+
+      await prisma.$transaction([
+        prisma.recipeIngredient.deleteMany({ where: { tenantId, productId: product.id } }),
+        prisma.recipeIngredient.createMany({
+          data: validIngredients.map((i) => ({
+            tenantId,
+            productId: product.id,
+            ingredientId: i.ingredientId,
+            quantity: i.quantity,
+            unit: i.unit || 'u',
+          })),
+        }),
+        prisma.product.update({
+          where: { id: product.id },
+          data: { costPrice: Math.round(totalCost * 100) / 100 },
+        }),
+      ]);
+    } else {
+      await prisma.recipeIngredient.deleteMany({ where: { tenantId, productId: product.id } });
+    }
+
+    res.json({ ok: true });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos de receta inválidos' }); return; }
+    console.error('[Product recipe PUT]', err);
+    res.status(500).json({ error: 'Error al guardar receta' });
+  }
+});
 
 export default router;

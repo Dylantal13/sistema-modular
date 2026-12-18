@@ -1,0 +1,424 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import {
+  Wallet, Monitor, Scale, Plus, ChefHat, QrCode, Printer,
+  Save, Loader2, ExternalLink, Trash2, CheckCircle2, Info, Sparkles,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+import { openCashDrawerWebUsb } from '@/lib/ticket-printer';
+import { parseScaleBarcode } from '@/lib/scale-parser';
+
+interface KitchenSector {
+  id: string;
+  name: string;
+  categoryIds: string[];
+  autoPrint?: boolean;
+}
+
+interface HardwareOperationsCardProps {
+  onOpenWizard?: () => void;
+}
+
+export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperationsCardProps) {
+  const { tenant, refreshSession } = useAuth();
+
+  const [cashDrawerEnabled, setCashDrawerEnabled] = useState(Boolean(tenant?.cashDrawerEnabled));
+  const [cashDrawerAutoOpen, setCashDrawerAutoOpen] = useState(tenant?.cashDrawerAutoOpen !== false);
+  const [customerDisplayEnabled, setCustomerDisplayEnabled] = useState(Boolean(tenant?.customerDisplayEnabled));
+  const [weighingScaleEnabled, setWeighingScaleEnabled] = useState(Boolean(tenant?.weighingScaleEnabled));
+  const [modifiersEnabled, setModifiersEnabled] = useState(Boolean(tenant?.modifiersEnabled));
+  const [recipesEnabled, setRecipesEnabled] = useState(Boolean(tenant?.recipesEnabled));
+  const [allowNegativeRecipeStock, setAllowNegativeRecipeStock] = useState(tenant?.allowNegativeRecipeStock !== false);
+  const [mpPointEnabled, setMpPointEnabled] = useState(Boolean(tenant?.mpPointEnabled));
+  const [mpPosId, setMpPosId] = useState(tenant?.mpPosId ?? '');
+  const [mpStoreId, setMpStoreId] = useState(tenant?.mpStoreId ?? '');
+  const [sectors, setSectors] = useState<KitchenSector[]>(
+    Array.isArray(tenant?.kitchenSectorsConfig) ? tenant.kitchenSectorsConfig : [],
+  );
+  const [newSectorName, setNewSectorName] = useState('');
+  const [testBarcode, setTestBarcode] = useState('2000123002504');
+  const [saving, setSaving] = useState(false);
+  const [testingDrawer, setTestingDrawer] = useState(false);
+
+  useEffect(() => {
+    if (!tenant) return;
+    setCashDrawerEnabled(Boolean(tenant.cashDrawerEnabled));
+    setCashDrawerAutoOpen(tenant.cashDrawerAutoOpen !== false);
+    setCustomerDisplayEnabled(Boolean(tenant.customerDisplayEnabled));
+    setWeighingScaleEnabled(Boolean(tenant.weighingScaleEnabled));
+    setModifiersEnabled(Boolean(tenant.modifiersEnabled));
+    setRecipesEnabled(Boolean(tenant.recipesEnabled));
+    setAllowNegativeRecipeStock(tenant.allowNegativeRecipeStock !== false);
+    setMpPointEnabled(Boolean(tenant.mpPointEnabled));
+    setMpPosId(tenant.mpPosId ?? '');
+    setMpStoreId(tenant.mpStoreId ?? '');
+    setSectors(Array.isArray(tenant.kitchenSectorsConfig) ? tenant.kitchenSectorsConfig : []);
+  }, [tenant]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await api.patch('/auth/tenant', {
+        cashDrawerEnabled,
+        cashDrawerAutoOpen,
+        customerDisplayEnabled,
+        weighingScaleEnabled,
+        modifiersEnabled,
+        recipesEnabled,
+        allowNegativeRecipeStock,
+        kitchenSectorsConfig: sectors,
+        mpPointEnabled,
+        mpPosId: mpPosId.trim() || null,
+        mpStoreId: mpStoreId.trim() || null,
+      });
+      await refreshSession();
+      toast.success('Configuración de Hardware y Operativa guardada');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al guardar configuración');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTestDrawer = async () => {
+    setTestingDrawer(true);
+    try {
+      const res = await openCashDrawerWebUsb();
+      if (res.ok) {
+        api.post('/caja/drawer-opened', { reason: 'Prueba desde Configuración → Hardware' }).catch(() => {});
+        toast.success(res.message);
+      } else {
+        toast.info(res.message);
+      }
+    } finally {
+      setTestingDrawer(false);
+    }
+  };
+
+  const addSector = () => {
+    const clean = newSectorName.trim();
+    if (!clean) return;
+    setSectors((prev) => [
+      ...prev,
+      { id: `sec_${Date.now()}`, name: clean, categoryIds: [], autoPrint: false },
+    ]);
+    setNewSectorName('');
+  };
+
+  const parsedTest = parseScaleBarcode(testBarcode);
+
+  return (
+    <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+      <div className="px-5 py-4 border-b border-gold/10 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
+            <Printer className="w-4 h-4 text-gold" />
+            Hardware de Mostrador y Operativa Avanzada
+          </h3>
+          <p className="text-xs text-ivory/50 mt-0.5">
+            Todo es opcional y queda oculto si está desactivado para mantener tu POS limpio y veloz.
+          </p>
+        </div>
+        {onOpenWizard && (
+          <button
+            type="button"
+            onClick={onOpenWizard}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-bold text-gold transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5" /> Abrir en Asistente
+          </button>
+        )}
+      </div>
+
+      <div className="p-5 space-y-4">
+        {/* 1. Cajón de dinero */}
+        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <Wallet className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-bold text-ivory">Cajón de dinero físico (ESC/POS por RJ11)</p>
+                <p className="text-xs text-ivory/55 mt-0.5">
+                  Conectado atrás de tu impresora térmica USB. Habilita el botón <strong>Abrir cajón</strong> en POS y Caja con registro en auditoría.
+                </p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={cashDrawerEnabled}
+              onChange={(e) => setCashDrawerEnabled(e.target.checked)}
+              className="w-4 h-4 accent-gold cursor-pointer mt-1"
+            />
+          </div>
+          {cashDrawerEnabled && (
+            <div className="pl-6 pt-2.5 border-t border-ivory/10 flex flex-wrap items-center justify-between gap-3">
+              <label className="inline-flex items-center gap-2 text-xs text-ivory/80 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cashDrawerAutoOpen}
+                  onChange={(e) => setCashDrawerAutoOpen(e.target.checked)}
+                  className="accent-gold"
+                />
+                Abrir automáticamente al cobrar en Efectivo
+              </label>
+              <button
+                type="button"
+                disabled={testingDrawer}
+                onClick={handleTestDrawer}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
+              >
+                {testingDrawer ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wallet className="w-3.5 h-3.5 text-emerald-400" />}
+                Probar apertura de cajón
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* 2. Pantalla cliente */}
+        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <Monitor className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-bold text-ivory">Pantalla Cliente (/visor-cliente)</p>
+                <p className="text-xs text-ivory/55 mt-0.5">
+                  Muestra el detalle del ticket en tiempo real, total grande y QR de cobro en un segundo monitor o tablet de mostrador.
+                </p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={customerDisplayEnabled}
+              onChange={(e) => setCustomerDisplayEnabled(e.target.checked)}
+              className="w-4 h-4 accent-gold cursor-pointer mt-1"
+            />
+          </div>
+          {customerDisplayEnabled && (
+            <div className="pl-6 pt-2.5 border-t border-ivory/10 flex items-center justify-between gap-2">
+              <span className="text-xs text-ivory/60">Abrí esta ventana y arrastrala al monitor que mira el cliente.</span>
+              <button
+                type="button"
+                onClick={() => window.open('/visor-cliente', 'visor_cliente', 'noopener,noreferrer')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-bold text-sky-300"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> Abrir visor cliente
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* 3. Balanzas y venta por peso */}
+        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <Scale className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-bold text-ivory">Venta por peso fraccionado (kg/gr) y Balanzas</p>
+                <p className="text-xs text-ivory/55 mt-0.5">
+                  Permite vender productos por kg/gr/lt, calcular por importe en el POS, leer etiquetas EAN-13 de balanza (<code>20xxxxx</code> / <code>21xxxxx</code>) y conectar balanza por USB/Serial.
+                </p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={weighingScaleEnabled}
+              onChange={(e) => setWeighingScaleEnabled(e.target.checked)}
+              className="w-4 h-4 accent-gold cursor-pointer mt-1"
+            />
+          </div>
+          {weighingScaleEnabled && (
+            <div className="pl-6 pt-2.5 border-t border-ivory/10 space-y-2">
+              <p className="text-xs font-semibold text-ivory/75">Probador rápido de etiqueta EAN-13 de balanza (Systel / Kretz):</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={testBarcode}
+                  onChange={(e) => setTestBarcode(e.target.value)}
+                  placeholder="2000123002504"
+                  className="w-44 bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs font-mono text-ivory outline-none focus:border-gold"
+                />
+                {parsedTest ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 rounded-lg">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    PLU: <strong>{parsedTest.plu}</strong> · {parsedTest.mode === 'WEIGHT' ? `${parsedTest.weightKg} kg` : `$${parsedTest.totalPrice}`}
+                  </span>
+                ) : (
+                  <span className="text-xs text-ivory/45">Ingresá 13 dígitos comenzando con 20 (peso) o 21 (importe)</span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 4. Modificadores con precio */}
+        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Plus className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-bold text-ivory">Modificadores y adicionales con precio</p>
+              <p className="text-xs text-ivory/55 mt-0.5">
+                Habilita grupos de opciones por plato (ej: guarniciones, tamaños, extras con costo) en Carta Digital QR y POS.
+              </p>
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={modifiersEnabled}
+            onChange={(e) => setModifiersEnabled(e.target.checked)}
+            className="w-4 h-4 accent-gold cursor-pointer mt-1"
+          />
+        </div>
+
+        {/* 5. Recetas / Escandallos */}
+        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <ChefHat className="w-4 h-4 text-orange-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-bold text-ivory">Recetas / Escandallos (descuento automático de insumos)</p>
+                <p className="text-xs text-ivory/55 mt-0.5">
+                  Vinculá platos con insumos del Inventario para calcular costo real/margen y descontar stock automáticamente al vender.
+                </p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={recipesEnabled}
+              onChange={(e) => setRecipesEnabled(e.target.checked)}
+              className="w-4 h-4 accent-gold cursor-pointer mt-1"
+            />
+          </div>
+          {recipesEnabled && (
+            <div className="pl-6 pt-2.5 border-t border-ivory/10 space-y-2">
+              <p className="text-xs font-bold text-ivory/80 flex items-center gap-1.5">
+                <Info className="w-3.5 h-3.5 text-gold" /> Política cuando falta stock de un insumo:
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setAllowNegativeRecipeStock(true)}
+                  className={`text-left p-3 rounded-xl border text-xs transition-colors ${
+                    allowNegativeRecipeStock ? 'bg-gold/15 border-gold text-ivory' : 'bg-navy border-ivory/10 text-ivory/60'
+                  }`}
+                >
+                  <p className="font-bold">Permitir vender en negativo (Recomendado)</p>
+                  <p className="text-[11px] opacity-75 mt-0.5">No frena la caja en hora pico; descuenta el insumo y dispara alerta para reponer.</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllowNegativeRecipeStock(false)}
+                  className={`text-left p-3 rounded-xl border text-xs transition-colors ${
+                    !allowNegativeRecipeStock ? 'bg-gold/15 border-gold text-ivory' : 'bg-navy border-ivory/10 text-ivory/60'
+                  }`}
+                >
+                  <p className="font-bold">Bloquear venta si falta insumo</p>
+                  <p className="text-[11px] opacity-75 mt-0.5">Control estricto de inventario: impide cobrar si un ingrediente llega a 0.</p>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 6. Mercado Pago QR / Point */}
+        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <QrCode className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-bold text-ivory">Cobro con QR dinámico / Mercado Pago Point</p>
+                <p className="text-xs text-ivory/55 mt-0.5">
+                  Genera un cobro con el monto exacto desde el POS y lo muestra en el Visor Cliente. Sin IDs configurados funciona en modo prueba local.
+                </p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={mpPointEnabled}
+              onChange={(e) => setMpPointEnabled(e.target.checked)}
+              className="w-4 h-4 accent-gold cursor-pointer mt-1"
+            />
+          </div>
+          {mpPointEnabled && (
+            <div className="pl-6 pt-2.5 border-t border-ivory/10 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-ivory/70 mb-1">External POS ID (opcional)</label>
+                <input
+                  value={mpPosId}
+                  onChange={(e) => setMpPosId(e.target.value)}
+                  placeholder="Ej: CAJA01 (vacío = modo prueba)"
+                  className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Store ID (opcional)</label>
+                <input
+                  value={mpStoreId}
+                  onChange={(e) => setMpStoreId(e.target.value)}
+                  placeholder="Ej: SUCURSAL01"
+                  className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 7. Sectores de comanda (Cocina / Barra) */}
+        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
+          <div>
+            <p className="text-sm font-bold text-ivory">Sectores de comanda (Cocina / Barra)</p>
+            <p className="text-xs text-ivory/55 mt-0.5">
+              Opcional: creá sectores para separar comandas de cocina, barra o parrilla.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {sectors.map((s) => (
+              <span
+                key={s.id}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-ivory/15 text-xs font-semibold text-ivory"
+              >
+                {s.name}
+                <button
+                  type="button"
+                  onClick={() => setSectors((prev) => prev.filter((x) => x.id !== s.id))}
+                  className="text-ivory/45 hover:text-red-400"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              value={newSectorName}
+              onChange={(e) => setNewSectorName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSector(); } }}
+              placeholder="Ej: Cocina, Barra, Parrilla..."
+              className="flex-1 max-w-xs bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none focus:border-gold"
+            />
+            <button
+              type="button"
+              onClick={addSector}
+              className="px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-bold text-gold"
+            >
+              + Agregar sector
+            </button>
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-2 border-t border-ivory/10">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50 transition-colors"
+          >
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            Guardar Hardware y Operativa
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

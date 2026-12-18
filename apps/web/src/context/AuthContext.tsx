@@ -42,6 +42,22 @@ export interface AuthTenant {
   ticketPaperSize?: '58mm' | '80mm' | 'A4';
   ticketFooterText?: string | null;
   ticketAutoSavePdf?: boolean;
+  cashDrawerEnabled?: boolean;
+  cashDrawerAutoOpen?: boolean;
+  customerDisplayEnabled?: boolean;
+  weighingScaleEnabled?: boolean;
+  modifiersEnabled?: boolean;
+  recipesEnabled?: boolean;
+  allowNegativeRecipeStock?: boolean;
+  kitchenSectorsConfig?: Array<{
+    id: string;
+    name: string;
+    categoryIds: string[];
+    autoPrint?: boolean;
+  }> | null;
+  mpPointEnabled?: boolean;
+  mpPosId?: string | null;
+  mpStoreId?: string | null;
   autoCashEnabled?: boolean;
   autoCashOpenEnabled?: boolean;
   autoCashCloseEnabled?: boolean;

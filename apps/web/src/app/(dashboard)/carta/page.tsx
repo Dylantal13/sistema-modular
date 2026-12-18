@@ -16,6 +16,7 @@ import { useRealtime } from '@/context/RealtimeContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import ImageCropModal from '@/components/ui/ImageCropModal';
 import BulkPriceModal from '@/components/products/BulkPriceModal';
+import RecipeModifiersEditor, { type ModifierGroup } from '@/components/products/RecipeModifiersEditor';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getTenantProductTags } from '@/lib/product-tags';
 import { getCategoryBadgeClasses, getTagBadgeClasses, ACTION_BTN } from '@/lib/color-system';
@@ -59,6 +60,7 @@ interface MenuItem {
   menuStock: number | null;
   menuLowStockThreshold: number | null;
   allowNegativeMenuStock: boolean;
+  modifierGroups?: ModifierGroup[] | null;
   categoryId: string | null;
   category: { id: string; name: string } | null;
 }
@@ -295,6 +297,7 @@ export default function CartaAdminPage() {
     menuStock: '20',
     menuLowStockThreshold: '5',
     allowNegativeMenuStock: false,
+    modifierGroups: [] as ModifierGroup[],
   });
 
   useEffect(() => {
@@ -532,6 +535,7 @@ export default function CartaAdminPage() {
       menuTags: [], isPromo: false, featured: false, isActive: true,
       isAvailable: true, trackMenuStock: false,
       menuStock: '20', menuLowStockThreshold: '5', allowNegativeMenuStock: false,
+      modifierGroups: [],
     });
     setDishModal('new');
   };
@@ -559,6 +563,7 @@ export default function CartaAdminPage() {
       menuStock: item.menuStock !== null && item.menuStock !== undefined ? String(item.menuStock) : '20',
       menuLowStockThreshold: item.menuLowStockThreshold !== null && item.menuLowStockThreshold !== undefined ? String(item.menuLowStockThreshold) : '5',
       allowNegativeMenuStock: Boolean(item.allowNegativeMenuStock),
+      modifierGroups: Array.isArray(item.modifierGroups) ? item.modifierGroups : [],
     });
     setDishModal(item);
   };
@@ -603,6 +608,7 @@ export default function CartaAdminPage() {
         menuStock: dishForm.trackMenuStock ? Math.max(0, parseInt(dishForm.menuStock, 10) || 0) : null,
         menuLowStockThreshold: dishForm.trackMenuStock ? Math.max(0, parseInt(dishForm.menuLowStockThreshold, 10) || 0) : null,
         allowNegativeMenuStock: dishForm.trackMenuStock ? dishForm.allowNegativeMenuStock : false,
+        ...(tenant?.modifiersEnabled ? { modifierGroups: dishForm.modifierGroups } : {}),
       };
       if (dishModal === 'new') {
         await api.post('/menu/items', payload);
@@ -1907,6 +1913,15 @@ export default function CartaAdminPage() {
 
               </div>
             </div>
+
+            <RecipeModifiersEditor
+              productId={dishModal && dishModal !== 'new' ? dishModal.id : null}
+              salePrice={parseFloat(dishForm.price) || 0}
+              modifiersEnabled={Boolean(tenant?.modifiersEnabled)}
+              recipesEnabled={Boolean(tenant?.recipesEnabled)}
+              modifierGroups={dishForm.modifierGroups}
+              onChangeModifiers={(groups) => setDishForm((f) => ({ ...f, modifierGroups: groups }))}
+            />
 
             <div className="flex items-center justify-end gap-2.5 pt-3.5 border-t border-ivory/10">
               <button

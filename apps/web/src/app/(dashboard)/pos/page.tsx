@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -26,9 +26,14 @@ import {
   saveTicketPdfToFolder,
   openBrowserPrintInvoice,
   saveInvoicePdfToFolder,
+  openCashDrawerWebUsb,
   type PrintableTicketData,
   type PrintableInvoiceData,
 } from '@/lib/ticket-printer';
+import { parseScaleBarcode } from '@/lib/scale-parser';
+import { publishCustomerDisplay } from '@/lib/customer-display';
+import { PosWeightModal, PosModifierPickerModal, PosMpQrModal, type SelectedModifier } from '@/components/pos/PosAdvancedModals';
+import type { ModifierGroup } from '@/components/products/RecipeModifiersEditor';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
 import PosClientLoyaltyBox, {
   type PosSelectedClient,
@@ -57,6 +62,10 @@ interface Product {
   imageUrl?: string | null;
   menuTags?: string[];
   extraCategoryIds?: string[];
+  sellByWeight?: boolean;
+  unit?: string;
+  scalePlu?: string | null;
+  modifierGroups?: ModifierGroup[] | null;
   isActive: boolean;
   category: { id: string; name: string } | null;
 }
@@ -97,6 +106,9 @@ interface CartItem {
   name: string;
   price: number;
   qty: number;
+  weightQuantity?: number;
+  unit?: string;
+  selectedModifiers?: SelectedModifier[];
   stock: number;           // límite máximo para el control +
 }
 
@@ -569,7 +581,14 @@ export default function POSPage() {
     }
   }, []);
 
-  const addToCart = useCallback((product: Product) => {
+  const [weightModalProduct, setWeightModalProduct] = useState<{ product: Product; initialWeight?: number } | null>(null);
+  const [modifierModalProduct, setModifierModalProduct] = useState<Product | null>(null);
+  const [mpQrOpen, setMpQrOpen] = useState(false);
+
+  const pushProductToCart = useCallback((
+    product: Product,
+    opts?: { weightQuantity?: number; selectedModifiers?: SelectedModifier[] },
+  ) => {
     if (isProductOutOfStock(product)) return;
     let maxStock = 9999;
     if (product.scope === 'MENU') {
@@ -580,21 +599,69 @@ export default function POSPage() {
       maxStock = Math.max(0, product.stock);
     }
     if (maxStock === 0) return;
+
+    const modDelta = (opts?.selectedModifiers ?? []).reduce((s, m) => s + Number(m.priceDelta || 0), 0);
+    const unitPrice = parseFloat(product.price) + modDelta;
+    const modSuffix = opts?.selectedModifiers && opts.selectedModifiers.length > 0
+      ? ` (${opts.selectedModifiers.map((m) => m.optionName).join(', ')})`
+      : '';
+    const wQty = opts?.weightQuantity;
+    const displayName = wQty
+      ? `${product.name} (${wQty} ${product.unit || 'kg'})${modSuffix}`
+      : `${product.name}${modSuffix}`;
+
     setCart((prev) => {
-      const existing = prev.find((i) => i.productId === product.id);
+      // Productos por peso o con modificadores se agregan como línea propia
+      if (wQty || (opts?.selectedModifiers && opts.selectedModifiers.length > 0)) {
+        return [...prev, {
+          productId: product.id,
+          name: displayName,
+          price: wQty ? Math.round(unitPrice * wQty) : unitPrice,
+          qty: 1,
+          weightQuantity: wQty,
+          unit: product.unit,
+          selectedModifiers: opts?.selectedModifiers,
+          stock: maxStock,
+        }];
+      }
+      const existing = prev.find((i) => i.productId === product.id && !i.weightQuantity && !i.selectedModifiers?.length);
       if (existing) {
         if (existing.qty >= maxStock) return prev;
-        return prev.map((i) => i.productId === product.id ? { ...i, qty: i.qty + 1 } : i);
+        return prev.map((i) => i === existing ? { ...i, qty: i.qty + 1 } : i);
       }
       return [...prev, {
         productId: product.id,
         name:      product.name,
-        price:     parseFloat(product.price),
+        price:     unitPrice,
         qty:       1,
         stock:     maxStock,
       }];
     });
   }, [isProductOutOfStock]);
+
+  const addToCart = useCallback((product: Product) => {
+    if (isProductOutOfStock(product)) return;
+    if (tenant?.weighingScaleEnabled && product.sellByWeight) {
+      setWeightModalProduct({ product });
+      return;
+    }
+    const groups = Array.isArray(product.modifierGroups) ? product.modifierGroups.filter((g) => g.options?.some((o) => o.name.trim())) : [];
+    if (tenant?.modifiersEnabled && groups.length > 0) {
+      setModifierModalProduct(product);
+      return;
+    }
+    pushProductToCart(product);
+  }, [isProductOutOfStock, tenant?.weighingScaleEnabled, tenant?.modifiersEnabled, pushProductToCart]);
+
+  const handleOpenCashDrawer = async () => {
+    const res = await openCashDrawerWebUsb();
+    if (res.ok) {
+      api.post('/caja/drawer-opened', { reason: 'Apertura manual desde POS' }).catch(() => {});
+      toast.success(res.message);
+    } else {
+      toast.info(res.message);
+    }
+  };
 
   const updateQty = useCallback((productId: string, delta: number) => {
     setCart((prev) =>
@@ -767,7 +834,12 @@ export default function POSPage() {
         paymentMethod,
         discount:  discountAmount,
         notes:     finalNotes,
-        items:     cart.map((i) => ({ productId: i.productId, quantity: i.qty })),
+        items:     cart.map((i) => ({
+          productId: i.productId,
+          quantity: i.qty,
+          ...(i.weightQuantity ? { weightQuantity: i.weightQuantity } : {}),
+          ...(i.selectedModifiers && i.selectedModifiers.length > 0 ? { selectedModifiers: i.selectedModifiers } : {}),
+        })),
         idempotencyKey,
         cashRegisterId: selectedCashRegisterId || undefined,
         assignTurn: posTurnEnabled ? assignTurn : false,
@@ -796,6 +868,22 @@ export default function POSPage() {
       setArcaName('');
       setArcaDoc('');
       setSaleResult(nextSaleResult);
+      // Apertura automática del cajón de dinero al cobrar en Efectivo (si está configurado)
+      if (tenant?.cashDrawerEnabled && tenant?.cashDrawerAutoOpen !== false && paymentMethod === 'CASH') {
+        openCashDrawerWebUsb().catch(() => {});
+      }
+      // Actualizar Visor Cliente a "¡Gracias por tu compra!"
+      if (tenant?.customerDisplayEnabled) {
+        publishCustomerDisplay({
+          tenantName: tenant.name,
+          status: 'THANK_YOU',
+          items: [],
+          subtotal: 0,
+          discount: 0,
+          total: parseFloat(data.total),
+          updatedAt: Date.now(),
+        });
+      }
       // Guardado silencioso automático de ticket PDF en carpeta configurada (si está activo)
       const ticketCfg = resolveTicketSettings(tenant);
       if (ticketCfg.autoSavePdf) {
@@ -1056,6 +1144,47 @@ export default function POSPage() {
     loadCatalog();   // recarga stock actualizado
   };
 
+  // Sincronizar ticket en vivo hacia el Visor Cliente (/visor-cliente) si está habilitado
+  useEffect(() => {
+    if (!tenant?.customerDisplayEnabled || saleResult) return;
+    publishCustomerDisplay({
+      tenantName: tenant.name,
+      status: cart.length === 0 ? 'IDLE' : 'CART',
+      items: cart.map((i) => ({
+        name: i.name,
+        qtyLabel: i.weightQuantity ? `${i.weightQuantity} ${i.unit || 'kg'}` : `${i.qty}×`,
+        unitPrice: i.price,
+        subtotal: i.price * i.qty,
+        modifiers: i.selectedModifiers?.map((m) => m.optionName),
+      })),
+      subtotal,
+      discount: discountAmount,
+      total,
+      paymentMethod,
+      updatedAt: Date.now(),
+    });
+  }, [tenant?.customerDisplayEnabled, tenant?.name, cart, subtotal, discountAmount, total, paymentMethod, saleResult]);
+
+  // Detectar etiquetas EAN-13 de balanza (20xxxxx / 21xxxxx) automáticamente en el buscador del POS
+  useEffect(() => {
+    if (!tenant?.weighingScaleEnabled) return;
+    const trimmed = search.trim();
+    if (trimmed.length !== 13 || !/^(20|21)\d{11}$/.test(trimmed)) return;
+    const parsed = parseScaleBarcode(trimmed);
+    if (!parsed) return;
+    const matched = products.find(
+      (p) => p.scalePlu && p.scalePlu.padStart(5, '0') === parsed.plu,
+    );
+    if (!matched) return;
+    const unitPrice = parseFloat(matched.price) || 0;
+    const weightKg = parsed.mode === 'WEIGHT'
+      ? parsed.weightKg!
+      : (unitPrice > 0 ? Math.round(((parsed.totalPrice ?? 0) / unitPrice) * 1000) / 1000 : 1);
+    pushProductToCart(matched, { weightQuantity: weightKg });
+    setSearch('');
+    toast.success(`Balanza: ${matched.name} (${weightKg} ${matched.unit || 'kg'}) agregado`);
+  }, [search, tenant?.weighingScaleEnabled, products, pushProductToCart]);
+
   // ── Mobile panel toggle ───────────────────────────────────────────────
   const [showCart, setShowCart] = useState(false);
 
@@ -1128,6 +1257,39 @@ export default function POSPage() {
                 <CalendarCheck className="w-4 h-4 text-gold" />
                 <span className="hidden sm:inline">Turnos</span>
               </Link>
+            )}
+            {tenant?.cashDrawerEnabled && (
+              <button
+                type="button"
+                onClick={handleOpenCashDrawer}
+                title="Abrir cajón de dinero físico (ESC/POS)"
+                className="flex-shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 text-xs font-bold transition-all whitespace-nowrap"
+              >
+                <Wallet className="w-4 h-4" />
+                <span className="hidden lg:inline">Cajón</span>
+              </button>
+            )}
+            {tenant?.customerDisplayEnabled && (
+              <button
+                type="button"
+                onClick={() => window.open('/visor-cliente', 'visor_cliente', 'noopener,noreferrer')}
+                title="Abrir Pantalla Cliente en segunda pantalla"
+                className="flex-shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/35 text-xs font-bold transition-all whitespace-nowrap"
+              >
+                <Monitor className="w-4 h-4" />
+                <span className="hidden lg:inline">Visor</span>
+              </button>
+            )}
+            {tenant?.mpPointEnabled && cart.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMpQrOpen(true)}
+                title="Cobrar total con QR dinámico / Mercado Pago Point"
+                className="flex-shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/35 text-xs font-bold transition-all whitespace-nowrap"
+              >
+                <QrCode className="w-4 h-4" />
+                <span className="hidden sm:inline">Cobrar QR</span>
+              </button>
             )}
             {user?.role === 'ADMIN' && (
               <Link
@@ -2815,6 +2977,67 @@ export default function POSPage() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* Modales opcionales de Hardware y Operativa Avanzada */}
+      {weightModalProduct && (
+        <PosWeightModal
+          productName={weightModalProduct.product.name}
+          pricePerUnit={parseFloat(weightModalProduct.product.price) || 0}
+          unit={weightModalProduct.product.unit || 'kg'}
+          initialWeight={weightModalProduct.initialWeight}
+          onCancel={() => setWeightModalProduct(null)}
+          onConfirm={(wQty) => {
+            pushProductToCart(weightModalProduct.product, { weightQuantity: wQty });
+            setWeightModalProduct(null);
+          }}
+        />
+      )}
+
+      {modifierModalProduct && (
+        <PosModifierPickerModal
+          productName={modifierModalProduct.name}
+          basePrice={parseFloat(modifierModalProduct.price) || 0}
+          groups={Array.isArray(modifierModalProduct.modifierGroups) ? modifierModalProduct.modifierGroups : []}
+          onCancel={() => setModifierModalProduct(null)}
+          onConfirm={(selected) => {
+            pushProductToCart(modifierModalProduct, { selectedModifiers: selected });
+            setModifierModalProduct(null);
+          }}
+        />
+      )}
+
+      {mpQrOpen && (
+        <PosMpQrModal
+          amount={total}
+          onQrGenerated={(qrData) => {
+            if (tenant?.customerDisplayEnabled) {
+              publishCustomerDisplay({
+                tenantName: tenant.name,
+                status: 'PAYMENT',
+                items: cart.map((i) => ({
+                  name: i.name,
+                  qtyLabel: i.weightQuantity ? `${i.weightQuantity} ${i.unit || 'kg'}` : `${i.qty}×`,
+                  unitPrice: i.price,
+                  subtotal: i.price * i.qty,
+                  modifiers: i.selectedModifiers?.map((m) => m.optionName),
+                })),
+                subtotal,
+                discount: discountAmount,
+                total,
+                paymentMethod: 'MP_QR',
+                qrData,
+                updatedAt: Date.now(),
+              });
+            }
+          }}
+          onCancel={() => setMpQrOpen(false)}
+          onApproved={() => {
+            setMpQrOpen(false);
+            setPaymentMethod('TRANSFER');
+            handleProcessSale(true);
+          }}
+        />
       )}
     </div>
   );

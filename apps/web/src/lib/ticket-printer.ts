@@ -1542,3 +1542,35 @@ export function openBrowserPrintInvoice(inv: PrintableInvoiceData, settings = ge
   win.document.close();
   return true;
 }
+
+/**
+ * Envía el pulso ESC/POS estándar (ESC p 0 25 250 = 0x1B 0x70 0x00 0x19 0xFA)
+ * a la impresora térmica WebUSB autorizada para abrir el cajón de dinero conectado por RJ11.
+ */
+export async function openCashDrawerWebUsb(): Promise<{ ok: boolean; message: string }> {
+  if (!isWebUsbSupported()) {
+    return { ok: false, message: 'Tu navegador no soporta WebUSB (usá Chrome o Edge en escritorio).' };
+  }
+  try {
+    const usb = (navigator as any).usb;
+    let devices: any[] = await usb.getDevices();
+    if (!devices || devices.length === 0) {
+      return { ok: false, message: 'No hay impresora térmica USB vinculada. Conectala en Configuración → Hardware.' };
+    }
+    const device = devices[0];
+    if (!device.opened) await device.open();
+    if (device.configuration === null) await device.selectConfiguration(1);
+    const iface = device.configuration?.interfaces?.[0];
+    if (!iface) return { ok: false, message: 'No se encontró interfaz USB en la impresora.' };
+    await device.claimInterface(iface.interfaceNumber);
+    const alt = iface.alternates?.[0];
+    const outEp = alt?.endpoints?.find((ep: any) => ep.direction === 'out');
+    if (!outEp) return { ok: false, message: 'La impresora no expone un endpoint de salida USB.' };
+    const kickCommand = new Uint8Array([0x1b, 0x70, 0x00, 0x19, 0xfa]);
+    await device.transferOut(outEp.endpointNumber, kickCommand);
+    try { await device.releaseInterface(iface.interfaceNumber); } catch {}
+    return { ok: true, message: 'Pulso de apertura enviado al cajón de dinero.' };
+  } catch (err: any) {
+    return { ok: false, message: err?.message || 'No se pudo enviar el pulso al cajón de dinero.' };
+  }
+}

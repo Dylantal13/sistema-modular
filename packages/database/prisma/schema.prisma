@@ -121,6 +121,20 @@ model Tenant {
   ticketPaperSize    String   @default("80mm")
   ticketFooterText   String?  @default("¡Gracias por tu compra!")
   ticketAutoSavePdf  Boolean  @default(false)
+  /// Hardware y operativa avanzada (100% opt-in desde Asistente Inicial o Configuración)
+  cashDrawerEnabled        Boolean  @default(false)
+  cashDrawerAutoOpen       Boolean  @default(true)
+  customerDisplayEnabled   Boolean  @default(false)
+  weighingScaleEnabled     Boolean  @default(false)
+  modifiersEnabled         Boolean  @default(false)
+  recipesEnabled           Boolean  @default(false)
+  allowNegativeRecipeStock Boolean  @default(true)
+  /// Comandas por sector: [{ id, name, categoryIds, autoPrint }]
+  kitchenSectorsConfig     Json?
+  /// Mercado Pago Point / QR dinámico en mostrador
+  mpPointEnabled           Boolean  @default(false)
+  mpPosId                  String?
+  mpStoreId                String?
   /// Horarios de funcionamiento opcionales para apertura/cierre automático de caja y Carta Pública
   autoCashEnabled        Boolean  @default(false)
   autoCashOpenEnabled    Boolean  @default(false)
@@ -173,6 +187,7 @@ model Tenant {
   expiryAlerts         ExpiryAlert[]
   scannedInvoices      ScannedInvoice[]
   invoiceSequences     InvoiceSequence[]
+  recipeIngredients    RecipeIngredient[]
   billingQueueItems    BillingQueueItem[]
   promotions           Promotion[]
   menuOrders           MenuOrder[]
@@ -419,6 +434,12 @@ model Product {
   sku         String?
   /// Código de barras (EAN/UPC) para escáner
   barcode     String?
+  /// Venta fraccionada por peso / unidad (kg, g, lt, m) y PLU de balanza (5 dígitos)
+  sellByWeight Boolean @default(false)
+  unit         String  @default("u")
+  scalePlu     String?
+  /// Grupos de modificadores / adicionales con precio: [{ id, name, required, multiSelect, maxSelect, options: [{ id, name, priceDelta }] }]
+  modifierGroups Json?
   /// Precio de venta al público
   price       Decimal  @db.Decimal(10, 2)
   /// Precio de costo (para calcular margen de ganancia)
@@ -445,7 +466,9 @@ model Product {
   purchaseItems PurchaseItem[]
   quoteItems    QuoteItem[]
   returnItems   ReturnItem[]
-  expiryAlerts  ExpiryAlert[]
+  expiryAlerts      ExpiryAlert[]
+  recipeIngredients RecipeIngredient[] @relation("ProductRecipe")
+  usedInRecipes     RecipeIngredient[] @relation("IngredientUsage")
 
   /// SKU único dentro del mismo tenant (puede ser null si no se asigna)
   @@unique([tenantId, sku])
@@ -699,14 +722,18 @@ model SaleDocument {
 // ─────────────────────────────────────────────────────────────────────────────
 
 model SaleItem {
-  id        String   @id @default(cuid())
-  saleId    String
-  productId String
-  quantity  Int
+  id                String   @id @default(cuid())
+  saleId            String
+  productId         String
+  quantity          Int
+  /// Cantidad decimal para productos vendidos por peso/fracción (ej: 0.250 kg)
+  weightQuantity    Decimal? @db.Decimal(10, 3)
+  /// Modificadores elegidos al vender: [{ groupName, optionName, priceDelta }]
+  selectedModifiers Json?
   /// Precio unitario al momento de la venta (snapshot para auditoría)
-  unitPrice Decimal  @db.Decimal(10, 2)
-  subtotal  Decimal  @db.Decimal(10, 2)
-  deletedAt DateTime?
+  unitPrice         Decimal  @db.Decimal(10, 2)
+  subtotal          Decimal  @db.Decimal(10, 2)
+  deletedAt         DateTime?
 
   // Relations
   sale    Sale    @relation(fields: [saleId], references: [id])
@@ -715,6 +742,31 @@ model SaleItem {
   @@index([saleId])
   @@index([productId])
   @@map("sale_items")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RECIPE INGREDIENT — Escandallo / Receta (vincula plato/producto con insumos)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model RecipeIngredient {
+  id           String   @id @default(cuid())
+  tenantId     String
+  productId    String
+  ingredientId String
+  /// Cantidad del insumo consumida por cada unidad vendida del producto
+  quantity     Decimal  @db.Decimal(10, 3)
+  unit         String   @default("u")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant     Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product    Product @relation("ProductRecipe", fields: [productId], references: [id], onDelete: Cascade)
+  ingredient Product @relation("IngredientUsage", fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, ingredientId])
+  @@index([tenantId, productId])
+  @@index([tenantId, ingredientId])
+  @@map("recipe_ingredients")
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

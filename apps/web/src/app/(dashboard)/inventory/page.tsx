@@ -28,6 +28,7 @@ interface Product {
   id: string; name: string; sku: string | null; description: string | null; imageUrl?: string | null;
   price: string; stock: number; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean; durationMin?: number | null;
   extraCategoryIds?: string[]; menuTags?: string[]; isPromo?: boolean;
+  sellByWeight?: boolean; unit?: string; scalePlu?: string | null;
   category: Category | null;
 }
 
@@ -35,6 +36,7 @@ const EMPTY_FORM = {
   name: '', sku: '', description: '', imageUrl: '', price: '', stock: '0',
   categoryId: '', extraCategoryIds: [] as string[], menuTags: [] as string[], isPromo: false,
   isService: false, isInternalSupply: false, showInMenu: false, durationMin: '',
+  sellByWeight: false, unit: 'u', scalePlu: '',
 };
 
 const fmt = (n: number) =>
@@ -272,6 +274,9 @@ export default function InventoryPage() {
       isService: Boolean(p.isService), isInternalSupply: Boolean(p.isInternalSupply),
       showInMenu: Boolean(p.showInMenu),
       durationMin: p.durationMin ? String(p.durationMin) : '',
+      sellByWeight: Boolean(p.sellByWeight),
+      unit: p.unit || 'u',
+      scalePlu: p.scalePlu ?? '',
     });
     setFormError(null);
     setModalOpen(true);
@@ -326,6 +331,9 @@ export default function InventoryPage() {
         isInternalSupply: form.isInternalSupply,
         showInMenu:       !form.isInternalSupply && form.showInMenu,
         durationMin:      form.isService && form.durationMin ? parseInt(form.durationMin) : null,
+        sellByWeight:     Boolean(form.sellByWeight),
+        unit:             (form.unit || 'u') as 'u' | 'kg' | 'g' | 'lt' | 'm',
+        scalePlu:         form.scalePlu.trim() || null,
       };
       if (editTarget) {
         const prevSnapshot = {
@@ -1065,6 +1073,52 @@ export default function InventoryPage() {
                       );
                     })}
                   </div>
+                  {tenant?.weighingScaleEnabled && !form.isInternalSupply && (
+                    <div className="rounded-xl bg-navy/60 border border-amber-500/25 p-3 space-y-2.5">
+                      <label className="flex items-center justify-between gap-2 text-xs font-bold text-ivory cursor-pointer">
+                        <span>Venta por peso / fracción (balanza)</span>
+                        <input
+                          type="checkbox"
+                          checked={form.sellByWeight}
+                          onChange={(e) =>
+                            setForm((f) => ({
+                              ...f,
+                              sellByWeight: e.target.checked,
+                              unit: e.target.checked && f.unit === 'u' ? 'kg' : f.unit,
+                            }))
+                          }
+                          className="w-4 h-4 accent-gold cursor-pointer"
+                        />
+                      </label>
+                      {form.sellByWeight && (
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] text-ivory/65 mb-1">Unidad</label>
+                            <select
+                              value={form.unit}
+                              onChange={(e) => setForm((f) => ({ ...f, unit: e.target.value }))}
+                              className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                            >
+                              <option value="kg">Kilogramo (kg)</option>
+                              <option value="g">Gramo (g)</option>
+                              <option value="lt">Litro (lt)</option>
+                              <option value="m">Metro (m)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-ivory/65 mb-1">PLU balanza (5 dígitos)</label>
+                            <input
+                              value={form.scalePlu}
+                              onChange={(e) => setForm((f) => ({ ...f, scalePlu: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
+                              placeholder="Ej: 00123"
+                              className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none focus:border-gold"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {!form.isInternalSupply && (
                     <label className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
                       form.isPromo

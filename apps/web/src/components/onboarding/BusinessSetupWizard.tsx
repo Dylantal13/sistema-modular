@@ -5,7 +5,7 @@ import {
   Store, UtensilsCrossed, Truck, Clock, Package, Palette,
   Printer, CheckCircle2, ArrowRight, ArrowLeft, X, Loader2,
   Wallet, QrCode, MonitorSmartphone, Check, Users,
-  LayoutGrid, Zap, FolderOpen, Plus, Trash2,
+  LayoutGrid, Zap, FolderOpen, Plus, Trash2, Sparkles, Scale, Monitor, SlidersHorizontal, ChefHat, QrCode as QrIcon, Info,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -81,14 +81,15 @@ const TOGGLEABLE_MODULES: { key: string; label: string; subFlag?: string; employ
   { key: 'hasExpiry', label: 'Vencimientos y Lotes', subFlag: 'hasExpiry', employeeEligible: false },
 ];
 
-type StepId = 'store' | 'profile' | 'delivery' | 'hours' | 'modules' | 'appearance' | 'device' | 'summary';
+export type StepId = 'store' | 'profile' | 'delivery' | 'hours' | 'modules' | 'hardware' | 'appearance' | 'device' | 'summary';
 
 interface BusinessSetupWizardProps {
   onClose: () => void;
   isManualReplay?: boolean;
+  initialStep?: StepId;
 }
 
-export default function BusinessSetupWizard({ onClose, isManualReplay = false }: BusinessSetupWizardProps) {
+export default function BusinessSetupWizard({ onClose, isManualReplay = false, initialStep }: BusinessSetupWizardProps) {
   const { tenant, subscription, refreshSession } = useAuth();
   const { uiMode, setUiMode } = useUiMode();
 
@@ -174,6 +175,17 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
 
   const [saving, setSaving] = useState(false);
   const [skipping, setSkipping] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(!isManualReplay && !initialStep);
+
+  // Hardware & Operativa avanzada (100% opt-in)
+  const [cashDrawerEnabled, setCashDrawerEnabled] = useState(Boolean(tenant?.cashDrawerEnabled));
+  const [cashDrawerAutoOpen, setCashDrawerAutoOpen] = useState(tenant?.cashDrawerAutoOpen !== false);
+  const [customerDisplayEnabled, setCustomerDisplayEnabled] = useState(Boolean(tenant?.customerDisplayEnabled));
+  const [weighingScaleEnabled, setWeighingScaleEnabled] = useState(Boolean(tenant?.weighingScaleEnabled));
+  const [modifiersEnabled, setModifiersEnabled] = useState(Boolean(tenant?.modifiersEnabled));
+  const [recipesEnabled, setRecipesEnabled] = useState(Boolean(tenant?.recipesEnabled));
+  const [allowNegativeRecipeStock, setAllowNegativeRecipeStock] = useState(tenant?.allowNegativeRecipeStock !== false);
+  const [mpPointEnabled, setMpPointEnabled] = useState(Boolean(tenant?.mpPointEnabled));
 
   // Pasos dinámicos según el plan y el rubro elegido
   const steps = useMemo<{ id: StepId; label: string }[]>(() => {
@@ -192,6 +204,7 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
     if (!isMenuOnly) {
       list.push({ id: 'modules', label: 'Módulos' });
     }
+    list.push({ id: 'hardware', label: 'Hardware y Operativa' });
     list.push({ id: 'appearance', label: 'Apariencia' });
     if (subscription?.hasPOS) {
       list.push({ id: 'device', label: 'Equipo y Tickets' });
@@ -200,7 +213,11 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
     return list;
   }, [isMenuOnly, businessProfile, subscription?.hasMenu, subscription?.hasTables, subscription?.hasCashRegister, subscription?.hasPOS]);
 
-  const [stepIdx, setStepIdx] = useState(0);
+  const [stepIdx, setStepIdx] = useState(() => {
+    if (!initialStep) return 0;
+    const found = ['store', 'profile', 'delivery', 'hours', 'modules', 'hardware', 'appearance', 'device', 'summary'].indexOf(initialStep);
+    return found >= 0 ? found : 0;
+  });
   const safeIdx = Math.min(stepIdx, steps.length - 1);
   const currentStep = steps[safeIdx];
 
@@ -337,6 +354,15 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
         payload.ticketAutoSavePdf = ticketAutoSavePdf;
       }
 
+      payload.cashDrawerEnabled = cashDrawerEnabled;
+      payload.cashDrawerAutoOpen = cashDrawerAutoOpen;
+      payload.customerDisplayEnabled = customerDisplayEnabled;
+      payload.weighingScaleEnabled = weighingScaleEnabled;
+      payload.modifiersEnabled = modifiersEnabled;
+      payload.recipesEnabled = recipesEnabled;
+      payload.allowNegativeRecipeStock = allowNegativeRecipeStock;
+      payload.mpPointEnabled = mpPointEnabled;
+
       await api.patch('/auth/tenant', payload);
 
       // Aplicar modo de interfaz elegido
@@ -378,6 +404,61 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
   };
 
   const progressPct = Math.round(((safeIdx + 1) / steps.length) * 100);
+
+  if (showWelcome) {
+    return (
+      <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 overflow-y-auto">
+        <div className="w-full max-w-xl bg-navy-light border border-gold/30 rounded-3xl shadow-2xl overflow-hidden animate-scale-in p-6 sm:p-8 space-y-6 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-gold/15 border border-gold/35 flex items-center justify-center mx-auto">
+            <Sparkles className="w-8 h-8 text-gold" />
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-extrabold uppercase tracking-widest text-gold">Primer inicio</p>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory tracking-tight">
+              ¡Bienvenido{storeName ? ` a ${storeName}` : ''}!
+            </h2>
+            <p className="text-sm text-ivory/75 leading-relaxed max-w-md mx-auto">
+              Ahora te ayudaremos a configurar todo en tu negocio en menos de 2 minutos. En cada paso te explicamos de forma simple qué hace cada opción y cómo impacta en tu día a día.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
+            <div className="p-3.5 rounded-2xl bg-navy/70 border border-ivory/10">
+              <p className="text-xs font-bold text-ivory">1. Rubro y módulos</p>
+              <p className="text-[11px] text-ivory/55 mt-1">Activás solo lo que usás para mantener tu pantalla limpia y rápida.</p>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-navy/70 border border-ivory/10">
+              <p className="text-xs font-bold text-ivory">2. Hardware y caja</p>
+              <p className="text-[11px] text-ivory/55 mt-1">Impresora, cajón de dinero, balanza, visor cliente, modificadores o recetas.</p>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-navy/70 border border-ivory/10">
+              <p className="text-xs font-bold text-ivory">3. 100% modificable</p>
+              <p className="text-[11px] text-ivory/55 mt-1">Podés cambiar cualquier ajuste o reabrir este asistente desde Configuración.</p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowWelcome(false)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm shadow-lg shadow-gold/25 transition-all"
+            >
+              Comenzar configuración
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleSkip}
+              disabled={skipping}
+              className="w-full sm:w-auto px-5 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/65 hover:text-ivory transition-colors"
+            >
+              Configurar después
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-6 overflow-y-auto">
@@ -967,6 +1048,184 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false }:
                     <p className="text-[11px] text-ivory/50">Tarjetas grandes con tus accesos más usados, ideal para tablet o pantalla táctil.</p>
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* PASO: Hardware y Operativa Avanzada (100% opcional con implicancias claras) */}
+          {currentStep.id === 'hardware' && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-gold">
+                <SlidersHorizontal className="w-5 h-5" />
+                <h3 className="text-lg font-bold text-ivory">Hardware y funciones opcionales</h3>
+              </div>
+              <div className="rounded-xl bg-gold/10 border border-gold/25 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-ivory/80">
+                <Info className="w-4 h-4 text-gold shrink-0 mt-0.5" />
+                <span>
+                  Todo lo que dejes <strong>desactivado queda oculto</strong> para que tu Punto de Venta se mantenga simple. Activá solo lo que realmente usás hoy.
+                </span>
+              </div>
+
+              <div className="space-y-2.5">
+                {/* Cajón de dinero */}
+                <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-3.5 space-y-2.5">
+                  <label className="flex items-start justify-between gap-3 cursor-pointer">
+                    <div className="flex items-start gap-2.5">
+                      <Wallet className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Cajón de dinero físico (conectado a la impresora térmica)</p>
+                        <p className="text-[11px] text-ivory/55 mt-0.5">
+                          <strong>Qué implica:</strong> agrega el botón <em>Abrir cajón</em> en POS/Caja (registrado en auditoría) y envía pulso ESC/POS por RJ11.
+                        </p>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={cashDrawerEnabled}
+                      onChange={(e) => setCashDrawerEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                    />
+                  </label>
+                  {cashDrawerEnabled && (
+                    <label className="flex items-center gap-2 pl-6 pt-2 border-t border-ivory/10 text-[11px] text-ivory/75 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={cashDrawerAutoOpen}
+                        onChange={(e) => setCashDrawerAutoOpen(e.target.checked)}
+                        className="accent-gold"
+                      />
+                      Abrir automáticamente el cajón al cobrar ventas en Efectivo
+                    </label>
+                  )}
+                </div>
+
+                {/* Pantalla Cliente */}
+                <label className="flex items-start justify-between gap-3 rounded-2xl bg-navy/60 border border-ivory/10 p-3.5 cursor-pointer">
+                  <div className="flex items-start gap-2.5">
+                    <Monitor className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-bold text-ivory">Pantalla cliente (segundo monitor o tablet en mostrador)</p>
+                      <p className="text-[11px] text-ivory/55 mt-0.5">
+                        <strong>Qué implica:</strong> habilita el botón <em>Visor cliente</em> en el POS para mostrar el ticket, total grande y QR de cobro en tiempo real.
+                      </p>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={customerDisplayEnabled}
+                    onChange={(e) => setCustomerDisplayEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                  />
+                </label>
+
+                {/* Venta por peso / balanza */}
+                <label className="flex items-start justify-between gap-3 rounded-2xl bg-navy/60 border border-ivory/10 p-3.5 cursor-pointer">
+                  <div className="flex items-start gap-2.5">
+                    <Scale className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-bold text-ivory">Venta por peso fraccionado (kg/gr) y balanzas electrónicas</p>
+                      <p className="text-[11px] text-ivory/55 mt-0.5">
+                        <strong>Qué implica:</strong> permite marcar productos por peso, calcular por gramos o por importe en el POS, leer etiquetas EAN-13 de balanza (<code>20xxxxx</code>) y conectar balanza USB/Serial. Ideal para fiambrerías, verdulerías y dietéticas.
+                      </p>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={weighingScaleEnabled}
+                    onChange={(e) => setWeighingScaleEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                  />
+                </label>
+
+                {/* Modificadores con precio */}
+                <label className="flex items-start justify-between gap-3 rounded-2xl bg-navy/60 border border-ivory/10 p-3.5 cursor-pointer">
+                  <div className="flex items-start gap-2.5">
+                    <Plus className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-bold text-ivory">Modificadores y adicionales con precio</p>
+                      <p className="text-[11px] text-ivory/55 mt-0.5">
+                        <strong>Qué implica:</strong> habilita grupos de opciones por plato (ej: <em>Guarnición +$1.500</em>, <em>Extra cheddar +$800</em>) en Carta Pública y POS. Los platos sin adicionales siguen vendiéndose en 1 clic.
+                      </p>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={modifiersEnabled}
+                    onChange={(e) => setModifiersEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                  />
+                </label>
+
+                {/* Recetas / Escandallos */}
+                <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-3.5 space-y-2.5">
+                  <label className="flex items-start justify-between gap-3 cursor-pointer">
+                    <div className="flex items-start gap-2.5">
+                      <ChefHat className="w-4 h-4 text-orange-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Recetas / Escandallos (descuento automático de insumos)</p>
+                        <p className="text-[11px] text-ivory/55 mt-0.5">
+                          <strong>Qué implica:</strong> vinculás cada plato con sus insumos del Inventario para calcular costo real/margen y descontar stock de cocina automáticamente en cada venta.
+                        </p>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={recipesEnabled}
+                      onChange={(e) => setRecipesEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                    />
+                  </label>
+                  {recipesEnabled && (
+                    <div className="pl-6 pt-2.5 border-t border-ivory/10 space-y-2">
+                      <p className="text-[11px] font-bold text-ivory/80">¿Qué hacer si falta stock de un insumo al vender?</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setAllowNegativeRecipeStock(true)}
+                          className={`text-left p-2.5 rounded-xl border text-[11px] transition-colors ${
+                            allowNegativeRecipeStock
+                              ? 'bg-gold/15 border-gold text-ivory'
+                              : 'bg-navy border-ivory/10 text-ivory/60'
+                          }`}
+                        >
+                          <p className="font-bold">Permitir vender (Recomendado)</p>
+                          <p className="opacity-75 mt-0.5">Nunca frena la caja en hora pico; descuenta en negativo y te avisa para reponer.</p>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAllowNegativeRecipeStock(false)}
+                          className={`text-left p-2.5 rounded-xl border text-[11px] transition-colors ${
+                            !allowNegativeRecipeStock
+                              ? 'bg-gold/15 border-gold text-ivory'
+                              : 'bg-navy border-ivory/10 text-ivory/60'
+                          }`}
+                        >
+                          <p className="font-bold">Bloquear venta si falta insumo</p>
+                          <p className="opacity-75 mt-0.5">Control estricto: impide vender un plato si no hay stock cargado del insumo.</p>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Cobro QR dinámico / MP Point */}
+                <label className="flex items-start justify-between gap-3 rounded-2xl bg-navy/60 border border-ivory/10 p-3.5 cursor-pointer">
+                  <div className="flex items-start gap-2.5">
+                    <QrIcon className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-bold text-ivory">Cobro con QR dinámico / Mercado Pago Point en mostrador</p>
+                      <p className="text-[11px] text-ivory/55 mt-0.5">
+                        <strong>Qué implica:</strong> agrega el botón <em>Cobrar con QR</em> en el POS con el monto exacto (evita errores de tipeo y capturas falsas) y se muestra automáticamente en el Visor Cliente.
+                      </p>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={mpPointEnabled}
+                    onChange={(e) => setMpPointEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                  />
+                </label>
               </div>
             </div>
           )}

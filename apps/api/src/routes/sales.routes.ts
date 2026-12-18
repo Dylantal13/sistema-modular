@@ -7,6 +7,7 @@ import { sanitizeTextOrNull } from '../lib/sanitize';
 import { validateIdempotencyKey } from '../lib/idempotency';
 import { realtimeBus } from '../lib/realtime';
 import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
+import { deductRecipeIngredientsTx, RecipeStockError } from '../lib/recipe-stock';
 import { applyLoyaltyForSaleTx, reverseLoyaltyForSaleTx } from '../services/loyalty.service';
 
 const router = Router();
@@ -16,6 +17,12 @@ router.use(authenticate, tenantGuard);
 const saleItemSchema = z.object({
   productId: z.string().cuid(),
   quantity: z.number().int().positive(),
+  weightQuantity: z.number().positive().optional(),
+  selectedModifiers: z.array(z.object({
+    groupName: z.string().max(60),
+    optionName: z.string().max(60),
+    priceDelta: z.number(),
+  })).max(20).optional(),
   customPrice: z.number().nonnegative().optional(),
 });
 
@@ -114,7 +121,7 @@ router.post('/', async (req: Request, res: Response) => {
       }
     }
 
-    const productIds = body.items.map((i) => i.productId);
+    const productIds = Array.from(new Set(body.items.map((i) => i.productId)));
     const products = await prisma.product.findMany({
       where: { id: { in: productIds }, tenantId, isActive: true, deletedAt: null },
     });
@@ -127,10 +134,21 @@ router.post('/', async (req: Request, res: Response) => {
     let subtotalSum = 0;
     const itemsData = body.items.map((item) => {
       const product = products.find((p) => p.id === item.productId)!;
-      const unitPrice = item.customPrice !== undefined ? item.customPrice : Number(product.price);
-      const subtotal = unitPrice * item.quantity;
+      const modDelta = (item.selectedModifiers ?? []).reduce((s, m) => s + Number(m.priceDelta || 0), 0);
+      const baseUnit = item.customPrice !== undefined ? item.customPrice : Number(product.price) + modDelta;
+      const effectiveQty = item.weightQuantity !== undefined ? item.weightQuantity : item.quantity;
+      const subtotal = Math.round(baseUnit * effectiveQty * 100) / 100;
       subtotalSum += subtotal;
-      return { productId: item.productId, quantity: item.quantity, unitPrice, subtotal };
+      return {
+        productId: item.productId,
+        quantity: item.quantity,
+        ...(item.weightQuantity !== undefined ? { weightQuantity: item.weightQuantity } : {}),
+        ...(item.selectedModifiers && item.selectedModifiers.length > 0
+          ? { selectedModifiers: item.selectedModifiers as any }
+          : {}),
+        unitPrice: baseUnit,
+        subtotal,
+      };
     });
 
     const total = subtotalSum - body.discount;
@@ -160,6 +178,23 @@ router.post('/', async (req: Request, res: Response) => {
         tenantId,
         body.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
       );
+
+      // Si el comercio tiene Recetas/Escandallos activos, descontar insumos automáticamente
+      const recipeCfg = await tx.tenant.findUnique({
+        where: { id: tenantId },
+        select: { recipesEnabled: true, allowNegativeRecipeStock: true },
+      });
+      if (recipeCfg?.recipesEnabled) {
+        await deductRecipeIngredientsTx(
+          tx,
+          tenantId,
+          body.items.map((i) => ({
+            productId: i.productId,
+            unitsSold: i.weightQuantity !== undefined ? i.weightQuantity : i.quantity,
+          })),
+          recipeCfg.allowNegativeRecipeStock !== false,
+        );
+      }
 
       // Si se envía a Pedidos o se asigna turno, unificamos el número diario (#orderNumber === #turnNumber)
       let turnNumber: number | null = null;
@@ -342,6 +377,7 @@ router.post('/', async (req: Request, res: Response) => {
     }
     if (
       err instanceof StockValidationError ||
+      err instanceof RecipeStockError ||
       (err instanceof Error && (
         err.message.startsWith('Stock insuficiente') ||
         err.message.startsWith('Saldo insuficiente') ||
