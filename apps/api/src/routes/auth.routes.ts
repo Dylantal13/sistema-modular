@@ -1091,7 +1091,7 @@ const DEMO_SPECS: Record<BusinessProfileKey, {
   name: string;
   email: string;
   address: string;
-  items: Array<{ name: string; category: string; scope: 'MENU' | 'INVENTORY'; price: number; stock: number; isService?: boolean; showInMenu?: boolean }>;
+  items: Array<{ name: string; category: string; scope: 'MENU' | 'INVENTORY'; price: number; stock: number; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean }>;
 }> = {
   GASTRONOMY: {
     slug: 'demo-gastro',
@@ -1102,8 +1102,10 @@ const DEMO_SPECS: Record<BusinessProfileKey, {
       { name: 'Hamburguesa Doble Cheddar', category: 'Platos Principales', scope: 'MENU', price: 11500, stock: 0 },
       { name: 'Milanesa Napolitana con Fritas', category: 'Platos Principales', scope: 'MENU', price: 13800, stock: 0 },
       { name: 'Empanadas de Carne (x3)', category: 'Entradas', scope: 'MENU', price: 5400, stock: 0 },
-      { name: 'Coca-Cola 500ml', category: 'Bebidas', scope: 'INVENTORY', price: 2800, stock: 36, showInMenu: true },
-      { name: 'Cerveza Artesanal IPA 473ml', category: 'Bebidas', scope: 'INVENTORY', price: 4200, stock: 24, showInMenu: true },
+      { name: 'Coca-Cola 500ml', category: 'Bebidas', scope: 'MENU', price: 2800, stock: 0 },
+      { name: 'Cerveza Artesanal IPA 473ml', category: 'Bebidas', scope: 'MENU', price: 4200, stock: 0 },
+      { name: 'Carne Vacuna Picada Especial (kg)', category: 'Insumos Cocina', scope: 'INVENTORY', price: 0, stock: 18, isInternalSupply: true },
+      { name: 'Pan de Papa Artesanal (u.)', category: 'Insumos Cocina', scope: 'INVENTORY', price: 0, stock: 60, isInternalSupply: true },
     ],
   },
   RETAIL: {
@@ -1208,6 +1210,7 @@ router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Respo
               price: it.price,
               stock: it.stock,
               isService: Boolean(it.isService),
+              isInternalSupply: Boolean(it.isInternalSupply),
               showInMenu: Boolean(it.showInMenu),
             },
           });

@@ -19,6 +19,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `feat(profiles/gastro)` (15:45) — Separación estricta Gastronomía (Carta QR vs Insumos) y simplificación a 3 tipos de negocio
+- **Carta Pública exclusiva de Carta QR en Gastronomía (`menu.routes.ts`):** En `GET /api/menu/public/:slug` y `POST /api/menu/public/:slug/orders`, los negocios con perfil `GASTRONOMY` muestran y aceptan pedidos únicamente de ítems `scope: 'MENU'` (nunca mezclan artículos de Inventario).
+- **Inventario 100% Insumos en Gastronomía (`products.routes.ts`, `inventory/page.tsx`, `auth.routes.ts`):** Desaparece "Productos de Venta" (pestañas, columna Tipo, toggle Venta/Insumo y checkbox "Publicar en Carta Digital QR") cuando el perfil es `GASTRONOMY`; el backend y la UI fuerzan `isInternalSupply: true` y muestran la columna `Costo` para Compras y Recetas/Escandallos. Seed de `Bistró Demo` actualizado con bebidas en `MENU` e insumos internos reales en `INVENTORY`.
+- **3 tipos de negocio claros en Configuración y Asistente Inicial (`settings/page.tsx`, `BusinessSetupWizard.tsx`, `business-profiles.ts`):** Eliminado "Personalizado/Híbrido" y la grilla de 9 presets; ahora tanto Configuración (*Rubro y Perfil Operativo*) como el Asistente Inicial presentan 3 perfiles directos: **Restaurante / Gastronómico**, **Comercio / Retail** y **Servicios**.
+- **Archivos:** `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/lib/business-profiles.ts`, `apps/web/src/lib/business-profiles.ts`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `CHANGELOG.md`.
+
 ### `style(settings)` (15:25) — Grilla uniforme simple en Configuración con tarjetas identificadas por color
 - **Hub limpio en 4 columnas (`settings/page.tsx`):** Restaurada la grilla uniforme de tarjetas cuadradas sin encabezados intermedios (entra cómoda en 1 viewport), manteniendo el color distintivo por categoría (índigo Operación/POS, esmeralda Hardware/Equipos, ámbar Negocio/Apariencia, violeta Plan/Integraciones) y la separación **Hardware e Impresión** vs **Funciones del POS y Carta**.
 - **Archivos:** `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.

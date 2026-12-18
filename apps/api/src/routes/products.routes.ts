@@ -83,18 +83,19 @@ router.get('/', async (req: Request, res: Response) => {
     const supplyFilter = String(req.query.supplyFilter ?? '').toUpperCase(); // ALL | SALE | INTERNAL
     const forSale = String(req.query.forSale ?? '').toLowerCase() === 'true';
 
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { posCatalogSource: true, businessProfile: true },
+    });
+    const isGastroTenant = tenant?.businessProfile === 'GASTRONOMY';
+
     // Cuando forSale=true (POS), respetamos el posCatalogSource configurado del comercio (INVENTORY | MENU | BOTH)
     let scopeFilter: Record<string, unknown> = { scope: 'INVENTORY' };
     if (forSale) {
-      const tenant = await prisma.tenant.findUnique({
-        where: { id: tenantId },
-        select: { posCatalogSource: true, businessProfile: true },
-      });
       // En Gastronomía el POS muestra únicamente productos del Menú QR (los insumos/inventario quedan aparte)
-      const source =
-        tenant?.businessProfile === 'GASTRONOMY'
-          ? 'MENU'
-          : (tenant?.posCatalogSource ?? 'INVENTORY');
+      const source = isGastroTenant
+        ? 'MENU'
+        : (tenant?.posCatalogSource ?? 'INVENTORY');
       if (source === 'MENU') {
         scopeFilter = { scope: 'MENU' };
       } else if (source === 'BOTH') {
@@ -117,11 +118,14 @@ router.get('/', async (req: Request, res: Response) => {
       ...(search   ? { name: { contains: search, mode: 'insensitive' as const } } : {}),
       ...(category ? { OR: [{ categoryId: category }, { extraCategoryIds: { has: category } }] } : {}),
       ...(typeFilter === 'SERVICE' ? { isService: true } : typeFilter === 'PRODUCT' ? { isService: false } : {}),
-      ...(!forSale && supplyFilter === 'SALE'
-        ? { isInternalSupply: false }
-        : !forSale && supplyFilter === 'INTERNAL'
-          ? { isInternalSupply: true }
-          : {}),
+      // En Gastronomía, Inventario es exclusivamente para Insumos / Materias Primas (sin Productos de Venta)
+      ...(!forSale && isGastroTenant
+        ? { isInternalSupply: true }
+        : !forSale && supplyFilter === 'SALE'
+          ? { isInternalSupply: false }
+          : !forSale && supplyFilter === 'INTERNAL'
+            ? { isInternalSupply: true }
+            : {}),
     };
 
     if (!limit) {
@@ -219,12 +223,19 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const data = productSchema.parse(req.body);
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { businessProfile: true },
+    });
+    const isGastro = tenant?.businessProfile === 'GASTRONOMY';
     const product = await prisma.product.create({
       data: {
         ...data,
         extraCategoryIds: Array.from(new Set((data.extraCategoryIds ?? []).filter((id) => id && id !== data.categoryId))),
         tenantId,
         scope: 'INVENTORY',
+        isInternalSupply: isGastro ? true : Boolean(data.isInternalSupply),
+        showInMenu: isGastro ? false : Boolean(data.showInMenu),
         price: data.price,
         stock: data.isService ? 0 : (data.stock ?? 0),
         minStock: data.isService ? 0 : (data.minStock ?? 0),
@@ -348,9 +359,15 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
       return;
     }
     const data = productSchema.partial().parse(req.body);
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { businessProfile: true },
+    });
+    const isGastroInventory = tenant?.businessProfile === 'GASTRONOMY' && existing.scope === 'INVENTORY';
     const nextCatId = data.categoryId ?? existing.categoryId;
     const cleanData = {
       ...data,
+      ...(isGastroInventory ? { isInternalSupply: true, showInMenu: false } : {}),
       ...(data.extraCategoryIds !== undefined
         ? { extraCategoryIds: Array.from(new Set(data.extraCategoryIds.filter((id) => id && id !== nextCatId))) }
         : {}),

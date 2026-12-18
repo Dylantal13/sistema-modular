@@ -1454,23 +1454,40 @@ export default function SettingsPage() {
           SERVICES: 'Servicios',
           HYBRID: 'Híbrido',
         };
+        const CORE_PROFILES: Array<{
+          key: 'GASTRONOMY' | 'RETAIL' | 'SERVICES';
+          title: string;
+          tag: string;
+          desc: string;
+        }> = [
+          {
+            key: 'GASTRONOMY',
+            title: 'Restaurante / Gastronómico',
+            tag: 'Gastronomía',
+            desc: 'Carta Digital QR, Mesas, Monitor Cocina (KDS) y POS conectado solo a Carta. Inventario exclusivo para insumos y recetas.',
+          },
+          {
+            key: 'RETAIL',
+            title: 'Comercio / Retail',
+            tag: 'Comercio',
+            desc: 'Ferretería, kiosco, almacén, indumentaria o tienda. POS conectado a Inventario con stock, SKU, código de barras y compras.',
+          },
+          {
+            key: 'SERVICES',
+            title: 'Servicios',
+            tag: 'Servicios',
+            desc: 'Peluquería, estética, gimnasio, consultorio o taller. Catálogo de servicios, agenda de turnos, abonos/cuotas y CRM.',
+          },
+        ];
         const activeProfile = tenant?.businessProfile ?? 'RETAIL';
         const currentSourceLabel =
           activeProfile === 'GASTRONOMY'
             ? 'POS: Menú QR'
             : activeProfile === 'SERVICES'
               ? 'POS: Servicios'
-              : activeProfile === 'RETAIL'
-                ? 'POS: Inventario'
-                : tenant?.posCatalogSource === 'MENU'
-                  ? 'POS: Solo Carta'
-                  : tenant?.posCatalogSource === 'BOTH'
-                    ? 'POS: Carta + Inventario'
-                    : 'POS: Solo Inventario';
-        const isCustomHybrid = !tenant?.businessPreset && activeProfile === 'HYBRID';
+              : 'POS: Inventario';
         const showDeliveryModes =
           activeProfile === 'GASTRONOMY' ||
-          activeProfile === 'HYBRID' ||
           Boolean(subscription?.hasMenu && !disabledSet.has('hasMenu'));
         const gastroInventoryEnabled = !disabledSet.has('mod:inventory');
 
@@ -1482,7 +1499,7 @@ export default function SettingsPage() {
               <div>
                 <h3 className="text-sm font-semibold text-ivory">Rubro y Perfil Operativo</h3>
                 <p className="text-[11px] text-ivory/45">
-                  Elegí tu rubro para adaptar automáticamente módulos, POS, etiquetas y modalidades sin borrar datos existentes.
+                  Elegí el tipo de negocio para adaptar automáticamente módulos, POS, etiquetas y modalidades sin borrar datos existentes.
                 </p>
               </div>
             </div>
@@ -1492,90 +1509,50 @@ export default function SettingsPage() {
           </div>
 
           <div className="p-5 space-y-4">
-            {/* Selector unificado 3x3: 8 rubros + Personalizado */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {BUSINESS_PRESET_LIST.map((preset) => {
-                const active = tenant?.businessPreset === preset.key;
+            {/* Selector de 3 tipos de negocio: Restaurante, Comercio y Servicios */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {CORE_PROFILES.map((prof) => {
+                const active = activeProfile === prof.key;
                 return (
                   <button
-                    key={preset.key}
+                    key={prof.key}
                     type="button"
                     disabled={savingProfileCfg}
                     onClick={async () => {
                       setSavingProfileCfg(true);
                       try {
                         await api.patch('/auth/tenant', {
-                          businessPreset: preset.key,
-                          applyPreset: true,
+                          businessProfile: prof.key,
+                          businessPreset: null,
+                          applyProfileDefaults: true,
                         });
                         await refreshSession();
-                        toast.success(`Rubro "${preset.shortLabel}" aplicado. Módulos y POS adaptados.`);
+                        toast.success(`Perfil "${prof.title}" aplicado. Módulos y POS adaptados.`);
                       } catch (err: any) {
-                        toast.error(err?.response?.data?.error ?? 'Error al aplicar rubro');
+                        toast.error(err?.response?.data?.error ?? 'Error al aplicar perfil');
                       } finally {
                         setSavingProfileCfg(false);
                       }
                     }}
-                    className={`text-left rounded-xl p-3.5 border transition-all disabled:opacity-50 ${
+                    className={`text-left rounded-xl p-4 border transition-all disabled:opacity-50 ${
                       active
                         ? 'bg-gold/15 border-gold text-ivory'
                         : 'bg-white/5 border-ivory/10 text-ivory/75 hover:border-gold/35'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-xs font-bold text-ivory leading-snug">{preset.shortLabel}</span>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-sm font-bold text-ivory leading-snug">{prof.title}</span>
                       <div className="flex items-center gap-1.5 flex-shrink-0">
                         <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-navy/70 text-ivory/55 border border-ivory/10">
-                          {PROFILE_TAG[preset.profile] ?? preset.profile}
+                          {prof.tag}
                         </span>
                         {active && <Check className="w-3.5 h-3.5 text-gold" />}
                       </div>
                     </div>
-                    <p className="text-[11px] text-ivory/50 line-clamp-2 leading-relaxed">{preset.description}</p>
+                    <p className="text-[11px] text-ivory/55 leading-relaxed">{prof.desc}</p>
                   </button>
                 );
               })}
-
-              {/* 9na tarjeta: Híbrido / Personalizado */}
-              <button
-                type="button"
-                disabled={savingProfileCfg}
-                onClick={async () => {
-                  setSavingProfileCfg(true);
-                  try {
-                    await api.patch('/auth/tenant', {
-                      businessProfile: 'HYBRID',
-                      businessPreset: null,
-                      applyProfileDefaults: true,
-                    });
-                    await refreshSession();
-                    setAdvancedProfileOpen(true);
-                    toast.success('Modo Híbrido / Personalizado activado. Todos los módulos visibles.');
-                  } catch (err: any) {
-                    toast.error(err?.response?.data?.error ?? 'Error al activar modo personalizado');
-                  } finally {
-                    setSavingProfileCfg(false);
-                  }
-                }}
-                className={`text-left rounded-xl p-3.5 border transition-all disabled:opacity-50 ${
-                  isCustomHybrid
-                    ? 'bg-gold/15 border-gold text-ivory'
-                    : 'bg-white/5 border-ivory/10 text-ivory/75 hover:border-gold/35'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-xs font-bold text-ivory leading-snug">Híbrido / Personalizado</span>
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-navy/70 text-gold/80 border border-gold/25">
-                      Libre
-                    </span>
-                    {isCustomHybrid && <Check className="w-3.5 h-3.5 text-gold" />}
-                  </div>
-                </div>
-                <p className="text-[11px] text-ivory/50 line-clamp-2 leading-relaxed">
-                  Todos los módulos visibles para combinar Carta, Inventario, Mesas, Turnos y Monitor a tu medida.
-                </p>
-              </button>
             </div>
 
             {/* Modalidades de entrega integradas en Rubro y Perfil Operativo */}

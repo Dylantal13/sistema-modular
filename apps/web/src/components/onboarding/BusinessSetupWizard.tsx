@@ -48,10 +48,9 @@ const DEFAULT_HOURS: HoursMap = {
 };
 
 const PROFILE_OPTIONS: { key: BusinessProfileKey; label: string; desc: string }[] = [
-  { key: 'GASTRONOMY', label: 'Gastronomía', desc: 'Restaurante, bar, café, pizzería o rotisería (Carta QR, mesas y pedidos).' },
-  { key: 'RETAIL', label: 'Comercio / Retail', desc: 'Kiosco, almacén, ferretería, tienda de ropa, librería o bazar.' },
-  { key: 'SERVICES', label: 'Servicios y Agenda', desc: 'Peluquería, estética, gimnasio, consultorio o taller con turnos/abonos.' },
-  { key: 'HYBRID', label: 'Híbrido', desc: 'Combina atención de servicios/carta con venta de productos físicos.' },
+  { key: 'GASTRONOMY', label: 'Restaurante / Gastronómico', desc: 'Restaurante, bar, café, pizzería o rotisería (Carta Digital QR, mesas, pedidos y cocina; inventario solo para insumos).' },
+  { key: 'RETAIL', label: 'Comercio / Retail', desc: 'Ferretería, kiosco, almacén, indumentaria, librería o bazar (POS con inventario, stock, SKU y compras).' },
+  { key: 'SERVICES', label: 'Servicios', desc: 'Peluquería, estética, gimnasio, consultorio o taller (catálogo de servicios, agenda de turnos, abonos y clientes).' },
 ];
 
 const COLOR_SWATCHES = [
@@ -563,7 +562,7 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                 Al elegir tu perfil adaptamos automáticamente el POS, el catálogo y los módulos visibles.
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {PROFILE_OPTIONS.map((opt) => {
                   const active = businessProfile === opt.key;
                   return (

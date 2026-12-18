@@ -68,9 +68,9 @@ export const DEFAULT_DOMAIN_LABELS: DomainLabels = {
 export const BUSINESS_PROFILES: Record<BusinessProfileKey, BusinessProfilePreset> = {
   GASTRONOMY: {
     key: 'GASTRONOMY',
-    label: 'Gastronomía (Restaurante / Bar / Café)',
-    shortLabel: 'Gastronomía',
-    description: 'Flujo Carta-céntrico: POS y Carta QR operan directo desde Carta Digital con stock numérico opcional, mapa de Mesas, Monitor Cocina (KDS) y turnos de retiro. Inventario oculto por defecto.',
+    label: 'Restaurante / Gastronómico',
+    shortLabel: 'Restaurante',
+    description: 'Carta Digital QR, mapa de Mesas, Monitor Cocina (KDS) y POS conectado solo a Carta. Inventario oculto por defecto y exclusivo para insumos y recetas.',
     posCatalogSource: 'MENU',
     operatesWithTables: true,
     posTurnEnabled: true,

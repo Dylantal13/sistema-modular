@@ -101,12 +101,13 @@ export default function InventoryPage() {
     }
   };
 
+  const isGastroSuppliesOnly = tenant?.businessProfile === 'GASTRONOMY';
   const [products,   setProducts]   = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading,  setIsLoading]  = useState(true);
   const [search,     setSearch]     = useState('');
   const [catFilter,  setCatFilter]  = useState('');
-  const [supplyTab,  setSupplyTab]  = useState<'ALL' | 'SALE' | 'INTERNAL'>('ALL');
+  const [supplyTab,  setSupplyTab]  = useState<'ALL' | 'SALE' | 'INTERNAL'>(isGastroSuppliesOnly ? 'INTERNAL' : 'ALL');
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [deleting,     setDeleting]     = useState(false);
   const [page,       setPage]       = useState(1);
@@ -260,7 +261,13 @@ export default function InventoryPage() {
 
   const openCreate = () => {
     setEditTarget(null);
-    setForm({ ...EMPTY_FORM, categoryId: categories[0]?.id ?? '', isService: domainLabels.serviceCatalogMode });
+    setForm({
+      ...EMPTY_FORM,
+      categoryId: categories[0]?.id ?? '',
+      isService: isGastroSuppliesOnly ? false : domainLabels.serviceCatalogMode,
+      isInternalSupply: isGastroSuppliesOnly,
+      showInMenu: false,
+    });
     setFormError(null);
     setModalOpen(true);
   };
@@ -311,8 +318,9 @@ export default function InventoryPage() {
   };
 
   const handleSave = async () => {
-    if (!form.name.trim() || (!form.isInternalSupply && !form.price)) {
-      setFormError('Nombre y precio son obligatorios.');
+    const effectiveInternal = isGastroSuppliesOnly ? true : form.isInternalSupply;
+    if (!form.name.trim() || (!effectiveInternal && !form.price)) {
+      setFormError(effectiveInternal ? 'El nombre es obligatorio.' : 'Nombre y precio son obligatorios.');
       return;
     }
     setSaving(true);
@@ -330,9 +338,9 @@ export default function InventoryPage() {
         extraCategoryIds: form.extraCategoryIds,
         menuTags:         form.menuTags,
         isPromo:          form.isPromo,
-        isService:        form.isService,
-        isInternalSupply: form.isInternalSupply,
-        showInMenu:       !form.isInternalSupply && form.showInMenu,
+        isService:        isGastroSuppliesOnly ? false : form.isService,
+        isInternalSupply: effectiveInternal,
+        showInMenu:       !effectiveInternal && form.showInMenu,
         durationMin:      form.isService && form.durationMin ? parseInt(form.durationMin) : null,
         sellByWeight:     Boolean(form.sellByWeight),
         unit:             (form.unit || 'u') as 'u' | 'kg' | 'g' | 'lt' | 'm',
@@ -469,11 +477,15 @@ export default function InventoryPage() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h2 className="text-base font-semibold text-ivory">{domainLabels.inventoryLabel}</h2>
+          <h2 className="text-base font-semibold text-ivory">
+            {isGastroSuppliesOnly ? 'Insumos y Materias Primas' : domainLabels.inventoryLabel}
+          </h2>
           <p className="text-sm text-ivory/40">
-            {domainLabels.serviceCatalogMode
-              ? `${total} servicios y artículos del local · Listos para cobrar en POS y Turnos`
-              : `${total} productos · ${lowStockCount} con stock bajo en esta página`}
+            {isGastroSuppliesOnly
+              ? `${total} insumos internos · ${lowStockCount} con stock bajo (los productos de venta van en Carta Digital QR)`
+              : domainLabels.serviceCatalogMode
+                ? `${total} servicios y artículos del local · Listos para cobrar en POS y Turnos`
+                : `${total} productos · ${lowStockCount} con stock bajo en esta página`}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -500,37 +512,39 @@ export default function InventoryPage() {
                 onClick={openCreate}
                 className={`flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-xl transition-colors ${ACTION_BTN.primary}`}
               >
-                <Plus className="w-4 h-4" /> Nuevo {domainLabels.inventorySingular.toLowerCase()}
+                <Plus className="w-4 h-4" /> Nuevo {isGastroSuppliesOnly ? 'insumo' : domainLabels.inventorySingular.toLowerCase()}
               </button>
             </>
           )}
         </div>
       </div>
 
-      {/* Tabs: Productos de Venta vs Insumos Internos (#16) */}
-      <div data-tour="inventory-tabs" className="flex flex-wrap items-center gap-2">
-        {[
-          { key: 'ALL' as const,      label: domainLabels.serviceCatalogMode ? 'Todos (Servicios + Productos)' : 'Todos los artículos', icon: Package },
-          { key: 'SALE' as const,     label: domainLabels.serviceCatalogMode ? 'Servicios y Venta al Público' : 'Productos de Venta',  icon: ShoppingBag },
-          { key: 'INTERNAL' as const, label: 'Insumos de Uso Interno / Mantenimiento', icon: Wrench },
-        ].map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => handleSupplyTab(key)}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
-              supplyTab === key
-                ? key === 'INTERNAL'
-                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                  : 'bg-gold/15 border-gold/40 text-gold'
-                : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5" />
-            {label}
-          </button>
-        ))}
-      </div>
+      {/* Tabs: Productos de Venta vs Insumos Internos (oculto en Gastronomía, donde todo Inventario es solo Insumos) */}
+      {!isGastroSuppliesOnly && (
+        <div data-tour="inventory-tabs" className="flex flex-wrap items-center gap-2">
+          {[
+            { key: 'ALL' as const,      label: domainLabels.serviceCatalogMode ? 'Todos (Servicios + Productos)' : 'Todos los artículos', icon: Package },
+            { key: 'SALE' as const,     label: domainLabels.serviceCatalogMode ? 'Servicios y Venta al Público' : 'Productos de Venta',  icon: ShoppingBag },
+            { key: 'INTERNAL' as const, label: 'Insumos de Uso Interno / Mantenimiento', icon: Wrench },
+          ].map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => handleSupplyTab(key)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                supplyTab === key
+                  ? key === 'INTERNAL'
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                    : 'bg-gold/15 border-gold/40 text-gold'
+                  : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex items-center gap-3 flex-wrap">
@@ -584,7 +598,10 @@ export default function InventoryPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gold/10">
-                {['SKU', 'Producto', 'Tipo', 'Categoría', 'Precio', 'Stock', 'Acciones'].map((h) => (
+                {(isGastroSuppliesOnly
+                  ? ['SKU', 'Insumo', 'Categoría', 'Costo', 'Stock', 'Acciones']
+                  : ['SKU', 'Producto', 'Tipo', 'Categoría', 'Precio', 'Stock', 'Acciones']
+                ).map((h) => (
                   <th key={h} className={`px-5 py-3 text-xs font-medium text-ivory/35 uppercase tracking-wide ${h === 'Acciones' ? 'text-right' : 'text-left'}`}>{h}</th>
                 ))}
               </tr>
@@ -606,17 +623,19 @@ export default function InventoryPage() {
                       <span className="font-semibold text-ivory">{p.name}</span>
                     </div>
                   </td>
-                  <td className="px-5 py-3.5">
-                    {p.isInternalSupply ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/25">
-                        <Wrench className="w-3 h-3" /> Insumo Interno
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
-                        <ShoppingBag className="w-3 h-3" /> Venta
-                      </span>
-                    )}
-                  </td>
+                  {!isGastroSuppliesOnly && (
+                    <td className="px-5 py-3.5">
+                      {p.isInternalSupply ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/25">
+                          <Wrench className="w-3 h-3" /> Insumo Interno
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                          <ShoppingBag className="w-3 h-3" /> Venta
+                        </span>
+                      )}
+                    </td>
+                  )}
                   <td className="px-5 py-3.5">
                     {p.category ? (
                       <span className={`inline-flex items-center px-2 py-0.5 text-xs font-bold rounded-lg border ${getCategoryBadgeClasses(p.category.name)}`}>
@@ -626,7 +645,11 @@ export default function InventoryPage() {
                       <span className="text-xs text-ivory/35">Sin categoría</span>
                     )}
                   </td>
-                  <td className="px-5 py-3.5 font-semibold text-gold tabular-nums">{fmt(parseFloat(p.price))}</td>
+                  <td className="px-5 py-3.5 font-semibold text-gold tabular-nums">
+                    {isGastroSuppliesOnly
+                      ? (p.costPrice ? fmt(parseFloat(p.costPrice)) : '—')
+                      : fmt(parseFloat(p.price))}
+                  </td>
                   <td className="px-5 py-3.5">
                     {p.isService ? (
                       <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/25">
@@ -852,7 +875,8 @@ export default function InventoryPage() {
                 </div>
 
                 {/* Price + Cost + Stock row */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className={`grid grid-cols-1 ${isGastroSuppliesOnly ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3`}>
+                  {!isGastroSuppliesOnly && (
                   <div>
                     <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">
                       {form.sellByWeight ? `Precio ($ / ${form.unit || 'kg'}) *` : 'Precio *'}
@@ -875,6 +899,7 @@ export default function InventoryPage() {
                       )}
                     </div>
                   </div>
+                  )}
                   <div>
                     <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">
                       {form.sellByWeight ? `Costo ($ / ${form.unit || 'kg'})` : 'Costo ($)'}
@@ -937,54 +962,60 @@ export default function InventoryPage() {
 
               {/* ── COLUMNA DERECHA: Clasificación comercial, Categorías y Etiquetas ── */}
               <div className="space-y-4">
-                {/* Destino: Producto de Venta vs Insumo Interno (#16) */}
-                <div>
-                  <label className="block text-xs font-medium text-ivory/60 mb-1.5 uppercase tracking-wide">Clasificación comercial</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setForm((f) => ({ ...f, isInternalSupply: false }))}
-                      className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
-                        !form.isInternalSupply
-                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                          : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
-                      }`}
-                    >
-                      <ShoppingBag className="w-3.5 h-3.5" /> Producto de Venta
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setForm((f) => ({ ...f, isInternalSupply: true }))}
-                      className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
-                        form.isInternalSupply
-                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                          : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
-                      }`}
-                    >
-                      <Wrench className="w-3.5 h-3.5" /> Insumo Interno
-                    </button>
-                  </div>
-                  {form.isInternalSupply ? (
-                    <p className="text-[11px] text-amber-300/80 mt-2 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
-                      Los insumos internos (limpieza, papelería, herramientas) se ocultan automáticamente en POS, Carta Digital y Devoluciones.
-                    </p>
-                  ) : (
-                    <label className="mt-2.5 flex items-start gap-2.5 p-2.5 rounded-xl bg-white/5 border border-ivory/10 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={form.showInMenu}
-                        onChange={(e) => setForm((f) => ({ ...f, showInMenu: e.target.checked }))}
-                        className="accent-gold mt-0.5 w-4 h-4 flex-shrink-0"
-                      />
-                      <span className="text-xs text-ivory/80 leading-snug">
-                        <strong className="text-ivory">Publicar en Carta Digital QR</strong>
-                        <span className="block text-[11px] text-ivory/45">
-                          Ideal para bebidas o envasados: se oculta automáticamente de la carta pública si el stock llega a 0.
+                {/* Destino: Producto de Venta vs Insumo Interno (en Gastronomía siempre es Insumo Interno) */}
+                {!isGastroSuppliesOnly ? (
+                  <div>
+                    <label className="block text-xs font-medium text-ivory/60 mb-1.5 uppercase tracking-wide">Clasificación comercial</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setForm((f) => ({ ...f, isInternalSupply: false }))}
+                        className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
+                          !form.isInternalSupply
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                            : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
+                        }`}
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" /> Producto de Venta
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setForm((f) => ({ ...f, isInternalSupply: true }))}
+                        className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
+                          form.isInternalSupply
+                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                            : 'bg-navy-light border-gold/10 text-ivory/50 hover:text-ivory'
+                        }`}
+                      >
+                        <Wrench className="w-3.5 h-3.5" /> Insumo Interno
+                      </button>
+                    </div>
+                    {form.isInternalSupply ? (
+                      <p className="text-[11px] text-amber-300/80 mt-2 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
+                        Los insumos internos (limpieza, papelería, herramientas) se ocultan automáticamente en POS, Carta Digital y Devoluciones.
+                      </p>
+                    ) : (
+                      <label className="mt-2.5 flex items-start gap-2.5 p-2.5 rounded-xl bg-white/5 border border-ivory/10 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={form.showInMenu}
+                          onChange={(e) => setForm((f) => ({ ...f, showInMenu: e.target.checked }))}
+                          className="accent-gold mt-0.5 w-4 h-4 flex-shrink-0"
+                        />
+                        <span className="text-xs text-ivory/80 leading-snug">
+                          <strong className="text-ivory">Publicar en Carta Digital QR</strong>
+                          <span className="block text-[11px] text-ivory/45">
+                            Ideal para bebidas o envasados: se oculta automáticamente de la carta pública si el stock llega a 0.
+                          </span>
                         </span>
-                      </span>
-                    </label>
-                  )}
-                </div>
+                      </label>
+                    )}
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-3.5 py-2.5 text-[11px] text-amber-200/90 leading-relaxed">
+                    <strong className="text-amber-200">Insumo interno de cocina / depósito.</strong> Se usa para Compras a proveedores y Recetas/Escandallos. No aparece en el POS ni en la Carta Pública.
+                  </div>
+                )}
 
                 {/* Categorías múltiples */}
                 <div>

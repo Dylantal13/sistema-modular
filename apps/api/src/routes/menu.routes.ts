@@ -28,6 +28,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       where: { slug: req.params.slug },
       select: {
         id: true, name: true, slug: true, address: true, phone: true, isActive: true,
+        businessProfile: true,
         operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true,
         menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true,
         menuSortMode: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true,
@@ -46,8 +47,18 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         ? [{ price: 'asc' as const }, { name: 'asc' as const }]
         : [{ menuSortOrder: 'asc' as const }, { name: 'asc' as const }];
 
+    const publicScopeFilter =
+      tenant.businessProfile === 'GASTRONOMY'
+        ? { scope: 'MENU' as const }
+        : {
+            OR: [
+              { scope: 'MENU' as const },
+              { scope: 'INVENTORY' as const, showInMenu: true },
+            ],
+          };
+
     const [products, promotions] = await Promise.all([
-      // Incluye platos de la Carta (scope=MENU) + productos de Inventario marcados showInMenu=true
+      // En Gastronomía muestra únicamente platos/bebidas de Carta Digital QR (scope=MENU).
       // (Los agotados se devuelven igualmente para mostrarse grisados con badge "Agotado")
       prisma.product.findMany({
         where: {
@@ -55,13 +66,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           isActive: true,
           isInternalSupply: false,
           deletedAt: null,
-          OR: [
-            { scope: 'MENU' },
-            {
-              scope: 'INVENTORY',
-              showInMenu: true,
-            },
-          ],
+          ...publicScopeFilter,
         },
         orderBy: productOrderBy,
         select: {
@@ -254,6 +259,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
         menuHoursEnabled: true,
         menuOrderCutoffMinutes: true,
         businessHours: true,
+        businessProfile: true,
         subscription: { select: { plan: true, hasOnlineOrders: true } },
       },
     });
@@ -312,13 +318,18 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       return;
     }
     const productIds = [...new Set(body.items.map((i) => i.productId))];
+    const orderScopeFilter =
+      tenant.businessProfile === 'GASTRONOMY'
+        ? { scope: 'MENU' as const }
+        : { OR: [{ scope: 'MENU' as const }, { scope: 'INVENTORY' as const, showInMenu: true }] };
+
     const dbProducts = await prisma.product.findMany({
       where: {
         tenantId: tenant.id,
         id: { in: productIds },
         isActive: true,
         deletedAt: null,
-        OR: [{ scope: 'MENU' }, { scope: 'INVENTORY', showInMenu: true }],
+        ...orderScopeFilter,
       },
       select: {
         id: true, name: true, price: true, scope: true, isService: true, stock: true, categoryId: true,
