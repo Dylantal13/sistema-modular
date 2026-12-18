@@ -19,6 +19,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `feat(catalog/tags)` (11:54) — Etiquetas de advertencia protegidas con ícono propio, precio dinámico por unidad de peso y limpieza del Asistente Inicial
+- **7 etiquetas protegidas no eliminables con ícono/color propio (`product-tags.ts`, `color-system.ts`, `ProductTagBadge.tsx`):** `Sin TACC` (`WheatOff`), `Vegano` (`Leaf`), `Vegetariano` (`Sprout`), `Sin Lactosa` (`MilkOff`), `Sin Azúcar` (`HeartPulse`), `Picante` (`Flame`) y `Con Alérgenos` (`AlertTriangle`) quedan fijas sin botón `×` (igual que la categoría `Promociones`) y se muestran con su indicador distintivo en Carta Digital QR, Carta Pública, POS e Inventario.
+- **Precio dinámico por unidad de medida (`carta/page.tsx`, `inventory/page.tsx`):** Al tildar *"Venta por peso / fracción"*, el campo de precio actualiza automáticamente su etiqueta (`Precio ($ / kg) *`, `Precio ($ / g) *`, `Precio ($ / lt) *`, `Precio ($ / m) *`) y muestra el sufijo `/unidad` dentro del campo.
+- **Limpieza del Asistente Inicial (`BusinessSetupWizard.tsx`):** Removido el bloque de configuración de etiquetas del paso Apariencia; las etiquetas ahora se gestionan directamente desde Crear/Editar plato o producto.
+- **Archivos:** `apps/web/src/lib/product-tags.ts`, `apps/web/src/lib/color-system.ts`, `apps/web/src/components/ui/ProductTagBadge.tsx`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(plans/carta)` (11:48) — Gating por plan de funciones de Hardware/Recetas/QR, Plan Pro a \$80.000 sincronizado con SuperAdmin, Landing actualizado y selector Claro/Oscuro del cliente en Carta Pública
 - **Gating por plan en backend y UI (`auth.routes.ts`, `payments.routes.ts`, `HardwareOperationsCard.tsx`, `BusinessSetupWizard.tsx`):**
   - *Menú QR:* venta por peso (`kg`/`g`/`lt`) en carta + selector Claro/Oscuro del cliente.

@@ -40,7 +40,8 @@ import PosClientLoyaltyBox, {
   type PosLoyaltyPreview,
 } from '@/components/pos/PosClientLoyaltyBox';
 import { triggerVirtualKeyboard } from '@/components/ui/VirtualKeyboard';
-import { getCategoryBadgeClasses, getTagBadgeClasses, ACTION_BTN } from '@/lib/color-system';
+import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
+import { ProductTagBadge } from '@/components/ui/ProductTagBadge';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -1457,12 +1458,7 @@ export default function POSPage() {
                             </span>
                           ))}
                           {tags.map((tag) => (
-                            <span
-                              key={tag}
-                              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border ${getTagBadgeClasses(tag)}`}
-                            >
-                              {tag}
-                            </span>
+                            <ProductTagBadge key={tag} tag={tag} size="sm" />
                           ))}
                         </div>
                       );

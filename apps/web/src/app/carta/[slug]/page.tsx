@@ -10,7 +10,8 @@ import {
   Clock, Bell, Truck, PackageCheck, XCircle, Sun, Moon,
 } from 'lucide-react';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
-import { getCategoryBadgeClasses, getTagBadgeClasses } from '@/lib/color-system';
+import { getCategoryBadgeClasses } from '@/lib/color-system';
+import { ProductTagBadge } from '@/components/ui/ProductTagBadge';
 
 interface MenuProduct {
   id: string;
@@ -965,17 +966,9 @@ export default function PublicCartaPage() {
                                 {cat.name}
                               </span>
                             ))}
-                          {(p.menuTags ?? []).map((tag) => {
-                            const st = TAG_STYLE[tag];
-                            const Icon = st?.icon;
-                            const badgeCls = st?.cls ?? getTagBadgeClasses(tag);
-                            return (
-                              <span key={tag} className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold border ${badgeCls}`}>
-                                {Icon && <Icon className="w-2.5 h-2.5" />}
-                                {tag}
-                              </span>
-                            );
-                          })}
+                          {(p.menuTags ?? []).map((tag) => (
+                            <ProductTagBadge key={tag} tag={tag} size="xs" />
+                          ))}
                         </div>
                         <h3 className="text-sm font-bold leading-snug text-ivory group-hover:text-gold transition-colors">
                           {p.name}
@@ -1084,17 +1077,9 @@ export default function PublicCartaPage() {
                             ¡Quedan {maxQty}!
                           </span>
                         )}
-                        {p.menuTags.map((tag) => {
-                          const st = TAG_STYLE[tag];
-                          const Icon = st?.icon;
-                          const badgeCls = st?.cls ?? getTagBadgeClasses(tag);
-                          return (
-                            <span key={tag} className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold border ${badgeCls}`}>
-                              {Icon && <Icon className="w-2.5 h-2.5" />}
-                              {tag}
-                            </span>
-                          );
-                        })}
+                        {p.menuTags.map((tag) => (
+                          <ProductTagBadge key={tag} tag={tag} size="xs" />
+                        ))}
                       </div>
                       <h3 className={`text-sm sm:text-base font-bold leading-snug ${soldOut ? 'text-ivory/60' : 'text-ivory group-hover:text-gold transition-colors'}`}>
                         {p.name}
@@ -1209,17 +1194,9 @@ export default function PublicCartaPage() {
                           {cat.name}
                         </span>
                       ))}
-                    {(selectedDish.menuTags ?? []).map((tag) => {
-                      const st = TAG_STYLE[tag];
-                      const Icon = st?.icon;
-                      const badgeCls = st?.cls ?? getTagBadgeClasses(tag);
-                      return (
-                        <span key={tag} className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-bold border ${badgeCls}`}>
-                          {Icon && <Icon className="w-2.5 h-2.5" />}
-                          {tag}
-                        </span>
-                      );
-                    })}
+                    {(selectedDish.menuTags ?? []).map((tag) => (
+                      <ProductTagBadge key={tag} tag={tag} size="sm" />
+                    ))}
                   </div>
                   <h2 className="text-xl font-extrabold text-ivory mt-0.5">{selectedDish.name}</h2>
                   {selectedDish.description && (

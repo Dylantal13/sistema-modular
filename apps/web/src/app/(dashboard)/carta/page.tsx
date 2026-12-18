@@ -18,7 +18,8 @@ import ImageCropModal from '@/components/ui/ImageCropModal';
 import BulkPriceModal from '@/components/products/BulkPriceModal';
 import RecipeModifiersEditor, { type ModifierGroup } from '@/components/products/RecipeModifiersEditor';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
-import { getTenantProductTags } from '@/lib/product-tags';
+import { getTenantProductTags, isProtectedSystemTag } from '@/lib/product-tags';
+import { ProductTagBadge, TagIcon } from '@/components/ui/ProductTagBadge';
 import { getCategoryBadgeClasses, getTagBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 
 interface MenuOrderItem {
@@ -170,7 +171,7 @@ export default function CartaAdminPage() {
   const [savingTags, setSavingTags] = useState(false);
 
   const availableTags = useMemo(
-    () => getTenantProductTags(tenant?.customProductTags, tenant?.businessProfile),
+    () => getTenantProductTags(tenant?.customProductTags, tenant?.businessProfile, true),
     [tenant?.customProductTags, tenant?.businessProfile],
   );
 
@@ -209,6 +210,7 @@ export default function CartaAdminPage() {
   };
 
   const handleRemoveCustomTag = async (tagToRemove: string) => {
+    if (isProtectedSystemTag(tagToRemove)) return;
     const prevTags = availableTags;
     const next = prevTags.filter((t) => t !== tagToRemove);
     const wasSelected = dishForm.menuTags.includes(tagToRemove);
@@ -1220,13 +1222,7 @@ export default function CartaAdminPage() {
                               </span>
                             ))}
                             {tags.map((tag) => (
-                              <span
-                                key={tag}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${getTagBadgeClasses(tag)}`}
-                              >
-                                <Tag className="w-2.5 h-2.5 shrink-0" />
-                                {tag}
-                              </span>
+                              <ProductTagBadge key={tag} tag={tag} size="sm" />
                             ))}
                           </div>
                           {item.trackMenuStock && (
@@ -1680,14 +1676,27 @@ export default function CartaAdminPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-ivory/75 mb-1">Precio ($) *</label>
-                    <input
-                      type="number" min="0" required
-                      value={dishForm.price}
-                      onChange={(e) => setDishForm({ ...dishForm, price: e.target.value })}
-                      placeholder="9500"
-                      className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                    />
+                    <label className="block text-xs font-semibold text-ivory/75 mb-1">
+                      {dishForm.sellByWeight
+                        ? `Precio ($ / ${dishForm.unit || 'kg'}) *`
+                        : 'Precio ($) *'}
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="number" min="0" required
+                        value={dishForm.price}
+                        onChange={(e) => setDishForm({ ...dishForm, price: e.target.value })}
+                        placeholder={dishForm.sellByWeight ? 'ej: 40000' : '9500'}
+                        className={`w-full bg-white/5 border border-ivory/15 rounded-xl py-2 text-sm text-ivory outline-none focus:border-gold ${
+                          dishForm.sellByWeight ? 'pl-3 pr-11' : 'px-3'
+                        }`}
+                      />
+                      {dishForm.sellByWeight && (
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-gold">
+                          /{dishForm.unit || 'kg'}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -1814,12 +1823,15 @@ export default function CartaAdminPage() {
               <div className="flex flex-wrap gap-1.5">
                 {availableTags.map((tag) => {
                   const active = dishForm.menuTags.includes(tag);
+                  const isProtected = isProtectedSystemTag(tag);
                   return (
                     <span
                       key={tag}
+                      title={isProtected ? 'Etiqueta de advertencia del sistema (no eliminable)' : undefined}
                       className={clsx(
-                        'inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full text-xs font-semibold border transition-colors',
-                        active ? 'bg-gold text-navy border-gold' : 'bg-white/5 text-ivory/65 border-ivory/15',
+                        'inline-flex items-center gap-1 py-1 rounded-full text-xs font-semibold border transition-colors',
+                        isProtected ? 'px-2.5' : 'pl-3 pr-1.5',
+                        active ? 'bg-gold text-navy border-gold' : 'bg-white/5 text-ivory/70 border-ivory/15 hover:border-gold/40',
                       )}
                     >
                       <button
@@ -1830,17 +1842,21 @@ export default function CartaAdminPage() {
                             menuTags: active ? f.menuTags.filter((t) => t !== tag) : [...f.menuTags, tag],
                           }))
                         }
+                        className="inline-flex items-center gap-1"
                       >
+                        <TagIcon tag={tag} className="w-3 h-3 shrink-0" />
                         {tag}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveCustomTag(tag)}
-                        title={`Eliminar etiqueta "${tag}"`}
-                        className="p-0.5 rounded-full hover:bg-black/20 opacity-60 hover:opacity-100"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
+                      {!isProtected && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCustomTag(tag)}
+                          title={`Eliminar etiqueta "${tag}"`}
+                          className="p-0.5 rounded-full hover:bg-black/20 opacity-60 hover:opacity-100"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
                     </span>
                   );
                 })}
