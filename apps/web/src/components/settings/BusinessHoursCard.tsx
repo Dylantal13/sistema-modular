@@ -251,7 +251,7 @@ export default function BusinessHoursCard() {
 
       <div className="p-5 space-y-5">
         {/* Switches de aplicación: Caja automática y Carta Pública */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {subscription?.hasCashRegister && (
             <>
               <div
@@ -389,7 +389,7 @@ export default function BusinessHoursCard() {
         )}
 
         {/* Lista de días con intervalos */}
-        <div className="space-y-2.5">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
           {DAYS.map((d) => {
             const cfg = hours[d.key];
             return (

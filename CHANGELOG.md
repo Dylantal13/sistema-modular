@@ -19,6 +19,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `style(settings)` (14:56) — Aprovechamiento completo del viewport en todos los apartados de Configuración
+- **Contenedor full-width (`settings/page.tsx`):** Eliminado `max-w-5xl` al abrir cualquier sección de Configuración para ocupar el 100% del ancho disponible en pantallas desktop/widescreen.
+- **Grillas horizontales responsivas (`BusinessHoursCard.tsx`, `ThemeColorsCard.tsx`, `HardwareOperationsCard.tsx`):** En *Horarios, Caja y Carta Pública* los 3 switches pasan a 3 columnas (`xl:grid-cols-3`) y los 7 días a 2 columnas (`xl:grid-cols-2`); en *Colores* el selector y la muestra en vivo quedan lado a lado (`lg:grid-cols-2`); y en *Hardware y Funciones POS* las tarjetas se distribuyen en 2 columnas (`xl:grid-cols-2`).
+- **Archivos:** `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/components/settings/BusinessHoursCard.tsx`, `apps/web/src/components/settings/ThemeColorsCard.tsx`, `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `CHANGELOG.md`.
+
 ### `feat(recipes/settings)` (13:04) — Tarjeta dedicada "Hardware y Funciones POS" en Configuración, auto-activación de Inventario con Recetas y circuito completo Compras → Costo → Escandallos
 - **Tarjeta propia en Configuración (`settings/page.tsx`):** Separada la tarjeta **"Hardware y Funciones POS"** en la grilla principal de Configuración (con badge contador de funciones activas), dejando *"Impresión y Tickets"* limpio y enfocado únicamente en impresoras y PDFs.
 - **Auto-habilitación de Inventario con Recetas (`auth.routes.ts`, `HardwareOperationsCard.tsx`):** Al activar `recipesEnabled`, se quita automáticamente `'mod:inventory'` de `disabledModules` (si estaba oculto) para que el negocio siempre tenga disponible Inventario/Insumos.

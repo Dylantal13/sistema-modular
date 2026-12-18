@@ -70,6 +70,7 @@ export default function ThemeColorsCard() {
       </div>
 
       <div className="p-5 space-y-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
         {/* Selector de color único con muestra en vivo */}
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-navy/70 border border-ivory/10">
           <label className="relative w-16 h-16 rounded-2xl overflow-hidden border-2 border-ivory/20 cursor-pointer shrink-0 shadow-lg">
@@ -107,11 +108,11 @@ export default function ThemeColorsCard() {
         </div>
 
         {/* Muestra en vivo de componentes */}
-        <div className="space-y-2">
+        <div className="space-y-2 flex flex-col justify-between p-4 rounded-xl bg-navy/70 border border-ivory/10">
           <p className="text-[11px] font-bold uppercase tracking-wider text-ivory/45">
             Muestra en vivo
           </p>
-          <div className="rounded-xl bg-navy border border-gold/25 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl bg-navy border border-gold/25 p-4 flex flex-wrap items-center justify-between gap-3 my-auto">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-gold/15 border border-gold/35 flex items-center justify-center text-gold">
                 <ShoppingCart className="w-5 h-5" />
@@ -130,6 +131,7 @@ export default function ThemeColorsCard() {
               </span>
             </div>
           </div>
+        </div>
         </div>
 
         <div className="flex justify-end pt-2 border-t border-ivory/10">

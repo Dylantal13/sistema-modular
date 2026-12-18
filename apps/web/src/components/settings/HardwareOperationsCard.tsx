@@ -145,7 +145,8 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
         )}
       </div>
 
-      <div className="p-5 space-y-4">
+      <div className="p-5 space-y-5">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         {/* 1. Cajón de dinero */}
         <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
@@ -447,6 +448,7 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
               + Agregar sector
             </button>
           </div>
+        </div>
         </div>
 
         <div className="flex justify-end pt-2 border-t border-ivory/10">

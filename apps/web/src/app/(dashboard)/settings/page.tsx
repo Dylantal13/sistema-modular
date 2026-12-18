@@ -904,7 +904,7 @@ export default function SettingsPage() {
   const activeSectionMeta = settingsSections.find((s) => s.id === activeSection) ?? null;
 
   return (
-    <div className={`space-y-5 pb-16 animate-fade-in ${activeSection === null ? 'w-full' : 'w-full max-w-5xl'}`}>
+    <div className="space-y-5 pb-16 animate-fade-in w-full">
 
       {/* Header */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
