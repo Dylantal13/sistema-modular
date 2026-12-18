@@ -19,6 +19,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `style(settings)` (15:19) — Hub de Configuración compacto en 3 filas balanceadas (cabe en 1 viewport sin scroll)
+- **Layout sin scroll en desktop (`settings/page.tsx`):** Reordenados los 4 grupos en 3 filas aprovechando el 100% del ancho: Fila 1 **Operación del POS y Catálogo** (4 cols), Fila 2 **Hardware e Impresión** + **Plan e Integraciones** lado a lado (`lg:grid-cols-2`), y Fila 3 **Tu Negocio y Apariencia** (3 cols al 100% del ancho), con paddings compactos (`p-3.5`).
+- **Archivos:** `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(settings/ux)` (15:01) — Reorganización visual de Configuración en 4 bloques y separación limpia de "Hardware e Impresión" vs "Funciones del POS y Carta"
 - **Separación Hardware vs POS (`HardwareOperationsCard.tsx`, `settings/page.tsx`):** Agregado `mode="hardware" | "pos"` para separar lo físico (*Impresoras/Tickets*, *Cajón ESC/POS*, *Pantalla Cliente* y *Balanza*) dentro de **Hardware e Impresión**, de la lógica de venta (*Venta por peso*, *Modificadores*, *Recetas/Escandallos*, *Sectores de comanda* y *Cobro QR/Point*) dentro de **Funciones del POS y Carta**.
 - **Jerarquía visual en 4 grupos con color por categoría (`settings/page.tsx`):** Reemplazada la grilla plana uniforme por 4 secciones claramente diferenciadas con encabezados, subtítulos y acentos semánticos: **1. Operación del POS y Catálogo** (índigo), **2. Hardware e Impresión** (esmeralda), **3. Tu Negocio y Apariencia** (ámbar) y **4. Plan e Integraciones** (violeta).
