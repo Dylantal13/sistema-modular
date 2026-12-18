@@ -67,6 +67,14 @@ const forgotLimiter = rateLimit({
   message: { error: 'Demasiadas solicitudes de recuperación. Intenta en 15 minutos.' },
 });
 
+const sensitiveAuthLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Demasiadas solicitudes. Intentá de nuevo en 15 minutos.' },
+});
+
 // POST /api/auth/login
 router.post('/login', loginLimiter, async (req: Request, res: Response) => {
   try {
@@ -207,7 +215,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
 });
 
 // POST /api/auth/change-password — Cambia contraseña del usuario autenticado
-router.post('/change-password', authenticate, async (req: Request, res: Response) => {
+router.post('/change-password', authenticate, sensitiveAuthLimiter, async (req: Request, res: Response) => {
   try {
     const { userId, tenantId } = req.user!;
     const { currentPassword, newPassword } = z.object({
@@ -587,7 +595,7 @@ const resetSchema = z.object({
   newPassword: z.string().min(8),
 });
 
-router.post('/reset-password', async (req: Request, res: Response) => {
+router.post('/reset-password', forgotLimiter, async (req: Request, res: Response) => {
   try {
     const { token, tenantSlug, newPassword } = resetSchema.parse(req.body);
     const tenant = await prisma.tenant.findUnique({ where: { slug: tenantSlug } });
@@ -643,7 +651,7 @@ router.post('/reset-password', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/auth/profile/request-email-code — Código de verificación para cambio de email ──
-router.post('/profile/request-email-code', authenticate, async (req: Request, res: Response) => {
+router.post('/profile/request-email-code', authenticate, sensitiveAuthLimiter, async (req: Request, res: Response) => {
   try {
     const { userId, tenantId } = req.user!;
     const { newEmail, currentPassword } = z.object({
@@ -1062,7 +1070,7 @@ const DEMO_SPECS: Record<BusinessProfileKey, {
   },
 };
 
-router.post('/demo-login', async (req: Request, res: Response) => {
+router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Response) => {
   try {
     const { profile } = z.object({
       profile: z.enum(['GASTRONOMY', 'RETAIL', 'SERVICES', 'HYBRID']),

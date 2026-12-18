@@ -45,26 +45,30 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // ── Rutas de tenant (comercios) ─────────────────────────────────────╌─
-  const token = request.cookies.get('auth_token')?.value;
+  // ── Rutas de tenant (comercios) ────────────────────────────────────────
+  const hasSession = Boolean(
+    request.cookies.get('sm_logged_in')?.value ||
+    request.cookies.get('sm_session')?.value ||
+    request.cookies.get('auth_token')?.value,
+  );
 
   // Raíz: autenticado → dashboard, anónimo → landing page (no redirigir)
   if (pathname === '/') {
-    if (token) return NextResponse.redirect(new URL('/dashboard', request.url));
+    if (hasSession) return NextResponse.redirect(new URL('/dashboard', request.url));
     return NextResponse.next(); // muestra landing page
   }
 
   // Si ya está autenticado y va al login → dashboard
-  if (pathname === '/login' && token) {
+  if (pathname === '/login' && hasSession) {
     return NextResponse.redirect(new URL('/dashboard', request.url));
   }
 
-  // Rutas protegidas: requieren token (/pos/<rubro>, /carta/<slug> y /pedido-rapido/<token> son públicas)
+  // Rutas protegidas: requieren sesión (/pos/<rubro>, /carta/<slug> y /pedido-rapido/<token> son públicas)
   const isRubroMarketing = pathname.startsWith('/pos/') && pathname.length > 5;
   const isPublicCarta    = pathname.startsWith('/carta/') && pathname.length > 7;
   const isPublicClaim    = pathname.startsWith('/pedido-rapido/') && pathname.length > 15;
   const isPublic = isRubroMarketing || isPublicCarta || isPublicClaim || PUBLIC_PATHS.some((p) => pathname.startsWith(p));
-  if (!isPublic && !token) {
+  if (!isPublic && !hasSession) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('from', pathname);
     return NextResponse.redirect(loginUrl);

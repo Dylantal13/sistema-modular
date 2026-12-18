@@ -46,16 +46,12 @@ export default function LoginPage() {
     } catch { /* ignore */ }
   }, []);
 
-  // Si ya está autenticado, sincronizar cookie y redirigir de forma segura (nunca durante render)
+  // Si ya está autenticado, sincronizar indicador de sesión y redirigir de forma segura (nunca durante render)
   useEffect(() => {
     if (!isAuthenticated) return;
     try {
-      const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
-      if (token) {
-        const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-        const persistent = Boolean(localStorage.getItem('auth_token'));
-        document.cookie = `auth_token=${token}; path=/${persistent ? `; max-age=${30 * 24 * 60 * 60}` : ''}; SameSite=Lax${secure}`;
-      }
+      const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+      document.cookie = `sm_logged_in=1; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax${secure}`;
       const params = new URLSearchParams(window.location.search);
       const from = params.get('from');
       const target = from && from.startsWith('/') && !from.startsWith('/login') ? from : '/dashboard';

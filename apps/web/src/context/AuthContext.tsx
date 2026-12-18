@@ -135,6 +135,81 @@ interface AuthContextType extends AuthState {
 // ── Context ─────────────────────────────────────────────────────────────────
 
 const AuthContext = createContext<AuthContextType | null>(null);
+const SESSION_SNAPSHOT_KEY = 'sm_session_snapshot_v1';
+const SESSION_SNAPSHOT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+
+interface SessionSnapshot {
+  user: AuthUser;
+  tenant: AuthTenant;
+  subscription: AuthSubscription;
+  savedAt: number;
+}
+
+function hasSessionIndicator(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (document.cookie.split(';').some((c) => {
+    const k = c.trim().split('=')[0];
+    return k === 'sm_logged_in' || k === 'auth_token';
+  })) {
+    return true;
+  }
+  return Boolean(localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token'));
+}
+
+function readSessionSnapshot(): SessionSnapshot | null {
+  if (typeof window === 'undefined' || !hasSessionIndicator()) return null;
+  try {
+    const raw = sessionStorage.getItem(SESSION_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SessionSnapshot;
+    if (!parsed || Date.now() - parsed.savedAt > SESSION_SNAPSHOT_MAX_AGE_MS) return null;
+    if (!parsed.user?.id || !parsed.tenant?.id) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionSnapshot(
+  data: { user: AuthUser; tenant: AuthTenant; subscription: AuthSubscription },
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const snap: SessionSnapshot = {
+      user: data.user,
+      tenant: data.tenant,
+      subscription: data.subscription,
+      savedAt: Date.now(),
+    };
+    sessionStorage.setItem(SESSION_SNAPSHOT_KEY, JSON.stringify(snap));
+  } catch { /* ignore quota errors */ }
+}
+
+function clearSessionSnapshot(): void {
+  if (typeof window === 'undefined') return;
+  try { sessionStorage.removeItem(SESSION_SNAPSHOT_KEY); } catch {}
+}
+
+/** Setea cookie booleana no sensible para redirects del middleware (el JWT vive solo en la cookie HttpOnly `sm_session`) */
+function setLoggedInIndicator(persistent = true, maxAgeSec?: number): void {
+  if (typeof window === 'undefined') return;
+  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+  const maxAgePart = persistent ? `; max-age=${maxAgeSec ?? 30 * 24 * 60 * 60}` : '';
+  document.cookie = `sm_logged_in=1; path=/${maxAgePart}; SameSite=Lax${secure}`;
+  // Limpiar cualquier JWT legacy expuesto en cookies legibles por JS o Web Storage
+  document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  localStorage.removeItem('auth_token');
+  sessionStorage.removeItem('auth_token');
+}
+
+function clearClientAuthState(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem('auth_token');
+  sessionStorage.removeItem('auth_token');
+  clearSessionSnapshot();
+  document.cookie = 'sm_logged_in=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+}
 
 // ── Provider ─────────────────────────────────────────────────────────────────
 
@@ -147,46 +222,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: false,
   });
 
-  /** Sincroniza el token en cookie y almacenamiento (persistente 30 días o solo sesión) */
-  const syncAuthCookie = (token: string, persistent = true) => {
-    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-    const maxAgePart = persistent ? `; max-age=${30 * 24 * 60 * 60}` : '';
-    document.cookie = `auth_token=${token}; path=/${maxAgePart}; SameSite=Lax${secure}`;
-  };
-
-  const persistToken = (token: string, rememberMe = true) => {
-    if (rememberMe) {
-      localStorage.setItem('auth_token', token);
-      sessionStorage.removeItem('auth_token');
-    } else {
-      sessionStorage.setItem('auth_token', token);
-      localStorage.removeItem('auth_token');
-    }
-    syncAuthCookie(token, rememberMe);
-  };
-
-  /** Restaura sesión desde /api/auth/me usando localStorage o sessionStorage */
+  /** Restaura sesión desde /api/auth/me usando la cookie HttpOnly `sm_session` */
   const restoreSession = useCallback(async () => {
     try {
-      const persistentToken = localStorage.getItem('auth_token');
-      const sessionToken = sessionStorage.getItem('auth_token');
-      const token = persistentToken || sessionToken;
-      if (token) syncAuthCookie(token, Boolean(persistentToken));
       const { data } = await api.get<{ user: AuthUser; tenant: AuthTenant; subscription: AuthSubscription }>('/auth/me');
+      setLoggedInIndicator(true);
+      writeSessionSnapshot(data);
       setState({ user: data.user, tenant: data.tenant, subscription: data.subscription, isLoading: false, isAuthenticated: true });
     } catch {
-      localStorage.removeItem('auth_token');
-      sessionStorage.removeItem('auth_token');
-      document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+      clearClientAuthState();
       setState({ user: null, tenant: null, subscription: null, isLoading: false, isAuthenticated: false });
     }
   }, []);
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
-    if (token) {
+    if (hasSessionIndicator()) {
+      // Hidratación optimista: si existe snapshot válido, pintar la app al instante
+      // y revalidar /auth/me en segundo plano vía cookie HttpOnly
+      const snap = readSessionSnapshot();
+      if (snap) {
+        setState({
+          user: snap.user,
+          tenant: snap.tenant,
+          subscription: snap.subscription,
+          isLoading: false,
+          isAuthenticated: true,
+        });
+      }
       restoreSession();
     } else {
+      clearSessionSnapshot();
       setState((s) => ({ ...s, isLoading: false }));
     }
   }, [restoreSession]);
@@ -199,7 +264,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('account-blocked', onBlocked);
   }, [restoreSession]);
 
-  /** Login: POST /api/auth/login → guarda token y actualiza estado */
+  /** Login: POST /api/auth/login → cookie HttpOnly `sm_session` + actualiza estado */
   const login = async (credentials: LoginCredentials) => {
     const rememberMe = credentials.rememberMe ?? true;
     const { data } = await api.post<{
@@ -209,7 +274,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription: AuthSubscription;
     }>('/auth/login', { ...credentials, rememberMe });
 
-    persistToken(data.token, rememberMe);
+    setLoggedInIndicator(rememberMe);
+    writeSessionSnapshot(data);
 
     setState({
       user: data.user,
@@ -223,10 +289,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Logout: limpia estado + cookie HttpOnly + almacenamiento + redirige */
   const logout = () => {
     invalidateApiCache();
+    clearClientAuthState();
     api.post('/auth/logout').catch(() => {});
-    localStorage.removeItem('auth_token');
-    sessionStorage.removeItem('auth_token');
-    document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     setState({ user: null, tenant: null, subscription: null, isLoading: false, isAuthenticated: false });
     window.location.href = '/login';
   };
@@ -240,9 +304,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription: AuthSubscription;
     }>('/auth/pin-login', { pin, tenantSlug });
 
-    localStorage.setItem('auth_token', data.token);
-    const securePin = window.location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `auth_token=${data.token}; path=/; max-age=${8 * 60 * 60}; SameSite=Lax${securePin}`;
+    setLoggedInIndicator(true, 8 * 60 * 60);
+    writeSessionSnapshot(data);
 
     setState({
       user: data.user,
@@ -262,9 +325,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription: AuthSubscription;
     }>('/auth/demo-login', { profile });
 
-    localStorage.setItem('auth_token', data.token);
-    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `auth_token=${data.token}; path=/; max-age=${8 * 60 * 60}; SameSite=Lax${secure}`;
+    setLoggedInIndicator(true, 8 * 60 * 60);
+    writeSessionSnapshot(data);
 
     setState({
       user: data.user,
@@ -276,7 +338,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const patchTenantLocal = useCallback((partial: Partial<AuthTenant>) => {
-    setState((prev) => (prev.tenant ? { ...prev, tenant: { ...prev.tenant, ...partial } } : prev));
+    setState((prev) => {
+      if (!prev.tenant) return prev;
+      const nextTenant = { ...prev.tenant, ...partial };
+      if (prev.user && prev.subscription) {
+        writeSessionSnapshot({ user: prev.user, tenant: nextTenant, subscription: prev.subscription });
+      }
+      return { ...prev, tenant: nextTenant };
+    });
   }, []);
 
   return <AuthContext.Provider value={{ ...state, login, pinLogin, demoLogin, logout, refreshSession: restoreSession, patchTenantLocal }}>{children}</AuthContext.Provider>;

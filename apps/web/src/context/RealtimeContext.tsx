@@ -48,19 +48,14 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const token =
-      typeof window !== 'undefined'
-        ? localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token')
-        : null;
-    if (!token) return;
-
     let es: EventSource | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let closed = false;
 
     const connect = () => {
       if (closed) return;
-      const url = `${API_BASE}/realtime/events?token=${encodeURIComponent(token)}`;
+      // Autentica vía cookie HttpOnly `sm_session` (sin exponer JWT en la URL ni en logs)
+      const url = `${API_BASE}/realtime/events`;
       es = new EventSource(url, { withCredentials: true });
 
       es.onopen = () => setConnected(true);

@@ -189,6 +189,7 @@ export default function BankTransferModal({
       const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
       const res = await fetch(`${apiBase}/tenants/signup`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           storeName: form.storeName.trim(),
@@ -210,18 +211,14 @@ export default function BankTransferModal({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'No se pudo crear la cuenta');
 
-      // Iniciar sesión automáticamente con el token devuelto
-      if (json.token) {
+      // La cookie HttpOnly `sm_session` fue seteada por el backend; solo marcamos indicador booleano para middleware
+      if (json.ok || json.token) {
         const keep = initialSignupData?.rememberMe ?? true;
-        if (keep) {
-          localStorage.setItem('auth_token', json.token);
-          sessionStorage.removeItem('auth_token');
-        } else {
-          sessionStorage.setItem('auth_token', json.token);
-          localStorage.removeItem('auth_token');
-        }
+        localStorage.removeItem('auth_token');
+        sessionStorage.removeItem('auth_token');
         const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-        document.cookie = `auth_token=${json.token}; path=/${keep ? `; max-age=${30 * 24 * 60 * 60}` : ''}; SameSite=Lax${secure}`;
+        document.cookie = `sm_logged_in=1; path=/${keep ? `; max-age=${30 * 24 * 60 * 60}` : ''}; SameSite=Lax${secure}`;
+        document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
       }
 
       toast.success(`¡Cuenta creada con Plan ${plan.name}!`);

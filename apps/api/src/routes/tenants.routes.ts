@@ -185,6 +185,15 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
       { expiresIn: data.rememberMe ? '30d' : '8h' },
     );
 
+    const isProd = process.env.NODE_ENV === 'production';
+    res.cookie('sm_session', token, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
+      path: '/',
+      maxAge: (data.rememberMe ? 30 * 24 : 8) * 60 * 60 * 1000,
+    });
+
     console.log(`[SIGNUP] Nuevo tenant: ${result.tenant.slug} (Plan ${tier.name}) — admin: ${result.admin.email}`);
 
     res.status(201).json({

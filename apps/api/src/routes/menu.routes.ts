@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { randomUUID } from 'crypto';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
@@ -219,8 +220,16 @@ function notifyCustomerOrderStatus(
     });
 }
 
+const publicOrderLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Demasiados pedidos desde esta conexión. Esperá unos minutos e intentá nuevamente.' },
+});
+
 // POST /api/menu/public/:slug/orders — Enviar pedido desde la Carta QR
-router.post('/public/:slug/orders', async (req: Request, res: Response) => {
+router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res: Response) => {
   try {
     const tenant = await prisma.tenant.findUnique({
       where: { slug: req.params.slug },

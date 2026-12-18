@@ -1,8 +1,7 @@
 'use client';
 
-import { useState, useEffect, ReactNode, ComponentType } from 'react';
+import { useState, useEffect, ReactNode } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { clsx } from 'clsx';
 import { Lock } from 'lucide-react';
@@ -18,28 +17,7 @@ import AccountSuspendedScreen from '@/components/billing/AccountSuspendedScreen'
 import BusinessSetupWizard from '@/components/onboarding/BusinessSetupWizard';
 import VirtualKeyboard from '@/components/ui/VirtualKeyboard';
 import { applyThemeAccentColor, getSavedThemeAccent, TENANT_THEME_ROOT_ID } from '@/lib/theme-accent';
-
-// ── Registro Keep-Alive de módulos operativos ───────────────────────────────
-// Cada módulo se carga bajo demanda la primera vez que se visita (next/dynamic)
-// y permanece montado en memoria para que cambiar entre pestañas tenga latencia 0 ms,
-// sin recargar la página ni perder filtros, scroll ni pantalla completa.
-const KEEP_ALIVE_MODULES: Record<string, ComponentType> = {
-  '/pos':          dynamic(() => import('@/app/(dashboard)/pos/page'), { ssr: false }),
-  '/pedidos':      dynamic(() => import('@/app/(dashboard)/pedidos/page'), { ssr: false }),
-  '/mesas':        dynamic(() => import('@/app/(dashboard)/mesas/page'), { ssr: false }),
-  '/carta':        dynamic(() => import('@/app/(dashboard)/carta/page'), { ssr: false }),
-  '/caja':         dynamic(() => import('@/app/(dashboard)/caja/page'), { ssr: false }),
-  '/ventas':       dynamic(() => import('@/app/(dashboard)/ventas/page'), { ssr: false }),
-  '/inventory':    dynamic(() => import('@/app/(dashboard)/inventory/page'), { ssr: false }),
-  '/clientes':     dynamic(() => import('@/app/(dashboard)/clientes/page'), { ssr: false }),
-  '/promociones':  dynamic(() => import('@/app/(dashboard)/promociones/page'), { ssr: false }),
-  '/categories':   dynamic(() => import('@/app/(dashboard)/categories/page'), { ssr: false }),
-  '/billing':      dynamic(() => import('@/app/(dashboard)/billing/page'), { ssr: false }),
-  '/stats':        dynamic(() => import('@/app/(dashboard)/stats/page'), { ssr: false }),
-  '/employees':    dynamic(() => import('@/app/(dashboard)/employees/page'), { ssr: false }),
-  '/live':         dynamic(() => import('@/app/(dashboard)/live/page'), { ssr: false }),
-  '/settings':     dynamic(() => import('@/app/(dashboard)/settings/page'), { ssr: false }),
-};
+import { KEEP_ALIVE_MODULES, preloadModulesIdle, warmupActiveModuleData } from '@/lib/keep-alive-registry';
 
 const DEFAULT_EMPLOYEE_MODULES = ['hasPOS', 'mod:inventory', 'hasMenu'];
 
@@ -129,6 +107,53 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     setMountedRoutes(pathname && pathname in KEEP_ALIVE_MODULES ? [pathname] : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenant?.id]);
+
+  // Pre-carga inteligente en segundo plano al iniciar sesión:
+  // 1) Pre-descarga chunks JS de módulos activos en idle
+  // 2) Pre-calienta los GET principales en la caché RAM de api.ts
+  // 3) Pre-monta silenciosamente hasta los 2 módulos operativos principales (POS / Carta / Pedidos)
+  useEffect(() => {
+    if (!isAuthenticated || !tenant?.id || isLoading) return;
+    const disabled = tenant.disabledModules ?? [];
+    const empAllowed = new Set(tenant.employeeAllowedModules ?? DEFAULT_EMPLOYEE_MODULES);
+    const isRouteAllowed = (route: string): boolean => {
+      if (user?.role === 'EMPLOYEE' && ADMIN_ONLY_ROUTES.has(route)) return false;
+      const gKey = ROUTE_MODULE_GUARD[route];
+      if (gKey && disabled.includes(gKey)) return false;
+      if (route === '/mesas' && tenant.operatesWithTables === false) return false;
+      if (route === '/pos' && !subscription?.hasPOS) return false;
+      if (route === '/carta' && !subscription?.hasMenu) return false;
+      if (route === '/pedidos' && (!subscription?.hasOnlineOrders || disabled.includes('hasMenu'))) return false;
+      if (route === '/caja' && !subscription?.hasCashRegister) return false;
+      if (route === '/billing' && !subscription?.hasBilling) return false;
+      if (route === '/clientes' && !subscription?.hasCRM) return false;
+      if (route === '/stats' && !subscription?.hasStats) return false;
+      if (route === '/live' && !subscription?.hasLiveDashboard) return false;
+      if (route === '/employees' && !subscription?.hasHR) return false;
+      if (user?.role === 'EMPLOYEE' && gKey && !empAllowed.has(gKey)) return false;
+      return true;
+    };
+
+    const activeRoutes = Object.keys(KEEP_ALIVE_MODULES).filter(isRouteAllowed);
+    const cancelPreload = preloadModulesIdle(activeRoutes);
+    const cancelWarmup = warmupActiveModuleData(activeRoutes);
+
+    const priorityToPremount = ['/pos', '/carta', '/pedidos'].filter(isRouteAllowed).slice(0, 2);
+    const premountTimer = setTimeout(() => {
+      if (priorityToPremount.length === 0) return;
+      setMountedRoutes((prev) => {
+        const next = new Set(prev);
+        priorityToPremount.forEach((r) => next.add(r));
+        return next.size === prev.length ? prev : Array.from(next);
+      });
+    }, 900);
+
+    return () => {
+      cancelPreload();
+      cancelWarmup();
+      clearTimeout(premountTimer);
+    };
+  }, [isAuthenticated, isLoading, tenant?.id, tenant?.disabledModules, tenant?.operatesWithTables, tenant?.employeeAllowedModules, user?.role, subscription]);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {

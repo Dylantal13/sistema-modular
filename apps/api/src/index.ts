@@ -104,17 +104,26 @@ app.use((_req, res, next) => {
   next();
 });
 
-const allowedOrigins = (process.env.ALLOWED_ORIGIN ?? '')
+const envOrigins = (process.env.ALLOWED_ORIGIN ?? '')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);
+if (process.env.WEB_URL) {
+  try {
+    envOrigins.push(new URL(process.env.WEB_URL).origin);
+  } catch { /* ignore invalid WEB_URL */ }
+}
+const allowedOrigins = Array.from(new Set(envOrigins));
+if (process.env.NODE_ENV === 'production' && allowedOrigins.length === 0) {
+  console.warn('⚠️  ALLOWED_ORIGIN y WEB_URL no definidas en producción — CORS bloqueará peticiones browser externas (fail-closed).');
+}
 
 app.use(cors({
   origin: (origin, callback) => {
     // Allow non-browser requests (healthchecks, curl, server-to-server)
     if (!origin) return callback(null, true);
     if (process.env.NODE_ENV !== 'production') return callback(null, true);
-    if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+    if (allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
     return callback(new Error(`Origen no permitido por CORS: ${origin}`));

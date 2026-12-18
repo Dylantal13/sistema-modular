@@ -32,9 +32,11 @@ const connectSources = Array.from(
   ].filter(Boolean)),
 ).join(' ');
 
+const isProd = process.env.NODE_ENV === 'production';
+
 const cspHeader = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https://fonts.gstatic.com",
@@ -44,6 +46,7 @@ const cspHeader = [
   "base-uri 'self'",
   "form-action 'self'",
   "object-src 'none'",
+  ...(isProd ? ['upgrade-insecure-requests'] : []),
 ].join('; ');
 
 const securityHeaders = [

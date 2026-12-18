@@ -126,6 +126,8 @@ api.interceptors.response.use(
         invalidateApiCache();
         localStorage.removeItem('auth_token');
         sessionStorage.removeItem('auth_token');
+        sessionStorage.removeItem('sm_session_snapshot_v1');
+        document.cookie = 'sm_logged_in=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
         document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
         window.location.href = '/login';
       } else if (

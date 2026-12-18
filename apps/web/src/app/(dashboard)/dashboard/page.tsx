@@ -1,6 +1,5 @@
 'use client';
 
-import DashboardShell from '@/components/layout/DashboardShell';
 import { useAuth, type AuthSubscription } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import api from '@/lib/api';
@@ -13,6 +12,7 @@ import {
 } from 'lucide-react';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
 import { resolveDomainLabels } from '@/lib/business-profiles';
+import { preloadModuleChunk } from '@/lib/keep-alive-registry';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import {
@@ -33,7 +33,7 @@ interface Product { id: string; name: string; price: string; stock: number; minS
 const fmt = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
-function DashboardContent() {
+export default function DashboardPage() {
   const { user, tenant, subscription } = useAuth();
   const { theme } = useTheme();
   const isLight = theme === 'light';
@@ -126,6 +126,8 @@ function DashboardContent() {
         {posEnabled && (
           <Link
             href="/pos"
+            onMouseEnter={() => preloadModuleChunk('/pos')}
+            onFocus={() => preloadModuleChunk('/pos')}
             className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm shadow-lg shadow-gold/20 transition-all hover:-translate-y-0.5 active:scale-95"
           >
             <ShoppingCart className="w-4 h-4" />
@@ -169,6 +171,8 @@ function DashboardContent() {
               >
                 <Link
                   href={href}
+                  onMouseEnter={() => preloadModuleChunk(href)}
+                  onFocus={() => preloadModuleChunk(href)}
                   className="group flex items-center gap-3.5 p-4 rounded-2xl bg-navy-light border border-ivory/15 hover:border-indigo-500/50 shadow-sm transition-all hover:-translate-y-0.5 active:scale-[0.98]"
                 >
                   <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 shadow-sm ${iconCls}`}>
@@ -236,7 +240,12 @@ function DashboardContent() {
         <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden animate-fade-in-up">
           <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-ivory">{domainLabels.inventoryLabel} reciente</h3>
-            <Link href="/inventory" className="text-xs text-gold hover:text-gold-light flex items-center gap-1 transition-colors">
+            <Link
+              href="/inventory"
+              onMouseEnter={() => preloadModuleChunk('/inventory')}
+              onFocus={() => preloadModuleChunk('/inventory')}
+              className="text-xs text-gold hover:text-gold-light flex items-center gap-1 transition-colors"
+            >
               Ver todo <ArrowRight className="w-3 h-3" />
             </Link>
           </div>
@@ -280,13 +289,5 @@ function DashboardContent() {
         </div>
       )}
     </div>
-  );
-}
-
-export default function DashboardPage() {
-  return (
-    <DashboardShell>
-      <DashboardContent />
-    </DashboardShell>
   );
 }
