@@ -19,6 +19,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `style(settings)` (15:25) — Grilla uniforme simple en Configuración con tarjetas identificadas por color
+- **Hub limpio en 4 columnas (`settings/page.tsx`):** Restaurada la grilla uniforme de tarjetas cuadradas sin encabezados intermedios (entra cómoda en 1 viewport), manteniendo el color distintivo por categoría (índigo Operación/POS, esmeralda Hardware/Equipos, ámbar Negocio/Apariencia, violeta Plan/Integraciones) y la separación **Hardware e Impresión** vs **Funciones del POS y Carta**.
+- **Archivos:** `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.
+
 ### `style(settings)` (15:19) — Hub de Configuración compacto en 3 filas balanceadas (cabe en 1 viewport sin scroll)
 - **Layout sin scroll en desktop (`settings/page.tsx`):** Reordenados los 4 grupos en 3 filas aprovechando el 100% del ancho: Fila 1 **Operación del POS y Catálogo** (4 cols), Fila 2 **Hardware e Impresión** + **Plan e Integraciones** lado a lado (`lg:grid-cols-2`), y Fila 3 **Tu Negocio y Apariencia** (3 cols al 100% del ancho), con paddings compactos (`p-3.5`).
 - **Archivos:** `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.

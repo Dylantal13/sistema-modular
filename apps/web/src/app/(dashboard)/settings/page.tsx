@@ -1036,77 +1036,43 @@ export default function SettingsPage() {
         )}
       </div>
 
-      {/* Hub principal de subconfiguraciones organizado en 3 filas compactas (cabe completo en 1 viewport sin scroll) */}
-      {activeSection === null && (() => {
-        const renderGroup = (key: SettingsGroupKey, gridColsCls: string) => {
-          const grp = SETTINGS_GROUPS.find((g) => g.key === key);
-          if (!grp) return null;
-          const grpItems = settingsSections.filter((s) => s.group === grp.key);
-          if (grpItems.length === 0) return null;
-          return (
-            <section key={grp.key} className="space-y-2">
-              <div className="flex items-center gap-2">
-                <span className={`w-2 h-2 rounded-full shrink-0 ${grp.dotCls}`} />
-                <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-ivory/85">
-                  {grp.title}
-                </h3>
-                <span className="hidden 2xl:inline text-[11px] text-ivory/40 truncate">
-                  · {grp.subtitle}
-                </span>
-              </div>
-              <div className={`grid gap-2.5 ${gridColsCls}`}>
-                {grpItems.map((sec) => {
-                  const Icon = sec.icon;
-                  return (
-                    <button
-                      key={sec.id}
-                      type="button"
-                      onClick={() => setActiveSection(sec.id)}
-                      className={`group text-left rounded-2xl bg-navy-light hover:bg-white/[0.05] border p-3.5 flex flex-col justify-between gap-2 transition-all active:scale-[0.99] shadow-sm ${grp.borderHover}`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className={`w-9 h-9 rounded-xl border flex items-center justify-center flex-shrink-0 ${grp.iconBg}`}>
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <div className="flex items-center gap-1 min-w-0">
-                          <span className="px-2 py-0.5 rounded-full bg-white/5 border border-ivory/10 text-[10px] font-semibold text-ivory/70 truncate max-w-[115px]">
-                            {sec.badge}
-                          </span>
-                          <ChevronRight className="w-3.5 h-3.5 text-ivory/30 group-hover:text-gold group-hover:translate-x-0.5 transition-all shrink-0" />
-                        </div>
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-bold text-ivory group-hover:text-gold transition-colors leading-snug">
-                          {sec.title}
-                        </h4>
-                        <p className="text-[11px] text-ivory/55 mt-0.5 leading-snug line-clamp-2">
-                          {sec.desc}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        };
-
-        return (
-          <div className="space-y-4">
-            {/* Fila 1: Operación del POS y Catálogo (4 columnas) */}
-            {renderGroup('operacion', 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4')}
-
-            {/* Fila 2: Hardware e Impresión (izq) + Plan e Integraciones (der) lado a lado */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-              {renderGroup('hardware', 'grid-cols-1 sm:grid-cols-2')}
-              {renderGroup('plan', 'grid-cols-1 sm:grid-cols-2')}
-            </div>
-
-            {/* Fila 3: Tu Negocio y Apariencia (3 columnas ocupando 100% del ancho) */}
-            {renderGroup('negocio', 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3')}
-          </div>
-        );
-      })()}
+      {/* Hub principal en grilla uniforme de tarjetas identificadas por color de categoría */}
+      {activeSection === null && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          {settingsSections.map((sec) => {
+            const Icon = sec.icon;
+            const grp = SETTINGS_GROUPS.find((g) => g.key === sec.group) ?? SETTINGS_GROUPS[0];
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => setActiveSection(sec.id)}
+                className={`group text-left rounded-2xl bg-navy-light hover:bg-white/[0.05] border p-4 flex flex-col justify-between gap-3 transition-all active:scale-[0.99] shadow-sm ${grp.borderHover}`}
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className={`w-10 h-10 rounded-xl border flex items-center justify-center flex-shrink-0 ${grp.iconBg}`}>
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div className="flex items-center gap-1 min-w-0">
+                    <span className="px-2 py-0.5 rounded-full bg-white/5 border border-ivory/10 text-[10px] font-semibold text-ivory/70 truncate max-w-[120px]">
+                      {sec.badge}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-ivory/30 group-hover:text-gold group-hover:translate-x-0.5 transition-all shrink-0" />
+                  </div>
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-ivory group-hover:text-gold transition-colors leading-snug">
+                    {sec.title}
+                  </h3>
+                  <p className="text-[11px] text-ivory/55 mt-1 leading-relaxed line-clamp-2">
+                    {sec.desc}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* ── Comercio y Mi Cuenta unificados ────────────────────────────────── */}
       {activeSection === 'account' && (
