@@ -20,10 +20,13 @@ interface KitchenSector {
 }
 
 interface HardwareOperationsCardProps {
+  mode?: 'hardware' | 'pos' | 'all';
   onOpenWizard?: () => void;
 }
 
-export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperationsCardProps) {
+export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: HardwareOperationsCardProps) {
+  const showHardware = mode === 'hardware' || mode === 'all';
+  const showPos = mode === 'pos' || mode === 'all';
   const { tenant, subscription, refreshSession } = useAuth();
   const tierRank = PLAN_TIER_RANK[normalizePlanKey(subscription?.plan)];
   const canCashDrawer = Boolean(subscription?.hasPOS);
@@ -67,16 +70,16 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
     setSaving(true);
     try {
       await api.patch('/auth/tenant', {
-        ...(canCashDrawer ? { cashDrawerEnabled, cashDrawerAutoOpen } : {}),
-        ...(canPlusOps ? {
-          customerDisplayEnabled,
+        ...(showHardware && canCashDrawer ? { cashDrawerEnabled, cashDrawerAutoOpen } : {}),
+        ...(showHardware && canPlusOps ? { customerDisplayEnabled } : {}),
+        ...(showHardware || showPos ? { weighingScaleEnabled } : {}),
+        ...(showPos && canPlusOps ? {
           modifiersEnabled,
           recipesEnabled,
           allowNegativeRecipeStock,
           kitchenSectorsConfig: sectors,
         } : {}),
-        weighingScaleEnabled,
-        ...(canMpPoint ? {
+        ...(showPos && canMpPoint ? {
           mpPointEnabled,
           mpPosId: mpPosId.trim() || null,
           mpStoreId: mpStoreId.trim() || null,
@@ -84,9 +87,11 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
       });
       await refreshSession();
       toast.success(
-        recipesEnabled && (tenant?.disabledModules ?? []).includes('mod:inventory')
+        showPos && recipesEnabled && (tenant?.disabledModules ?? []).includes('mod:inventory')
           ? 'Configuración guardada · Activamos Inventario automáticamente para cargar tus insumos'
-          : 'Configuración de Hardware y Operativa guardada',
+          : mode === 'hardware'
+            ? 'Configuración de Hardware guardada'
+            : 'Funciones del POS y Carta guardadas',
       );
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'Error al guardar configuración');
@@ -128,10 +133,18 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
         <div>
           <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
             <Printer className="w-4 h-4 text-gold" />
-            Hardware de Mostrador y Operativa Avanzada
+            {mode === 'hardware'
+              ? 'Periféricos de Mostrador (Cajón, Visor y Balanza)'
+              : mode === 'pos'
+                ? 'Funciones Opcionales del POS y Carta'
+                : 'Hardware de Mostrador y Operativa Avanzada'}
           </h3>
           <p className="text-xs text-ivory/50 mt-0.5">
-            Todo es opcional y queda oculto si está desactivado para mantener tu POS limpio y veloz.
+            {mode === 'hardware'
+              ? 'Activá solo el equipamiento físico que conectás a esta PC o mostrador.'
+              : mode === 'pos'
+                ? 'Activá las funciones de venta y cocina que necesita tu negocio. Lo desactivado queda oculto.'
+                : 'Todo es opcional y queda oculto si está desactivado para mantener tu POS limpio y veloz.'}
           </p>
         </div>
         {onOpenWizard && (
@@ -148,6 +161,7 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
       <div className="p-5 space-y-5">
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         {/* 1. Cajón de dinero */}
+        {showHardware && (
         <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
@@ -195,8 +209,10 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             </div>
           )}
         </div>
+        )}
 
         {/* 2. Pantalla cliente */}
+        {showHardware && (
         <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
@@ -234,6 +250,7 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             </div>
           )}
         </div>
+        )}
 
         {/* 3. Balanzas y venta por peso */}
         <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
@@ -278,6 +295,7 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
         </div>
 
         {/* 4. Modificadores con precio */}
+        {showPos && (
         <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <Plus className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
@@ -301,8 +319,10 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             className="w-4 h-4 accent-gold cursor-pointer mt-1 disabled:opacity-40 disabled:cursor-not-allowed"
           />
         </div>
+        )}
 
         {/* 5. Recetas / Escandallos */}
+        {showPos && (
         <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
@@ -357,8 +377,10 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             </div>
           )}
         </div>
+        )}
 
         {/* 6. Mercado Pago QR / Point */}
+        {showPos && (
         <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
@@ -406,8 +428,10 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             </div>
           )}
         </div>
+        )}
 
         {/* 7. Sectores de comanda (Cocina / Barra) */}
+        {showPos && (
         <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
           <div>
             <p className="text-sm font-bold text-ivory">Sectores de comanda (Cocina / Barra)</p>
@@ -449,6 +473,7 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             </button>
           </div>
         </div>
+        )}
         </div>
 
         <div className="flex justify-end pt-2 border-t border-ivory/10">
@@ -459,7 +484,7 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50 transition-colors"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            Guardar Hardware y Operativa
+            {mode === 'hardware' ? 'Guardar Hardware' : mode === 'pos' ? 'Guardar Funciones POS' : 'Guardar Hardware y Operativa'}
           </button>
         </div>
       </div>

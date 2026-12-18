@@ -135,7 +135,7 @@ export default function SettingsPage() {
   const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
   const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
   const [activeSection, setActiveSection] = useState<
-    null | 'account' | 'business' | 'hours' | 'colors' | 'loyalty' | 'modules' | 'hardware' | 'plan' | 'devices' | 'printing' | 'integrations'
+    null | 'account' | 'business' | 'hours' | 'colors' | 'loyalty' | 'modules' | 'pos_features' | 'hardware' | 'plan' | 'devices' | 'integrations'
   >(null);
   const [showSetupWizard, setShowSetupWizard] = useState(false);
   const [wizardInitialStep, setWizardInitialStep] = useState<WizardStepId | undefined>(undefined);
@@ -151,8 +151,8 @@ export default function SettingsPage() {
       else if (hash === 'puntos') setActiveSection('loyalty');
       else if (hash === 'plan') setActiveSection('plan');
       else if (hash === 'dispositivos') setActiveSection('devices');
-      else if (hash === 'impresion') setActiveSection('printing');
-      else if (hash === 'hardware') setActiveSection('hardware');
+      else if (hash === 'impresion' || hash === 'hardware') setActiveSection('hardware');
+      else if (hash === 'pos') setActiveSection('pos_features');
       else if (hash === 'mi-cuenta') {
         setAccountTab('profile');
         setActiveSection('account');
@@ -793,9 +793,79 @@ export default function SettingsPage() {
     },
   ];
 
+  type SettingsGroupKey = 'operacion' | 'hardware' | 'negocio' | 'plan';
+
   const settingsSections = [
+    // 1. Operación del POS y Catálogo
+    {
+      id: 'pos_features' as const,
+      group: 'operacion' as SettingsGroupKey,
+      title: 'Funciones del POS y Carta',
+      desc: 'Venta por peso (kg/g/lt), modificadores con precio, recetas/escandallos, sectores de comanda y cobro QR.',
+      icon: Settings,
+      badge: (() => {
+        const count = [
+          tenant?.weighingScaleEnabled,
+          tenant?.modifiersEnabled,
+          tenant?.recipesEnabled,
+          tenant?.mpPointEnabled,
+        ].filter(Boolean).length;
+        return count > 0 ? `${count} ${count === 1 ? 'activa' : 'activas'}` : 'Opcional';
+      })(),
+      visible: user?.role === 'ADMIN',
+    },
+    {
+      id: 'modules' as const,
+      group: 'operacion' as SettingsGroupKey,
+      title: 'Módulos y Empleados',
+      desc: 'Activá o desactivá módulos por grupo y elegí qué ven tus empleados.',
+      icon: Package,
+      badge: `${moduleGroups.reduce((acc, g) => acc + g.items.filter((m) => m.active && !disabledSet.has(m.key)).length, 0)} activos`,
+      visible: true,
+    },
+    {
+      id: 'hours' as const,
+      group: 'operacion' as SettingsGroupKey,
+      title: 'Horarios, Caja y Carta Pública',
+      desc: 'Días y horarios del negocio para caja automática y pedidos en la Carta Pública.',
+      icon: Clock,
+      badge: tenant?.autoCashEnabled || tenant?.menuHoursEnabled ? 'Activo' : 'Opcional',
+      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCashRegister || subscription?.hasMenu),
+    },
+    {
+      id: 'loyalty' as const,
+      group: 'operacion' as SettingsGroupKey,
+      title: 'Puntos y Recompensas',
+      desc: 'Reglas de acumulación por monto o producto/categoría y premios canjeables en POS.',
+      icon: Award,
+      badge: 'Fidelidad',
+      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCRM || subscription?.hasPOS),
+    },
+
+    // 2. Hardware y Equipos
+    {
+      id: 'hardware' as const,
+      group: 'hardware' as SettingsGroupKey,
+      title: 'Hardware e Impresión',
+      desc: 'Impresoras térmicas, tickets PDF, cajón de dinero ESC/POS, balanza electrónica y pantalla cliente.',
+      icon: Printer,
+      badge: resolveTicketSettings(tenant).paperSize,
+      visible: true,
+    },
+    {
+      id: 'devices' as const,
+      group: 'hardware' as SettingsGroupKey,
+      title: 'Dispositivos vinculados',
+      desc: 'PCs, cajas y tablets registrados en tu comercio, quién los vinculó y reconexión.',
+      icon: MonitorSmartphone,
+      badge: resolveTicketSettings(tenant).stationName || 'Sin vincular',
+      visible: true,
+    },
+
+    // 3. Tu Negocio y Apariencia
     {
       id: 'account' as const,
+      group: 'negocio' as SettingsGroupKey,
       title: 'Comercio y Mi Cuenta',
       desc: 'Nombre, slug, dirección, foto de perfil, email, contraseña y PIN de acceso.',
       icon: Store,
@@ -804,6 +874,7 @@ export default function SettingsPage() {
     },
     {
       id: 'business' as const,
+      group: 'negocio' as SettingsGroupKey,
       title: 'Rubro y Perfil Operativo',
       desc: 'Tipo de negocio, modalidades de entrega y catálogo del POS / insumos.',
       icon: UtensilsCrossed,
@@ -818,39 +889,19 @@ export default function SettingsPage() {
       visible: user?.role === 'ADMIN',
     },
     {
-      id: 'hours' as const,
-      title: 'Horarios, Caja y Carta Pública',
-      desc: 'Días y horarios del negocio para caja automática y pedidos en la Carta Pública.',
-      icon: Clock,
-      badge: tenant?.autoCashEnabled || tenant?.menuHoursEnabled ? 'Activo' : 'Opcional',
-      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCashRegister || subscription?.hasMenu),
-    },
-    {
       id: 'colors' as const,
+      group: 'negocio' as SettingsGroupKey,
       title: 'Colores del sistema',
       desc: 'Elegí la paleta de colores principal para botones, totales e íconos en todo el sitio.',
       icon: Palette,
       badge: tenant?.themeAccentColor ? 'Personalizado' : 'Original',
       visible: user?.role === 'ADMIN',
     },
-    {
-      id: 'loyalty' as const,
-      title: 'Puntos y Recompensas',
-      desc: 'Reglas de acumulación por monto o producto/categoría y premios canjeables en POS.',
-      icon: Award,
-      badge: 'Fidelidad',
-      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCRM || subscription?.hasPOS),
-    },
-    {
-      id: 'modules' as const,
-      title: 'Módulos y Empleados',
-      desc: 'Activá o desactivá módulos por grupo y elegí qué ven tus empleados.',
-      icon: Package,
-      badge: `${moduleGroups.reduce((acc, g) => acc + g.items.filter((m) => m.active && !disabledSet.has(m.key)).length, 0)} activos`,
-      visible: true,
-    },
+
+    // 4. Plan e Integraciones
     {
       id: 'plan' as const,
+      group: 'plan' as SettingsGroupKey,
       title: 'Plan y Facturación',
       desc: 'Tu suscripción actual, comparativa de planes y upgrade por transferencia.',
       icon: CreditCard,
@@ -858,41 +909,8 @@ export default function SettingsPage() {
       visible: true,
     },
     {
-      id: 'devices' as const,
-      title: 'Dispositivos vinculados',
-      desc: 'PCs, cajas y tablets registrados en tu comercio, quién los vinculó y reconexión.',
-      icon: MonitorSmartphone,
-      badge: resolveTicketSettings(tenant).stationName || 'Sin vincular',
-      visible: true,
-    },
-    {
-      id: 'hardware' as const,
-      title: 'Hardware y Funciones POS',
-      desc: 'Cajón de dinero ESC/POS, balanzas/venta por peso, visor cliente, modificadores, recetas/escandallos, sectores y cobro QR.',
-      icon: Settings,
-      badge: (() => {
-        const count = [
-          tenant?.cashDrawerEnabled,
-          tenant?.customerDisplayEnabled,
-          tenant?.weighingScaleEnabled,
-          tenant?.modifiersEnabled,
-          tenant?.recipesEnabled,
-          tenant?.mpPointEnabled,
-        ].filter(Boolean).length;
-        return count > 0 ? `${count} ${count === 1 ? 'activa' : 'activas'}` : 'Opcional';
-      })(),
-      visible: user?.role === 'ADMIN',
-    },
-    {
-      id: 'printing' as const,
-      title: 'Impresión y Tickets',
-      desc: 'Detección de impresoras, tamaño de hoja (58mm/80mm/A4) y carpeta automática de PDFs.',
-      icon: Printer,
-      badge: resolveTicketSettings(tenant).paperSize,
-      visible: true,
-    },
-    {
       id: 'integrations' as const,
+      group: 'plan' as SettingsGroupKey,
       title: 'Integraciones',
       desc: 'WhatsApp con bot de avisos de pedidos y Facturación electrónica ARCA / AFIP.',
       icon: MessageCircle,
@@ -900,6 +918,48 @@ export default function SettingsPage() {
       visible: user?.role === 'ADMIN' && Boolean(subscription?.hasWhatsapp || subscription?.hasMenu || subscription?.hasBilling),
     },
   ].filter((s) => s.visible);
+
+  const SETTINGS_GROUPS: Array<{
+    key: SettingsGroupKey;
+    title: string;
+    subtitle: string;
+    iconBg: string;
+    borderHover: string;
+    dotCls: string;
+  }> = [
+    {
+      key: 'operacion',
+      title: 'Operación del POS y Catálogo',
+      subtitle: 'Cómo vendés, qué módulos se muestran y cómo operan tus horarios y premios',
+      iconBg: 'bg-indigo-500/15 border-indigo-500/35 text-indigo-400',
+      borderHover: 'border-indigo-500/20 hover:border-indigo-400/50',
+      dotCls: 'bg-indigo-500',
+    },
+    {
+      key: 'hardware',
+      title: 'Hardware e Impresión',
+      subtitle: 'Equipamiento físico del mostrador: impresoras, cajón de dinero, balanzas, visor y equipos',
+      iconBg: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400',
+      borderHover: 'border-emerald-500/20 hover:border-emerald-400/50',
+      dotCls: 'bg-emerald-500',
+    },
+    {
+      key: 'negocio',
+      title: 'Tu Negocio y Apariencia',
+      subtitle: 'Datos del local, perfil de rubro, cuenta de usuario y paleta de colores',
+      iconBg: 'bg-amber-500/15 border-amber-500/35 text-amber-400',
+      borderHover: 'border-amber-500/20 hover:border-amber-400/50',
+      dotCls: 'bg-amber-500',
+    },
+    {
+      key: 'plan',
+      title: 'Plan e Integraciones',
+      subtitle: 'Suscripción, facturación electrónica ARCA / AFIP y notificaciones por WhatsApp',
+      iconBg: 'bg-violet-500/15 border-violet-500/35 text-violet-400',
+      borderHover: 'border-violet-500/20 hover:border-violet-400/50',
+      dotCls: 'bg-violet-500',
+    },
+  ];
 
   const activeSectionMeta = settingsSections.find((s) => s.id === activeSection) ?? null;
 
@@ -976,38 +1036,57 @@ export default function SettingsPage() {
         )}
       </div>
 
-      {/* Hub principal de subconfiguraciones — aprovecha el viewport completo sin scroll vertical */}
+      {/* Hub principal de subconfiguraciones organizado en 4 grupos con jerarquía visual clara */}
       {activeSection === null && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-          {settingsSections.map((sec) => {
-            const Icon = sec.icon;
+        <div className="space-y-6">
+          {SETTINGS_GROUPS.map((grp) => {
+            const grpItems = settingsSections.filter((s) => s.group === grp.key);
+            if (grpItems.length === 0) return null;
             return (
-              <button
-                key={sec.id}
-                type="button"
-                onClick={() => setActiveSection(sec.id)}
-                className="group text-left rounded-2xl bg-navy-light hover:bg-white/[0.06] border border-gold/15 hover:border-gold/40 p-4 flex flex-col justify-between gap-3 transition-all active:scale-[0.99]"
-              >
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-gold/10 border border-gold/25 flex items-center justify-center text-gold flex-shrink-0">
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <span className="px-2 py-0.5 rounded-full bg-white/5 border border-ivory/10 text-[10px] font-semibold text-ivory/65 truncate max-w-[120px]">
-                      {sec.badge}
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-ivory/30 group-hover:text-gold group-hover:translate-x-0.5 transition-all" />
-                  </div>
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-ivory group-hover:text-gold transition-colors leading-snug">
-                    {sec.title}
+              <section key={grp.key} className="space-y-2.5">
+                <div className="flex items-center gap-2.5">
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${grp.dotCls}`} />
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-ivory/80">
+                    {grp.title}
                   </h3>
-                  <p className="text-[11px] text-ivory/50 mt-1 leading-relaxed line-clamp-2">
-                    {sec.desc}
-                  </p>
+                  <span className="hidden sm:inline text-[11px] text-ivory/40">
+                    · {grp.subtitle}
+                  </span>
                 </div>
-              </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                  {grpItems.map((sec) => {
+                    const Icon = sec.icon;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => setActiveSection(sec.id)}
+                        className={`group text-left rounded-2xl bg-navy-light hover:bg-white/[0.05] border p-4 flex flex-col justify-between gap-3 transition-all active:scale-[0.99] shadow-sm ${grp.borderHover}`}
+                      >
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className={`w-10 h-10 rounded-xl border flex items-center justify-center flex-shrink-0 ${grp.iconBg}`}>
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <span className="px-2 py-0.5 rounded-full bg-white/5 border border-ivory/10 text-[10px] font-semibold text-ivory/70 truncate max-w-[120px]">
+                              {sec.badge}
+                            </span>
+                            <ChevronRight className="w-4 h-4 text-ivory/30 group-hover:text-gold group-hover:translate-x-0.5 transition-all" />
+                          </div>
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-bold text-ivory group-hover:text-gold transition-colors leading-snug">
+                            {sec.title}
+                          </h4>
+                          <p className="text-[11px] text-ivory/55 mt-1 leading-relaxed line-clamp-2">
+                            {sec.desc}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
             );
           })}
         </div>
@@ -1993,9 +2072,10 @@ export default function SettingsPage() {
       {/* ── Dispositivos vinculados ────────────────────────────────────────── */}
       {activeSection === 'devices' && <LinkedDevicesCard />}
 
-      {/* ── Hardware y Funciones POS ──────────────────────────────────────── */}
-      {activeSection === 'hardware' && user?.role === 'ADMIN' && (
+      {/* ── Funciones del POS y Carta ─────────────────────────────────────── */}
+      {activeSection === 'pos_features' && user?.role === 'ADMIN' && (
         <HardwareOperationsCard
+          mode="pos"
           onOpenWizard={() => {
             setWizardInitialStep('hardware');
             setShowSetupWizard(true);
@@ -2003,8 +2083,21 @@ export default function SettingsPage() {
         />
       )}
 
-      {/* ── Impresión y Tickets ───────────────────────────────────────────── */}
-      {activeSection === 'printing' && <PrintingSettingsCard />}
+      {/* ── Hardware e Impresión (Impresoras + Tickets + Periféricos físicos) ─ */}
+      {activeSection === 'hardware' && (
+        <div className="space-y-6">
+          <PrintingSettingsCard />
+          {user?.role === 'ADMIN' && (
+            <HardwareOperationsCard
+              mode="hardware"
+              onOpenWizard={() => {
+                setWizardInitialStep('hardware');
+                setShowSetupWizard(true);
+              }}
+            />
+          )}
+        </div>
+      )}
 
       {/* ── WhatsApp Config & Bot de Pedidos (admin only) ───────────────── */}
       {activeSection === 'integrations' && user?.role === 'ADMIN' && (subscription?.hasWhatsapp || subscription?.hasMenu) && (

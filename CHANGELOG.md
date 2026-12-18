@@ -19,6 +19,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `feat(settings/ux)` (15:01) — Reorganización visual de Configuración en 4 bloques y separación limpia de "Hardware e Impresión" vs "Funciones del POS y Carta"
+- **Separación Hardware vs POS (`HardwareOperationsCard.tsx`, `settings/page.tsx`):** Agregado `mode="hardware" | "pos"` para separar lo físico (*Impresoras/Tickets*, *Cajón ESC/POS*, *Pantalla Cliente* y *Balanza*) dentro de **Hardware e Impresión**, de la lógica de venta (*Venta por peso*, *Modificadores*, *Recetas/Escandallos*, *Sectores de comanda* y *Cobro QR/Point*) dentro de **Funciones del POS y Carta**.
+- **Jerarquía visual en 4 grupos con color por categoría (`settings/page.tsx`):** Reemplazada la grilla plana uniforme por 4 secciones claramente diferenciadas con encabezados, subtítulos y acentos semánticos: **1. Operación del POS y Catálogo** (índigo), **2. Hardware e Impresión** (esmeralda), **3. Tu Negocio y Apariencia** (ámbar) y **4. Plan e Integraciones** (violeta).
+- **Archivos:** `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.
+
 ### `style(settings)` (14:56) — Aprovechamiento completo del viewport en todos los apartados de Configuración
 - **Contenedor full-width (`settings/page.tsx`):** Eliminado `max-w-5xl` al abrir cualquier sección de Configuración para ocupar el 100% del ancho disponible en pantallas desktop/widescreen.
 - **Grillas horizontales responsivas (`BusinessHoursCard.tsx`, `ThemeColorsCard.tsx`, `HardwareOperationsCard.tsx`):** En *Horarios, Caja y Carta Pública* los 3 switches pasan a 3 columnas (`xl:grid-cols-3`) y los 7 días a 2 columnas (`xl:grid-cols-2`); en *Colores* el selector y la muestra en vivo quedan lado a lado (`lg:grid-cols-2`); y en *Hardware y Funciones POS* las tarjetas se distribuyen en 2 columnas (`xl:grid-cols-2`).
