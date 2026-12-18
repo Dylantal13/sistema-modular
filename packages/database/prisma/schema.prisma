@@ -435,9 +435,12 @@ model Product {
   /// Código de barras (EAN/UPC) para escáner
   barcode     String?
   /// Venta fraccionada por peso / unidad (kg, g, lt, m) y PLU de balanza (5 dígitos)
-  sellByWeight Boolean @default(false)
-  unit         String  @default("u")
-  scalePlu     String?
+  sellByWeight     Boolean  @default(false)
+  unit             String   @default("u")
+  scalePlu         String?
+  /// Unidad de exhibición del precio en Carta (ej: 100 + "g" cuando el precio base está cargado por "kg")
+  priceDisplayQty  Decimal? @db.Decimal(10, 3)
+  priceDisplayUnit String?
   /// Grupos de modificadores / adicionales con precio: [{ id, name, required, multiSelect, maxSelect, options: [{ id, name, priceDelta }] }]
   modifierGroups Json?
   /// Precio de venta al público

@@ -12,6 +12,7 @@ import {
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getCategoryBadgeClasses } from '@/lib/color-system';
 import { ProductTagBadge } from '@/components/ui/ProductTagBadge';
+import { computeDisplayPrice, getPublicWeightPresets } from '@/lib/weight-display';
 
 interface MenuProduct {
   id: string;
@@ -33,6 +34,8 @@ interface MenuProduct {
   allowNegativeMenuStock?: boolean;
   sellByWeight?: boolean;
   unit?: string;
+  priceDisplayQty?: string | number | null;
+  priceDisplayUnit?: string | null;
   modifierGroups?: Array<{
     id: string;
     name: string;
@@ -980,10 +983,28 @@ export default function PublicCartaPage() {
                         )}
                       </div>
                       <div className="flex items-center justify-between mt-3">
-                        <span className="text-base font-extrabold text-gold tabular-nums">
-                          {fmtARS(p.price)}
-                          {p.sellByWeight && <span className="text-[11px] font-semibold text-ivory/55 ml-1">/ {p.unit || 'kg'}</span>}
-                        </span>
+                        {(() => {
+                          const dp = p.sellByWeight
+                            ? computeDisplayPrice(p.price, p.unit, p.priceDisplayQty, p.priceDisplayUnit)
+                            : null;
+                          return (
+                            <div>
+                              <span className="text-base font-extrabold text-gold tabular-nums">
+                                {fmtARS(dp ? dp.displayPrice : p.price)}
+                                {p.sellByWeight && (
+                                  <span className="text-[11px] font-semibold text-ivory/55 ml-1">
+                                    / {dp ? dp.unitLabel : (p.unit || 'kg')}
+                                  </span>
+                                )}
+                              </span>
+                              {dp?.isCustomDisplay && (
+                                <span className="block text-[10px] text-ivory/40 tabular-nums">
+                                  {fmtARS(p.price)} / {dp.baseUnitLabel}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                         {soldOut ? (
                           <span className="px-2 py-0.5 rounded-lg bg-red-500/20 text-red-400 text-[10px] font-bold">
                             Agotado
@@ -1092,21 +1113,64 @@ export default function PublicCartaPage() {
                     </div>
 
                     <div className="flex items-center justify-between mt-3">
-                      <div className="flex items-baseline gap-2 flex-wrap">
-                        {promoInfo ? (
-                          <>
-                            <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(promoInfo.finalPrice)}</span>
-                            <span className="text-xs text-ivory/40 line-through tabular-nums">{fmtARS(promoInfo.basePrice)}</span>
-                            <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-extrabold">
-                              -{promoInfo.pct}%
-                            </span>
-                          </>
-                        ) : (
-                          <span className="text-base font-extrabold text-gold tabular-nums">
-                            {fmtARS(p.price)}
-                            {p.sellByWeight && <span className="text-[11px] font-semibold text-ivory/55 ml-1">/ {p.unit || 'kg'}</span>}
-                          </span>
-                        )}
+                      <div className="flex flex-col">
+                        {(() => {
+                          const dp = p.sellByWeight
+                            ? computeDisplayPrice(
+                                promoInfo ? promoInfo.finalPrice : p.price,
+                                p.unit,
+                                p.priceDisplayQty,
+                                p.priceDisplayUnit,
+                              )
+                            : null;
+                          const dpBase = p.sellByWeight && promoInfo
+                            ? computeDisplayPrice(promoInfo.basePrice, p.unit, p.priceDisplayQty, p.priceDisplayUnit)
+                            : null;
+                          if (promoInfo) {
+                            return (
+                              <>
+                                <div className="flex items-baseline gap-2 flex-wrap">
+                                  <span className="text-base font-extrabold text-gold tabular-nums">
+                                    {fmtARS(dp ? dp.displayPrice : promoInfo.finalPrice)}
+                                    {p.sellByWeight && (
+                                      <span className="text-[11px] font-semibold text-ivory/55 ml-1">
+                                        / {dp ? dp.unitLabel : (p.unit || 'kg')}
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span className="text-xs text-ivory/40 line-through tabular-nums">
+                                    {fmtARS(dpBase ? dpBase.displayPrice : promoInfo.basePrice)}
+                                  </span>
+                                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-extrabold">
+                                    -{promoInfo.pct}%
+                                  </span>
+                                </div>
+                                {dp?.isCustomDisplay && (
+                                  <span className="text-[10px] text-ivory/40 tabular-nums">
+                                    {fmtARS(promoInfo.finalPrice)} / {dp.baseUnitLabel}
+                                  </span>
+                                )}
+                              </>
+                            );
+                          }
+                          return (
+                            <>
+                              <span className="text-base font-extrabold text-gold tabular-nums">
+                                {fmtARS(dp ? dp.displayPrice : p.price)}
+                                {p.sellByWeight && (
+                                  <span className="text-[11px] font-semibold text-ivory/55 ml-1">
+                                    / {dp ? dp.unitLabel : (p.unit || 'kg')}
+                                  </span>
+                                )}
+                              </span>
+                              {dp?.isCustomDisplay && (
+                                <span className="text-[10px] text-ivory/40 tabular-nums">
+                                  {fmtARS(p.price)} / {dp.baseUnitLabel}
+                                </span>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
                       {soldOut ? (
                         <span className="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/30 text-red-300 text-[11px] font-bold">
@@ -1215,13 +1279,30 @@ export default function PublicCartaPage() {
                         </div>
                       );
                     }
+                    const dp = selectedDish.sellByWeight
+                      ? computeDisplayPrice(
+                          selectedDish.price,
+                          selectedDish.unit,
+                          selectedDish.priceDisplayQty,
+                          selectedDish.priceDisplayUnit,
+                        )
+                      : null;
                     return (
-                      <p className="text-2xl font-extrabold text-gold mt-2 tabular-nums">
-                        {fmtARS(selectedDish.price)}
-                        {selectedDish.sellByWeight && (
-                          <span className="text-sm font-semibold text-ivory/55 ml-1.5">por {selectedDish.unit || 'kg'}</span>
+                      <div className="mt-2">
+                        <p className="text-2xl font-extrabold text-gold tabular-nums">
+                          {fmtARS(dp ? dp.displayPrice : selectedDish.price)}
+                          {selectedDish.sellByWeight && (
+                            <span className="text-sm font-semibold text-ivory/55 ml-1.5">
+                              por {dp ? dp.unitLabel : (selectedDish.unit || 'kg')}
+                            </span>
+                          )}
+                        </p>
+                        {dp?.isCustomDisplay && (
+                          <p className="text-xs text-ivory/45 tabular-nums">
+                            Referencia: {fmtARS(selectedDish.price)} por {dp.baseUnitLabel}
+                          </p>
                         )}
-                      </p>
+                      </div>
                     );
                   })()}
                 </div>
@@ -1233,20 +1314,24 @@ export default function PublicCartaPage() {
                       ¿Cuánto querés llevar? ({selectedDish.unit || 'kg'})
                     </label>
                     <div className="flex flex-wrap gap-1.5">
-                      {[0.1, 0.25, 0.5, 1].map((preset) => {
-                        const active = parseFloat(dishWeight.replace(',', '.')) === preset;
+                      {getPublicWeightPresets(
+                        selectedDish.unit,
+                        selectedDish.priceDisplayQty,
+                        selectedDish.priceDisplayUnit,
+                      ).map((preset) => {
+                        const active = Math.abs(parseFloat(dishWeight.replace(',', '.')) - preset.baseQty) < 1e-4;
                         return (
                           <button
-                            key={preset}
+                            key={`${preset.baseQty}-${preset.label}`}
                             type="button"
-                            onClick={() => setDishWeight(String(preset))}
+                            onClick={() => setDishWeight(String(preset.baseQty))}
                             className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
                               active
                                 ? 'bg-gold text-navy border-gold'
                                 : 'bg-navy border-ivory/15 text-ivory/80 hover:border-gold/40'
                             }`}
                           >
-                            {preset < 1 && (selectedDish.unit || 'kg') === 'kg' ? `${preset * 1000} g` : `${preset} ${selectedDish.unit || 'kg'}`}
+                            {preset.label}
                           </button>
                         );
                       })}

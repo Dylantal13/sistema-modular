@@ -25,6 +25,12 @@ import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getTenantProductTags, isProtectedSystemTag } from '@/lib/product-tags';
 import { ProductTagBadge, TagIcon } from '@/components/ui/ProductTagBadge';
 import { getCategoryBadgeClasses, getTagBadgeClasses, ACTION_BTN } from '@/lib/color-system';
+import {
+  computeDisplayPrice,
+  getCompatibleDisplayUnits,
+  getDefaultDisplayUnitForBase,
+  type DisplayWeightUnit,
+} from '@/lib/weight-display';
 
 interface MenuOrderItem {
   productId: string;
@@ -68,6 +74,8 @@ interface MenuItem {
   sellByWeight?: boolean;
   unit?: string;
   scalePlu?: string | null;
+  priceDisplayQty?: string | number | null;
+  priceDisplayUnit?: string | null;
   modifierGroups?: ModifierGroup[] | null;
   categoryId: string | null;
   category: { id: string; name: string } | null;
@@ -306,6 +314,8 @@ export default function CartaAdminPage() {
     sellByWeight: false,
     unit: 'u' as 'u' | 'kg' | 'g' | 'lt' | 'm',
     scalePlu: '',
+    priceDisplayQty: '',
+    priceDisplayUnit: 'g' as DisplayWeightUnit,
     modifierGroups: [] as ModifierGroup[],
     recipeRows: [] as RecipeDraftRow[],
   });
@@ -546,6 +556,7 @@ export default function CartaAdminPage() {
       isAvailable: true, trackMenuStock: false,
       menuStock: '20', menuLowStockThreshold: '5', allowNegativeMenuStock: false,
       sellByWeight: false, unit: 'u', scalePlu: '',
+      priceDisplayQty: '', priceDisplayUnit: 'g',
       modifierGroups: [],
       recipeRows: [],
     });
@@ -578,6 +589,8 @@ export default function CartaAdminPage() {
       sellByWeight: Boolean(item.sellByWeight),
       unit: (item.unit || 'u') as 'u' | 'kg' | 'g' | 'lt' | 'm',
       scalePlu: item.scalePlu ?? '',
+      priceDisplayQty: item.priceDisplayQty !== null && item.priceDisplayQty !== undefined ? String(Number(item.priceDisplayQty)) : '',
+      priceDisplayUnit: (item.priceDisplayUnit || getDefaultDisplayUnitForBase(item.unit || 'kg')) as DisplayWeightUnit,
       modifierGroups: Array.isArray(item.modifierGroups) ? item.modifierGroups : [],
       recipeRows: [],
     });
@@ -627,6 +640,14 @@ export default function CartaAdminPage() {
         sellByWeight: Boolean(dishForm.sellByWeight),
         unit: dishForm.unit || 'u',
         scalePlu: dishForm.scalePlu.trim() || null,
+        priceDisplayQty:
+          dishForm.sellByWeight && dishForm.priceDisplayQty.trim() !== '' && Number(dishForm.priceDisplayQty) > 0
+            ? Number(dishForm.priceDisplayQty)
+            : null,
+        priceDisplayUnit:
+          dishForm.sellByWeight && dishForm.priceDisplayQty.trim() !== '' && Number(dishForm.priceDisplayQty) > 0
+            ? dishForm.priceDisplayUnit
+            : null,
         ...(tenant?.modifiersEnabled ? { modifierGroups: dishForm.modifierGroups } : {}),
       };
       let savedProductId: string | null = null;
@@ -1266,12 +1287,28 @@ export default function CartaAdminPage() {
                     <h3 className="text-sm font-bold text-ivory mt-0.5">{item.name}</h3>
                     {item.description && <p className="text-xs text-ivory/55 mt-1 line-clamp-2">{item.description}</p>}
                     <div className="flex items-center justify-between gap-2 mt-2">
-                      <p className="text-base font-extrabold text-gold tabular-nums">
-                        {fmtARS(item.price)}
-                        {item.sellByWeight && (
-                          <span className="text-[11px] font-semibold text-ivory/55 ml-1">/ {item.unit || 'kg'}</span>
-                        )}
-                      </p>
+                      {(() => {
+                        const dp = item.sellByWeight
+                          ? computeDisplayPrice(item.price, item.unit, item.priceDisplayQty, item.priceDisplayUnit)
+                          : null;
+                        return (
+                          <div>
+                            <p className="text-base font-extrabold text-gold tabular-nums">
+                              {fmtARS(dp ? dp.displayPrice : item.price)}
+                              {item.sellByWeight && (
+                                <span className="text-[11px] font-semibold text-ivory/55 ml-1">
+                                  / {dp ? dp.unitLabel : (item.unit || 'kg')}
+                                </span>
+                              )}
+                            </p>
+                            {dp?.isCustomDisplay && (
+                              <p className="text-[10px] text-ivory/40 tabular-nums">
+                                Base: {fmtARS(item.price)} / {dp.baseUnitLabel}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
                       {item.trackMenuStock && (
                         <div className="inline-flex items-center gap-1 bg-white/5 border border-ivory/15 rounded-lg p-0.5">
                           <button
@@ -1908,28 +1945,85 @@ export default function CartaAdminPage() {
                   />
                 </label>
                 {dishForm.sellByWeight && (
-                  <div className="grid grid-cols-2 gap-3 pt-1 border-t border-ivory/10">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Unidad</label>
-                      <select
-                        value={dishForm.unit}
-                        onChange={(e) => setDishForm((f) => ({ ...f, unit: e.target.value as 'u' | 'kg' | 'g' | 'lt' | 'm' }))}
-                        className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
-                      >
-                        <option value="kg">Kilogramo (kg)</option>
-                        <option value="g">Gramo (g)</option>
-                        <option value="lt">Litro (lt)</option>
-                        <option value="m">Metro (m)</option>
-                      </select>
+                  <div className="space-y-3 pt-1.5 border-t border-ivory/10">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Unidad base</label>
+                        <select
+                          value={dishForm.unit}
+                          onChange={(e) => {
+                            const nextUnit = e.target.value as 'u' | 'kg' | 'g' | 'lt' | 'm';
+                            const compat = getCompatibleDisplayUnits(nextUnit);
+                            setDishForm((f) => ({
+                              ...f,
+                              unit: nextUnit,
+                              priceDisplayUnit: compat.some((c) => c.value === f.priceDisplayUnit)
+                                ? f.priceDisplayUnit
+                                : getDefaultDisplayUnitForBase(nextUnit),
+                            }));
+                          }}
+                          className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                        >
+                          <option value="kg">Kilogramo (kg)</option>
+                          <option value="g">Gramo (g)</option>
+                          <option value="lt">Litro (lt)</option>
+                          <option value="m">Metro (m)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-ivory/70 mb-1">PLU balanza (5 dígitos)</label>
+                        <input
+                          value={dishForm.scalePlu}
+                          onChange={(e) => setDishForm((f) => ({ ...f, scalePlu: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
+                          placeholder="Ej: 00123"
+                          className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs font-mono text-ivory outline-none focus:border-gold"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-ivory/70 mb-1">PLU balanza (5 dígitos)</label>
-                      <input
-                        value={dishForm.scalePlu}
-                        onChange={(e) => setDishForm((f) => ({ ...f, scalePlu: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
-                        placeholder="Ej: 00123"
-                        className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs font-mono text-ivory outline-none focus:border-gold"
-                      />
+
+                    {/* Mostrar precio en Carta por otra fracción/unidad (ej: 100g cuando se carga en kg) */}
+                    <div className="rounded-xl bg-navy/60 border border-ivory/10 p-2.5 space-y-2">
+                      <label className="block text-[11px] font-semibold text-ivory/75">
+                        Mostrar precio en Carta por <span className="font-normal text-ivory/40">(opcional · ej: 100 g)</span>
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={dishForm.priceDisplayQty}
+                          onChange={(e) => setDishForm((f) => ({ ...f, priceDisplayQty: e.target.value }))}
+                          placeholder="Ej: 100 (vacío = normal)"
+                          className="w-full bg-white/5 border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory placeholder-ivory/30 outline-none focus:border-gold [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <select
+                          value={dishForm.priceDisplayUnit}
+                          onChange={(e) => setDishForm((f) => ({ ...f, priceDisplayUnit: e.target.value as DisplayWeightUnit }))}
+                          className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none focus:border-gold"
+                        >
+                          {getCompatibleDisplayUnits(dishForm.unit).map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      {(() => {
+                        const basePriceNum = parseFloat(dishForm.price);
+                        if (!Number.isFinite(basePriceNum) || basePriceNum <= 0) return null;
+                        const preview = computeDisplayPrice(
+                          basePriceNum,
+                          dishForm.unit,
+                          dishForm.priceDisplayQty,
+                          dishForm.priceDisplayUnit,
+                        );
+                        return (
+                          <div className="flex items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-gold/10 border border-gold/25">
+                            <span className="text-ivory/75">Vista previa en Carta:</span>
+                            <span className="font-extrabold text-gold tabular-nums">
+                              {fmtARS(preview.displayPrice)} / {preview.unitLabel}
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 )}

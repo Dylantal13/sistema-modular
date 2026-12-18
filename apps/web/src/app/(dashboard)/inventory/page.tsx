@@ -15,6 +15,12 @@ import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getTenantProductTags, isProtectedSystemTag } from '@/lib/product-tags';
 import { TagIcon } from '@/components/ui/ProductTagBadge';
 import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
+import {
+  computeDisplayPrice,
+  getCompatibleDisplayUnits,
+  getDefaultDisplayUnitForBase,
+  type DisplayWeightUnit,
+} from '@/lib/weight-display';
 
 const LOW_STOCK = 8;
 const PAGE_SIZE  = 25;
@@ -30,6 +36,7 @@ interface Product {
   price: string; costPrice?: string | null; stock: number; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean; durationMin?: number | null;
   extraCategoryIds?: string[]; menuTags?: string[]; isPromo?: boolean;
   sellByWeight?: boolean; unit?: string; scalePlu?: string | null;
+  priceDisplayQty?: string | number | null; priceDisplayUnit?: string | null;
   category: Category | null;
 }
 
@@ -38,6 +45,7 @@ const EMPTY_FORM = {
   categoryId: '', extraCategoryIds: [] as string[], menuTags: [] as string[], isPromo: false,
   isService: false, isInternalSupply: false, showInMenu: false, durationMin: '',
   sellByWeight: false, unit: 'u', scalePlu: '',
+  priceDisplayQty: '', priceDisplayUnit: 'g' as DisplayWeightUnit,
 };
 
 const fmt = (n: number) =>
@@ -286,6 +294,8 @@ export default function InventoryPage() {
       sellByWeight: Boolean(p.sellByWeight),
       unit: p.unit || 'u',
       scalePlu: p.scalePlu ?? '',
+      priceDisplayQty: p.priceDisplayQty !== null && p.priceDisplayQty !== undefined ? String(Number(p.priceDisplayQty)) : '',
+      priceDisplayUnit: (p.priceDisplayUnit || getDefaultDisplayUnitForBase(p.unit || 'kg')) as DisplayWeightUnit,
     });
     setFormError(null);
     setModalOpen(true);
@@ -345,6 +355,14 @@ export default function InventoryPage() {
         sellByWeight:     Boolean(form.sellByWeight),
         unit:             (form.unit || 'u') as 'u' | 'kg' | 'g' | 'lt' | 'm',
         scalePlu:         form.scalePlu.trim() || null,
+        priceDisplayQty:
+          form.sellByWeight && form.priceDisplayQty.trim() !== '' && Number(form.priceDisplayQty) > 0
+            ? Number(form.priceDisplayQty)
+            : null,
+        priceDisplayUnit:
+          form.sellByWeight && form.priceDisplayQty.trim() !== '' && Number(form.priceDisplayQty) > 0
+            ? form.priceDisplayUnit
+            : null,
       };
       if (editTarget) {
         const prevSnapshot = {
@@ -1165,28 +1183,84 @@ export default function InventoryPage() {
                         />
                       </label>
                       {form.sellByWeight && (
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="block text-[11px] text-ivory/65 mb-1">Unidad</label>
-                            <select
-                              value={form.unit}
-                              onChange={(e) => setForm((f) => ({ ...f, unit: e.target.value }))}
-                              className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                            >
-                              <option value="kg">Kilogramo (kg)</option>
-                              <option value="g">Gramo (g)</option>
-                              <option value="lt">Litro (lt)</option>
-                              <option value="m">Metro (m)</option>
-                            </select>
+                        <div className="space-y-2.5 pt-1 border-t border-ivory/10">
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[11px] text-ivory/65 mb-1">Unidad base</label>
+                              <select
+                                value={form.unit}
+                                onChange={(e) => {
+                                  const nextUnit = e.target.value;
+                                  const compat = getCompatibleDisplayUnits(nextUnit);
+                                  setForm((f) => ({
+                                    ...f,
+                                    unit: nextUnit,
+                                    priceDisplayUnit: compat.some((c) => c.value === f.priceDisplayUnit)
+                                      ? f.priceDisplayUnit
+                                      : getDefaultDisplayUnitForBase(nextUnit),
+                                  }));
+                                }}
+                                className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                              >
+                                <option value="kg">Kilogramo (kg)</option>
+                                <option value="g">Gramo (g)</option>
+                                <option value="lt">Litro (lt)</option>
+                                <option value="m">Metro (m)</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] text-ivory/65 mb-1">PLU balanza (5 dígitos)</label>
+                              <input
+                                value={form.scalePlu}
+                                onChange={(e) => setForm((f) => ({ ...f, scalePlu: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
+                                placeholder="Ej: 00123"
+                                className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none focus:border-gold"
+                              />
+                            </div>
                           </div>
-                          <div>
-                            <label className="block text-[11px] text-ivory/65 mb-1">PLU balanza (5 dígitos)</label>
-                            <input
-                              value={form.scalePlu}
-                              onChange={(e) => setForm((f) => ({ ...f, scalePlu: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
-                              placeholder="Ej: 00123"
-                              className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none focus:border-gold"
-                            />
+
+                          <div className="rounded-lg bg-white/[0.03] border border-ivory/10 p-2 space-y-1.5">
+                            <label className="block text-[11px] font-semibold text-ivory/75">
+                              Mostrar precio en Carta por <span className="font-normal text-ivory/40">(opcional · ej: 100 g)</span>
+                            </label>
+                            <div className="grid grid-cols-2 gap-2">
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={form.priceDisplayQty}
+                                onChange={(e) => setForm((f) => ({ ...f, priceDisplayQty: e.target.value }))}
+                                placeholder="Ej: 100"
+                                className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory placeholder-ivory/30 outline-none focus:border-gold [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                              <select
+                                value={form.priceDisplayUnit}
+                                onChange={(e) => setForm((f) => ({ ...f, priceDisplayUnit: e.target.value as DisplayWeightUnit }))}
+                                className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none focus:border-gold"
+                              >
+                                {getCompatibleDisplayUnits(form.unit).map((opt) => (
+                                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                ))}
+                              </select>
+                            </div>
+                            {(() => {
+                              const basePriceNum = parseFloat(form.price);
+                              if (!Number.isFinite(basePriceNum) || basePriceNum <= 0) return null;
+                              const preview = computeDisplayPrice(
+                                basePriceNum,
+                                form.unit,
+                                form.priceDisplayQty,
+                                form.priceDisplayUnit,
+                              );
+                              return (
+                                <div className="flex items-center justify-between gap-2 text-[11px] px-2 py-1 rounded-md bg-gold/10 border border-gold/25">
+                                  <span className="text-ivory/75">Vista previa en Carta:</span>
+                                  <span className="font-extrabold text-gold tabular-nums">
+                                    {fmt(preview.displayPrice)} / {preview.unitLabel}
+                                  </span>
+                                </div>
+                              );
+                            })()}
                           </div>
                         </div>
                       )}

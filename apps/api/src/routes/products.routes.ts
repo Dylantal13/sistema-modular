@@ -31,6 +31,8 @@ const productSchema = z.object({
   sellByWeight:     z.boolean().optional(),
   unit:             z.enum(['u', 'kg', 'g', 'lt', 'm']).optional(),
   scalePlu:         z.string().trim().max(12).nullable().optional(),
+  priceDisplayQty:  z.number().positive().max(100000).nullable().optional(),
+  priceDisplayUnit: z.enum(['u', 'kg', 'g', 'lt', 'ml', 'm', 'cm']).nullable().optional(),
   modifierGroups:   z.any().nullable().optional(),
 });
 

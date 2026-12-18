@@ -19,6 +19,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `feat(carta/weight)` (18:45) — Exhibición configurable de precio por fracción/unidad en Carta (ej: cargar en kg y mostrar por 100g)
+- **Modelo y migración (`schema.prisma`, `20261218184000_product_price_display_unit/migration.sql`):** Agregados campos opcionales `priceDisplayQty` (`DECIMAL(10,3)`) y `priceDisplayUnit` (`TEXT`) en `Product` (migración idempotente `ADD COLUMN IF NOT EXISTS`). El precio base en `kg`/`lt`/`m` sigue siendo la única fuente de verdad para balanzas, stock, recetas y aumentos masivos por porcentaje.
+- **API (`menu.routes.ts`, `products.routes.ts`):** Validación y persistencia de `priceDisplayQty` y `priceDisplayUnit` en creación/edición de platos y productos, y exposición en `GET /api/menu/public/:slug` y `GET /api/menu/items`.
+- **Motor de conversión (`apps/web/src/lib/weight-display.ts`):** Conversión automática dentro de cada familia (`g↔kg`, `ml↔lt`, `cm↔m`), cálculo exacto del precio exhibido y generación de botones rápidos de peso en Carta Pública (múltiplos de la fracción configurada).
+- **UI Admin y Carta Pública (`carta/page.tsx`, `inventory/page.tsx`, `carta/[slug]/page.tsx`):** En el bloque *Venta por peso / fracción* ahora hay campo numérico + selector de unidad compatible (*"Mostrar precio en Carta por"*) con **vista previa calculada en vivo**; en Carta Pública las tarjetas y el modal muestran el precio convertido (ej: `\$2.800 / 100g`) con referencia sutil al precio base (`\$28.000 / kg`).
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261218184000_product_price_display_unit/migration.sql`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/products.routes.ts`, `apps/web/src/lib/weight-display.ts`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `style(login)` (15:46) — Accesos directos a demos en Login alineados a los 3 tipos de negocio
 - **Login (`apps/web/src/app/login/page.tsx`):** Eliminado el acceso a la demo *Híbrido* y ajustada la grilla a 3 columnas (`sm:grid-cols-3`) con los 3 rubros vigentes: **Restaurante** (`Carta QR + Mesas`), **Comercio** (`Stock + POS`) y **Servicios** (`Turnos + Abonos`).
 - **Archivos:** `apps/web/src/app/login/page.tsx`, `CHANGELOG.md`.
