@@ -16,7 +16,11 @@ import { useRealtime } from '@/context/RealtimeContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import ImageCropModal from '@/components/ui/ImageCropModal';
 import BulkPriceModal from '@/components/products/BulkPriceModal';
-import RecipeModifiersEditor, { type ModifierGroup } from '@/components/products/RecipeModifiersEditor';
+import RecipeModifiersEditor, {
+  type ModifierGroup,
+  type RecipeDraftRow,
+  convertRecipeAmountToBase,
+} from '@/components/products/RecipeModifiersEditor';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getTenantProductTags, isProtectedSystemTag } from '@/lib/product-tags';
 import { ProductTagBadge, TagIcon } from '@/components/ui/ProductTagBadge';
@@ -303,6 +307,7 @@ export default function CartaAdminPage() {
     unit: 'u' as 'u' | 'kg' | 'g' | 'lt' | 'm',
     scalePlu: '',
     modifierGroups: [] as ModifierGroup[],
+    recipeRows: [] as RecipeDraftRow[],
   });
 
   useEffect(() => {
@@ -542,6 +547,7 @@ export default function CartaAdminPage() {
       menuStock: '20', menuLowStockThreshold: '5', allowNegativeMenuStock: false,
       sellByWeight: false, unit: 'u', scalePlu: '',
       modifierGroups: [],
+      recipeRows: [],
     });
     setDishModal('new');
   };
@@ -573,6 +579,7 @@ export default function CartaAdminPage() {
       unit: (item.unit || 'u') as 'u' | 'kg' | 'g' | 'lt' | 'm',
       scalePlu: item.scalePlu ?? '',
       modifierGroups: Array.isArray(item.modifierGroups) ? item.modifierGroups : [],
+      recipeRows: [],
     });
     setDishModal(item);
   };
@@ -622,12 +629,28 @@ export default function CartaAdminPage() {
         scalePlu: dishForm.scalePlu.trim() || null,
         ...(tenant?.modifiersEnabled ? { modifierGroups: dishForm.modifierGroups } : {}),
       };
+      let savedProductId: string | null = null;
       if (dishModal === 'new') {
-        await api.post('/menu/items', payload);
+        const res = await api.post<{ id: string }>('/menu/items', payload);
+        savedProductId = res.data?.id ?? null;
         toast.success('Plato agregado a la Carta');
       } else if (dishModal) {
         await api.patch(`/menu/items/${dishModal.id}`, payload);
+        savedProductId = dishModal.id;
         toast.success('Plato actualizado');
+      }
+      if (tenant?.recipesEnabled && savedProductId) {
+        const cleanIngredients = dishForm.recipeRows
+          .filter((r) => r.ingredientId && (parseFloat(r.amount.replace(',', '.')) || 0) > 0)
+          .map((r) => {
+            const rawAmt = parseFloat(r.amount.replace(',', '.'));
+            const baseUnit = r.baseUnit || (r.inputUnit === 'g' ? 'kg' : r.inputUnit === 'ml' ? 'lt' : r.inputUnit);
+            const qty = convertRecipeAmountToBase(rawAmt, r.inputUnit, baseUnit);
+            return { ingredientId: r.ingredientId, quantity: Math.round(qty * 1000) / 1000, unit: baseUnit };
+          });
+        if (cleanIngredients.length > 0 || dishModal !== 'new') {
+          await api.put(`/products/${savedProductId}/recipe`, { ingredients: cleanIngredients }).catch(() => {});
+        }
       }
       setDishModal(null);
       loadAll(true);
@@ -1975,6 +1998,8 @@ export default function CartaAdminPage() {
               recipesEnabled={Boolean(tenant?.recipesEnabled)}
               modifierGroups={dishForm.modifierGroups}
               onChangeModifiers={(groups) => setDishForm((f) => ({ ...f, modifierGroups: groups }))}
+              recipeRows={dishForm.recipeRows}
+              onChangeRecipeRows={(rows) => setDishForm((f) => ({ ...f, recipeRows: rows }))}
             />
 
             <div className="flex items-center justify-end gap-2.5 pt-3.5 border-t border-ivory/10">

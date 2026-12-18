@@ -83,7 +83,11 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
         } : {}),
       });
       await refreshSession();
-      toast.success('Configuración de Hardware y Operativa guardada');
+      toast.success(
+        recipesEnabled && (tenant?.disabledModules ?? []).includes('mod:inventory')
+          ? 'Configuración guardada · Activamos Inventario automáticamente para cargar tus insumos'
+          : 'Configuración de Hardware y Operativa guardada',
+      );
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'Error al guardar configuración');
     } finally {

@@ -135,7 +135,7 @@ export default function SettingsPage() {
   const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
   const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
   const [activeSection, setActiveSection] = useState<
-    null | 'account' | 'business' | 'hours' | 'colors' | 'loyalty' | 'modules' | 'plan' | 'devices' | 'printing' | 'integrations'
+    null | 'account' | 'business' | 'hours' | 'colors' | 'loyalty' | 'modules' | 'hardware' | 'plan' | 'devices' | 'printing' | 'integrations'
   >(null);
   const [showSetupWizard, setShowSetupWizard] = useState(false);
   const [wizardInitialStep, setWizardInitialStep] = useState<WizardStepId | undefined>(undefined);
@@ -152,6 +152,7 @@ export default function SettingsPage() {
       else if (hash === 'plan') setActiveSection('plan');
       else if (hash === 'dispositivos') setActiveSection('devices');
       else if (hash === 'impresion') setActiveSection('printing');
+      else if (hash === 'hardware') setActiveSection('hardware');
       else if (hash === 'mi-cuenta') {
         setAccountTab('profile');
         setActiveSection('account');
@@ -863,6 +864,24 @@ export default function SettingsPage() {
       icon: MonitorSmartphone,
       badge: resolveTicketSettings(tenant).stationName || 'Sin vincular',
       visible: true,
+    },
+    {
+      id: 'hardware' as const,
+      title: 'Hardware y Funciones POS',
+      desc: 'Cajón de dinero ESC/POS, balanzas/venta por peso, visor cliente, modificadores, recetas/escandallos, sectores y cobro QR.',
+      icon: Settings,
+      badge: (() => {
+        const count = [
+          tenant?.cashDrawerEnabled,
+          tenant?.customerDisplayEnabled,
+          tenant?.weighingScaleEnabled,
+          tenant?.modifiersEnabled,
+          tenant?.recipesEnabled,
+          tenant?.mpPointEnabled,
+        ].filter(Boolean).length;
+        return count > 0 ? `${count} ${count === 1 ? 'activa' : 'activas'}` : 'Opcional';
+      })(),
+      visible: user?.role === 'ADMIN',
     },
     {
       id: 'printing' as const,
@@ -1974,18 +1993,18 @@ export default function SettingsPage() {
       {/* ── Dispositivos vinculados ────────────────────────────────────────── */}
       {activeSection === 'devices' && <LinkedDevicesCard />}
 
-      {/* ── Impresión y Tickets + Hardware y Operativa ────────────────────── */}
-      {activeSection === 'printing' && (
-        <div className="space-y-6">
-          <PrintingSettingsCard />
-          <HardwareOperationsCard
-            onOpenWizard={() => {
-              setWizardInitialStep('hardware');
-              setShowSetupWizard(true);
-            }}
-          />
-        </div>
+      {/* ── Hardware y Funciones POS ──────────────────────────────────────── */}
+      {activeSection === 'hardware' && user?.role === 'ADMIN' && (
+        <HardwareOperationsCard
+          onOpenWizard={() => {
+            setWizardInitialStep('hardware');
+            setShowSetupWizard(true);
+          }}
+        />
       )}
+
+      {/* ── Impresión y Tickets ───────────────────────────────────────────── */}
+      {activeSection === 'printing' && <PrintingSettingsCard />}
 
       {/* ── WhatsApp Config & Bot de Pedidos (admin only) ───────────────── */}
       {activeSection === 'integrations' && user?.role === 'ADMIN' && (subscription?.hasWhatsapp || subscription?.hasMenu) && (

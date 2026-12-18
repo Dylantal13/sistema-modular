@@ -1,8 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, ChefHat, SlidersHorizontal, Loader2, Save } from 'lucide-react';
-import { toast } from 'sonner';
+import { Plus, Trash2, ChefHat, SlidersHorizontal, Loader2, AlertTriangle } from 'lucide-react';
 import api from '@/lib/api';
 
 export interface ModifierOption {
@@ -19,20 +18,25 @@ export interface ModifierGroup {
   options: ModifierOption[];
 }
 
+export interface RecipeDraftRow {
+  ingredientId: string;
+  /** Valor escrito por el usuario en `inputUnit` (ej: 180 si inputUnit='g', o 2 si inputUnit='u') */
+  amount: string;
+  /** Unidad en la que el usuario ingresa la cantidad: 'u' | 'kg' | 'g' | 'lt' | 'ml' | 'm' */
+  inputUnit: 'u' | 'kg' | 'g' | 'lt' | 'ml' | 'm';
+  /** Unidad base del insumo en Inventario (para convertir g->kg / ml->lt al guardar) */
+  baseUnit?: string;
+}
+
 interface IngredientOption {
   id: string;
   name: string;
   costPrice?: string | null;
   price: string;
   stock: number;
+  sellByWeight?: boolean;
   unit?: string;
   isInternalSupply?: boolean;
-}
-
-interface RecipeRow {
-  ingredientId: string;
-  quantity: string;
-  unit: string;
 }
 
 interface RecipeModifiersEditorProps {
@@ -42,10 +46,25 @@ interface RecipeModifiersEditorProps {
   recipesEnabled: boolean;
   modifierGroups: ModifierGroup[];
   onChangeModifiers: (groups: ModifierGroup[]) => void;
+  recipeRows: RecipeDraftRow[];
+  onChangeRecipeRows: (rows: RecipeDraftRow[]) => void;
 }
 
 const fmtARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
+
+/** Convierte la cantidad ingresada por el usuario a la unidad base del insumo (para costo y descuento de stock) */
+export function convertRecipeAmountToBase(
+  amount: number,
+  inputUnit: RecipeDraftRow['inputUnit'],
+  ingredientBaseUnit: string,
+): number {
+  const base = (ingredientBaseUnit || 'u').toLowerCase();
+  if (base === 'kg' && inputUnit === 'g') return amount / 1000;
+  if (base === 'g' && inputUnit === 'kg') return amount * 1000;
+  if (base === 'lt' && inputUnit === 'ml') return amount / 1000;
+  return amount;
+}
 
 export default function RecipeModifiersEditor({
   productId,
@@ -54,17 +73,17 @@ export default function RecipeModifiersEditor({
   recipesEnabled,
   modifierGroups,
   onChangeModifiers,
+  recipeRows,
+  onChangeRecipeRows,
 }: RecipeModifiersEditorProps) {
   const [newGroupName, setNewGroupName] = useState('');
   const [ingredientsCatalog, setIngredientsCatalog] = useState<IngredientOption[]>([]);
-  const [recipeRows, setRecipeRows] = useState<RecipeRow[]>([]);
   const [loadingRecipe, setLoadingRecipe] = useState(false);
-  const [savingRecipe, setSavingRecipe] = useState(false);
 
   useEffect(() => {
     if (!recipesEnabled) return;
     api
-      .get<IngredientOption[] | { data: IngredientOption[] }>('/products?limit=200')
+      .get<IngredientOption[] | { data: IngredientOption[] }>('/products?limit=250')
       .then((r) => {
         const list = Array.isArray(r.data) ? r.data : (Array.isArray(r.data?.data) ? r.data.data : []);
         setIngredientsCatalog(list.filter((p) => p.id !== productId));
@@ -73,24 +92,30 @@ export default function RecipeModifiersEditor({
   }, [recipesEnabled, productId]);
 
   useEffect(() => {
-    if (!recipesEnabled || !productId) {
-      setRecipeRows([]);
-      return;
-    }
+    if (!recipesEnabled || !productId) return;
     setLoadingRecipe(true);
     api
       .get<{ ingredients: Array<{ ingredientId: string; quantity: number; unit: string }> }>(`/products/${productId}/recipe`)
       .then((r) => {
-        setRecipeRows(
-          (r.data.ingredients ?? []).map((i) => ({
-            ingredientId: i.ingredientId,
-            quantity: String(i.quantity),
-            unit: i.unit || 'u',
-          })),
+        onChangeRecipeRows(
+          (r.data.ingredients ?? []).map((i) => {
+            const baseUnit = (i.unit || 'u').toLowerCase();
+            // Si está en kg y es menor a 1 kg, mostrarlo cómodamente en gramos
+            if (baseUnit === 'kg' && i.quantity > 0 && i.quantity < 1) {
+              return { ingredientId: i.ingredientId, amount: String(Math.round(i.quantity * 1000)), inputUnit: 'g', baseUnit };
+            }
+            if (baseUnit === 'lt' && i.quantity > 0 && i.quantity < 1) {
+              return { ingredientId: i.ingredientId, amount: String(Math.round(i.quantity * 1000)), inputUnit: 'ml', baseUnit };
+            }
+            const safeUnit: RecipeDraftRow['inputUnit'] =
+              baseUnit === 'kg' || baseUnit === 'g' || baseUnit === 'lt' || baseUnit === 'm' ? baseUnit : 'u';
+            return { ingredientId: i.ingredientId, amount: String(i.quantity), inputUnit: safeUnit, baseUnit };
+          }),
         );
       })
-      .catch(() => setRecipeRows([]))
+      .catch(() => {})
       .finally(() => setLoadingRecipe(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recipesEnabled, productId]);
 
   if (!modifiersEnabled && !recipesEnabled) return null;
@@ -119,34 +144,19 @@ export default function RecipeModifiersEditor({
     onChangeModifiers(modifierGroups.filter((_, i) => i !== idx));
   };
 
-  const recipeCost = recipeRows.reduce((sum, row) => {
+  const getRowCost = (row: RecipeDraftRow): number => {
     const ref = ingredientsCatalog.find((c) => c.id === row.ingredientId);
-    const qty = parseFloat(row.quantity) || 0;
-    const unitCost = Number(ref?.costPrice ?? ref?.price ?? 0);
-    return sum + qty * unitCost;
-  }, 0);
+    if (!ref) return 0;
+    const rawAmt = parseFloat(row.amount.replace(',', '.')) || 0;
+    const baseQty = convertRecipeAmountToBase(rawAmt, row.inputUnit, ref.unit || 'u');
+    const unitCost = Number(ref.costPrice ?? ref.price ?? 0);
+    return baseQty * unitCost;
+  };
+
+  const recipeCost = recipeRows.reduce((sum, row) => sum + getRowCost(row), 0);
   const marginAmount = salePrice - recipeCost;
   const marginPct = salePrice > 0 ? Math.round((marginAmount / salePrice) * 1000) / 10 : 0;
-
-  const handleSaveRecipe = async () => {
-    if (!productId) return;
-    setSavingRecipe(true);
-    try {
-      const cleanRows = recipeRows
-        .filter((r) => r.ingredientId && (parseFloat(r.quantity) || 0) > 0)
-        .map((r) => ({
-          ingredientId: r.ingredientId,
-          quantity: parseFloat(r.quantity),
-          unit: r.unit || 'u',
-        }));
-      await api.put(`/products/${productId}/recipe`, { ingredients: cleanRows });
-      toast.success('Receta / escandallo guardado y costo actualizado');
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'No se pudo guardar la receta');
-    } finally {
-      setSavingRecipe(false);
-    }
-  };
+  const sellingBelowCost = recipeRows.length > 0 && salePrice > 0 && salePrice < recipeCost;
 
   return (
     <div className="space-y-4 pt-2">
@@ -254,87 +264,145 @@ export default function RecipeModifiersEditor({
         </div>
       )}
 
-      {/* RECETAS / ESCANDALLOS */}
+      {/* RECETAS / ESCANDALLOS (funciona tanto al crear plato nuevo como al editar) */}
       {recipesEnabled && (
-        <div className="rounded-2xl bg-white/[0.03] border border-ivory/10 p-3.5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
-              <ChefHat className="w-3.5 h-3.5 text-orange-400" />
-              Receta / Escandallo (insumos)
-            </p>
-            {productId && recipeRows.length > 0 && (
-              <span className="text-[11px] font-bold text-emerald-400 tabular-nums">
-                Costo: {fmtARS(recipeCost)} · Margen: {marginPct}%
-              </span>
-            )}
+        <div className="rounded-2xl bg-white/[0.03] border border-orange-500/25 p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
+                <ChefHat className="w-3.5 h-3.5 text-orange-400" />
+                Receta / Escandallo (insumos de Inventario)
+              </p>
+              <p className="text-[11px] text-ivory/50">
+                Elegí los insumos que integran este plato. El costo se calcula automáticamente desde Inventario y Compras.
+              </p>
+            </div>
           </div>
 
-          {!productId ? (
-            <p className="text-[11px] text-ivory/50">
-              Guardá primero el plato y luego abrilo en <strong>Editar</strong> para vincular sus insumos y calcular el margen automáticamente.
-            </p>
-          ) : loadingRecipe ? (
+          {loadingRecipe ? (
             <div className="py-3 flex justify-center"><Loader2 className="w-4 h-4 animate-spin text-gold" /></div>
           ) : (
             <div className="space-y-2">
-              {recipeRows.map((row, idx) => (
-                <div key={idx} className="flex items-center gap-1.5">
-                  <select
-                    value={row.ingredientId}
-                    onChange={(e) => {
-                      const chosen = ingredientsCatalog.find((c) => c.id === e.target.value);
-                      setRecipeRows((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, ingredientId: e.target.value, unit: chosen?.unit || 'u' } : r)),
-                      );
-                    }}
-                    className="flex-1 bg-navy border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
-                  >
-                    <option value="">Elegir insumo del Inventario...</option>
-                    {ingredientsCatalog.map((ing) => (
-                      <option key={ing.id} value={ing.id}>
-                        {ing.name} (stock: {ing.stock} {ing.unit || 'u'})
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    step="0.001"
-                    min="0.001"
-                    value={row.quantity}
-                    onChange={(e) =>
-                      setRecipeRows((prev) => prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)))
-                    }
-                    placeholder="Cant."
-                    className="w-20 bg-white/5 border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory tabular-nums outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setRecipeRows((prev) => prev.filter((_, i) => i !== idx))}
-                    className="text-red-400 hover:text-red-300"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
+              {recipeRows.map((row, idx) => {
+                const chosen = ingredientsCatalog.find((c) => c.id === row.ingredientId);
+                const baseUnit = (chosen?.unit || 'u').toLowerCase();
+                const isWeighted = Boolean(chosen?.sellByWeight || baseUnit === 'kg' || baseUnit === 'g' || baseUnit === 'lt' || baseUnit === 'm');
+                const lineCost = getRowCost(row);
+                return (
+                  <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-navy/60 border border-ivory/10 rounded-xl p-2">
+                    <select
+                      value={row.ingredientId}
+                      onChange={(e) => {
+                        const ing = ingredientsCatalog.find((c) => c.id === e.target.value);
+                        const u = (ing?.unit || 'u').toLowerCase();
+                        const defaultInputUnit: RecipeDraftRow['inputUnit'] =
+                          u === 'kg' ? 'g' : u === 'lt' ? 'ml' : (u === 'g' || u === 'm' ? u : 'u');
+                        const defaultAmt = u === 'kg' || u === 'lt' ? '100' : '1';
+                        onChangeRecipeRows(
+                          recipeRows.map((r, i) =>
+                            i === idx ? { ...r, ingredientId: e.target.value, inputUnit: defaultInputUnit, amount: defaultAmt, baseUnit: u } : r,
+                          ),
+                        );
+                      }}
+                      className="flex-1 min-w-[160px] bg-navy border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                    >
+                      <option value="">Elegir insumo del Inventario...</option>
+                      {ingredientsCatalog.map((ing) => {
+                        const c = Number(ing.costPrice ?? ing.price ?? 0);
+                        return (
+                          <option key={ing.id} value={ing.id}>
+                            {ing.name} · {fmtARS(c)}/{ing.unit || 'u'} (stock: {ing.stock})
+                          </option>
+                        );
+                      })}
+                    </select>
 
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setRecipeRows((prev) => [...prev, { ingredientId: '', quantity: '1', unit: 'u' }])}
-                  className="text-xs font-semibold text-gold hover:underline inline-flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Agregar insumo
-                </button>
-                <button
-                  type="button"
-                  disabled={savingRecipe}
-                  onClick={handleSaveRecipe}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold disabled:opacity-50"
-                >
-                  {savingRecipe ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                  Guardar receta
-                </button>
-              </div>
+                    <input
+                      type="number"
+                      step={isWeighted ? '0.01' : '1'}
+                      min="0.001"
+                      value={row.amount}
+                      onChange={(e) =>
+                        onChangeRecipeRows(
+                          recipeRows.map((r, i) => (i === idx ? { ...r, amount: e.target.value } : r)),
+                        )
+                      }
+                      placeholder={isWeighted ? 'Peso' : 'Cant.'}
+                      className="w-20 bg-white/5 border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory tabular-nums outline-none focus:border-gold"
+                    />
+
+                    {isWeighted ? (
+                      <select
+                        value={row.inputUnit}
+                        onChange={(e) =>
+                          onChangeRecipeRows(
+                            recipeRows.map((r, i) =>
+                              i === idx ? { ...r, inputUnit: e.target.value as RecipeDraftRow['inputUnit'] } : r,
+                            ),
+                          )
+                        }
+                        className="w-16 bg-navy border border-ivory/15 rounded-lg px-1.5 py-1.5 text-xs font-bold text-gold outline-none"
+                      >
+                        {(baseUnit === 'kg' || baseUnit === 'g') && (
+                          <>
+                            <option value="g">g</option>
+                            <option value="kg">kg</option>
+                          </>
+                        )}
+                        {baseUnit === 'lt' && (
+                          <>
+                            <option value="ml">ml</option>
+                            <option value="lt">lt</option>
+                          </>
+                        )}
+                        {baseUnit === 'm' && <option value="m">m</option>}
+                      </select>
+                    ) : (
+                      <span className="px-2 text-[11px] font-bold text-ivory/55">u.</span>
+                    )}
+
+                    <span className="min-w-[64px] text-right text-xs font-bold text-gold tabular-nums">
+                      {fmtARS(lineCost)}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => onChangeRecipeRows(recipeRows.filter((_, i) => i !== idx))}
+                      className="p-1 text-red-400 hover:text-red-300"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => onChangeRecipeRows([...recipeRows, { ingredientId: '', amount: '1', inputUnit: 'u' }])}
+                className="text-xs font-semibold text-gold hover:underline inline-flex items-center gap-1 pt-0.5"
+              >
+                <Plus className="w-3.5 h-3.5" /> Agregar insumo a la receta
+              </button>
+
+              {recipeRows.length > 0 && (
+                <div className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                  sellingBelowCost
+                    ? 'bg-red-500/15 border-red-500/35 text-red-300'
+                    : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                }`}>
+                  <div className="flex items-center gap-2">
+                    {sellingBelowCost && <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />}
+                    <span>
+                      Costo estimado del plato: <strong className="tabular-nums">{fmtARS(recipeCost)}</strong>
+                    </span>
+                  </div>
+                  <span className="font-extrabold tabular-nums">
+                    {sellingBelowCost
+                      ? `¡Por debajo del costo! (${fmtARS(marginAmount)})`
+                      : `Margen: ${fmtARS(marginAmount)} (${marginPct}%)`}
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>

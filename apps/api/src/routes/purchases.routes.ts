@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { recalculateRecipeCostsForIngredientsTx } from '../lib/recipe-stock';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
@@ -120,6 +121,15 @@ router.post('/', async (req: Request, res: Response) => {
           }),
         ),
       );
+
+      // Si cambió el costo de insumos, recalcular automáticamente el costo real de los platos con receta
+      if (updateCostPrice) {
+        await recalculateRecipeCostsForIngredientsTx(
+          tx,
+          tenantId,
+          items.map((i) => i.productId),
+        );
+      }
 
       return p;
     });

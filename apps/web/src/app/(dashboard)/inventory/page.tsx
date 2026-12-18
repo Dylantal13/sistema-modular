@@ -27,14 +27,14 @@ interface ProductsResponse {
 interface Category { id: string; name: string; _count?: { products: number }; }
 interface Product {
   id: string; name: string; sku: string | null; description: string | null; imageUrl?: string | null;
-  price: string; stock: number; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean; durationMin?: number | null;
+  price: string; costPrice?: string | null; stock: number; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean; durationMin?: number | null;
   extraCategoryIds?: string[]; menuTags?: string[]; isPromo?: boolean;
   sellByWeight?: boolean; unit?: string; scalePlu?: string | null;
   category: Category | null;
 }
 
 const EMPTY_FORM = {
-  name: '', sku: '', description: '', imageUrl: '', price: '', stock: '0',
+  name: '', sku: '', description: '', imageUrl: '', price: '', costPrice: '', stock: '0',
   categoryId: '', extraCategoryIds: [] as string[], menuTags: [] as string[], isPromo: false,
   isService: false, isInternalSupply: false, showInMenu: false, durationMin: '',
   sellByWeight: false, unit: 'u', scalePlu: '',
@@ -269,7 +269,7 @@ export default function InventoryPage() {
     setEditTarget(p);
     setForm({
       name: p.name, sku: p.sku ?? '', description: p.description ?? '', imageUrl: p.imageUrl ?? '',
-      price: String(parseFloat(p.price)), stock: String(p.stock), categoryId: p.category?.id ?? '',
+      price: String(parseFloat(p.price)), costPrice: p.costPrice ? String(parseFloat(p.costPrice)) : '', stock: String(p.stock), categoryId: p.category?.id ?? '',
       extraCategoryIds: p.extraCategoryIds ?? [],
       menuTags: p.menuTags ?? [],
       isPromo: Boolean(p.isPromo),
@@ -324,6 +324,7 @@ export default function InventoryPage() {
         description:      form.description.trim() || undefined,
         imageUrl:         form.imageUrl.trim() || null,
         price:            form.price ? parseFloat(form.price) : 0,
+        ...(form.costPrice !== '' ? { costPrice: parseFloat(form.costPrice) } : {}),
         stock:            form.isService ? 0 : (parseInt(form.stock) || 0),
         categoryId:       form.categoryId || null,
         extraCategoryIds: form.extraCategoryIds,
@@ -850,8 +851,8 @@ export default function InventoryPage() {
                   </div>
                 </div>
 
-                {/* Price + Stock row */}
-                <div className="grid grid-cols-2 gap-3">
+                {/* Price + Cost + Stock row */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">
                       {form.sellByWeight ? `Precio ($ / ${form.unit || 'kg'}) *` : 'Precio *'}
@@ -869,6 +870,29 @@ export default function InventoryPage() {
                       />
                       {form.sellByWeight && (
                         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-gold">
+                          /{form.unit || 'kg'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">
+                      {form.sellByWeight ? `Costo ($ / ${form.unit || 'kg'})` : 'Costo ($)'}
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ivory/30 text-sm pointer-events-none">$</span>
+                      <input
+                        type="number" min={0}
+                        value={form.costPrice}
+                        onChange={(e) => setForm((f) => ({ ...f, costPrice: e.target.value }))}
+                        className={`w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl pl-7 py-2 outline-none focus:border-gold/50 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                          form.sellByWeight ? 'pr-12' : 'pr-3.5'
+                        }`}
+                        placeholder="Opcional"
+                        title="Se actualiza automáticamente al registrar Compras y se usa para calcular el costo de Recetas/Escandallos"
+                      />
+                      {form.sellByWeight && (
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-ivory/50">
                           /{form.unit || 'kg'}
                         </span>
                       )}

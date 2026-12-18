@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { realtimeBus } from '../lib/realtime';
+import { recalculateRecipeCostsForIngredientsTx } from '../lib/recipe-stock';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 
@@ -355,6 +356,9 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
         : {}),
     };
     const updated = await prisma.product.update({ where: { id: req.params.id }, data: cleanData });
+    if (data.costPrice !== undefined) {
+      await recalculateRecipeCostsForIngredientsTx(prisma, tenantId, [updated.id]).catch(() => {});
+    }
     await prisma.auditLog.create({
       data: {
         tenantId,

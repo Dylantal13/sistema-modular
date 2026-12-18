@@ -89,3 +89,47 @@ export async function deductRecipeIngredientsTx(
 
   return { deductedCount, lowStockWarnings };
 }
+
+/**
+ * Recalcula automáticamente `costPrice` de todos los platos/productos que usan alguno de los
+ * insumos indicados en `ingredientIds` (por ejemplo al registrar una Compra o editar un costo).
+ */
+export async function recalculateRecipeCostsForIngredientsTx(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  ingredientIds: string[],
+): Promise<number> {
+  const uniqueIds = Array.from(new Set(ingredientIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return 0;
+
+  const affectedLinks = await tx.recipeIngredient.findMany({
+    where: { tenantId, ingredientId: { in: uniqueIds } },
+    select: { productId: true },
+  });
+  const affectedProductIds = Array.from(new Set(affectedLinks.map((l) => l.productId)));
+  if (affectedProductIds.length === 0) return 0;
+
+  const allRecipeRows = await tx.recipeIngredient.findMany({
+    where: { tenantId, productId: { in: affectedProductIds } },
+    include: {
+      ingredient: { select: { costPrice: true, price: true } },
+    },
+  });
+
+  const costByProduct = new Map<string, number>();
+  for (const row of allRecipeRows) {
+    const unitCost = Number(row.ingredient.costPrice ?? row.ingredient.price ?? 0);
+    const lineCost = Number(row.quantity) * unitCost;
+    costByProduct.set(row.productId, (costByProduct.get(row.productId) ?? 0) + lineCost);
+  }
+
+  await Promise.all(
+    affectedProductIds.map((pid) =>
+      tx.product.update({
+        where: { id: pid },
+        data: { costPrice: Math.round((costByProduct.get(pid) ?? 0) * 100) / 100 },
+      }),
+    ),
+  );
+  return affectedProductIds.length;
+}

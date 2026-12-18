@@ -477,6 +477,15 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
     const nextAutoCashEnabled = Boolean(nextAutoCashOpen || nextAutoCashClose);
     const autoCashTouched = d.autoCashEnabled !== undefined || d.autoCashOpenEnabled !== undefined || d.autoCashCloseEnabled !== undefined;
 
+    // Si se activan Recetas / Escandallos, habilitar Inventario automáticamente para cargar insumos y costos
+    let finalDisabledModules = resolvedDisabledModules;
+    if (d.recipesEnabled === true) {
+      const baseDisabled = finalDisabledModules ?? currentTenant?.disabledModules ?? [];
+      if (baseDisabled.includes('mod:inventory')) {
+        finalDisabledModules = baseDisabled.filter((m) => m !== 'mod:inventory');
+      }
+    }
+
     const updated = await prisma.tenant.update({
       where: { id: tenantId },
       data: {
@@ -484,7 +493,7 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.slug !== undefined ? { slug: d.slug } : {}),
         ...(d.phone !== undefined ? { phone: d.phone || null } : {}),
         ...(d.address !== undefined ? { address: d.address || null } : {}),
-        ...(resolvedDisabledModules !== undefined ? { disabledModules: resolvedDisabledModules } : {}),
+        ...(finalDisabledModules !== undefined ? { disabledModules: finalDisabledModules } : {}),
         ...(d.employeeAllowedModules !== undefined ? { employeeAllowedModules: d.employeeAllowedModules } : {}),
         ...(resolvedOperatesWithTables !== undefined ? { operatesWithTables: resolvedOperatesWithTables } : {}),
         ...(nextDeliveryModes !== undefined ? { deliveryModes: nextDeliveryModes } : {}),
