@@ -19,6 +19,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `fix(db)` (12:01) — Fix de nombre de tabla en migración `update_pro_plan_price_80k` (`platform_billing_config`) y auto-resolve en `Dockerfile.api`
+- **Fix de migración SQL (`20261218145000_update_pro_plan_price_80k/migration.sql`):** Corregido el nombre de tabla `"platform_billing_configs"` → `"platform_billing_config"` (singular según `@@map("platform_billing_config")`) con chequeo defensivo `to_regclass(...)`.
+- **Recuperación automática en Dokploy (`Dockerfile.api`):** Agregado `prisma migrate resolve --rolled-back 20261218145000_update_pro_plan_price_80k || true` antes de `prisma migrate deploy` para destrabar automáticamente el deploy si quedó marcada como fallida.
+- **Verificación:** `npm run build --workspace=apps/api` y `next build` (58/58 rutas en `apps/web`) compilados con 0 errores.
+- **Archivos:** `packages/database/prisma/migrations/20261218145000_update_pro_plan_price_80k/migration.sql`, `Dockerfile.api`, `CHANGELOG.md`.
+
 ### `feat(catalog/tags)` (11:54) — Etiquetas de advertencia protegidas con ícono propio, precio dinámico por unidad de peso y limpieza del Asistente Inicial
 - **7 etiquetas protegidas no eliminables con ícono/color propio (`product-tags.ts`, `color-system.ts`, `ProductTagBadge.tsx`):** `Sin TACC` (`WheatOff`), `Vegano` (`Leaf`), `Vegetariano` (`Sprout`), `Sin Lactosa` (`MilkOff`), `Sin Azúcar` (`HeartPulse`), `Picante` (`Flame`) y `Con Alérgenos` (`AlertTriangle`) quedan fijas sin botón `×` (igual que la categoría `Promociones`) y se muestran con su indicador distintivo en Carta Digital QR, Carta Pública, POS e Inventario.
 - **Precio dinámico por unidad de medida (`carta/page.tsx`, `inventory/page.tsx`):** Al tildar *"Venta por peso / fracción"*, el campo de precio actualiza automáticamente su etiqueta (`Precio ($ / kg) *`, `Precio ($ / g) *`, `Precio ($ / lt) *`, `Precio ($ / m) *`) y muestra el sufijo `/unidad` dentro del campo.
