@@ -283,12 +283,11 @@ export default function LoginPage() {
             <p className="text-[11px] font-semibold text-ivory/50 text-center">
               ¿Querés probarlo? Ingresá a un negocio demo por rubro
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {([
-                { profile: 'GASTRONOMY', label: 'Gastronomía',   sub: 'Bistró + Mesas',   icon: UtensilsCrossed },
-                { profile: 'RETAIL',     label: 'Ferretería',    sub: 'Stock + POS',      icon: Wrench },
-                { profile: 'SERVICES',   label: 'Servicios',     sub: 'Turnos + Abonos',  icon: Scissors },
-                { profile: 'HYBRID',     label: 'Híbrido',       sub: 'Café + Tienda',    icon: Coffee },
+                { profile: 'GASTRONOMY', label: 'Restaurante', sub: 'Carta QR + Mesas', icon: UtensilsCrossed },
+                { profile: 'RETAIL',     label: 'Comercio',    sub: 'Stock + POS',      icon: Wrench },
+                { profile: 'SERVICES',   label: 'Servicios',   sub: 'Turnos + Abonos',  icon: Scissors },
               ] as const).map((d) => (
                 <button
                   key={d.profile}

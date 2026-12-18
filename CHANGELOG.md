@@ -19,6 +19,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `style(login)` (15:46) — Accesos directos a demos en Login alineados a los 3 tipos de negocio
+- **Login (`apps/web/src/app/login/page.tsx`):** Eliminado el acceso a la demo *Híbrido* y ajustada la grilla a 3 columnas (`sm:grid-cols-3`) con los 3 rubros vigentes: **Restaurante** (`Carta QR + Mesas`), **Comercio** (`Stock + POS`) y **Servicios** (`Turnos + Abonos`).
+- **Archivos:** `apps/web/src/app/login/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(profiles/gastro)` (15:45) — Separación estricta Gastronomía (Carta QR vs Insumos) y simplificación a 3 tipos de negocio
 - **Carta Pública exclusiva de Carta QR en Gastronomía (`menu.routes.ts`):** En `GET /api/menu/public/:slug` y `POST /api/menu/public/:slug/orders`, los negocios con perfil `GASTRONOMY` muestran y aceptan pedidos únicamente de ítems `scope: 'MENU'` (nunca mezclan artículos de Inventario).
 - **Inventario 100% Insumos en Gastronomía (`products.routes.ts`, `inventory/page.tsx`, `auth.routes.ts`):** Desaparece "Productos de Venta" (pestañas, columna Tipo, toggle Venta/Insumo y checkbox "Publicar en Carta Digital QR") cuando el perfil es `GASTRONOMY`; el backend y la UI fuerzan `isInternalSupply: true` y muestran la columna `Costo` para Compras y Recetas/Escandallos. Seed de `Bistró Demo` actualizado con bebidas en `MENU` e insumos internos reales en `INVENTORY`.
