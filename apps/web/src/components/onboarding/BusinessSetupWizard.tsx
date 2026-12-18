@@ -21,6 +21,7 @@ import {
 } from '@/lib/ticket-printer';
 import { getOrCreateBrowserDeviceKey } from '@/components/settings/LinkedDevicesCard';
 import { getDefaultTagsForProfile, getTenantProductTags } from '@/lib/product-tags';
+import { normalizePlanKey, PLAN_TIER_RANK } from '@/lib/plan-catalog';
 
 type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 type ShiftRange = { open: string; close: string };
@@ -94,6 +95,10 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
   const { uiMode, setUiMode } = useUiMode();
 
   const isMenuOnly = Boolean(subscription?.hasMenu && !subscription?.hasPOS);
+  const tierRank = PLAN_TIER_RANK[normalizePlanKey(subscription?.plan)];
+  const canCashDrawer = Boolean(subscription?.hasPOS);
+  const canPlusOps = tierRank >= 2;
+  const canMpPoint = Boolean(subscription?.hasPaymentGateway || tierRank >= 3);
 
   // Step 1: Datos del comercio
   const [storeName, setStoreName] = useState(tenant?.name ?? '');
@@ -343,7 +348,6 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
         if (subscription?.hasMenu) {
           payload.menuHoursEnabled = useHours ? menuHoursEnabled : false;
           payload.menuOrderCutoffMinutes = Math.max(0, Math.min(240, Math.floor(Number(menuOrderCutoffMinutes) || 0)));
-          payload.menuTheme = menuTheme;
         }
       }
       payload.customProductTags = tagsTouched ? customTags : getDefaultTagsForProfile(businessProfile);
@@ -354,14 +358,20 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
         payload.ticketAutoSavePdf = ticketAutoSavePdf;
       }
 
-      payload.cashDrawerEnabled = cashDrawerEnabled;
-      payload.cashDrawerAutoOpen = cashDrawerAutoOpen;
-      payload.customerDisplayEnabled = customerDisplayEnabled;
+      if (canCashDrawer) {
+        payload.cashDrawerEnabled = cashDrawerEnabled;
+        payload.cashDrawerAutoOpen = cashDrawerAutoOpen;
+      }
       payload.weighingScaleEnabled = weighingScaleEnabled;
-      payload.modifiersEnabled = modifiersEnabled;
-      payload.recipesEnabled = recipesEnabled;
-      payload.allowNegativeRecipeStock = allowNegativeRecipeStock;
-      payload.mpPointEnabled = mpPointEnabled;
+      if (canPlusOps) {
+        payload.customerDisplayEnabled = customerDisplayEnabled;
+        payload.modifiersEnabled = modifiersEnabled;
+        payload.recipesEnabled = recipesEnabled;
+        payload.allowNegativeRecipeStock = allowNegativeRecipeStock;
+      }
+      if (canMpPoint) {
+        payload.mpPointEnabled = mpPointEnabled;
+      }
 
       await api.patch('/auth/tenant', payload);
 
@@ -927,32 +937,6 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                 </div>
               </div>
 
-              {subscription?.hasMenu && (
-                <div className="pt-3 border-t border-ivory/10 space-y-2.5">
-                  <p className="text-xs font-bold text-ivory">Tema de tu Carta Digital Pública</p>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {([
-                      { id: 'DARK' as const, label: 'Modo Oscuro', desc: 'Fondo oscuro elegante' },
-                      { id: 'LIGHT' as const, label: 'Modo Claro', desc: 'Fondo claro de alto contraste' },
-                    ]).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setMenuTheme(opt.id)}
-                        className={`text-left p-3 rounded-xl border transition-all ${
-                          menuTheme === opt.id
-                            ? 'bg-gold/12 border-gold text-ivory'
-                            : 'bg-navy/60 border-ivory/10 text-ivory/65'
-                        }`}
-                      >
-                        <p className="text-xs font-bold">{opt.label}</p>
-                        <p className="text-[10px] text-ivory/50 mt-0.5">{opt.desc}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               <div className="pt-3 border-t border-ivory/10 space-y-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <p className="text-xs font-bold text-ivory">Etiquetas de productos (adaptadas a tu rubro)</p>
@@ -1073,7 +1057,12 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                     <div className="flex items-start gap-2.5">
                       <Wallet className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                       <div>
-                        <p className="text-xs font-bold text-ivory">Cajón de dinero físico (conectado a la impresora térmica)</p>
+                        <p className="text-xs font-bold text-ivory flex items-center gap-1.5 flex-wrap">
+                          Cajón de dinero físico (conectado a la impresora térmica)
+                          {!canCashDrawer && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">Plan Inicial+</span>
+                          )}
+                        </p>
                         <p className="text-[11px] text-ivory/55 mt-0.5">
                           <strong>Qué implica:</strong> agrega el botón <em>Abrir cajón</em> en POS/Caja (registrado en auditoría) y envía pulso ESC/POS por RJ11.
                         </p>
@@ -1081,9 +1070,10 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                     </div>
                     <input
                       type="checkbox"
-                      checked={cashDrawerEnabled}
+                      disabled={!canCashDrawer}
+                      checked={canCashDrawer && cashDrawerEnabled}
                       onChange={(e) => setCashDrawerEnabled(e.target.checked)}
-                      className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                      className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                     />
                   </label>
                   {cashDrawerEnabled && (
@@ -1104,7 +1094,12 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                   <div className="flex items-start gap-2.5">
                     <Monitor className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
                     <div>
-                      <p className="text-xs font-bold text-ivory">Pantalla cliente (segundo monitor o tablet en mostrador)</p>
+                      <p className="text-xs font-bold text-ivory flex items-center gap-1.5 flex-wrap">
+                        Pantalla cliente (segundo monitor o tablet en mostrador)
+                        {!canPlusOps && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-gold/15 text-gold border border-gold/35">Plan Plus+</span>
+                        )}
+                      </p>
                       <p className="text-[11px] text-ivory/55 mt-0.5">
                         <strong>Qué implica:</strong> habilita el botón <em>Visor cliente</em> en el POS para mostrar el ticket, total grande y QR de cobro en tiempo real.
                       </p>
@@ -1112,9 +1107,10 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                   </div>
                   <input
                     type="checkbox"
-                    checked={customerDisplayEnabled}
+                    disabled={!canPlusOps}
+                    checked={canPlusOps && customerDisplayEnabled}
                     onChange={(e) => setCustomerDisplayEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                    className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                   />
                 </label>
 
@@ -1142,7 +1138,12 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                   <div className="flex items-start gap-2.5">
                     <Plus className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
                     <div>
-                      <p className="text-xs font-bold text-ivory">Modificadores y adicionales con precio</p>
+                      <p className="text-xs font-bold text-ivory flex items-center gap-1.5 flex-wrap">
+                        Modificadores y adicionales con precio
+                        {!canPlusOps && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-gold/15 text-gold border border-gold/35">Plan Plus+</span>
+                        )}
+                      </p>
                       <p className="text-[11px] text-ivory/55 mt-0.5">
                         <strong>Qué implica:</strong> habilita grupos de opciones por plato (ej: <em>Guarnición +$1.500</em>, <em>Extra cheddar +$800</em>) en Carta Pública y POS. Los platos sin adicionales siguen vendiéndose en 1 clic.
                       </p>
@@ -1150,9 +1151,10 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                   </div>
                   <input
                     type="checkbox"
-                    checked={modifiersEnabled}
+                    disabled={!canPlusOps}
+                    checked={canPlusOps && modifiersEnabled}
                     onChange={(e) => setModifiersEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                    className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                   />
                 </label>
 
@@ -1162,7 +1164,12 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                     <div className="flex items-start gap-2.5">
                       <ChefHat className="w-4 h-4 text-orange-400 shrink-0 mt-0.5" />
                       <div>
-                        <p className="text-xs font-bold text-ivory">Recetas / Escandallos (descuento automático de insumos)</p>
+                        <p className="text-xs font-bold text-ivory flex items-center gap-1.5 flex-wrap">
+                          Recetas / Escandallos (descuento automático de insumos)
+                          {!canPlusOps && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-gold/15 text-gold border border-gold/35">Plan Plus+</span>
+                          )}
+                        </p>
                         <p className="text-[11px] text-ivory/55 mt-0.5">
                           <strong>Qué implica:</strong> vinculás cada plato con sus insumos del Inventario para calcular costo real/margen y descontar stock de cocina automáticamente en cada venta.
                         </p>
@@ -1170,9 +1177,10 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                     </div>
                     <input
                       type="checkbox"
-                      checked={recipesEnabled}
+                      disabled={!canPlusOps}
+                      checked={canPlusOps && recipesEnabled}
                       onChange={(e) => setRecipesEnabled(e.target.checked)}
-                      className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                      className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                     />
                   </label>
                   {recipesEnabled && (
@@ -1213,7 +1221,12 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                   <div className="flex items-start gap-2.5">
                     <QrIcon className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                     <div>
-                      <p className="text-xs font-bold text-ivory">Cobro con QR dinámico / Mercado Pago Point en mostrador</p>
+                      <p className="text-xs font-bold text-ivory flex items-center gap-1.5 flex-wrap">
+                        Cobro con QR dinámico / Mercado Pago Point en mostrador
+                        {!canMpPoint && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/35">Plan Pro</span>
+                        )}
+                      </p>
                       <p className="text-[11px] text-ivory/55 mt-0.5">
                         <strong>Qué implica:</strong> agrega el botón <em>Cobrar con QR</em> en el POS con el monto exacto (evita errores de tipeo y capturas falsas) y se muestra automáticamente en el Visor Cliente.
                       </p>
@@ -1221,9 +1234,10 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                   </div>
                   <input
                     type="checkbox"
-                    checked={mpPointEnabled}
+                    disabled={!canMpPoint}
+                    checked={canMpPoint && mpPointEnabled}
                     onChange={(e) => setMpPointEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                    className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                   />
                 </label>
               </div>

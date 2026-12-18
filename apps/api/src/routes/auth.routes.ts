@@ -374,6 +374,39 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
     }
 
     const d = parsed.data;
+    const subForGate = await prisma.subscription.findUnique({
+      where: { tenantId },
+      select: { plan: true, hasPOS: true, hasPaymentGateway: true },
+    });
+    const planNorm = String(subForGate?.plan ?? 'BASIC').toUpperCase();
+    const tierRank =
+      planNorm === 'PRO' || planNorm === 'PREMIUM' || planNorm === 'ENTERPRISE'
+        ? 3
+        : planNorm === 'PLUS' || planNorm === 'CUSTOM' || planNorm === 'PROFESIONAL'
+          ? 2
+          : planNorm === 'MENU_ONLY'
+            ? 0
+            : 1;
+
+    if (d.cashDrawerEnabled === true && !subForGate?.hasPOS) {
+      res.status(403).json({ error: 'El cajón de dinero físico requiere un plan con Punto de Venta (Plan Inicial o superior).' });
+      return;
+    }
+    if (
+      (d.customerDisplayEnabled === true ||
+        d.modifiersEnabled === true ||
+        d.recipesEnabled === true ||
+        (Array.isArray(d.kitchenSectorsConfig) && d.kitchenSectorsConfig.length > 0)) &&
+      tierRank < 2
+    ) {
+      res.status(403).json({ error: 'Pantalla Cliente, Modificadores, Recetas/Escandallos y Sectores de comanda están disponibles desde el Plan Plus.' });
+      return;
+    }
+    if (d.mpPointEnabled === true && !subForGate?.hasPaymentGateway && tierRank < 3) {
+      res.status(403).json({ error: 'El cobro con QR dinámico / Mercado Pago Point está disponible en el Plan Pro.' });
+      return;
+    }
+
     if (d.slug) {
       const existing = await prisma.tenant.findFirst({
         where: { slug: d.slug, id: { not: tenantId } },

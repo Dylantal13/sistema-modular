@@ -8,6 +8,7 @@ import {
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { normalizePlanKey, PLAN_TIER_RANK } from '@/lib/plan-catalog';
 import { openCashDrawerWebUsb } from '@/lib/ticket-printer';
 import { parseScaleBarcode } from '@/lib/scale-parser';
 
@@ -23,7 +24,11 @@ interface HardwareOperationsCardProps {
 }
 
 export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperationsCardProps) {
-  const { tenant, refreshSession } = useAuth();
+  const { tenant, subscription, refreshSession } = useAuth();
+  const tierRank = PLAN_TIER_RANK[normalizePlanKey(subscription?.plan)];
+  const canCashDrawer = Boolean(subscription?.hasPOS);
+  const canPlusOps = tierRank >= 2;
+  const canMpPoint = Boolean(subscription?.hasPaymentGateway || tierRank >= 3);
 
   const [cashDrawerEnabled, setCashDrawerEnabled] = useState(Boolean(tenant?.cashDrawerEnabled));
   const [cashDrawerAutoOpen, setCashDrawerAutoOpen] = useState(tenant?.cashDrawerAutoOpen !== false);
@@ -62,17 +67,20 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
     setSaving(true);
     try {
       await api.patch('/auth/tenant', {
-        cashDrawerEnabled,
-        cashDrawerAutoOpen,
-        customerDisplayEnabled,
+        ...(canCashDrawer ? { cashDrawerEnabled, cashDrawerAutoOpen } : {}),
+        ...(canPlusOps ? {
+          customerDisplayEnabled,
+          modifiersEnabled,
+          recipesEnabled,
+          allowNegativeRecipeStock,
+          kitchenSectorsConfig: sectors,
+        } : {}),
         weighingScaleEnabled,
-        modifiersEnabled,
-        recipesEnabled,
-        allowNegativeRecipeStock,
-        kitchenSectorsConfig: sectors,
-        mpPointEnabled,
-        mpPosId: mpPosId.trim() || null,
-        mpStoreId: mpStoreId.trim() || null,
+        ...(canMpPoint ? {
+          mpPointEnabled,
+          mpPosId: mpPosId.trim() || null,
+          mpStoreId: mpStoreId.trim() || null,
+        } : {}),
       });
       await refreshSession();
       toast.success('Configuración de Hardware y Operativa guardada');
@@ -140,7 +148,12 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             <div className="flex items-start gap-2.5">
               <Wallet className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-bold text-ivory">Cajón de dinero físico (ESC/POS por RJ11)</p>
+                <p className="text-sm font-bold text-ivory flex items-center gap-2 flex-wrap">
+                  Cajón de dinero físico (ESC/POS por RJ11)
+                  {!canCashDrawer && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">Plan Inicial+</span>
+                  )}
+                </p>
                 <p className="text-xs text-ivory/55 mt-0.5">
                   Conectado atrás de tu impresora térmica USB. Habilita el botón <strong>Abrir cajón</strong> en POS y Caja con registro en auditoría.
                 </p>
@@ -148,9 +161,10 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             </div>
             <input
               type="checkbox"
-              checked={cashDrawerEnabled}
+              disabled={!canCashDrawer}
+              checked={canCashDrawer && cashDrawerEnabled}
               onChange={(e) => setCashDrawerEnabled(e.target.checked)}
-              className="w-4 h-4 accent-gold cursor-pointer mt-1"
+              className="w-4 h-4 accent-gold cursor-pointer mt-1 disabled:opacity-40 disabled:cursor-not-allowed"
             />
           </div>
           {cashDrawerEnabled && (
@@ -183,7 +197,12 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             <div className="flex items-start gap-2.5">
               <Monitor className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-bold text-ivory">Pantalla Cliente (/visor-cliente)</p>
+                <p className="text-sm font-bold text-ivory flex items-center gap-2 flex-wrap">
+                  Pantalla Cliente (/visor-cliente)
+                  {!canPlusOps && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gold/15 text-gold border border-gold/35">Plan Plus+</span>
+                  )}
+                </p>
                 <p className="text-xs text-ivory/55 mt-0.5">
                   Muestra el detalle del ticket en tiempo real, total grande y QR de cobro en un segundo monitor o tablet de mostrador.
                 </p>
@@ -191,9 +210,10 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             </div>
             <input
               type="checkbox"
-              checked={customerDisplayEnabled}
+              disabled={!canPlusOps}
+              checked={canPlusOps && customerDisplayEnabled}
               onChange={(e) => setCustomerDisplayEnabled(e.target.checked)}
-              className="w-4 h-4 accent-gold cursor-pointer mt-1"
+              className="w-4 h-4 accent-gold cursor-pointer mt-1 disabled:opacity-40 disabled:cursor-not-allowed"
             />
           </div>
           {customerDisplayEnabled && (
@@ -257,7 +277,12 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
           <div className="flex items-start gap-2.5">
             <Plus className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
             <div>
-              <p className="text-sm font-bold text-ivory">Modificadores y adicionales con precio</p>
+              <p className="text-sm font-bold text-ivory flex items-center gap-2 flex-wrap">
+                Modificadores y adicionales con precio
+                {!canPlusOps && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gold/15 text-gold border border-gold/35">Plan Plus+</span>
+                )}
+              </p>
               <p className="text-xs text-ivory/55 mt-0.5">
                 Habilita grupos de opciones por plato (ej: guarniciones, tamaños, extras con costo) en Carta Digital QR y POS.
               </p>
@@ -265,9 +290,10 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
           </div>
           <input
             type="checkbox"
-            checked={modifiersEnabled}
+            disabled={!canPlusOps}
+            checked={canPlusOps && modifiersEnabled}
             onChange={(e) => setModifiersEnabled(e.target.checked)}
-            className="w-4 h-4 accent-gold cursor-pointer mt-1"
+            className="w-4 h-4 accent-gold cursor-pointer mt-1 disabled:opacity-40 disabled:cursor-not-allowed"
           />
         </div>
 
@@ -277,7 +303,12 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             <div className="flex items-start gap-2.5">
               <ChefHat className="w-4 h-4 text-orange-400 shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-bold text-ivory">Recetas / Escandallos (descuento automático de insumos)</p>
+                <p className="text-sm font-bold text-ivory flex items-center gap-2 flex-wrap">
+                  Recetas / Escandallos (descuento automático de insumos)
+                  {!canPlusOps && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gold/15 text-gold border border-gold/35">Plan Plus+</span>
+                  )}
+                </p>
                 <p className="text-xs text-ivory/55 mt-0.5">
                   Vinculá platos con insumos del Inventario para calcular costo real/margen y descontar stock automáticamente al vender.
                 </p>
@@ -285,9 +316,10 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             </div>
             <input
               type="checkbox"
-              checked={recipesEnabled}
+              disabled={!canPlusOps}
+              checked={canPlusOps && recipesEnabled}
               onChange={(e) => setRecipesEnabled(e.target.checked)}
-              className="w-4 h-4 accent-gold cursor-pointer mt-1"
+              className="w-4 h-4 accent-gold cursor-pointer mt-1 disabled:opacity-40 disabled:cursor-not-allowed"
             />
           </div>
           {recipesEnabled && (
@@ -327,7 +359,12 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             <div className="flex items-start gap-2.5">
               <QrCode className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-bold text-ivory">Cobro con QR dinámico / Mercado Pago Point</p>
+                <p className="text-sm font-bold text-ivory flex items-center gap-2 flex-wrap">
+                  Cobro con QR dinámico / Mercado Pago Point
+                  {!canMpPoint && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/35">Plan Pro</span>
+                  )}
+                </p>
                 <p className="text-xs text-ivory/55 mt-0.5">
                   Genera un cobro con el monto exacto desde el POS y lo muestra en el Visor Cliente. Sin IDs configurados funciona en modo prueba local.
                 </p>
@@ -335,9 +372,10 @@ export default function HardwareOperationsCard({ onOpenWizard }: HardwareOperati
             </div>
             <input
               type="checkbox"
-              checked={mpPointEnabled}
+              disabled={!canMpPoint}
+              checked={canMpPoint && mpPointEnabled}
               onChange={(e) => setMpPointEnabled(e.target.checked)}
-              className="w-4 h-4 accent-gold cursor-pointer mt-1"
+              className="w-4 h-4 accent-gold cursor-pointer mt-1 disabled:opacity-40 disabled:cursor-not-allowed"
             />
           </div>
           {mpPointEnabled && (

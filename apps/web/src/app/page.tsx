@@ -85,8 +85,13 @@ const MODULE_SECTIONS = [
       },
       {
         icon: UtensilsCrossed,
-        title: 'Gestión de Mesas y Salón',
-        desc: 'Mapa visual de mesas para gastronomía, toma de comandas desde tablet, control de cuentas abiertas, división de cuentas y seguimiento por mozo.',
+        title: 'Gestión de Mesas, Comandas y Modificadores',
+        desc: 'Mapa visual de mesas, adicionales con precio (guarniciones, tamaños, extras), sectores de cocina/barra y división de cuentas.',
+      },
+      {
+        icon: Printer,
+        title: 'Hardware de Mostrador y Visor Cliente',
+        desc: 'Impresoras térmicas ESC/POS, apertura automática de cajón de dinero, balanzas electrónicas (kg/g/lt/m y etiquetas EAN-13), segunda pantalla cliente y cobro QR dinámico.',
       },
     ],
   },
@@ -95,8 +100,8 @@ const MODULE_SECTIONS = [
     items: [
       {
         icon: Package,
-        title: 'Inventario, Categorías e Insumos',
-        desc: 'Controlá stock por SKU con fotos recortables, separá productos de venta de insumos internos, actualizá precios masivamente por porcentaje e importá desde Excel.',
+        title: 'Inventario, Insumos y Recetas / Escandallos',
+        desc: 'Controlá stock por SKU o por peso (kg/g/lt/m), vinculá platos con insumos para calcular costo/margen real y descontar stock de cocina automáticamente al vender.',
       },
       {
         icon: Percent,

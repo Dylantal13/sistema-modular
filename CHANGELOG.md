@@ -19,6 +19,17 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `feat(plans/carta)` (11:48) — Gating por plan de funciones de Hardware/Recetas/QR, Plan Pro a \$80.000 sincronizado con SuperAdmin, Landing actualizado y selector Claro/Oscuro del cliente en Carta Pública
+- **Gating por plan en backend y UI (`auth.routes.ts`, `payments.routes.ts`, `HardwareOperationsCard.tsx`, `BusinessSetupWizard.tsx`):**
+  - *Menú QR:* venta por peso (`kg`/`g`/`lt`) en carta + selector Claro/Oscuro del cliente.
+  - *Plan Inicial (Básico):* Cajón de dinero físico (ESC/POS) + Venta por peso y balanzas (`kg`/`g`/`lt`/`m`, EAN-13 y Web Serial).
+  - *Plan Plus:* Pantalla Cliente (`/visor-cliente`), Modificadores con precio, Recetas/Escandallos y Sectores de comanda.
+  - *Plan Pro:* Cobro con QR dinámico / Mercado Pago Point en mostrador.
+- **Plan Pro a \$80.000/mes (\$64.000/mes anual) y sync en SuperAdmin (`plan-catalog.ts`, `pricing-config.ts`, `20261218145000_update_pro_plan_price_80k/migration.sql`):** Actualizados los defaults en API y Web + migración SQL idempotente que sincroniza `plans` y `platform_billing_configs.pricingJson` para que el SuperAdmin, el Landing y `/pricing` reflejen \$80.000 dinámicamente (manteniéndolo editable desde SuperAdmin).
+- **Landing Page actualizado (`apps/web/src/app/page.tsx`, `apps/web/src/lib/plan-catalog.ts`):** Tarjetas de planes y catálogo de módulos actualizados con Cajón ESC/POS, Balanzas/Peso, Pantalla Cliente, Modificadores, Recetas/Escandallos y Cobro QR dinámico.
+- **Selector Claro/Oscuro del cliente en Carta Pública (`carta/[slug]/page.tsx`, `carta/page.tsx`, `BusinessSetupWizard.tsx`):** Quitado el selector *"Tema de la Carta Pública"* del panel del comercio y del Asistente Inicial; ahora cada cliente elige Claro/Oscuro directo en la barra sticky de la Carta Pública (persistido en `localStorage.carta_public_theme`).
+- **Archivos:** `apps/api/src/lib/plan-catalog.ts`, `apps/api/src/lib/pricing-config.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/payments.routes.ts`, `packages/database/prisma/migrations/20261218145000_update_pro_plan_price_80k/migration.sql`, `apps/web/src/lib/plan-catalog.ts`, `apps/web/src/app/page.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `CHANGELOG.md`.
+
 ### `feat(carta)` (11:33) — Venta por peso (`kg`/`g`/`lt`) y modificadores con precio en Carta Pública y gestor de Carta Digital QR
 - **Gestor de Carta Digital QR (`carta/page.tsx`):** Agregado el bloque opt-in *"Venta por peso / fracción"* (`sellByWeight`, `unit`, `scalePlu`) en el modal de platos cuando el comercio tiene `weighingScaleEnabled`, y sufijo `/ kg` (o unidad) en las tarjetas.
 - **Carta Pública (`carta/[slug]/page.tsx`):** Los productos por peso muestran `/ kg` en las tarjetas y, al abrir el plato, permiten elegir peso con botones rápidos (`100 g`, `250 g`, `500 g`, `1 kg`) o campo numérico libre con cálculo en vivo del precio. También se integró el selector de modificadores/adicionales con precio (`modifierGroups`).

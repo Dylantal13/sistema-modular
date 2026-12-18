@@ -18,8 +18,8 @@ export const DEFAULT_PRICING: PlatformPricingData = {
   plans: {
     MENU_ONLY: 8000,
     BASIC: 15000,
-    PLUS: 89900,
-    PRO: 159900,
+    PLUS: 40000,
+    PRO: 80000,
     CUSTOM_BASE: 8000,
   },
   modules: {

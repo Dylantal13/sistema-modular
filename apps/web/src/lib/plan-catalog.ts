@@ -27,8 +27,8 @@ export const DEFAULT_PRICING: PlatformPricingData = {
   plans: {
     MENU_ONLY: 8000,
     BASIC: 15000,
-    PLUS: 89900,
-    PRO: 159900,
+    PLUS: 40000,
+    PRO: 80000,
     CUSTOM_BASE: 8000,
   },
   modules: {
@@ -152,8 +152,8 @@ export function buildPlanTiers(pricing: PlatformPricingData = DEFAULT_PRICING): 
       maxUsersLabel: '1 cuenta (Titular)',
       badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
       features: [
-        'Carta Digital QR pública en modo solo lectura (sin pedidos online)',
-        'Platos con fotos recortables (4:3), precios y etiquetas',
+        'Carta Digital QR pública con selector Claro/Oscuro para el cliente',
+        'Platos con fotos recortables (4:3), precios por unidad o por peso (kg/g/lt) y etiquetas',
         'Switch de "Agotado" en vivo y orden manual o por precio',
         'Personalización de portada (3:1), subtítulo y color de acento',
         'Horarios de atención visibles y descarga de QR en alta resolución',
@@ -169,12 +169,11 @@ export function buildPlanTiers(pricing: PlatformPricingData = DEFAULT_PRICING): 
       maxUsersLabel: '1 único usuario (sin vendedores)',
       badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
       features: [
-        'Punto de Venta (POS) completo con pantalla completa y turnos diarios',
+        'Punto de Venta (POS) completo + Cajón de dinero físico (ESC/POS)',
+        'Venta por peso fraccionado (kg/g/lt/m) y lectura de balanzas EAN-13 / USB',
         'Tickets térmicos/A4 + guardado automático PDF en carpetas DD-MM-YYYY',
-        'Inventario, Categorías, Promociones y Devoluciones',
-        'Control de Caja (1 caja, manual o apertura/cierre automático)',
-        'Clientes (CRM) con Programa de Puntos y Recompensas',
-        'Carta Digital QR + Monitor de Pedidos (1 usuario, sin gestión de vendedores)',
+        'Inventario, Categorías, Promociones, Devoluciones y Control de Caja',
+        'Clientes (CRM) con Programa de Puntos + Carta Digital QR y Pedidos',
       ],
     },
     {
@@ -188,11 +187,11 @@ export function buildPlanTiers(pricing: PlatformPricingData = DEFAULT_PRICING): 
       recommended: true,
       badgeClass: 'bg-gold/15 text-gold border-gold/35',
       features: [
-        'Todo lo del Plan Inicial + hasta 6 vendedores con PIN y trazabilidad',
-        'Administración de Personal: permisos por módulo, fichajes y nómina',
-        'Pedidos Online en Carta Pública + Monitor de Pedidos (KDS)',
+        'Todo lo del Plan Inicial + hasta 6 vendedores con PIN, fichajes y nómina',
+        'Recetas / Escandallos (costo real, margen y descuento automático de insumos)',
+        'Modificadores/adicionales con precio + Pantalla Cliente (/visor-cliente) + Comandas por sector',
         'Facturación Electrónica ARCA / AFIP integrada en el POS (CAE + QR)',
-        'Gestión de Mesas, Multi-Caja, CRM, Abonos, Turnos y Proveedores',
+        'Gestión de Mesas, Multi-Caja, Pedidos Online (KDS), Abonos, Turnos y Proveedores',
       ],
     },
     {
@@ -206,10 +205,10 @@ export function buildPlanTiers(pricing: PlatformPricingData = DEFAULT_PRICING): 
       badgeClass: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
       features: [
         'Todo lo del Plan Plus + usuarios ilimitados',
+        'Cobro con QR dinámico / Mercado Pago Point en mostrador + Visor Cliente',
         'Reportes Financieros (P&L, márgenes y flujo de caja) + Panel en Vivo',
-        'Notificaciones por WhatsApp y Alertas inteligentes',
-        'Auditoría completa + Reposición Automática con OCR',
-        'MercadoPago, E-commerce y Multi-Sucursal / Franquicias (HQ)',
+        'Notificaciones por WhatsApp, Auditoría completa y Reposición con OCR',
+        'E-commerce y Multi-Sucursal / Franquicias (HQ)',
       ],
     },
     {

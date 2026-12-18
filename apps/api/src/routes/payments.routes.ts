@@ -18,6 +18,15 @@ const pointQrSchema = z.object({
 router.post('/point-qr', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
+    const sub = await prisma.subscription.findUnique({
+      where: { tenantId },
+      select: { plan: true, hasPaymentGateway: true },
+    });
+    const isProOrGateway = Boolean(sub?.hasPaymentGateway || String(sub?.plan ?? '').toUpperCase() === 'PRO');
+    if (!isProOrGateway) {
+      res.status(403).json({ error: 'El cobro con QR dinámico / Mercado Pago Point está disponible en el Plan Pro.' });
+      return;
+    }
     const body = pointQrSchema.parse(req.body);
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },

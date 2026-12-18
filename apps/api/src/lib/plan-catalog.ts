@@ -117,8 +117,8 @@ export const PLAN_CATALOG: Record<PlanTierKey, PlanTierDefinition> = {
     enumValue: SubscriptionPlan.PRO,
     name: 'Pro',
     description: 'Automatización, finanzas P&L, WhatsApp, OCR e integraciones sin límites',
-    monthlyPrice: 100000,
-    annualPrice: 80000,
+    monthlyPrice: 80000,
+    annualPrice: 64000,
     maxUsers: 999,
     features: {
       hasPOS: true,

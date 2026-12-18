@@ -162,7 +162,6 @@ export default function CartaAdminPage() {
   const [menuBannerUrl, setMenuBannerUrl] = useState(tenant?.menuBannerUrl ?? '');
   const [menuSubtitle, setMenuSubtitle] = useState(tenant?.menuSubtitle ?? '');
   const [menuAccentColor, setMenuAccentColor] = useState(tenant?.menuAccentColor ?? '#efba34');
-  const [menuTheme, setMenuTheme] = useState<'DARK' | 'LIGHT'>(tenant?.menuTheme === 'LIGHT' ? 'LIGHT' : 'DARK');
   const [menuPromoTitle, setMenuPromoTitle] = useState(tenant?.menuPromoTitle ?? 'Promociones');
   const [savingDesign, setSavingDesign] = useState(false);
   const [cropTarget, setCropTarget] = useState<{ src: string; kind: 'dish' | 'banner' } | null>(null);
@@ -180,7 +179,6 @@ export default function CartaAdminPage() {
       setMenuBannerUrl(tenant.menuBannerUrl ?? '');
       setMenuSubtitle(tenant.menuSubtitle ?? '');
       setMenuAccentColor(tenant.menuAccentColor ?? '#efba34');
-      setMenuTheme(tenant.menuTheme === 'LIGHT' ? 'LIGHT' : 'DARK');
       setMenuPromoTitle(tenant.menuPromoTitle ?? 'Promociones');
     }
   }, [tenant]);
@@ -251,7 +249,6 @@ export default function CartaAdminPage() {
         menuBannerUrl: menuBannerUrl.trim() || null,
         menuSubtitle: menuSubtitle.trim() || null,
         menuAccentColor: menuAccentColor || '#efba34',
-        menuTheme,
         menuPromoTitle: menuPromoTitle.trim() || 'Promociones',
       });
       await refreshSession();
@@ -1551,46 +1548,19 @@ export default function CartaAdminPage() {
               </div>
             </div>
 
-            {/* Tema visual de la Carta Pública (Oscuro / Claro) + Título de Promociones */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-ivory/75">Tema de la Carta Pública</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {([
-                    { id: 'DARK' as const, label: 'Modo Oscuro', desc: 'Fondo oscuro elegante' },
-                    { id: 'LIGHT' as const, label: 'Modo Claro', desc: 'Fondo claro luminoso' },
-                  ]).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setMenuTheme(opt.id)}
-                      className={clsx(
-                        'p-3 rounded-xl border text-left transition-all',
-                        menuTheme === opt.id
-                          ? 'bg-gold/15 border-gold text-gold'
-                          : 'bg-navy border-ivory/15 text-ivory/70 hover:text-ivory hover:border-gold/30',
-                      )}
-                    >
-                      <p className="text-xs font-bold">{opt.label}</p>
-                      <p className="text-[10px] opacity-70 mt-0.5">{opt.desc}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-ivory/75">Título de la sección Promociones</label>
-                <input
-                  value={menuPromoTitle}
-                  onChange={(e) => setMenuPromoTitle(e.target.value)}
-                  maxLength={40}
-                  placeholder="Promociones"
-                  className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2.5 text-sm text-ivory placeholder:text-ivory/30 outline-none focus:border-gold"
-                />
-                <p className="text-[10px] text-ivory/45">
-                  Solo aparece arriba de la Carta cuando tenés al menos 1 producto marcado como Promoción.
-                </p>
-              </div>
+            {/* Título de Promociones */}
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-ivory/75">Título de la sección Promociones</label>
+              <input
+                value={menuPromoTitle}
+                onChange={(e) => setMenuPromoTitle(e.target.value)}
+                maxLength={40}
+                placeholder="Promociones"
+                className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2.5 text-sm text-ivory placeholder:text-ivory/30 outline-none focus:border-gold"
+              />
+              <p className="text-[10px] text-ivory/45">
+                Solo aparece arriba de la Carta cuando tenés al menos 1 producto marcado como Promoción. El modo claro/oscuro ahora lo elige cada cliente directo en la Carta Pública.
+              </p>
             </div>
 
             <div className="flex justify-end pt-2 border-t border-ivory/10">

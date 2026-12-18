@@ -7,7 +7,7 @@ import {
   Search, ShoppingBag, Plus, Minus, X, CheckCircle2,
   MapPin, Phone, UtensilsCrossed, Percent, Send, Loader2,
   MessageCircle, Sparkles, Flame, Leaf, WheatOff, ChefHat, Trash2,
-  Clock, Bell, Truck, PackageCheck, XCircle,
+  Clock, Bell, Truck, PackageCheck, XCircle, Sun, Moon,
 } from 'lucide-react';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getCategoryBadgeClasses, getTagBadgeClasses } from '@/lib/color-system';
@@ -237,6 +237,14 @@ export default function PublicCartaPage() {
   const [search, setSearch] = useState('');
   const [selectedCat, setSelectedCat] = useState<string | null>(null);
   const [promoOnly, setPromoOnly] = useState<boolean>(false);
+  const [publicTheme, setPublicTheme] = useState<'DARK' | 'LIGHT'>(() => {
+    if (typeof window === 'undefined') return 'DARK';
+    try {
+      return localStorage.getItem('carta_public_theme') === 'LIGHT' ? 'LIGHT' : 'DARK';
+    } catch {
+      return 'DARK';
+    }
+  });
   const [cart, setCart] = useState<CartItem[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [hoursModalOpen, setHoursModalOpen] = useState(false);
@@ -411,21 +419,23 @@ export default function PublicCartaPage() {
     DELIVERY: 'Delivery',
   };
 
-  // Sincronizar tema Claro/Oscuro configurado para la Carta Pública
+  // Sincronizar tema Claro/Oscuro elegido por el cliente en la Carta Pública
   useEffect(() => {
-    if (!data?.tenant) return;
     const html = document.documentElement;
     const prevWasLight = html.classList.contains('light');
-    if (data.tenant.menuTheme === 'LIGHT') {
+    if (publicTheme === 'LIGHT') {
       html.classList.add('light');
     } else {
       html.classList.remove('light');
     }
+    try {
+      localStorage.setItem('carta_public_theme', publicTheme);
+    } catch { /* ignore */ }
     return () => {
       if (prevWasLight) html.classList.add('light');
       else html.classList.remove('light');
     };
-  }, [data?.tenant?.menuTheme]);
+  }, [publicTheme]);
 
   const promoProducts = useMemo(
     () => (data?.products ?? []).filter((p) => Boolean(p.isPromo || p.featured)),
@@ -745,14 +755,35 @@ export default function PublicCartaPage() {
       {/* ── BARRA STICKY DE BÚSQUEDA Y CATEGORÍAS ── */}
       <div className="sticky top-0 z-30 bg-navy/95 backdrop-blur-xl border-b border-ivory/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 space-y-2.5">
-          <div className="relative">
-            <Search className="w-4 h-4 text-ivory/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar productos, platos, bebidas..."
-              className="w-full bg-navy-light border border-ivory/15 focus:border-gold rounded-xl pl-10 pr-4 py-2.5 text-sm text-ivory placeholder-ivory/40 outline-none"
-            />
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-ivory/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar productos, platos, bebidas..."
+                className="w-full bg-navy-light border border-ivory/15 focus:border-gold rounded-xl pl-10 pr-4 py-2.5 text-sm text-ivory placeholder-ivory/40 outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setPublicTheme((t) => (t === 'DARK' ? 'LIGHT' : 'DARK'))}
+              title={publicTheme === 'DARK' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              aria-label={publicTheme === 'DARK' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-navy-light border border-ivory/15 hover:border-gold/50 text-xs font-bold text-ivory/80 hover:text-gold transition-colors shrink-0"
+            >
+              {publicTheme === 'DARK' ? (
+                <>
+                  <Sun className="w-4 h-4 text-gold" />
+                  <span className="hidden sm:inline">Claro</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-4 h-4 text-gold" />
+                  <span className="hidden sm:inline">Oscuro</span>
+                </>
+              )}
+            </button>
           </div>
 
           <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
