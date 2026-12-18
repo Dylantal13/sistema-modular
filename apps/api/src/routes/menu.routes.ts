@@ -163,9 +163,15 @@ const publicOrderSchema = z.object({
   orderType:       z.enum(['TABLE', 'TAKEAWAY', 'DELIVERY']).default('TABLE'),
   notes:           z.string().trim().max(400).optional().nullable(),
   items: z.array(z.object({
-    productId: z.string().min(1),
-    quantity:  z.number().int().min(1).max(99),
-    notes:     z.string().trim().max(150).optional(),
+    productId:      z.string().min(1),
+    quantity:       z.number().int().min(1).max(99),
+    weightQuantity: z.number().positive().max(1000).optional(),
+    selectedModifiers: z.array(z.object({
+      groupName:  z.string().max(60),
+      optionName: z.string().max(60),
+      priceDelta: z.number(),
+    })).max(20).optional(),
+    notes:          z.string().trim().max(150).optional(),
   })).min(1, 'Agregá al menos un producto'),
 });
 
@@ -317,6 +323,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       select: {
         id: true, name: true, price: true, scope: true, isService: true, stock: true, categoryId: true,
         isAvailable: true, trackMenuStock: true, menuStock: true, allowNegativeMenuStock: true,
+        sellByWeight: true, unit: true,
       },
     });
     const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
@@ -377,16 +384,24 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       }
       const basePrice = Number(prod.price);
       const pct = getBestPctForProduct(prod);
-      const unitPrice = pct > 0 ? Math.round(basePrice * (1 - pct / 100)) : basePrice;
-      const subtotal = unitPrice * item.quantity;
+      const promoUnitPrice = pct > 0 ? Math.round(basePrice * (1 - pct / 100)) : basePrice;
+      const modDelta = (item.selectedModifiers ?? []).reduce((s, m) => s + Number(m.priceDelta || 0), 0);
+      const unitPrice = promoUnitPrice + modDelta;
+      const wQty = prod.sellByWeight && item.weightQuantity ? item.weightQuantity : null;
+      const subtotal = wQty ? Math.round(unitPrice * wQty * item.quantity) : unitPrice * item.quantity;
+      const modNote = item.selectedModifiers && item.selectedModifiers.length > 0
+        ? item.selectedModifiers.map((m) => m.optionName).join(', ')
+        : '';
+      const combinedNotes = [modNote, item.notes?.trim()].filter(Boolean).join(' · ') || undefined;
+      const displayName = wQty ? `${prod.name} (${wQty} ${prod.unit || 'kg'})` : prod.name;
       total += subtotal;
       orderItems.push({
         productId: prod.id,
-        name: prod.name,
+        name: displayName,
         quantity: item.quantity,
-        unitPrice,
+        unitPrice: wQty ? Math.round(unitPrice * wQty) : unitPrice,
         subtotal,
-        ...(item.notes ? { notes: item.notes } : {}),
+        ...(combinedNotes ? { notes: combinedNotes } : {}),
       });
     }
 

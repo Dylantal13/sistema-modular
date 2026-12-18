@@ -60,6 +60,9 @@ interface MenuItem {
   menuStock: number | null;
   menuLowStockThreshold: number | null;
   allowNegativeMenuStock: boolean;
+  sellByWeight?: boolean;
+  unit?: string;
+  scalePlu?: string | null;
   modifierGroups?: ModifierGroup[] | null;
   categoryId: string | null;
   category: { id: string; name: string } | null;
@@ -297,6 +300,9 @@ export default function CartaAdminPage() {
     menuStock: '20',
     menuLowStockThreshold: '5',
     allowNegativeMenuStock: false,
+    sellByWeight: false,
+    unit: 'u' as 'u' | 'kg' | 'g' | 'lt' | 'm',
+    scalePlu: '',
     modifierGroups: [] as ModifierGroup[],
   });
 
@@ -535,6 +541,7 @@ export default function CartaAdminPage() {
       menuTags: [], isPromo: false, featured: false, isActive: true,
       isAvailable: true, trackMenuStock: false,
       menuStock: '20', menuLowStockThreshold: '5', allowNegativeMenuStock: false,
+      sellByWeight: false, unit: 'u', scalePlu: '',
       modifierGroups: [],
     });
     setDishModal('new');
@@ -563,6 +570,9 @@ export default function CartaAdminPage() {
       menuStock: item.menuStock !== null && item.menuStock !== undefined ? String(item.menuStock) : '20',
       menuLowStockThreshold: item.menuLowStockThreshold !== null && item.menuLowStockThreshold !== undefined ? String(item.menuLowStockThreshold) : '5',
       allowNegativeMenuStock: Boolean(item.allowNegativeMenuStock),
+      sellByWeight: Boolean(item.sellByWeight),
+      unit: (item.unit || 'u') as 'u' | 'kg' | 'g' | 'lt' | 'm',
+      scalePlu: item.scalePlu ?? '',
       modifierGroups: Array.isArray(item.modifierGroups) ? item.modifierGroups : [],
     });
     setDishModal(item);
@@ -608,6 +618,9 @@ export default function CartaAdminPage() {
         menuStock: dishForm.trackMenuStock ? Math.max(0, parseInt(dishForm.menuStock, 10) || 0) : null,
         menuLowStockThreshold: dishForm.trackMenuStock ? Math.max(0, parseInt(dishForm.menuLowStockThreshold, 10) || 0) : null,
         allowNegativeMenuStock: dishForm.trackMenuStock ? dishForm.allowNegativeMenuStock : false,
+        sellByWeight: Boolean(dishForm.sellByWeight),
+        unit: dishForm.unit || 'u',
+        scalePlu: dishForm.scalePlu.trim() || null,
         ...(tenant?.modifiersEnabled ? { modifierGroups: dishForm.modifierGroups } : {}),
       };
       if (dishModal === 'new') {
@@ -1237,7 +1250,12 @@ export default function CartaAdminPage() {
                     <h3 className="text-sm font-bold text-ivory mt-0.5">{item.name}</h3>
                     {item.description && <p className="text-xs text-ivory/55 mt-1 line-clamp-2">{item.description}</p>}
                     <div className="flex items-center justify-between gap-2 mt-2">
-                      <p className="text-base font-extrabold text-gold tabular-nums">{fmtARS(item.price)}</p>
+                      <p className="text-base font-extrabold text-gold tabular-nums">
+                        {fmtARS(item.price)}
+                        {item.sellByWeight && (
+                          <span className="text-[11px] font-semibold text-ivory/55 ml-1">/ {item.unit || 'kg'}</span>
+                        )}
+                      </p>
                       {item.trackMenuStock && (
                         <div className="inline-flex items-center gap-1 bg-white/5 border border-ivory/15 rounded-lg p-0.5">
                           <button
@@ -1858,6 +1876,56 @@ export default function CartaAdminPage() {
                 })}
               </div>
             </div>
+
+            {/* Venta por peso / balanza (solo si está habilitada en Hardware) */}
+            {tenant?.weighingScaleEnabled && (
+              <div className="rounded-2xl bg-white/[0.03] border border-amber-500/25 p-3.5 space-y-2.5">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <div>
+                    <p className="text-xs font-bold text-ivory">Venta por peso / fracción (kg, g, lt)</p>
+                    <p className="text-[11px] text-ivory/50">En Carta Pública y POS el cliente elige cuánto peso quiere.</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={dishForm.sellByWeight}
+                    onChange={(e) =>
+                      setDishForm((f) => ({
+                        ...f,
+                        sellByWeight: e.target.checked,
+                        unit: e.target.checked && f.unit === 'u' ? 'kg' : f.unit,
+                      }))
+                    }
+                    className="w-4 h-4 accent-gold cursor-pointer"
+                  />
+                </label>
+                {dishForm.sellByWeight && (
+                  <div className="grid grid-cols-2 gap-3 pt-1 border-t border-ivory/10">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Unidad</label>
+                      <select
+                        value={dishForm.unit}
+                        onChange={(e) => setDishForm((f) => ({ ...f, unit: e.target.value as 'u' | 'kg' | 'g' | 'lt' | 'm' }))}
+                        className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                      >
+                        <option value="kg">Kilogramo (kg)</option>
+                        <option value="g">Gramo (g)</option>
+                        <option value="lt">Litro (lt)</option>
+                        <option value="m">Metro (m)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-ivory/70 mb-1">PLU balanza (5 dígitos)</label>
+                      <input
+                        value={dishForm.scalePlu}
+                        onChange={(e) => setDishForm((f) => ({ ...f, scalePlu: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
+                        placeholder="Ej: 00123"
+                        className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs font-mono text-ivory outline-none focus:border-gold"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Control de disponibilidad y Stock Numérico en Carta */}
             <div className="rounded-2xl bg-white/[0.03] border border-ivory/10 p-3.5 space-y-3">

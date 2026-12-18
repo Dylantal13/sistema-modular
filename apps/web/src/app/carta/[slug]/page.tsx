@@ -30,6 +30,15 @@ interface MenuProduct {
   menuStock?: number | null;
   menuLowStockThreshold?: number | null;
   allowNegativeMenuStock?: boolean;
+  sellByWeight?: boolean;
+  unit?: string;
+  modifierGroups?: Array<{
+    id: string;
+    name: string;
+    required: boolean;
+    multiSelect: boolean;
+    options: Array<{ id: string; name: string; priceDelta: number }>;
+  }> | null;
   categoryId: string | null;
   category: { id: string; name: string } | null;
 }
@@ -151,12 +160,15 @@ function getAutoPromoForProduct(
 }
 
 interface CartItem {
-  key: string; // productId + notes para permitir el mismo plato con distintas peticiones
+  key: string; // productId + weight + modifiers + notes para permitir el mismo plato con distintas peticiones
   productId: string;
   name: string;
   imageUrl: string | null;
   price: number;
   qty: number;
+  weightQuantity?: number;
+  unit?: string;
+  selectedModifiers?: Array<{ groupName: string; optionName: string; priceDelta: number }>;
   notes?: string;
 }
 
@@ -229,9 +241,11 @@ export default function PublicCartaPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [hoursModalOpen, setHoursModalOpen] = useState(false);
 
-  // Dish detail modal (for photos + custom requests per dish)
+  // Dish detail modal (for photos + custom requests + weight + modifiers per dish)
   const [selectedDish, setSelectedDish] = useState<MenuProduct | null>(null);
   const [dishQty, setDishQty] = useState(1);
+  const [dishWeight, setDishWeight] = useState('0.250');
+  const [dishModifiers, setDishModifiers] = useState<Record<string, string[]>>({});
   const [dishNotes, setDishNotes] = useState('');
 
   // Checkout state
@@ -453,35 +467,72 @@ export default function PublicCartaPage() {
     if (isProductSoldOut(p)) return;
     setSelectedDish(p);
     setDishQty(1);
+    setDishWeight('0.250');
+    setDishModifiers({});
     setDishNotes('');
   };
 
   const addDishToCart = () => {
     if (!selectedDish || ordersBlocked) return;
+    const isWeighted = Boolean(selectedDish.sellByWeight);
+    const weightNum = isWeighted ? parseFloat(dishWeight.replace(',', '.')) : undefined;
+    if (isWeighted && (!weightNum || Number.isNaN(weightNum) || weightNum <= 0)) {
+      alert(`Ingresá una cantidad válida en ${selectedDish.unit || 'kg'}`);
+      return;
+    }
+
+    const groups = Array.isArray(selectedDish.modifierGroups) ? selectedDish.modifierGroups : [];
+    const missingRequired = groups.some((g) => g.required && (dishModifiers[g.id]?.length ?? 0) === 0);
+    if (missingRequired) {
+      alert('Completá las opciones obligatorias antes de agregar');
+      return;
+    }
+
+    const chosenMods: Array<{ groupName: string; optionName: string; priceDelta: number }> = [];
+    for (const g of groups) {
+      const ids = dishModifiers[g.id] ?? [];
+      for (const o of g.options ?? []) {
+        if (ids.includes(o.id) && o.name.trim()) {
+          chosenMods.push({ groupName: g.name, optionName: o.name, priceDelta: Number(o.priceDelta) || 0 });
+        }
+      }
+    }
+
     const maxQty = getMaxOrderableQty(selectedDish);
     const currentInCart = cart.filter((c) => c.productId === selectedDish.id).reduce((s, c) => s + c.qty, 0);
-    if (maxQty !== null && currentInCart + dishQty > maxQty) {
+    if (!isWeighted && maxQty !== null && currentInCart + dishQty > maxQty) {
       alert(`Solo quedan ${Math.max(0, maxQty - currentInCart)} unidad(es) disponibles de "${selectedDish.name}".`);
       return;
     }
     const cleanNotes = dishNotes.trim() || undefined;
-    const key = `${selectedDish.id}::${cleanNotes ?? ''}`;
+    const modKey = chosenMods.map((m) => `${m.groupName}:${m.optionName}`).sort().join('|');
+    const key = `${selectedDish.id}::${weightNum ?? ''}::${modKey}::${cleanNotes ?? ''}`;
     setCart((prev) => {
       const idx = prev.findIndex((i) => i.key === key);
       if (idx >= 0) {
-        return prev.map((i, k) => (k === idx ? { ...i, qty: i.qty + dishQty } : i));
+        return prev.map((i, k) => (k === idx ? { ...i, qty: i.qty + (isWeighted ? 1 : dishQty) } : i));
       }
       const promoInfo = getAutoPromoForProduct(selectedDish, data?.promotions ?? []);
-      const effectivePrice = promoInfo ? promoInfo.finalPrice : Number(selectedDish.price);
+      const baseUnit = promoInfo ? promoInfo.finalPrice : Number(selectedDish.price);
+      const modDelta = chosenMods.reduce((s, m) => s + m.priceDelta, 0);
+      const unitWithMods = baseUnit + modDelta;
+      const linePrice = isWeighted && weightNum ? Math.round(unitWithMods * weightNum) : unitWithMods;
+      const modLabel = chosenMods.length > 0 ? ` (${chosenMods.map((m) => m.optionName).join(', ')})` : '';
+      const displayName = isWeighted && weightNum
+        ? `${selectedDish.name} (${weightNum} ${selectedDish.unit || 'kg'})${modLabel}`
+        : `${selectedDish.name}${modLabel}`;
       return [
         ...prev,
         {
           key,
           productId: selectedDish.id,
-          name: selectedDish.name,
+          name: displayName,
           imageUrl: selectedDish.imageUrl,
-          price: effectivePrice,
-          qty: dishQty,
+          price: linePrice,
+          qty: isWeighted ? 1 : dishQty,
+          weightQuantity: weightNum,
+          unit: selectedDish.unit,
+          selectedModifiers: chosenMods.length > 0 ? chosenMods : undefined,
           notes: cleanNotes,
         },
       ];
@@ -553,6 +604,8 @@ export default function PublicCartaPage() {
           items: cart.map((i) => ({
             productId: i.productId,
             quantity: i.qty,
+            ...(i.weightQuantity ? { weightQuantity: i.weightQuantity } : {}),
+            ...(i.selectedModifiers && i.selectedModifiers.length > 0 ? { selectedModifiers: i.selectedModifiers } : {}),
             notes: i.notes,
           })),
         }),
@@ -903,7 +956,10 @@ export default function PublicCartaPage() {
                         )}
                       </div>
                       <div className="flex items-center justify-between mt-3">
-                        <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(p.price)}</span>
+                        <span className="text-base font-extrabold text-gold tabular-nums">
+                          {fmtARS(p.price)}
+                          {p.sellByWeight && <span className="text-[11px] font-semibold text-ivory/55 ml-1">/ {p.unit || 'kg'}</span>}
+                        </span>
                         {soldOut ? (
                           <span className="px-2 py-0.5 rounded-lg bg-red-500/20 text-red-400 text-[10px] font-bold">
                             Agotado
@@ -1030,7 +1086,10 @@ export default function PublicCartaPage() {
                             </span>
                           </>
                         ) : (
-                          <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(p.price)}</span>
+                          <span className="text-base font-extrabold text-gold tabular-nums">
+                            {fmtARS(p.price)}
+                            {p.sellByWeight && <span className="text-[11px] font-semibold text-ivory/55 ml-1">/ {p.unit || 'kg'}</span>}
+                          </span>
                         )}
                       </div>
                       {soldOut ? (
@@ -1148,9 +1207,103 @@ export default function PublicCartaPage() {
                         </div>
                       );
                     }
-                    return <p className="text-2xl font-extrabold text-gold mt-2 tabular-nums">{fmtARS(selectedDish.price)}</p>;
+                    return (
+                      <p className="text-2xl font-extrabold text-gold mt-2 tabular-nums">
+                        {fmtARS(selectedDish.price)}
+                        {selectedDish.sellByWeight && (
+                          <span className="text-sm font-semibold text-ivory/55 ml-1.5">por {selectedDish.unit || 'kg'}</span>
+                        )}
+                      </p>
+                    );
                   })()}
                 </div>
+
+                {/* Selector de peso (cuando el producto se vende por kg / g / lt) */}
+                {selectedDish.sellByWeight && (
+                  <div className="rounded-2xl bg-white/5 border border-gold/25 p-3.5 space-y-2.5">
+                    <label className="block text-xs font-bold text-ivory">
+                      ¿Cuánto querés llevar? ({selectedDish.unit || 'kg'})
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[0.1, 0.25, 0.5, 1].map((preset) => {
+                        const active = parseFloat(dishWeight.replace(',', '.')) === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setDishWeight(String(preset))}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                              active
+                                ? 'bg-gold text-navy border-gold'
+                                : 'bg-navy border-ivory/15 text-ivory/80 hover:border-gold/40'
+                            }`}
+                          >
+                            {preset < 1 && (selectedDish.unit || 'kg') === 'kg' ? `${preset * 1000} g` : `${preset} ${selectedDish.unit || 'kg'}`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        step="0.05"
+                        min="0.05"
+                        value={dishWeight}
+                        onChange={(e) => setDishWeight(e.target.value)}
+                        className="w-32 bg-navy border border-ivory/20 focus:border-gold rounded-xl px-3 py-2 text-sm font-bold text-ivory tabular-nums outline-none"
+                      />
+                      <span className="text-xs font-semibold text-ivory/65">{selectedDish.unit || 'kg'}</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Modificadores / adicionales con precio */}
+                {Array.isArray(selectedDish.modifierGroups) && selectedDish.modifierGroups.length > 0 && (
+                  <div className="space-y-3">
+                    {selectedDish.modifierGroups.map((grp) => (
+                      <div key={grp.id} className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-bold text-ivory">{grp.name}</p>
+                          {grp.required && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">
+                              Obligatorio
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 gap-1.5">
+                          {(grp.options ?? []).filter((o) => o.name.trim()).map((opt) => {
+                            const active = (dishModifiers[grp.id] ?? []).includes(opt.id);
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => {
+                                  setDishModifiers((prev) => {
+                                    const curr = prev[grp.id] ?? [];
+                                    if (grp.multiSelect) {
+                                      return { ...prev, [grp.id]: curr.includes(opt.id) ? curr.filter((x) => x !== opt.id) : [...curr, opt.id] };
+                                    }
+                                    return { ...prev, [grp.id]: curr.includes(opt.id) ? [] : [opt.id] };
+                                  });
+                                }}
+                                className={`flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                                  active
+                                    ? 'bg-gold/15 border-gold text-ivory'
+                                    : 'bg-white/5 border-ivory/15 text-ivory/75 hover:border-ivory/30'
+                                }`}
+                              >
+                                <span>{opt.name}</span>
+                                <span className="text-gold font-bold tabular-nums">
+                                  {opt.priceDelta > 0 ? `+${fmtARS(opt.priceDelta)}` : 'Sin cargo'}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {/* Peticiones / aclaraciones del plato */}
                 <div className="space-y-2">
@@ -1168,23 +1321,25 @@ export default function PublicCartaPage() {
 
                 {/* Cantidad + Agregar */}
                 <div className="flex items-center gap-3 pt-2">
-                  <div className="flex items-center gap-2 bg-white/5 border border-ivory/15 rounded-xl p-1">
-                    <button
-                      type="button"
-                      onClick={() => setDishQty((q) => Math.max(1, q - 1))}
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-ivory hover:bg-white/10"
-                    >
-                      <Minus className="w-4 h-4" />
-                    </button>
-                    <span className="w-6 text-center text-base font-extrabold text-ivory tabular-nums">{dishQty}</span>
-                    <button
-                      type="button"
-                      onClick={() => setDishQty((q) => q + 1)}
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-ivory hover:bg-white/10"
-                    >
-                      <Plus className="w-4 h-4" />
-                    </button>
-                  </div>
+                  {!selectedDish.sellByWeight && (
+                    <div className="flex items-center gap-2 bg-white/5 border border-ivory/15 rounded-xl p-1">
+                      <button
+                        type="button"
+                        onClick={() => setDishQty((q) => Math.max(1, q - 1))}
+                        className="w-9 h-9 rounded-lg flex items-center justify-center text-ivory hover:bg-white/10"
+                      >
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <span className="w-6 text-center text-base font-extrabold text-ivory tabular-nums">{dishQty}</span>
+                      <button
+                        type="button"
+                        onClick={() => setDishQty((q) => q + 1)}
+                        className="w-9 h-9 rounded-lg flex items-center justify-center text-ivory hover:bg-white/10"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
 
                   <button
                     type="button"
@@ -1202,8 +1357,17 @@ export default function PublicCartaPage() {
                         ? 'Fuera de horario de pedidos'
                         : (() => {
                             const mPromo = getAutoPromoForProduct(selectedDish, data?.promotions ?? []);
-                            const unit = mPromo ? mPromo.finalPrice : Number(selectedDish.price);
-                            return `Agregar · ${fmtARS(unit * dishQty)}`;
+                            const baseUnit = mPromo ? mPromo.finalPrice : Number(selectedDish.price);
+                            const modDelta = (Array.isArray(selectedDish.modifierGroups) ? selectedDish.modifierGroups : []).reduce(
+                              (sum, g) => sum + (g.options ?? []).filter((o) => (dishModifiers[g.id] ?? []).includes(o.id)).reduce((s, o) => s + (Number(o.priceDelta) || 0), 0),
+                              0,
+                            );
+                            const unitPrice = baseUnit + modDelta;
+                            if (selectedDish.sellByWeight) {
+                              const w = parseFloat(dishWeight.replace(',', '.')) || 0;
+                              return `Agregar ${w > 0 ? `${w} ${selectedDish.unit || 'kg'}` : ''} · ${fmtARS(Math.round(unitPrice * w))}`;
+                            }
+                            return `Agregar · ${fmtARS(unitPrice * dishQty)}`;
                           })()}
                   </button>
                 </div>
