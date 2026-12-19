@@ -19,6 +19,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-19
 
+### `feat(hr/employees)` (01:20) — Unificación de Empleados, Salarios y Aportes (Generales, Exento o Particulares) con simulador en vivo
+- **Modelo y migración (`schema.prisma`, `20261219011500_employee_tax_regime/migration.sql`):** Agregados `taxRegime` (`GENERAL` | `EXEMPT` | `CUSTOM`) y `customTaxRules` (`JSONB`) en `EmployeeProfile` (migración idempotente `ADD COLUMN IF NOT EXISTS`).
+- **API de liquidación (`hr.routes.ts`):** `PUT /api/hr/profiles/:userId` persiste régimen y reglas particulares por empleado, y `POST /api/hr/payroll/calculate` aplica automáticamente reglas generales, exención (`0%`) o reglas particulares según la configuración de cada empleado.
+- **Pantalla unificada `/employees` (`employees/page.tsx`, `HrPayrollPanel.tsx`):** Eliminado el bloque separado inferior; todo vive ahora en 3 pestañas limpias arriba (**Equipo y Sueldos**, **Asistencia y Fichajes**, **Liquidación y Aportes**). La tabla muestra rol, condición laboral, salario y régimen de aportes en un vistazo, y el modal unificado **Crear/Editar Empleado** integra credenciales, permisos RBAC, condición laboral, sueldo, aportes generales/exento/particulares y **simulador en vivo** (*Bruto → Retenciones → Neto en mano → Costo empresa*). Las reglas generales quedan ordenadas en un panel colapsable dentro de *Liquidación y Aportes*.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261219011500_employee_tax_regime/migration.sql`, `apps/api/src/routes/hr.routes.ts`, `apps/web/src/app/(dashboard)/employees/page.tsx`, `apps/web/src/components/hr/HrPayrollPanel.tsx`, `CHANGELOG.md`.
+
 ### `fix(mobile/carta/sidebar)` (00:45) — Carta Digital QR mobile-first (solo modo lista compacto) y fix del Sidebar superpuesto en mobile
 - **Fix del Sidebar mobile (`Sidebar.tsx`):** Eliminado el conflicto Tailwind `relative` vs `fixed` en el `<aside>` que hacía que al abrir el menú lateral en mobile empujara el Topbar y dejara el botón hamburguesa montado sobre los íconos superiores; agregado botón `×` de cierre dentro del Sidebar en mobile.
 - **Carta Digital QR limpia en mobile (`carta/page.tsx`):** En pantallas `< sm` se ocultan los controles de escritorio (selector de orden y toggle Tarjetas/Lista), los 3 tabs quedan en 1 sola fila compacta, `Importar` y `Precios (%)` en 2 columnas juntas y los platos se muestran **siempre en modo lista compacto** (sin tarjetas ni scroll horizontal).

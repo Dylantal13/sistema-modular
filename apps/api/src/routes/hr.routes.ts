@@ -62,6 +62,12 @@ router.put('/profiles/:userId', requireAdmin, async (req: Request, res: Response
       overtimeMultiplier: z.number().min(1).max(4).default(1.5),
       commissionPct:      z.number().min(0).max(50).default(0),
       tipWeight:          z.number().min(0).max(10).default(1),
+      taxRegime:          z.enum(['GENERAL', 'EXEMPT', 'CUSTOM']).optional(),
+      customTaxRules:     z.array(z.object({
+        name:        z.string().trim().min(1).max(60),
+        kind:        z.enum(['EMPLOYEE_DEDUCTION', 'EMPLOYER_CONTRIBUTION']),
+        ratePercent: z.number().min(0).max(80),
+      })).max(20).nullable().optional(),
       hireDate:           z.string().nullable().optional(),
       bankCbu:            z.string().trim().max(40).nullable().optional(),
       permissions:        z.array(z.enum(PERMISSION_KEYS)).optional(),
@@ -69,6 +75,10 @@ router.put('/profiles/:userId', requireAdmin, async (req: Request, res: Response
 
     const target = await prisma.user.findFirst({ where: { id: req.params.userId, tenantId, deletedAt: null } });
     if (!target) { res.status(404).json({ error: 'Empleado no encontrado' }); return; }
+
+    const resolvedTaxRegime =
+      data.taxRegime ??
+      (data.contractType === 'MONOTRIBUTO' ? 'EXEMPT' : 'GENERAL');
 
     const profile = await prisma.employeeProfile.upsert({
       where: { userId: target.id },
@@ -83,6 +93,8 @@ router.put('/profiles/:userId', requireAdmin, async (req: Request, res: Response
         overtimeMultiplier: data.overtimeMultiplier,
         commissionPct: data.commissionPct,
         tipWeight: data.tipWeight,
+        taxRegime: resolvedTaxRegime,
+        customTaxRules: resolvedTaxRegime === 'CUSTOM' ? ((data.customTaxRules ?? []) as any) : null,
         hireDate: data.hireDate ? new Date(data.hireDate) : null,
         bankCbu: data.bankCbu ?? null,
       },
@@ -99,6 +111,8 @@ router.put('/profiles/:userId', requireAdmin, async (req: Request, res: Response
         overtimeMultiplier: data.overtimeMultiplier,
         commissionPct: data.commissionPct,
         tipWeight: data.tipWeight,
+        taxRegime: resolvedTaxRegime,
+        customTaxRules: resolvedTaxRegime === 'CUSTOM' ? ((data.customTaxRules ?? []) as any) : null,
         hireDate: data.hireDate ? new Date(data.hireDate) : null,
         bankCbu: data.bankCbu ?? null,
       },
@@ -360,24 +374,36 @@ router.post('/payroll/calculate', requireAdmin, async (req: Request, res: Respon
 
       const grossPay = Math.round((basePay + overtimePay + commissionPay + tipsPay) * 100) / 100;
 
-      // Si es MONOTRIBUTO, no se aplican retenciones en relación de dependencia
-      const isRelDep = (prof?.contractType ?? 'FULL_TIME') !== 'MONOTRIBUTO';
-      const deductionsBreakdown = isRelDep
-        ? empDeductionRules.map((r) => ({
-            name: r.name,
-            kind: r.kind,
-            rate: Number(r.ratePercent),
-            amount: Math.round((grossPay * Number(r.ratePercent)) / 100),
-          }))
+      // Régimen de aportes por empleado: GENERAL | EXEMPT | CUSTOM
+      const rawRegime = prof?.taxRegime ?? ((prof?.contractType ?? 'FULL_TIME') === 'MONOTRIBUTO' ? 'EXEMPT' : 'GENERAL');
+      const customList = Array.isArray(prof?.customTaxRules)
+        ? (prof!.customTaxRules as Array<{ name: string; kind: string; ratePercent: number }>)
         : [];
-      const employerBreakdown = isRelDep
-        ? empContribRules.map((r) => ({
-            name: r.name,
-            kind: r.kind,
-            rate: Number(r.ratePercent),
-            amount: Math.round((grossPay * Number(r.ratePercent)) / 100),
-          }))
-        : [];
+      const activeDeductionRules =
+        rawRegime === 'EXEMPT'
+          ? []
+          : rawRegime === 'CUSTOM'
+            ? customList.filter((r) => r.kind === 'EMPLOYEE_DEDUCTION')
+            : empDeductionRules.map((r) => ({ name: r.name, kind: r.kind, ratePercent: Number(r.ratePercent) }));
+      const activeEmployerRules =
+        rawRegime === 'EXEMPT'
+          ? []
+          : rawRegime === 'CUSTOM'
+            ? customList.filter((r) => r.kind === 'EMPLOYER_CONTRIBUTION')
+            : empContribRules.map((r) => ({ name: r.name, kind: r.kind, ratePercent: Number(r.ratePercent) }));
+
+      const deductionsBreakdown = activeDeductionRules.map((r) => ({
+        name: r.name,
+        kind: r.kind,
+        rate: Number(r.ratePercent),
+        amount: Math.round((grossPay * Number(r.ratePercent)) / 100),
+      }));
+      const employerBreakdown = activeEmployerRules.map((r) => ({
+        name: r.name,
+        kind: r.kind,
+        rate: Number(r.ratePercent),
+        amount: Math.round((grossPay * Number(r.ratePercent)) / 100),
+      }));
 
       const employeeDeductions = deductionsBreakdown.reduce((s, x) => s + x.amount, 0);
       const employerTaxes = employerBreakdown.reduce((s, x) => s + x.amount, 0);

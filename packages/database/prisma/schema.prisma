@@ -1787,6 +1787,10 @@ model EmployeeProfile {
   overtimeMultiplier Decimal   @default(1.5) @db.Decimal(4, 2)
   commissionPct      Decimal   @default(0) @db.Decimal(5, 2)
   tipWeight          Decimal   @default(1) @db.Decimal(4, 2)
+  /// Régimen de aportes: GENERAL (reglas globales) | EXEMPT (sin aportes, ej. Monotributo) | CUSTOM (reglas particulares)
+  taxRegime          String    @default("GENERAL")
+  /// Reglas particulares cuando taxRegime === 'CUSTOM': [{ name, kind, ratePercent }]
+  customTaxRules     Json?
   hireDate           DateTime?
   bankCbu            String?
   createdAt          DateTime  @default(now())

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Shield, Clock, Calculator, CheckCircle2, Plus, Trash2,
-  LogIn, LogOut, DollarSign, Loader2, Save, CalendarOff,
+  LogIn, LogOut, DollarSign, Loader2, Save, CalendarOff, ChevronDown, ChevronUp, SlidersHorizontal,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
@@ -91,8 +91,16 @@ interface PayrollPeriodRow {
   }>;
 }
 
-export default function HrPayrollPanel() {
-  const [tab, setTab] = useState<'rbac' | 'attendance' | 'payroll'>('rbac');
+interface HrPayrollPanelProps {
+  forcedTab?: 'attendance' | 'payroll';
+  onRulesChanged?: () => void;
+}
+
+export default function HrPayrollPanel({ forcedTab, onRulesChanged }: HrPayrollPanelProps = {}) {
+  const [internalTab, setInternalTab] = useState<'rbac' | 'attendance' | 'payroll'>(forcedTab ?? 'rbac');
+  const tab = forcedTab ?? internalTab;
+  const setTab = setInternalTab;
+  const [rulesExpanded, setRulesExpanded] = useState(false);
   const [staff, setStaff] = useState<StaffRow[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
   const [taxRules, setTaxRules] = useState<TaxRuleRow[]>([]);
@@ -225,7 +233,8 @@ export default function HrPayrollPanel() {
       });
       setNewRule({ name: '', kind: 'EMPLOYEE_DEDUCTION', ratePercent: '3' });
       toast.success('Regla impositiva guardada');
-      loadAll();
+      await loadAll();
+      onRulesChanged?.();
     } catch {
       toast.error('Error al guardar regla');
     }
@@ -261,7 +270,8 @@ export default function HrPayrollPanel() {
   };
 
   return (
-    <div className="space-y-5 mt-8 pt-6 border-t border-ivory/10">
+    <div className={forcedTab ? 'space-y-5' : 'space-y-5 mt-8 pt-6 border-t border-ivory/10'}>
+      {!forcedTab && (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-bold text-ivory">Gestión Avanzada de Personal, Asistencia y Nómina</h3>
@@ -286,6 +296,7 @@ export default function HrPayrollPanel() {
           ))}
         </div>
       </div>
+      )}
 
       {loading ? (
         <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-gold" /></div>
@@ -478,39 +489,71 @@ export default function HrPayrollPanel() {
         </div>
       ) : (
         <div className="space-y-5">
-          {/* Reglas de cargas sociales e impuestos */}
-          <div className="rounded-2xl bg-navy-light border border-ivory/10 p-4 space-y-3">
-            <h4 className="text-xs font-bold text-gold uppercase tracking-wider">Cargas sociales y retenciones configurables</h4>
-            <div className="flex flex-wrap gap-2">
-              {taxRules.map((r) => (
-                <span key={r.id} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-ivory/10 text-xs text-ivory">
-                  <span className={r.kind === 'EMPLOYEE_DEDUCTION' ? 'text-amber-300' : 'text-purple-300'}>
-                    {r.kind === 'EMPLOYEE_DEDUCTION' ? 'Retención' : 'Patronal'}
-                  </span>
-                  <strong>{r.name}</strong> ({Number(r.ratePercent)}%)
-                  <button onClick={async () => { await api.delete(`/hr/tax-rules/${r.id}`); loadAll(); }} className="text-red-400 hover:text-red-300">
-                    <Trash2 className="w-3 h-3" />
+          {/* Reglas generales colapsables (para mantener limpia la pantalla de liquidación) */}
+          <div className="rounded-2xl bg-navy-light border border-ivory/10 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setRulesExpanded((v) => !v)}
+              className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors text-left"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <SlidersHorizontal className="w-4 h-4 text-gold shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-ivory">
+                    Reglas generales de aportes y cargas sociales ({taxRules.length})
+                  </p>
+                  <p className="text-[11px] text-ivory/45 truncate">
+                    Aplican a empleados con régimen &quot;Generales&quot;. Retenciones: {taxRules.filter((r) => r.kind === 'EMPLOYEE_DEDUCTION').reduce((s, r) => s + Number(r.ratePercent), 0).toFixed(1)}% · Patronales: {taxRules.filter((r) => r.kind === 'EMPLOYER_CONTRIBUTION').reduce((s, r) => s + Number(r.ratePercent), 0).toFixed(1)}%
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-gold shrink-0">
+                {rulesExpanded ? 'Ocultar' : 'Configurar'}
+                {rulesExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </span>
+            </button>
+            {rulesExpanded && (
+              <div className="px-4 pb-4 pt-2 border-t border-ivory/10 space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  {taxRules.map((r) => (
+                    <span key={r.id} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-ivory/10 text-xs text-ivory">
+                      <span className={r.kind === 'EMPLOYEE_DEDUCTION' ? 'text-amber-300' : 'text-purple-300'}>
+                        {r.kind === 'EMPLOYEE_DEDUCTION' ? 'Retención' : 'Patronal'}
+                      </span>
+                      <strong>{r.name}</strong> ({Number(r.ratePercent)}%)
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await api.delete(`/hr/tax-rules/${r.id}`);
+                          await loadAll();
+                          onRulesChanged?.();
+                        }}
+                        className="text-red-400 hover:text-red-300"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <input value={newRule.name} onChange={(e) => setNewRule({ ...newRule, name: e.target.value })} placeholder="Nombre (ej: Sindicato)" className="bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory" />
+                  <CustomSelect
+                    value={newRule.kind}
+                    onChange={(v) => setNewRule({ ...newRule, kind: v as 'EMPLOYEE_DEDUCTION' | 'EMPLOYER_CONTRIBUTION' })}
+                    className="w-48"
+                    buttonClassName="py-1.5 text-xs bg-navy border-ivory/15"
+                    options={[
+                      { value: 'EMPLOYEE_DEDUCTION', label: 'Retención empleado' },
+                      { value: 'EMPLOYER_CONTRIBUTION', label: 'Contribución patronal' },
+                    ]}
+                  />
+                  <input type="number" step="0.1" min={0} max={80} value={newRule.ratePercent} onChange={(e) => setNewRule({ ...newRule, ratePercent: e.target.value })} className="w-20 bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory" />
+                  <button type="button" onClick={handleAddTaxRule} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-gold">
+                    <Plus className="w-3.5 h-3.5" /> Agregar regla
                   </button>
-                </span>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <input value={newRule.name} onChange={(e) => setNewRule({ ...newRule, name: e.target.value })} placeholder="Nombre (ej: Sindicato)" className="bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory" />
-              <CustomSelect
-                value={newRule.kind}
-                onChange={(v) => setNewRule({ ...newRule, kind: v as 'EMPLOYEE_DEDUCTION' | 'EMPLOYER_CONTRIBUTION' })}
-                className="w-48"
-                buttonClassName="py-1.5 text-xs bg-navy border-ivory/15"
-                options={[
-                  { value: 'EMPLOYEE_DEDUCTION', label: 'Retención empleado' },
-                  { value: 'EMPLOYER_CONTRIBUTION', label: 'Contribución patronal' },
-                ]}
-              />
-              <input type="number" step="0.1" min={0} max={80} value={newRule.ratePercent} onChange={(e) => setNewRule({ ...newRule, ratePercent: e.target.value })} className="w-20 bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory" />
-              <button onClick={handleAddTaxRule} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-gold">
-                <Plus className="w-3.5 h-3.5" /> Agregar regla
-              </button>
-            </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Calculador de liquidación */}

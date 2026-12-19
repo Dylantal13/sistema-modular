@@ -1,12 +1,45 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { Users, Plus, Pencil, Trash2, X, Check, ShieldCheck, User as UserIcon, Power, Crown, Loader2 } from 'lucide-react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  Users, Plus, Pencil, Trash2, X, Check, ShieldCheck, User as UserIcon,
+  Power, Crown, Loader2, Clock, Calculator, DollarSign, Shield,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import HrPayrollPanel from '@/components/hr/HrPayrollPanel';
+
+interface CustomTaxRule {
+  name: string;
+  kind: 'EMPLOYEE_DEDUCTION' | 'EMPLOYER_CONTRIBUTION';
+  ratePercent: number;
+}
+
+interface HrTaxRule {
+  id: string;
+  name: string;
+  kind: 'EMPLOYEE_DEDUCTION' | 'EMPLOYER_CONTRIBUTION';
+  ratePercent: string;
+  isActive: boolean;
+}
+
+interface EmployeeProfileData {
+  legajo: string | null;
+  cuil: string | null;
+  jobCategory: string;
+  contractType: 'FULL_TIME' | 'PART_TIME' | 'EVENTUAL' | 'MONOTRIBUTO' | string;
+  payType: 'FIXED' | 'HOURLY' | 'MIXED' | string;
+  baseSalary: string;
+  hourlyRate: string;
+  overtimeMultiplier: string;
+  commissionPct: string;
+  tipWeight: string;
+  taxRegime?: 'GENERAL' | 'EXEMPT' | 'CUSTOM' | string;
+  customTaxRules?: CustomTaxRule[] | null;
+}
 
 interface Employee {
   id: string;
@@ -15,71 +48,227 @@ interface Employee {
   role: 'ADMIN' | 'EMPLOYEE';
   isActive: boolean;
   isOwner?: boolean;
+  permissions?: string[];
+  employeeProfile?: EmployeeProfileData | null;
   createdAt: string;
 }
 
-const EMPTY_FORM = { name: '', email: '', password: '', role: 'EMPLOYEE' as 'ADMIN' | 'EMPLOYEE', pin: '' };
+const PERMISSIONS_CATALOG = [
+  { key: 'void_item',        label: 'Anular ítems / ventas' },
+  { key: 'apply_discount',   label: 'Aplicar descuentos' },
+  { key: 'manage_cash',      label: 'Abrir / cerrar caja' },
+  { key: 'manage_tables',    label: 'Gestionar mesas' },
+  { key: 'view_reports',     label: 'Ver reportes y finanzas' },
+  { key: 'manage_staff',     label: 'Gestionar personal' },
+  { key: 'manage_inventory', label: 'Gestionar inventario' },
+];
+
+const CONTRACT_LABELS: Record<string, string> = {
+  FULL_TIME:   'En blanco (Full-time)',
+  PART_TIME:   'Part-time',
+  EVENTUAL:    'Eventual',
+  MONOTRIBUTO: 'Monotributista',
+};
+
+const fmtARS = (n: number | string) =>
+  new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(n) || 0);
+
+const EMPTY_FORM = {
+  name: '',
+  email: '',
+  password: '',
+  role: 'EMPLOYEE' as 'ADMIN' | 'EMPLOYEE',
+  pin: '',
+  permissions: [] as string[],
+  jobCategory: 'General',
+  contractType: 'FULL_TIME' as 'FULL_TIME' | 'PART_TIME' | 'EVENTUAL' | 'MONOTRIBUTO',
+  payType: 'FIXED' as 'FIXED' | 'HOURLY' | 'MIXED',
+  baseSalary: '',
+  hourlyRate: '',
+  overtimeMultiplier: '1.5',
+  commissionPct: '0',
+  tipWeight: '1',
+  taxRegime: 'GENERAL' as 'GENERAL' | 'EXEMPT' | 'CUSTOM',
+  customTaxRules: [] as CustomTaxRule[],
+};
 
 export default function EmployeesPage() {
   const { user: me, subscription } = useAuth();
   const { pushAction } = useUndoRedo();
+  const hasHR = Boolean(subscription?.hasHR);
 
-  const [employees, setEmployees]   = useState<Employee[]>([]);
-  const [isLoading, setIsLoading]   = useState(true);
-  const [error, setError]           = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'team' | 'attendance' | 'payroll'>('team');
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [generalTaxRules, setGeneralTaxRules] = useState<HrTaxRule[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // ── Modal ─────────────────────────────────────────────────────────────────
-  const [modal, setModal]           = useState<'create' | { id: string } | null>(null);
+  // ── Modal unificado Crear / Editar Empleado ──────────────────────────────
+  const [modal, setModal] = useState<'create' | { id: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
-  const [deleting, setDeleting]     = useState(false);
-  const [form, setForm]             = useState(EMPTY_FORM);
-  const [saving, setSaving]         = useState(false);
-  const [formError, setFormError]   = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [newCustomRule, setNewCustomRule] = useState({
+    name: '',
+    kind: 'EMPLOYEE_DEDUCTION' as 'EMPLOYEE_DEDUCTION' | 'EMPLOYER_CONTRIBUTION',
+    ratePercent: '2',
+  });
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await api.get<Employee[]>('/users');
-      setEmployees(res.data);
+      const [usersRes, profilesRes, rulesRes] = await Promise.all([
+        api.get<Employee[]>('/users'),
+        hasHR ? api.get<Employee[]>('/hr/profiles').catch(() => ({ data: [] as Employee[] })) : Promise.resolve({ data: [] as Employee[] }),
+        hasHR ? api.get<HrTaxRule[]>('/hr/tax-rules').catch(() => ({ data: [] as HrTaxRule[] })) : Promise.resolve({ data: [] as HrTaxRule[] }),
+      ]);
+
+      const profileById = new Map((profilesRes.data ?? []).map((p) => [p.id, p]));
+      const merged = (usersRes.data ?? []).map((u) => {
+        const hrData = profileById.get(u.id);
+        return {
+          ...u,
+          permissions: hrData?.permissions ?? u.permissions ?? [],
+          employeeProfile: hrData?.employeeProfile ?? u.employeeProfile ?? null,
+        };
+      });
+      setEmployees(merged);
+      setGeneralTaxRules(Array.isArray(rulesRes.data) ? rulesRes.data : []);
     } catch {
       setError('No se pudieron cargar los empleados.');
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [hasHR]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const openCreate = () => { setForm(EMPTY_FORM); setFormError(null); setModal('create'); };
-  const openEdit   = (emp: Employee) => {
-    setForm({ name: emp.name, email: emp.email, password: '', role: emp.role, pin: '' });
+  const defaultCustomSeed = (): CustomTaxRule[] =>
+    generalTaxRules.map((r) => ({
+      name: r.name,
+      kind: r.kind,
+      ratePercent: Number(r.ratePercent),
+    }));
+
+  const openCreate = () => {
+    setForm({
+      ...EMPTY_FORM,
+      customTaxRules: defaultCustomSeed(),
+    });
+    setFormError(null);
+    setModal('create');
+  };
+
+  const openEdit = (emp: Employee) => {
+    const p = emp.employeeProfile;
+    const contract = (p?.contractType as typeof EMPTY_FORM.contractType) || 'FULL_TIME';
+    const regime =
+      (p?.taxRegime as typeof EMPTY_FORM.taxRegime) ||
+      (contract === 'MONOTRIBUTO' ? 'EXEMPT' : 'GENERAL');
+    const customList = Array.isArray(p?.customTaxRules) && p!.customTaxRules!.length > 0
+      ? p!.customTaxRules!
+      : defaultCustomSeed();
+
+    setForm({
+      name: emp.name,
+      email: emp.email,
+      password: '',
+      role: emp.role,
+      pin: '',
+      permissions: emp.permissions ?? [],
+      jobCategory: p?.jobCategory ?? 'General',
+      contractType: contract,
+      payType: (p?.payType as typeof EMPTY_FORM.payType) || 'FIXED',
+      baseSalary: p?.baseSalary && Number(p.baseSalary) > 0 ? String(Number(p.baseSalary)) : '',
+      hourlyRate: p?.hourlyRate && Number(p.hourlyRate) > 0 ? String(Number(p.hourlyRate)) : '',
+      overtimeMultiplier: p?.overtimeMultiplier ? String(Number(p.overtimeMultiplier)) : '1.5',
+      commissionPct: p?.commissionPct ? String(Number(p.commissionPct)) : '0',
+      tipWeight: p?.tipWeight ? String(Number(p.tipWeight)) : '1',
+      taxRegime: regime,
+      customTaxRules: customList,
+    });
     setFormError(null);
     setModal({ id: emp.id });
   };
+
   const closeModal = () => setModal(null);
+
+  const handleContractChange = (nextContract: typeof EMPTY_FORM.contractType) => {
+    setForm((prev) => ({
+      ...prev,
+      contractType: nextContract,
+      // Sugerencia inteligente al cambiar condición: Monotributo -> Exento; En blanco -> Generales
+      taxRegime:
+        nextContract === 'MONOTRIBUTO'
+          ? 'EXEMPT'
+          : prev.taxRegime === 'EXEMPT' && nextContract === 'FULL_TIME'
+            ? 'GENERAL'
+            : prev.taxRegime,
+    }));
+  };
+
+  const addCustomRuleToForm = () => {
+    const name = newCustomRule.name.trim();
+    const rate = parseFloat(newCustomRule.ratePercent);
+    if (!name || !Number.isFinite(rate) || rate < 0 || rate > 80) {
+      toast.error('Ingresá nombre y porcentaje válido (0 a 80%)');
+      return;
+    }
+    setForm((f) => ({
+      ...f,
+      customTaxRules: [...f.customTaxRules, { name, kind: newCustomRule.kind, ratePercent: rate }],
+    }));
+    setNewCustomRule({ name: '', kind: 'EMPLOYEE_DEDUCTION', ratePercent: '2' });
+  };
 
   const handleSubmit = async () => {
     setSaving(true);
     setFormError(null);
     try {
+      let targetUserId: string | null = null;
       if (modal === 'create') {
-        await api.post('/users', {
+        const res = await api.post<{ id: string }>('/users', {
           name:     form.name,
           email:    form.email,
           password: form.password,
           role:     form.role,
           ...(form.pin ? { pin: form.pin } : {}),
         });
+        targetUserId = res.data?.id ?? null;
       } else if (modal && typeof modal === 'object') {
+        targetUserId = modal.id;
         await api.patch(`/users/${modal.id}`, {
           name: form.name,
           role: form.role,
           ...(form.pin ? { pin: form.pin } : {}),
         });
       }
+
+      // Guardar perfil salarial, aportes y permisos en el mismo paso
+      if (hasHR && targetUserId) {
+        await api.put(`/hr/profiles/${targetUserId}`, {
+          jobCategory: form.jobCategory.trim() || 'General',
+          contractType: form.contractType,
+          payType: form.payType,
+          baseSalary: Number(form.baseSalary) || 0,
+          hourlyRate: Number(form.hourlyRate) || 0,
+          overtimeMultiplier: Number(form.overtimeMultiplier) || 1.5,
+          commissionPct: Number(form.commissionPct) || 0,
+          tipWeight: Number(form.tipWeight) || 1,
+          taxRegime: form.taxRegime,
+          customTaxRules: form.taxRegime === 'CUSTOM' ? form.customTaxRules : null,
+          permissions: form.permissions,
+        });
+      }
+
+      toast.success(modal === 'create' ? 'Empleado creado con su perfil laboral' : 'Ficha de empleado actualizada');
       closeModal();
-      load();
+      await load();
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
       setFormError(msg ?? 'Error al guardar.');
@@ -124,27 +313,61 @@ export default function EmployeesPage() {
     }
   };
 
-  // Separación clara entre Titular/Admin principal y Empleados (#09)
+  // Simulador salarial en vivo dentro del modal
+  const liveSalaryPreview = useMemo(() => {
+    const gross =
+      form.payType === 'HOURLY'
+        ? (Number(form.hourlyRate) || 0) * 160
+        : (Number(form.baseSalary) || 0);
+
+    const activeRules: CustomTaxRule[] =
+      form.taxRegime === 'EXEMPT'
+        ? []
+        : form.taxRegime === 'CUSTOM'
+          ? form.customTaxRules
+          : generalTaxRules.map((r) => ({ name: r.name, kind: r.kind, ratePercent: Number(r.ratePercent) }));
+
+    const dedPct = activeRules
+      .filter((r) => r.kind === 'EMPLOYEE_DEDUCTION')
+      .reduce((s, r) => s + Number(r.ratePercent), 0);
+    const empPct = activeRules
+      .filter((r) => r.kind === 'EMPLOYER_CONTRIBUTION')
+      .reduce((s, r) => s + Number(r.ratePercent), 0);
+
+    const dedAmount = Math.round((gross * dedPct) / 100);
+    const empAmount = Math.round((gross * empPct) / 100);
+    return {
+      gross,
+      dedPct,
+      empPct,
+      dedAmount,
+      empAmount,
+      netPay: Math.max(0, gross - dedAmount),
+      employerTotalCost: gross + empAmount,
+    };
+  }, [form.baseSalary, form.hourlyRate, form.payType, form.taxRegime, form.customTaxRules, generalTaxRules]);
+
   const ownerUser = employees.find((e) => e.isOwner) ?? employees.find((e) => e.id === me?.id && e.role === 'ADMIN') ?? null;
   const staffList = employees.filter((e) => e.id !== ownerUser?.id);
+  const admins = employees.filter((e) => e.role === 'ADMIN').length;
+  const activos = staffList.filter((e) => e.isActive).length;
 
-  const admins    = employees.filter((e) => e.role === 'ADMIN').length;
-  const activos   = staffList.filter((e) => e.isActive).length;
-
-  const fmt = (d: string) => new Date(d).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+  const generalDedPct = generalTaxRules.filter((r) => r.kind === 'EMPLOYEE_DEDUCTION').reduce((s, r) => s + Number(r.ratePercent), 0);
+  const generalEmpPct = generalTaxRules.filter((r) => r.kind === 'EMPLOYER_CONTRIBUTION').reduce((s, r) => s + Number(r.ratePercent), 0);
 
   return (
-    <div className="h-full flex flex-col p-6 gap-6">
-
+    <div className="h-full flex flex-col p-4 sm:p-6 gap-5">
       {/* ── Header ── */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-gold/10 border border-gold/20 rounded-2xl flex items-center justify-center">
             <Users className="w-5 h-5 text-gold" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-ivory">Empleados</h2>
-            <p className="text-xs text-ivory/40">Gestión de tu equipo de trabajo</p>
+            <h2 className="text-lg font-bold text-ivory">Equipo y Nómina</h2>
+            <p className="text-xs text-ivory/45">
+              Personal, salarios, aportes (generales o particulares), fichajes y liquidación
+            </p>
           </div>
         </div>
         <button
@@ -156,244 +379,634 @@ export default function EmployeesPage() {
         </button>
       </div>
 
-      {/* ── KPI strip con identidad cromática por métrica ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {[
-          { label: 'Empleados', value: staffList.length, icon: Users,       cardCls: 'border-2 border-indigo-500/40 border-l-4 border-l-indigo-600', iconCls: 'bg-indigo-600 text-white', labelCls: 'text-indigo-400' },
-          { label: 'Activos',   value: activos,          icon: Power,       cardCls: 'border-2 border-emerald-500/40 border-l-4 border-l-emerald-600', iconCls: 'bg-emerald-600 text-white', labelCls: 'text-emerald-400' },
-          { label: 'Admins',    value: admins,           icon: ShieldCheck, cardCls: 'border-2 border-violet-500/40 border-l-4 border-l-violet-600', iconCls: 'bg-violet-600 text-white', labelCls: 'text-violet-400' },
-        ].map(({ label, value, icon: Icon, cardCls, iconCls, labelCls }) => (
-          <div key={label} className={`bg-navy-light rounded-2xl p-4 flex items-center gap-3.5 shadow-sm ${cardCls}`}>
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 shadow-xs ${iconCls}`}>
-              <Icon className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="text-xl font-extrabold text-ivory tabular-nums">{value}</p>
-              <p className={`text-xs font-bold uppercase tracking-wide ${labelCls}`}>{label}</p>
-            </div>
-          </div>
-        ))}
-      </div>
+      {/* ── Pestañas unificadas (chao bloque partido abajo) ── */}
+      {hasHR && (
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5">
+          {([
+            { id: 'team',       label: 'Equipo y Sueldos',       icon: Users },
+            { id: 'attendance', label: 'Asistencia y Fichajes',  icon: Clock },
+            { id: 'payroll',    label: 'Liquidación y Aportes',  icon: Calculator },
+          ] as const).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all whitespace-nowrap shrink-0 ${
+                activeTab === t.id
+                  ? 'bg-gold text-navy border-gold shadow-sm'
+                  : 'bg-navy-light text-ivory/70 border-ivory/15 hover:text-ivory hover:border-gold/35'
+              }`}
+            >
+              <t.icon className="w-4 h-4" />
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
 
-      {/* ── Bloque separado: Titular / Administrador Principal ── */}
-      {ownerUser && (
-        <div className="bg-navy-light border-2 border-amber-500/45 border-l-4 border-l-amber-500 rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
-          <div className="w-10 h-10 rounded-full bg-amber-500 flex items-center justify-center text-white font-extrabold text-sm flex-shrink-0 shadow-sm">
-            {ownerUser.name.charAt(0).toUpperCase()}
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-sm font-bold text-ivory">{ownerUser.name}</p>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500 text-white">
-                Titular / Administrador Principal
-              </span>
+      {/* ══ TAB 1: EQUIPO Y SUELDOS ══════════════════════════════════════════ */}
+      {activeTab === 'team' && (
+        <div className="space-y-4">
+          {/* KPIs */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="bg-navy-light border border-indigo-500/30 rounded-2xl p-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center">
+                <Users className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-2xl font-extrabold text-ivory tabular-nums leading-none">{staffList.length}</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-400 mt-1">Empleados</p>
+              </div>
             </div>
-            <p className="text-xs text-ivory/60 mt-0.5">{ownerUser.email}</p>
+            <div className="bg-navy-light border border-emerald-500/30 rounded-2xl p-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
+                <Power className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-2xl font-extrabold text-ivory tabular-nums leading-none">{activos}</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-400 mt-1">Activos</p>
+              </div>
+            </div>
+            <div className="bg-navy-light border border-violet-500/30 rounded-2xl p-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-500/30 text-violet-400 flex items-center justify-center">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-2xl font-extrabold text-ivory tabular-nums leading-none">{admins}</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-violet-400 mt-1">Admins</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Titular */}
+          {ownerUser && (
+            <div className="bg-gold/5 border border-gold/25 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-gold/20 border border-gold/40 flex items-center justify-center text-gold font-bold text-sm shrink-0">
+                  {ownerUser.name.charAt(0).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-bold text-ivory truncate">{ownerUser.name}</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold uppercase tracking-wider">
+                      <Crown className="w-3 h-3" /> Titular / Administrador Principal
+                    </span>
+                  </div>
+                  <p className="text-xs text-ivory/50 truncate">{ownerUser.email}</p>
+                </div>
+              </div>
+              {hasHR && (
+                <button
+                  type="button"
+                  onClick={() => openEdit(ownerUser)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/75 hover:text-gold transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5" /> Configurar perfil
+                </button>
+              )}
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-xl bg-red-500/10 border border-red-500/25 px-4 py-3 text-xs text-red-300">
+              {error}
+            </div>
+          )}
+
+          {/* Lista unificada de empleados + salario + aportes */}
+          <div className="bg-navy-light border border-ivory/10 rounded-2xl overflow-hidden">
+            {isLoading ? (
+              <div className="flex justify-center py-14">
+                <Loader2 className="w-6 h-6 text-gold animate-spin" />
+              </div>
+            ) : staffList.length === 0 ? (
+              <div className="py-12 text-center space-y-2">
+                <Users className="w-8 h-8 text-ivory/20 mx-auto" />
+                <p className="text-sm text-ivory/45">No hay empleados cargados aún</p>
+                <button onClick={openCreate} className="text-xs font-bold text-gold hover:underline">
+                  Crear primer empleado
+                </button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-ivory/10 text-[11px] uppercase tracking-wide text-ivory/40">
+                      <th className="px-4 py-3 text-left">Empleado</th>
+                      <th className="px-4 py-3 text-left">Rol y Condición</th>
+                      {hasHR && (
+                        <>
+                          <th className="px-4 py-3 text-right">Salario</th>
+                          <th className="px-4 py-3 text-left">Aportes</th>
+                        </>
+                      )}
+                      <th className="px-4 py-3 text-center">Estado</th>
+                      <th className="px-4 py-3 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-ivory/5">
+                    {staffList.map((emp) => {
+                      const p = emp.employeeProfile;
+                      const contract = p?.contractType ?? 'FULL_TIME';
+                      const regime = p?.taxRegime ?? (contract === 'MONOTRIBUTO' ? 'EXEMPT' : 'GENERAL');
+                      const customCount = Array.isArray(p?.customTaxRules) ? p!.customTaxRules!.length : 0;
+                      const salaryText =
+                        !p || (Number(p.baseSalary) === 0 && Number(p.hourlyRate) === 0)
+                          ? 'Sin definir'
+                          : p.payType === 'HOURLY'
+                            ? `${fmtARS(p.hourlyRate)} / h`
+                            : p.payType === 'MIXED'
+                              ? `${fmtARS(p.baseSalary)} + ${fmtARS(p.hourlyRate)}/h`
+                              : `${fmtARS(p.baseSalary)} / mes`;
+
+                      return (
+                        <tr key={emp.id} className="hover:bg-white/[0.02] transition-colors">
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-full bg-white/5 border border-ivory/10 flex items-center justify-center text-xs font-bold text-ivory/80 shrink-0">
+                                {emp.name.charAt(0).toUpperCase()}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-semibold text-ivory truncate">{emp.name}</p>
+                                <p className="text-[11px] text-ivory/45 truncate">{emp.email}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                emp.role === 'ADMIN'
+                                  ? 'bg-violet-500/15 text-violet-300 border-violet-500/30'
+                                  : 'bg-white/5 text-ivory/70 border-ivory/15'
+                              }`}>
+                                {emp.role === 'ADMIN' ? <ShieldCheck className="w-3 h-3" /> : <UserIcon className="w-3 h-3" />}
+                                {emp.role === 'ADMIN' ? 'Admin' : 'Empleado'}
+                              </span>
+                              {hasHR && (
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-500/10 text-sky-300 border border-sky-500/25">
+                                  {CONTRACT_LABELS[contract] ?? contract}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          {hasHR && (
+                            <>
+                              <td className="px-4 py-3 text-right font-bold text-gold tabular-nums whitespace-nowrap">
+                                {salaryText}
+                              </td>
+                              <td className="px-4 py-3 whitespace-nowrap">
+                                {regime === 'EXEMPT' ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/5 text-ivory/55 border border-ivory/15">
+                                    Exento (0%)
+                                  </span>
+                                ) : regime === 'CUSTOM' ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                    Particulares ({customCount})
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                    Generales ({generalDedPct.toFixed(0)}% / {generalEmpPct.toFixed(1)}%)
+                                  </span>
+                                )}
+                              </td>
+                            </>
+                          )}
+                          <td className="px-4 py-3 text-center">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              emp.isActive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'
+                            }`}>
+                              {emp.isActive ? 'Activo' : 'Inactivo'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                onClick={() => openEdit(emp)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 hover:border-gold/30 transition-colors"
+                              >
+                                <Pencil className="w-3.5 h-3.5" /> Editar
+                              </button>
+                              {emp.id !== me?.id && (
+                                <>
+                                  <button
+                                    onClick={() => toggleActive(emp)}
+                                    title={emp.isActive ? 'Desactivar' : 'Activar'}
+                                    className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/10 text-ivory/60 hover:text-ivory transition-colors"
+                                  >
+                                    <Power className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    onClick={() => setDeleteTarget(emp)}
+                                    title="Eliminar"
+                                    className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* ── Table (solo empleados reales) ── */}
-      <div className="flex-1 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-        {isLoading ? (
-          <div className="flex items-center justify-center h-48">
-            <div className="w-6 h-6 border-2 border-gold/30 border-t-gold rounded-full animate-spin" />
-          </div>
-        ) : error ? (
-          <div className="flex items-center justify-center h-48">
-            <p className="text-sm text-red-400">{error}</p>
-          </div>
-        ) : staffList.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-48 gap-3 text-ivory/35">
-            <Users className="w-10 h-10" />
-            <p className="text-sm">No hay empleados cargados aún</p>
-            <button onClick={openCreate} className="text-xs text-gold hover:underline">Crear primer empleado</button>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gold/10">
-                {['Empleado', 'PIN', 'Rol', 'Estado', 'Alta', 'Acciones'].map((h) => (
-                  <th key={h} className={`px-5 py-3 text-xs font-semibold text-ivory/40 uppercase tracking-wider first:pl-5 ${h === 'Acciones' ? 'text-right' : 'text-left'}`}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gold/5">
-              {staffList.map((emp) => (
-                <tr key={emp.id} className="hover:bg-white/3 transition-colors group">
-                  <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 bg-indigo-600 rounded-full flex items-center justify-center text-white text-xs font-extrabold flex-shrink-0">
-                        {emp.name.charAt(0).toUpperCase()}
-                      </div>
-                      <div>
-                        <p className="font-medium text-ivory leading-tight">{emp.name}</p>
-                        <p className="text-xs text-ivory/40">{emp.email}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span className="text-xs text-ivory/30 font-mono">••••</span>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
-                      emp.role === 'ADMIN'
-                        ? 'bg-gold/15 text-gold border-gold/30'
-                        : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-                    }`}>
-                      {emp.role === 'ADMIN' ? 'Admin' : 'Empleado'}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                      emp.isActive
-                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
-                        : 'bg-slate-500/15 text-ivory/60 border-slate-500/35'
-                    }`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${emp.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                      {emp.isActive ? 'Activo' : 'Inactivo'}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5 text-xs text-ivory/55">{fmt(emp.createdAt)}</td>
-                  <td className="px-5 py-3.5 text-right">
-                    <div className="inline-flex items-center justify-end gap-1.5">
-                      <button
-                        onClick={() => openEdit(emp)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-indigo-300 hover:text-white bg-indigo-500/15 hover:bg-indigo-600 border border-indigo-500/35 transition-colors"
-                      >
-                        <Pencil className="w-3.5 h-3.5" /> Editar
-                      </button>
-                      {emp.id !== me?.id && (
-                        <>
-                          <button
-                            onClick={() => toggleActive(emp)}
-                            className={`p-1.5 rounded-lg border transition-colors ${emp.isActive ? 'text-ivory/50 hover:text-amber-400 bg-white/5 border-ivory/10' : 'text-ivory/50 hover:text-green-400 bg-white/5 border-ivory/10'}`}
-                            title={emp.isActive ? 'Desactivar temporalmente' : 'Reactivar'}
-                          >
-                            <Power className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => setDeleteTarget(emp)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-400/90 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" /> Eliminar
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          </div>
-        )}
-      </div>
+      {/* ══ TAB 2: ASISTENCIA Y FICHAJES ═════════════════════════════════════ */}
+      {hasHR && activeTab === 'attendance' && (
+        <HrPayrollPanel forcedTab="attendance" />
+      )}
 
-      {/* ── Modal ── */}
+      {/* ══ TAB 3: LIQUIDACIÓN Y APORTES ═════════════════════════════════════ */}
+      {hasHR && activeTab === 'payroll' && (
+        <HrPayrollPanel forcedTab="payroll" onRulesChanged={load} />
+      )}
+
+      {/* ── Modal Unificado Crear / Editar Empleado (Acceso + Salario + Aportes) ── */}
       {modal !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-navy border border-gold/20 rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-ivory">
-                {modal === 'create' ? 'Nuevo Empleado' : 'Editar Empleado'}
-              </h3>
-              <button onClick={closeModal} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className={`bg-navy border border-gold/25 rounded-3xl shadow-2xl w-full ${hasHR ? 'max-w-4xl' : 'max-w-md'} max-h-[90vh] flex flex-col overflow-hidden`}>
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-ivory/10 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-base font-bold text-ivory">
+                  {modal === 'create' ? 'Nuevo Empleado' : 'Ficha del Empleado'}
+                </h3>
+                <p className="text-xs text-ivory/45">
+                  {hasHR
+                    ? 'Configurá credenciales, permisos, salario y régimen de aportes en un solo lugar.'
+                    : 'Configurá credenciales y PIN de acceso.'}
+                </p>
+              </div>
+              <button onClick={closeModal} className="p-2 text-ivory/40 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3">
-              {/* Name */}
-              <div>
-                <label className="block text-xs text-ivory/50 mb-1">Nombre completo *</label>
-                <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="Juan Pérez"
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors" />
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto p-6">
+              <div className={`grid grid-cols-1 ${hasHR ? 'lg:grid-cols-12 gap-6' : 'gap-4'}`}>
+                {/* Columna Izquierda: Acceso y Permisos */}
+                <div className={hasHR ? 'lg:col-span-5 space-y-3.5' : 'space-y-3.5'}>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gold flex items-center gap-1.5">
+                    <Shield className="w-3.5 h-3.5" /> Acceso y permisos
+                  </p>
+                  <div>
+                    <label className="block text-xs text-ivory/60 mb-1">Nombre completo *</label>
+                    <input
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      placeholder="Juan Pérez"
+                      className="w-full bg-white/5 border border-gold/15 focus:border-gold/45 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 outline-none"
+                    />
+                  </div>
+                  {modal === 'create' && (
+                    <>
+                      <div>
+                        <label className="block text-xs text-ivory/60 mb-1">Email *</label>
+                        <input
+                          type="email"
+                          value={form.email}
+                          onChange={(e) => setForm({ ...form, email: e.target.value })}
+                          placeholder="juan@comercio.com"
+                          className="w-full bg-white/5 border border-gold/15 focus:border-gold/45 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-ivory/60 mb-1">Contraseña *</label>
+                        <input
+                          type="password"
+                          value={form.password}
+                          onChange={(e) => setForm({ ...form, password: e.target.value })}
+                          placeholder="Mínimo 6 caracteres"
+                          className="w-full bg-white/5 border border-gold/15 focus:border-gold/45 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 outline-none"
+                        />
+                      </div>
+                    </>
+                  )}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-xs text-ivory/60 mb-1">Rol</label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {(['EMPLOYEE', 'ADMIN'] as const).map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            onClick={() => setForm({ ...form, role: r })}
+                            className={`py-2 rounded-xl text-xs font-bold border transition-colors ${
+                              form.role === r
+                                ? 'bg-gold/15 border-gold/45 text-gold'
+                                : 'bg-white/5 border-ivory/10 text-ivory/50 hover:text-ivory'
+                            }`}
+                          >
+                            {r === 'ADMIN' ? 'Admin' : 'Empleado'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs text-ivory/60 mb-1">PIN caja (4 díg.)</label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={form.pin}
+                        onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+                        placeholder="••••"
+                        className="w-full bg-white/5 border border-gold/15 focus:border-gold/45 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3 py-2 outline-none tracking-[0.4em] text-center"
+                      />
+                    </div>
+                  </div>
+
+                  {hasHR && (
+                    <div className="pt-1 space-y-1.5">
+                      <label className="block text-xs text-ivory/60">Permisos operativos (RBAC)</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {PERMISSIONS_CATALOG.map((perm) => {
+                          const on = form.permissions.includes(perm.key);
+                          return (
+                            <button
+                              key={perm.key}
+                              type="button"
+                              onClick={() =>
+                                setForm((f) => ({
+                                  ...f,
+                                  permissions: on
+                                    ? f.permissions.filter((k) => k !== perm.key)
+                                    : [...f.permissions, perm.key],
+                                }))
+                              }
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                on
+                                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                  : 'bg-white/5 border-ivory/10 text-ivory/55 hover:text-ivory'
+                              }`}
+                            >
+                              {on ? '✓ ' : ''}{perm.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Columna Derecha: Condición Laboral, Salario y Aportes */}
+                {hasHR && (
+                  <div className="lg:col-span-7 space-y-4 lg:border-l lg:border-ivory/10 lg:pl-6">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                      <DollarSign className="w-3.5 h-3.5" /> Condición laboral, Salario y Aportes
+                    </p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs text-ivory/60 mb-1">Condición laboral</label>
+                        <CustomSelect
+                          value={form.contractType}
+                          onChange={(val) => handleContractChange(val as typeof EMPTY_FORM.contractType)}
+                          options={[
+                            { value: 'FULL_TIME',   label: 'Relación de dependencia (En blanco)' },
+                            { value: 'PART_TIME',   label: 'Part-time' },
+                            { value: 'MONOTRIBUTO', label: 'Monotributista / Factura' },
+                            { value: 'EVENTUAL',    label: 'Eventual / Jornal' },
+                          ]}
+                          buttonClassName="py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-ivory/60 mb-1">Esquema de pago</label>
+                        <CustomSelect
+                          value={form.payType}
+                          onChange={(val) => setForm({ ...form, payType: val as typeof EMPTY_FORM.payType })}
+                          options={[
+                            { value: 'FIXED',  label: 'Sueldo fijo mensual' },
+                            { value: 'HOURLY', label: 'Por hora trabajada' },
+                            { value: 'MIXED',  label: 'Mixto (Fijo + Horas)' },
+                          ]}
+                          buttonClassName="py-2 text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {(form.payType === 'FIXED' || form.payType === 'MIXED') && (
+                        <div className="col-span-2">
+                          <label className="block text-xs text-ivory/60 mb-1">Sueldo base bruto ($/mes)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={form.baseSalary}
+                            onChange={(e) => setForm({ ...form, baseSalary: e.target.value })}
+                            placeholder="Ej: 900000"
+                            className="w-full bg-white/5 border border-gold/20 focus:border-gold text-ivory text-sm font-bold rounded-xl px-3 py-2 outline-none tabular-nums"
+                          />
+                        </div>
+                      )}
+                      {(form.payType === 'HOURLY' || form.payType === 'MIXED') && (
+                        <div className={form.payType === 'HOURLY' ? 'col-span-2' : 'col-span-2'}>
+                          <label className="block text-xs text-ivory/60 mb-1">Valor hora ($)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={form.hourlyRate}
+                            onChange={(e) => setForm({ ...form, hourlyRate: e.target.value })}
+                            placeholder="Ej: 5500"
+                            className="w-full bg-white/5 border border-gold/20 focus:border-gold text-ivory text-sm font-bold rounded-xl px-3 py-2 outline-none tabular-nums"
+                          />
+                        </div>
+                      )}
+                      <div>
+                        <label className="block text-xs text-ivory/60 mb-1">Comisión (%)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={50}
+                          step="0.5"
+                          value={form.commissionPct}
+                          onChange={(e) => setForm({ ...form, commissionPct: e.target.value })}
+                          className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory tabular-nums outline-none focus:border-gold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-ivory/60 mb-1">Peso propinas</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={10}
+                          step="0.5"
+                          value={form.tipWeight}
+                          onChange={(e) => setForm({ ...form, tipWeight: e.target.value })}
+                          className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory tabular-nums outline-none focus:border-gold"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Régimen de aportes: Generales | Exento | Particulares */}
+                    <div className="rounded-2xl bg-navy-light border border-ivory/10 p-3.5 space-y-3">
+                      <div>
+                        <label className="block text-xs font-bold text-ivory">Aportes y retenciones de este empleado</label>
+                        <p className="text-[11px] text-ivory/45">
+                          Elegí si hereda las reglas generales del comercio, queda exento (0%) o usa aportes particulares.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {([
+                          { key: 'GENERAL', label: 'Generales', desc: `${generalDedPct.toFixed(0)}% / ${generalEmpPct.toFixed(1)}%` },
+                          { key: 'EXEMPT',  label: 'Exento (0%)', desc: 'Monotributo / Neto' },
+                          { key: 'CUSTOM',  label: 'Particulares', desc: 'Reglas propias' },
+                        ] as const).map((opt) => (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() =>
+                              setForm((f) => ({
+                                ...f,
+                                taxRegime: opt.key,
+                                customTaxRules:
+                                  opt.key === 'CUSTOM' && f.customTaxRules.length === 0
+                                    ? defaultCustomSeed()
+                                    : f.customTaxRules,
+                              }))
+                            }
+                            className={`text-left px-3 py-2 rounded-xl border transition-all ${
+                              form.taxRegime === opt.key
+                                ? 'bg-gold/15 border-gold text-ivory'
+                                : 'bg-navy border-ivory/10 text-ivory/60 hover:text-ivory'
+                            }`}
+                          >
+                            <p className="text-xs font-bold">{opt.label}</p>
+                            <p className="text-[10px] text-ivory/50">{opt.desc}</p>
+                          </button>
+                        ))}
+                      </div>
+
+                      {form.taxRegime === 'CUSTOM' && (
+                        <div className="space-y-2 pt-2 border-t border-ivory/10">
+                          <div className="flex flex-wrap gap-1.5">
+                            {form.customTaxRules.map((r, idx) => (
+                              <span
+                                key={`${r.name}-${idx}`}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-ivory/10 text-[11px] text-ivory"
+                              >
+                                <span className={r.kind === 'EMPLOYEE_DEDUCTION' ? 'text-amber-300' : 'text-purple-300'}>
+                                  {r.kind === 'EMPLOYEE_DEDUCTION' ? 'Ret.' : 'Pat.'}
+                                </span>
+                                <strong>{r.name}</strong> ({r.ratePercent}%)
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setForm((f) => ({
+                                      ...f,
+                                      customTaxRules: f.customTaxRules.filter((_, i) => i !== idx),
+                                    }))
+                                  }
+                                  className="text-red-400 hover:text-red-300"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            <input
+                              value={newCustomRule.name}
+                              onChange={(e) => setNewCustomRule({ ...newCustomRule, name: e.target.value })}
+                              placeholder="Ej: Sindicato"
+                              className="flex-1 min-w-[110px] bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none focus:border-gold"
+                            />
+                            <CustomSelect
+                              value={newCustomRule.kind}
+                              onChange={(v) => setNewCustomRule({ ...newCustomRule, kind: v as any })}
+                              className="w-36"
+                              buttonClassName="py-1.5 text-xs bg-navy"
+                              options={[
+                                { value: 'EMPLOYEE_DEDUCTION', label: 'Retención' },
+                                { value: 'EMPLOYER_CONTRIBUTION', label: 'Patronal' },
+                              ]}
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              max={80}
+                              step="0.5"
+                              value={newCustomRule.ratePercent}
+                              onChange={(e) => setNewCustomRule({ ...newCustomRule, ratePercent: e.target.value })}
+                              className="w-16 bg-navy border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory text-right tabular-nums outline-none focus:border-gold"
+                            />
+                            <button
+                              type="button"
+                              onClick={addCustomRuleToForm}
+                              className="px-2.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold"
+                            >
+                              + Agregar
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Simulador en vivo */}
+                    {liveSalaryPreview.gross > 0 && (
+                      <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        <div>
+                          <span className="block text-[10px] text-ivory/50">Bruto est.</span>
+                          <span className="font-bold text-ivory tabular-nums">{fmtARS(liveSalaryPreview.gross)}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-ivory/50">Retenciones ({liveSalaryPreview.dedPct.toFixed(1)}%)</span>
+                          <span className="font-bold text-amber-300 tabular-nums">-{fmtARS(liveSalaryPreview.dedAmount)}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-ivory/50">Neto en mano</span>
+                          <span className="font-extrabold text-emerald-400 tabular-nums">{fmtARS(liveSalaryPreview.netPay)}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-ivory/50">Costo empresa (+{liveSalaryPreview.empPct.toFixed(1)}%)</span>
+                          <span className="font-bold text-gold tabular-nums">{fmtARS(liveSalaryPreview.employerTotalCost)}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
-              {/* Email — only on create */}
-              {modal === 'create' && (
-                <div>
-                  <label className="block text-xs text-ivory/50 mb-1">Email *</label>
-                  <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    placeholder="juan@comercio.com"
-                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors" />
-                </div>
-              )}
-
-              {/* Password — only on create */}
-              {modal === 'create' && (
-                <div>
-                  <label className="block text-xs text-ivory/50 mb-1">Contraseña *</label>
-                  <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    placeholder="Mínimo 6 caracteres"
-                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors" />
-                </div>
-              )}
-
-              {/* Role */}
-              <div>
-                <label className="block text-xs text-ivory/50 mb-1">Rol</label>
-                <div className="flex gap-2">
-                  {(['EMPLOYEE', 'ADMIN'] as const).map((r) => (
-                    <button
-                      key={r}
-                      onClick={() => setForm({ ...form, role: r })}
-                      className={`flex-1 py-2 rounded-xl text-sm font-medium border transition-colors ${
-                        form.role === r
-                          ? 'bg-gold/15 border-gold/35 text-gold'
-                          : 'bg-white/5 border-gold/10 text-ivory/40 hover:text-ivory/70'
-                      }`}
-                    >
-                      {r === 'ADMIN' ? 'Admin' : 'Empleado'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* PIN */}
-              <div>
-                <label className="block text-xs text-ivory/50 mb-1">PIN de 4 dígitos <span className="text-ivory/30">(opcional)</span></label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={form.pin}
-                  onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
-                  placeholder="••••"
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors tracking-[0.5em] text-center"
-                />
-                <p className="text-[11px] text-ivory/45 mt-1.5 leading-relaxed">
-                  El empleado puede usar este PIN en el <strong className="text-ivory/70">Login (pestaña PIN rápido)</strong> o desde el botón <strong className="text-ivory/70">Cambiar cajero</strong> de la barra superior para tomar turno en el mostrador.
+              {formError && (
+                <p className="mt-4 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2">
+                  {formError}
                 </p>
-              </div>
+              )}
             </div>
 
-            {formError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2">{formError}</p>}
-
-            <div className="flex gap-2 pt-1">
-              <button onClick={closeModal} className="flex-1 py-2.5 text-sm font-medium text-ivory/50 hover:text-ivory bg-white/5 hover:bg-white/8 border border-white/10 rounded-xl transition-colors">
+            {/* Footer */}
+            <div className="px-6 py-4 border-t border-ivory/10 flex justify-end gap-2 shrink-0 bg-navy-light/50">
+              <button
+                onClick={closeModal}
+                className="px-4 py-2 text-sm font-medium text-ivory/60 hover:text-ivory bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition-colors"
+              >
                 Cancelar
               </button>
               <button
                 onClick={handleSubmit}
                 disabled={saving || !form.name.trim() || (modal === 'create' && (!form.email.trim() || !form.password))}
-                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-sm font-bold rounded-xl transition-colors"
+                className="flex items-center justify-center gap-2 px-5 py-2 bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-sm font-bold rounded-xl transition-colors"
               >
-                {saving ? <div className="w-4 h-4 border-2 border-navy/30 border-t-navy rounded-full animate-spin" /> : <Check className="w-4 h-4" />}
-                {modal === 'create' ? 'Crear' : 'Guardar'}
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                {modal === 'create' ? 'Crear Empleado' : 'Guardar Ficha'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ── Confirmación de eliminación de empleado (#09) ── */}
+      {/* ── Confirmación de eliminación ── */}
       {deleteTarget && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-          <div className="bg-navy-light border border-red-500/30 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4 animate-scale-in">
+          <div className="bg-navy-light border border-red-500/30 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400">
                 <Trash2 className="w-5 h-5" />
@@ -405,9 +1018,6 @@ export default function EmployeesPage() {
             </div>
             <p className="text-sm text-ivory/75 leading-relaxed">
               ¿Seguro que querés eliminar a <strong className="text-ivory">{deleteTarget.name}</strong> ({deleteTarget.email})?
-              <span className="block mt-2 text-xs text-ivory/55 bg-white/5 border border-ivory/10 rounded-xl px-3 py-2">
-                Sus credenciales y PIN quedarán revocados de inmediato. Todas las ventas y operaciones que registró permanecerán resguardadas.
-              </span>
             </p>
             <div className="flex gap-2.5 pt-1">
               <button
@@ -424,14 +1034,12 @@ export default function EmployeesPage() {
                 className="flex-1 py-2.5 text-sm font-bold text-white bg-red-600 hover:bg-red-500 disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-1.5"
               >
                 {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                Eliminar empleado
+                Eliminar
               </button>
             </div>
           </div>
         </div>
       )}
-      {/* Panel Avanzado de Personal, RBAC, Asistencia y Nómina */}
-      {subscription?.hasHR !== false && <HrPayrollPanel />}
     </div>
   );
 }
