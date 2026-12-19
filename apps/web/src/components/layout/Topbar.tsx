@@ -3,10 +3,11 @@
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { LogOut, Sun, Moon, Menu, ShoppingCart, Undo2, Redo2, HelpCircle, UsersRound } from 'lucide-react';
+import { LogOut, Sun, Moon, Menu, ShoppingCart, Undo2, Redo2, HelpCircle, UsersRound, Clock } from 'lucide-react';
 import NotificationsDropdown from './NotificationsDropdown';
 import ConnectivityIndicator from './ConnectivityIndicator';
 import PinSwitchModal from './PinSwitchModal';
+import PinClockModal from '@/components/hr/PinClockModal';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
@@ -60,6 +61,7 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
   const { canUndo, canRedo, undo, redo, undoLabel, redoLabel } = useUndoRedo();
   const { startModuleTour } = useTour();
   const [showPinSwitch, setShowPinSwitch] = useState(false);
+  const [showPinClock, setShowPinClock] = useState(false);
   const activeTier = getPlanTierMeta(subscription?.plan || subscription?.planName);
   const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
 
@@ -189,15 +191,26 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
           </Link>
 
           {subscription?.hasHR && (
-            <button
-              type="button"
-              onClick={() => setShowPinSwitch(true)}
-              title="Cambiar cajero rápido con PIN de 4 dígitos"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/10 hover:border-gold/35 text-ivory/75 hover:text-gold text-xs font-semibold transition-colors flex-shrink-0"
-            >
-              <UsersRound className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Cambiar cajero</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setShowPinClock(true)}
+                title="Marcar entrada o salida con PIN de 4 dígitos"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition-colors flex-shrink-0"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">Fichar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPinSwitch(true)}
+                title="Cambiar cajero rápido con PIN de 4 dígitos"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/10 hover:border-gold/35 text-ivory/75 hover:text-gold text-xs font-semibold transition-colors flex-shrink-0"
+              >
+                <UsersRound className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Cambiar cajero</span>
+              </button>
+            </>
           )}
 
           <button
@@ -211,6 +224,7 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
       </div>
 
       {showPinSwitch && <PinSwitchModal onClose={() => setShowPinSwitch(false)} />}
+      {showPinClock && <PinClockModal onClose={() => setShowPinClock(false)} />}
     </header>
   );
 }

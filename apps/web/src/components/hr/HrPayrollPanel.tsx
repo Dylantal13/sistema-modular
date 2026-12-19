@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import PinClockModal from '@/components/hr/PinClockModal';
 
 const PERMISSIONS_CATALOG = [
   { key: 'void_item',        label: 'Anular ítems / ventas' },
@@ -101,6 +102,16 @@ export default function HrPayrollPanel({ forcedTab, onRulesChanged }: HrPayrollP
   const tab = forcedTab ?? internalTab;
   const setTab = setInternalTab;
   const [rulesExpanded, setRulesExpanded] = useState(false);
+  const [showPinClock, setShowPinClock] = useState(false);
+  const [showManualForm, setShowManualForm] = useState(false);
+  const [savingManual, setSavingManual] = useState(false);
+  const [manualForm, setManualForm] = useState({
+    userId: '',
+    clockIn: new Date(Date.now() - 8 * 3600000).toISOString().slice(0, 16),
+    clockOut: new Date().toISOString().slice(0, 16),
+    breakMinutes: '0',
+    notes: '',
+  });
   const [staff, setStaff] = useState<StaffRow[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
   const [taxRules, setTaxRules] = useState<TaxRuleRow[]>([]);
@@ -220,6 +231,32 @@ export default function HrPayrollPanel({ forcedTab, onRulesChanged }: HrPayrollP
       loadAll();
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'No se pudo fichar salida');
+    }
+  };
+
+  const handleManualAttendance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualForm.userId || !manualForm.clockIn) {
+      toast.error('Elegí empleado y fecha/hora de entrada');
+      return;
+    }
+    setSavingManual(true);
+    try {
+      await api.post('/hr/attendance/manual', {
+        userId: manualForm.userId,
+        clockIn: new Date(manualForm.clockIn).toISOString(),
+        clockOut: manualForm.clockOut ? new Date(manualForm.clockOut).toISOString() : null,
+        breakMinutes: Math.max(0, Number(manualForm.breakMinutes) || 0),
+        notes: manualForm.notes.trim() || undefined,
+      });
+      toast.success('Fichaje manual registrado');
+      setShowManualForm(false);
+      setManualForm((f) => ({ ...f, notes: '' }));
+      loadAll();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo cargar el fichaje');
+    } finally {
+      setSavingManual(false);
     }
   };
 
@@ -426,19 +463,140 @@ export default function HrPayrollPanel({ forcedTab, onRulesChanged }: HrPayrollP
         </div>
       ) : tab === 'attendance' ? (
         <div className="space-y-4">
-          {/* Fichaje rápido por empleado */}
+          {/* Barra de acciones de asistencia */}
+          <div className="rounded-2xl bg-navy-light border border-ivory/10 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-ivory">Control de asistencia y fichajes</p>
+              <p className="text-xs text-ivory/50">
+                Tus empleados pueden fichar solos con su PIN desde el botón <strong className="text-ivory/80">Fichar</strong> en la barra superior, o podés registrar/corregir turnos acá.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPinClock(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 transition-colors"
+              >
+                <Clock className="w-3.5 h-3.5" /> Abrir Reloj Fichador (PIN)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowManualForm((v) => !v);
+                  if (!manualForm.userId && staff[0]) {
+                    setManualForm((f) => ({ ...f, userId: staff[0].id }));
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-xs font-bold text-ivory/80 hover:text-gold transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" /> Cargar fichaje manual
+              </button>
+            </div>
+          </div>
+
+          {/* Formulario de carga / corrección manual */}
+          {showManualForm && (
+            <form onSubmit={handleManualAttendance} className="rounded-2xl bg-navy-light border border-gold/25 p-4 space-y-3">
+              <p className="text-xs font-bold text-gold uppercase tracking-wide">Cargar o corregir fichaje manualmente</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div>
+                  <label className="block text-[11px] text-ivory/60 mb-1">Empleado *</label>
+                  <CustomSelect
+                    value={manualForm.userId}
+                    onChange={(v) => setManualForm((f) => ({ ...f, userId: v }))}
+                    options={staff.map((u) => ({ value: u.id, label: u.name }))}
+                    buttonClassName="py-2 text-xs bg-navy"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-ivory/60 mb-1">Entrada *</label>
+                  <input
+                    type="datetime-local"
+                    required
+                    value={manualForm.clockIn}
+                    onChange={(e) => setManualForm((f) => ({ ...f, clockIn: e.target.value }))}
+                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-ivory/60 mb-1">Salida (opcional)</label>
+                  <input
+                    type="datetime-local"
+                    value={manualForm.clockOut}
+                    onChange={(e) => setManualForm((f) => ({ ...f, clockOut: e.target.value }))}
+                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-ivory/60 mb-1">Descanso (min)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={240}
+                    value={manualForm.breakMinutes}
+                    onChange={(e) => setManualForm((f) => ({ ...f, breakMinutes: e.target.value }))}
+                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory tabular-nums outline-none focus:border-gold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-ivory/60 mb-1">Nota (opcional)</label>
+                  <input
+                    value={manualForm.notes}
+                    onChange={(e) => setManualForm((f) => ({ ...f, notes: e.target.value }))}
+                    placeholder="Ej: Olvidó marcar salida"
+                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowManualForm(false)}
+                  className="px-3 py-1.5 rounded-xl bg-white/5 text-xs font-semibold text-ivory/60 hover:text-ivory"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingManual}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                >
+                  {savingManual ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  Guardar fichaje
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Fichaje rápido + estado en vivo por empleado */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {staff.map((u) => {
               const openLog = u.attendanceLogs[0] ?? null;
+              const elapsedMin = openLog ? Math.max(0, Math.floor((Date.now() - new Date(openLog.clockIn).getTime()) / 60000)) : 0;
+              const elapsedLabel = `${Math.floor(elapsedMin / 60)}h ${elapsedMin % 60}m`;
+              const userMonthLogs = attendance.filter((a) => a.userId === u.id && !a.isDayOff);
+              const totalReg = userMonthLogs.reduce((s, a) => s + Number(a.regularHours || 0), 0);
+              const totalOt = userMonthLogs.reduce((s, a) => s + Number(a.overtimeHours || 0), 0);
+
               return (
-                <div key={u.id} className="rounded-2xl bg-navy-light border border-ivory/10 p-4 flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-bold text-ivory">{u.name}</p>
-                    <p className="text-[11px] text-ivory/50">
-                      {openLog ? `En turno desde ${new Date(openLog.clockIn).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}` : 'Fuera de turno'}
+                <div key={u.id} className={`rounded-2xl bg-navy-light border p-4 flex items-center justify-between gap-2 ${openLog ? 'border-emerald-500/35' : 'border-ivory/10'}`}>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${openLog ? 'bg-emerald-400 animate-pulse' : 'bg-ivory/25'}`} />
+                      <p className="text-sm font-bold text-ivory truncate">{u.name}</p>
+                    </div>
+                    <p className="text-[11px] text-ivory/55 mt-0.5">
+                      {openLog
+                        ? `En turno hace ${elapsedLabel} (desde ${new Date(openLog.clockIn).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })})`
+                        : 'Fuera de turno'}
                     </p>
+                    {(totalReg > 0 || totalOt > 0) && (
+                      <p className="text-[10px] text-ivory/40 mt-0.5 tabular-nums">
+                        Acumulado: {totalReg.toFixed(1)}h norm.{totalOt > 0 ? ` · ${totalOt.toFixed(1)}h extras` : ''}
+                      </p>
+                    )}
                   </div>
-                  <div className="flex gap-1.5">
+                  <div className="flex gap-1.5 shrink-0">
                     {openLog ? (
                       <button onClick={() => handleClockOut(openLog.id)} className="px-3 py-1.5 rounded-xl bg-red-500/20 text-red-300 border border-red-500/30 text-xs font-bold inline-flex items-center gap-1">
                         <LogOut className="w-3.5 h-3.5" /> Salida
@@ -458,6 +616,7 @@ export default function HrPayrollPanel({ forcedTab, onRulesChanged }: HrPayrollP
               );
             })}
           </div>
+          {showPinClock && <PinClockModal onClose={() => setShowPinClock(false)} onSuccess={loadAll} />}
 
           {/* Historial de fichajes */}
           <div className="rounded-2xl bg-navy-light border border-ivory/10 overflow-x-auto">

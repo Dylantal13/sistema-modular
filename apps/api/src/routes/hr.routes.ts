@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
@@ -232,6 +233,149 @@ router.post('/attendance/:id/clock-out', async (req: Request, res: Response) => 
   } catch (err) {
     console.error('[HR clock-out POST]', err);
     res.status(500).json({ error: 'Error al registrar salida' });
+  }
+});
+
+// POST /api/hr/attendance/pin-punch — Fichador rápido por PIN (entrada o salida automática)
+router.post('/attendance/pin-punch', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const { pin, breakMinutes } = z.object({
+      pin: z.string().trim().regex(/^\d{4}$/, 'Ingresá un PIN de 4 dígitos'),
+      breakMinutes: z.number().int().min(0).max(240).default(0),
+    }).parse(req.body ?? {});
+
+    const candidates = await prisma.user.findMany({
+      where: { tenantId, isActive: true, deletedAt: null, pin: { not: null } },
+      select: { id: true, name: true, pin: true },
+    });
+
+    let matched: { id: string; name: string } | null = null;
+    for (const u of candidates) {
+      if (u.pin && (await bcrypt.compare(pin, u.pin))) {
+        matched = { id: u.id, name: u.name };
+        break;
+      }
+    }
+    if (!matched) {
+      res.status(401).json({ error: 'PIN incorrecto o sin asignar a ningún empleado activo' });
+      return;
+    }
+
+    const openLog = await prisma.attendanceLog.findFirst({
+      where: { tenantId, userId: matched.id, clockOut: null, isDayOff: false },
+      orderBy: { clockIn: 'desc' },
+    });
+
+    const now = new Date();
+    if (!openLog) {
+      const created = await prisma.attendanceLog.create({
+        data: {
+          tenantId,
+          userId: matched.id,
+          clockIn: now,
+          isDayOff: false,
+        },
+      });
+      res.status(201).json({
+        action: 'CLOCK_IN',
+        employeeName: matched.name,
+        clockIn: created.clockIn,
+      });
+      return;
+    }
+
+    const totalMinutes = Math.max(0, (now.getTime() - openLog.clockIn.getTime()) / 60000 - breakMinutes);
+    const totalHours = Math.round((totalMinutes / 60) * 100) / 100;
+    const regularHours = Math.min(8, totalHours);
+    const overtimeHours = Math.max(0, Math.round((totalHours - 8) * 100) / 100);
+
+    const updated = await prisma.attendanceLog.update({
+      where: { id: openLog.id },
+      data: {
+        clockOut: now,
+        breakMinutes,
+        regularHours,
+        overtimeHours,
+      },
+    });
+
+    res.json({
+      action: 'CLOCK_OUT',
+      employeeName: matched.name,
+      clockIn: updated.clockIn,
+      clockOut: updated.clockOut,
+      regularHours,
+      overtimeHours,
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' });
+      return;
+    }
+    console.error('[HR pin-punch POST]', err);
+    res.status(500).json({ error: 'No se pudo registrar el fichaje' });
+  }
+});
+
+// POST /api/hr/attendance/manual — Carga / corrección manual de fichaje (solo Admin)
+router.post('/attendance/manual', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const data = z.object({
+      userId: z.string().min(1),
+      clockIn: z.string().min(1),
+      clockOut: z.string().nullable().optional(),
+      breakMinutes: z.number().int().min(0).max(240).default(0),
+      isDayOff: z.boolean().default(false),
+      notes: z.string().max(200).optional(),
+    }).parse(req.body);
+
+    const target = await prisma.user.findFirst({ where: { id: data.userId, tenantId, deletedAt: null } });
+    if (!target) { res.status(404).json({ error: 'Empleado no encontrado' }); return; }
+
+    const inDate = new Date(data.clockIn);
+    const outDate = data.clockOut ? new Date(data.clockOut) : null;
+    if (isNaN(inDate.getTime()) || (outDate && isNaN(outDate.getTime()))) {
+      res.status(400).json({ error: 'Fechas/horas inválidas' });
+      return;
+    }
+    if (outDate && outDate < inDate) {
+      res.status(400).json({ error: 'La hora de salida no puede ser anterior a la entrada' });
+      return;
+    }
+
+    let regularHours = 0;
+    let overtimeHours = 0;
+    if (!data.isDayOff && outDate) {
+      const totalMinutes = Math.max(0, (outDate.getTime() - inDate.getTime()) / 60000 - data.breakMinutes);
+      const totalHours = Math.round((totalMinutes / 60) * 100) / 100;
+      regularHours = Math.min(8, totalHours);
+      overtimeHours = Math.max(0, Math.round((totalHours - 8) * 100) / 100);
+    }
+
+    const log = await prisma.attendanceLog.create({
+      data: {
+        tenantId,
+        userId: target.id,
+        clockIn: inDate,
+        clockOut: data.isDayOff ? inDate : outDate,
+        breakMinutes: data.isDayOff ? 0 : data.breakMinutes,
+        regularHours,
+        overtimeHours,
+        isDayOff: data.isDayOff,
+        notes: data.notes || null,
+      },
+      include: { user: { select: { id: true, name: true } } },
+    });
+    res.status(201).json(log);
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' });
+      return;
+    }
+    console.error('[HR manual attendance POST]', err);
+    res.status(500).json({ error: 'Error al registrar fichaje manual' });
   }
 });
 

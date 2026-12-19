@@ -93,9 +93,10 @@ const EMPTY_FORM = {
 };
 
 export default function EmployeesPage() {
-  const { user: me, subscription } = useAuth();
+  const { user: me, subscription, tenant } = useAuth();
   const { pushAction } = useUndoRedo();
   const hasHR = Boolean(subscription?.hasHR);
+  const isGastro = tenant?.businessProfile === 'GASTRONOMY';
 
   const [activeTab, setActiveTab] = useState<'team' | 'attendance' | 'payroll'>('team');
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -793,9 +794,9 @@ export default function EmployeesPage() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {(form.payType === 'FIXED' || form.payType === 'MIXED') && (
-                        <div className="col-span-2">
+                        <div>
                           <label className="block text-xs text-ivory/60 mb-1">Sueldo base bruto ($/mes)</label>
                           <input
                             type="number"
@@ -808,7 +809,7 @@ export default function EmployeesPage() {
                         </div>
                       )}
                       {(form.payType === 'HOURLY' || form.payType === 'MIXED') && (
-                        <div className={form.payType === 'HOURLY' ? 'col-span-2' : 'col-span-2'}>
+                        <div>
                           <label className="block text-xs text-ivory/60 mb-1">Valor hora ($)</label>
                           <input
                             type="number"
@@ -820,29 +821,53 @@ export default function EmployeesPage() {
                           />
                         </div>
                       )}
-                      <div>
-                        <label className="block text-xs text-ivory/60 mb-1">Comisión (%)</label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={50}
-                          step="0.5"
-                          value={form.commissionPct}
-                          onChange={(e) => setForm({ ...form, commissionPct: e.target.value })}
-                          className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory tabular-nums outline-none focus:border-gold"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs text-ivory/60 mb-1">Peso propinas</label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={10}
-                          step="0.5"
-                          value={form.tipWeight}
-                          onChange={(e) => setForm({ ...form, tipWeight: e.target.value })}
-                          className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory tabular-nums outline-none focus:border-gold"
-                        />
+                    </div>
+
+                    {/* Extras variables explicados en lenguaje claro */}
+                    <div className="rounded-2xl bg-navy-light/60 border border-ivory/10 p-3.5 space-y-2.5">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-ivory/55">
+                        Extras variables (opcional)
+                      </p>
+                      <div className={`grid grid-cols-1 ${isGastro ? 'sm:grid-cols-2' : ''} gap-3`}>
+                        <div>
+                          <label className="block text-xs font-semibold text-ivory/80 mb-1">
+                            Comisión sobre ventas (%)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={50}
+                            step="0.5"
+                            value={form.commissionPct}
+                            onChange={(e) => setForm({ ...form, commissionPct: e.target.value })}
+                            placeholder="0"
+                            className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory tabular-nums outline-none focus:border-gold"
+                          />
+                          <p className="text-[10px] text-ivory/45 mt-1 leading-snug">
+                            Porcentaje extra sobre las ventas que cobra este empleado (ej. 5%). Dejalo en 0 si no cobra comisión.
+                          </p>
+                        </div>
+                        {isGastro && (
+                          <div>
+                            <label className="block text-xs font-semibold text-ivory/80 mb-1">
+                              Participación en propinas
+                            </label>
+                            <CustomSelect
+                              value={form.tipWeight}
+                              onChange={(val) => setForm({ ...form, tipWeight: val })}
+                              options={[
+                                { value: '0',   label: 'No participa del pozo (0)' },
+                                { value: '0.5', label: 'Media parte (0.5 · ayudante)' },
+                                { value: '1',   label: 'Parte completa (1 · estándar)' },
+                                { value: '1.5', label: 'Parte y media (1.5 · encargado)' },
+                              ]}
+                              buttonClassName="py-2 text-xs bg-navy"
+                            />
+                            <p className="text-[10px] text-ivory/45 mt-1 leading-snug">
+                              Define cuánto le corresponde del pozo total de propinas al calcular la liquidación.
+                            </p>
+                          </div>
+                        )}
                       </div>
                     </div>
 
