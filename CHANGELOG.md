@@ -19,6 +19,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `style(import)` (23:55) — Limpieza de ícono decorativo en modal de Importación Excel
+- **Modal de Importación (`SmartExcelImportModal.tsx`):** Quitados los íconos decorativos `Sparkles` del aviso informativo y encabezados internos para dejar solo texto limpio y sobrio.
+- **Archivos:** `apps/web/src/components/products/SmartExcelImportModal.tsx`, `CHANGELOG.md`.
+
 ### `feat(carta/theme)` (23:25) — Colores personalizados del comercio reflejados automáticamente en Carta Pública (con contraste Claro/Oscuro)
 - **API pública (`menu.routes.ts`):** `GET /api/menu/public/:slug` ahora devuelve `themeAccentColor` del comercio.
 - **Variables CSS aisladas (`theme-accent.ts`, `carta/[slug]/page.tsx`):** Agregada la función pura `computeThemeAccentCssVars(hex, isLight)` que aplica `--color-gold`, `--color-gold-light` y `--color-gold-dark` (con ajuste automático de contraste WCAG AA+ en Modo Claro) directamente sobre el contenedor raíz de Carta Pública sin tocar `:root`, reflejando en botones, precios, filtros y carrito el color elegido en *Configuración → Colores del sistema*.

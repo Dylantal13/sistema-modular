@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   X, Upload, FileSpreadsheet, Download, CheckCircle2, AlertTriangle,
-  Loader2, Sparkles, Check,
+  Loader2, Check,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -247,11 +247,8 @@ export default function SmartExcelImportModal({
               </div>
 
               <div className="rounded-xl bg-navy/50 border border-ivory/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5">
-                  <Sparkles className="w-4 h-4 text-gold shrink-0 mt-0.5" />
-                  <div className="text-xs text-ivory/70 leading-relaxed">
-                    <strong className="text-ivory">¿Tu Excel viene desordenado?</strong> No pasa nada: detectamos encabezados en cualquier fila, categorías intercaladas (ej. <em>&quot;BEBIDAS&quot;</em>), precios con <code>$</code> y puntos, e incluso listas en 1 sola columna.
-                  </div>
+                <div className="text-xs text-ivory/70 leading-relaxed">
+                  <strong className="text-ivory">¿Tu Excel viene desordenado?</strong> No pasa nada: detectamos encabezados en cualquier fila, categorías intercaladas (ej. <em>&quot;BEBIDAS&quot;</em>), precios con <code>$</code> y puntos, e incluso listas en 1 sola columna.
                 </div>
                 <button
                   type="button"
@@ -308,8 +305,7 @@ export default function SmartExcelImportModal({
               {/* Mapeo automático editable */}
               {!activeSheet.singleColumnMode ? (
                 <div className="space-y-2">
-                  <p className="text-xs font-bold text-ivory/80 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-gold" />
+                  <p className="text-xs font-bold text-ivory/80">
                     Columnas detectadas automáticamente (podés ajustar cualquiera antes de importar):
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -335,8 +331,7 @@ export default function SmartExcelImportModal({
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl bg-gold/10 border border-gold/25 px-3.5 py-2.5 text-xs text-ivory/85 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-gold shrink-0" />
+                <div className="rounded-xl bg-gold/10 border border-gold/25 px-3.5 py-2.5 text-xs text-ivory/85">
                   Detectamos una lista en 1 sola columna y separamos automáticamente nombres, categorías y precios.
                 </div>
               )}
