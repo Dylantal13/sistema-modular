@@ -19,6 +19,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `fix(import)` (00:05) — Hardening del motor heurístico de importación Excel ante planillas complejas/caóticas
+- **Detección de encabezados por puntaje (`smart-excel-import.ts`):** Reemplazado el primer match simple por `scoreHeaderRow()` sobre las primeras 15 filas (penalizando filas `NOTA:` y párrafos largos > 55 chars), eliminando falsos positivos y omitiendo columnas 100% vacías.
+- **Parser estricto de precios y stock (`smart-excel-import.ts`):** `parseSmartNumber()` ahora evita parsear texto descriptivo como precio (`Pava 1.7L`, `Licuadora 600W`), soporta `$ 68.500,00`, `USD 35.90` (con aviso), `42.300 c/IVA`, `2x1 $22.000`, `15 unid.`, `aprox 10`, `Sin stock`/`S/D`, rechaza precios negativos (`-1500`) y normaliza stock negativo (`-3 → 0`) con advertencia.
+- **Normalización y deduplicación (`smart-excel-import.ts`, `SmartExcelImportModal.tsx`):** Preserva ceros a la izquierda en SKU (`00101`), unifica categorías case-insensitive (`Hogar`/`hogar`/`HOGAR`), hereda el rubro de filas separadoras (`>>> RUBRO: ... <<<`) cuando la categoría viene vacía, limpia saltos de línea `\n`, omite filas `TOTAL FILAS:` / `FIN DE LISTA` y detecta filas o SKUs duplicados desmarcando copias exactas.
+- **Archivos:** `apps/web/src/lib/smart-excel-import.ts`, `apps/web/src/components/products/SmartExcelImportModal.tsx`, `CHANGELOG.md`.
+
 ### `style(import)` (23:55) — Limpieza de ícono decorativo en modal de Importación Excel
 - **Modal de Importación (`SmartExcelImportModal.tsx`):** Quitados los íconos decorativos `Sparkles` del aviso informativo y encabezados internos para dejar solo texto limpio y sobrio.
 - **Archivos:** `apps/web/src/components/products/SmartExcelImportModal.tsx`, `CHANGELOG.md`.

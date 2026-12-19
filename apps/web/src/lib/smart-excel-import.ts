@@ -18,6 +18,8 @@ export interface ParsedSheetData {
   sheetName: string;
   headers: string[];
   rawRows: string[][];
+  /** Índices de columna originales (omite columnas 100% vacías) */
+  activeCols: number[];
   headerRowIndex: number;
   hasExplicitHeader: boolean;
   mapping: TargetField[];
@@ -39,7 +41,7 @@ export interface NormalizedImportRow {
   warning?: string;
 }
 
-const SKIP_ROW_RE = /^(total|subtotal|suma|iva|descuento|observaciones|notas|fecha|pagina|página)\b/i;
+const SKIP_ROW_RE = /^(total(\s+filas|\s+general)?|subtotal|suma|iva|descuento|observaciones|notas?|fecha|pagina|página|fin\s+de\s+lista)\b/i;
 
 function normHeader(s: string): string {
   return s
@@ -50,36 +52,62 @@ function normHeader(s: string): string {
     .trim();
 }
 
+function cleanSectionTitle(raw: string): string {
+  return raw
+    .replace(/^[><=\-*•·\s]+|[><=\-*•·\s]+$/g, '')
+    .replace(/^(rubro|categor[ií]a|secci[oó]n|familia)\s*[:\-–]\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanTextCell(raw: string): string {
+  return raw.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 /**
- * Parsea números en formato argentino/latino o inglés:
- * "$ 12.500,50" -> 12500.5 | "$12.500" -> 12500 | "12,500.50" -> 12500.5 | "4500" -> 4500
+ * Parsea un número puro o monto monetario en formato argentino/latino o inglés:
+ * "$ 68.500,00" -> 68500 | "USD 35.90" -> 35.9 | "145.000,50" -> 145000.5 | "42.300 c/IVA" -> 42300 | "2x1 $22.000" -> 22000
+ * Devuelve null si la celda es claramente texto descriptivo ("Pava 1.7L", "CONSULTAR", "-").
  */
 export function parseSmartNumber(raw: unknown): number | null {
   if (typeof raw === 'number') {
     return Number.isFinite(raw) ? raw : null;
   }
   const str = String(raw ?? '').trim();
-  if (!str) return null;
-  // Quitar moneda y espacios
-  let cleaned = str.replace(/^(ars|usd|u\$s|\$)\s*/i, '').replace(/\s+/g, '');
-  cleaned = cleaned.replace(/[^0-9.,-]/g, '');
-  if (!cleaned || cleaned === '-' || cleaned === '.' || cleaned === ',') return null;
+  if (!str || /^[-–—]+$/.test(str)) return null;
 
+  // Caso promo con moneda explícita, ej: "2x1 $22.000" -> tomar el monto después del "$"
+  const currencyToken = str.match(/(?:u\$s|usd|ars|\$)\s*(-?\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|-?\d+(?:[.,]\d{1,2})?)/i);
+  let candidate: string;
+  if (currencyToken) {
+    candidate = currencyToken[1];
+  } else {
+    // Limpiar sufijos habituales de precio/stock ("c/IVA", "s/IVA", "unid.", "aprox", "u.", "kg", "final")
+    const stripped = str
+      .replace(/^(aprox\.?|~|ars|usd|u\$s|\$)\s*/i, '')
+      .replace(/\s*(c\/iva|s\/iva|mas\s*iva|\+\s*iva|final|unid(?:ades)?\.?|u\.?|pcs?|kg|gr?s?|lt?s?)\s*$/i, '')
+      .trim();
+    // Si todavía quedan letras, no es un número limpio (evita parsear "Pava 1.7L" o "Licuadora 600W")
+    if (/[a-zA-Z]/.test(stripped)) return null;
+    candidate = stripped.replace(/\s+/g, '');
+  }
+
+  if (!candidate || candidate === '-' || candidate === '.' || candidate === ',') return null;
+  if (!/^-?[\d.,]+$/.test(candidate)) return null;
+
+  const isNeg = candidate.startsWith('-');
+  let cleaned = isNeg ? candidate.slice(1) : candidate;
   const hasDot = cleaned.includes('.');
   const hasComma = cleaned.includes(',');
 
   if (hasDot && hasComma) {
-    // El último separador es decimal
     if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
-      // 12.500,50 (AR/ES)
       cleaned = cleaned.replace(/\./g, '').replace(',', '.');
     } else {
-      // 12,500.50 (EN)
       cleaned = cleaned.replace(/,/g, '');
     }
   } else if (hasComma && !hasDot) {
     const parts = cleaned.split(',');
-    // Si tiene 1 coma y 1-2 decimales -> decimal; si tiene 3 dígitos exactos después -> miles
     if (parts.length === 2 && parts[1].length <= 2) {
       cleaned = cleaned.replace(',', '.');
     } else {
@@ -87,36 +115,39 @@ export function parseSmartNumber(raw: unknown): number | null {
     }
   } else if (hasDot && !hasComma) {
     const parts = cleaned.split('.');
-    // En Argentina "12.500" o "1.200.000" son miles (3 dígitos exactos tras el punto)
     if (parts.length > 2 || (parts.length === 2 && parts[1].length === 3 && parts[0].length >= 1)) {
       cleaned = cleaned.replace(/\./g, '');
     }
   }
 
   const num = Number(cleaned);
-  return Number.isFinite(num) ? num : null;
+  if (!Number.isFinite(num)) return null;
+  return isNeg ? -num : num;
 }
 
 const HEADER_KEYWORDS: Record<Exclude<TargetField, 'ignore'>, string[]> = {
   name: ['nombre', 'plato', 'producto', 'articulo', 'item', 'titulo', 'denominacion', 'comida', 'bebida', 'name', 'product', 'title', 'dish'],
-  price: ['precio', 'precio venta', 'pvp', 'valor', 'importe', 'venta', 'unitario', 'p unit', 'p.unit', 'precio publico', '$', 'price', 'amount'],
+  price: ['precio', 'precio venta', 'precio unitario', 'pvp', 'valor', 'importe', 'venta', 'unitario', 'p unit', 'precio publico', '$', 'price', 'amount'],
   costPrice: ['costo', 'precio costo', 'p costo', 'compra', 'cost', 'cost price', 'costo unitario'],
-  categoryName: ['categoria', 'rubro', 'familia', 'seccion', 'grupo', 'tipo', 'linea', 'departamento', 'category', 'section', 'group'],
-  description: ['descripcion', 'detalle', 'ingredientes', 'observacion', 'info', 'notas', 'description', 'details'],
-  sku: ['sku', 'codigo', 'cod', 'code', 'barcode', 'ean', 'plu', 'ref', 'referencia', 'id'],
-  stock: ['stock', 'cantidad', 'cant', 'existencia', 'unidades', 'disponible', 'qty', 'quantity'],
-  minStock: ['stock minimo', 'minimo', 'min stock', 'stock min', 'alerta', 'min'],
+  categoryName: ['categoria', 'categ', 'rubro', 'familia', 'seccion', 'grupo', 'tipo', 'linea', 'departamento', 'category', 'section', 'group'],
+  description: ['observaciones', 'observacion', 'notas', 'descripcion', 'detalle', 'ingredientes', 'info', 'description', 'details'],
+  sku: ['sku', 'codigo', 'cod', 'code', 'barcode', 'ean', 'plu', 'ref', 'referencia'],
+  stock: ['stock', 'stock disp', 'cantidad', 'cant', 'existencia', 'unidades', 'disponible', 'qty', 'quantity'],
+  minStock: ['stock minimo', 'minimo', 'min stock', 'stock min', 'alerta'],
   tags: ['etiquetas', 'tags', 'tag', 'dieta', 'alergenos', 'caracteristicas'],
 };
 
 function matchHeaderKeyword(header: string, mode: ImportMode): TargetField | null {
   const h = normHeader(header);
-  if (!h) return null;
+  if (!h || h.length > 45) return null;
 
-  // Priorizar coincidencias exactas o compuestas antes que parciales
+  // Coincidencias compuestas prioritarias
   if (/(precio|p)\s*(de\s*)?costo|^costo/.test(h)) return mode === 'INVENTORY' ? 'costPrice' : 'ignore';
   if (/stock\s*min|minimo|^min$/.test(h)) return mode === 'INVENTORY' ? 'minStock' : 'ignore';
-  if (/^(sku|cod|codigo|ean|barcode|plu|ref)\b/.test(h)) return mode === 'INVENTORY' ? 'sku' : 'ignore';
+  if (/\b(sku|cod|codigo|ean|barcode|plu|ref)\b/.test(h)) return mode === 'INVENTORY' ? 'sku' : 'ignore';
+  if (/\b(proveedor|marca|fecha|actualiz|act)\b/.test(h)) return 'ignore';
+  // "Descripción del Artículo" / "Detalle de Producto" -> es el NOMBRE principal, no observaciones
+  if (/\b(articulo|producto|plato|item)\b/.test(h)) return 'name';
 
   for (const [field, keywords] of Object.entries(HEADER_KEYWORDS) as Array<[Exclude<TargetField, 'ignore'>, string[]]>) {
     if (mode === 'MENU' && (field === 'sku' || field === 'costPrice' || field === 'minStock')) continue;
@@ -127,23 +158,35 @@ function matchHeaderKeyword(header: string, mode: ImportMode): TargetField | nul
   return null;
 }
 
-/** Detecta si una fila parece ser encabezado (mayoría texto sin números monetarios) */
-function isLikelyHeaderRow(row: string[]): boolean {
+/**
+ * Puntúa una fila candidata a encabezado (se evalúan las primeras 15 filas y se elige la de mayor puntaje).
+ * Evita falsos positivos con filas de notas largas o títulos combinados.
+ */
+function scoreHeaderRow(row: string[]): number {
   const nonEmpty = row.map((c) => c.trim()).filter(Boolean);
-  if (nonEmpty.length < 2) return false;
+  if (nonEmpty.length < 2) return -1;
+
+  // Si la primera celda es "NOTA:" / "OBS:" o alguna celda es un párrafo largo (> 55 chars), penalizar fuerte
+  if (/^(nota|notas|aviso|atencion|importante)\s*:?$/i.test(nonEmpty[0])) return -10;
+  if (nonEmpty.some((c) => c.length > 55)) return -5;
+
   let keywordHits = 0;
   let numericCount = 0;
   for (const cell of nonEmpty) {
-    if (parseSmartNumber(cell) !== null && !/[a-zA-Z]{3,}/.test(cell)) {
+    if (parseSmartNumber(cell) !== null && !/[a-zA-Z]{2,}/.test(cell)) {
       numericCount++;
     }
-    if (matchHeaderKeyword(cell, 'INVENTORY')) {
+    const matched = matchHeaderKeyword(cell, 'INVENTORY');
+    const h = normHeader(cell);
+    if (matched && matched !== 'ignore') {
+      keywordHits++;
+    } else if (/\b(proveedor|marca|fecha|sku|cod|rubro|categ|stock|precio|articulo|producto|observaciones|notas)\b/.test(h)) {
       keywordHits++;
     }
   }
-  if (keywordHits >= 2) return true;
-  if (keywordHits >= 1 && numericCount === 0) return true;
-  return false;
+
+  if (keywordHits < 2) return -1;
+  return keywordHits * 4 + nonEmpty.length - numericCount * 3;
 }
 
 /** Analiza estadísticamente las columnas si el encabezado no las resolvió */
@@ -159,14 +202,14 @@ function inferMappingHeuristically(
   // 1. Primera pasada: por nombre de encabezado
   for (let c = 0; c < colCount; c++) {
     const matched = matchHeaderKeyword(headers[c] ?? '', mode);
-    if (matched && !used.has(matched)) {
+    if (matched && matched !== 'ignore' && !used.has(matched)) {
       mapping[c] = matched;
       used.add(matched);
     }
   }
 
   // 2. Segunda pasada: análisis de contenido para columnas sin asignar
-  const sample = dataRows.slice(0, 60);
+  const sample = dataRows.filter((r) => r.filter((x) => x.trim() !== '').length >= 2).slice(0, 60);
   interface ColStats {
     col: number;
     nonEmpty: number;
@@ -182,10 +225,13 @@ function inferMappingHeuristically(
   const stats: ColStats[] = [];
   for (let c = 0; c < colCount; c++) {
     if (mapping[c] !== 'ignore') continue;
+    // Si el header ya dijo explícitamente que es Marca/Proveedor/Fecha, respetarlo
+    if (/\b(proveedor|marca|fecha|actualiz|act)\b/.test(normHeader(headers[c] ?? ''))) continue;
+
     const vals = sample.map((r) => (r[c] ?? '').trim()).filter(Boolean);
     if (vals.length === 0) continue;
 
-    let nums: number[] = [];
+    const nums: number[] = [];
     let currencyHits = 0;
     let intHits = 0;
     let skuHits = 0;
@@ -193,10 +239,10 @@ function inferMappingHeuristically(
 
     for (const v of vals) {
       totalLen += v.length;
-      if (/\$|ars/i.test(v)) currencyHits++;
+      if (/\$|ars|usd/i.test(v)) currencyHits++;
       if (/^[A-Z0-9]{2,12}(-[A-Z0-9]{1,6})?$/i.test(v) && /\d/.test(v) && !/^\d+$/.test(v)) skuHits++;
       const n = parseSmartNumber(v);
-      if (n !== null && !/[a-zA-Z]{3,}/.test(v)) {
+      if (n !== null) {
         nums.push(n);
         if (Number.isInteger(n) && n >= 0) intHits++;
       }
@@ -216,10 +262,9 @@ function inferMappingHeuristically(
     });
   }
 
-  // Precio: columna numérica con símbolo $ o promedio más alto
   if (!used.has('price')) {
     const priceCandidates = stats
-      .filter((s) => s.numericRatio >= 0.6 && s.avgNum > 0)
+      .filter((s) => s.numericRatio >= 0.45 && s.avgNum > 0)
       .sort((a, b) => (b.currencyRatio - a.currencyRatio) || (b.avgNum - a.avgNum));
     if (priceCandidates[0]) {
       mapping[priceCandidates[0].col] = 'price';
@@ -227,10 +272,9 @@ function inferMappingHeuristically(
     }
   }
 
-  // Costo (solo inventario): segunda columna numérica con promedio alto si existe
   if (mode === 'INVENTORY' && !used.has('costPrice')) {
     const costCand = stats
-      .filter((s) => mapping[s.col] === 'ignore' && s.numericRatio >= 0.6 && s.avgNum >= 50)
+      .filter((s) => mapping[s.col] === 'ignore' && s.numericRatio >= 0.5 && s.avgNum >= 50)
       .sort((a, b) => b.avgNum - a.avgNum);
     if (costCand[0]) {
       mapping[costCand[0].col] = 'costPrice';
@@ -238,10 +282,9 @@ function inferMappingHeuristically(
     }
   }
 
-  // Stock: columna numérica entera con promedio bajo/medio
   if (!used.has('stock')) {
     const stockCand = stats
-      .filter((s) => mapping[s.col] === 'ignore' && s.numericRatio >= 0.6 && s.intRatio >= 0.8)
+      .filter((s) => mapping[s.col] === 'ignore' && s.numericRatio >= 0.5 && s.intRatio >= 0.75)
       .sort((a, b) => a.avgNum - b.avgNum);
     if (stockCand[0]) {
       mapping[stockCand[0].col] = 'stock';
@@ -249,7 +292,6 @@ function inferMappingHeuristically(
     }
   }
 
-  // SKU (solo inventario): códigos alfanuméricos cortos
   if (mode === 'INVENTORY' && !used.has('sku')) {
     const skuCand = stats.find(
       (s) => mapping[s.col] === 'ignore' && s.skuLikeRatio >= 0.5 && s.avgLen <= 16,
@@ -260,7 +302,6 @@ function inferMappingHeuristically(
     }
   }
 
-  // Nombre: columna de texto con alta unicidad y longitud media
   if (!used.has('name')) {
     const textCols = stats
       .filter((s) => mapping[s.col] === 'ignore' && s.numericRatio < 0.3)
@@ -271,7 +312,6 @@ function inferMappingHeuristically(
     }
   }
 
-  // Categoría: columna de texto corta que se repite (baja unicidad)
   if (!used.has('categoryName')) {
     const catCand = stats
       .filter(
@@ -288,7 +328,6 @@ function inferMappingHeuristically(
     }
   }
 
-  // Descripción: columna de texto larga restante
   if (!used.has('description')) {
     const descCand = stats
       .filter((s) => mapping[s.col] === 'ignore' && s.numericRatio < 0.3 && s.avgLen >= 18)
@@ -324,6 +363,7 @@ export function parseWorkbookSheets(buffer: ArrayBuffer, mode: ImportMode): Pars
       header: 1,
       blankrows: false,
       defval: '',
+      raw: false, // preserva ceros a la izquierda (ej. "00101") y valores evaluados de fórmulas
     });
 
     const stringRows: string[][] = matrix
@@ -332,24 +372,28 @@ export function parseWorkbookSheets(buffer: ArrayBuffer, mode: ImportMode): Pars
 
     if (stringRows.length === 0) continue;
 
-    // Calcular ancho máximo de columnas reales
-    const maxCols = Math.min(20, Math.max(...stringRows.map((r) => r.length), 1));
+    const maxCols = Math.min(24, Math.max(...stringRows.map((r) => r.length), 1));
     const padded = stringRows.map((r) => {
       const copy = r.slice(0, maxCols);
       while (copy.length < maxCols) copy.push('');
       return copy;
     });
 
-    // Modo 1 sola columna (ej. lista pegada "Milanesa $12.500")
-    const nonEmptyColsCount = Array.from({ length: maxCols }, (_, c) =>
+    // Descartar columnas 100% vacías (ej. columna H intermedia vacía)
+    const activeCols = Array.from({ length: maxCols }, (_, c) => c).filter((c) =>
       padded.some((r) => r[c] !== ''),
-    ).filter(Boolean).length;
+    );
+    if (activeCols.length === 0) continue;
 
-    if (nonEmptyColsCount === 1) {
+    const compact = padded.map((r) => activeCols.map((c) => r[c]));
+
+    // Modo 1 sola columna
+    if (activeCols.length === 1) {
       results.push({
         sheetName,
         headers: ['Línea (Nombre + Precio)'],
-        rawRows: padded.map((r) => [r.find((c) => c !== '') ?? '']),
+        rawRows: compact,
+        activeCols,
         headerRowIndex: -1,
         hasExplicitHeader: false,
         mapping: ['name'],
@@ -358,27 +402,30 @@ export function parseWorkbookSheets(buffer: ArrayBuffer, mode: ImportMode): Pars
       continue;
     }
 
-    // Buscar fila de encabezados dentro de las primeras 8 filas
-    let headerIdx = -1;
-    for (let i = 0; i < Math.min(8, padded.length); i++) {
-      if (isLikelyHeaderRow(padded[i])) {
-        headerIdx = i;
-        break;
+    // Buscar la MEJOR fila de encabezados dentro de las primeras 15 filas
+    let bestHeaderIdx = -1;
+    let bestScore = -1;
+    for (let i = 0; i < Math.min(15, compact.length); i++) {
+      const score = scoreHeaderRow(compact[i]);
+      if (score > bestScore) {
+        bestScore = score;
+        bestHeaderIdx = i;
       }
     }
 
-    const hasExplicitHeader = headerIdx >= 0;
+    const hasExplicitHeader = bestHeaderIdx >= 0;
     const headers = hasExplicitHeader
-      ? padded[headerIdx].map((h, idx) => h || `Columna ${idx + 1}`)
-      : Array.from({ length: maxCols }, (_, idx) => `Columna ${idx + 1}`);
-    const dataRows = hasExplicitHeader ? padded.slice(headerIdx + 1) : padded;
+      ? compact[bestHeaderIdx].map((h, idx) => h || `Columna ${idx + 1}`)
+      : Array.from({ length: activeCols.length }, (_, idx) => `Columna ${idx + 1}`);
+    const dataRows = hasExplicitHeader ? compact.slice(bestHeaderIdx + 1) : compact;
     const mapping = inferMappingHeuristically(headers, dataRows, mode);
 
     results.push({
       sheetName,
       headers,
       rawRows: dataRows,
-      headerRowIndex: headerIdx,
+      activeCols,
+      headerRowIndex: bestHeaderIdx,
       hasExplicitHeader,
       mapping,
       singleColumnMode: false,
@@ -397,10 +444,27 @@ export function buildNormalizedRows(
 ): NormalizedImportRow[] {
   const out: NormalizedImportRow[] = [];
   let currentSectionCategory = '';
+  const canonicalCategoryMap = new Map<string, string>();
+  const seenSkus = new Set<string>();
+  const seenExactKeys = new Set<string>();
+
+  const normalizeCategory = (raw: string): string => {
+    const cleaned = cleanTextCell(raw);
+    if (!cleaned) return '';
+    const key = cleaned.toLowerCase();
+    const existing = canonicalCategoryMap.get(key);
+    if (existing) return existing;
+    const pretty =
+      cleaned === cleaned.toUpperCase() || cleaned === cleaned.toLowerCase()
+        ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1).toLowerCase()
+        : cleaned;
+    canonicalCategoryMap.set(key, pretty);
+    return pretty;
+  };
 
   if (sheet.singleColumnMode) {
     sheet.rawRows.forEach((row, idx) => {
-      const line = (row[0] ?? '').trim();
+      const line = cleanTextCell(row[0] ?? '');
       if (!line || SKIP_ROW_RE.test(line)) return;
       const parsed = parseSingleColumnLine(line);
       if (parsed) {
@@ -411,9 +475,8 @@ export function buildNormalizedRows(
           price: parsed.price,
           categoryName: currentSectionCategory,
         });
-      } else if (line.length <= 40 && !/\d{3,}/.test(line)) {
-        // Fila título de categoría (ej. "HAMBURGUESAS" o "=== BEBIDAS ===")
-        currentSectionCategory = line.replace(/^[=\-*•\s]+|[=\-*•\s]+$/g, '').trim();
+      } else if (line.length <= 50 && !/\d{3,}/.test(line)) {
+        currentSectionCategory = normalizeCategory(cleanSectionTitle(line));
       }
     });
     return out;
@@ -434,28 +497,68 @@ export function buildNormalizedRows(
     const nonEmptyCells = row.map((c, i) => ({ c: c.trim(), i })).filter((x) => x.c !== '');
     if (nonEmptyCells.length === 0) return;
 
-    // Detectar fila separadora de categoría (solo 1 celda con texto corto y sin precio)
-    if (nonEmptyCells.length === 1) {
+    // Omitir filas de totales / pie de tabla (chequeando primera celda no vacía o cualquier celda clave)
+    if (SKIP_ROW_RE.test(nonEmptyCells[0].c) || nonEmptyCells.some((x) => /^fin\s+de\s+lista$/i.test(x.c))) {
+      return;
+    }
+
+    // Detectar fila separadora de categoría (solo 1 celda con texto, o texto repetido por merge)
+    const distinctTexts = new Set(nonEmptyCells.map((x) => x.c));
+    if (distinctTexts.size === 1) {
       const text = nonEmptyCells[0].c;
-      if (!SKIP_ROW_RE.test(text) && parseSmartNumber(text) === null && text.length <= 45) {
-        currentSectionCategory = text.replace(/^[=\-*•\s]+|[=\-*•\s]+$/g, '').trim();
+      if (parseSmartNumber(text) === null && text.length <= 65) {
+        currentSectionCategory = normalizeCategory(cleanSectionTitle(text));
       }
       return;
     }
 
-    const rawName = nameCol >= 0 ? (row[nameCol] ?? '').trim() : '';
+    const rawName = nameCol >= 0 ? cleanTextCell(row[nameCol] ?? '') : '';
     if (!rawName || SKIP_ROW_RE.test(rawName)) return;
 
-    const rawPrice = priceCol >= 0 ? parseSmartNumber(row[priceCol]) : null;
-    const price = rawPrice !== null && rawPrice >= 0 ? rawPrice : 0;
+    const rawPriceCell = priceCol >= 0 ? (row[priceCol] ?? '').trim() : '';
+    const isUsdPrice = /\b(usd|u\$s)\b/i.test(rawPriceCell);
+    const isPromoText = /\d+\s*x\s*\d+/i.test(rawPriceCell);
+    const parsedPrice = priceCol >= 0 ? parseSmartNumber(rawPriceCell) : null;
+
+    const warnings: string[] = [];
+    let price = 0;
+    let priceInvalid = false;
+
+    if (parsedPrice === null) {
+      priceInvalid = true;
+      if (!allowZeroPrice) warnings.push('Sin precio válido');
+    } else if (parsedPrice < 0) {
+      priceInvalid = true;
+      warnings.push(`Precio negativo (${parsedPrice})`);
+    } else {
+      price = parsedPrice;
+      if (isUsdPrice) warnings.push('Precio en USD (revisar)');
+      if (isPromoText) warnings.push('Promo en precio');
+    }
+
     const rawCat = catCol >= 0 ? (row[catCol] ?? '').trim() : '';
-    const categoryName = rawCat || currentSectionCategory;
-    const description = descCol >= 0 ? (row[descCol] ?? '').trim() || undefined : undefined;
-    const sku = skuCol >= 0 ? (row[skuCol] ?? '').trim() || undefined : undefined;
+    const categoryName = normalizeCategory(rawCat) || currentSectionCategory;
+    const description = descCol >= 0 ? cleanTextCell(row[descCol] ?? '') || undefined : undefined;
+    const rawSku = skuCol >= 0 ? cleanTextCell(row[skuCol] ?? '') : '';
+    const sku = rawSku ? rawSku.toUpperCase() : undefined;
+
     const costRaw = costCol >= 0 ? parseSmartNumber(row[costCol]) : null;
     const costPrice = costRaw !== null && costRaw >= 0 ? costRaw : undefined;
-    const stockRaw = stockCol >= 0 ? parseSmartNumber(row[stockCol]) : null;
-    const stock = stockRaw !== null && stockRaw >= 0 ? Math.round(stockRaw) : undefined;
+
+    const rawStockCell = stockCol >= 0 ? (row[stockCol] ?? '').trim() : '';
+    const stockRaw = stockCol >= 0 ? parseSmartNumber(rawStockCell) : null;
+    let stock: number | undefined;
+    if (stockRaw !== null) {
+      if (stockRaw < 0) {
+        stock = 0;
+        warnings.push(`Stock negativo (${stockRaw} → 0)`);
+      } else {
+        stock = Math.round(stockRaw);
+      }
+    } else if (/^(sin\s*stock|s\/d|agotado|no\s*hay)$/i.test(rawStockCell)) {
+      stock = 0;
+    }
+
     const minStockRaw = minStockCol >= 0 ? parseSmartNumber(row[minStockCol]) : null;
     const minStock = minStockRaw !== null && minStockRaw >= 0 ? Math.round(minStockRaw) : undefined;
     const rawTags = tagsCol >= 0 ? (row[tagsCol] ?? '').trim() : '';
@@ -463,14 +566,28 @@ export function buildNormalizedRows(
       ? rawTags.split(/[,;|]/).map((t) => t.trim()).filter(Boolean).slice(0, 10)
       : undefined;
 
-    let warning: string | undefined;
-    if (!allowZeroPrice && price <= 0) {
-      warning = mode === 'MENU' ? 'Sin precio detectado ($0)' : 'Sin precio ($0)';
+    // Detección de duplicados exactos o por SKU
+    let isExactDuplicate = false;
+    const exactKey = `${(sku ?? '').toLowerCase()}|${rawName.toLowerCase()}|${price}`;
+    if (seenExactKeys.has(exactKey)) {
+      isExactDuplicate = true;
+      warnings.push('Fila duplicada');
+    } else {
+      seenExactKeys.add(exactKey);
+      if (sku) {
+        if (seenSkus.has(sku)) {
+          warnings.push(`SKU duplicado (${sku})`);
+        } else {
+          seenSkus.add(sku);
+        }
+      }
     }
+
+    const shouldInclude = !isExactDuplicate && (allowZeroPrice ? parsedPrice === null || parsedPrice >= 0 : !priceInvalid && price > 0);
 
     out.push({
       rowIndex: idx,
-      included: allowZeroPrice ? true : price > 0,
+      included: shouldInclude,
       name: rawName,
       price,
       categoryName,
@@ -480,7 +597,7 @@ export function buildNormalizedRows(
       stock,
       minStock,
       menuTags,
-      warning,
+      warning: warnings.length > 0 ? warnings.join(' · ') : undefined,
     });
   });
 
