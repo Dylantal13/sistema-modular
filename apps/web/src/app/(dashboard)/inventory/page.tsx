@@ -915,14 +915,14 @@ export default function InventoryPage() {
                 <div className={`grid grid-cols-1 ${isGastroSuppliesOnly ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3`}>
                   {!isGastroSuppliesOnly && (
                   <div>
-                    <div className="flex items-center justify-between gap-1 mb-1">
-                      <label className="block text-xs font-medium text-ivory/60 uppercase tracking-wide">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="block text-xs font-medium text-ivory/60 uppercase tracking-wide whitespace-nowrap">
                         {form.sellByWeight
-                          ? `Precio (${form.currency === 'ARS' ? '$' : form.currency} / ${form.unit || 'kg'}) *`
-                          : `Precio (${form.currency === 'ARS' ? '$' : form.currency}) *`}
+                          ? `Precio / ${form.unit || 'kg'} *`
+                          : 'Precio *'}
                       </label>
                       {tenant?.multiCurrencyEnabled && (
-                        <div className="inline-flex rounded-lg bg-navy border border-ivory/15 p-0.5">
+                        <div className="inline-flex rounded-lg bg-navy border border-ivory/15 p-0.5 shrink-0">
                           {(['ARS', 'USD', 'EUR'] as const).map((cur) => (
                             <button
                               key={cur}

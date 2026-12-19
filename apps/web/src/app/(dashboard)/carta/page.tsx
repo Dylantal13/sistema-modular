@@ -1927,14 +1927,16 @@ export default function CartaAdminPage() {
                     />
                   </div>
                   <div>
-                    <div className="flex items-center justify-between gap-1 mb-1">
-                      <label className="block text-xs font-semibold text-ivory/75">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="block text-xs font-semibold text-ivory/75 whitespace-nowrap">
                         {dishForm.sellByWeight
-                          ? `Precio (${dishForm.currency === 'ARS' ? '$' : dishForm.currency} / ${dishForm.unit || 'kg'}) *`
-                          : `Precio (${dishForm.currency === 'ARS' ? '$' : dishForm.currency}) *`}
+                          ? `Precio / ${dishForm.unit || 'kg'} *`
+                          : tenant?.multiCurrencyEnabled
+                            ? 'Precio *'
+                            : 'Precio ($) *'}
                       </label>
                       {tenant?.multiCurrencyEnabled && (
-                        <div className="inline-flex rounded-lg bg-navy border border-ivory/15 p-0.5">
+                        <div className="inline-flex rounded-lg bg-navy border border-ivory/15 p-0.5 shrink-0">
                           {(['ARS', 'USD', 'EUR'] as const).map((cur) => (
                             <button
                               key={cur}

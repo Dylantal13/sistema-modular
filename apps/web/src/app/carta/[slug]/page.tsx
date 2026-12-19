@@ -861,15 +861,6 @@ export default function PublicCartaPage() {
             </button>
           </div>
 
-          {activeCurrency !== 'ARS' && (
-            <div className="flex items-center justify-between gap-2 text-[11px] px-3 py-1.5 rounded-xl bg-gold/10 border border-gold/25 text-ivory/80">
-              <span>
-                Precios de referencia en <strong className="text-gold">{activeCurrency}</strong> (1 {activeCurrency} = {formatArsBase(activeCurrency === 'USD' ? usdRateNum : eurRateNum)} ARS).
-              </span>
-              <span className="text-ivory/50 hidden sm:inline">El cobro final se procesa en ARS.</span>
-            </div>
-          )}
-
           <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
             <button
               type="button"

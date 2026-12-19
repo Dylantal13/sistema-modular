@@ -19,6 +19,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-19
 
+### `style(currency)` (00:38) — Fix visual de label Precio + selector de moneda y remoción de banner de referencia en Carta Pública
+- **Alineación en 1 línea (`carta/page.tsx`, `inventory/page.tsx`):** Simplificado el label a `Precio *` / `Precio / kg *` con `whitespace-nowrap` para evitar el quiebre en 3 líneas junto al selector `ARS | USD | EUR`.
+- **Carta Pública más limpia (`carta/[slug]/page.tsx`):** Eliminado el cartel de referencia de cotización debajo de la barra de búsqueda al cambiar de moneda.
+- **Archivos:** `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(currency)` (00:35) — Cron horario automático, Euro Blue Venta y fix al presionar "Actualizar cotización ahora"
 - **Euro Blue Venta (`currency-rates.ts`):** En modos `BLUE_VENTA` y `MEP_VENTA`, el Euro ahora toma **Euro Blue Venta** desde `api.bluelytics.com.ar/v2/latest` (`blue_euro.value_sell`) con fallback por paridad real `(eurOficial / usdOficial) * usdBlue`, en lugar del Euro Oficial.
 - **Sincronización automática cada 1 hora (`currency-rates.ts`, `index.ts`):** Agregado `runHourlyCurrencySync()` (corre a los 20s del arranque y cada 60 min) para actualizar USD/EUR y recalcular precios en ARS automáticamente sin intervención manual.
