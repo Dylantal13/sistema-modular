@@ -11,6 +11,7 @@ import { useUndoRedo } from '@/context/UndoRedoContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import ImageCropModal from '@/components/ui/ImageCropModal';
 import BulkPriceModal from '@/components/products/BulkPriceModal';
+import SmartExcelImportModal from '@/components/products/SmartExcelImportModal';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getTenantProductTags, isProtectedSystemTag } from '@/lib/product-tags';
 import { TagIcon } from '@/components/ui/ProductTagBadge';
@@ -147,6 +148,7 @@ export default function InventoryPage() {
 
   // ── Bulk price state ──────────────────────────────────────────────────
   const [bulkOpen,     setBulkOpen]     = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [bulkCatId,    setBulkCatId]    = useState('');
   const [bulkPct,      setBulkPct]      = useState('10');
   const [bulkOp,       setBulkOp]       = useState<'increase' | 'decrease'>('increase');
@@ -516,11 +518,10 @@ export default function InventoryPage() {
                 className="flex items-center gap-1.5 text-xs font-medium text-ivory/60 hover:text-ivory bg-white/5 hover:bg-white/8 border border-gold/10 px-3 py-2 rounded-xl transition-colors">
                 <Download className="w-3.5 h-3.5" /> Exportar CSV
               </button>
-              <button onClick={() => fileInputRef.current?.click()}
-                disabled={importing}
-                className="flex items-center gap-1.5 text-xs font-medium text-ivory/60 hover:text-ivory bg-white/5 hover:bg-white/8 border border-gold/10 px-3 py-2 rounded-xl transition-colors disabled:opacity-50">
-                {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                Importar
+              <button onClick={() => setImportModalOpen(true)}
+                className="flex items-center gap-1.5 text-xs font-medium text-ivory/60 hover:text-ivory bg-white/5 hover:bg-white/8 border border-gold/10 px-3 py-2 rounded-xl transition-colors">
+                <Upload className="w-3.5 h-3.5" />
+                Importar Excel
               </button>
               <button onClick={() => { reloadCategories(); setCatModalOpen(true); }}
                 className="flex items-center gap-1.5 text-xs font-medium text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-gold/15 px-3 py-2 rounded-xl transition-colors">
@@ -1452,6 +1453,14 @@ export default function InventoryPage() {
             </div>
           </div>
         </div>
+      )}
+      {importModalOpen && (
+        <SmartExcelImportModal
+          mode="INVENTORY"
+          allowZeroPrice={isGastroSuppliesOnly}
+          onClose={() => setImportModalOpen(false)}
+          onImported={() => load(1, search, catFilter, supplyTab)}
+        />
       )}
       {cropSrc && (
         <ImageCropModal

@@ -5,7 +5,7 @@ import {
   UtensilsCrossed, QrCode, RefreshCw, CheckCircle2, ChefHat,
   Bell, DollarSign, ExternalLink, Copy, Download, XCircle, Loader2,
   Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Sparkles, Clock, X, Info, Settings, ArrowRight, ArrowLeft,
-  Palette, MapPin, Phone, Image as ImageIcon, Save, Crop, Search, ArrowUpDown, GripVertical, Percent, Tag,
+  Palette, MapPin, Phone, Image as ImageIcon, Save, Crop, Search, ArrowUpDown, GripVertical, Percent, Tag, LayoutGrid, List,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -16,6 +16,7 @@ import { useRealtime } from '@/context/RealtimeContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import ImageCropModal from '@/components/ui/ImageCropModal';
 import BulkPriceModal from '@/components/products/BulkPriceModal';
+import SmartExcelImportModal from '@/components/products/SmartExcelImportModal';
 import RecipeModifiersEditor, {
   type ModifierGroup,
   type RecipeDraftRow,
@@ -179,6 +180,19 @@ export default function CartaAdminPage() {
   const [savingDesign, setSavingDesign] = useState(false);
   const [cropTarget, setCropTarget] = useState<{ src: string; kind: 'dish' | 'banner' } | null>(null);
   const [bulkPriceOpen, setBulkPriceOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+    if (typeof window === 'undefined') return 'grid';
+    try {
+      return localStorage.getItem('carta_view_mode') === 'list' ? 'list' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+  const handleSetViewMode = (next: 'grid' | 'list') => {
+    setViewMode(next);
+    try { localStorage.setItem('carta_view_mode', next); } catch {}
+  };
   const [newTagInput, setNewTagInput] = useState('');
   const [savingTags, setSavingTags] = useState(false);
 
@@ -1061,16 +1075,55 @@ export default function CartaAdminPage() {
                 </button>
               </div>
 
-              {user?.role === 'ADMIN' && (
+              {/* Toggle Tarjetas / Lista */}
+              <div className="inline-flex items-center p-1 rounded-xl bg-navy-light border border-ivory/15 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setBulkPriceOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/75 hover:text-gold transition-colors shrink-0"
-                  title="Subir o bajar precios por porcentaje (inflación)"
+                  onClick={() => handleSetViewMode('grid')}
+                  title="Vista en tarjetas"
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all',
+                    viewMode === 'grid' ? 'bg-gold text-navy shadow-sm' : 'text-ivory/65 hover:text-ivory',
+                  )}
                 >
-                  <Percent className="w-3.5 h-3.5" />
-                  Ajustar precios (%)
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Tarjetas</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetViewMode('list')}
+                  title="Vista en lista"
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all',
+                    viewMode === 'list' ? 'bg-gold text-navy shadow-sm' : 'text-ivory/65 hover:text-ivory',
+                  )}
+                >
+                  <List className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Lista</span>
+                </button>
+              </div>
+
+              {user?.role === 'ADMIN' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setImportModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/75 hover:text-gold transition-colors shrink-0"
+                    title="Importar platos desde Excel o CSV"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Importar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkPriceOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/75 hover:text-gold transition-colors shrink-0"
+                    title="Subir o bajar precios por porcentaje (inflación)"
+                  >
+                    <Percent className="w-3.5 h-3.5" />
+                    Ajustar precios (%)
+                  </button>
+                </>
               )}
             </div>
 
@@ -1153,6 +1206,129 @@ export default function CartaAdminPage() {
               {items.length === 0
                 ? 'Todavía no cargaste productos en tu Carta Digital.'
                 : 'No se encontraron productos con ese filtro o búsqueda.'}
+            </div>
+          ) : viewMode === 'list' ? (
+            <div className="bg-navy-light border border-ivory/10 rounded-2xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-ivory/10">
+                      <th className="px-4 py-3 text-left text-xs font-medium text-ivory/40 uppercase tracking-wide">Plato</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-ivory/40 uppercase tracking-wide">Categorías y Etiquetas</th>
+                      <th className="px-4 py-3 text-right text-xs font-medium text-ivory/40 uppercase tracking-wide">Precio</th>
+                      <th className="px-4 py-3 text-center text-xs font-medium text-ivory/40 uppercase tracking-wide">Estado / Stock</th>
+                      <th className="px-4 py-3 text-right text-xs font-medium text-ivory/40 uppercase tracking-wide">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-ivory/5">
+                    {filteredItems.map((item) => {
+                      const isOutOfStock = !item.isAvailable || (item.trackMenuStock && (item.menuStock ?? 0) <= 0 && !item.allowNegativeMenuStock);
+                      const dp = item.sellByWeight
+                        ? computeDisplayPrice(item.price, item.unit, item.priceDisplayQty, item.priceDisplayUnit)
+                        : null;
+                      const extraCats = (item.extraCategoryIds ?? [])
+                        .map((id) => categories.find((c) => c.id === id))
+                        .filter((c): c is Category => Boolean(c && c.id !== item.categoryId));
+                      const allCats = [
+                        ...(item.category ? [item.category] : []),
+                        ...extraCats,
+                      ];
+                      return (
+                        <tr key={item.id} className={clsx('hover:bg-white/[0.02] transition-colors', isOutOfStock && 'opacity-65')}>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <MediaThumbnail
+                                src={item.imageUrl}
+                                alt={item.name}
+                                kind="dish"
+                                aspect="4/3"
+                                dimmed={isOutOfStock}
+                                className="w-12 rounded-lg shrink-0"
+                                iconClassName="w-4 h-4"
+                              />
+                              <div className="min-w-0">
+                                <p className="font-bold text-ivory truncate max-w-[240px]">{item.name}</p>
+                                {item.description && (
+                                  <p className="text-[11px] text-ivory/45 truncate max-w-[260px]">{item.description}</p>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-1 flex-wrap max-w-[260px]">
+                              {allCats.map((c) => (
+                                <span
+                                  key={c.id}
+                                  className={clsx('px-2 py-0.5 rounded-md text-[10px] font-bold border', getCategoryBadgeClasses(c.name))}
+                                >
+                                  {c.name}
+                                </span>
+                              ))}
+                              {(item.menuTags ?? []).map((tag) => (
+                                <ProductTagBadge key={tag} tag={tag} size="xs" />
+                              ))}
+                              {allCats.length === 0 && (item.menuTags ?? []).length === 0 && (
+                                <span className="text-xs text-ivory/35">—</span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <span className="font-extrabold text-gold tabular-nums">
+                              {fmtARS(dp ? dp.displayPrice : item.price)}
+                              {item.sellByWeight && (
+                                <span className="text-[11px] font-semibold text-ivory/55 ml-1">
+                                  / {dp ? dp.unitLabel : (item.unit || 'kg')}
+                                </span>
+                              )}
+                            </span>
+                            {dp?.isCustomDisplay && (
+                              <span className="block text-[10px] text-ivory/40 tabular-nums">
+                                Base: {fmtARS(item.price)} / {dp.baseUnitLabel}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-center whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => toggleDishAvailable(item)}
+                              className={clsx(
+                                'px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors',
+                                !isOutOfStock
+                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
+                                  : 'bg-red-500/15 text-red-300 border-red-500/30 hover:bg-red-500/25',
+                              )}
+                            >
+                              {!isOutOfStock
+                                ? item.trackMenuStock
+                                  ? `Disp. (${item.menuStock ?? 0} u.)`
+                                  : 'Disponible'
+                                : 'Agotado'}
+                            </button>
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openEditDish(item)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 hover:border-gold/30 transition-colors"
+                              >
+                                <Pencil className="w-3.5 h-3.5" /> Editar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteDish(item)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-400/80 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -2138,6 +2314,14 @@ export default function CartaAdminPage() {
           }}
         />
       )}
+      {importModalOpen && (
+        <SmartExcelImportModal
+          mode="MENU"
+          onClose={() => setImportModalOpen(false)}
+          onImported={() => loadAll(true)}
+        />
+      )}
+
       {bulkPriceOpen && (
         <BulkPriceModal
           scope="MENU"

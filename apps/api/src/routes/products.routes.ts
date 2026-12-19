@@ -177,13 +177,19 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
       name:         z.string().min(1),
       categoryName: z.string().min(1),
       sku:          z.string().optional(),
-      price:        z.number().positive(),
+      price:        z.number().nonnegative(),
       costPrice:    z.number().nonnegative().optional(),
       stock:        z.number().int().min(0).optional(),
       minStock:     z.number().int().min(0).optional(),
       description:  z.string().optional(),
     });
     const { rows } = z.object({ rows: z.array(rowSchema).min(1).max(500) }).parse(req.body);
+
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { businessProfile: true },
+    });
+    const isGastro = tenant?.businessProfile === 'GASTRONOMY';
 
     const catNames = [...new Set(rows.map((r) => r.categoryName))];
     await Promise.all(
@@ -202,16 +208,47 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
     for (const row of rows) {
       const categoryId = catMap.get(row.categoryName);
       if (!categoryId) continue;
-      const existing = row.sku ? await prisma.product.findFirst({ where: { tenantId, sku: row.sku } }) : null;
+      const existing = row.sku
+        ? await prisma.product.findFirst({ where: { tenantId, scope: 'INVENTORY', sku: row.sku } })
+        : await prisma.product.findFirst({ where: { tenantId, scope: 'INVENTORY', name: { equals: row.name, mode: 'insensitive' }, deletedAt: null } });
       if (existing) {
-        await prisma.product.update({ where: { id: existing.id }, data: { name: row.name, price: row.price, costPrice: row.costPrice, stock: row.stock, minStock: row.minStock, description: row.description, categoryId, isActive: true } });
+        await prisma.product.update({
+          where: { id: existing.id },
+          data: {
+            name: row.name,
+            price: row.price,
+            costPrice: row.costPrice,
+            stock: row.stock,
+            minStock: row.minStock,
+            description: row.description,
+            categoryId,
+            isActive: true,
+            ...(isGastro ? { isInternalSupply: true, showInMenu: false } : {}),
+          },
+        });
         updated++;
       } else {
-        await prisma.product.create({ data: { tenantId, categoryId, name: row.name, sku: row.sku, price: row.price, costPrice: row.costPrice, stock: row.stock ?? 0, minStock: row.minStock ?? 0, description: row.description } });
+        await prisma.product.create({
+          data: {
+            tenantId,
+            scope: 'INVENTORY',
+            categoryId,
+            name: row.name,
+            sku: row.sku,
+            price: row.price,
+            costPrice: row.costPrice,
+            stock: row.stock ?? 0,
+            minStock: row.minStock ?? 0,
+            description: row.description,
+            isInternalSupply: isGastro,
+            showInMenu: false,
+          },
+        });
         created++;
       }
     }
     await prisma.auditLog.create({ data: { tenantId, userId, action: 'CREATE', entity: 'Product', entityId: tenantId, newValues: { bulk_import: true, created, updated } as object } });
+    realtimeBus.publish(tenantId, 'menu:updated', { entityId: tenantId });
     res.json({ created, updated });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }

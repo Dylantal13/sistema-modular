@@ -1084,6 +1084,99 @@ router.post('/items', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/menu/items/import — Importación masiva inteligente de platos para Carta Digital QR
+router.post('/items/import', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const rowSchema = z.object({
+      name: z.string().trim().min(1).max(160),
+      price: z.number().nonnegative(),
+      categoryName: z.string().trim().max(80).optional(),
+      description: z.string().trim().max(500).optional(),
+      menuTags: z.array(z.string().trim().max(30)).max(10).optional(),
+      menuStock: z.number().int().min(0).optional(),
+    });
+    const { rows } = z.object({ rows: z.array(rowSchema).min(1).max(500) }).parse(req.body);
+
+    const catNames = [...new Set(rows.map((r) => r.categoryName?.trim()).filter((c): c is string => Boolean(c)))];
+    if (catNames.length > 0) {
+      await Promise.all(
+        catNames.map((name) =>
+          prisma.category.upsert({
+            where: { tenantId_name_scope: { tenantId, name, scope: 'MENU' } },
+            create: { tenantId, name, scope: 'MENU' },
+            update: {},
+          }),
+        ),
+      );
+    }
+    const cats = catNames.length > 0
+      ? await prisma.category.findMany({ where: { tenantId, scope: 'MENU', name: { in: catNames } } })
+      : [];
+    const catMap = new Map(cats.map((c) => [c.name, c.id]));
+
+    const existingDishes = await prisma.product.findMany({
+      where: { tenantId, scope: 'MENU', deletedAt: null },
+      select: { id: true, name: true },
+    });
+    const existingByName = new Map(existingDishes.map((d) => [d.name.trim().toLowerCase(), d.id]));
+
+    let created = 0;
+    let updated = 0;
+    for (const row of rows) {
+      const categoryId = row.categoryName ? (catMap.get(row.categoryName.trim()) ?? null) : null;
+      const key = row.name.trim().toLowerCase();
+      const existingId = existingByName.get(key);
+      const trackStock = row.menuStock !== undefined;
+
+      if (existingId) {
+        await prisma.product.update({
+          where: { id: existingId },
+          data: {
+            price: row.price,
+            ...(categoryId !== null ? { categoryId } : {}),
+            ...(row.description !== undefined ? { description: row.description } : {}),
+            ...(row.menuTags && row.menuTags.length > 0 ? { menuTags: row.menuTags } : {}),
+            ...(trackStock ? { trackMenuStock: true, menuStock: row.menuStock } : {}),
+            isActive: true,
+          },
+        });
+        updated++;
+      } else {
+        const createdItem = await prisma.product.create({
+          data: {
+            tenantId,
+            scope: 'MENU',
+            name: row.name.trim(),
+            price: row.price,
+            categoryId,
+            description: row.description || null,
+            menuTags: row.menuTags ?? [],
+            trackMenuStock: trackStock,
+            menuStock: trackStock ? row.menuStock! : null,
+            menuLowStockThreshold: trackStock ? 5 : null,
+            isActive: true,
+            isAvailable: true,
+            showInMenu: true,
+          },
+        });
+        existingByName.set(key, createdItem.id);
+        created++;
+      }
+    }
+
+    realtimeBus.publish(tenantId, 'menu:updated', { entityId: tenantId });
+    res.json({ created, updated });
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' });
+      return;
+    }
+    console.error('[Menu items import POST]', err);
+    res.status(500).json({ error: 'Error al importar la carta' });
+  }
+});
+
 // PATCH /api/menu/items/:id — Editar plato / foto / disponibilidad
 router.patch('/items/:id', async (req: Request, res: Response) => {
   try {

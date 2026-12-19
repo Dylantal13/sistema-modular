@@ -2610,32 +2610,21 @@ export default function POSPage() {
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <div className="relative flex-1">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
-                            <input
-                              ref={discountInputRef}
-                              data-vk-inline="true"
-                              type="number"
-                              step="any"
-                              min={0}
-                              max={subtotal}
-                              aria-label="Descuento manual ($)"
-                              value={discount}
-                              onChange={(e) => setDiscount(e.target.value)}
-                              placeholder="0"
-                              className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-xs rounded-xl pl-7 pr-3 py-1.5 outline-none text-right tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                            />
-                          </div>
-                          <button
-                            type="button"
-                            tabIndex={-1}
-                            onClick={() => triggerVirtualKeyboard(discountInputRef.current, 'numeric')}
-                            title="Teclado numérico"
-                            className="p-1.5 rounded-lg bg-white/5 hover:bg-gold/20 border border-ivory/15 text-ivory/70 hover:text-gold transition-colors shrink-0"
-                          >
-                            <Calculator className="w-3.5 h-3.5" />
-                          </button>
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
+                          <input
+                            ref={discountInputRef}
+                            data-vk-inline="true"
+                            type="number"
+                            step="any"
+                            min={0}
+                            max={subtotal}
+                            aria-label="Descuento manual ($)"
+                            value={discount}
+                            onChange={(e) => setDiscount(e.target.value)}
+                            placeholder="0"
+                            className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-xs rounded-xl pl-7 pr-3 py-1.5 outline-none text-right tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
                         </div>
                       </div>
                     </div>
@@ -2680,15 +2669,6 @@ export default function POSPage() {
                               </button>
                             )}
                           </div>
-                          <button
-                            type="button"
-                            tabIndex={-1}
-                            onClick={() => triggerVirtualKeyboard(cashReceivedInputRef.current, 'numeric')}
-                            title="Teclado numérico"
-                            className="p-1.5 rounded-lg bg-white/5 hover:bg-gold/20 border border-ivory/15 text-ivory/70 hover:text-gold transition-colors shrink-0"
-                          >
-                            <Calculator className="w-3.5 h-3.5" />
-                          </button>
                         </div>
                         <div className="grid grid-cols-5 gap-1">
                           <button
@@ -2860,19 +2840,44 @@ export default function POSPage() {
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowCheckoutExtras((v) => !v)}
-                    className={clsx(
-                      'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors',
-                      showCheckoutExtras || discountAmount > 0 || notes.trim() || cashReceived !== '' || appliedPromoIds.length > 0
-                        ? 'bg-gold/15 border-gold/45 text-gold'
-                        : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-gold/50 hover:text-gold',
-                    )}
-                  >
-                    <Percent className="w-3 h-3" />
-                    {showCheckoutExtras ? 'Ocultar' : 'Vuelto / Descuento'}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const isDiscountFocused = document.activeElement === discountInputRef.current;
+                        const preferCash = paymentMethod === 'CASH' && !isDiscountFocused;
+                        if (!showCheckoutExtras) setShowCheckoutExtras(true);
+                        setTimeout(() => {
+                          const target = preferCash
+                            ? (cashReceivedInputRef.current ?? discountInputRef.current)
+                            : (discountInputRef.current ?? cashReceivedInputRef.current);
+                          if (target) triggerVirtualKeyboard(target, 'numeric');
+                        }, 30);
+                      }}
+                      title={
+                        paymentMethod === 'CASH'
+                          ? 'Teclado numérico (apunta a Recibido por defecto)'
+                          : 'Teclado numérico (Descuento manual)'
+                      }
+                      aria-label="Abrir teclado numérico"
+                      className="inline-flex items-center justify-center p-1.5 rounded-xl border bg-navy-light border-ivory/25 text-ivory/80 hover:border-gold/50 hover:text-gold hover:bg-gold/10 transition-colors"
+                    >
+                      <Calculator className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowCheckoutExtras((v) => !v)}
+                      className={clsx(
+                        'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors',
+                        showCheckoutExtras || discountAmount > 0 || notes.trim() || cashReceived !== '' || appliedPromoIds.length > 0
+                          ? 'bg-gold/15 border-gold/45 text-gold'
+                          : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-gold/50 hover:text-gold',
+                      )}
+                    >
+                      <Percent className="w-3 h-3" />
+                      {showCheckoutExtras ? 'Ocultar' : 'Vuelto / Descuento'}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Resumen rápido de vuelto si ya se ingresó y el panel está cerrado */}
