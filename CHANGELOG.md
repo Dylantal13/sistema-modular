@@ -19,6 +19,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `feat(pos/keyboard)` (21:50) — Atajo numérico directo a Efectivo/Vuelto en POS y navegación fluida con `Tab`
+- **Cálculo instantáneo de vuelto por teclado (`pos/page.tsx`):** Con productos en el carrito y medio de pago en **Efectivo**, presionar cualquier dígito (`0`–`9`, tanto del teclado numérico `Numpad` como de la fila superior `Digit`) fuera de otro input abre automáticamente el campo **Recibido ($)**, lo enfoca y carga el dígito para calcular el vuelto en vivo sin cambiar accidentalmente de medio de pago.
+- **Confirmación controlada y atajos rápidos (`pos/page.tsx`):** Presionar `Enter` dentro de **Recibido ($)** no cobra automáticamente, sino que mueve el foco al botón **Cobrar** para confirmar con total seguridad; `Escape` limpia el campo y `/` enfoca el buscador de productos.
+- **Navegación fluida con `Tab` (`pos/page.tsx`, `globals.css`):** Botones auxiliares secundarios (íconos de teclado virtual y limpiar `×`) excluidos del orden de tabulación (`tabIndex={-1}`) y anillo `:focus-visible` reforzado (`0.85`) incluyendo enlaces y tarjetas `[role="button"]`.
+- **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/globals.css`, `CHANGELOG.md`.
+
 ### `feat(pos/notifications/settings)` (19:35) — Descuentos en 1 click en POS, renovación integral de Notificaciones y limpieza de duplicado en Hardware
 - **Descuentos y promos en 1 click en el POS (`pos/page.tsx`):** Agregada barra siempre visible sobre el Total cuando hay ítems en el carrito con chips de 1 toque para las promociones activas (`handlePromosChange`), porcentajes rápidos (`-5%`, `-10%`, `-15%`, `-20%`), botón `$ otro` con foco automático en el campo manual y botón `×` de limpieza rápida (también corregido el doble conteo visual `discountAmount + promosDiscountTotal` en el badge del Total).
 - **Renovación moderna de Notificaciones (`notifications.routes.ts`, `notificaciones/page.tsx`):** Reemplazados los `<select>` nativos por `CustomSelect` con búsqueda/badges, sumados 9 eventos modernos (stock bajo, insumo de receta agotado, nuevo pedido Carta QR, lotes por vencer, abono/cuota vencida, caja sin cerrar, diferencia en arqueo, apertura manual de cajón ESC/POS y resumen diario), campo WhatsApp destino, switch Activar/Pausar (`PATCH /notifications/rules/:id`), botón Probar envío y panel **Alertas en vivo** conectado a Inventario, Vencimientos, Pedidos y Caja.

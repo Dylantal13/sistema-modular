@@ -668,8 +668,10 @@ html.theme-transitioning *::after {
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible,
-  button:focus-visible {
-    outline: 2px solid rgb(var(--color-gold) / 0.55);
+  button:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid rgb(var(--color-gold) / 0.85);
     outline-offset: 2px;
   }
 

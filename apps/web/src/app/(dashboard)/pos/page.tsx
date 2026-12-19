@@ -291,6 +291,8 @@ export default function POSPage() {
   const [showCheckoutExtras, setShowCheckoutExtras] = useState(false);
   const discountInputRef = useRef<HTMLInputElement>(null);
   const cashReceivedInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const chargeButtonRef = useRef<HTMLButtonElement>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [notes,         setNotes]         = useState('');
 
@@ -1186,6 +1188,76 @@ export default function POSPage() {
     toast.success(`Balanza: ${matched.name} (${weightKg} ${matched.unit || 'kg'}) agregado`);
   }, [search, tenant?.weighingScaleEnabled, products, pushProductToCart]);
 
+  // Atajos de teclado en POS:
+  // - Escribir números (Numpad o fila superior) con Efectivo + carrito cargado enfoca automáticamente "Recibido ($)" para calcular el vuelto al instante.
+  // - "/" enfoca el buscador de productos.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      // No interferir si hay un modal abierto
+      if (
+        saleResult ||
+        cashAlertOpen ||
+        weightModalProduct ||
+        modifierModalProduct ||
+        mpQrOpen ||
+        confirmSimpleCharge ||
+        tabletNumpadOpen
+      ) {
+        return;
+      }
+      const activeEl = document.activeElement as HTMLElement | null;
+      const tag = activeEl?.tagName ?? '';
+      const isEditing =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        Boolean(activeEl?.isContentEditable);
+
+      if (isEditing) return;
+
+      // "/" → enfocar buscador de productos
+      if (e.key === '/') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+
+      // Números (teclado numérico Numpad0-9 o fila superior Digit0-9) solo en Efectivo y con carrito cargado
+      const isDigitKey =
+        /^[0-9]$/.test(e.key) ||
+        /^Numpad[0-9]$/.test(e.code) ||
+        /^Digit[0-9]$/.test(e.code);
+
+      if (isDigitKey && paymentMethod === 'CASH' && cart.length > 0) {
+        const digit = /^[0-9]$/.test(e.key) ? e.key : e.code.slice(-1);
+        e.preventDefault();
+        setShowCheckoutExtras(true);
+        setCashReceived((prev) => `${prev}${digit}`);
+        setTimeout(() => {
+          const el = cashReceivedInputRef.current;
+          if (el) {
+            el.focus();
+          }
+        }, 0);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    paymentMethod,
+    cart.length,
+    saleResult,
+    cashAlertOpen,
+    weightModalProduct,
+    modifierModalProduct,
+    mpQrOpen,
+    confirmSimpleCharge,
+    tabletNumpadOpen,
+  ]);
+
   // ── Mobile panel toggle ───────────────────────────────────────────────
   const [showCart, setShowCart] = useState(false);
 
@@ -1240,9 +1312,16 @@ export default function POSPage() {
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ivory/30 pointer-events-none" />
               <input
+                ref={searchInputRef}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar por nombre o SKU..."
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setSearch('');
+                    e.currentTarget.blur();
+                  }
+                }}
+                placeholder="Buscar por nombre o SKU... (atajo: /)"
                 className={clsx(
                   'w-full bg-navy-light border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-sm rounded-xl pl-10 pr-4 outline-none transition-colors',
                   isTabletMode ? 'min-h-[48px] text-base' : 'py-2.5',
@@ -2259,6 +2338,7 @@ export default function POSPage() {
                       </button>
                     )}
                     <button
+                      ref={chargeButtonRef}
                       type="button"
                       data-tour="pos-checkout"
                       onClick={handleCheckoutSelectedTable}
@@ -2549,6 +2629,7 @@ export default function POSPage() {
                           </div>
                           <button
                             type="button"
+                            tabIndex={-1}
                             onClick={() => triggerVirtualKeyboard(discountInputRef.current, 'numeric')}
                             title="Teclado numérico"
                             className="p-1.5 rounded-lg bg-white/5 hover:bg-gold/20 border border-ivory/15 text-ivory/70 hover:text-gold transition-colors shrink-0"
@@ -2574,12 +2655,23 @@ export default function POSPage() {
                               aria-label="Monto recibido ($)"
                               value={cashReceived}
                               onChange={(e) => setCashReceived(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  chargeButtonRef.current?.focus();
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  setCashReceived('');
+                                  e.currentTarget.blur();
+                                }
+                              }}
                               placeholder={String(Math.ceil(total / 100) * 100)}
                               className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-xs font-semibold rounded-lg pl-6 pr-8 py-1.5 outline-none text-right tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                             />
                             {cashReceived !== '' && (
                               <button
                                 type="button"
+                                tabIndex={-1}
                                 onClick={() => setCashReceived('')}
                                 title="Limpiar monto"
                                 className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded bg-white/10 hover:bg-red-500/20 text-ivory/60 hover:text-red-300 flex items-center justify-center"
@@ -2590,6 +2682,7 @@ export default function POSPage() {
                           </div>
                           <button
                             type="button"
+                            tabIndex={-1}
                             onClick={() => triggerVirtualKeyboard(cashReceivedInputRef.current, 'numeric')}
                             title="Teclado numérico"
                             className="p-1.5 rounded-lg bg-white/5 hover:bg-gold/20 border border-ivory/15 text-ivory/70 hover:text-gold transition-colors shrink-0"
@@ -2854,6 +2947,7 @@ export default function POSPage() {
                       </button>
                     )}
                     <button
+                      ref={chargeButtonRef}
                       type="button"
                       data-tour="pos-checkout"
                       onClick={handleCheckoutSelectedTable}
@@ -2889,6 +2983,7 @@ export default function POSPage() {
                       </label>
                     )}
                     <button
+                      ref={chargeButtonRef}
                       data-tour="pos-checkout"
                       onClick={() => (isSimplifiedMode ? setConfirmSimpleCharge(true) : handleProcessSale(false))}
                       disabled={isProcessing || cart.length === 0}
