@@ -12,6 +12,7 @@ import { notifyTelegramEvent } from '../lib/telegram';
 import { evaluateBillingStatus, syncAndGetTenantBillingStatus } from '../lib/billing-status';
 import { realtimeBus } from '../lib/realtime';
 import { runAutoCashCheck } from '../services/auto-cash-cron';
+import { syncTenantCurrencyRates } from '../lib/currency-rates';
 import {
   getPlatformPricing,
   calculatePlanPrice,
@@ -92,6 +93,8 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
         weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true,
         allowNegativeRecipeStock: true, kitchenSectorsConfig: true,
         mpPointEnabled: true, mpPosId: true, mpStoreId: true,
+        multiCurrencyEnabled: true, usdRateMode: true, usdRateValue: true, eurRateValue: true,
+        currencyRoundTo: true, currencyRateUpdatedAt: true, publicCurrencySwitcher: true,
         autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true,
         orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true,
         franchiseId: true, branchCode: true, isHeadquarters: true,
@@ -258,7 +261,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
+        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, multiCurrencyEnabled: true, usdRateMode: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true, currencyRateUpdatedAt: true, publicCurrencySwitcher: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
@@ -333,6 +336,12 @@ const updateTenantSelfSchema = z.object({
   mpPointEnabled: z.boolean().optional(),
   mpPosId: z.string().trim().max(80).nullable().optional(),
   mpStoreId: z.string().trim().max(80).nullable().optional(),
+  multiCurrencyEnabled: z.boolean().optional(),
+  usdRateMode: z.enum(['BLUE_VENTA', 'OFICIAL_VENTA', 'MEP_VENTA', 'MANUAL']).optional(),
+  usdRateValue: z.number().positive().max(1_000_000).nullable().optional(),
+  eurRateValue: z.number().positive().max(1_000_000).nullable().optional(),
+  currencyRoundTo: z.number().int().min(0).max(5000).optional(),
+  publicCurrencySwitcher: z.boolean().optional(),
   autoCashEnabled: z.boolean().optional(),
   autoCashOpenEnabled: z.boolean().optional(),
   autoCashCloseEnabled: z.boolean().optional(),
@@ -523,6 +532,13 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.mpPointEnabled !== undefined ? { mpPointEnabled: d.mpPointEnabled } : {}),
         ...(d.mpPosId !== undefined ? { mpPosId: d.mpPosId || null } : {}),
         ...(d.mpStoreId !== undefined ? { mpStoreId: d.mpStoreId || null } : {}),
+        ...(d.multiCurrencyEnabled !== undefined ? { multiCurrencyEnabled: d.multiCurrencyEnabled } : {}),
+        ...(d.usdRateMode !== undefined ? { usdRateMode: d.usdRateMode } : {}),
+        ...(d.usdRateValue !== undefined ? { usdRateValue: d.usdRateValue } : {}),
+        ...(d.eurRateValue !== undefined ? { eurRateValue: d.eurRateValue } : {}),
+        ...(d.currencyRoundTo !== undefined ? { currencyRoundTo: d.currencyRoundTo } : {}),
+        ...(d.publicCurrencySwitcher !== undefined ? { publicCurrencySwitcher: d.publicCurrencySwitcher } : {}),
+        ...(d.usdRateValue !== undefined || d.eurRateValue !== undefined ? { currencyRateUpdatedAt: new Date() } : {}),
         ...(autoCashTouched ? { autoCashEnabled: nextAutoCashEnabled, autoCashOpenEnabled: nextAutoCashOpen, autoCashCloseEnabled: nextAutoCashClose } : {}),
         ...(d.menuHoursEnabled !== undefined ? { menuHoursEnabled: d.menuHoursEnabled } : {}),
         ...(d.menuOrderCutoffMinutes !== undefined ? { menuOrderCutoffMinutes: d.menuOrderCutoffMinutes } : {}),
@@ -531,8 +547,23 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.orderNotifyWhatsappPhones !== undefined ? { orderNotifyWhatsappPhones: d.orderNotifyWhatsappPhones.map((p) => p.replace(/\D/g, '')).filter(Boolean) } : {}),
         ...(d.onboardingCompleted !== undefined ? { onboardingCompleted: d.onboardingCompleted } : {}),
       },
-      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, multiCurrencyEnabled: true, usdRateMode: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true, currencyRateUpdatedAt: true, publicCurrencySwitcher: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
     });
+
+    const currencyTouched =
+      d.multiCurrencyEnabled === true ||
+      d.publicCurrencySwitcher === true ||
+      d.usdRateMode !== undefined ||
+      d.usdRateValue !== undefined ||
+      d.eurRateValue !== undefined ||
+      d.currencyRoundTo !== undefined;
+
+    if (currencyTouched) {
+      await syncTenantCurrencyRates(tenantId, {
+        forceFetch: d.usdRateMode !== undefined && d.usdRateMode !== 'MANUAL',
+        recalculateProducts: true,
+      }).catch((err) => console.error('[CurrencySync]', err));
+    }
 
     await prisma.auditLog.create({
       data: {
@@ -556,6 +587,21 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
   } catch (err: unknown) {
     console.error(err);
     res.status(500).json({ error: 'Error al actualizar el comercio' });
+  }
+});
+
+// POST /api/auth/tenant/sync-currency — Sincroniza cotización Blue/Oficial/MEP + EUR y recalcula productos en USD/EUR
+router.post('/tenant/sync-currency', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const result = await syncTenantCurrencyRates(tenantId, {
+      forceFetch: true,
+      recalculateProducts: true,
+    });
+    res.json(result);
+  } catch (err) {
+    console.error('[CurrencySync POST]', err);
+    res.status(500).json({ error: 'No se pudo actualizar la cotización en este momento' });
   }
 });
 

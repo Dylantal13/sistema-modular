@@ -3,11 +3,12 @@
 import { useState, useEffect } from 'react';
 import {
   Wallet, Monitor, Scale, Plus, ChefHat, QrCode, Printer,
-  Save, Loader2, ExternalLink, Trash2, CheckCircle2, Info, Sparkles,
+  Save, Loader2, ExternalLink, Trash2, CheckCircle2, Info, Sparkles, DollarSign, RefreshCw, Globe,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { normalizePlanKey, PLAN_TIER_RANK } from '@/lib/plan-catalog';
 import { openCashDrawerWebUsb } from '@/lib/ticket-printer';
 import { parseScaleBarcode } from '@/lib/scale-parser';
@@ -43,6 +44,15 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
   const [mpPointEnabled, setMpPointEnabled] = useState(Boolean(tenant?.mpPointEnabled));
   const [mpPosId, setMpPosId] = useState(tenant?.mpPosId ?? '');
   const [mpStoreId, setMpStoreId] = useState(tenant?.mpStoreId ?? '');
+  const [multiCurrencyEnabled, setMultiCurrencyEnabled] = useState(Boolean(tenant?.multiCurrencyEnabled));
+  const [usdRateMode, setUsdRateMode] = useState<'BLUE_VENTA' | 'OFICIAL_VENTA' | 'MEP_VENTA' | 'MANUAL'>(
+    (tenant?.usdRateMode as any) || 'BLUE_VENTA',
+  );
+  const [usdRateInput, setUsdRateInput] = useState(tenant?.usdRateValue ? String(Number(tenant.usdRateValue)) : '');
+  const [eurRateInput, setEurRateInput] = useState(tenant?.eurRateValue ? String(Number(tenant.eurRateValue)) : '');
+  const [currencyRoundTo, setCurrencyRoundTo] = useState<number>(tenant?.currencyRoundTo ?? 100);
+  const [publicCurrencySwitcher, setPublicCurrencySwitcher] = useState(Boolean(tenant?.publicCurrencySwitcher));
+  const [syncingCurrency, setSyncingCurrency] = useState(false);
   const [sectors, setSectors] = useState<KitchenSector[]>(
     Array.isArray(tenant?.kitchenSectorsConfig) ? tenant.kitchenSectorsConfig : [],
   );
@@ -63,6 +73,12 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
     setMpPointEnabled(Boolean(tenant.mpPointEnabled));
     setMpPosId(tenant.mpPosId ?? '');
     setMpStoreId(tenant.mpStoreId ?? '');
+    setMultiCurrencyEnabled(Boolean(tenant.multiCurrencyEnabled));
+    setUsdRateMode((tenant.usdRateMode as any) || 'BLUE_VENTA');
+    setUsdRateInput(tenant.usdRateValue ? String(Number(tenant.usdRateValue)) : '');
+    setEurRateInput(tenant.eurRateValue ? String(Number(tenant.eurRateValue)) : '');
+    setCurrencyRoundTo(tenant.currencyRoundTo ?? 100);
+    setPublicCurrencySwitcher(Boolean(tenant.publicCurrencySwitcher));
     setSectors(Array.isArray(tenant.kitchenSectorsConfig) ? tenant.kitchenSectorsConfig : []);
   }, [tenant]);
 
@@ -83,6 +99,14 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
           mpPointEnabled,
           mpPosId: mpPosId.trim() || null,
           mpStoreId: mpStoreId.trim() || null,
+        } : {}),
+        ...(showPos ? {
+          multiCurrencyEnabled,
+          usdRateMode,
+          ...(usdRateMode === 'MANUAL' && Number(usdRateInput) > 0 ? { usdRateValue: Number(usdRateInput) } : {}),
+          ...(usdRateMode === 'MANUAL' && Number(eurRateInput) > 0 ? { eurRateValue: Number(eurRateInput) } : {}),
+          currencyRoundTo,
+          publicCurrencySwitcher,
         } : {}),
       });
       await refreshSession();
@@ -112,6 +136,25 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
       }
     } finally {
       setTestingDrawer(false);
+    }
+  };
+
+  const handleSyncCurrencyNow = async () => {
+    setSyncingCurrency(true);
+    try {
+      const { data } = await api.post<{
+        usdRate: number | null;
+        eurRate: number | null;
+        updatedProducts: number;
+      }>('/auth/tenant/sync-currency');
+      await refreshSession();
+      toast.success(
+        `Cotización actualizada${data.usdRate ? ` · USD $${data.usdRate.toLocaleString('es-AR')}` : ''}${data.eurRate ? ` · EUR $${data.eurRate.toLocaleString('es-AR')}` : ''}${data.updatedProducts > 0 ? ` (${data.updatedProducts} precios recalculados)` : ''}`,
+      );
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo actualizar la cotización');
+    } finally {
+      setSyncingCurrency(false);
     }
   };
 
@@ -474,6 +517,130 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
               + Agregar sector
             </button>
           </div>
+        </div>
+        )}
+        {/* 8. Precios en Moneda Extranjera (USD / EUR) + Selector en Carta Pública */}
+        {showPos && (
+        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3 xl:col-span-2">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <DollarSign className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-bold text-ivory">Precios en Moneda Extranjera (USD / EUR) y Conversor en Carta Pública</p>
+                <p className="text-xs text-ivory/55 mt-0.5">
+                  Cargá productos en USD o EUR con conversión automática a pesos según la cotización del día (Dólar Blue Venta por defecto), y habilitá el selector ARS / USD / EUR para clientes extranjeros en Carta Pública.
+                </p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={multiCurrencyEnabled}
+              onChange={(e) => setMultiCurrencyEnabled(e.target.checked)}
+              className="w-4 h-4 accent-gold cursor-pointer mt-1"
+            />
+          </div>
+
+          {(multiCurrencyEnabled || publicCurrencySwitcher) && (
+            <div className="pl-6 pt-3 border-t border-ivory/10 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Fuente de cotización USD</label>
+                  <CustomSelect
+                    value={usdRateMode}
+                    onChange={(val) => setUsdRateMode(val as any)}
+                    options={[
+                      { value: 'BLUE_VENTA', label: 'Dólar Blue (Venta)' },
+                      { value: 'OFICIAL_VENTA', label: 'Dólar Oficial (Venta)' },
+                      { value: 'MEP_VENTA', label: 'Dólar MEP (Venta)' },
+                      { value: 'MANUAL', label: 'Cotización manual' },
+                    ]}
+                    buttonClassName="py-1.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">
+                    1 USD en ARS {usdRateMode !== 'MANUAL' && <span className="text-emerald-400 font-normal">(auto)</span>}
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    disabled={usdRateMode !== 'MANUAL'}
+                    value={usdRateInput}
+                    onChange={(e) => setUsdRateInput(e.target.value)}
+                    placeholder="Se obtiene al guardar"
+                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs font-bold text-ivory tabular-nums outline-none focus:border-gold disabled:opacity-65"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">
+                    1 EUR en ARS {usdRateMode !== 'MANUAL' && <span className="text-emerald-400 font-normal">(auto)</span>}
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    disabled={usdRateMode !== 'MANUAL'}
+                    value={eurRateInput}
+                    onChange={(e) => setEurRateInput(e.target.value)}
+                    placeholder="Se obtiene al guardar"
+                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs font-bold text-ivory tabular-nums outline-none focus:border-gold disabled:opacity-65"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Redondeo en ARS</label>
+                  <CustomSelect
+                    value={String(currencyRoundTo)}
+                    onChange={(val) => setCurrencyRoundTo(Number(val))}
+                    options={[
+                      { value: '0', label: 'Exacto (sin redondeo)' },
+                      { value: '10', label: 'Múltiplos de $10' },
+                      { value: '50', label: 'Múltiplos de $50' },
+                      { value: '100', label: 'Múltiplos de $100' },
+                      { value: '500', label: 'Múltiplos de $500' },
+                    ]}
+                    buttonClassName="py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={publicCurrencySwitcher}
+                    onChange={(e) => setPublicCurrencySwitcher(e.target.checked)}
+                    className="w-4 h-4 accent-gold cursor-pointer"
+                  />
+                  <span className="text-xs text-ivory/85 flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <span>
+                      <strong>Selector ARS / USD / EUR en Carta Pública</strong>
+                      <span className="text-ivory/50"> (permite que turistas vean todos los precios en su moneda)</span>
+                    </span>
+                  </span>
+                </label>
+
+                {usdRateMode !== 'MANUAL' && (
+                  <button
+                    type="button"
+                    disabled={syncingCurrency}
+                    onClick={handleSyncCurrencyNow}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 disabled:opacity-50 transition-colors"
+                  >
+                    {syncingCurrency ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                    Actualizar cotización ahora
+                  </button>
+                )}
+              </div>
+
+              {tenant?.currencyRateUpdatedAt && (
+                <p className="text-[11px] text-ivory/45">
+                  Última actualización de cotización: {new Date(tenant.currencyRateUpdatedAt).toLocaleString('es-AR')}
+                </p>
+              )}
+            </div>
+          )}
         </div>
         )}
         </div>

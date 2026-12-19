@@ -17,6 +17,17 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2026-12-19
+
+### `feat(currency)` (00:25) — Precios en USD/EUR con cotización automática (Dólar Blue Venta) y selector ARS/USD/EUR en Carta Pública
+- **Base de datos y migración (`schema.prisma`, `20261219002000_multi_currency_pricing/migration.sql`):** Agregados campos opt-in en `Tenant` (`multiCurrencyEnabled`, `usdRateMode`, `usdRateValue`, `eurRateValue`, `currencyRoundTo`, `currencyRateUpdatedAt`, `publicCurrencySwitcher`) y en `Product` (`currency`, `foreignPrice`) mediante migración idempotente (`ADD COLUMN IF NOT EXISTS`).
+- **Servicio de cotizaciones (`currency-rates.ts`, `auth.routes.ts`, `products.routes.ts`, `menu.routes.ts`):** Consulta automática a `dolarapi.com` (Dólar Blue Venta por defecto, Oficial Venta, MEP o Manual + Euro) con caché en RAM de 30 min, respaldo en DB y recálculo automático de todos los productos en moneda extranjera (`POST /api/auth/tenant/sync-currency`). POS, Caja, Facturación y Reportes siguen operando en ARS sin fricción.
+- **Configuración, Inventario, Carta QR e Importador Excel (`HardwareOperationsCard.tsx`, `AuthContext.tsx`, `inventory/page.tsx`, `carta/page.tsx`, `smart-excel-import.ts`, `SmartExcelImportModal.tsx`):** Bloque configurable en *Funciones del POS y Carta* (fuente de cotización, redondeo en ARS, botón actualizar ahora y switch para Carta Pública); selector `ARS | USD | EUR` con preview en pesos al crear/editar; importación automática de filas `USD`/`EUR` desde Excel cuando la función está activa.
+- **Selector de moneda para turistas en Carta Pública (`carta/[slug]/page.tsx`):** Botonera `ARS | USD | EUR` en la barra superior de `/carta/[slug]` (persistida en `localStorage`) que convierte en vivo todos los precios de la carta, promos, modificadores y carrito con leyenda de cotización de referencia.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261219002000_multi_currency_pricing/migration.sql`, `apps/api/src/lib/currency-rates.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `apps/web/src/lib/smart-excel-import.ts`, `apps/web/src/components/products/SmartExcelImportModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `CHANGELOG.md`.
+
+---
+
 ## 2026-12-18
 
 ### `fix(import)` (00:05) — Hardening del motor heurístico de importación Excel ante planillas complejas/caóticas

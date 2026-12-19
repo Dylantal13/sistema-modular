@@ -14,6 +14,7 @@ import {
   reverseLoyaltyForMenuOrderTx,
 } from '../services/loyalty.service';
 import { evaluatePublicMenuSchedule, type BusinessHoursMap } from '../services/auto-cash-cron';
+import { convertForeignToArs, syncTenantCurrencyRates, type SupportedCurrency } from '../lib/currency-rates';
 
 const router = Router();
 
@@ -32,6 +33,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true,
         menuAccentColor: true, themeAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true,
         menuSortMode: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true,
+        multiCurrencyEnabled: true, publicCurrencySwitcher: true, usdRateMode: true, usdRateValue: true, eurRateValue: true,
         businessHours: true,
         subscription: { select: { plan: true, hasOnlineOrders: true } },
       },
@@ -39,6 +41,13 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Carta no encontrada' });
       return;
+    }
+
+    // Si el selector público de moneda está activo y aún no hay cotización en caché, sincronizarla al vuelo
+    if (tenant.publicCurrencySwitcher && !tenant.usdRateValue) {
+      const synced = await syncTenantCurrencyRates(tenant.id, { forceFetch: false, recalculateProducts: false }).catch(() => null);
+      if (synced?.usdRate) (tenant as any).usdRateValue = synced.usdRate;
+      if (synced?.eurRate) (tenant as any).eurRateValue = synced.eurRate;
     }
 
     const now = new Date();
@@ -93,6 +102,8 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           scalePlu: true,
           priceDisplayQty: true,
           priceDisplayUnit: true,
+          currency: true,
+          foreignPrice: true,
           modifierGroups: true,
           categoryId: true,
           category: { select: { id: true, name: true, sortOrder: true } },
@@ -832,6 +843,8 @@ const menuItemSchema = z.object({
   scalePlu:               z.string().trim().max(12).nullable().optional(),
   priceDisplayQty:        z.number().positive().max(100000).nullable().optional(),
   priceDisplayUnit:       z.enum(['u', 'kg', 'g', 'lt', 'ml', 'm', 'cm']).nullable().optional(),
+  currency:               z.enum(['ARS', 'USD', 'EUR']).optional().default('ARS'),
+  foreignPrice:           z.number().nonnegative().nullable().optional(),
   modifierGroups:         z.any().nullable().optional(),
 });
 
@@ -863,7 +876,7 @@ router.get('/items', async (req: Request, res: Response) => {
           menuTags: true, extraCategoryIds: true, isPromo: true, featured: true, price: true, isActive: true,
           isAvailable: true, menuSortOrder: true, trackMenuStock: true, menuStock: true,
           menuLowStockThreshold: true, allowNegativeMenuStock: true,
-          sellByWeight: true, unit: true, scalePlu: true, priceDisplayQty: true, priceDisplayUnit: true, modifierGroups: true,
+          sellByWeight: true, unit: true, scalePlu: true, priceDisplayQty: true, priceDisplayUnit: true, currency: true, foreignPrice: true, modifierGroups: true,
           categoryId: true, category: { select: { id: true, name: true, sortOrder: true } },
         },
       }),
@@ -1041,6 +1054,25 @@ router.post('/items', async (req: Request, res: Response) => {
       categoryId = cat.id;
     }
 
+    const dishCurrency = (data.currency ?? 'ARS') as SupportedCurrency;
+    let resolvedDishPrice = data.price;
+    const resolvedDishForeign = dishCurrency !== 'ARS' ? (data.foreignPrice ?? data.price) : null;
+    if (dishCurrency !== 'ARS' && resolvedDishForeign !== null) {
+      const tRates = await prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { usdRateValue: true, eurRateValue: true, currencyRoundTo: true },
+      });
+      let usdRate = tRates?.usdRateValue ? Number(tRates.usdRateValue) : null;
+      let eurRate = tRates?.eurRateValue ? Number(tRates.eurRateValue) : null;
+      if (!usdRate) {
+        const synced = await syncTenantCurrencyRates(tenantId, { forceFetch: false, recalculateProducts: false });
+        usdRate = synced.usdRate;
+        eurRate = synced.eurRate;
+      }
+      const ars = convertForeignToArs(resolvedDishForeign, dishCurrency, usdRate, eurRate, tRates?.currencyRoundTo ?? 100);
+      if (ars !== null) resolvedDishPrice = ars;
+    }
+
     const item = await prisma.product.create({
       data: {
         tenantId,
@@ -1054,7 +1086,7 @@ router.post('/items', async (req: Request, res: Response) => {
         extraCategoryIds:       Array.from(new Set((data.extraCategoryIds ?? []).filter((id) => id && id !== categoryId))),
         isPromo:                data.isPromo,
         featured:               data.featured,
-        price:                  data.price,
+        price:                  resolvedDishPrice,
         stock:                  999,
         isActive:               data.isActive,
         isAvailable:            data.isAvailable,
@@ -1067,6 +1099,8 @@ router.post('/items', async (req: Request, res: Response) => {
         scalePlu:               data.scalePlu || null,
         priceDisplayQty:        data.sellByWeight && data.priceDisplayQty ? data.priceDisplayQty : null,
         priceDisplayUnit:       data.sellByWeight && data.priceDisplayQty && data.priceDisplayUnit ? data.priceDisplayUnit : null,
+        currency:               dishCurrency,
+        foreignPrice:           resolvedDishForeign,
         ...(data.modifierGroups !== undefined ? { modifierGroups: data.modifierGroups as any } : {}),
       },
       include: { category: { select: { id: true, name: true } } },
@@ -1091,6 +1125,8 @@ router.post('/items/import', async (req: Request, res: Response) => {
     const rowSchema = z.object({
       name: z.string().trim().min(1).max(160),
       price: z.number().nonnegative(),
+      currency: z.enum(['ARS', 'USD', 'EUR']).optional(),
+      foreignPrice: z.number().nonnegative().nullable().optional(),
       categoryName: z.string().trim().max(80).optional(),
       description: z.string().trim().max(500).optional(),
       menuTags: z.array(z.string().trim().max(30)).max(10).optional(),
@@ -1121,6 +1157,18 @@ router.post('/items/import', async (req: Request, res: Response) => {
     });
     const existingByName = new Map(existingDishes.map((d) => [d.name.trim().toLowerCase(), d.id]));
 
+    const tCurrency = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { multiCurrencyEnabled: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true },
+    });
+    let impUsdRate = tCurrency?.usdRateValue ? Number(tCurrency.usdRateValue) : null;
+    let impEurRate = tCurrency?.eurRateValue ? Number(tCurrency.eurRateValue) : null;
+    if (tCurrency?.multiCurrencyEnabled && rows.some((r) => r.currency && r.currency !== 'ARS') && !impUsdRate) {
+      const synced = await syncTenantCurrencyRates(tenantId, { forceFetch: false, recalculateProducts: false });
+      impUsdRate = synced.usdRate;
+      impEurRate = synced.eurRate;
+    }
+
     let created = 0;
     let updated = 0;
     for (const row of rows) {
@@ -1128,12 +1176,20 @@ router.post('/items/import', async (req: Request, res: Response) => {
       const key = row.name.trim().toLowerCase();
       const existingId = existingByName.get(key);
       const trackStock = row.menuStock !== undefined;
+      const rowCurr = (tCurrency?.multiCurrencyEnabled && row.currency ? row.currency : 'ARS') as SupportedCurrency;
+      const rowForeign = rowCurr !== 'ARS' ? (row.foreignPrice ?? row.price) : null;
+      const rowArsPrice =
+        rowCurr !== 'ARS' && rowForeign !== null
+          ? (convertForeignToArs(rowForeign, rowCurr, impUsdRate, impEurRate, tCurrency?.currencyRoundTo ?? 100) ?? row.price)
+          : row.price;
 
       if (existingId) {
         await prisma.product.update({
           where: { id: existingId },
           data: {
-            price: row.price,
+            price: rowArsPrice,
+            currency: rowCurr,
+            foreignPrice: rowForeign,
             ...(categoryId !== null ? { categoryId } : {}),
             ...(row.description !== undefined ? { description: row.description } : {}),
             ...(row.menuTags && row.menuTags.length > 0 ? { menuTags: row.menuTags } : {}),
@@ -1148,7 +1204,9 @@ router.post('/items/import', async (req: Request, res: Response) => {
             tenantId,
             scope: 'MENU',
             name: row.name.trim(),
-            price: row.price,
+            price: rowArsPrice,
+            currency: rowCurr,
+            foreignPrice: rowForeign,
             categoryId,
             description: row.description || null,
             menuTags: row.menuTags ?? [],
@@ -1214,6 +1272,26 @@ router.patch('/items/:id', async (req: Request, res: Response) => {
       }
     }
 
+    let patchPriceOverride: number | undefined;
+    const nextCurrency = (data.currency ?? existing.currency ?? 'ARS') as SupportedCurrency;
+    if (data.currency !== undefined || data.foreignPrice !== undefined) {
+      if (nextCurrency !== 'ARS') {
+        const fPrice = data.foreignPrice ?? (existing.foreignPrice ? Number(existing.foreignPrice) : data.price ?? Number(existing.price));
+        const tRates = await prisma.tenant.findUnique({
+          where: { id: tenantId },
+          select: { usdRateValue: true, eurRateValue: true, currencyRoundTo: true },
+        });
+        const ars = convertForeignToArs(
+          fPrice,
+          nextCurrency,
+          tRates?.usdRateValue ? Number(tRates.usdRateValue) : null,
+          tRates?.eurRateValue ? Number(tRates.eurRateValue) : null,
+          tRates?.currencyRoundTo ?? 100,
+        );
+        if (ars !== null) patchPriceOverride = ars;
+      }
+    }
+
     const updated = await prisma.product.update({
       where: { id: existing.id },
       data: {
@@ -1228,7 +1306,7 @@ router.patch('/items/:id', async (req: Request, res: Response) => {
         }),
         ...(data.isPromo !== undefined && { isPromo: data.isPromo }),
         ...(data.featured !== undefined && { featured: data.featured }),
-        ...(data.price !== undefined && { price: data.price }),
+        ...(patchPriceOverride !== undefined ? { price: patchPriceOverride } : data.price !== undefined ? { price: data.price } : {}),
         ...(data.isActive !== undefined && { isActive: data.isActive }),
         ...(resolvedIsAvailable !== undefined && { isAvailable: resolvedIsAvailable }),
         ...(data.trackMenuStock !== undefined && { trackMenuStock: data.trackMenuStock }),
@@ -1240,6 +1318,9 @@ router.patch('/items/:id', async (req: Request, res: Response) => {
         ...(data.scalePlu !== undefined && { scalePlu: data.scalePlu || null }),
         ...(data.priceDisplayQty !== undefined && { priceDisplayQty: data.priceDisplayQty ?? null }),
         ...(data.priceDisplayUnit !== undefined && { priceDisplayUnit: data.priceDisplayUnit ?? null }),
+        ...(data.currency !== undefined && { currency: data.currency }),
+        ...(data.foreignPrice !== undefined && { foreignPrice: data.currency === 'ARS' ? null : data.foreignPrice }),
+        ...(data.currency === 'ARS' && { foreignPrice: null }),
         ...(data.sellByWeight === false && { priceDisplayQty: null, priceDisplayUnit: null }),
         ...(data.modifierGroups !== undefined && { modifierGroups: data.modifierGroups as any }),
         ...(categoryId !== undefined && { categoryId }),

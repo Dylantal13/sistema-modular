@@ -31,6 +31,7 @@ export interface NormalizedImportRow {
   included: boolean;
   name: string;
   price: number;
+  currency?: 'ARS' | 'USD' | 'EUR';
   categoryName: string;
   description?: string;
   sku?: string;
@@ -441,6 +442,7 @@ export function buildNormalizedRows(
   mapping: TargetField[],
   mode: ImportMode,
   allowZeroPrice = false,
+  multiCurrencyEnabled = false,
 ): NormalizedImportRow[] {
   const out: NormalizedImportRow[] = [];
   let currentSectionCategory = '';
@@ -517,6 +519,8 @@ export function buildNormalizedRows(
 
     const rawPriceCell = priceCol >= 0 ? (row[priceCol] ?? '').trim() : '';
     const isUsdPrice = /\b(usd|u\$s)\b/i.test(rawPriceCell);
+    const isEurPrice = /\b(eur|€)\b/i.test(rawPriceCell);
+    const rowCurrency: 'ARS' | 'USD' | 'EUR' = isUsdPrice ? 'USD' : isEurPrice ? 'EUR' : 'ARS';
     const isPromoText = /\d+\s*x\s*\d+/i.test(rawPriceCell);
     const parsedPrice = priceCol >= 0 ? parseSmartNumber(rawPriceCell) : null;
 
@@ -532,7 +536,8 @@ export function buildNormalizedRows(
       warnings.push(`Precio negativo (${parsedPrice})`);
     } else {
       price = parsedPrice;
-      if (isUsdPrice) warnings.push('Precio en USD (revisar)');
+      if (isUsdPrice && !multiCurrencyEnabled) warnings.push('Precio en USD (revisar)');
+      if (isEurPrice && !multiCurrencyEnabled) warnings.push('Precio en EUR (revisar)');
       if (isPromoText) warnings.push('Promo en precio');
     }
 
@@ -590,6 +595,7 @@ export function buildNormalizedRows(
       included: shouldInclude,
       name: rawName,
       price,
+      currency: rowCurrency,
       categoryName,
       description,
       sku,

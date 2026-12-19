@@ -123,6 +123,11 @@ interface MenuData {
     menuSubtitle?: string | null;
     menuAccentColor?: string | null;
     themeAccentColor?: string | null;
+    multiCurrencyEnabled?: boolean;
+    publicCurrencySwitcher?: boolean;
+    usdRateMode?: string | null;
+    usdRateValue?: string | number | null;
+    eurRateValue?: string | number | null;
     menuTheme?: 'DARK' | 'LIGHT';
     menuPromoTitle?: string | null;
   };
@@ -194,7 +199,7 @@ const TAG_STYLE: Record<string, { cls: string; icon?: React.ComponentType<{ clas
   Picante:     { cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30', icon: Flame },
 };
 
-const fmtARS = (n: number | string) =>
+const formatArsBase = (n: number | string) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(n));
 
 const COUNTRY_CODES = [
@@ -251,6 +256,42 @@ export default function PublicCartaPage() {
       return 'DARK';
     }
   });
+  const [displayCurrency, setDisplayCurrency] = useState<'ARS' | 'USD' | 'EUR'>(() => {
+    if (typeof window === 'undefined') return 'ARS';
+    try {
+      const saved = localStorage.getItem('carta_public_currency');
+      return saved === 'USD' || saved === 'EUR' ? saved : 'ARS';
+    } catch {
+      return 'ARS';
+    }
+  });
+  const handleSelectCurrency = (next: 'ARS' | 'USD' | 'EUR') => {
+    setDisplayCurrency(next);
+    try { localStorage.setItem('carta_public_currency', next); } catch {}
+  };
+  const usdRateNum = data?.tenant.usdRateValue ? Number(data.tenant.usdRateValue) : 0;
+  const eurRateNum = data?.tenant.eurRateValue ? Number(data.tenant.eurRateValue) : 0;
+  const currencySwitcherActive = Boolean(data?.tenant.publicCurrencySwitcher && (usdRateNum > 0 || eurRateNum > 0));
+  const activeCurrency: 'ARS' | 'USD' | 'EUR' =
+    !currencySwitcherActive
+      ? 'ARS'
+      : displayCurrency === 'USD' && usdRateNum > 0
+        ? 'USD'
+        : displayCurrency === 'EUR' && eurRateNum > 0
+          ? 'EUR'
+          : 'ARS';
+  const fmtARS = (n: number | string) => {
+    const arsVal = Number(n) || 0;
+    if (activeCurrency === 'USD' && usdRateNum > 0) {
+      const usd = arsVal / usdRateNum;
+      return `US$ ${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+    if (activeCurrency === 'EUR' && eurRateNum > 0) {
+      const eur = arsVal / eurRateNum;
+      return `€ ${eur.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+    return formatArsBase(arsVal);
+  };
   const [cart, setCart] = useState<CartItem[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [hoursModalOpen, setHoursModalOpen] = useState(false);
@@ -777,6 +818,28 @@ export default function PublicCartaPage() {
                 className="w-full bg-navy-light border border-ivory/15 focus:border-gold rounded-xl pl-10 pr-4 py-2.5 text-sm text-ivory placeholder-ivory/40 outline-none"
               />
             </div>
+            {currencySwitcherActive && (
+              <div
+                className="inline-flex items-center p-1 rounded-xl bg-navy-light border border-ivory/15 shrink-0"
+                role="group"
+                aria-label="Seleccionar moneda de visualización"
+              >
+                {(['ARS', ...(usdRateNum > 0 ? ['USD'] : []), ...(eurRateNum > 0 ? ['EUR'] : [])] as Array<'ARS' | 'USD' | 'EUR'>).map((cur) => (
+                  <button
+                    key={cur}
+                    type="button"
+                    onClick={() => handleSelectCurrency(cur)}
+                    className={`px-2 py-1.5 rounded-lg text-[11px] font-extrabold transition-all ${
+                      activeCurrency === cur
+                        ? 'bg-gold text-navy shadow-sm'
+                        : 'text-ivory/65 hover:text-ivory'
+                    }`}
+                  >
+                    {cur}
+                  </button>
+                ))}
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setPublicTheme((t) => (t === 'DARK' ? 'LIGHT' : 'DARK'))}
@@ -797,6 +860,15 @@ export default function PublicCartaPage() {
               )}
             </button>
           </div>
+
+          {activeCurrency !== 'ARS' && (
+            <div className="flex items-center justify-between gap-2 text-[11px] px-3 py-1.5 rounded-xl bg-gold/10 border border-gold/25 text-ivory/80">
+              <span>
+                Precios de referencia en <strong className="text-gold">{activeCurrency}</strong> (1 {activeCurrency} = {formatArsBase(activeCurrency === 'USD' ? usdRateNum : eurRateNum)} ARS).
+              </span>
+              <span className="text-ivory/50 hidden sm:inline">El cobro final se procesa en ARS.</span>
+            </div>
+          )}
 
           <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
             <button

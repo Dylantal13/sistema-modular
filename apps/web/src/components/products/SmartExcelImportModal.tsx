@@ -22,6 +22,7 @@ import {
 interface SmartExcelImportModalProps {
   mode: ImportMode;
   allowZeroPrice?: boolean;
+  multiCurrencyEnabled?: boolean;
   onClose: () => void;
   onImported: () => void | Promise<void>;
 }
@@ -54,6 +55,7 @@ const INVENTORY_FIELD_OPTIONS: Array<{ value: TargetField; label: string }> = [
 export default function SmartExcelImportModal({
   mode,
   allowZeroPrice = false,
+  multiCurrencyEnabled = false,
   onClose,
   onImported,
 }: SmartExcelImportModalProps) {
@@ -111,8 +113,8 @@ export default function SmartExcelImportModal({
 
   const normalizedRows: NormalizedImportRow[] = useMemo(() => {
     if (!activeSheet) return [];
-    return buildNormalizedRows(activeSheet, mapping, mode, allowZeroPrice);
-  }, [activeSheet, mapping, mode, allowZeroPrice]);
+    return buildNormalizedRows(activeSheet, mapping, mode, allowZeroPrice, multiCurrencyEnabled);
+  }, [activeSheet, mapping, mode, allowZeroPrice, multiCurrencyEnabled]);
 
   const selectedRows = useMemo(
     () =>
@@ -146,6 +148,9 @@ export default function SmartExcelImportModal({
           rows: selectedRows.slice(0, 500).map((r) => ({
             name: r.name,
             price: r.price,
+            ...(multiCurrencyEnabled && r.currency && r.currency !== 'ARS'
+              ? { currency: r.currency, foreignPrice: r.price }
+              : {}),
             categoryName: r.categoryName || undefined,
             description: r.description,
             menuTags: r.menuTags,
@@ -161,6 +166,9 @@ export default function SmartExcelImportModal({
             categoryName: r.categoryName || 'General',
             sku: r.sku,
             price: r.price,
+            ...(multiCurrencyEnabled && r.currency && r.currency !== 'ARS'
+              ? { currency: r.currency, foreignPrice: r.price }
+              : {}),
             costPrice: r.costPrice,
             stock: r.stock,
             minStock: r.minStock,
@@ -390,7 +398,9 @@ export default function SmartExcelImportModal({
                               </td>
                               <td className="px-3 py-2 text-ivory/70">{row.categoryName || '—'}</td>
                               <td className="px-3 py-2 text-right font-bold text-gold tabular-nums">
-                                {fmtARS(row.price)}
+                                {row.currency && row.currency !== 'ARS'
+                                  ? `${row.currency} ${row.price.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`
+                                  : fmtARS(row.price)}
                               </td>
                               {mode === 'INVENTORY' && (
                                 <>

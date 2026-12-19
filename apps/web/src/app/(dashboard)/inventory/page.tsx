@@ -38,6 +38,7 @@ interface Product {
   extraCategoryIds?: string[]; menuTags?: string[]; isPromo?: boolean;
   sellByWeight?: boolean; unit?: string; scalePlu?: string | null;
   priceDisplayQty?: string | number | null; priceDisplayUnit?: string | null;
+  currency?: 'ARS' | 'USD' | 'EUR' | string; foreignPrice?: string | number | null;
   category: Category | null;
 }
 
@@ -47,6 +48,7 @@ const EMPTY_FORM = {
   isService: false, isInternalSupply: false, showInMenu: false, durationMin: '',
   sellByWeight: false, unit: 'u', scalePlu: '',
   priceDisplayQty: '', priceDisplayUnit: 'g' as DisplayWeightUnit,
+  currency: 'ARS' as 'ARS' | 'USD' | 'EUR',
 };
 
 const fmt = (n: number) =>
@@ -286,7 +288,11 @@ export default function InventoryPage() {
     setEditTarget(p);
     setForm({
       name: p.name, sku: p.sku ?? '', description: p.description ?? '', imageUrl: p.imageUrl ?? '',
-      price: String(parseFloat(p.price)), costPrice: p.costPrice ? String(parseFloat(p.costPrice)) : '', stock: String(p.stock), categoryId: p.category?.id ?? '',
+      price:
+        p.currency && p.currency !== 'ARS' && p.foreignPrice !== null && p.foreignPrice !== undefined
+          ? String(Number(p.foreignPrice))
+          : String(parseFloat(p.price)),
+      costPrice: p.costPrice ? String(parseFloat(p.costPrice)) : '', stock: String(p.stock), categoryId: p.category?.id ?? '',
       extraCategoryIds: p.extraCategoryIds ?? [],
       menuTags: p.menuTags ?? [],
       isPromo: Boolean(p.isPromo),
@@ -298,6 +304,7 @@ export default function InventoryPage() {
       scalePlu: p.scalePlu ?? '',
       priceDisplayQty: p.priceDisplayQty !== null && p.priceDisplayQty !== undefined ? String(Number(p.priceDisplayQty)) : '',
       priceDisplayUnit: (p.priceDisplayUnit || getDefaultDisplayUnitForBase(p.unit || 'kg')) as DisplayWeightUnit,
+      currency: (p.currency === 'USD' || p.currency === 'EUR' ? p.currency : 'ARS') as 'ARS' | 'USD' | 'EUR',
     });
     setFormError(null);
     setModalOpen(true);
@@ -344,6 +351,8 @@ export default function InventoryPage() {
         description:      form.description.trim() || undefined,
         imageUrl:         form.imageUrl.trim() || null,
         price:            form.price ? parseFloat(form.price) : 0,
+        currency:         tenant?.multiCurrencyEnabled ? form.currency : 'ARS',
+        foreignPrice:     tenant?.multiCurrencyEnabled && form.currency !== 'ARS' && form.price ? parseFloat(form.price) : null,
         ...(form.costPrice !== '' ? { costPrice: parseFloat(form.costPrice) } : {}),
         stock:            form.isService ? 0 : (parseInt(form.stock) || 0),
         categoryId:       form.categoryId || null,
@@ -667,7 +676,16 @@ export default function InventoryPage() {
                   <td className="px-5 py-3.5 font-semibold text-gold tabular-nums">
                     {isGastroSuppliesOnly
                       ? (p.costPrice ? fmt(parseFloat(p.costPrice)) : '—')
-                      : fmt(parseFloat(p.price))}
+                      : (
+                        <div>
+                          <span>{fmt(parseFloat(p.price))}</span>
+                          {p.currency && p.currency !== 'ARS' && p.foreignPrice != null && (
+                            <span className="block text-[10px] font-semibold text-emerald-400">
+                              {p.currency} {Number(p.foreignPrice).toLocaleString('es-AR', { maximumFractionDigits: 2 })}
+                            </span>
+                          )}
+                        </div>
+                      )}
                   </td>
                   <td className="px-5 py-3.5">
                     {p.isService ? (
@@ -897,13 +915,35 @@ export default function InventoryPage() {
                 <div className={`grid grid-cols-1 ${isGastroSuppliesOnly ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3`}>
                   {!isGastroSuppliesOnly && (
                   <div>
-                    <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">
-                      {form.sellByWeight ? `Precio ($ / ${form.unit || 'kg'}) *` : 'Precio *'}
-                    </label>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label className="block text-xs font-medium text-ivory/60 uppercase tracking-wide">
+                        {form.sellByWeight
+                          ? `Precio (${form.currency === 'ARS' ? '$' : form.currency} / ${form.unit || 'kg'}) *`
+                          : `Precio (${form.currency === 'ARS' ? '$' : form.currency}) *`}
+                      </label>
+                      {tenant?.multiCurrencyEnabled && (
+                        <div className="inline-flex rounded-lg bg-navy border border-ivory/15 p-0.5">
+                          {(['ARS', 'USD', 'EUR'] as const).map((cur) => (
+                            <button
+                              key={cur}
+                              type="button"
+                              onClick={() => setForm((f) => ({ ...f, currency: cur }))}
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                                form.currency === cur ? 'bg-gold text-navy' : 'text-ivory/55 hover:text-ivory'
+                              }`}
+                            >
+                              {cur}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                     <div className="relative">
-                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ivory/30 text-sm pointer-events-none">$</span>
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ivory/30 text-sm pointer-events-none">
+                        {form.currency === 'EUR' ? '€' : '$'}
+                      </span>
                       <input
-                        type="number" min={0}
+                        type="number" min={0} step="any"
                         value={form.price}
                         onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
                         className={`w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl pl-7 py-2 outline-none focus:border-gold/50 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
@@ -917,6 +957,18 @@ export default function InventoryPage() {
                         </span>
                       )}
                     </div>
+                    {tenant?.multiCurrencyEnabled && form.currency !== 'ARS' && Number(form.price) > 0 && (() => {
+                      const rate = form.currency === 'USD' ? Number(tenant.usdRateValue || 0) : Number(tenant.eurRateValue || 0);
+                      if (!rate) return null;
+                      const roundTo = tenant.currencyRoundTo ?? 100;
+                      const raw = Number(form.price) * rate;
+                      const estArs = roundTo > 0 ? Math.round(raw / roundTo) * roundTo : Math.round(raw * 100) / 100;
+                      return (
+                        <p className="text-[10px] text-emerald-400 font-semibold mt-1 tabular-nums">
+                          ≈ {fmt(estArs)} ARS
+                        </p>
+                      );
+                    })()}
                   </div>
                   )}
                   <div>
@@ -1458,6 +1510,7 @@ export default function InventoryPage() {
         <SmartExcelImportModal
           mode="INVENTORY"
           allowZeroPrice={isGastroSuppliesOnly}
+          multiCurrencyEnabled={Boolean(tenant?.multiCurrencyEnabled)}
           onClose={() => setImportModalOpen(false)}
           onImported={() => load(1, search, catFilter, supplyTab)}
         />

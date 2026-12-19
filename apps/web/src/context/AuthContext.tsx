@@ -58,6 +58,13 @@ export interface AuthTenant {
   mpPointEnabled?: boolean;
   mpPosId?: string | null;
   mpStoreId?: string | null;
+  multiCurrencyEnabled?: boolean;
+  usdRateMode?: 'BLUE_VENTA' | 'OFICIAL_VENTA' | 'MEP_VENTA' | 'MANUAL' | string;
+  usdRateValue?: string | number | null;
+  eurRateValue?: string | number | null;
+  currencyRoundTo?: number;
+  currencyRateUpdatedAt?: string | null;
+  publicCurrencySwitcher?: boolean;
   autoCashEnabled?: boolean;
   autoCashOpenEnabled?: boolean;
   autoCashCloseEnabled?: boolean;

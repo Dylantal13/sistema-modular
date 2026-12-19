@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { realtimeBus } from '../lib/realtime';
 import { recalculateRecipeCostsForIngredientsTx } from '../lib/recipe-stock';
+import { convertForeignToArs, syncTenantCurrencyRates, type SupportedCurrency } from '../lib/currency-rates';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 
@@ -33,6 +34,8 @@ const productSchema = z.object({
   scalePlu:         z.string().trim().max(12).nullable().optional(),
   priceDisplayQty:  z.number().positive().max(100000).nullable().optional(),
   priceDisplayUnit: z.enum(['u', 'kg', 'g', 'lt', 'ml', 'm', 'cm']).nullable().optional(),
+  currency:         z.enum(['ARS', 'USD', 'EUR']).optional(),
+  foreignPrice:     z.number().nonnegative().nullable().optional(),
   modifierGroups:   z.any().nullable().optional(),
 });
 
@@ -178,6 +181,8 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
       categoryName: z.string().min(1),
       sku:          z.string().optional(),
       price:        z.number().nonnegative(),
+      currency:     z.enum(['ARS', 'USD', 'EUR']).optional(),
+      foreignPrice: z.number().nonnegative().nullable().optional(),
       costPrice:    z.number().nonnegative().optional(),
       stock:        z.number().int().min(0).optional(),
       minStock:     z.number().int().min(0).optional(),
@@ -187,9 +192,16 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
 
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { businessProfile: true },
+      select: { businessProfile: true, multiCurrencyEnabled: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true },
     });
     const isGastro = tenant?.businessProfile === 'GASTRONOMY';
+    let usdRate = tenant?.usdRateValue ? Number(tenant.usdRateValue) : null;
+    let eurRate = tenant?.eurRateValue ? Number(tenant.eurRateValue) : null;
+    if (tenant?.multiCurrencyEnabled && rows.some((r) => r.currency && r.currency !== 'ARS') && !usdRate) {
+      const synced = await syncTenantCurrencyRates(tenantId, { forceFetch: false, recalculateProducts: false });
+      usdRate = synced.usdRate;
+      eurRate = synced.eurRate;
+    }
 
     const catNames = [...new Set(rows.map((r) => r.categoryName))];
     await Promise.all(
@@ -211,12 +223,20 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
       const existing = row.sku
         ? await prisma.product.findFirst({ where: { tenantId, scope: 'INVENTORY', sku: row.sku } })
         : await prisma.product.findFirst({ where: { tenantId, scope: 'INVENTORY', name: { equals: row.name, mode: 'insensitive' }, deletedAt: null } });
+      const rowCurrency = (tenant?.multiCurrencyEnabled && row.currency ? row.currency : 'ARS') as SupportedCurrency;
+      const rowForeign = rowCurrency !== 'ARS' ? (row.foreignPrice ?? row.price) : null;
+      const convertedPrice =
+        rowCurrency !== 'ARS' && rowForeign !== null
+          ? (convertForeignToArs(rowForeign, rowCurrency, usdRate, eurRate, tenant?.currencyRoundTo ?? 100) ?? row.price)
+          : row.price;
       if (existing) {
         await prisma.product.update({
           where: { id: existing.id },
           data: {
             name: row.name,
-            price: row.price,
+            price: convertedPrice,
+            currency: rowCurrency,
+            foreignPrice: rowForeign,
             costPrice: row.costPrice,
             stock: row.stock,
             minStock: row.minStock,
@@ -235,7 +255,9 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
             categoryId,
             name: row.name,
             sku: row.sku,
-            price: row.price,
+            price: convertedPrice,
+            currency: rowCurrency,
+            foreignPrice: rowForeign,
             costPrice: row.costPrice,
             stock: row.stock ?? 0,
             minStock: row.minStock ?? 0,
@@ -264,9 +286,23 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     const data = productSchema.parse(req.body);
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { businessProfile: true },
+      select: { businessProfile: true, multiCurrencyEnabled: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true },
     });
     const isGastro = tenant?.businessProfile === 'GASTRONOMY';
+    const nextCurrency = (data.currency ?? 'ARS') as SupportedCurrency;
+    let resolvedPrice = data.price;
+    const resolvedForeignPrice = nextCurrency !== 'ARS' ? (data.foreignPrice ?? data.price) : null;
+    if (nextCurrency !== 'ARS' && resolvedForeignPrice !== null) {
+      let usdRate = tenant?.usdRateValue ? Number(tenant.usdRateValue) : null;
+      let eurRate = tenant?.eurRateValue ? Number(tenant.eurRateValue) : null;
+      if (!usdRate) {
+        const synced = await syncTenantCurrencyRates(tenantId, { forceFetch: false, recalculateProducts: false });
+        usdRate = synced.usdRate;
+        eurRate = synced.eurRate;
+      }
+      const ars = convertForeignToArs(resolvedForeignPrice, nextCurrency, usdRate, eurRate, tenant?.currencyRoundTo ?? 100);
+      if (ars !== null) resolvedPrice = ars;
+    }
     const product = await prisma.product.create({
       data: {
         ...data,
@@ -275,7 +311,9 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
         scope: 'INVENTORY',
         isInternalSupply: isGastro ? true : Boolean(data.isInternalSupply),
         showInMenu: isGastro ? false : Boolean(data.showInMenu),
-        price: data.price,
+        price: resolvedPrice,
+        currency: nextCurrency,
+        foreignPrice: resolvedForeignPrice,
         stock: data.isService ? 0 : (data.stock ?? 0),
         minStock: data.isService ? 0 : (data.minStock ?? 0),
       } as any,
@@ -400,12 +438,34 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
     const data = productSchema.partial().parse(req.body);
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { businessProfile: true },
+      select: { businessProfile: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true },
     });
     const isGastroInventory = tenant?.businessProfile === 'GASTRONOMY' && existing.scope === 'INVENTORY';
     const nextCatId = data.categoryId ?? existing.categoryId;
+    const nextCurrency = (data.currency ?? existing.currency ?? 'ARS') as SupportedCurrency;
+    let computedPricePatch: { price?: number; currency?: string; foreignPrice?: number | null } = {};
+    if (data.currency !== undefined || data.foreignPrice !== undefined) {
+      if (nextCurrency === 'ARS') {
+        computedPricePatch = { currency: 'ARS', foreignPrice: null };
+      } else {
+        const fPrice = data.foreignPrice ?? (existing.foreignPrice ? Number(existing.foreignPrice) : data.price ?? Number(existing.price));
+        const ars = convertForeignToArs(
+          fPrice,
+          nextCurrency,
+          tenant?.usdRateValue ? Number(tenant.usdRateValue) : null,
+          tenant?.eurRateValue ? Number(tenant.eurRateValue) : null,
+          tenant?.currencyRoundTo ?? 100,
+        );
+        computedPricePatch = {
+          currency: nextCurrency,
+          foreignPrice: fPrice,
+          ...(ars !== null ? { price: ars } : {}),
+        };
+      }
+    }
     const cleanData = {
       ...data,
+      ...computedPricePatch,
       ...(isGastroInventory ? { isInternalSupply: true, showInMenu: false } : {}),
       ...(data.extraCategoryIds !== undefined
         ? { extraCategoryIds: Array.from(new Set(data.extraCategoryIds.filter((id) => id && id !== nextCatId))) }

@@ -77,6 +77,8 @@ interface MenuItem {
   scalePlu?: string | null;
   priceDisplayQty?: string | number | null;
   priceDisplayUnit?: string | null;
+  currency?: 'ARS' | 'USD' | 'EUR' | string;
+  foreignPrice?: string | number | null;
   modifierGroups?: ModifierGroup[] | null;
   categoryId: string | null;
   category: { id: string; name: string } | null;
@@ -330,6 +332,7 @@ export default function CartaAdminPage() {
     scalePlu: '',
     priceDisplayQty: '',
     priceDisplayUnit: 'g' as DisplayWeightUnit,
+    currency: 'ARS' as 'ARS' | 'USD' | 'EUR',
     modifierGroups: [] as ModifierGroup[],
     recipeRows: [] as RecipeDraftRow[],
   });
@@ -571,6 +574,7 @@ export default function CartaAdminPage() {
       menuStock: '20', menuLowStockThreshold: '5', allowNegativeMenuStock: false,
       sellByWeight: false, unit: 'u', scalePlu: '',
       priceDisplayQty: '', priceDisplayUnit: 'g',
+      currency: 'ARS',
       modifierGroups: [],
       recipeRows: [],
     });
@@ -583,7 +587,10 @@ export default function CartaAdminPage() {
     setDishForm({
       name: item.name,
       description: item.description ?? '',
-      price: String(Number(item.price)),
+      price:
+        item.currency && item.currency !== 'ARS' && item.foreignPrice !== null && item.foreignPrice !== undefined
+          ? String(Number(item.foreignPrice))
+          : String(Number(item.price)),
       categoryId: isPromoOnlyPrimary ? '' : (item.categoryId ?? ''),
       extraCategoryIds: (item.extraCategoryIds ?? []).filter((id) => {
         const cat = categories.find((c) => c.id === id);
@@ -605,6 +612,7 @@ export default function CartaAdminPage() {
       scalePlu: item.scalePlu ?? '',
       priceDisplayQty: item.priceDisplayQty !== null && item.priceDisplayQty !== undefined ? String(Number(item.priceDisplayQty)) : '',
       priceDisplayUnit: (item.priceDisplayUnit || getDefaultDisplayUnitForBase(item.unit || 'kg')) as DisplayWeightUnit,
+      currency: (item.currency === 'USD' || item.currency === 'EUR' ? item.currency : 'ARS') as 'ARS' | 'USD' | 'EUR',
       modifierGroups: Array.isArray(item.modifierGroups) ? item.modifierGroups : [],
       recipeRows: [],
     });
@@ -638,6 +646,8 @@ export default function CartaAdminPage() {
         name: dishForm.name.trim(),
         description: dishForm.description.trim() || null,
         price: priceNum,
+        currency: tenant?.multiCurrencyEnabled ? dishForm.currency : 'ARS',
+        foreignPrice: tenant?.multiCurrencyEnabled && dishForm.currency !== 'ARS' ? priceNum : null,
         categoryId: dishForm.newCategoryName.trim() ? undefined : (dishForm.categoryId || null),
         extraCategoryIds: dishForm.extraCategoryIds,
         newCategoryName: dishForm.newCategoryName.trim() || undefined,
@@ -1482,6 +1492,11 @@ export default function CartaAdminPage() {
                                 Base: {fmtARS(item.price)} / {dp.baseUnitLabel}
                               </p>
                             )}
+                            {item.currency && item.currency !== 'ARS' && item.foreignPrice != null && (
+                              <p className="text-[10px] font-semibold text-emerald-400 tabular-nums">
+                                {item.currency} {Number(item.foreignPrice).toLocaleString('es-AR', { maximumFractionDigits: 2 })}
+                              </p>
+                            )}
                           </div>
                         );
                       })()}
@@ -1912,17 +1927,35 @@ export default function CartaAdminPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-ivory/75 mb-1">
-                      {dishForm.sellByWeight
-                        ? `Precio ($ / ${dishForm.unit || 'kg'}) *`
-                        : 'Precio ($) *'}
-                    </label>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label className="block text-xs font-semibold text-ivory/75">
+                        {dishForm.sellByWeight
+                          ? `Precio (${dishForm.currency === 'ARS' ? '$' : dishForm.currency} / ${dishForm.unit || 'kg'}) *`
+                          : `Precio (${dishForm.currency === 'ARS' ? '$' : dishForm.currency}) *`}
+                      </label>
+                      {tenant?.multiCurrencyEnabled && (
+                        <div className="inline-flex rounded-lg bg-navy border border-ivory/15 p-0.5">
+                          {(['ARS', 'USD', 'EUR'] as const).map((cur) => (
+                            <button
+                              key={cur}
+                              type="button"
+                              onClick={() => setDishForm((f) => ({ ...f, currency: cur }))}
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                                dishForm.currency === cur ? 'bg-gold text-navy' : 'text-ivory/55 hover:text-ivory'
+                              }`}
+                            >
+                              {cur}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                     <div className="relative">
                       <input
-                        type="number" min="0" required
+                        type="number" min="0" step="any" required
                         value={dishForm.price}
                         onChange={(e) => setDishForm({ ...dishForm, price: e.target.value })}
-                        placeholder={dishForm.sellByWeight ? 'ej: 40000' : '9500'}
+                        placeholder={dishForm.currency !== 'ARS' ? 'ej: 12.50' : dishForm.sellByWeight ? 'ej: 40000' : '9500'}
                         className={`w-full bg-white/5 border border-ivory/15 rounded-xl py-2 text-sm text-ivory outline-none focus:border-gold ${
                           dishForm.sellByWeight ? 'pl-3 pr-11' : 'px-3'
                         }`}
@@ -1933,6 +1966,18 @@ export default function CartaAdminPage() {
                         </span>
                       )}
                     </div>
+                    {tenant?.multiCurrencyEnabled && dishForm.currency !== 'ARS' && Number(dishForm.price) > 0 && (() => {
+                      const rate = dishForm.currency === 'USD' ? Number(tenant.usdRateValue || 0) : Number(tenant.eurRateValue || 0);
+                      if (!rate) return null;
+                      const roundTo = tenant.currencyRoundTo ?? 100;
+                      const raw = Number(dishForm.price) * rate;
+                      const estArs = roundTo > 0 ? Math.round(raw / roundTo) * roundTo : Math.round(raw * 100) / 100;
+                      return (
+                        <p className="text-[10px] text-emerald-400 font-semibold mt-1 tabular-nums">
+                          ≈ {fmtARS(estArs)} ARS (1 {dishForm.currency} = {fmtARS(rate)})
+                        </p>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -2317,6 +2362,7 @@ export default function CartaAdminPage() {
       {importModalOpen && (
         <SmartExcelImportModal
           mode="MENU"
+          multiCurrencyEnabled={Boolean(tenant?.multiCurrencyEnabled)}
           onClose={() => setImportModalOpen(false)}
           onImported={() => loadAll(true)}
         />
