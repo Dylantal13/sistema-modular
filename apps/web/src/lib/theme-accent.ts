@@ -96,6 +96,36 @@ function ensureLightModeContrast(rgb: [number, number, number]): [number, number
 }
 
 /**
+ * Calcula el mapa de variables CSS (`--color-gold`, `--color-gold-dark`, `--color-gold-light`)
+ * para aplicar en un contenedor aislado (ej. Carta Pública) sin tocar `:root` ni `localStorage`.
+ */
+export function computeThemeAccentCssVars(
+  hex?: string | null,
+  isLight = false,
+): Record<string, string> {
+  const clean = hex && /^#[0-9a-f]{6}$/i.test(hex.trim()) ? hex.trim() : null;
+  if (!clean) return {};
+  const rawRgb = hexToRgb(clean);
+  if (!rawRgb) return {};
+
+  const [r, g, b] = isLight ? ensureLightModeContrast(rawRgb) : rawRgb;
+  const dark: [number, number, number] = [clampByte(r * 0.78), clampByte(g * 0.78), clampByte(b * 0.78)];
+  const light: [number, number, number] = isLight
+    ? [clampByte(r * 0.88), clampByte(g * 0.88), clampByte(b * 0.88)]
+    : [
+        clampByte(r + (255 - r) * 0.35),
+        clampByte(g + (255 - g) * 0.35),
+        clampByte(b + (255 - b) * 0.35),
+      ];
+
+  return {
+    '--color-gold': `${r} ${g} ${b}`,
+    '--color-gold-dark': `${dark[0]} ${dark[1]} ${dark[2]}`,
+    '--color-gold-light': `${light[0]} ${light[1]} ${light[2]}`,
+  };
+}
+
+/**
  * Aplica el color de acento personalizado exclusivamente al contenedor raíz del panel del comercio
  * (`#tenant-dashboard-root`), sin tocar nunca `:root` ni el DOM global (landing, login, registro, carta pública, platform).
  */

@@ -30,7 +30,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         id: true, name: true, slug: true, address: true, phone: true, isActive: true,
         businessProfile: true,
         operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true,
-        menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true,
+        menuAccentColor: true, themeAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true,
         menuSortMode: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true,
         businessHours: true,
         subscription: { select: { plan: true, hasOnlineOrders: true } },

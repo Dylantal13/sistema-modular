@@ -19,6 +19,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-18
 
+### `feat(carta/theme)` (23:25) — Colores personalizados del comercio reflejados automáticamente en Carta Pública (con contraste Claro/Oscuro)
+- **API pública (`menu.routes.ts`):** `GET /api/menu/public/:slug` ahora devuelve `themeAccentColor` del comercio.
+- **Variables CSS aisladas (`theme-accent.ts`, `carta/[slug]/page.tsx`):** Agregada la función pura `computeThemeAccentCssVars(hex, isLight)` que aplica `--color-gold`, `--color-gold-light` y `--color-gold-dark` (con ajuste automático de contraste WCAG AA+ en Modo Claro) directamente sobre el contenedor raíz de Carta Pública sin tocar `:root`, reflejando en botones, precios, filtros y carrito el color elegido en *Configuración → Colores del sistema*.
+- **Archivos:** `apps/api/src/routes/menu.routes.ts`, `apps/web/src/lib/theme-accent.ts`, `apps/web/src/app/carta/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(import/carta/pos)` (23:20) — Vista Lista en Carta QR, Importador Inteligente de Excel/CSV (Carta + Inventario) y teclado numérico unificado junto a Vuelto/Descuento en POS
 - **Vista Lista en Carta Digital QR (`carta/page.tsx`):** Agregado selector `[ Tarjetas | Lista ]` (persistido en `localStorage.carta_view_mode`) con tabla compacta de platos (foto, categorías/etiquetas, precio con unidad de exhibición, disponibilidad/stock y acciones rápidas).
 - **Motor heurístico + Modal de Importación Excel/CSV (`smart-excel-import.ts`, `SmartExcelImportModal.tsx`):** Detecta automáticamente encabezados en cualquier fila, mapea columnas por sinónimos y contenido (precios argentinos `$ 12.500,50`, categorías repetidas, SKUs, descripciones, stock), reconoce filas separadoras de categoría e incluso listas en 1 sola columna (`"Milanesa $13.800"`), con vista previa editable, mapeo manual con `CustomSelect` y plantilla `.xlsx` descargable.

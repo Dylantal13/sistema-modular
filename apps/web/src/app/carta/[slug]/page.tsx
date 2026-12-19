@@ -13,6 +13,7 @@ import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getCategoryBadgeClasses } from '@/lib/color-system';
 import { ProductTagBadge } from '@/components/ui/ProductTagBadge';
 import { computeDisplayPrice, getPublicWeightPresets } from '@/lib/weight-display';
+import { computeThemeAccentCssVars } from '@/lib/theme-accent';
 
 interface MenuProduct {
   id: string;
@@ -121,6 +122,7 @@ interface MenuData {
     menuBannerUrl?: string | null;
     menuSubtitle?: string | null;
     menuAccentColor?: string | null;
+    themeAccentColor?: string | null;
     menuTheme?: 'DARK' | 'LIGHT';
     menuPromoTitle?: string | null;
   };
@@ -653,6 +655,12 @@ export default function PublicCartaPage() {
     }
   };
 
+  const resolvedAccentHex = data?.tenant.themeAccentColor || data?.tenant.menuAccentColor || null;
+  const publicAccentStyle = useMemo(
+    () => computeThemeAccentCssVars(resolvedAccentHex, publicTheme === 'LIGHT') as React.CSSProperties,
+    [resolvedAccentHex, publicTheme],
+  );
+
   if (loading) {
     return (
       <div className="min-h-screen bg-navy flex items-center justify-center">
@@ -671,7 +679,7 @@ export default function PublicCartaPage() {
   }
 
   return (
-    <div className="min-h-screen bg-navy text-ivory pb-32">
+    <div className="min-h-screen bg-navy text-ivory pb-32" style={publicAccentStyle}>
       {/* ── HERO DEL LOCAL (con foto de portada personalizable) ── */}
       <div className="relative overflow-hidden bg-gradient-to-br from-navy-light via-navy to-navy-muted border-b border-ivory/10">
         {data.tenant.menuBannerUrl ? (
@@ -707,12 +715,12 @@ export default function PublicCartaPage() {
               <div className="flex items-center gap-4 text-xs text-ivory/75 mt-2.5 flex-wrap">
                 {data.tenant.address && (
                   <span className="inline-flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5" style={{ color: data.tenant.menuAccentColor || '#efba34' }} /> {data.tenant.address}
+                    <MapPin className="w-3.5 h-3.5" style={{ color: resolvedAccentHex || '#efba34' }} /> {data.tenant.address}
                   </span>
                 )}
                 {data.tenant.phone && (
                   <span className="inline-flex items-center gap-1">
-                    <Phone className="w-3.5 h-3.5" style={{ color: data.tenant.menuAccentColor || '#efba34' }} /> {data.tenant.phone}
+                    <Phone className="w-3.5 h-3.5" style={{ color: resolvedAccentHex || '#efba34' }} /> {data.tenant.phone}
                   </span>
                 )}
                 {schedule?.hasSchedule && (
@@ -746,7 +754,7 @@ export default function PublicCartaPage() {
             {operatesWithTables && tableNumber && (
               <div
                 className="px-4 py-2 rounded-2xl text-navy font-extrabold text-sm shadow-lg flex-shrink-0 text-center"
-                style={{ backgroundColor: data.tenant.menuAccentColor || '#efba34' }}
+                style={{ backgroundColor: resolvedAccentHex || '#efba34' }}
               >
                 <span className="block text-[9px] uppercase tracking-wider opacity-75 leading-none">Mesa</span>
                 <span className="text-lg leading-tight">{tableNumber}</span>
