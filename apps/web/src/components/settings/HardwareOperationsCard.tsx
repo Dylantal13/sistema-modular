@@ -142,6 +142,13 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
   const handleSyncCurrencyNow = async () => {
     setSyncingCurrency(true);
     try {
+      // Persistimos primero los toggles/selecciones actuales para que refreshSession() no los pise
+      await api.patch('/auth/tenant', {
+        multiCurrencyEnabled,
+        usdRateMode,
+        currencyRoundTo,
+        publicCurrencySwitcher,
+      });
       const { data } = await api.post<{
         usdRate: number | null;
         eurRate: number | null;
@@ -634,11 +641,14 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                 )}
               </div>
 
-              {tenant?.currencyRateUpdatedAt && (
-                <p className="text-[11px] text-ivory/45">
-                  Última actualización de cotización: {new Date(tenant.currencyRateUpdatedAt).toLocaleString('es-AR')}
-                </p>
-              )}
+              <p className="text-[11px] text-ivory/45">
+                {usdRateMode !== 'MANUAL'
+                  ? 'Se actualiza automáticamente cada 1 hora (USD Blue Venta y Euro Blue Venta).'
+                  : 'Modo manual: los precios se recalculan cuando modificás y guardás la cotización.'}
+                {tenant?.currencyRateUpdatedAt
+                  ? ` Última actualización: ${new Date(tenant.currencyRateUpdatedAt).toLocaleString('es-AR')}`
+                  : ''}
+              </p>
             </div>
           )}
         </div>

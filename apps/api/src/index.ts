@@ -55,6 +55,7 @@ import { requireEmployeeModule } from './middleware/employee-module.middleware';
 import { processBillingQueue } from './services/billing-queue.service';
 import { runExpiryCheck } from './services/expiry-cron';
 import { runAutoCashCheck } from './services/auto-cash-cron';
+import { runHourlyCurrencySync } from './lib/currency-rates';
 
 // ── Global error handlers (prevent silent crashes in production) ─────────────
 process.on('uncaughtException', (err) => {
@@ -243,6 +244,14 @@ async function start() {
       setInterval(() => {
         runAutoCashCheck().catch((err) => console.error('[AutoCashCron] Error:', err));
       }, 60 * 1000);
+
+      // Sincronización automática de cotizaciones USD / Euro Blue cada 1 hora
+      setTimeout(() => {
+        runHourlyCurrencySync().catch((err) => console.error('[CurrencyCron] Error:', err));
+      }, 20 * 1000);
+      setInterval(() => {
+        runHourlyCurrencySync().catch((err) => console.error('[CurrencyCron] Error:', err));
+      }, 60 * 60 * 1000);
     });
   } catch (err) {
     console.error('❌ Error al conectar a la base de datos:', err);

@@ -57,13 +57,42 @@ export async function fetchLiveUsdRate(mode: UsdRateMode, force = false): Promis
 }
 
 /**
- * Obtiene la cotización venta de EUR en ARS desde dolarapi.com.
+ * Obtiene la cotización venta de EUR en ARS coherente con el modo elegido:
+ * - En `BLUE_VENTA` / `MEP_VENTA`: Euro Blue Venta vía Bluelytics (`blue_euro.value_sell`),
+ *   con fallback por paridad real `(eurOficial / usdOficial) * usdRate`.
+ * - En `OFICIAL_VENTA`: Euro Oficial Venta vía dolarapi.com.
  */
-export async function fetchLiveEurRate(force = false): Promise<number | null> {
-  const cacheKey = 'eur:venta';
+export async function fetchLiveEurRate(
+  mode: UsdRateMode = 'BLUE_VENTA',
+  force = false,
+  liveUsdRate?: number | null,
+): Promise<number | null> {
+  if (mode === 'MANUAL') return null;
+  const cacheKey = `eur:${mode}`;
   const cached = quoteCache.get(cacheKey);
   if (!force && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
     return cached.value;
+  }
+
+  if (mode !== 'OFICIAL_VENTA') {
+    const blueData = await fetchJsonWithTimeout('https://api.bluelytics.com.ar/v2/latest');
+    const blueEurSell = Number(blueData?.blue_euro?.value_sell);
+    if (Number.isFinite(blueEurSell) && blueEurSell > 0) {
+      quoteCache.set(cacheKey, { value: blueEurSell, fetchedAt: Date.now() });
+      return blueEurSell;
+    }
+    // Fallback por paridad real EUR/USD si Bluelytics no responde
+    const [eurOf, usdOf] = await Promise.all([
+      fetchJsonWithTimeout('https://dolarapi.com/v1/cotizaciones/eur'),
+      fetchJsonWithTimeout('https://dolarapi.com/v1/dolares/oficial'),
+    ]);
+    const eurOfVenta = Number(eurOf?.venta);
+    const usdOfVenta = Number(usdOf?.venta);
+    if (liveUsdRate && liveUsdRate > 0 && eurOfVenta > 0 && usdOfVenta > 0) {
+      const derivedBlueEur = Math.round((eurOfVenta / usdOfVenta) * liveUsdRate * 100) / 100;
+      quoteCache.set(cacheKey, { value: derivedBlueEur, fetchedAt: Date.now() });
+      return derivedBlueEur;
+    }
   }
 
   const data = await fetchJsonWithTimeout('https://dolarapi.com/v1/cotizaciones/eur');
@@ -131,10 +160,8 @@ export async function syncTenantCurrencyRates(
   const isStale = !updatedAt || Date.now() - updatedAt.getTime() > CACHE_TTL_MS;
 
   if (mode !== 'MANUAL' && (options.forceFetch || isStale || !usdRate)) {
-    const [liveUsd, liveEur] = await Promise.all([
-      fetchLiveUsdRate(mode, Boolean(options.forceFetch)),
-      fetchLiveEurRate(Boolean(options.forceFetch)),
-    ]);
+    const liveUsd = await fetchLiveUsdRate(mode, Boolean(options.forceFetch));
+    const liveEur = await fetchLiveEurRate(mode, Boolean(options.forceFetch), liveUsd ?? usdRate);
     let changed = false;
     if (liveUsd && liveUsd > 0) {
       usdRate = liveUsd;
@@ -195,4 +222,29 @@ export async function syncTenantCurrencyRates(
   }
 
   return { usdRate, eurRate, updatedProducts, updatedAt };
+}
+
+/**
+ * Cron horario: sincroniza automáticamente USD/EUR y recalcula precios en ARS
+ * para todos los comercios con multimoneda o selector público habilitado (modo automático).
+ */
+export async function runHourlyCurrencySync(): Promise<void> {
+  const tenants = await prisma.tenant.findMany({
+    where: {
+      isActive: true,
+      usdRateMode: { not: 'MANUAL' },
+      OR: [{ multiCurrencyEnabled: true }, { publicCurrencySwitcher: true }],
+    },
+    select: { id: true },
+  });
+  if (tenants.length === 0) return;
+  let totalProducts = 0;
+  for (const t of tenants) {
+    const res = await syncTenantCurrencyRates(t.id, {
+      forceFetch: true,
+      recalculateProducts: true,
+    }).catch(() => null);
+    if (res) totalProducts += res.updatedProducts;
+  }
+  console.log(`💱 [CurrencyCron] ${tenants.length} comercios sincronizados · ${totalProducts} precios actualizados`);
 }

@@ -19,6 +19,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-19
 
+### `fix(currency)` (00:35) — Cron horario automático, Euro Blue Venta y fix al presionar "Actualizar cotización ahora"
+- **Euro Blue Venta (`currency-rates.ts`):** En modos `BLUE_VENTA` y `MEP_VENTA`, el Euro ahora toma **Euro Blue Venta** desde `api.bluelytics.com.ar/v2/latest` (`blue_euro.value_sell`) con fallback por paridad real `(eurOficial / usdOficial) * usdBlue`, en lugar del Euro Oficial.
+- **Sincronización automática cada 1 hora (`currency-rates.ts`, `index.ts`):** Agregado `runHourlyCurrencySync()` (corre a los 20s del arranque y cada 60 min) para actualizar USD/EUR y recalcular precios en ARS automáticamente sin intervención manual.
+- **Fix de estado al sincronizar (`HardwareOperationsCard.tsx`):** Al tocar *"Actualizar cotización ahora"* se persisten primero los switches/selecciones actuales (`multiCurrencyEnabled`, `usdRateMode`, `currencyRoundTo`, `publicCurrencySwitcher`) antes de refrescar la sesión, evitando que se desmarque el checkbox.
+- **Archivos:** `apps/api/src/lib/currency-rates.ts`, `apps/api/src/index.ts`, `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `CHANGELOG.md`.
+
 ### `feat(currency)` (00:25) — Precios en USD/EUR con cotización automática (Dólar Blue Venta) y selector ARS/USD/EUR en Carta Pública
 - **Base de datos y migración (`schema.prisma`, `20261219002000_multi_currency_pricing/migration.sql`):** Agregados campos opt-in en `Tenant` (`multiCurrencyEnabled`, `usdRateMode`, `usdRateValue`, `eurRateValue`, `currencyRoundTo`, `currencyRateUpdatedAt`, `publicCurrencySwitcher`) y en `Product` (`currency`, `foreignPrice`) mediante migración idempotente (`ADD COLUMN IF NOT EXISTS`).
 - **Servicio de cotizaciones (`currency-rates.ts`, `auth.routes.ts`, `products.routes.ts`, `menu.routes.ts`):** Consulta automática a `dolarapi.com` (Dólar Blue Venta por defecto, Oficial Venta, MEP o Manual + Euro) con caché en RAM de 30 min, respaldo en DB y recálculo automático de todos los productos en moneda extranjera (`POST /api/auth/tenant/sync-currency`). POS, Caja, Facturación y Reportes siguen operando en ARS sin fricción.
