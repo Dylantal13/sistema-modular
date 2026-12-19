@@ -19,6 +19,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-19
 
+### `feat(perf)` (01:55) — Modo Rendimiento / PC Antigua (Windows 7, Chrome 109, poca RAM) con auto-detección y control por equipo
+- **Motor de detección y CSS liviano (`perf-mode.ts`, `globals.css`, `apps/web/package.json`):** Detecta automáticamente Windows 7/8, Chrome ≤ 109, Firefox ≤ 115 ESR, ≤ 4 GB de RAM o ≤ 2 núcleos de CPU y activa `html.low-perf` (desactiva `backdrop-filter: blur`, sombras pesadas, animaciones y transiciones). Agregado `browserslist` (`chrome >= 109`, `firefox >= 115`) para asegurar compatibilidad de compilación en navegadores legacy.
+- **Reducción de RAM en Keep-Alive (`DashboardShell.tsx`):** En Modo Rendimiento limita el pool Keep-Alive a máximo **2 módulos en memoria** (actual + anterior) y omite el pre-montado y warm-up agresivo en segundo plano.
+- **Control por dispositivo (`HardwareOperationsCard.tsx`):** Agregada la tarjeta **Modo Rendimiento / PC Antigua (este equipo)** en *Configuración → Hardware e Impresión* (`Automático` / `Activado` / `Normal`, persistido en `localStorage` de cada PC).
+- **Archivos:** `apps/web/src/lib/perf-mode.ts`, `apps/web/src/app/globals.css`, `apps/web/package.json`, `apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `CHANGELOG.md`.
+
 ### `feat(ui)` (01:50) — Animación marquee automática para textos largos en listas desplegables (`CustomSelect`)
 - **Texto deslizante solo cuando desborda (`CustomSelect.tsx`, `globals.css`):** Agregado `ScrollingLabel` con animación CSS suave ida y vuelta (`sm-marquee-bounce`) que se activa automáticamente únicamente cuando una opción o valor seleccionado supera el ancho del selector, permitiendo leer el texto completo sin cortar palabras.
 - **Archivos:** `apps/web/src/components/ui/CustomSelect.tsx`, `apps/web/src/app/globals.css`, `CHANGELOG.md`.

@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import {
   Wallet, Monitor, Scale, Plus, ChefHat, QrCode, Printer,
-  Save, Loader2, ExternalLink, Trash2, CheckCircle2, Info, Sparkles, DollarSign, RefreshCw, Globe,
+  Save, Loader2, ExternalLink, Trash2, CheckCircle2, Info, Sparkles, DollarSign, RefreshCw, Globe, Gauge,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -12,6 +12,12 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { normalizePlanKey, PLAN_TIER_RANK } from '@/lib/plan-catalog';
 import { openCashDrawerWebUsb } from '@/lib/ticket-printer';
 import { parseScaleBarcode } from '@/lib/scale-parser';
+import {
+  detectLegacyDevice,
+  getPerfModePreference,
+  setPerfModePreference,
+  type PerfModePreference,
+} from '@/lib/perf-mode';
 
 interface KitchenSector {
   id: string;
@@ -60,6 +66,8 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
   const [testBarcode, setTestBarcode] = useState('2000123002504');
   const [saving, setSaving] = useState(false);
   const [testingDrawer, setTestingDrawer] = useState(false);
+  const [perfPref, setPerfPref] = useState<PerfModePreference>(() => getPerfModePreference());
+  const legacyInfo = detectLegacyDevice();
 
   useEffect(() => {
     if (!tenant) return;
@@ -299,6 +307,63 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
               </button>
             </div>
           )}
+        </div>
+        )}
+
+        {/* 2b. Modo Rendimiento / PC Antigua (solo para esta PC, guardado en localStorage) */}
+        {showHardware && (
+        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3 xl:col-span-2">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <Gauge className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-bold text-ivory">Modo Rendimiento / PC Antigua (este equipo)</p>
+                <p className="text-xs text-ivory/55 mt-0.5">
+                  Pensado para PCs de caja con Windows 7, Chrome 109, 2–4 GB de RAM o procesadores viejos: desactiva desenfoques (blur), sombras pesadas, animaciones y limita los módulos en RAM para que el POS responda instantáneo.
+                </p>
+              </div>
+            </div>
+            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 ${
+              legacyInfo.isLegacy
+                ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+            }`}>
+              {legacyInfo.isLegacy
+                ? `Equipo liviano detectado (${legacyInfo.reasons.join(', ')})`
+                : 'Equipo moderno detectado'}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pl-6">
+            {([
+              { key: 'auto',   label: 'Automático', desc: 'Se activa solo si detecta PC antigua' },
+              { key: 'low',    label: 'Activado (Máxima velocidad)', desc: 'Sin blur ni animaciones · mínimo uso de RAM' },
+              { key: 'normal', label: 'Normal (Efectos completos)', desc: 'Animaciones y transparencias activas' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => {
+                  setPerfPref(opt.key);
+                  setPerfModePreference(opt.key);
+                  toast.success(
+                    opt.key === 'low'
+                      ? 'Modo Rendimiento activado en esta PC'
+                      : opt.key === 'normal'
+                        ? 'Modo visual normal activado en esta PC'
+                        : 'Modo Rendimiento en Automático',
+                  );
+                }}
+                className={`text-left px-3 py-2 rounded-xl border transition-all ${
+                  perfPref === opt.key
+                    ? 'bg-gold/15 border-gold text-ivory'
+                    : 'bg-navy border-ivory/10 text-ivory/65 hover:text-ivory'
+                }`}
+              >
+                <p className="text-xs font-bold">{opt.label}</p>
+                <p className="text-[10px] text-ivory/45 mt-0.5">{opt.desc}</p>
+              </button>
+            ))}
+          </div>
         </div>
         )}
 

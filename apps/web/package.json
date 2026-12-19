@@ -36,5 +36,11 @@
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.3",
     "typescript": "^5.4.5"
-  }
+  },
+  "browserslist": [
+    "chrome >= 109",
+    "firefox >= 115",
+    "safari >= 15",
+    "edge >= 109"
+  ]
 }

@@ -715,3 +715,27 @@ html.theme-transitioning *::after {
   will-change: transform;
   animation: sm-marquee-bounce var(--marquee-duration, 6s) ease-in-out infinite;
 }
+
+/* ── Modo Rendimiento / PC Antigua (Windows 7, Chrome 109, poca RAM/GPU) ── */
+html.low-perf *,
+html.low-perf *::before,
+html.low-perf *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition-duration: 0.001ms !important;
+}
+
+html.low-perf .animate-fade-in,
+html.low-perf .animate-scale-in,
+html.low-perf .animate-pulse,
+html.low-perf .animate-float,
+html.low-perf .animate-float-slow,
+html.low-perf .sm-marquee-active {
+  animation: none !important;
+}
+
+html.low-perf .shadow-2xl,
+html.low-perf .shadow-xl,
+html.low-perf .shadow-lg {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
+}

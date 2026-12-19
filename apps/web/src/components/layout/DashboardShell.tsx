@@ -17,6 +17,7 @@ import AccountSuspendedScreen from '@/components/billing/AccountSuspendedScreen'
 import BusinessSetupWizard from '@/components/onboarding/BusinessSetupWizard';
 import VirtualKeyboard from '@/components/ui/VirtualKeyboard';
 import { applyThemeAccentColor, getSavedThemeAccent, TENANT_THEME_ROOT_ID } from '@/lib/theme-accent';
+import { applyPerfModeClass, isLowPerfActive } from '@/lib/perf-mode';
 import { KEEP_ALIVE_MODULES, preloadModulesIdle, warmupActiveModuleData } from '@/lib/keep-alive-registry';
 
 const DEFAULT_EMPLOYEE_MODULES = ['hasPOS', 'mod:inventory', 'hasMenu'];
@@ -67,9 +68,18 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [wizardDismissed, setWizardDismissed] = useState(false);
+  const [lowPerf, setLowPerf] = useState(false);
   const [mountedRoutes, setMountedRoutes] = useState<string[]>(() =>
     pathname && pathname in KEEP_ALIVE_MODULES ? [pathname] : [],
   );
+
+  // Aplicar Modo Rendimiento / PC Antigua (auto-detecta Win7 / Chrome <= 109 / <= 4GB RAM)
+  useEffect(() => {
+    setLowPerf(applyPerfModeClass());
+    const onPerfChange = () => setLowPerf(isLowPerfActive());
+    window.addEventListener('sm:perf-mode-changed', onPerfChange);
+    return () => window.removeEventListener('sm:perf-mode-changed', onPerfChange);
+  }, []);
 
   // Sincronización en tiempo real: si el admin cambia módulos o permisos de empleados, actualizar al instante
   useRealtime(['tenant:updated'], () => {
@@ -93,6 +103,12 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     setSidebarOpen(false);
     if (!pathname || !(pathname in KEEP_ALIVE_MODULES)) return;
     setMountedRoutes((prev) => {
+      if (lowPerf) {
+        // En PCs antiguas / poca RAM mantener como máximo 2 módulos en memoria (actual + anterior)
+        const withoutCurrent = prev.filter((r) => r !== pathname);
+        const kept = withoutCurrent.slice(-1);
+        return [...kept, pathname];
+      }
       const next = new Set(prev);
       next.add(pathname);
       // Pre-montar el par POS <-> Pedidos juntos para alternancia instantánea desde el primer clic
@@ -100,7 +116,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
       if (pathname === '/pedidos') next.add('/pos');
       return next.size === prev.length ? prev : Array.from(next);
     });
-  }, [pathname]);
+  }, [pathname, lowPerf]);
 
   // Al cambiar de comercio o cerrar sesión, reiniciar el pool de módulos montados
   useEffect(() => {
@@ -113,7 +129,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   // 2) Pre-calienta los GET principales en la caché RAM de api.ts
   // 3) Pre-monta silenciosamente hasta los 2 módulos operativos principales (POS / Carta / Pedidos)
   useEffect(() => {
-    if (!isAuthenticated || !tenant?.id || isLoading) return;
+    if (!isAuthenticated || !tenant?.id || isLoading || lowPerf) return;
     const disabled = tenant.disabledModules ?? [];
     const empAllowed = new Set(tenant.employeeAllowedModules ?? DEFAULT_EMPLOYEE_MODULES);
     const isRouteAllowed = (route: string): boolean => {
@@ -153,7 +169,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
       cancelWarmup();
       clearTimeout(premountTimer);
     };
-  }, [isAuthenticated, isLoading, tenant?.id, tenant?.disabledModules, tenant?.operatesWithTables, tenant?.employeeAllowedModules, user?.role, subscription]);
+  }, [isAuthenticated, isLoading, lowPerf, tenant?.id, tenant?.disabledModules, tenant?.operatesWithTables, tenant?.employeeAllowedModules, user?.role, subscription]);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
