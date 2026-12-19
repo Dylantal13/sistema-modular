@@ -13,6 +13,54 @@ interface DropdownPos {
   maxHeight: number;
 }
 
+/**
+ * Muestra el texto completo y, solo si desborda el ancho disponible,
+ * lo desliza suavemente de ida y vuelta para que siempre se pueda leer entero.
+ */
+function ScrollingLabel({ text, className }: { text: string; className?: string }) {
+  const outerRef = useRef<HTMLSpanElement>(null);
+  const innerRef = useRef<HTMLSpanElement>(null);
+  const [shiftPx, setShiftPx] = useState(0);
+
+  useEffect(() => {
+    const measure = () => {
+      const outer = outerRef.current;
+      const inner = innerRef.current;
+      if (!outer || !inner) return;
+      const diff = inner.scrollWidth - outer.clientWidth;
+      setShiftPx(diff > 3 ? diff + 8 : 0);
+    };
+    measure();
+    const raf = requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', measure);
+    };
+  }, [text]);
+
+  const durationSec = Math.max(4.5, Math.min(14, shiftPx / 28 + 3));
+
+  return (
+    <span ref={outerRef} className={clsx('block overflow-hidden whitespace-nowrap', className)} title={text}>
+      <span
+        ref={innerRef}
+        className={shiftPx > 0 ? 'sm-marquee-active' : 'inline-block'}
+        style={
+          shiftPx > 0
+            ? ({
+                '--marquee-shift': `-${shiftPx}px`,
+                '--marquee-duration': `${durationSec.toFixed(1)}s`,
+              } as React.CSSProperties)
+            : undefined
+        }
+      >
+        {text}
+      </span>
+    </span>
+  );
+}
+
 function computeDropdownPos(el: HTMLElement | null, minWidth = 0): DropdownPos | null {
   if (!el || typeof window === 'undefined') return null;
   const rect = el.getBoundingClientRect();
@@ -153,9 +201,10 @@ export function CustomSelect({
           buttonClassName,
         )}
       >
-        <span className={clsx('truncate flex-1', !selected && 'text-ivory/40')}>
-          {selected ? selected.label : placeholder}
-        </span>
+        <ScrollingLabel
+          text={selected ? selected.label : placeholder}
+          className={clsx('flex-1 min-w-0', !selected && 'text-ivory/40')}
+        />
         <div className="flex items-center gap-1 flex-shrink-0">
           {allowClear && value && !disabled && (
             <span
@@ -235,7 +284,7 @@ export function CustomSelect({
                     )}
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate leading-tight">{opt.label}</p>
+                      <ScrollingLabel text={opt.label} className="leading-tight" />
                       {opt.sublabel && (
                         <p className="text-[11px] text-ivory/45 truncate mt-0.5">{opt.sublabel}</p>
                       )}

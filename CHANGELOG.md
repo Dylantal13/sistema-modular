@@ -19,6 +19,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-19
 
+### `feat(ui)` (01:50) — Animación marquee automática para textos largos en listas desplegables (`CustomSelect`)
+- **Texto deslizante solo cuando desborda (`CustomSelect.tsx`, `globals.css`):** Agregado `ScrollingLabel` con animación CSS suave ida y vuelta (`sm-marquee-bounce`) que se activa automáticamente únicamente cuando una opción o valor seleccionado supera el ancho del selector, permitiendo leer el texto completo sin cortar palabras.
+- **Archivos:** `apps/web/src/components/ui/CustomSelect.tsx`, `apps/web/src/app/globals.css`, `CHANGELOG.md`.
+
 ### `feat(hr/attendance)` (01:45) — Reloj Fichador por PIN en barra superior, fichaje manual y claridad en Comisión y Propinas
 - **API de fichaje por PIN y carga manual (`hr.routes.ts`):** Agregados `POST /api/hr/attendance/pin-punch` (verifica el PIN de 4 dígitos con `bcryptjs` y registra Entrada o Salida automática con cálculo de horas normales y extras, accesible desde mostrador sin permiso Admin) y `POST /api/hr/attendance/manual` (para cargar o corregir turnos olvidados con fecha/hora exacta).
 - **Reloj Fichador global (`PinClockModal.tsx`, `Topbar.tsx`):** Agregado botón compacto **Fichar** en la barra superior (al lado de *Cambiar cajero*) que abre el modal táctil/teclado de PIN con selector rápido de descanso (`Sin desc.`, `30`, `45`, `60 min`) y confirmación instantánea.

@@ -702,3 +702,16 @@ html.theme-transitioning *::after {
 .fixed.inset-0 {
   margin: 0 !important;
 }
+
+/* Animación suave ida y vuelta para textos largos en CustomSelect cuando desbordan su contenedor */
+@keyframes sm-marquee-bounce {
+  0%, 15%   { transform: translateX(0); }
+  45%, 65%  { transform: translateX(var(--marquee-shift, 0px)); }
+  90%, 100% { transform: translateX(0); }
+}
+
+.sm-marquee-active {
+  display: inline-block;
+  will-change: transform;
+  animation: sm-marquee-bounce var(--marquee-duration, 6s) ease-in-out infinite;
+}
