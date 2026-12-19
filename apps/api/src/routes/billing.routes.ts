@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { authenticate } from '../middleware/auth';
+import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import {
   emitirComprobante,
@@ -469,6 +469,359 @@ router.get('/queue-status', async (req: Request, res: Response) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error interno' });
+  }
+});
+
+// ── CONFIGURACIÓN Y POSICIÓN FISCAL (IVA, IIBB, MONOTRIBUTO, TASAS) ─────────
+
+const IVA_RATE_PERCENT: Record<string, number> = {
+  IVA_21: 21,
+  IVA_105: 10.5,
+  IVA_27: 27,
+  IVA_0: 0,
+};
+
+const IVA_RATE_LABEL: Record<string, string> = {
+  IVA_21: 'IVA 21%',
+  IVA_105: 'IVA 10,5%',
+  IVA_27: 'IVA 27%',
+  IVA_0: 'Exento / 0%',
+};
+
+router.get('/fiscal-config', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        taxCondition: true,
+        defaultIvaRate: true,
+        iibbRate: true,
+        monotributoCategory: true,
+        monotributoAnnualCap: true,
+        monotributoMonthlyFee: true,
+        customBusinessTaxes: true,
+      },
+    });
+    res.json({
+      taxCondition: tenant?.taxCondition ?? 'MONOTRIBUTO',
+      defaultIvaRate: tenant?.defaultIvaRate ?? 'IVA_21',
+      iibbRate: Number(tenant?.iibbRate ?? 3),
+      monotributoCategory: tenant?.monotributoCategory ?? 'A',
+      monotributoAnnualCap: tenant?.monotributoAnnualCap ? Number(tenant.monotributoAnnualCap) : null,
+      monotributoMonthlyFee: tenant?.monotributoMonthlyFee ? Number(tenant.monotributoMonthlyFee) : null,
+      customBusinessTaxes: Array.isArray(tenant?.customBusinessTaxes) ? tenant.customBusinessTaxes : [],
+    });
+  } catch (err) {
+    console.error('[FiscalConfig GET]', err);
+    res.status(500).json({ error: 'Error al cargar configuración fiscal' });
+  }
+});
+
+router.put('/fiscal-config', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const data = z.object({
+      taxCondition: z.enum(['RESPONSABLE_INSCRIPTO', 'MONOTRIBUTO', 'EXENTO']),
+      defaultIvaRate: z.enum(['IVA_21', 'IVA_105', 'IVA_27', 'IVA_0']).default('IVA_21'),
+      iibbRate: z.number().min(0).max(25).default(3),
+      monotributoCategory: z.string().trim().max(10).nullable().optional(),
+      monotributoAnnualCap: z.number().min(0).max(999_999_999_999).nullable().optional(),
+      monotributoMonthlyFee: z.number().min(0).max(99_999_999).nullable().optional(),
+      customBusinessTaxes: z.array(z.object({
+        name: z.string().trim().min(1).max(60),
+        ratePercent: z.number().min(0).max(50),
+        base: z.enum(['GROSS', 'NET']).default('GROSS'),
+      })).max(15).default([]),
+    }).parse(req.body);
+
+    const updated = await prisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        taxCondition: data.taxCondition,
+        defaultIvaRate: data.defaultIvaRate,
+        iibbRate: data.iibbRate,
+        monotributoCategory: data.monotributoCategory || null,
+        monotributoAnnualCap: data.monotributoAnnualCap ?? null,
+        monotributoMonthlyFee: data.monotributoMonthlyFee ?? null,
+        customBusinessTaxes: data.customBusinessTaxes as any,
+      },
+      select: {
+        taxCondition: true,
+        defaultIvaRate: true,
+        iibbRate: true,
+        monotributoCategory: true,
+        monotributoAnnualCap: true,
+        monotributoMonthlyFee: true,
+        customBusinessTaxes: true,
+      },
+    });
+    res.json({
+      ...updated,
+      iibbRate: Number(updated.iibbRate),
+      monotributoAnnualCap: updated.monotributoAnnualCap ? Number(updated.monotributoAnnualCap) : null,
+      monotributoMonthlyFee: updated.monotributoMonthlyFee ? Number(updated.monotributoMonthlyFee) : null,
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: err.errors[0]?.message ?? 'Datos fiscales inválidos' });
+      return;
+    }
+    console.error('[FiscalConfig PUT]', err);
+    res.status(500).json({ error: 'Error al guardar configuración fiscal' });
+  }
+});
+
+router.get('/fiscal-summary', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const now = new Date();
+    const defaultFrom = new Date(now.getFullYear(), now.getMonth(), 1);
+    const defaultTo = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+
+    const fromDate = req.query.from ? new Date(`${String(req.query.from)}T00:00:00`) : defaultFrom;
+    const toDate = req.query.to ? new Date(`${String(req.query.to)}T23:59:59.999`) : defaultTo;
+    const twelveMonthsAgo = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
+
+    const [tenant, sales, purchases, rolling12mAgg] = await Promise.all([
+      prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: {
+          taxCondition: true,
+          defaultIvaRate: true,
+          iibbRate: true,
+          monotributoCategory: true,
+          monotributoAnnualCap: true,
+          monotributoMonthlyFee: true,
+          customBusinessTaxes: true,
+        },
+      }),
+      prisma.sale.findMany({
+        where: {
+          tenantId,
+          deletedAt: null,
+          createdAt: { gte: fromDate, lte: toDate },
+        },
+        include: {
+          items: {
+            include: { product: { select: { name: true, ivaRate: true } } },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.purchase.findMany({
+        where: {
+          tenantId,
+          deletedAt: null,
+          createdAt: { gte: fromDate, lte: toDate },
+        },
+        include: {
+          supplier: { select: { name: true, contact: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.sale.aggregate({
+        where: {
+          tenantId,
+          deletedAt: null,
+          createdAt: { gte: twelveMonthsAgo, lte: now },
+        },
+        _sum: { total: true },
+      }),
+    ]);
+
+    const taxCondition = tenant?.taxCondition ?? 'MONOTRIBUTO';
+    const defaultRateKey = tenant?.defaultIvaRate ?? 'IVA_21';
+    const defaultRatePct = IVA_RATE_PERCENT[defaultRateKey] ?? 21;
+    const iibbRate = Number(tenant?.iibbRate ?? 3);
+    const customTaxes = Array.isArray(tenant?.customBusinessTaxes)
+      ? (tenant!.customBusinessTaxes as Array<{ name: string; ratePercent: number; base: 'GROSS' | 'NET' }>)
+      : [];
+
+    const byRate: Record<string, { rateKey: string; label: string; ratePercent: number; gross: number; net: number; iva: number }> = {
+      IVA_21:  { rateKey: 'IVA_21',  label: IVA_RATE_LABEL.IVA_21,  ratePercent: 21,   gross: 0, net: 0, iva: 0 },
+      IVA_105: { rateKey: 'IVA_105', label: IVA_RATE_LABEL.IVA_105, ratePercent: 10.5, gross: 0, net: 0, iva: 0 },
+      IVA_27:  { rateKey: 'IVA_27',  label: IVA_RATE_LABEL.IVA_27,  ratePercent: 27,   gross: 0, net: 0, iva: 0 },
+      IVA_0:   { rateKey: 'IVA_0',   label: IVA_RATE_LABEL.IVA_0,   ratePercent: 0,    gross: 0, net: 0, iva: 0 },
+    };
+
+    let totalSalesGross = 0;
+    let totalSalesNet = 0;
+    let totalIvaDebito = 0;
+
+    const ivaSalesBook = sales.map((s) => {
+      const saleTotal = Number(s.total) || 0;
+      const itemsSum = s.items.reduce((acc, it) => acc + (Number(it.subtotal) || 0), 0);
+      const scaleFactor = itemsSum > 0 ? saleTotal / itemsSum : 1;
+
+      let saleNet = 0;
+      let saleIva = 0;
+
+      if (taxCondition === 'RESPONSABLE_INSCRIPTO') {
+        if (s.items.length === 0) {
+          const net = saleTotal / (1 + defaultRatePct / 100);
+          const iva = saleTotal - net;
+          saleNet = net;
+          saleIva = iva;
+          byRate[defaultRateKey].gross += saleTotal;
+          byRate[defaultRateKey].net += net;
+          byRate[defaultRateKey].iva += iva;
+        } else {
+          for (const it of s.items) {
+            const lineGross = (Number(it.subtotal) || 0) * scaleFactor;
+            const rk = it.product?.ivaRate && IVA_RATE_PERCENT[it.product.ivaRate] !== undefined
+              ? it.product.ivaRate
+              : defaultRateKey;
+            const pct = IVA_RATE_PERCENT[rk] ?? defaultRatePct;
+            const net = pct > 0 ? lineGross / (1 + pct / 100) : lineGross;
+            const iva = lineGross - net;
+            saleNet += net;
+            saleIva += iva;
+            byRate[rk].gross += lineGross;
+            byRate[rk].net += net;
+            byRate[rk].iva += iva;
+          }
+        }
+      } else {
+        saleNet = saleTotal;
+        saleIva = 0;
+        byRate.IVA_0.gross += saleTotal;
+        byRate.IVA_0.net += saleTotal;
+      }
+
+      totalSalesGross += saleTotal;
+      totalSalesNet += saleNet;
+      totalIvaDebito += saleIva;
+
+      return {
+        id: s.id,
+        date: s.createdAt,
+        docType: s.docType ?? (taxCondition === 'RESPONSABLE_INSCRIPTO' ? 'TICKET_B' : 'TICKET_C'),
+        invoiceNumber: s.invoiceNumber,
+        cae: s.cae,
+        recipientName: s.recipientName ?? 'Consumidor Final',
+        recipientDoc: s.recipientDoc ?? '',
+        net: Math.round(saleNet * 100) / 100,
+        iva: Math.round(saleIva * 100) / 100,
+        total: Math.round(saleTotal * 100) / 100,
+      };
+    });
+
+    let totalPurchasesGross = 0;
+    let totalPurchasesNet = 0;
+    let totalIvaCredito = 0;
+
+    const ivaPurchasesBook = purchases.map((p) => {
+      const pTotal = Number(p.total) || 0;
+      const pNet = taxCondition === 'RESPONSABLE_INSCRIPTO' ? pTotal / (1 + defaultRatePct / 100) : pTotal;
+      const pIva = taxCondition === 'RESPONSABLE_INSCRIPTO' ? pTotal - pNet : 0;
+      totalPurchasesGross += pTotal;
+      totalPurchasesNet += pNet;
+      totalIvaCredito += pIva;
+      return {
+        id: p.id,
+        date: p.createdAt,
+        supplierName: p.supplier?.name ?? 'Proveedor',
+        supplierTaxId: p.supplier?.contact ?? '',
+        notes: p.notes ?? '',
+        net: Math.round(pNet * 100) / 100,
+        iva: Math.round(pIva * 100) / 100,
+        total: Math.round(pTotal * 100) / 100,
+      };
+    });
+
+    const ivaBalance = Math.round((totalIvaDebito - totalIvaCredito) * 100) / 100;
+    const iibbBase = taxCondition === 'RESPONSABLE_INSCRIPTO' ? totalSalesNet : totalSalesGross;
+    const iibbEstimated = Math.round((iibbBase * iibbRate) / 100);
+
+    const customTaxBreakdown = customTaxes.map((t) => {
+      const baseAmt = t.base === 'NET' ? totalSalesNet : totalSalesGross;
+      return {
+        name: t.name,
+        ratePercent: Number(t.ratePercent),
+        base: t.base,
+        amount: Math.round((baseAmt * Number(t.ratePercent)) / 100),
+      };
+    });
+
+    const customTaxesTotal = customTaxBreakdown.reduce((acc, t) => acc + t.amount, 0);
+    const monotributoMonthlyFee =
+      taxCondition === 'MONOTRIBUTO' && tenant?.monotributoMonthlyFee
+        ? Number(tenant.monotributoMonthlyFee)
+        : 0;
+    const totalEstimatedTaxes =
+      (taxCondition === 'RESPONSABLE_INSCRIPTO' ? Math.max(0, ivaBalance) : 0) +
+      iibbEstimated +
+      customTaxesTotal +
+      monotributoMonthlyFee;
+
+    const rolling12mSales = Number(rolling12mAgg._sum.total ?? 0);
+    const monotributoAnnualCap = tenant?.monotributoAnnualCap ? Number(tenant.monotributoAnnualCap) : null;
+
+    res.json({
+      period: { from: fromDate.toISOString(), to: toDate.toISOString() },
+      config: {
+        taxCondition,
+        defaultIvaRate: defaultRateKey,
+        iibbRate,
+        monotributoCategory: tenant?.monotributoCategory ?? 'A',
+        monotributoAnnualCap,
+        monotributoMonthlyFee,
+      },
+      sales: {
+        count: sales.length,
+        gross: Math.round(totalSalesGross * 100) / 100,
+        net: Math.round(totalSalesNet * 100) / 100,
+        ivaDebito: Math.round(totalIvaDebito * 100) / 100,
+        byRate: Object.values(byRate)
+          .filter((r) => r.gross > 0)
+          .map((r) => ({
+            ...r,
+            gross: Math.round(r.gross * 100) / 100,
+            net: Math.round(r.net * 100) / 100,
+            iva: Math.round(r.iva * 100) / 100,
+          })),
+      },
+      purchases: {
+        count: purchases.length,
+        gross: Math.round(totalPurchasesGross * 100) / 100,
+        net: Math.round(totalPurchasesNet * 100) / 100,
+        ivaCredito: Math.round(totalIvaCredito * 100) / 100,
+      },
+      iva: {
+        debito: Math.round(totalIvaDebito * 100) / 100,
+        credito: Math.round(totalIvaCredito * 100) / 100,
+        balance: ivaBalance,
+        status: ivaBalance > 0 ? 'A_PAGAR' : ivaBalance < 0 ? 'SALDO_A_FAVOR' : 'NEUTRO',
+      },
+      otherTaxes: {
+        iibbRate,
+        iibbAmount: iibbEstimated,
+        monotributoMonthlyFee,
+        custom: customTaxBreakdown,
+        totalOther: iibbEstimated + customTaxesTotal + monotributoMonthlyFee,
+      },
+      totals: {
+        totalEstimatedTaxes: Math.round(totalEstimatedTaxes * 100) / 100,
+        netAfterTaxes: Math.round((totalSalesGross - totalEstimatedTaxes) * 100) / 100,
+      },
+      monotributo: {
+        category: tenant?.monotributoCategory ?? 'A',
+        rolling12mSales: Math.round(rolling12mSales * 100) / 100,
+        annualCap: monotributoAnnualCap,
+        usagePct:
+          monotributoAnnualCap && monotributoAnnualCap > 0
+            ? Math.round((rolling12mSales / monotributoAnnualCap) * 1000) / 10
+            : null,
+      },
+      books: {
+        sales: ivaSalesBook,
+        purchases: ivaPurchasesBook,
+      },
+    });
+  } catch (err) {
+    console.error('[FiscalSummary GET]', err);
+    res.status(500).json({ error: 'Error al calcular posición fiscal' });
   }
 });
 

@@ -5,12 +5,13 @@ import {
   FileText, CheckCircle2, Clock, AlertCircle, Loader2,
   RefreshCw, Receipt, ChevronLeft, ChevronRight,
   Banknote, CreditCard, ArrowLeftRight, Send, X,
-  Truck, FilePenLine, Printer, FileDown,
+  Truck, FilePenLine, Printer, FileDown, Calculator, SlidersHorizontal,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
+import FiscalPositionPanel from '@/components/billing/FiscalPositionPanel';
 import {
   resolveTicketSettings,
   saveInvoicePdfToFolder,
@@ -356,6 +357,7 @@ function printDoc(sale: Sale, doc: SaleDocument, tenantName: string) {
 
 export default function BillingPage() {
   const { subscription, tenant } = useAuth();
+  const [billingTab, setBillingTab] = useState<'docs' | 'fiscal' | 'config'>('docs');
 
   // ── Remote data ───────────────────────────────────────────────────────
   const [result,    setResult]    = useState<SalesResponse | null>(null);
@@ -591,27 +593,63 @@ export default function BillingPage() {
   const pending = sales.filter((s) => (s.documents?.length ?? 0) === 0 && !s.cae).length;
 
   return (
-    <div className="space-y-5 max-w-7xl">
+    <div className="space-y-5 w-full">
 
       {/* ── Header ──────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-ivory flex items-center gap-2">
             <Receipt className="w-4 h-4 text-gold" />
-            Comprobantes de venta
+            Facturación e Impuestos
           </h2>
           <p className="text-sm text-ivory/40 mt-0.5">
-            Remito · Factura interna · Factura B/C ARCA
+            Comprobantes ARCA/AFIP, posición mensual de IVA, Ingresos Brutos y Libro IVA
           </p>
         </div>
-        <button
-          onClick={() => load(page)}
-          className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors"
-          title="Actualizar"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
+        {billingTab === 'docs' && (
+          <button
+            onClick={() => load(page)}
+            className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors"
+            title="Actualizar"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+        )}
       </div>
+
+      {/* ── 3 Pestañas unificadas ──────────────────────────────── */}
+      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5">
+        {([
+          { id: 'docs',   label: 'Comprobantes y ARCA',         icon: Receipt },
+          { id: 'fiscal', label: 'Posición Fiscal e Impuestos', icon: Calculator },
+          { id: 'config', label: 'Configuración Fiscal',        icon: SlidersHorizontal },
+        ] as const).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setBillingTab(t.id)}
+            className={clsx(
+              'inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all whitespace-nowrap shrink-0',
+              billingTab === t.id
+                ? 'bg-gold text-navy border-gold shadow-sm'
+                : 'bg-navy-light text-ivory/70 border-ivory/15 hover:text-ivory hover:border-gold/35',
+            )}
+          >
+            <t.icon className="w-4 h-4" />
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {billingTab === 'fiscal' && (
+        <FiscalPositionPanel mode="position" onGoToConfig={() => setBillingTab('config')} />
+      )}
+
+      {billingTab === 'config' && (
+        <FiscalPositionPanel mode="config" />
+      )}
+
+      {billingTab === 'docs' && (<>
 
       {/* ── Summary cards ───────────────────────────────────────── */}
       {!isLoading && sales.length > 0 && (
@@ -1041,6 +1079,7 @@ export default function BillingPage() {
           </div>
         </div>
       )}
+      </>)}
     </div>
   );
 }

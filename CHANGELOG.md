@@ -19,6 +19,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-19
 
+### `feat(billing/fiscal)` (01:35) — Administración Fiscal e Impuestos en Facturación (Posición IVA, IIBB, Monotributo, Tasas y Libro IVA)
+- **Modelo y migración (`schema.prisma`, `20261219013000_tenant_fiscal_config/migration.sql`):** Agregados campos fiscales en `Tenant` (`taxCondition`, `defaultIvaRate`, `iibbRate`, `monotributoCategory`, `monotributoAnnualCap`, `monotributoMonthlyFee`, `customBusinessTaxes`) mediante migración segura `ADD COLUMN IF NOT EXISTS`.
+- **API Fiscal (`billing.routes.ts`):** Agregados `GET /api/billing/fiscal-config`, `PUT /api/billing/fiscal-config` y `GET /api/billing/fiscal-summary?from=&to=` con desglose automático de Neto Gravado e IVA Débito por alícuota (`21%`, `10,5%`, `27%`, `0%`) sobre precios finales (IVA incluido), IVA Crédito Fiscal estimado sobre compras, Posición Neta de IVA (A pagar / Saldo a favor), Ingresos Brutos (IIBB), tasas locales personalizadas, monitor de facturación acumulada 12 meses para Monotributistas y detalle para Libro IVA Ventas/Compras.
+- **UI Unificada en `/billing` (`billing/page.tsx`, `FiscalPositionPanel.tsx`):** Reorganizada Facturación en 3 pestañas limpias (**Comprobantes y ARCA**, **Posición Fiscal e Impuestos** y **Configuración Fiscal**) con exportación directa a Excel (`.xlsx`) de **Libro IVA Ventas** y **Libro IVA Compras**.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261219013000_tenant_fiscal_config/migration.sql`, `apps/api/src/routes/billing.routes.ts`, `apps/web/src/components/billing/FiscalPositionPanel.tsx`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(hr/employees)` (01:20) — Unificación de Empleados, Salarios y Aportes (Generales, Exento o Particulares) con simulador en vivo
 - **Modelo y migración (`schema.prisma`, `20261219011500_employee_tax_regime/migration.sql`):** Agregados `taxRegime` (`GENERAL` | `EXEMPT` | `CUSTOM`) y `customTaxRules` (`JSONB`) en `EmployeeProfile` (migración idempotente `ADD COLUMN IF NOT EXISTS`).
 - **API de liquidación (`hr.routes.ts`):** `PUT /api/hr/profiles/:userId` persiste régimen y reglas particulares por empleado, y `POST /api/hr/payroll/calculate` aplica automáticamente reglas generales, exención (`0%`) o reglas particulares según la configuración de cada empleado.

@@ -141,6 +141,14 @@ model Tenant {
   currencyRoundTo          Int      @default(100)
   currencyRateUpdatedAt    DateTime?
   publicCurrencySwitcher   Boolean  @default(false)
+  /// Perfil fiscal y contable del comercio (IVA, IIBB, Monotributo y tasas locales)
+  taxCondition             String   @default("MONOTRIBUTO")
+  defaultIvaRate           String   @default("IVA_21")
+  iibbRate                 Decimal  @default(3) @db.Decimal(5, 2)
+  monotributoCategory      String?
+  monotributoAnnualCap     Decimal? @db.Decimal(14, 2)
+  monotributoMonthlyFee    Decimal? @db.Decimal(12, 2)
+  customBusinessTaxes      Json?
   mpPosId                  String?
   mpStoreId                String?
   /// Horarios de funcionamiento opcionales para apertura/cierre automático de caja y Carta Pública
