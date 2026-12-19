@@ -925,38 +925,41 @@ export default function CartaAdminPage() {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
+      {/* Tabs compactos (1 sola fila en mobile) */}
+      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5">
         <button
           onClick={() => setTab('menu')}
           className={clsx(
-            'inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-all',
+            'inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0',
             tab === 'menu' ? 'bg-gold/15 text-gold border-gold/35' : 'bg-navy-light text-ivory/60 border-ivory/10 hover:text-ivory',
           )}
         >
-          <UtensilsCrossed className="w-4 h-4" />
-          Platos y Fotos ({items.length})
+          <UtensilsCrossed className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          <span className="sm:hidden">Platos ({items.length})</span>
+          <span className="hidden sm:inline">Platos y Fotos ({items.length})</span>
         </button>
         <button
           onClick={() => setTab('qr')}
           className={clsx(
-            'inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-all',
+            'inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0',
             tab === 'qr' ? 'bg-gold/15 text-gold border-gold/35' : 'bg-navy-light text-ivory/60 border-ivory/10 hover:text-ivory',
           )}
         >
-          <QrCode className="w-4 h-4" />
-          Código QR de la Carta
+          <QrCode className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          <span className="sm:hidden">Código QR</span>
+          <span className="hidden sm:inline">Código QR de la Carta</span>
         </button>
         {user?.role === 'ADMIN' && (
           <button
             onClick={() => setTab('design')}
             className={clsx(
-              'inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-all',
+              'inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0',
               tab === 'design' ? 'bg-gold/15 text-gold border-gold/35' : 'bg-navy-light text-ivory/60 border-ivory/10 hover:text-ivory',
             )}
           >
-            <Palette className="w-4 h-4" />
-            Personalizar Carta Pública
+            <Palette className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <span className="sm:hidden">Personalizar</span>
+            <span className="hidden sm:inline">Personalizar Carta Pública</span>
           </button>
         )}
       </div>
@@ -1053,8 +1056,8 @@ export default function CartaAdminPage() {
                 )}
               </div>
 
-              {/* Selector de modo de orden: Personalizado vs Más barato a más caro */}
-              <div className="inline-flex items-center p-1 rounded-xl bg-navy-light border border-ivory/15 self-start sm:self-auto">
+              {/* Selector de modo de orden: solo en desktop/tablet para no saturar mobile */}
+              <div className="hidden sm:inline-flex items-center p-1 rounded-xl bg-navy-light border border-ivory/15 self-start sm:self-auto">
                 <button
                   type="button"
                   disabled={savingOrder}
@@ -1085,8 +1088,8 @@ export default function CartaAdminPage() {
                 </button>
               </div>
 
-              {/* Toggle Tarjetas / Lista */}
-              <div className="inline-flex items-center p-1 rounded-xl bg-navy-light border border-ivory/15 shrink-0">
+              {/* Toggle Tarjetas / Lista (oculto en mobile: mobile usa siempre Lista) */}
+              <div className="hidden sm:inline-flex items-center p-1 rounded-xl bg-navy-light border border-ivory/15 shrink-0">
                 <button
                   type="button"
                   onClick={() => handleSetViewMode('grid')}
@@ -1114,11 +1117,11 @@ export default function CartaAdminPage() {
               </div>
 
               {user?.role === 'ADMIN' && (
-                <>
+                <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => setImportModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/75 hover:text-gold transition-colors shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/75 hover:text-gold transition-colors shrink-0"
                     title="Importar platos desde Excel o CSV"
                   >
                     <Upload className="w-3.5 h-3.5" />
@@ -1127,13 +1130,14 @@ export default function CartaAdminPage() {
                   <button
                     type="button"
                     onClick={() => setBulkPriceOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/75 hover:text-gold transition-colors shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/75 hover:text-gold transition-colors shrink-0"
                     title="Subir o bajar precios por porcentaje (inflación)"
                   >
                     <Percent className="w-3.5 h-3.5" />
-                    Ajustar precios (%)
+                    <span className="sm:hidden">Precios (%)</span>
+                    <span className="hidden sm:inline">Ajustar precios (%)</span>
                   </button>
-                </>
+                </div>
               )}
             </div>
 
@@ -1217,7 +1221,81 @@ export default function CartaAdminPage() {
                 ? 'Todavía no cargaste productos en tu Carta Digital.'
                 : 'No se encontraron productos con ese filtro o búsqueda.'}
             </div>
-          ) : viewMode === 'list' ? (
+          ) : (
+            <>
+            {/* Vista Mobile: SIEMPRE lista compacta y limpia (sin tarjetas) */}
+            <div className="sm:hidden bg-navy-light border border-ivory/10 rounded-2xl divide-y divide-ivory/10 overflow-hidden">
+              {filteredItems.map((item) => {
+                const isOutOfStock = !item.isAvailable || (item.trackMenuStock && (item.menuStock ?? 0) <= 0 && !item.allowNegativeMenuStock);
+                const dp = item.sellByWeight
+                  ? computeDisplayPrice(item.price, item.unit, item.priceDisplayQty, item.priceDisplayUnit)
+                  : null;
+                return (
+                  <div
+                    key={item.id}
+                    className={clsx('px-3 py-2.5 flex items-center justify-between gap-2.5', isOutOfStock && 'opacity-60')}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1" onClick={() => openEditDish(item)}>
+                      <MediaThumbnail
+                        src={item.imageUrl}
+                        alt={item.name}
+                        kind="dish"
+                        aspect="4/3"
+                        dimmed={isOutOfStock}
+                        className="w-11 rounded-lg shrink-0"
+                        iconClassName="w-4 h-4"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-ivory truncate">{item.name}</p>
+                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                          <span className="text-xs font-extrabold text-gold tabular-nums">
+                            {fmtARS(dp ? dp.displayPrice : item.price)}
+                            {item.sellByWeight && <span className="text-[10px] text-ivory/50">/{dp ? dp.unitLabel : (item.unit || 'kg')}</span>}
+                          </span>
+                          {item.category && (
+                            <span className="text-[10px] text-ivory/45 truncate max-w-[90px]">· {item.category.name}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleDishAvailable(item)}
+                        className={clsx(
+                          'px-2 py-1 rounded-lg text-[10px] font-bold border',
+                          !isOutOfStock
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : 'bg-red-500/15 text-red-300 border-red-500/30',
+                        )}
+                      >
+                        {!isOutOfStock ? 'Disp.' : 'Agot.'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditDish(item)}
+                        aria-label="Editar plato"
+                        className="p-1.5 rounded-lg bg-white/5 border border-ivory/10 text-ivory/75 hover:text-gold"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteDish(item)}
+                        aria-label="Eliminar plato"
+                        className="p-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Vista Tablet/Desktop: respeta el toggle Lista / Tarjetas */}
+            <div className="hidden sm:block">
+            {viewMode === 'list' ? (
             <div className="bg-navy-light border border-ivory/10 rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -1569,6 +1647,9 @@ export default function CartaAdminPage() {
               );
             })}
           </div>
+            )}
+            </div>
+            </>
           )}
         </div>
         );

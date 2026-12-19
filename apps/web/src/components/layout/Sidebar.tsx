@@ -39,6 +39,7 @@ import {
   LayoutGrid,
   Armchair,
   Building2,
+  X,
 } from 'lucide-react';
 import { useAuth, type AuthSubscription } from '@/context/AuthContext';
 import { clsx } from 'clsx';
@@ -315,10 +316,10 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       <aside
         data-tour="sidebar"
         className={clsx(
-          'flex flex-col bg-navy-light/95 border-r border-ivory/10 relative transition-all duration-200',
+          'flex flex-col bg-navy-light/95 border-r border-ivory/10 transition-all duration-200',
           collapsed ? 'w-64 md:w-[76px]' : 'w-64',
           'md:relative md:flex md:flex-shrink-0',
-          isOpen ? 'fixed inset-y-0 left-0 z-50 shadow-2xl' : 'hidden md:flex',
+          isOpen ? 'fixed inset-y-0 left-0 z-50 shadow-2xl md:relative' : 'hidden md:relative md:flex',
         )}
       >
         {/* Brand + Collapse Toggle */}
@@ -346,6 +347,14 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               </Link>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar menú"
+            className="md:hidden inline-flex items-center justify-center p-2 rounded-xl text-ivory/55 hover:text-ivory hover:bg-white/10 transition-colors flex-shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={toggleCollapsed}

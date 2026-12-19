@@ -19,6 +19,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-19
 
+### `fix(mobile/carta/sidebar)` (00:45) — Carta Digital QR mobile-first (solo modo lista compacto) y fix del Sidebar superpuesto en mobile
+- **Fix del Sidebar mobile (`Sidebar.tsx`):** Eliminado el conflicto Tailwind `relative` vs `fixed` en el `<aside>` que hacía que al abrir el menú lateral en mobile empujara el Topbar y dejara el botón hamburguesa montado sobre los íconos superiores; agregado botón `×` de cierre dentro del Sidebar en mobile.
+- **Carta Digital QR limpia en mobile (`carta/page.tsx`):** En pantallas `< sm` se ocultan los controles de escritorio (selector de orden y toggle Tarjetas/Lista), los 3 tabs quedan en 1 sola fila compacta, `Importar` y `Precios (%)` en 2 columnas juntas y los platos se muestran **siempre en modo lista compacto** (sin tarjetas ni scroll horizontal).
+- **Archivos:** `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `CHANGELOG.md`.
+
 ### `style(currency)` (00:38) — Fix visual de label Precio + selector de moneda y remoción de banner de referencia en Carta Pública
 - **Alineación en 1 línea (`carta/page.tsx`, `inventory/page.tsx`):** Simplificado el label a `Precio *` / `Precio / kg *` con `whitespace-nowrap` para evitar el quiebre en 3 líneas junto al selector `ARS | USD | EUR`.
 - **Carta Pública más limpia (`carta/[slug]/page.tsx`):** Eliminado el cartel de referencia de cotización debajo de la barra de búsqueda al cambiar de moneda.
