@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `style(carta-publica)` (17:42) — Modal de detalle de plato en 2 columnas (imagen a la izquierda, opciones + botón fijo a la derecha)
+- **Entra completo en 1 viewport (`apps/web/src/app/carta/[slug]/page.tsx`):** En escritorio/tablet (`md:flex-row`, `md:max-w-3xl`) la foto queda a la izquierda (`md:w-[44%]`) y los detalles, modificadores y aclaraciones a la derecha con footer fijo de Cantidad + **Agregar**. En mobile la imagen se compacta (`h-44` con foto / `h-24` sin foto) manteniendo siempre el botón **Agregar** visible sin cortarse.
+- **Archivos:** `apps/web/src/app/carta/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(modifiers/vk)` (17:39) — Evitar superposición de calculadora flotante sobre el precio extra en Modificadores
 - **Sin solapamiento (`RecipeModifiersEditor.tsx`):** Agregado `data-vk-inline="true"` y simplificado el placeholder a `0` en el campo de precio extra (`+$`) para que el botón flotante de `VirtualKeyboard` no tape los números al enfocar el input.
 - **Archivos:** `apps/web/src/components/products/RecipeModifiersEditor.tsx`, `CHANGELOG.md`.

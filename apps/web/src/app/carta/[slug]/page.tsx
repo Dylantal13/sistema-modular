@@ -1293,26 +1293,35 @@ export default function PublicCartaPage() {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 80, opacity: 0 }}
               transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-              className="w-full max-w-md bg-navy-light border border-ivory/15 rounded-t-3xl sm:rounded-3xl overflow-hidden max-h-[92vh] flex flex-col shadow-2xl"
+              className="relative w-full max-w-md md:max-w-3xl bg-navy-light border border-ivory/15 rounded-t-3xl sm:rounded-3xl overflow-hidden max-h-[88vh] flex flex-col md:flex-row shadow-2xl"
             >
-              {/* Foto grande */}
-              <div className="relative aspect-[4/3] bg-navy-muted flex-shrink-0 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setSelectedDish(null)}
+                aria-label="Cerrar detalle del plato"
+                className="absolute top-3 right-3 z-20 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/80 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              {/* Foto a la izquierda en escritorio / compacta arriba en mobile */}
+              <div
+                className={`relative bg-navy-muted flex-shrink-0 overflow-hidden md:w-[44%] md:h-auto md:min-h-[340px] ${
+                  selectedDish.imageUrl ? 'h-44 sm:h-48' : 'h-24 sm:h-28'
+                }`}
+              >
                 {selectedDish.imageUrl ? (
                   <img src={selectedDish.imageUrl} alt={selectedDish.name} className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gold/15 to-navy">
-                    <ChefHat className="w-14 h-14 text-gold/35" />
+                    <ChefHat className="w-12 h-12 text-gold/35" />
                   </div>
                 )}
-                <button
-                  onClick={() => setSelectedDish(null)}
-                  className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/80"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
 
-              <div className="p-5 overflow-y-auto space-y-4">
+              {/* Contenido a la derecha con footer fijo */}
+              <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+              <div className="flex-1 p-4 sm:p-5 overflow-y-auto space-y-3.5">
                 <div>
                   <div className="flex items-center gap-1.5 flex-wrap mb-1">
                     {selectedDish.category && (
@@ -1479,12 +1488,14 @@ export default function PublicCartaPage() {
                     value={dishNotes}
                     onChange={(e) => setDishNotes(e.target.value)}
                     placeholder="ej: Quiero a medio hacer, sin cebolla, aderezo aparte..."
-                    className="w-full bg-white/5 border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2.5 text-sm text-ivory placeholder-ivory/35 outline-none resize-none"
+                    className="w-full bg-white/5 border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2 text-sm text-ivory placeholder-ivory/35 outline-none resize-none"
                   />
                 </div>
+              </div>
 
-                {/* Cantidad + Agregar */}
-                <div className="flex items-center gap-3 pt-2">
+              {/* Pie fijo inferior: Cantidad + Agregar siempre visible en 1 viewport */}
+              <div className="flex-shrink-0 border-t border-ivory/10 px-4 sm:px-5 py-3 bg-navy-light">
+                <div className="flex items-center gap-3">
                   {!selectedDish.sellByWeight && (
                     <div className="flex items-center gap-2 bg-white/5 border border-ivory/15 rounded-xl p-1">
                       <button
@@ -1535,6 +1546,7 @@ export default function PublicCartaPage() {
                           })()}
                   </button>
                 </div>
+              </div>
               </div>
             </motion.div>
           </div>
