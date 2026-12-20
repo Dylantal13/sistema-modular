@@ -19,7 +19,7 @@ const PUBLIC_PATHS = [
 const PUBLIC_PLATFORM_PATHS = ['/platform/login'];
 
 /** Rutas que SIEMPRE son accesibles (assets, PWA, etc.) */
-const ALWAYS_ALLOWED = ['/_next', '/favicon.ico', '/api', '/icons', '/screenshots', '/manifest.webmanifest', '/sw.js', '/offline'];
+const ALWAYS_ALLOWED = ['/_next', '/favicon.ico', '/api', '/icons', '/screenshots', '/manifest.webmanifest', '/sw.js', '/offline', '/403', '/401'];
 const STATIC_ASSET_RE = /\.(png|jpe?g|gif|webp|svg|ico|js|css|json|webmanifest|woff2?|ttf|map)$/i;
 
 export function middleware(request: NextRequest) {
