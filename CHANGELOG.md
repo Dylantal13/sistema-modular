@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `refactor(pricing/login)` (19:39) — Eliminar `/pricing` duplicado (redirige a `/#planes` en la Landing) y quitar ícono de estrellita en `/login`
+- **Única fuente de precios en la Landing (`pricing/page.tsx`, `page.tsx`, `login/page.tsx`, `signup/page.tsx`):** Reemplazada la pantalla duplicada `/pricing` por una redirección directa a `/#planes`, actualizados todos los botones de planes para apuntar a `#planes` / `/#planes` y agregado `scroll-mt-20` en la sección `#planes` para que el título quede centrado debajo del header.
+- **Limpieza visual en `/login` (`login/page.tsx`):** Eliminado el ícono `Sparkles` del badge *"Demo en vivo · Sin registro"*.
+- **Archivos:** `apps/web/src/app/pricing/page.tsx`, `apps/web/src/app/page.tsx`, `apps/web/src/app/login/page.tsx`, `apps/web/src/app/signup/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(ux/theme/auth)` (19:30) — Modo Claro exclusivo para el panel del comercio, switches directos en POS Settings, Asistente actualizado y nuevo flujo Landing → Demos (/login) → Planes (/pricing)
 - **Aislamiento de Modo Claro (`theme-scope.ts`, `ThemeContext.tsx`, `layout.tsx`, `page.tsx`):** El tema Claro elegido por cada usuario solo se aplica dentro de su panel autenticado; la Landing (`/`), `/login`, `/signup`, `/pricing`, `/pos/[rubro]`, `/platform/*` y páginas públicas/de error permanecen siempre en Modo Oscuro (removiendo además el botón de cambio de tema de la navbar de la Landing).
 - **Funciones del POS y Carta más limpias (`HardwareOperationsCard.tsx`):** Eliminado el encabezado duplicado y el botón redundante *"Abrir en Asistente"* dentro de *Funciones del POS y Carta*; **Modificadores y adicionales** y **Peso fraccionado y Balanzas** pasan a tener switch directo en la tarjeta (sin abrir submenú para activar/desactivar, conservando acceso *"Probar etiqueta"* cuando balanzas está activo) y aviso claro de que desactivar funciones nunca borra datos guardados.

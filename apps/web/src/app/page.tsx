@@ -322,12 +322,12 @@ export default function LandingPage() {
           </nav>
 
           <div className="hidden md:flex items-center gap-2.5">
-            <Link
-              href="/pricing"
+            <a
+              href="#planes"
               className="text-sm font-medium text-ivory/75 hover:text-ivory px-3.5 py-2 rounded-xl hover:bg-ivory/5 transition-colors"
             >
               Ver planes
-            </Link>
+            </a>
             <Link
               href="/login"
               className="inline-flex items-center gap-1.5 text-sm font-semibold bg-gold hover:bg-gold-light text-navy px-4 py-2 rounded-xl transition-all shadow-lg shadow-gold/20 active:scale-95"
@@ -363,7 +363,7 @@ export default function LandingPage() {
                 <Link href="/pos-por-rubro" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Rubros</Link>
                 <a href="#faq" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">FAQ</a>
                 <div className="grid grid-cols-2 gap-2 pt-3 mt-1 border-t border-ivory/10">
-                  <Link href="/pricing" className="text-center py-2.5 rounded-xl bg-ivory/5 text-ivory font-medium">Ver planes</Link>
+                  <a href="#planes" onClick={() => setMobileMenu(false)} className="text-center py-2.5 rounded-xl bg-ivory/5 text-ivory font-medium">Ver planes</a>
                   <Link href="/login" className="text-center py-2.5 rounded-xl bg-gold text-navy font-semibold">Probar demo</Link>
                 </div>
               </div>
@@ -415,12 +415,12 @@ export default function LandingPage() {
                 Probar demo en vivo
                 <ArrowRight className="w-4 h-4" />
               </Link>
-              <Link
-                href="/pricing"
+              <a
+                href="#planes"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-navy-light hover:bg-navy-muted border border-ivory/15 text-ivory font-semibold text-sm transition-all"
               >
                 Ver planes y precios
-              </Link>
+              </a>
             </motion.div>
           </div>
 
@@ -488,7 +488,7 @@ export default function LandingPage() {
       </section>
 
       {/* ═══ PLANES DINÁMICOS ═══ */}
-      <section id="planes" className="py-20">
+      <section id="planes" className="py-20 scroll-mt-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="text-center max-w-2xl mx-auto mb-10">
             <h2 className="text-3xl sm:text-4xl font-extrabold text-ivory tracking-tight">
@@ -717,12 +717,12 @@ export default function LandingPage() {
             >
               Probar demo en vivo <ArrowRight className="w-4 h-4" />
             </Link>
-            <Link
-              href="/pricing"
+            <a
+              href="#planes"
               className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-navy hover:bg-navy-muted border border-ivory/15 text-ivory font-semibold text-sm transition-all"
             >
               Ver planes
-            </Link>
+            </a>
             <a
               href={SALES_WA}
               target="_blank"

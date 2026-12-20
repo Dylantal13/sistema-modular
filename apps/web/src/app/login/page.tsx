@@ -3,7 +3,7 @@
 import { useState, useEffect, FormEvent, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, AlertCircle, Hash, UtensilsCrossed, Wrench, Scissors, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, AlertCircle, Hash, UtensilsCrossed, Wrench, Scissors } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
 import { useAuth } from '@/context/AuthContext';
 import { PwaInstallButton } from '@/components/pwa/PwaInstallButton';
@@ -153,7 +153,7 @@ export default function LoginPage() {
             Volver al inicio
           </Link>
           <Link
-            href="/pricing"
+            href="/#planes"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold hover:text-gold-light transition-colors px-3 py-1.5 rounded-xl bg-gold/10 hover:bg-gold/15 border border-gold/25"
           >
             Ver planes y precios
@@ -300,8 +300,8 @@ export default function LoginPage() {
           <div className="lg:col-span-5 bg-gradient-to-b from-gold/10 via-navy-light to-navy-light border border-gold/30 rounded-2xl shadow-2xl shadow-black/40 p-6 flex flex-col justify-between gap-5">
             <div className="space-y-4">
               <div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gold/15 border border-gold/30 text-[10px] font-extrabold uppercase tracking-wider text-gold">
-                  <Sparkles className="w-3 h-3" /> Demo en vivo · Sin registro
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-gold/15 border border-gold/30 text-[10px] font-extrabold uppercase tracking-wider text-gold">
+                  Demo en vivo · Sin registro
                 </span>
                 <h2 className="text-lg font-extrabold text-ivory mt-2.5 leading-tight">
                   Probá Prisma POS en 1 clic
@@ -358,7 +358,7 @@ export default function LoginPage() {
                 ¿Querés activar Prisma POS en tu negocio?
               </p>
               <Link
-                href="/pricing"
+                href="/#planes"
                 className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gold/15 hover:bg-gold hover:text-navy border border-gold/40 text-gold text-xs font-extrabold transition-all"
               >
                 Elegir mi plan y contratar

@@ -53,10 +53,10 @@ function SignupPage() {
   const searchParams = useSearchParams();
   const preselectedPlan = (searchParams.get('plan') || '').toUpperCase();
 
-  // Si alguien entra a /signup sin haber elegido plan, lo llevamos a /pricing
+  // Si alguien entra a /signup sin haber elegido plan, lo llevamos a la sección de planes en la landing
   useEffect(() => {
     if (!preselectedPlan) {
-      router.replace('/pricing');
+      router.replace('/#planes');
     }
   }, [preselectedPlan, router]);
 
@@ -343,7 +343,7 @@ function SignupPage() {
         {/* Top bar */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <Link
-            href="/pricing"
+            href="/#planes"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/65 hover:text-gold transition-colors px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
