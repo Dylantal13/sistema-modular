@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `style(settings/pos)` (16:54) — Grilla simétrica de tarjetitas clickeables con modal de configuración en Funciones del POS y Carta
+- **Cero espacios vacíos y altura uniforme (`HardwareOperationsCard.tsx`):** Reemplazadas las cajas expandibles de altura desigual en *Funciones del POS y Carta* por una grilla pareja de 6 tarjetitas (`grid-cols-1 sm:grid-cols-2 lg:grid-cols-3`, `min-h-[156px]`) con ícono, badge de estado (*Activo* / *Conectado* / *Inactivo* / *Plan*), resumen corto y botón **Configurar →**. Al hacer clic se abre un modal centrado exclusivo para esa función con guardado directo (*Guardar y cerrar*).
+- **Archivos:** `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `CHANGELOG.md`.
+
 ### `feat(pos/mp-qr)` (16:52) — Botón directo `QR MP` en el panel de medios de pago del Ticket de Venta (POS)
 - **Acceso visible al cobro con Mercado Pago (`apps/web/src/app/(dashboard)/pos/page.tsx`):** Agregado el botón **`QR MP`** directamente junto a *Efectivo*, *Tarjeta* y *Transferencia* (tanto en modo escritorio como en modo Tablet) cuando `mpPointEnabled` está activo, abriendo al instante el modal de QR dinámico de Mercado Pago con validación de conectividad.
 - **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.

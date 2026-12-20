@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import {
   Wallet, Monitor, Scale, Plus, ChefHat, QrCode, Printer,
-  Save, Loader2, ExternalLink, Trash2, CheckCircle2, Info, Sparkles, DollarSign, RefreshCw, Globe, Gauge,
+  Save, Loader2, ExternalLink, Trash2, CheckCircle2, Info, Sparkles, DollarSign, RefreshCw, Globe, Gauge, X, ChevronRight, SlidersHorizontal,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -61,6 +61,9 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
   } | null>(null);
   const [mpConnecting, setMpConnecting] = useState(false);
   const [mpDisconnecting, setMpDisconnecting] = useState(false);
+  const [activePosModal, setActivePosModal] = useState<
+    'scale' | 'modifiers' | 'recipes' | 'mp' | 'sectors' | 'currency' | null
+  >(null);
   const [multiCurrencyEnabled, setMultiCurrencyEnabled] = useState(Boolean(tenant?.multiCurrencyEnabled));
   const [usdRateMode, setUsdRateMode] = useState<'BLUE_VENTA' | 'OFICIAL_VENTA' | 'MEP_VENTA' | 'MANUAL'>(
     (tenant?.usdRateMode as any) || 'BLUE_VENTA',
@@ -119,6 +122,7 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
       const params = new URLSearchParams(window.location.search);
       if (params.get('mp_connected') === '1') {
         toast.success('Cuenta de Mercado Pago conectada correctamente para cobros con QR');
+        setActivePosModal('mp');
         refreshSession().catch(() => {});
         params.delete('mp_connected');
         const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
@@ -440,422 +444,622 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
         </div>
         )}
 
-        {/* 3. Balanzas y venta por peso (solo en Funciones del POS y Carta) */}
+        {/* 3..8. Grilla uniforme de tarjetitas clickeables para Funciones del POS y Carta */}
         {showPos && (
-        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <Scale className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-bold text-ivory">Venta por peso fraccionado (kg/gr) y Balanzas</p>
-                <p className="text-xs text-ivory/55 mt-0.5">
-                  Permite vender productos por kg/gr/lt, calcular por importe en el POS, leer etiquetas EAN-13 de balanza (<code>20xxxxx</code> / <code>21xxxxx</code>) y conectar balanza por USB/Serial.
-                </p>
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={weighingScaleEnabled}
-              onChange={(e) => setWeighingScaleEnabled(e.target.checked)}
-              className="w-4 h-4 accent-gold cursor-pointer mt-1"
-            />
-          </div>
-          {weighingScaleEnabled && (
-            <div className="pl-6 pt-2.5 border-t border-ivory/10 space-y-2">
-              <p className="text-xs font-semibold text-ivory/75">Probador rápido de etiqueta EAN-13 de balanza (Systel / Kretz):</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  value={testBarcode}
-                  onChange={(e) => setTestBarcode(e.target.value)}
-                  placeholder="2000123002504"
-                  className="w-44 bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs font-mono text-ivory outline-none focus:border-gold"
-                />
-                {parsedTest ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 rounded-lg">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    PLU: <strong>{parsedTest.plu}</strong> · {parsedTest.mode === 'WEIGHT' ? `${parsedTest.weightKg} kg` : `$${parsedTest.totalPrice}`}
-                  </span>
-                ) : (
-                  <span className="text-xs text-ivory/45">Ingresá 13 dígitos comenzando con 20 (peso) o 21 (importe)</span>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-        )}
-
-        {/* 4. Modificadores con precio */}
-        {showPos && (
-        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 flex items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <Plus className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-sm font-bold text-ivory flex items-center gap-2 flex-wrap">
-                Modificadores y adicionales con precio
-                {!canPlusOps && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gold/15 text-gold border border-gold/35">Plan Plus+</span>
-                )}
-              </p>
-              <p className="text-xs text-ivory/55 mt-0.5">
-                Habilita grupos de opciones por plato (ej: guarniciones, tamaños, extras con costo) en Carta Digital QR y POS.
-              </p>
-            </div>
-          </div>
-          <input
-            type="checkbox"
-            disabled={!canPlusOps}
-            checked={canPlusOps && modifiersEnabled}
-            onChange={(e) => setModifiersEnabled(e.target.checked)}
-            className="w-4 h-4 accent-gold cursor-pointer mt-1 disabled:opacity-40 disabled:cursor-not-allowed"
-          />
-        </div>
-        )}
-
-        {/* 5. Recetas / Escandallos */}
-        {showPos && (
-        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <ChefHat className="w-4 h-4 text-orange-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-bold text-ivory flex items-center gap-2 flex-wrap">
-                  Recetas / Escandallos (descuento automático de insumos)
-                  {!canPlusOps && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gold/15 text-gold border border-gold/35">Plan Plus+</span>
-                  )}
-                </p>
-                <p className="text-xs text-ivory/55 mt-0.5">
-                  Vinculá platos con insumos del Inventario para calcular costo real/margen y descontar stock automáticamente al vender.
-                </p>
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              disabled={!canPlusOps}
-              checked={canPlusOps && recipesEnabled}
-              onChange={(e) => setRecipesEnabled(e.target.checked)}
-              className="w-4 h-4 accent-gold cursor-pointer mt-1 disabled:opacity-40 disabled:cursor-not-allowed"
-            />
-          </div>
-          {recipesEnabled && (
-            <div className="pl-6 pt-2.5 border-t border-ivory/10 space-y-2">
-              <p className="text-xs font-bold text-ivory/80 flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5 text-gold" /> Política cuando falta stock de un insumo:
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="xl:col-span-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {[
+              {
+                key: 'scale' as const,
+                title: 'Peso fraccionado y Balanzas',
+                desc: 'Vendé por kg/gr/lt, calculá por importe y leé etiquetas EAN-13 o balanzas USB/Serial.',
+                icon: Scale,
+                iconCls: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+                active: weighingScaleEnabled,
+                lockedLabel: null as string | null,
+                statusLabel: weighingScaleEnabled ? 'Activo' : 'Inactivo',
+                meta: weighingScaleEnabled ? 'EAN-13 · USB / Serial' : 'Tocá para activar',
+              },
+              {
+                key: 'modifiers' as const,
+                title: 'Modificadores y adicionales',
+                desc: 'Grupos de opciones por plato (guarniciones, tamaños y extras con costo) en Carta y POS.',
+                icon: Plus,
+                iconCls: 'bg-violet-500/15 text-violet-400 border-violet-500/30',
+                active: canPlusOps && modifiersEnabled,
+                lockedLabel: !canPlusOps ? 'Plan Plus+' : null,
+                statusLabel: !canPlusOps ? 'Plan Plus+' : modifiersEnabled ? 'Activo' : 'Inactivo',
+                meta: modifiersEnabled ? 'Opciones habilitadas' : 'Tocá para configurar',
+              },
+              {
+                key: 'recipes' as const,
+                title: 'Recetas / Escandallos',
+                desc: 'Vinculá platos con insumos para calcular costo real y descontar stock al vender.',
+                icon: ChefHat,
+                iconCls: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
+                active: canPlusOps && recipesEnabled,
+                lockedLabel: !canPlusOps ? 'Plan Plus+' : null,
+                statusLabel: !canPlusOps ? 'Plan Plus+' : recipesEnabled ? 'Activo' : 'Inactivo',
+                meta: recipesEnabled
+                  ? allowNegativeRecipeStock
+                    ? 'Permite stock negativo'
+                    : 'Bloquea sin insumo'
+                  : 'Tocá para configurar',
+              },
+              {
+                key: 'mp' as const,
+                title: 'QR dinámico / Mercado Pago',
+                desc: 'Generá el QR exacto desde el POS y el Visor Cliente con confirmación automática.',
+                icon: QrCode,
+                iconCls: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
+                active: canMpPoint && mpPointEnabled,
+                lockedLabel: !canMpPoint ? 'Plan Pro' : null,
+                statusLabel: !canMpPoint
+                  ? 'Plan Pro'
+                  : mpStatus?.connected
+                    ? 'Conectado'
+                    : mpPointEnabled
+                      ? 'Modo prueba'
+                      : 'Inactivo',
+                meta: mpStatus?.connected
+                  ? mpStatus.mpAccountEmail || `Caja ${mpStatus.mpPosId || 'auto'}`
+                  : mpPointEnabled
+                    ? 'Vinculá tu cuenta en 1 clic'
+                    : 'Tocá para conectar',
+              },
+              {
+                key: 'sectors' as const,
+                title: 'Sectores de comanda',
+                desc: 'Separá comandas e impresión por sector (Cocina, Barra, Parrilla, Cafetería).',
+                icon: Printer,
+                iconCls: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+                active: sectors.length > 0,
+                lockedLabel: null,
+                statusLabel: sectors.length > 0 ? `${sectors.length} sector${sectors.length === 1 ? '' : 'es'}` : 'Opcional',
+                meta:
+                  sectors.length > 0
+                    ? sectors.slice(0, 3).map((s) => s.name).join(' · ')
+                    : 'Sin sectores creados',
+              },
+              {
+                key: 'currency' as const,
+                title: 'Precios en USD / EUR',
+                desc: 'Cargá precios en moneda extranjera con conversión automática y selector en Carta Pública.',
+                icon: DollarSign,
+                iconCls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+                active: multiCurrencyEnabled || publicCurrencySwitcher,
+                lockedLabel: null,
+                statusLabel: multiCurrencyEnabled ? 'Activo' : publicCurrencySwitcher ? 'Solo Carta' : 'Inactivo',
+                meta: multiCurrencyEnabled
+                  ? `${usdRateMode === 'BLUE_VENTA' ? 'Blue Venta' : usdRateMode === 'OFICIAL_VENTA' ? 'Oficial' : usdRateMode === 'MEP_VENTA' ? 'MEP' : 'Manual'}${currencyRoundTo ? ` · Red. $${currencyRoundTo}` : ''}`
+                  : 'Cotización automática horaria',
+              },
+            ].map((card) => {
+              const CardIcon = card.icon;
+              return (
                 <button
+                  key={card.key}
                   type="button"
-                  onClick={() => setAllowNegativeRecipeStock(true)}
-                  className={`text-left p-3 rounded-xl border text-xs transition-colors ${
-                    allowNegativeRecipeStock ? 'bg-gold/15 border-gold text-ivory' : 'bg-navy border-ivory/10 text-ivory/60'
+                  onClick={() => setActivePosModal(card.key)}
+                  className={`group text-left rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all h-full min-h-[156px] ${
+                    card.active
+                      ? 'bg-navy/80 border-gold/35 hover:border-gold/70 shadow-sm'
+                      : 'bg-navy/50 border-ivory/10 hover:border-ivory/25 hover:bg-navy/70'
                   }`}
                 >
-                  <p className="font-bold">Permitir vender en negativo (Recomendado)</p>
-                  <p className="text-[11px] opacity-75 mt-0.5">No frena la caja en hora pico; descuenta el insumo y dispara alerta para reponer.</p>
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className={`w-9 h-9 rounded-xl border flex items-center justify-center flex-shrink-0 ${card.iconCls}`}>
+                        <CardIcon className="w-4 h-4" />
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${
+                          card.lockedLabel
+                            ? 'bg-purple-500/15 text-purple-300 border-purple-500/35'
+                            : card.statusLabel === 'Conectado'
+                              ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35'
+                              : card.active
+                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                : 'bg-white/5 text-ivory/50 border-ivory/15'
+                        }`}
+                      >
+                        {card.statusLabel}
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-ivory group-hover:text-gold transition-colors leading-snug">
+                        {card.title}
+                      </p>
+                      <p className="text-xs text-ivory/55 mt-1 line-clamp-2 leading-relaxed">
+                        {card.desc}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-ivory/10 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-ivory/55 truncate">{card.meta}</span>
+                    <span className="inline-flex items-center gap-0.5 font-bold text-gold group-hover:translate-x-0.5 transition-transform flex-shrink-0">
+                      Configurar
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Modal enfocado de configuración por tarjeta (evita deformar la grilla) */}
+        {showPos && activePosModal && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+            onClick={() => setActivePosModal(null)}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div
+              className="w-full max-w-xl rounded-2xl border border-ivory/15 bg-navy-light p-5 sm:p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-ivory/10">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center text-gold flex-shrink-0">
+                    <SlidersHorizontal className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-ivory">
+                      {activePosModal === 'scale' && 'Venta por peso fraccionado y Balanzas'}
+                      {activePosModal === 'modifiers' && 'Modificadores y adicionales con precio'}
+                      {activePosModal === 'recipes' && 'Recetas / Escandallos (descuento de insumos)'}
+                      {activePosModal === 'mp' && 'Cobro con QR dinámico / Mercado Pago'}
+                      {activePosModal === 'sectors' && 'Sectores de comanda (Cocina / Barra)'}
+                      {activePosModal === 'currency' && 'Precios en USD / EUR y Carta Pública'}
+                    </h3>
+                    <p className="text-xs text-ivory/55">
+                      Activá o ajustá esta función y guardá los cambios al finalizar.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActivePosModal(null)}
+                  aria-label="Cerrar"
+                  className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Contenido según la tarjeta elegida */}
+              {activePosModal === 'scale' && (
+                <div className="space-y-4">
+                  <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-navy/70 border border-ivory/10 cursor-pointer">
+                    <div>
+                      <p className="text-sm font-bold text-ivory">Habilitar venta por peso y balanzas</p>
+                      <p className="text-xs text-ivory/55 mt-0.5">
+                        Permite vender por kg/gr/lt, calcular por importe y leer etiquetas EAN-13 (<code>20xxxxx</code> / <code>21xxxxx</code>).
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={weighingScaleEnabled}
+                      onChange={(e) => setWeighingScaleEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-gold cursor-pointer flex-shrink-0"
+                    />
+                  </label>
+
+                  {weighingScaleEnabled && (
+                    <div className="p-3.5 rounded-xl bg-navy/50 border border-ivory/10 space-y-2.5">
+                      <p className="text-xs font-semibold text-ivory/80">
+                        Probador rápido de etiqueta EAN-13 (Systel / Kretz):
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          value={testBarcode}
+                          onChange={(e) => setTestBarcode(e.target.value)}
+                          placeholder="2000123002504"
+                          className="w-44 bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs font-mono text-ivory outline-none focus:border-gold"
+                        />
+                        {parsedTest ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 rounded-lg">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            PLU: <strong>{parsedTest.plu}</strong> · {parsedTest.mode === 'WEIGHT' ? `${parsedTest.weightKg} kg` : `$${parsedTest.totalPrice}`}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-ivory/45">Ingresá 13 dígitos comenzando con 20 (peso) o 21 (importe)</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activePosModal === 'modifiers' && (
+                <div className="space-y-3">
+                  <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-navy/70 border border-ivory/10 cursor-pointer">
+                    <div>
+                      <p className="text-sm font-bold text-ivory flex items-center gap-2">
+                        Habilitar modificadores con precio
+                        {!canPlusOps && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gold/15 text-gold border border-gold/35">Plan Plus+</span>
+                        )}
+                      </p>
+                      <p className="text-xs text-ivory/55 mt-0.5">
+                        Sumá grupos de opciones por plato (guarniciones, puntos de cocción, tamaños y extras con costo adicional) tanto en POS como en Carta Digital QR.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      disabled={!canPlusOps}
+                      checked={canPlusOps && modifiersEnabled}
+                      onChange={(e) => setModifiersEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-gold cursor-pointer flex-shrink-0 disabled:opacity-40"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {activePosModal === 'recipes' && (
+                <div className="space-y-4">
+                  <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-navy/70 border border-ivory/10 cursor-pointer">
+                    <div>
+                      <p className="text-sm font-bold text-ivory flex items-center gap-2">
+                        Habilitar Recetas / Escandallos
+                        {!canPlusOps && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gold/15 text-gold border border-gold/35">Plan Plus+</span>
+                        )}
+                      </p>
+                      <p className="text-xs text-ivory/55 mt-0.5">
+                        Vinculá platos con insumos del Inventario para calcular costo real y descontar stock automáticamente al vender.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      disabled={!canPlusOps}
+                      checked={canPlusOps && recipesEnabled}
+                      onChange={(e) => setRecipesEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-gold cursor-pointer flex-shrink-0 disabled:opacity-40"
+                    />
+                  </label>
+
+                  {canPlusOps && recipesEnabled && (
+                    <div className="space-y-2.5">
+                      <p className="text-xs font-bold text-ivory/80 flex items-center gap-1.5">
+                        <Info className="w-3.5 h-3.5 text-gold" /> Política cuando falta stock de un insumo:
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setAllowNegativeRecipeStock(true)}
+                          className={`text-left p-3 rounded-xl border text-xs transition-colors ${
+                            allowNegativeRecipeStock ? 'bg-gold/15 border-gold text-ivory' : 'bg-navy border-ivory/10 text-ivory/60'
+                          }`}
+                        >
+                          <p className="font-bold">Permitir vender en negativo (Recomendado)</p>
+                          <p className="text-[11px] opacity-75 mt-0.5">No frena la caja en hora pico; descuenta el insumo y dispara alerta.</p>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAllowNegativeRecipeStock(false)}
+                          className={`text-left p-3 rounded-xl border text-xs transition-colors ${
+                            !allowNegativeRecipeStock ? 'bg-gold/15 border-gold text-ivory' : 'bg-navy border-ivory/10 text-ivory/60'
+                          }`}
+                        >
+                          <p className="font-bold">Bloquear venta si falta insumo</p>
+                          <p className="text-[11px] opacity-75 mt-0.5">Control estricto: impide cobrar si un ingrediente llega a 0.</p>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activePosModal === 'mp' && (
+                <div className="space-y-4">
+                  <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-navy/70 border border-ivory/10 cursor-pointer">
+                    <div>
+                      <p className="text-sm font-bold text-ivory flex items-center gap-2">
+                        Activar botón QR Mercado Pago en el POS
+                        {!canMpPoint && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/35">Plan Pro</span>
+                        )}
+                      </p>
+                      <p className="text-xs text-ivory/55 mt-0.5">
+                        Genera un QR con el monto exacto en el Ticket de Venta y el Visor Cliente.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      disabled={!canMpPoint}
+                      checked={canMpPoint && mpPointEnabled}
+                      onChange={(e) => setMpPointEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-gold cursor-pointer flex-shrink-0 disabled:opacity-40"
+                    />
+                  </label>
+
+                  {canMpPoint && mpPointEnabled && (
+                    <div className="space-y-3">
+                      <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-xs min-w-0">
+                          {mpStatus?.connected ? (
+                            <>
+                              <p className="font-bold text-emerald-300 flex items-center gap-1.5">
+                                <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
+                                Mercado Pago conectado {mpStatus.mpAccountEmail ? `(${mpStatus.mpAccountEmail})` : ''}
+                              </p>
+                              <p className="text-[11px] text-ivory/55 mt-0.5">
+                                Sucursal: <strong className="text-ivory/80">{mpStatus.mpStoreId || mpStoreId || 'Automática'}</strong> · Caja QR: <strong className="text-ivory/80">{mpStatus.mpPosId || mpPosId || 'Automática'}</strong>
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="font-semibold text-ivory">
+                                Vinculá tu cuenta de Mercado Pago en 1 clic
+                              </p>
+                              <p className="text-[11px] text-ivory/55 mt-0.5">
+                                {mpStatus?.oauthConfigured === false
+                                  ? 'El servidor todavía no tiene cargadas las claves MP_CLIENT_ID y MP_CLIENT_SECRET (funciona en modo prueba local).'
+                                  : 'Prisma POS crea automáticamente tu sucursal y caja QR para cobrar con el monto exacto.'}
+                              </p>
+                            </>
+                          )}
+                        </div>
+
+                        {mpStatus?.connected ? (
+                          <button
+                            type="button"
+                            disabled={mpDisconnecting}
+                            onClick={handleDisconnectMp}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-bold disabled:opacity-50 transition-colors"
+                          >
+                            {mpDisconnecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                            Desconectar
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={mpConnecting || mpStatus?.oauthConfigured === false}
+                            onClick={handleConnectMp}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs disabled:opacity-50 transition-colors"
+                          >
+                            {mpConnecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ExternalLink className="w-3.5 h-3.5" />}
+                            Conectar con Mercado Pago
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-ivory/70 mb-1">External POS ID (opcional / automático)</label>
+                          <input
+                            value={mpPosId}
+                            onChange={(e) => setMpPosId(e.target.value)}
+                            placeholder="Se completa solo al conectar"
+                            className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Store ID (opcional / automático)</label>
+                          <input
+                            value={mpStoreId}
+                            onChange={(e) => setMpStoreId(e.target.value)}
+                            placeholder="Se completa solo al conectar"
+                            className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activePosModal === 'sectors' && (
+                <div className="space-y-3">
+                  <p className="text-xs text-ivory/65">
+                    Creá sectores para separar comandas e impresiones (ej: Cocina, Barra, Parrilla, Cafetería).
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {sectors.length === 0 ? (
+                      <span className="text-xs text-ivory/40">Todavía no creaste sectores.</span>
+                    ) : (
+                      sectors.map((s) => (
+                        <span
+                          key={s.id}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-ivory/15 text-xs font-semibold text-ivory"
+                        >
+                          {s.name}
+                          <button
+                            type="button"
+                            onClick={() => setSectors((prev) => prev.filter((x) => x.id !== s.id))}
+                            className="text-ivory/45 hover:text-red-400"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    <input
+                      value={newSectorName}
+                      onChange={(e) => setNewSectorName(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSector(); } }}
+                      placeholder="Ej: Cocina, Barra, Parrilla..."
+                      className="flex-1 bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
+                    />
+                    <button
+                      type="button"
+                      onClick={addSector}
+                      className="px-3.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-bold text-gold whitespace-nowrap"
+                    >
+                      + Agregar
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {activePosModal === 'currency' && (
+                <div className="space-y-4">
+                  <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-navy/70 border border-ivory/10 cursor-pointer">
+                    <div>
+                      <p className="text-sm font-bold text-ivory">Habilitar precios en USD / EUR</p>
+                      <p className="text-xs text-ivory/55 mt-0.5">
+                        Cargá productos en moneda extranjera con conversión automática a ARS según cotización del día.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={multiCurrencyEnabled}
+                      onChange={(e) => setMultiCurrencyEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-gold cursor-pointer flex-shrink-0"
+                    />
+                  </label>
+
+                  {(multiCurrencyEnabled || publicCurrencySwitcher) && (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Fuente de cotización USD</label>
+                          <CustomSelect
+                            value={usdRateMode}
+                            onChange={(val) => setUsdRateMode(val as any)}
+                            options={[
+                              { value: 'BLUE_VENTA', label: 'Dólar Blue (Venta)' },
+                              { value: 'OFICIAL_VENTA', label: 'Dólar Oficial (Venta)' },
+                              { value: 'MEP_VENTA', label: 'Dólar MEP (Venta)' },
+                              { value: 'MANUAL', label: 'Cotización manual' },
+                            ]}
+                            buttonClassName="py-1.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Redondeo en ARS</label>
+                          <CustomSelect
+                            value={String(currencyRoundTo)}
+                            onChange={(val) => setCurrencyRoundTo(Number(val))}
+                            options={[
+                              { value: '0', label: 'Exacto (sin redondeo)' },
+                              { value: '10', label: 'Múltiplos de $10' },
+                              { value: '50', label: 'Múltiplos de $50' },
+                              { value: '100', label: 'Múltiplos de $100' },
+                              { value: '500', label: 'Múltiplos de $500' },
+                            ]}
+                            buttonClassName="py-1.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-ivory/70 mb-1">
+                            1 USD en ARS {usdRateMode !== 'MANUAL' && <span className="text-emerald-400 font-normal">(auto)</span>}
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            step="any"
+                            disabled={usdRateMode !== 'MANUAL'}
+                            value={usdRateInput}
+                            onChange={(e) => setUsdRateInput(e.target.value)}
+                            placeholder="Se obtiene al guardar"
+                            className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs font-bold text-ivory tabular-nums outline-none focus:border-gold disabled:opacity-65"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-ivory/70 mb-1">
+                            1 EUR en ARS {usdRateMode !== 'MANUAL' && <span className="text-emerald-400 font-normal">(auto)</span>}
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            step="any"
+                            disabled={usdRateMode !== 'MANUAL'}
+                            value={eurRateInput}
+                            onChange={(e) => setEurRateInput(e.target.value)}
+                            placeholder="Se obtiene al guardar"
+                            className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs font-bold text-ivory tabular-nums outline-none focus:border-gold disabled:opacity-65"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <label className="flex items-center gap-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={publicCurrencySwitcher}
+                            onChange={(e) => setPublicCurrencySwitcher(e.target.checked)}
+                            className="w-4 h-4 accent-gold cursor-pointer"
+                          />
+                          <span className="text-xs text-ivory/85 flex items-center gap-1.5">
+                            <Globe className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                            <span>
+                              <strong>Selector ARS / USD / EUR en Carta Pública</strong>
+                            </span>
+                          </span>
+                        </label>
+
+                        {usdRateMode !== 'MANUAL' && (
+                          <button
+                            type="button"
+                            disabled={syncingCurrency}
+                            onClick={handleSyncCurrencyNow}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 disabled:opacity-50 transition-colors"
+                          >
+                            {syncingCurrency ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                            Actualizar cotización
+                          </button>
+                        )}
+                      </div>
+
+                      <p className="text-[11px] text-ivory/45">
+                        {usdRateMode !== 'MANUAL'
+                          ? 'Se actualiza automáticamente cada 1 hora (USD Blue Venta y Euro Blue Venta).'
+                          : 'Modo manual: los precios se recalculan al guardar la cotización.'}
+                        {tenant?.currencyRateUpdatedAt
+                          ? ` Última actualización: ${new Date(tenant.currencyRateUpdatedAt).toLocaleString('es-AR')}`
+                          : ''}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Pie del modal: Guardar y cerrar */}
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-ivory/10">
+                <button
+                  type="button"
+                  onClick={() => setActivePosModal(null)}
+                  className="px-3.5 py-2 rounded-xl border border-ivory/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-ivory/75 transition-colors"
+                >
+                  Cancelar
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAllowNegativeRecipeStock(false)}
-                  className={`text-left p-3 rounded-xl border text-xs transition-colors ${
-                    !allowNegativeRecipeStock ? 'bg-gold/15 border-gold text-ivory' : 'bg-navy border-ivory/10 text-ivory/60'
-                  }`}
+                  disabled={saving}
+                  onClick={async () => {
+                    await handleSave();
+                    setActivePosModal(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-50 transition-colors"
                 >
-                  <p className="font-bold">Bloquear venta si falta insumo</p>
-                  <p className="text-[11px] opacity-75 mt-0.5">Control estricto de inventario: impide cobrar si un ingrediente llega a 0.</p>
+                  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  Guardar y cerrar
                 </button>
               </div>
             </div>
-          )}
-        </div>
+          </div>
         )}
-
-        {/* 6. Mercado Pago QR / Point */}
-        {showPos && (
-        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <QrCode className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-bold text-ivory flex items-center gap-2 flex-wrap">
-                  Cobro con QR dinámico / Mercado Pago Point
-                  {!canMpPoint && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/35">Plan Pro</span>
-                  )}
-                </p>
-                <p className="text-xs text-ivory/55 mt-0.5">
-                  Genera un cobro con el monto exacto desde el POS y lo muestra en el Visor Cliente. Sin IDs configurados funciona en modo prueba local.
-                </p>
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              disabled={!canMpPoint}
-              checked={canMpPoint && mpPointEnabled}
-              onChange={(e) => setMpPointEnabled(e.target.checked)}
-              className="w-4 h-4 accent-gold cursor-pointer mt-1 disabled:opacity-40 disabled:cursor-not-allowed"
-            />
-          </div>
-          {mpPointEnabled && (
-            <div className="pl-6 pt-2.5 border-t border-ivory/10 space-y-3">
-              {/* Conexión OAuth en 1 clic */}
-              <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs min-w-0">
-                  {mpStatus?.connected ? (
-                    <>
-                      <p className="font-bold text-emerald-300 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
-                        Mercado Pago conectado {mpStatus.mpAccountEmail ? `(${mpStatus.mpAccountEmail})` : ''}
-                      </p>
-                      <p className="text-[11px] text-ivory/55 mt-0.5">
-                        Sucursal: <strong className="text-ivory/80">{mpStatus.mpStoreId || mpStoreId || 'Automática'}</strong> · Caja QR: <strong className="text-ivory/80">{mpStatus.mpPosId || mpPosId || 'Automática'}</strong>
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="font-semibold text-ivory">
-                        Vinculá tu cuenta de Mercado Pago en 1 clic
-                      </p>
-                      <p className="text-[11px] text-ivory/55 mt-0.5">
-                        {mpStatus?.oauthConfigured === false
-                          ? 'El servidor todavía no tiene cargadas las claves MP_CLIENT_ID y MP_CLIENT_SECRET (funciona en modo prueba local).'
-                          : 'Prisma POS crea automáticamente tu sucursal y caja QR para cobrar con el monto exacto.'}
-                      </p>
-                    </>
-                  )}
-                </div>
-
-                {mpStatus?.connected ? (
-                  <button
-                    type="button"
-                    disabled={mpDisconnecting}
-                    onClick={handleDisconnectMp}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-bold disabled:opacity-50 transition-colors"
-                  >
-                    {mpDisconnecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                    Desconectar
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={mpConnecting || mpStatus?.oauthConfigured === false}
-                    onClick={handleConnectMp}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs disabled:opacity-50 transition-colors"
-                  >
-                    {mpConnecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ExternalLink className="w-3.5 h-3.5" />}
-                    Conectar con Mercado Pago
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">External POS ID (opcional / automático)</label>
-                  <input
-                    value={mpPosId}
-                    onChange={(e) => setMpPosId(e.target.value)}
-                    placeholder="Se completa solo al conectar"
-                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Store ID (opcional / automático)</label>
-                  <input
-                    value={mpStoreId}
-                    onChange={(e) => setMpStoreId(e.target.value)}
-                    placeholder="Se completa solo al conectar"
-                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
         </div>
-        )}
 
-        {/* 7. Sectores de comanda (Cocina / Barra) */}
-        {showPos && (
-        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
-          <div>
-            <p className="text-sm font-bold text-ivory">Sectores de comanda (Cocina / Barra)</p>
-            <p className="text-xs text-ivory/55 mt-0.5">
-              Opcional: creá sectores para separar comandas de cocina, barra o parrilla.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {sectors.map((s) => (
-              <span
-                key={s.id}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-ivory/15 text-xs font-semibold text-ivory"
-              >
-                {s.name}
-                <button
-                  type="button"
-                  onClick={() => setSectors((prev) => prev.filter((x) => x.id !== s.id))}
-                  className="text-ivory/45 hover:text-red-400"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              value={newSectorName}
-              onChange={(e) => setNewSectorName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSector(); } }}
-              placeholder="Ej: Cocina, Barra, Parrilla..."
-              className="flex-1 max-w-xs bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none focus:border-gold"
-            />
+        {mode !== 'pos' && (
+          <div className="flex justify-end pt-2 border-t border-ivory/10">
             <button
               type="button"
-              onClick={addSector}
-              className="px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-bold text-gold"
+              disabled={saving}
+              onClick={handleSave}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50 transition-colors"
             >
-              + Agregar sector
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              {mode === 'hardware' ? 'Guardar Hardware' : 'Guardar Hardware y Operativa'}
             </button>
           </div>
-        </div>
         )}
-        {/* 8. Precios en Moneda Extranjera (USD / EUR) + Selector en Carta Pública */}
-        {showPos && (
-        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3 xl:col-span-2">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <DollarSign className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-bold text-ivory">Precios en Moneda Extranjera (USD / EUR) y Conversor en Carta Pública</p>
-                <p className="text-xs text-ivory/55 mt-0.5">
-                  Cargá productos en USD o EUR con conversión automática a pesos según la cotización del día (Dólar Blue Venta por defecto), y habilitá el selector ARS / USD / EUR para clientes extranjeros en Carta Pública.
-                </p>
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={multiCurrencyEnabled}
-              onChange={(e) => setMultiCurrencyEnabled(e.target.checked)}
-              className="w-4 h-4 accent-gold cursor-pointer mt-1"
-            />
-          </div>
-
-          {(multiCurrencyEnabled || publicCurrencySwitcher) && (
-            <div className="pl-6 pt-3 border-t border-ivory/10 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Fuente de cotización USD</label>
-                  <CustomSelect
-                    value={usdRateMode}
-                    onChange={(val) => setUsdRateMode(val as any)}
-                    options={[
-                      { value: 'BLUE_VENTA', label: 'Dólar Blue (Venta)' },
-                      { value: 'OFICIAL_VENTA', label: 'Dólar Oficial (Venta)' },
-                      { value: 'MEP_VENTA', label: 'Dólar MEP (Venta)' },
-                      { value: 'MANUAL', label: 'Cotización manual' },
-                    ]}
-                    buttonClassName="py-1.5 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">
-                    1 USD en ARS {usdRateMode !== 'MANUAL' && <span className="text-emerald-400 font-normal">(auto)</span>}
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    step="any"
-                    disabled={usdRateMode !== 'MANUAL'}
-                    value={usdRateInput}
-                    onChange={(e) => setUsdRateInput(e.target.value)}
-                    placeholder="Se obtiene al guardar"
-                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs font-bold text-ivory tabular-nums outline-none focus:border-gold disabled:opacity-65"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">
-                    1 EUR en ARS {usdRateMode !== 'MANUAL' && <span className="text-emerald-400 font-normal">(auto)</span>}
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    step="any"
-                    disabled={usdRateMode !== 'MANUAL'}
-                    value={eurRateInput}
-                    onChange={(e) => setEurRateInput(e.target.value)}
-                    placeholder="Se obtiene al guardar"
-                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs font-bold text-ivory tabular-nums outline-none focus:border-gold disabled:opacity-65"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Redondeo en ARS</label>
-                  <CustomSelect
-                    value={String(currencyRoundTo)}
-                    onChange={(val) => setCurrencyRoundTo(Number(val))}
-                    options={[
-                      { value: '0', label: 'Exacto (sin redondeo)' },
-                      { value: '10', label: 'Múltiplos de $10' },
-                      { value: '50', label: 'Múltiplos de $50' },
-                      { value: '100', label: 'Múltiplos de $100' },
-                      { value: '500', label: 'Múltiplos de $500' },
-                    ]}
-                    buttonClassName="py-1.5 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <label className="flex items-center gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={publicCurrencySwitcher}
-                    onChange={(e) => setPublicCurrencySwitcher(e.target.checked)}
-                    className="w-4 h-4 accent-gold cursor-pointer"
-                  />
-                  <span className="text-xs text-ivory/85 flex items-center gap-1.5">
-                    <Globe className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                    <span>
-                      <strong>Selector ARS / USD / EUR en Carta Pública</strong>
-                      <span className="text-ivory/50"> (permite que turistas vean todos los precios en su moneda)</span>
-                    </span>
-                  </span>
-                </label>
-
-                {usdRateMode !== 'MANUAL' && (
-                  <button
-                    type="button"
-                    disabled={syncingCurrency}
-                    onClick={handleSyncCurrencyNow}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 disabled:opacity-50 transition-colors"
-                  >
-                    {syncingCurrency ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                    Actualizar cotización ahora
-                  </button>
-                )}
-              </div>
-
-              <p className="text-[11px] text-ivory/45">
-                {usdRateMode !== 'MANUAL'
-                  ? 'Se actualiza automáticamente cada 1 hora (USD Blue Venta y Euro Blue Venta).'
-                  : 'Modo manual: los precios se recalculan cuando modificás y guardás la cotización.'}
-                {tenant?.currencyRateUpdatedAt
-                  ? ` Última actualización: ${new Date(tenant.currencyRateUpdatedAt).toLocaleString('es-AR')}`
-                  : ''}
-              </p>
-            </div>
-          )}
-        </div>
-        )}
-        </div>
-
-        <div className="flex justify-end pt-2 border-t border-ivory/10">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSave}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50 transition-colors"
-          >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            {mode === 'hardware' ? 'Guardar Hardware' : mode === 'pos' ? 'Guardar Funciones POS' : 'Guardar Hardware y Operativa'}
-          </button>
-        </div>
 
         {showHardware && (
           <div className="pt-2 border-t border-ivory/10">
