@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `style(settings/hours)` (18:11) — Compactar Horarios, Caja y Carta Pública para que entren los 7 días y Guardar en 1 viewport
+- **Diseño de alta densidad (`BusinessHoursCard.tsx`):** Subido el botón **Guardar horarios** al encabezado, compactados los 3 switches superiores y unificada cada fila de día en 1 sola línea (`Día` + `09:00 – 21:00` + botones `+ Tramo` / `Copiar` en la misma fila), reduciendo el alto total para que los 7 días entren en un solo viewport sin scrollear.
+- **Archivos:** `apps/web/src/components/settings/BusinessHoursCard.tsx`, `CHANGELOG.md`.
+
 ### `style(pos/client)` (17:54) — Destacar visualmente el acceso a "Agregar cliente / Sumar puntos" y cliente seleccionado en Cobrar (POS)
 - **Mayor jerarquía y fácil acceso (`apps/web/src/app/(dashboard)/pos/page.tsx`):** Reemplazada la fila plana apagada por una tarjeta clickeable destacada (`bg-gold/10 border-gold/40`) con ícono, texto claro **"Agregar cliente / Sumar puntos"** y botón sólido **`+ Cliente`**; al asociar un cliente se muestra en tarjeta verde destacada (`bg-emerald-500/10 border-emerald-500/40`) con inicial, nombre, puntos acumulados y acceso rápido a *Cambiar* / quitar.
 - **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
