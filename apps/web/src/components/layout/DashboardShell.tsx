@@ -13,6 +13,7 @@ import Topbar from './Topbar';
 import ProductTour from '@/components/onboarding/ProductTour';
 import SimplifiedShell from '@/components/simplified/SimplifiedShell';
 import BillingGraceBanner from '@/components/billing/BillingGraceBanner';
+import OfflineBanner from '@/components/pwa/OfflineBanner';
 import AccountSuspendedScreen from '@/components/billing/AccountSuspendedScreen';
 import BusinessSetupWizard from '@/components/onboarding/BusinessSetupWizard';
 import VirtualKeyboard from '@/components/ui/VirtualKeyboard';
@@ -98,23 +99,34 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     }
   }, [tenant?.themeAccentColor, tenant, isSimplifiedMode]);
 
-  // Cierra el sidebar en mobile al cambiar de ruta y registra el módulo en el pool Keep-Alive
+  // Cierra el sidebar en mobile al cambiar de ruta y registra el módulo en el pool Keep-Alive (LRU acotado)
   useEffect(() => {
     setSidebarOpen(false);
     if (!pathname || !(pathname in KEEP_ALIVE_MODULES)) return;
     setMountedRoutes((prev) => {
-      if (lowPerf) {
-        // En PCs antiguas / poca RAM mantener como máximo 2 módulos en memoria (actual + anterior)
-        const withoutCurrent = prev.filter((r) => r !== pathname);
-        const kept = withoutCurrent.slice(-1);
-        return [...kept, pathname];
+      const maxPool = lowPerf ? 2 : 6;
+      const withoutCurrent = prev.filter((r) => r !== pathname);
+
+      // En modo normal pre-montar el par POS <-> Pedidos para alternancia instantánea
+      const extras: string[] = [];
+      if (!lowPerf) {
+        if (pathname === '/pos' && !withoutCurrent.includes('/pedidos')) extras.push('/pedidos');
+        if (pathname === '/pedidos' && !withoutCurrent.includes('/pos')) extras.push('/pos');
       }
-      const next = new Set(prev);
-      next.add(pathname);
-      // Pre-montar el par POS <-> Pedidos juntos para alternancia instantánea desde el primer clic
-      if (pathname === '/pos') next.add('/pedidos');
-      if (pathname === '/pedidos') next.add('/pos');
-      return next.size === prev.length ? prev : Array.from(next);
+
+      const combined = [...withoutCurrent, ...extras, pathname];
+      if (combined.length <= maxPool) {
+        return combined.length === prev.length && combined.every((r, i) => r === prev[i])
+          ? prev
+          : combined;
+      }
+
+      // Evicción LRU: priorizar conservar /pos si estaba montado y descartar los menos recientes
+      const trimmed = combined.slice(-maxPool);
+      if (!lowPerf && combined.includes('/pos') && !trimmed.includes('/pos')) {
+        trimmed[0] = '/pos';
+      }
+      return trimmed;
     });
   }, [pathname, lowPerf]);
 
@@ -282,6 +294,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     return (
       <div id={TENANT_THEME_ROOT_ID} className="min-h-screen flex flex-col bg-navy">
         <BillingGraceBanner />
+        <OfflineBanner />
         <div className="flex-1 min-h-0">
           <SimplifiedShell>
             {persistentWorkspace}
@@ -301,6 +314,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Topbar onMenuToggle={() => setSidebarOpen((o) => !o)} />
         <BillingGraceBanner />
+        <OfflineBanner />
 
         <main
           className={clsx(

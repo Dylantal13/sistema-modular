@@ -151,6 +151,9 @@ model Tenant {
   customBusinessTaxes      Json?
   mpPosId                  String?
   mpStoreId                String?
+  /// Equipo principal autorizado para operar sin conexión (modo contingencia offline)
+  offlinePrimaryDeviceId   String?
+  offlinePrimaryDeviceName String?
   /// Horarios de funcionamiento opcionales para apertura/cierre automático de caja y Carta Pública
   autoCashEnabled        Boolean  @default(false)
   autoCashOpenEnabled    Boolean  @default(false)

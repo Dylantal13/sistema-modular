@@ -46,6 +46,7 @@ import { clsx } from 'clsx';
 import { motion } from 'framer-motion';
 import UpgradeModal from './UpgradeModal';
 import BrandLogo from '@/components/ui/BrandLogo';
+import { PwaInstallButton } from '@/components/pwa/PwaInstallButton';
 import { getPlanTierMeta, getRequiredPlanNameForFeature } from '@/lib/plan-catalog';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
 import { resolveDomainLabels } from '@/lib/business-profiles';
@@ -588,8 +589,9 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           )}
         </nav>
 
-        {/* User footer */}
-        <div className={clsx('border-t border-ivory/10 flex-shrink-0', collapsed ? 'p-2' : 'p-3')}>
+        {/* User footer + instalar Prisma POS */}
+        <div className={clsx('border-t border-ivory/10 flex-shrink-0 space-y-2', collapsed ? 'p-2' : 'p-3')}>
+          <PwaInstallButton variant="sidebar" collapsed={collapsed} />
           <div className={clsx('flex items-center rounded-xl bg-white/5', collapsed ? 'justify-center p-2' : 'gap-2 px-2 py-1.5')}>
             <Link
               href="/settings#mi-cuenta"

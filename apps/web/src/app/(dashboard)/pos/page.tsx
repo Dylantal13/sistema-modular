@@ -15,6 +15,12 @@ import { clsx } from 'clsx';
 import { toast } from 'sonner';
 import { db } from '@/lib/offline-db';
 import { syncManager } from '@/lib/sync-manager';
+import { useConnectivityStatus } from '@/hooks/useConnectivityStatus';
+import {
+  evaluateOfflinePermission,
+  enableOfflineEmergencyMode,
+  clearOfflineEmergencyMode,
+} from '@/lib/offline-device';
 import { CustomSelect, CustomMultiSelect } from '@/components/ui/CustomSelect';
 import { useUiMode } from '@/context/UiModeContext';
 import TouchNumpad from '@/components/ui/TouchNumpad';
@@ -266,6 +272,28 @@ export default function POSPage() {
     }),
     [tenant?.name, tenant?.address, tenant?.phone],
   );
+
+  // ── Estado de conectividad y política de Equipo Principal sin conexión ──
+  const { isOnline, pendingSales } = useConnectivityStatus();
+  const [syncingOfflineSales, setSyncingOfflineSales] = useState(false);
+  const [emergencyTick, setEmergencyTick] = useState(0);
+  const offlinePermission = useMemo(
+    () => evaluateOfflinePermission(tenant),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tenant?.offlinePrimaryDeviceId, tenant?.offlinePrimaryDeviceName, emergencyTick],
+  );
+
+  useEffect(() => {
+    const onEmergencyChange = () => setEmergencyTick((v) => v + 1);
+    window.addEventListener('sm:offline-emergency-changed', onEmergencyChange);
+    return () => window.removeEventListener('sm:offline-emergency-changed', onEmergencyChange);
+  }, []);
+
+  useEffect(() => {
+    if (isOnline) {
+      clearOfflineEmergencyMode();
+    }
+  }, [isOnline]);
 
   // ── Remote data ───────────────────────────────────────────────────────
   const [products,   setProducts]   = useState<Product[]>([]);
@@ -751,6 +779,13 @@ export default function POSPage() {
     const idempotencyKey = `ik_${crypto.randomUUID()}`;
 
     if (!navigator.onLine) {
+      if (!offlinePermission.canSellOffline) {
+        setSubmitError(
+          `Sin conexión: solo el equipo principal (${offlinePermission.primaryDeviceName || 'PC Principal'}) está habilitado para evitar errores de stock. Si se cortó la luz, activá el Modo Emergencia en la barra superior.`,
+        );
+        setIsProcessing(false);
+        return;
+      }
       try {
         const saleItems = cart.map((i) => ({
           productId: i.productId,
@@ -1289,10 +1324,86 @@ export default function POSPage() {
       <div className="px-3 pt-2 empty:hidden flex-shrink-0">
         <TicketFolderHealthBanner />
       </div>
-      {!navigator.onLine && (
-        <div className="flex-shrink-0 flex items-center gap-2 bg-red-500/10 border-b border-red-500/20 px-5 py-2 text-sm text-red-400">
-          <WifiOff className="w-3.5 h-3.5" />
-          <span>Sin conexión a internet — las ventas se guardarán localmente y se sincronizarán al reconectar.</span>
+      {!isOnline && (
+        <div
+          className={clsx(
+            'flex-shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-2 text-xs border-b',
+            offlinePermission.mode === 'blocked'
+              ? 'bg-red-500/15 border-red-500/30 text-red-200'
+              : offlinePermission.mode === 'emergency'
+                ? 'bg-orange-500/15 border-orange-500/30 text-orange-200'
+                : 'bg-amber-500/15 border-amber-500/30 text-amber-200',
+          )}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <WifiOff className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="leading-snug">
+              {offlinePermission.mode === 'blocked' ? (
+                <>
+                  <strong>Sin conexión — Cobro pausado en este equipo.</strong> Solo el equipo principal{' '}
+                  <strong>({offlinePermission.primaryDeviceName || 'PC Principal'})</strong> está habilitado para evitar errores de sincronización.
+                </>
+              ) : offlinePermission.mode === 'emergency' ? (
+                <>
+                  <strong>Modo Emergencia sin conexión activo.</strong> Asegurate de que{' '}
+                  <strong>{offlinePermission.primaryDeviceName || 'el equipo principal'}</strong> esté apagado para evitar diferencias de stock. ARCA y QR Mercado Pago requieren internet.
+                </>
+              ) : offlinePermission.mode === 'primary' ? (
+                <>
+                  <strong>Sin conexión — Equipo Principal activo.</strong> Las ventas se guardan en este equipo y se suben al volver internet. ARCA y QR Mercado Pago requieren conexión.
+                </>
+              ) : (
+                <>
+                  <strong>Sin conexión — Ventas guardadas localmente.</strong> Se recomienda mantener solo un equipo activo hasta recuperar internet para evitar errores de sincronización.
+                </>
+              )}
+            </span>
+          </div>
+
+          {offlinePermission.mode === 'blocked' && (
+            <button
+              type="button"
+              onClick={() => {
+                const confirmed = window.confirm(
+                  `¿Confirmás que "${offlinePermission.primaryDeviceName || 'el equipo principal'}" está apagado o sin operar?\n\nActivar el Modo Emergencia te permite seguir vendiendo desde este dispositivo hasta que vuelva internet.`,
+                );
+                if (confirmed) {
+                  enableOfflineEmergencyMode();
+                  toast.warning('Modo Emergencia activado en este dispositivo');
+                }
+              }}
+              className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs whitespace-nowrap transition-colors"
+            >
+              Activar Modo Emergencia
+            </button>
+          )}
+        </div>
+      )}
+
+      {isOnline && pendingSales > 0 && (
+        <div className="flex-shrink-0 flex items-center justify-between gap-2 bg-emerald-500/15 border-b border-emerald-500/30 px-4 sm:px-5 py-2 text-xs text-emerald-200">
+          <div className="flex items-center gap-2">
+            <Wifi className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+            <span>
+              Tenés <strong>{pendingSales} venta(s)</strong> realizadas sin conexión pendientes de sincronizar.
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={syncingOfflineSales}
+            onClick={async () => {
+              setSyncingOfflineSales(true);
+              try {
+                await syncManager.syncPendingSales();
+              } finally {
+                setSyncingOfflineSales(false);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs disabled:opacity-60 transition-colors"
+          >
+            <RefreshCw className={clsx('w-3 h-3', syncingOfflineSales && 'animate-spin')} />
+            {syncingOfflineSales ? 'Sincronizando…' : 'Sincronizar ahora'}
+          </button>
         </div>
       )}
 

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Store, Eye, EyeOff, Loader2, AlertCircle, Hash, UtensilsCrossed, Wrench, Scissors, Coffee } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { PwaInstallButton } from '@/components/pwa/PwaInstallButton';
 
 export default function LoginPage() {
   const { login, pinLogin, demoLogin, isAuthenticated } = useAuth();
@@ -320,8 +321,9 @@ export default function LoginPage() {
             </div>
           </div>
 
-          {/* Registro de nuevo comercio */}
-          <div className="mt-6 pt-5 border-t border-gold/10 text-center">
+          {/* Registro de nuevo comercio + instalar WebApp */}
+          <div className="mt-6 pt-5 border-t border-gold/10 text-center space-y-3">
+            <PwaInstallButton variant="login" />
             <p className="text-xs text-ivory/40">
               ¿Todavía no tenés cuenta para tu negocio?{' '}
               <Link href="/signup" className="text-gold hover:underline font-medium">

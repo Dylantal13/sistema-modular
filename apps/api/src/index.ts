@@ -51,6 +51,8 @@ import devicesRoutes from './routes/devices.routes';
 import loyaltyRoutes from './routes/loyalty.routes';
 import { prisma } from './lib/prisma';
 import { authenticate } from './middleware/auth';
+import { gzipCompression } from './middleware/compression';
+import { perfMonitor } from './lib/perf-monitor';
 import { requireEmployeeModule } from './middleware/employee-module.middleware';
 import { processBillingQueue } from './services/billing-queue.service';
 import { runExpiryCheck } from './services/expiry-cron';
@@ -132,6 +134,8 @@ app.use(cors({
   credentials: true,
 }));
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+app.use(perfMonitor.middleware);
+app.use(gzipCompression);
 app.use(express.json({ limit: '6mb' }));
 
 // Global rate limiter — 200 req/min per IP

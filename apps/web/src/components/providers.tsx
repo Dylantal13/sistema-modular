@@ -8,6 +8,8 @@ import { UndoRedoProvider } from '@/context/UndoRedoContext';
 import { TourProvider } from '@/context/TourContext';
 import { RealtimeProvider } from '@/context/RealtimeContext';
 import { UiModeProvider } from '@/context/UiModeContext';
+import { PwaProvider } from '@/context/PwaContext';
+import { IosInstallGuideModal } from '@/components/pwa/PwaInstallButton';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,15 +26,20 @@ export default function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <AuthProvider>
-          <RealtimeProvider>
-            <UiModeProvider>
-              <UndoRedoProvider>
-                <TourProvider>{children}</TourProvider>
-              </UndoRedoProvider>
-            </UiModeProvider>
-          </RealtimeProvider>
-        </AuthProvider>
+        <PwaProvider>
+          <AuthProvider>
+            <RealtimeProvider>
+              <UiModeProvider>
+                <UndoRedoProvider>
+                  <TourProvider>
+                    {children}
+                    <IosInstallGuideModal />
+                  </TourProvider>
+                </UndoRedoProvider>
+              </UiModeProvider>
+            </RealtimeProvider>
+          </AuthProvider>
+        </PwaProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

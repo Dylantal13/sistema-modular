@@ -50,21 +50,44 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
     let es: EventSource | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
+    let retryAttempt = 0;
     let closed = false;
 
+    const cleanupConnection = () => {
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      if (es) {
+        es.close();
+        es = null;
+      }
+      setConnected(false);
+    };
+
     const connect = () => {
-      if (closed) return;
+      if (closed || es) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+
       // Autentica vía cookie HttpOnly `sm_session` (sin exponer JWT en la URL ni en logs)
       const url = `${API_BASE}/realtime/events`;
       es = new EventSource(url, { withCredentials: true });
 
-      es.onopen = () => setConnected(true);
+      es.onopen = () => {
+        retryAttempt = 0;
+        setConnected(true);
+      };
       es.onerror = () => {
-        setConnected(false);
-        es?.close();
-        if (!closed) {
-          retryTimer = setTimeout(connect, 4000);
-        }
+        cleanupConnection();
+        if (closed) return;
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+        // Backoff exponencial con jitter (3s -> 6s -> 12s -> 24s -> máx 30s)
+        const baseDelay = Math.min(30_000, 3000 * Math.pow(2, retryAttempt));
+        retryAttempt = Math.min(retryAttempt + 1, 4);
+        const jitter = Math.floor(Math.random() * 1000);
+        retryTimer = setTimeout(connect, baseDelay + jitter);
       };
 
       const eventTypes: RealtimeEventType[] = [
@@ -95,13 +118,45 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       }
     };
 
+    // Pausa SSE tras 60s en pestaña oculta para ahorrar batería/conexiones y reconecta al instante al volver
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (hiddenTimer) clearTimeout(hiddenTimer);
+        hiddenTimer = setTimeout(() => {
+          cleanupConnection();
+        }, 60_000);
+      } else {
+        if (hiddenTimer) {
+          clearTimeout(hiddenTimer);
+          hiddenTimer = null;
+        }
+        retryAttempt = 0;
+        connect();
+      }
+    };
+
+    const onOnline = () => {
+      retryAttempt = 0;
+      connect();
+    };
+
+    const onOffline = () => {
+      cleanupConnection();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
     connect();
 
     return () => {
       closed = true;
-      if (retryTimer) clearTimeout(retryTimer);
-      es?.close();
-      setConnected(false);
+      if (hiddenTimer) clearTimeout(hiddenTimer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      cleanupConnection();
     };
   }, [isAuthenticated, tenant?.id]);
 

@@ -18,7 +18,7 @@ export default function ConnectivityIndicator() {
       title={isOnline ? `Conectado. ${pendingSales} venta(s) pendientes de sincronización` : 'Sin conexión a internet'}
     >
       {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-      {isOnline ? `${pendingSales} pendiente(s)` : 'Offline'}
+      {isOnline ? `${pendingSales} pendiente(s)` : 'Sin conexión'}
     </div>
   );
 }

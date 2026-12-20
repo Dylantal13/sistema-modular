@@ -44,6 +44,20 @@ class TenantRealtimeBus extends EventEmitter {
       this.off(channel, handler);
     };
   }
+
+  getActiveStats(): { activeConnections: number; activeTenants: number } {
+    const channels = this.eventNames().filter(
+      (name): name is string => typeof name === 'string' && name.startsWith('tenant:'),
+    );
+    let activeConnections = 0;
+    for (const ch of channels) {
+      activeConnections += this.listenerCount(ch);
+    }
+    return {
+      activeConnections,
+      activeTenants: channels.length,
+    };
+  }
 }
 
 export const realtimeBus = new TenantRealtimeBus();

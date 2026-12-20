@@ -13,6 +13,7 @@ import {
   KeyRound,
   Landmark,
   DollarSign,
+  Activity,
   LogOut,
   ChevronRight,
   Menu,
@@ -27,6 +28,7 @@ const NAV_ITEMS = [
   { href: '/platform/pricing', label: 'Precios', icon: DollarSign },
   { href: '/platform/billing', label: 'Cobros y Alias', icon: Landmark },
   { href: '/platform/support', label: 'Soporte / Claves', icon: KeyRound },
+  { href: '/platform/performance', label: 'Rendimiento', icon: Activity },
   { href: '/platform/logs', label: 'Logs y Actividad', icon: ScrollText },
 ];
 

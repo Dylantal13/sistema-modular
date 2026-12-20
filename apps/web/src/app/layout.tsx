@@ -8,29 +8,49 @@ import { Toaster } from 'sonner';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'Sistema Modular',
-  description: 'Plataforma SaaS multitenant de gestión y punto de venta para comercios',
+  applicationName: 'Prisma POS',
+  title: {
+    default: 'Prisma POS — Sistema Modular',
+    template: '%s | Prisma POS',
+  },
+  description: 'Plataforma SaaS multitenant de gestión y punto de venta para comercios argentinos',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Sistema Modular',
+    title: 'Prisma POS',
+  },
+  formatDetection: {
+    telephone: false,
   },
   other: {
     'mobile-web-app-capable': 'yes',
+    'msapplication-TileColor': '#090d16',
+    'msapplication-TileImage': '/icons/icon-144.png',
   },
   icons: {
-    icon: [{ url: '/favicon-clean.png', sizes: '64x64', type: 'image/png' }],
-    shortcut: ['/favicon-clean.png'],
-    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    icon: [
+      { url: '/icons/favicon-16.png', sizes: '16x16', type: 'image/png' },
+      { url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/favicon-clean.png', sizes: '64x64', type: 'image/png' },
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    shortcut: ['/icons/favicon-32.png'],
+    apple: [
+      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+      { url: '/icons/icon-152.png', sizes: '152x152', type: 'image/png' },
+    ],
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0f172a',
+  themeColor: [
+    { media: '(prefers-color-scheme: dark)', color: '#090d16' },
+    { media: '(prefers-color-scheme: light)', color: '#090d16' },
+  ],
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

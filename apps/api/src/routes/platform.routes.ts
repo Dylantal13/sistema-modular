@@ -13,6 +13,7 @@ import { getTelegramConfigStatus, sendTelegramTestMessage } from '../lib/telegra
 import { evaluateBillingStatus } from '../lib/billing-status';
 import { getPlatformPricing, mergePlatformPricing } from '../lib/pricing-config';
 import { realtimeBus } from '../lib/realtime';
+import { perfMonitor } from '../lib/perf-monitor';
 
 const router = Router();
 
@@ -1555,6 +1556,84 @@ router.patch('/tenants/:id/billing', authenticate, requireSuperAdmin, async (req
     console.error('[Platform tenant billing PATCH]', err);
     res.status(500).json({ error: 'Error al actualizar vencimiento / estado de cuenta' });
   }
+});
+
+// ── Análisis de Rendimiento Global (Super Admin) ───────────────────────────
+router.get('/performance', authenticate, requireSuperAdmin, async (_req: Request, res: Response) => {
+  try {
+    const dbStart = process.hrtime.bigint();
+    await prisma.$queryRaw`SELECT 1`;
+    const dbPingMs = Math.round((Number(process.hrtime.bigint() - dbStart) / 1_000_000) * 10) / 10;
+
+    const [
+      dbSizeRows,
+      tenantsCount,
+      activeTenantsCount,
+      usersCount,
+      productsCount,
+      salesCount,
+      ordersCount,
+      invoicesCount,
+    ] = await Promise.all([
+      prisma.$queryRaw<Array<{ size_bytes: bigint }>>`SELECT pg_database_size(current_database()) AS size_bytes`.catch(() => []),
+      prisma.tenant.count(),
+      prisma.tenant.count({ where: { isActive: true } }),
+      prisma.user.count(),
+      prisma.product.count({ where: { deletedAt: null } }),
+      prisma.sale.count(),
+      prisma.menuOrder.count(),
+      prisma.saleDocument.count(),
+    ]);
+
+    const dbSizeBytes = dbSizeRows[0]?.size_bytes ? Number(dbSizeRows[0].size_bytes) : 0;
+    const snapshot = perfMonitor.getSnapshot();
+    const sse = realtimeBus.getActiveStats();
+
+    // Evaluación de salud general
+    let healthStatus: 'OPTIMAL' | 'WARNING' | 'CRITICAL' = 'OPTIMAL';
+    const alerts: string[] = [];
+
+    if (dbPingMs > 250 || snapshot.http.p95LatencyMs > 1200 || snapshot.http.serverErrorRatePct > 5) {
+      healthStatus = 'CRITICAL';
+    } else if (dbPingMs > 80 || snapshot.http.p95LatencyMs > 500 || snapshot.process.memory.heapUsedMb > 450) {
+      healthStatus = 'WARNING';
+    }
+
+    if (dbPingMs > 80) alerts.push(`Latencia de PostgreSQL elevada (${dbPingMs} ms)`);
+    if (snapshot.http.p95LatencyMs > 500) alerts.push(`Latencia P95 de la API alta (${snapshot.http.p95LatencyMs} ms)`);
+    if (snapshot.http.serverErrorRatePct > 1) alerts.push(`Errores 5xx detectados (${snapshot.http.status5xx} respuestas)`);
+    if (snapshot.process.memory.heapUsedMb > 450) alerts.push(`Uso de Heap Node.js elevado (${snapshot.process.memory.heapUsedMb} MB)`);
+
+    res.json({
+      healthStatus,
+      alerts,
+      generatedAt: new Date().toISOString(),
+      ...snapshot,
+      realtime: sse,
+      database: {
+        pingMs: dbPingMs,
+        sizeBytes: dbSizeBytes,
+        sizeMb: Math.round((dbSizeBytes / (1024 * 1024)) * 10) / 10,
+        counts: {
+          tenants: tenantsCount,
+          activeTenants: activeTenantsCount,
+          users: usersCount,
+          products: productsCount,
+          sales: salesCount,
+          orders: ordersCount,
+          invoices: invoicesCount,
+        },
+      },
+    });
+  } catch (err) {
+    console.error('[Platform performance GET]', err);
+    res.status(500).json({ error: 'No se pudieron obtener las métricas de rendimiento' });
+  }
+});
+
+router.post('/performance/reset', authenticate, requireSuperAdmin, (_req: Request, res: Response) => {
+  perfMonitor.reset();
+  res.json({ ok: true, message: 'Métricas de rendimiento reiniciadas' });
 });
 
 export default router;

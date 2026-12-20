@@ -12,6 +12,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { normalizePlanKey, PLAN_TIER_RANK } from '@/lib/plan-catalog';
 import { openCashDrawerWebUsb } from '@/lib/ticket-printer';
 import { parseScaleBarcode } from '@/lib/scale-parser';
+import OfflineDeviceCard from './OfflineDeviceCard';
 import {
   detectLegacyDevice,
   getPerfModePreference,
@@ -731,6 +732,12 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
             {mode === 'hardware' ? 'Guardar Hardware' : mode === 'pos' ? 'Guardar Funciones POS' : 'Guardar Hardware y Operativa'}
           </button>
         </div>
+
+        {showHardware && (
+          <div className="pt-2 border-t border-ivory/10">
+            <OfflineDeviceCard />
+          </div>
+        )}
       </div>
     </div>
   );

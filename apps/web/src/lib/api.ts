@@ -18,8 +18,28 @@ interface CacheEntry {
 }
 
 const GET_CACHE_TTL_MS = 15_000;
+const MAX_CACHE_ENTRIES = 120;
 const getCache = new Map<string, CacheEntry>();
 const inFlightGets = new Map<string, Promise<AxiosResponse>>();
+
+function setCacheEntry(key: string, response: AxiosResponse): void {
+  const now = Date.now();
+  // Purgar entradas vencidas si el caché está creciendo
+  if (getCache.size >= MAX_CACHE_ENTRIES) {
+    for (const [k, entry] of getCache.entries()) {
+      if (entry.expiresAt <= now) getCache.delete(k);
+    }
+  }
+  // Evicción LRU: si aún supera el límite, eliminar la entrada más antigua
+  while (getCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = getCache.keys().next().value;
+    if (!oldestKey) break;
+    getCache.delete(oldestKey);
+  }
+  // Re-insertar al final para mantener orden LRU
+  getCache.delete(key);
+  getCache.set(key, { response, expiresAt: now + GET_CACHE_TTL_MS });
+}
 
 function getAuthToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -87,7 +107,13 @@ api.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<Axios
   const now = Date.now();
   const cached = getCache.get(key);
   if (cached && cached.expiresAt > now) {
+    // Promover como usada recientemente (LRU)
+    getCache.delete(key);
+    getCache.set(key, cached);
     return cached.response;
+  }
+  if (cached) {
+    getCache.delete(key);
   }
 
   const pending = inFlightGets.get(key);
@@ -98,7 +124,7 @@ api.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<Axios
   const reqPromise = defaultAdapter(config)
     .then((res) => {
       if (res.status >= 200 && res.status < 300) {
-        getCache.set(key, { response: res, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+        setCacheEntry(key, res);
       }
       return res;
     })

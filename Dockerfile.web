@@ -27,7 +27,7 @@ COPY packages/database ./packages/database
 
 RUN npm run build --workspace=apps/web
 
-# ── Stage 3: Runtime ────────────────────────────────────────────────────
+# ── Stage 3: Runtime (Next.js Standalone — imagen liviana sin node_modules completo) ──
 FROM node:20-alpine AS runner
 WORKDIR /app
 
@@ -36,14 +36,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3001
 ENV HOSTNAME="0.0.0.0"
 
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./
-COPY --from=builder /app/apps/web/package.json ./apps/web/package.json
-COPY --from=builder /app/apps/web/next.config.mjs ./apps/web/next.config.mjs
+COPY --from=builder /app/apps/web/.next/standalone ./
+COPY --from=builder /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=builder /app/apps/web/public ./apps/web/public
-COPY --from=builder /app/apps/web/.next ./apps/web/.next
 
 EXPOSE 3001
 
-WORKDIR /app/apps/web
-CMD ["/app/node_modules/.bin/next", "start", "-H", "0.0.0.0", "-p", "3001"]
+CMD ["node", "apps/web/server.js"]
