@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `fix(pos/ticket-mp)` (17:50) — Mostrar "Mercado Pago" como medio de pago en el ticket y comprobante cuando se cobra por QR MP
+- **Ticket y comprobante (`apps/web/src/app/(dashboard)/pos/page.tsx`):** Al aprobarse un cobro en `PosMpQrModal`, `handleProcessSale` recibe `paymentMethodOverride: 'TRANSFER'` (evitando race condition de estado) y `paymentMethodLabel: 'Mercado Pago'`, imprimiendo **`Mercado Pago`** en tickets térmicos, PDF, compartir por WhatsApp y agregando `Cobro QR Mercado Pago` en las notas del historial de ventas.
+- **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
+
 ### `style(carta-publica)` (17:42) — Modal de detalle de plato en 2 columnas (imagen a la izquierda, opciones + botón fijo a la derecha)
 - **Entra completo en 1 viewport (`apps/web/src/app/carta/[slug]/page.tsx`):** En escritorio/tablet (`md:flex-row`, `md:max-w-3xl`) la foto queda a la izquierda (`md:w-[44%]`) y los detalles, modificadores y aclaraciones a la derecha con footer fijo de Cantidad + **Agregar**. En mobile la imagen se compacta (`h-44` con foto / `h-24` sin foto) manteniendo siempre el botón **Agregar** visible sin cortarse.
 - **Archivos:** `apps/web/src/app/carta/[slug]/page.tsx`, `CHANGELOG.md`.

@@ -229,6 +229,7 @@ export default function POSPage() {
         total: number;
         items: CartItem[];
         paymentMethod: PaymentMethod;
+        paymentMethodLabel?: string;
         turnNumber?: number | null;
         menuOrderId?: string | null;
         customerName?: string | null;
@@ -251,7 +252,7 @@ export default function POSPage() {
       customerName: res.customerName || (res.menuOrderId ? 'Mostrador (POS)' : null),
       dateLabel: new Date().toLocaleString('es-AR'),
       createdAt: new Date(),
-      paymentMethodLabel: PAYMENT_OPTIONS.find((p) => p.value === res.paymentMethod)?.label ?? res.paymentMethod,
+      paymentMethodLabel: res.paymentMethodLabel || (PAYMENT_OPTIONS.find((p) => p.value === res.paymentMethod)?.label ?? res.paymentMethod),
       items: res.items.map((i) => ({
         name: i.name,
         qty: i.qty,
@@ -336,6 +337,7 @@ export default function POSPage() {
     total: number;
     items: CartItem[];
     paymentMethod: PaymentMethod;
+    paymentMethodLabel?: string;
     turnNumber?: number | null;
     menuOrderId?: string | null;
     customerName?: string | null;
@@ -767,12 +769,17 @@ export default function POSPage() {
   };
 
   // ── Process sale ──────────────────────────────────────────────────────
-  const handleProcessSale = async (bypassCashCheck = false) => {
+  const handleProcessSale = async (
+    bypassCashCheck = false,
+    opts?: { paymentMethodOverride?: PaymentMethod; paymentMethodLabel?: string },
+  ) => {
     if (cart.length === 0 || isProcessing) return;
     if (!bypassCashCheck && subscription?.hasCashRegister && cashOpen === false && navigator.onLine) {
       setCashAlertOpen(true);
       return;
     }
+    const effectivePaymentMethod = opts?.paymentMethodOverride ?? paymentMethod;
+    const effectivePaymentLabel = opts?.paymentMethodLabel;
     setIsProcessing(true);
     setSubmitError(null);
 
@@ -855,7 +862,8 @@ export default function POSPage() {
 
     try {
       const promoSummary = appliedPromos.length > 0 ? `Promos: ${appliedPromos.map((p) => p.name).join(' + ')}` : '';
-      const finalNotes = [notes.trim(), promoSummary].filter(Boolean).join(' · ') || undefined;
+      const mpNote = effectivePaymentLabel === 'Mercado Pago' ? 'Cobro QR Mercado Pago' : '';
+      const finalNotes = [notes.trim(), mpNote, promoSummary].filter(Boolean).join(' · ') || undefined;
       const { data } = await api.post<{
         id: string;
         total: string;
@@ -869,7 +877,7 @@ export default function POSPage() {
           newBalance: number;
         } | null;
       }>('/sales', {
-        paymentMethod,
+        paymentMethod: effectivePaymentMethod,
         discount:  discountAmount,
         notes:     finalNotes,
         items:     cart.map((i) => ({
@@ -889,7 +897,8 @@ export default function POSPage() {
         id: data.id,
         total: parseFloat(data.total),
         items: [...cart],
-        paymentMethod,
+        paymentMethod: effectivePaymentMethod,
+        paymentMethodLabel: effectivePaymentLabel,
         turnNumber: data.turnNumber ?? null,
         menuOrderId: data.menuOrderId ?? null,
         customerName: selectedClient?.name ?? null,
@@ -907,7 +916,7 @@ export default function POSPage() {
       setArcaDoc('');
       setSaleResult(nextSaleResult);
       // Apertura automática del cajón de dinero al cobrar en Efectivo (si está configurado)
-      if (tenant?.cashDrawerEnabled && tenant?.cashDrawerAutoOpen !== false && paymentMethod === 'CASH') {
+      if (tenant?.cashDrawerEnabled && tenant?.cashDrawerAutoOpen !== false && effectivePaymentMethod === 'CASH') {
         openCashDrawerWebUsb().catch(() => {});
       }
       // Actualizar Visor Cliente a "¡Gracias por tu compra!"
@@ -969,6 +978,7 @@ export default function POSPage() {
       total: number;
       items: CartItem[];
       paymentMethod: PaymentMethod;
+      paymentMethodLabel?: string;
     },
     opts: { invoiceType: 'AFIP_A' | 'AFIP_B' | 'AFIP_C'; recipientName?: string; recipientDoc?: string },
   ) => {
@@ -1023,7 +1033,7 @@ export default function POSPage() {
         createdAt: doc.createdAt ?? new Date(),
         recipientName: doc.recipientName ?? 'Consumidor Final',
         recipientDoc: doc.recipientDoc ?? null,
-        paymentMethodLabel: PAYMENT_OPTIONS.find((p) => p.value === targetSale.paymentMethod)?.label ?? targetSale.paymentMethod,
+        paymentMethodLabel: targetSale.paymentMethodLabel || (PAYMENT_OPTIONS.find((p) => p.value === targetSale.paymentMethod)?.label ?? targetSale.paymentMethod),
         items: targetSale.items.map((i) => ({
           name: i.name,
           qty: i.qty,
@@ -2116,7 +2126,7 @@ export default function POSPage() {
               )}
               <button
                 onClick={() => {
-                  const methodLabel = PAYMENT_OPTIONS.find((p) => p.value === saleResult.paymentMethod)?.label ?? saleResult.paymentMethod;
+                  const methodLabel = saleResult.paymentMethodLabel || (PAYMENT_OPTIONS.find((p) => p.value === saleResult.paymentMethod)?.label ?? saleResult.paymentMethod);
                   const lines = [
                     `*${tenant?.name ?? 'Comprobante de Venta'}*`,
                     `Ticket #${saleResult.id.slice(-10).toUpperCase()}`,
@@ -3519,7 +3529,10 @@ export default function POSPage() {
           onApproved={() => {
             setMpQrOpen(false);
             setPaymentMethod('TRANSFER');
-            handleProcessSale(true);
+            void handleProcessSale(true, {
+              paymentMethodOverride: 'TRANSFER',
+              paymentMethodLabel: 'Mercado Pago',
+            });
           }}
         />
       )}
