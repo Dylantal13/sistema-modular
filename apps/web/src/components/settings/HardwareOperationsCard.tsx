@@ -461,9 +461,9 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
         </div>
         )}
 
-        {/* 3..8. Grilla uniforme de tarjetitas clickeables para Funciones del POS y Carta */}
+        {/* 3..8. Grilla uniforme y compacta de tarjetitas clickeables (entra en 1 viewport) */}
         {showPos && (
-          <div className="xl:col-span-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="xl:col-span-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
             {[
               {
                 key: 'scale' as const,
@@ -570,15 +570,15 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                   key={card.key}
                   type="button"
                   onClick={() => setActivePosModal(card.key)}
-                  className={`group text-left rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all h-full min-h-[156px] ${
+                  className={`group text-left rounded-2xl border p-3.5 flex flex-col justify-between gap-2.5 transition-all h-full min-h-[132px] ${
                     card.active
                       ? 'bg-navy/80 border-gold/35 hover:border-gold/70 shadow-sm'
                       : 'bg-navy/50 border-ivory/10 hover:border-ivory/25 hover:bg-navy/70'
                   }`}
                 >
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <div className={`w-9 h-9 rounded-xl border flex items-center justify-center flex-shrink-0 ${card.iconCls}`}>
+                      <div className={`w-8 h-8 rounded-xl border flex items-center justify-center flex-shrink-0 ${card.iconCls}`}>
                         <CardIcon className="w-4 h-4" />
                       </div>
                       <span
@@ -596,16 +596,16 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                       </span>
                     </div>
                     <div>
-                      <p className="text-sm font-bold text-ivory group-hover:text-gold transition-colors leading-snug">
+                      <p className="text-[13px] font-bold text-ivory group-hover:text-gold transition-colors leading-snug">
                         {card.title}
                       </p>
-                      <p className="text-xs text-ivory/55 mt-1 line-clamp-2 leading-relaxed">
+                      <p className="text-[11px] text-ivory/55 mt-0.5 line-clamp-2 leading-snug">
                         {card.desc}
                       </p>
                     </div>
                   </div>
 
-                  <div className="pt-2.5 border-t border-ivory/10 flex items-center justify-between gap-2 text-[11px]">
+                  <div className="pt-2 border-t border-ivory/10 flex items-center justify-between gap-2 text-[11px]">
                     <span className="text-ivory/55 truncate">{card.meta}</span>
                     <span className="inline-flex items-center gap-0.5 font-bold text-gold group-hover:translate-x-0.5 transition-transform flex-shrink-0">
                       Configurar

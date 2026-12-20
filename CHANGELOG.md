@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `style(settings/pos)` (17:32) — Compactar grilla de Funciones del POS y Carta (`xl:grid-cols-4`) para que entren las 7 tarjetas en 1 viewport
+- **Ajuste de densidad (`HardwareOperationsCard.tsx`):** Pasada la grilla de tarjetitas a 4 columnas en escritorio (`xl:grid-cols-4`, 2 filas: 4 + 3) con altura compacta (`min-h-[132px]`, `p-3.5`, `gap-2.5`) para que todas las tarjetas quepan en un solo viewport sin scrollear.
+- **Archivos:** `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `CHANGELOG.md`.
+
 ### `feat(settings/pos/modifiers)` (17:26) — Seguimiento de clientes unificado con Puntos en POS Settings, Ticket POS 100% limpio y Modificadores autoexplicativos
 - **Seguimiento de clientes + Puntos unificados (`HardwareOperationsCard.tsx`, `settings/page.tsx`):** Agregada la tarjetita **`Seguimiento de clientes`** dentro de *Funciones del POS y Carta*; al desactivarla oculta el módulo **Clientes** (`hasCRM`) y la asociación de clientes en el POS sin borrar datos, y al activarla muestra directamente adentro del modal (`max-w-3xl`) toda la configuración de **Puntos y Recompensas** (`LoyaltySettingsCard`). Removida la sección separada *Puntos y Recompensas* del menú principal de *Configuración* (redirigiendo `#puntos` directo ahí).
 - **Pestaña `Ticket` 100% limpia en POS (`apps/web/src/app/(dashboard)/pos/page.tsx`):** Movidos los bloques **Cliente / Puntos** (oculto si Seguimiento de clientes está desactivado) y **Mostrador / Mesa** a la pestaña **`Cobrar`**, dejando la pestaña **`Ticket`** dedicada exclusivamente a la lista de productos y al acceso directo **`Ir a Cobrar`**.
