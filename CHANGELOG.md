@@ -44,6 +44,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `feat(settings/pos/modifiers)` (17:26) — Seguimiento de clientes unificado con Puntos en POS Settings, Ticket POS 100% limpio y Modificadores autoexplicativos
+- **Seguimiento de clientes + Puntos unificados (`HardwareOperationsCard.tsx`, `settings/page.tsx`):** Agregada la tarjetita **`Seguimiento de clientes`** dentro de *Funciones del POS y Carta*; al desactivarla oculta el módulo **Clientes** (`hasCRM`) y la asociación de clientes en el POS sin borrar datos, y al activarla muestra directamente adentro del modal (`max-w-3xl`) toda la configuración de **Puntos y Recompensas** (`LoyaltySettingsCard`). Removida la sección separada *Puntos y Recompensas* del menú principal de *Configuración* (redirigiendo `#puntos` directo ahí).
+- **Pestaña `Ticket` 100% limpia en POS (`apps/web/src/app/(dashboard)/pos/page.tsx`):** Movidos los bloques **Cliente / Puntos** (oculto si Seguimiento de clientes está desactivado) y **Mostrador / Mesa** a la pestaña **`Cobrar`**, dejando la pestaña **`Ticket`** dedicada exclusivamente a la lista de productos y al acceso directo **`Ir a Cobrar`**.
+- **Modificadores y adicionales más claros (`RecipeModifiersEditor.tsx`):** Agregado texto explicativo claro, atajos en 1 clic (`+ Extras`, `+ Guarnición`, `+ Tamaño`, `+ Punto de cocción`), etiquetas humanas (**Obligatorio** / **Permitir varios** con resumen dinámico) y columnas de opciones y precio extra (`+$`).
+- **Archivos:** `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/components/products/RecipeModifiersEditor.tsx`, `CHANGELOG.md`.
+
 ### `fix(carta/modifiers)` (17:19) — Fix de desborde del selector `ARS/USD/EUR` en Nuevo Plato y edición clara de precio extra (`+$`) en Modificadores
 - **Sin desborde en Precio + Moneda (`apps/web/src/app/(dashboard)/carta/page.tsx`):** Rebalanceada la fila a `sm:grid-cols-12` (`7` Nombre / `5` Precio) con `flex-wrap` y `min-w-0` para que el selector `ARS | USD | EUR` nunca invada la columna derecha.
 - **Edición cómoda de precio extra en modificadores (`RecipeModifiersEditor.tsx`):** Agregado encabezado `Precio extra (+$)`, prefijo visual `+$`, campo vacío (`placeholder="0 (gratis)"`) en lugar del `0` fijo que dificultaba tipear importes y alineación `tabular-nums`.

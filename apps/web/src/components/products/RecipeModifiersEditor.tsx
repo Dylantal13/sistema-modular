@@ -162,60 +162,116 @@ export default function RecipeModifiersEditor({
     <div className="space-y-4 pt-2">
       {/* MODIFICADORES / ADICIONALES CON PRECIO */}
       {modifiersEnabled && (
-        <div className="rounded-2xl bg-white/[0.03] border border-ivory/10 p-3.5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
+        <div className="rounded-2xl bg-white/[0.03] border border-ivory/10 p-4 space-y-3.5">
+          <div className="space-y-1">
             <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
               <SlidersHorizontal className="w-3.5 h-3.5 text-violet-400" />
               Adicionales y modificadores con precio
             </p>
+            <p className="text-[11px] text-ivory/55 leading-relaxed">
+              Agregá grupos de opciones para que el cliente o cajero elija al pedir este plato (por ejemplo: elegir guarnición o sumar extras con costo adicional).
+            </p>
           </div>
-          <div className="flex items-center gap-1.5">
+
+          {/* Atajos de 1 clic para crear los grupos más comunes */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-ivory/40 mr-0.5">
+              Atajos:
+            </span>
+            {[
+              { name: 'Extras', required: false, multiSelect: true, sample: 'Cheddar extra' },
+              { name: 'Guarnición', required: true, multiSelect: false, sample: 'Papas fritas' },
+              { name: 'Tamaño', required: true, multiSelect: false, sample: 'Grande' },
+              { name: 'Punto de cocción', required: true, multiSelect: false, sample: 'A punto' },
+            ].map((preset) => (
+              <button
+                key={preset.name}
+                type="button"
+                onClick={() => {
+                  onChangeModifiers([
+                    ...modifierGroups,
+                    {
+                      id: `grp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                      name: preset.name,
+                      required: preset.required,
+                      multiSelect: preset.multiSelect,
+                      options: [{ id: `opt_${Date.now()}`, name: preset.sample, priceDelta: 0 }],
+                    },
+                  ]);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-[11px] font-semibold text-ivory/80 hover:text-gold transition-colors"
+              >
+                + {preset.name}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
             <input
               value={newGroupName}
               onChange={(e) => setNewGroupName(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addGroup(); } }}
-              placeholder="Ej: Guarnición, Extras, Tamaño..."
-              className="flex-1 bg-white/5 border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none focus:border-gold"
+              placeholder="O escribí un grupo nuevo (ej: Salsas, Bebida incluida...)"
+              className="flex-1 bg-white/5 border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
             />
             <button
               type="button"
               onClick={addGroup}
-              className="px-2.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-bold text-gold"
+              disabled={!newGroupName.trim()}
+              className="px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-bold text-gold disabled:opacity-40 whitespace-nowrap transition-colors"
             >
-              + Grupo
+              + Crear grupo
             </button>
           </div>
 
           {modifierGroups.map((grp, gIdx) => (
-            <div key={grp.id} className="rounded-xl bg-navy/60 border border-ivory/10 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
+            <div key={grp.id} className="rounded-xl bg-navy/60 border border-ivory/10 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-ivory/10">
                 <input
                   value={grp.name}
                   onChange={(e) => updateGroup(gIdx, { name: e.target.value })}
-                  className="bg-transparent text-xs font-bold text-ivory outline-none flex-1"
+                  placeholder="Nombre del grupo"
+                  className="bg-transparent text-xs font-bold text-ivory outline-none flex-1 min-w-[140px]"
                 />
-                <label className="inline-flex items-center gap-1 text-[10px] text-ivory/65 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={grp.required}
-                    onChange={(e) => updateGroup(gIdx, { required: e.target.checked })}
-                    className="accent-gold"
-                  />
-                  Oblig.
-                </label>
-                <label className="inline-flex items-center gap-1 text-[10px] text-ivory/65 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={grp.multiSelect}
-                    onChange={(e) => updateGroup(gIdx, { multiSelect: e.target.checked })}
-                    className="accent-gold"
-                  />
-                  Múltiple
-                </label>
-                <button type="button" onClick={() => removeGroup(gIdx)} className="text-red-400 hover:text-red-300">
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label
+                    className="inline-flex items-center gap-1.5 text-[11px] text-ivory/75 cursor-pointer"
+                    title="El cliente o cajero debe elegir al menos una opción antes de agregar al pedido"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={grp.required}
+                      onChange={(e) => updateGroup(gIdx, { required: e.target.checked })}
+                      className="accent-gold"
+                    />
+                    Obligatorio
+                  </label>
+                  <label
+                    className="inline-flex items-center gap-1.5 text-[11px] text-ivory/75 cursor-pointer"
+                    title="Si está tildado se pueden marcar varias opciones; si no, solo una"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={grp.multiSelect}
+                      onChange={(e) => updateGroup(gIdx, { multiSelect: e.target.checked })}
+                      className="accent-gold"
+                    />
+                    Permitir varios
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => removeGroup(gIdx)}
+                    title="Eliminar grupo completo"
+                    className="text-red-400 hover:text-red-300 p-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
+              <p className="text-[10px] text-ivory/45">
+                {grp.required ? 'Obligatorio elegir' : 'Opcional'} ·{' '}
+                {grp.multiSelect ? 'Se pueden elegir varias opciones' : 'Solo se puede elegir 1 opción'} · Dejá el precio extra vacío si es sin cargo.
+              </p>
               <div className="space-y-1.5">
                 {grp.options.length > 0 && (
                   <div className="flex items-center gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-wide text-ivory/40">

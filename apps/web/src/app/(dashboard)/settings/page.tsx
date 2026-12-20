@@ -135,7 +135,7 @@ export default function SettingsPage() {
   const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
   const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
   const [activeSection, setActiveSection] = useState<
-    null | 'account' | 'business' | 'hours' | 'colors' | 'loyalty' | 'modules' | 'pos_features' | 'hardware' | 'plan' | 'devices' | 'integrations'
+    null | 'account' | 'business' | 'hours' | 'colors' | 'modules' | 'pos_features' | 'hardware' | 'plan' | 'devices' | 'integrations'
   >(null);
   const [showSetupWizard, setShowSetupWizard] = useState(false);
   const [wizardInitialStep, setWizardInitialStep] = useState<WizardStepId | undefined>(undefined);
@@ -148,11 +148,10 @@ export default function SettingsPage() {
       if (hash === 'perfil-negocio') setActiveSection('business');
       else if (hash === 'horarios') setActiveSection('hours');
       else if (hash === 'colores') setActiveSection('colors');
-      else if (hash === 'puntos') setActiveSection('loyalty');
+      else if (hash === 'puntos' || hash === 'pos') setActiveSection('pos_features');
       else if (hash === 'plan') setActiveSection('plan');
       else if (hash === 'dispositivos') setActiveSection('devices');
       else if (hash === 'impresion' || hash === 'hardware') setActiveSection('hardware');
-      else if (hash === 'pos') setActiveSection('pos_features');
       else if (hash === 'mi-cuenta') {
         setAccountTab('profile');
         setActiveSection('account');
@@ -831,15 +830,6 @@ export default function SettingsPage() {
       icon: Clock,
       badge: tenant?.autoCashEnabled || tenant?.menuHoursEnabled ? 'Activo' : 'Opcional',
       visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCashRegister || subscription?.hasMenu),
-    },
-    {
-      id: 'loyalty' as const,
-      group: 'operacion' as SettingsGroupKey,
-      title: 'Puntos y Recompensas',
-      desc: 'Reglas de acumulación por monto o producto/categoría y premios canjeables en POS.',
-      icon: Award,
-      badge: 'Fidelidad',
-      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCRM || subscription?.hasPOS),
     },
 
     // 2. Hardware y Equipos
@@ -2024,9 +2014,6 @@ export default function SettingsPage() {
 
       {/* ── Colores del sistema ───────────────────────────────────────────── */}
       {activeSection === 'colors' && user?.role === 'ADMIN' && <ThemeColorsCard />}
-
-      {/* ── Puntos y Recompensas ──────────────────────────────────────────── */}
-      {activeSection === 'loyalty' && <LoyaltySettingsCard />}
 
       {/* ── Dispositivos vinculados ────────────────────────────────────────── */}
       {activeSection === 'devices' && <LinkedDevicesCard />}

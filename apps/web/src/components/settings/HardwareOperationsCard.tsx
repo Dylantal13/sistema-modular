@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import {
   Wallet, Monitor, Scale, Plus, ChefHat, QrCode, Printer,
-  Save, Loader2, ExternalLink, Trash2, CheckCircle2, Info, Sparkles, DollarSign, RefreshCw, Globe, Gauge, X, ChevronRight, SlidersHorizontal,
+  Save, Loader2, ExternalLink, Trash2, CheckCircle2, Info, Sparkles, DollarSign, RefreshCw, Globe, Gauge, X, ChevronRight, SlidersHorizontal, Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -13,6 +13,7 @@ import { normalizePlanKey, PLAN_TIER_RANK } from '@/lib/plan-catalog';
 import { openCashDrawerWebUsb } from '@/lib/ticket-printer';
 import { parseScaleBarcode } from '@/lib/scale-parser';
 import OfflineDeviceCard from './OfflineDeviceCard';
+import LoyaltySettingsCard from './LoyaltySettingsCard';
 import {
   detectLegacyDevice,
   getPerfModePreference,
@@ -61,8 +62,12 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
   } | null>(null);
   const [mpConnecting, setMpConnecting] = useState(false);
   const [mpDisconnecting, setMpDisconnecting] = useState(false);
+  const canClientTracking = Boolean(subscription?.hasCRM);
+  const [clientTrackingEnabled, setClientTrackingEnabled] = useState(
+    Boolean(subscription?.hasCRM && !(tenant?.disabledModules ?? []).includes('hasCRM')),
+  );
   const [activePosModal, setActivePosModal] = useState<
-    'scale' | 'modifiers' | 'recipes' | 'mp' | 'sectors' | 'currency' | null
+    'scale' | 'modifiers' | 'recipes' | 'mp' | 'sectors' | 'currency' | 'clients' | null
   >(null);
   const [multiCurrencyEnabled, setMultiCurrencyEnabled] = useState(Boolean(tenant?.multiCurrencyEnabled));
   const [usdRateMode, setUsdRateMode] = useState<'BLUE_VENTA' | 'OFICIAL_VENTA' | 'MEP_VENTA' | 'MANUAL'>(
@@ -102,7 +107,8 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
     setCurrencyRoundTo(tenant.currencyRoundTo ?? 100);
     setPublicCurrencySwitcher(Boolean(tenant.publicCurrencySwitcher));
     setSectors(Array.isArray(tenant.kitchenSectorsConfig) ? tenant.kitchenSectorsConfig : []);
-  }, [tenant]);
+    setClientTrackingEnabled(Boolean(subscription?.hasCRM && !(tenant.disabledModules ?? []).includes('hasCRM')));
+  }, [tenant, subscription?.hasCRM]);
 
   useEffect(() => {
     if (!showPos) return;
@@ -120,6 +126,9 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
 
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      if (window.location.hash === '#puntos') {
+        setActivePosModal('clients');
+      }
       if (params.get('mp_connected') === '1') {
         toast.success('Cuenta de Mercado Pago conectada correctamente para cobros con QR');
         setActivePosModal('mp');
@@ -170,6 +179,11 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
   const handleSave = async () => {
     setSaving(true);
     try {
+      const currentDisabled = Array.isArray(tenant?.disabledModules) ? [...tenant.disabledModules] : [];
+      const nextDisabled = clientTrackingEnabled
+        ? currentDisabled.filter((m) => m !== 'hasCRM')
+        : Array.from(new Set([...currentDisabled, 'hasCRM']));
+
       await api.patch('/auth/tenant', {
         ...(showHardware && canCashDrawer ? { cashDrawerEnabled, cashDrawerAutoOpen } : {}),
         ...(showHardware && canPlusOps ? { customerDisplayEnabled } : {}),
@@ -184,6 +198,9 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
           mpPointEnabled,
           mpPosId: mpPosId.trim() || null,
           mpStoreId: mpStoreId.trim() || null,
+        } : {}),
+        ...(showPos && canClientTracking ? {
+          disabledModules: nextDisabled,
         } : {}),
         ...(showPos ? {
           multiCurrencyEnabled,
@@ -533,6 +550,19 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                   ? `${usdRateMode === 'BLUE_VENTA' ? 'Blue Venta' : usdRateMode === 'OFICIAL_VENTA' ? 'Oficial' : usdRateMode === 'MEP_VENTA' ? 'MEP' : 'Manual'}${currencyRoundTo ? ` · Red. $${currencyRoundTo}` : ''}`
                   : 'Cotización automática horaria',
               },
+              {
+                key: 'clients' as const,
+                title: 'Seguimiento de clientes',
+                desc: 'Activá el módulo de Clientes, asociación al cobrar en POS y programa de Puntos y Recompensas.',
+                icon: Users,
+                iconCls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+                active: canClientTracking && clientTrackingEnabled,
+                lockedLabel: !canClientTracking ? 'Plan Básico+' : null,
+                statusLabel: !canClientTracking ? 'Plan Básico+' : clientTrackingEnabled ? 'Activo' : 'Desactivado',
+                meta: clientTrackingEnabled
+                  ? 'Clientes + Puntos y Recompensas'
+                  : 'Oculto en POS y menú lateral',
+              },
             ].map((card) => {
               const CardIcon = card.icon;
               return (
@@ -597,7 +627,9 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
             aria-modal="true"
           >
             <div
-              className="w-full max-w-xl rounded-2xl border border-ivory/15 bg-navy-light p-5 sm:p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto"
+              className={`w-full rounded-2xl border border-ivory/15 bg-navy-light p-5 sm:p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto ${
+                activePosModal === 'clients' ? 'max-w-3xl' : 'max-w-xl'
+              }`}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-3 pb-3 border-b border-ivory/10">
@@ -613,6 +645,7 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                       {activePosModal === 'mp' && 'Cobro con QR dinámico / Mercado Pago'}
                       {activePosModal === 'sectors' && 'Sectores de comanda (Cocina / Barra)'}
                       {activePosModal === 'currency' && 'Precios en USD / EUR y Carta Pública'}
+                      {activePosModal === 'clients' && 'Seguimiento de clientes y Puntos'}
                     </h3>
                     <p className="text-xs text-ivory/55">
                       Activá o ajustá esta función y guardá los cambios al finalizar.
@@ -1015,6 +1048,32 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                           ? ` Última actualización: ${new Date(tenant.currencyRateUpdatedAt).toLocaleString('es-AR')}`
                           : ''}
                       </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activePosModal === 'clients' && (
+                <div className="space-y-4">
+                  <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-navy/70 border border-ivory/10 cursor-pointer">
+                    <div>
+                      <p className="text-sm font-bold text-ivory">Activar Seguimiento de clientes</p>
+                      <p className="text-xs text-ivory/55 mt-0.5">
+                        Si lo desactivás, se oculta el módulo <strong>Clientes</strong> del menú lateral y la selección de cliente en el POS (tus datos guardados no se borran).
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      disabled={!canClientTracking}
+                      checked={canClientTracking && clientTrackingEnabled}
+                      onChange={(e) => setClientTrackingEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-gold cursor-pointer flex-shrink-0 disabled:opacity-40"
+                    />
+                  </label>
+
+                  {canClientTracking && clientTrackingEnabled && (
+                    <div className="pt-1">
+                      <LoyaltySettingsCard />
                     </div>
                   )}
                 </div>

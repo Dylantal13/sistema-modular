@@ -1230,6 +1230,9 @@ export default function POSPage() {
   const [showCart, setShowCart] = useState(false);
   const [rightPanelTab, setRightPanelTab] = useState<'ticket' | 'checkout'>('ticket');
   const [showClientBox, setShowClientBox] = useState(false);
+  const clientTrackingEnabled = Boolean(
+    subscription?.hasCRM && !(tenant?.disabledModules ?? []).includes('hasCRM'),
+  );
 
   // Auto-volver a la pestaña Ticket al vaciar carrito o finalizar venta
   useEffect(() => {
@@ -1840,8 +1843,8 @@ export default function POSPage() {
           </div>
         )}
 
-        {/* Opción B: Cliente / Puntos compacto en 1 fila (se expande solo al tocarlo) */}
-        {!saleResult && (isTabletMode || rightPanelTab === 'ticket') && (
+        {/* Opción B: Cliente / Puntos compacto (solo en pestaña Cobrar y si Seguimiento de clientes está activo) */}
+        {!saleResult && clientTrackingEnabled && (isTabletMode || rightPanelTab === 'checkout') && (
           <div className="flex-shrink-0 px-3.5 py-2 border-b border-gold/10 bg-navy/40">
             {!showClientBox ? (
               <div className="flex items-center justify-between gap-2">
@@ -1924,8 +1927,8 @@ export default function POSPage() {
           </div>
         )}
 
-        {/* Selector de Mesa en vivo (compacto en 1 fila, visible en Ticket) */}
-        {tablesEnabled && tables.length > 0 && !saleResult && (isTabletMode || rightPanelTab === 'ticket') && (
+        {/* Selector de Mesa en vivo (compacto en 1 fila, movido a Cobrar para dejar Ticket limpio) */}
+        {tablesEnabled && tables.length > 0 && !saleResult && (isTabletMode || rightPanelTab === 'checkout') && (
           <div className="flex-shrink-0 px-3.5 py-2 border-b border-gold/10 bg-navy/50 space-y-1.5">
             <div className="flex items-center gap-2">
               <div className="flex-1 min-w-0">
