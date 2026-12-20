@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `feat(pricing)` (17:40) — Rebalanceo de precios de módulos del Plan Personalizado (total completo \$100.000/mes frente a Plan Pro \$80.000/mes)
+- **Nuevos precios proporcionados (`apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`, `20261220174000_update_custom_module_prices_100k/migration.sql`):** Ajustados los 21 módulos del Plan Personalizado (entre \$2.500 y \$8.000 c/u) para que la suma completa + base (\$8.000) totalice exactamente **\$100.000/mes** (en lugar de \$237.000/mes), manteniendo un ahorro claro del 20% al optar por el Plan Pro (\$80.000/mes). Incluye migración idempotente sobre `platform_billing_config.pricingJson` para aplicarlo automáticamente en producción.
+- **Archivos:** `apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`, `packages/database/prisma/migrations/20261220174000_update_custom_module_prices_100k/migration.sql`, `CHANGELOG.md`.
+
 ### `style(settings/pos)` (17:32) — Compactar grilla de Funciones del POS y Carta (`xl:grid-cols-4`) para que entren las 7 tarjetas en 1 viewport
 - **Ajuste de densidad (`HardwareOperationsCard.tsx`):** Pasada la grilla de tarjetitas a 4 columnas en escritorio (`xl:grid-cols-4`, 2 filas: 4 + 3) con altura compacta (`min-h-[132px]`, `p-3.5`, `gap-2.5`) para que todas las tarjetas quepan en un solo viewport sin scrollear.
 - **Archivos:** `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `CHANGELOG.md`.
