@@ -1996,8 +1996,8 @@ export default function CartaAdminPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="sm:col-span-2">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div className="sm:col-span-7 min-w-0">
                     <label className="block text-xs font-semibold text-ivory/75 mb-1">Nombre del plato *</label>
                     <input
                       required
@@ -2007,8 +2007,8 @@ export default function CartaAdminPage() {
                       className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-sm text-ivory outline-none focus:border-gold"
                     />
                   </div>
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1">
+                  <div className="sm:col-span-5 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
                       <label className="block text-xs font-semibold text-ivory/75 whitespace-nowrap">
                         {dishForm.sellByWeight
                           ? `Precio / ${dishForm.unit || 'kg'} *`

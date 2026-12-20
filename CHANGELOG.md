@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `fix(carta/modifiers)` (17:19) — Fix de desborde del selector `ARS/USD/EUR` en Nuevo Plato y edición clara de precio extra (`+$`) en Modificadores
+- **Sin desborde en Precio + Moneda (`apps/web/src/app/(dashboard)/carta/page.tsx`):** Rebalanceada la fila a `sm:grid-cols-12` (`7` Nombre / `5` Precio) con `flex-wrap` y `min-w-0` para que el selector `ARS | USD | EUR` nunca invada la columna derecha.
+- **Edición cómoda de precio extra en modificadores (`RecipeModifiersEditor.tsx`):** Agregado encabezado `Precio extra (+$)`, prefijo visual `+$`, campo vacío (`placeholder="0 (gratis)"`) en lugar del `0` fijo que dificultaba tipear importes y alineación `tabular-nums`.
+- **Archivos:** `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/components/products/RecipeModifiersEditor.tsx`, `CHANGELOG.md`.
+
 ### `fix(payments/mp-pos)` (17:16) — Fix `404: Point of sale not found` al crear Caja POS en Mercado Pago sin Store previo
 - **Creación de Caja POS resiliente (`apps/api/src/lib/mercadopago.ts`):** Evitado enviar `external_store_id` inexistente en `POST /pos` cuando el Store no pudo crearse (permitiendo crear la caja en Mercado Pago de forma directa), ajustada la ciudad del Store a `Capital Federal` / `Capital Federal` y propagación del error real de `POST /pos` si Mercado Pago rechaza la creación.
 - **Archivos:** `apps/api/src/lib/mercadopago.ts`, `CHANGELOG.md`.

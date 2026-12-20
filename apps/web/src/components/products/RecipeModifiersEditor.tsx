@@ -217,6 +217,13 @@ export default function RecipeModifiersEditor({
                 </button>
               </div>
               <div className="space-y-1.5">
+                {grp.options.length > 0 && (
+                  <div className="flex items-center gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-wide text-ivory/40">
+                    <span className="flex-1">Nombre de la opción</span>
+                    <span className="w-32 text-right pr-1">Precio extra (+$)</span>
+                    <span className="w-4" />
+                  </div>
+                )}
                 {grp.options.map((opt, oIdx) => (
                   <div key={opt.id} className="flex items-center gap-1.5">
                     <input
@@ -226,24 +233,38 @@ export default function RecipeModifiersEditor({
                         updateGroup(gIdx, { options: nextOpts });
                       }}
                       placeholder="Opción (ej: Cheddar extra)"
-                      className="flex-1 bg-white/5 border border-ivory/10 rounded-lg px-2 py-1 text-[11px] text-ivory outline-none"
+                      className="flex-1 min-w-0 bg-white/5 border border-ivory/15 focus:border-gold/50 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
                     />
-                    <input
-                      type="number"
-                      value={opt.priceDelta}
-                      onChange={(e) => {
-                        const nextOpts = grp.options.map((o, i) => (i === oIdx ? { ...o, priceDelta: Number(e.target.value) || 0 } : o));
-                        updateGroup(gIdx, { options: nextOpts });
-                      }}
-                      placeholder="+$"
-                      className="w-20 bg-white/5 border border-ivory/10 rounded-lg px-2 py-1 text-[11px] text-ivory tabular-nums outline-none"
-                    />
+                    <div className="relative w-32 flex-shrink-0">
+                      <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-gold/80">
+                        +$
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="any"
+                        value={opt.priceDelta === 0 ? '' : String(opt.priceDelta)}
+                        onChange={(e) => {
+                          const raw = e.target.value.trim();
+                          const parsed = raw === '' ? 0 : Math.max(0, Number(raw));
+                          const nextOpts = grp.options.map((o, i) =>
+                            i === oIdx ? { ...o, priceDelta: Number.isFinite(parsed) ? parsed : 0 } : o,
+                          );
+                          updateGroup(gIdx, { options: nextOpts });
+                        }}
+                        placeholder="0 (gratis)"
+                        aria-label="Precio extra en pesos"
+                        className="w-full bg-white/5 border border-ivory/15 focus:border-gold/50 rounded-lg pl-7 pr-2 py-1.5 text-xs text-right text-ivory tabular-nums outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                    </div>
                     <button
                       type="button"
                       onClick={() => updateGroup(gIdx, { options: grp.options.filter((_, i) => i !== oIdx) })}
-                      className="text-ivory/40 hover:text-red-400"
+                      title="Eliminar opción"
+                      className="text-ivory/40 hover:text-red-400 p-1"
                     >
-                      <Trash2 className="w-3 h-3" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 ))}
