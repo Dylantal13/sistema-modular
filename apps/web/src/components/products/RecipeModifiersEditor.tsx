@@ -298,6 +298,7 @@ export default function RecipeModifiersEditor({
                       <input
                         type="number"
                         inputMode="decimal"
+                        data-vk-inline="true"
                         min="0"
                         step="any"
                         value={opt.priceDelta === 0 ? '' : String(opt.priceDelta)}
@@ -309,9 +310,9 @@ export default function RecipeModifiersEditor({
                           );
                           updateGroup(gIdx, { options: nextOpts });
                         }}
-                        placeholder="0 (gratis)"
+                        placeholder="0"
                         aria-label="Precio extra en pesos"
-                        className="w-full bg-white/5 border border-ivory/15 focus:border-gold/50 rounded-lg pl-7 pr-2 py-1.5 text-xs text-right text-ivory tabular-nums outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        className="w-full bg-white/5 border border-ivory/15 focus:border-gold/50 rounded-lg pl-7 pr-2.5 py-1.5 text-xs text-right text-ivory tabular-nums outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       />
                     </div>
                     <button

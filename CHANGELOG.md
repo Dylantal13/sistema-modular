@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `fix(modifiers/vk)` (17:39) — Evitar superposición de calculadora flotante sobre el precio extra en Modificadores
+- **Sin solapamiento (`RecipeModifiersEditor.tsx`):** Agregado `data-vk-inline="true"` y simplificado el placeholder a `0` en el campo de precio extra (`+$`) para que el botón flotante de `VirtualKeyboard` no tape los números al enfocar el input.
+- **Archivos:** `apps/web/src/components/products/RecipeModifiersEditor.tsx`, `CHANGELOG.md`.
+
 ### `feat(pricing)` (17:40) — Rebalanceo de precios de módulos del Plan Personalizado (total completo \$100.000/mes frente a Plan Pro \$80.000/mes)
 - **Nuevos precios proporcionados (`apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`, `20261220174000_update_custom_module_prices_100k/migration.sql`):** Ajustados los 21 módulos del Plan Personalizado (entre \$2.500 y \$8.000 c/u) para que la suma completa + base (\$8.000) totalice exactamente **\$100.000/mes** (en lugar de \$237.000/mes), manteniendo un ahorro claro del 20% al optar por el Plan Pro (\$80.000/mes). Incluye migración idempotente sobre `platform_billing_config.pricingJson` para aplicarlo automáticamente en producción.
 - **Archivos:** `apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`, `packages/database/prisma/migrations/20261220174000_update_custom_module_prices_100k/migration.sql`, `CHANGELOG.md`.
