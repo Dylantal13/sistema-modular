@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `fix(payments/mp-pos)` (17:16) — Fix `404: Point of sale not found` al crear Caja POS en Mercado Pago sin Store previo
+- **Creación de Caja POS resiliente (`apps/api/src/lib/mercadopago.ts`):** Evitado enviar `external_store_id` inexistente en `POST /pos` cuando el Store no pudo crearse (permitiendo crear la caja en Mercado Pago de forma directa), ajustada la ciudad del Store a `Capital Federal` / `Capital Federal` y propagación del error real de `POST /pos` si Mercado Pago rechaza la creación.
+- **Archivos:** `apps/api/src/lib/mercadopago.ts`, `CHANGELOG.md`.
+
 ### `feat(pos/ux)` (17:12) — Panel derecho del POS simplificado en 2 pestañas (`Ticket` | `Cobrar`), Cliente compacto y remoción de chips `DESC:`
 - **Dos pestañas limpias (`apps/web/src/app/(dashboard)/pos/page.tsx`):** Separado el panel derecho del POS en **`Ticket`** (lista de productos a altura completa + botón directo **`Ir a Cobrar · $ X →`** con atajo `F2` y `Esc` para volver) y **`Cobrar`** (total grande, promos activas, vuelto/descuento, medios de pago Efectivo/Tarjeta/Transferencia/QR MP y ARCA). Al cobrar o limpiar vuelve automáticamente a `Ticket`.
 - **Cliente / Puntos compacto (Opción B):** Colapsado en 1 sola fila (`+ Asociar` o cliente seleccionado con sus puntos) que despliega `PosClientLoyaltyBox` solo al tocarla.

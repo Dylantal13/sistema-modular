@@ -228,7 +228,7 @@ export async function ensureMpStoreAndPos(params: {
 
   // 1. Buscar o crear Store (Sucursal)
   let numericStoreId: string | number | null = null;
-  let resolvedExternalStoreId = externalStoreId;
+  let resolvedExternalStoreId: string | null = null;
 
   const searchStoreRes = await fetch(
     `${MP_API_BASE}/users/${encodeURIComponent(params.mpUserId)}/stores/search?external_id=${encodeURIComponent(externalStoreId)}`,
@@ -240,6 +240,7 @@ export async function ensureMpStoreAndPos(params: {
     };
     if (searchData.results && searchData.results.length > 0) {
       numericStoreId = searchData.results[0].id;
+      resolvedExternalStoreId = searchData.results[0].external_id || externalStoreId;
     }
   }
 
@@ -255,13 +256,12 @@ export async function ensureMpStoreAndPos(params: {
       };
       if (anyData.results && anyData.results.length > 0) {
         numericStoreId = anyData.results[0].id;
-        if (anyData.results[0].external_id) {
-          resolvedExternalStoreId = anyData.results[0].external_id;
-        }
+        resolvedExternalStoreId = anyData.results[0].external_id || null;
       }
     }
   }
 
+  let storeCreateError = '';
   if (!numericStoreId) {
     const createStoreRes = await fetch(
       `${MP_API_BASE}/users/${encodeURIComponent(params.mpUserId)}/stores`,
@@ -270,14 +270,14 @@ export async function ensureMpStoreAndPos(params: {
         headers,
         body: JSON.stringify({
           name: params.tenantName.slice(0, 48) || 'Sucursal Principal',
-          external_id: resolvedExternalStoreId,
+          external_id: externalStoreId,
           location: {
             street_number: '100',
-            street_name: (params.tenantAddress || 'Av. Cabildo').slice(0, 60),
-            city_name: 'Palermo',
+            street_name: (params.tenantAddress || 'Av. Corrientes').slice(0, 60),
+            city_name: 'Capital Federal',
             state_name: 'Capital Federal',
-            latitude: -34.5885,
-            longitude: -58.4299,
+            latitude: -34.6037,
+            longitude: -58.3816,
             reference: 'Local Prisma POS',
           },
         }),
@@ -286,12 +286,14 @@ export async function ensureMpStoreAndPos(params: {
     const storeBody = (await createStoreRes.json().catch(() => ({}))) as {
       id?: string | number;
       message?: string;
-      causes?: unknown;
+      causes?: Array<{ code?: string; description?: string }>;
     };
     if (createStoreRes.ok && storeBody.id) {
       numericStoreId = storeBody.id;
+      resolvedExternalStoreId = externalStoreId;
     } else {
-      console.error('[MP ensureStoreAndPos] Error creando Store:', createStoreRes.status, JSON.stringify(storeBody));
+      storeCreateError = `Store (${createStoreRes.status}): ${storeBody.message || JSON.stringify(storeBody)}`;
+      console.error('[MP ensureStoreAndPos] Error creando Store:', storeCreateError);
     }
   }
 
@@ -304,21 +306,25 @@ export async function ensureMpStoreAndPos(params: {
   let posExists = false;
   if (searchPosRes.ok) {
     const posData = (await searchPosRes.json().catch(() => ({}))) as {
-      results?: Array<{ id: number; external_id?: string }>;
+      results?: Array<{ id: number; external_id?: string; external_store_id?: string }>;
     };
     if (posData.results && posData.results.length > 0) {
       posExists = true;
+      if (posData.results[0].external_store_id) {
+        resolvedExternalStoreId = posData.results[0].external_store_id;
+      }
     }
   }
 
   if (!posExists) {
+    // Solo enviar store_id / external_store_id si la sucursal existe realmente en MP
     const createPosBody: Record<string, unknown> = {
-      name: `Caja Principal ${params.tenantName}`.slice(0, 45),
+      name: `Caja ${params.tenantName}`.slice(0, 45),
       fixed_amount: true,
       category: 621102,
       external_id: resolvedExternalPosId,
-      external_store_id: resolvedExternalStoreId,
       ...(numericStoreId ? { store_id: Number(numericStoreId) } : {}),
+      ...(numericStoreId && resolvedExternalStoreId ? { external_store_id: resolvedExternalStoreId } : {}),
     };
 
     const createPosRes = await fetch(`${MP_API_BASE}/pos`, {
@@ -330,8 +336,16 @@ export async function ensureMpStoreAndPos(params: {
     if (createPosRes.ok) {
       posExists = true;
     } else {
-      const errBody = await createPosRes.text().catch(() => '');
-      console.error('[MP ensureStoreAndPos] Error creando POS:', createPosRes.status, errBody);
+      const posErrJson = (await createPosRes.json().catch(() => ({}))) as {
+        message?: string;
+        error?: string;
+        causes?: Array<{ code?: string; description?: string }>;
+      };
+      const posCause = Array.isArray(posErrJson.causes) && posErrJson.causes.length > 0
+        ? ` (${posErrJson.causes.map((c) => c.description || c.code).filter(Boolean).join(', ')})`
+        : '';
+      const posErrMsg = `Caja MP (${createPosRes.status}): ${posErrJson.message || posErrJson.error || 'No se pudo crear la caja'}${posCause}`;
+      console.error('[MP ensureStoreAndPos] Error creando POS:', posErrMsg);
 
       // Fallback: si ya existe alguna caja con external_id en la cuenta del vendedor, usarla
       const allPosRes = await fetch(`${MP_API_BASE}/pos`, { headers });
@@ -346,10 +360,18 @@ export async function ensureMpStoreAndPos(params: {
           posExists = true;
         }
       }
+
+      // Si no pudimos crear ni reutilizar ninguna caja, informar la causa real en vez de fallar luego con 404
+      if (!posExists) {
+        throw new Error(storeCreateError ? `${posErrMsg} | ${storeCreateError}` : posErrMsg);
+      }
     }
   }
 
-  return { externalStoreId: resolvedExternalStoreId, externalPosId: resolvedExternalPosId };
+  return {
+    externalStoreId: resolvedExternalStoreId || externalStoreId,
+    externalPosId: resolvedExternalPosId,
+  };
 }
 
 /** Obtiene un Access Token vigente del comercio (renovándolo automáticamente si vence en < 24h) */
