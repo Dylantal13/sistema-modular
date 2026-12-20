@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `style(pos/client)` (17:54) — Destacar visualmente el acceso a "Agregar cliente / Sumar puntos" y cliente seleccionado en Cobrar (POS)
+- **Mayor jerarquía y fácil acceso (`apps/web/src/app/(dashboard)/pos/page.tsx`):** Reemplazada la fila plana apagada por una tarjeta clickeable destacada (`bg-gold/10 border-gold/40`) con ícono, texto claro **"Agregar cliente / Sumar puntos"** y botón sólido **`+ Cliente`**; al asociar un cliente se muestra en tarjeta verde destacada (`bg-emerald-500/10 border-emerald-500/40`) con inicial, nombre, puntos acumulados y acceso rápido a *Cambiar* / quitar.
+- **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(pos/ticket-mp)` (17:50) — Mostrar "Mercado Pago" como medio de pago en el ticket y comprobante cuando se cobra por QR MP
 - **Ticket y comprobante (`apps/web/src/app/(dashboard)/pos/page.tsx`):** Al aprobarse un cobro en `PosMpQrModal`, `handleProcessSale` recibe `paymentMethodOverride: 'TRANSFER'` (evitando race condition de estado) y `paymentMethodLabel: 'Mercado Pago'`, imprimiendo **`Mercado Pago`** en tickets térmicos, PDF, compartir por WhatsApp y agregando `Cobro QR Mercado Pago` en las notas del historial de ventas.
 - **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.

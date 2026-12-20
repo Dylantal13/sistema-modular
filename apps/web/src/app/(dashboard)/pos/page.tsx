@@ -1853,62 +1853,88 @@ export default function POSPage() {
           </div>
         )}
 
-        {/* Opción B: Cliente / Puntos compacto (solo en pestaña Cobrar y si Seguimiento de clientes está activo) */}
+        {/* Cliente / Puntos destacado (solo en pestaña Cobrar y si Seguimiento de clientes está activo) */}
         {!saleResult && clientTrackingEnabled && (isTabletMode || rightPanelTab === 'checkout') && (
-          <div className="flex-shrink-0 px-3.5 py-2 border-b border-gold/10 bg-navy/40">
+          <div className="flex-shrink-0 px-3.5 py-2.5 border-b border-gold/15 bg-navy/50">
             {!showClientBox ? (
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowClientBox(true)}
-                  className="flex-1 min-w-0 flex items-center gap-2 text-left text-xs text-ivory/75 hover:text-gold transition-colors"
-                >
-                  <Tag className="w-3.5 h-3.5 text-gold flex-shrink-0" />
-                  {selectedClient ? (
-                    <span className="truncate">
-                      <strong className="text-ivory">{selectedClient.name}</strong>
-                      {typeof selectedClient.pointsBalance === 'number' && (
-                        <span className="text-gold ml-1.5 font-semibold tabular-nums">
-                          · {selectedClient.pointsBalance} pts
-                        </span>
-                      )}
-                    </span>
-                  ) : (
-                    <span className="text-ivory/55">Cliente / Puntos <span className="text-ivory/35">(opcional)</span></span>
-                  )}
-                </button>
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  {selectedClient && (
+              selectedClient ? (
+                <div className="flex items-center justify-between gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => setShowClientBox(true)}
+                    className="flex-1 min-w-0 flex items-center gap-2.5 text-left"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-300 text-xs font-extrabold flex-shrink-0">
+                      {selectedClient.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-ivory truncate leading-tight">
+                        {selectedClient.name}
+                      </p>
+                      <p className="text-[11px] text-emerald-300 font-semibold tabular-nums mt-0.5 leading-tight">
+                        {typeof selectedClient.pointsBalance === 'number'
+                          ? `${selectedClient.pointsBalance} ${loyaltyPreview?.pointsLabel || 'pts'} acumulados`
+                          : 'Cliente asociado a esta venta'}
+                      </p>
+                    </div>
+                  </button>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowClientBox(true)}
+                      className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-ivory/15 text-[11px] font-bold text-ivory transition-colors"
+                    >
+                      Cambiar
+                    </button>
                     <button
                       type="button"
                       onClick={() => { setSelectedClient(null); setSelectedRewardId(null); }}
                       title="Quitar cliente"
-                      className="text-[11px] text-ivory/40 hover:text-red-400 px-1.5 py-0.5 rounded-lg"
+                      aria-label="Quitar cliente"
+                      className="p-1 rounded-lg text-ivory/50 hover:text-red-400 hover:bg-red-500/15 transition-colors"
                     >
-                      Quitar
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowClientBox(true)}
-                    className="text-[11px] font-bold text-gold hover:underline px-2 py-0.5 rounded-lg bg-gold/10 border border-gold/25"
-                  >
-                    {selectedClient ? 'Cambiar' : '+ Asociar'}
-                  </button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowClientBox(true)}
+                  className="w-full flex items-center justify-between gap-2.5 rounded-xl border border-gold/40 bg-gold/10 hover:bg-gold/15 hover:border-gold/65 px-3 py-2.5 text-left transition-all shadow-sm group"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-gold/20 border border-gold/40 flex items-center justify-center text-gold flex-shrink-0">
+                      <Tag className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-ivory group-hover:text-gold transition-colors leading-tight">
+                        Agregar cliente / Sumar puntos
+                      </p>
+                      <p className="text-[11px] text-ivory/55 truncate mt-0.5 leading-tight">
+                        Buscá por DNI, teléfono o crealo rápido
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold text-navy text-[11px] font-extrabold flex-shrink-0 shadow-xs">
+                    <Plus className="w-3.5 h-3.5" />
+                    Cliente
+                  </span>
+                </button>
+              )
             ) : (
-              <div className="space-y-1.5">
+              <div className="rounded-xl border border-gold/35 bg-navy/85 p-3 space-y-2 shadow-sm">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-ivory/45">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-gold flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5" />
                     Cliente y Puntos
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowClientBox(false)}
-                    className="text-[11px] font-semibold text-ivory/50 hover:text-ivory"
+                    className="text-[11px] font-semibold text-ivory/60 hover:text-ivory px-2 py-0.5 rounded-lg hover:bg-white/10 transition-colors"
                   >
-                    Ocultar
+                    Listo
                   </button>
                 </div>
                 <PosClientLoyaltyBox
