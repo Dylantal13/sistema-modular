@@ -44,6 +44,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `feat(pos/ux)` (17:12) — Panel derecho del POS simplificado en 2 pestañas (`Ticket` | `Cobrar`), Cliente compacto y remoción de chips `DESC:`
+- **Dos pestañas limpias (`apps/web/src/app/(dashboard)/pos/page.tsx`):** Separado el panel derecho del POS en **`Ticket`** (lista de productos a altura completa + botón directo **`Ir a Cobrar · $ X →`** con atajo `F2` y `Esc` para volver) y **`Cobrar`** (total grande, promos activas, vuelto/descuento, medios de pago Efectivo/Tarjeta/Transferencia/QR MP y ARCA). Al cobrar o limpiar vuelve automáticamente a `Ticket`.
+- **Cliente / Puntos compacto (Opción B):** Colapsado en 1 sola fila (`+ Asociar` o cliente seleccionado con sus puntos) que despliega `PosClientLoyaltyBox` solo al tocarla.
+- **Sin fila redundante de descuentos rápidos:** Eliminada la barra `DESC: -5% -10% -15% -20% $ otro ×` para limpiar la interfaz y evitar descuentos accidentales.
+- **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(payments/mp-qr)` (17:00) — Auto-reparación de Sucursal/Caja Mercado Pago (ubicación válida AR) y mensaje de error detallado en modal QR
 - **Ubicación válida en Argentina y reutilización de Store/POS (`apps/api/src/lib/mercadopago.ts`, `payments.routes.ts`):** Corregido `location` al crear la Sucursal en Mercado Pago (`state_name: 'Capital Federal'`, `city_name: 'Palermo'`, evitando rechazo 400 de Mercado Pago), reutilización automática de sucursales/cajas existentes del vendedor y auto-reparación automática si el cobro QR devuelve 404/400 (sin necesidad de desconectar y reconectar la cuenta).
 - **Diagnóstico claro en el POS (`PosAdvancedModals.tsx`):** `PosMpQrModal` ahora muestra el motivo exacto devuelto por Mercado Pago/API si falla la generación del QR.

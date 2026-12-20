@@ -1226,6 +1226,18 @@ export default function POSPage() {
   // Atajos de teclado en POS:
   // - Escribir números (Numpad o fila superior) con Efectivo + carrito cargado enfoca automáticamente "Recibido ($)" para calcular el vuelto al instante.
   // - "/" enfoca el buscador de productos.
+  // ── Mobile panel toggle + 2 pestañas de panel derecho (Ticket | Cobrar) ──
+  const [showCart, setShowCart] = useState(false);
+  const [rightPanelTab, setRightPanelTab] = useState<'ticket' | 'checkout'>('ticket');
+  const [showClientBox, setShowClientBox] = useState(false);
+
+  // Auto-volver a la pestaña Ticket al vaciar carrito o finalizar venta
+  useEffect(() => {
+    if (saleResult || (cart.length === 0 && !selectedTable?.activeSession)) {
+      setRightPanelTab('ticket');
+    }
+  }, [saleResult, cart.length, selectedTable?.activeSession]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -1259,6 +1271,20 @@ export default function POSPage() {
         return;
       }
 
+      // "F2" → ir directo a la pestaña Cobrar
+      if (e.key === 'F2' && (cart.length > 0 || Boolean(selectedTable?.activeSession))) {
+        e.preventDefault();
+        setRightPanelTab('checkout');
+        return;
+      }
+
+      // "Escape" en Cobrar → volver a la pestaña Ticket
+      if (e.key === 'Escape' && rightPanelTab === 'checkout') {
+        e.preventDefault();
+        setRightPanelTab('ticket');
+        return;
+      }
+
       // Números (teclado numérico Numpad0-9 o fila superior Digit0-9) solo en Efectivo y con carrito cargado
       const isDigitKey =
         /^[0-9]$/.test(e.key) ||
@@ -1268,6 +1294,7 @@ export default function POSPage() {
       if (isDigitKey && paymentMethod === 'CASH' && cart.length > 0) {
         const digit = /^[0-9]$/.test(e.key) ? e.key : e.code.slice(-1);
         e.preventDefault();
+        setRightPanelTab('checkout');
         setShowCheckoutExtras(true);
         setCashReceived((prev) => `${prev}${digit}`);
         setTimeout(() => {
@@ -1275,7 +1302,7 @@ export default function POSPage() {
           if (el) {
             el.focus();
           }
-        }, 0);
+        }, 40);
       }
     };
 
@@ -1284,6 +1311,8 @@ export default function POSPage() {
   }, [
     paymentMethod,
     cart.length,
+    selectedTable?.activeSession,
+    rightPanelTab,
     saleResult,
     cashAlertOpen,
     weightModalProduct,
@@ -1292,9 +1321,6 @@ export default function POSPage() {
     confirmSimpleCharge,
     tabletNumpadOpen,
   ]);
-
-  // ── Mobile panel toggle ───────────────────────────────────────────────
-  const [showCart, setShowCart] = useState(false);
 
   // ── Feature flag guard ────────────────────────────────────────────────
   if (!subscription?.hasPOS) {
@@ -1763,7 +1789,7 @@ export default function POSPage() {
           </div>
           {cart.length > 0 && !saleResult && (
             <button
-              onClick={() => { setCart([]); setDiscount(''); setNotes(''); setCashReceived(''); setShowCheckoutExtras(false); setSubmitError(null); }}
+              onClick={() => { setCart([]); setDiscount(''); setNotes(''); setCashReceived(''); setShowCheckoutExtras(false); setRightPanelTab('ticket'); setSubmitError(null); }}
               className="text-xs text-ivory/35 hover:text-red-400 transition-colors"
             >
               Limpiar
@@ -1771,32 +1797,135 @@ export default function POSPage() {
           )}
         </div>
 
-        {/* Bloque Cliente y Puntos de fidelidad (siempre disponible, nunca bloquea venta directa) */}
-        {!saleResult && (
-          <div className="flex-shrink-0 px-3.5 py-2 border-b border-gold/10 bg-navy/40">
-            <PosClientLoyaltyBox
-              selectedClient={selectedClient}
-              onSelectClient={setSelectedClient}
-              selectedRewardId={selectedRewardId}
-              onSelectRewardId={setSelectedRewardId}
-              cartItems={cart.map((i) => {
-                const prod = products.find((p) => p.id === i.productId);
-                return {
-                  productId: i.productId,
-                  categoryId: prod?.category?.id ?? null,
-                  quantity: i.qty,
-                  unitPrice: i.price,
-                };
-              })}
-              subtotal={subtotal}
-              manualDiscount={discountAmount}
-              onPreviewChange={setLoyaltyPreview}
-            />
+        {/* Pestañas Ticket | Cobrar (separa productos y cobro para maximizar espacio) */}
+        {!saleResult && !isTabletMode && (
+          <div className="flex-shrink-0 grid grid-cols-2 gap-1.5 px-3.5 py-2 border-b border-gold/10 bg-navy/60">
+            <button
+              type="button"
+              onClick={() => setRightPanelTab('ticket')}
+              className={clsx(
+                'flex items-center justify-center gap-1.5 py-1.5 rounded-xl text-xs font-bold transition-all border',
+                rightPanelTab === 'ticket'
+                  ? 'bg-gold text-navy border-gold shadow-sm'
+                  : 'bg-navy-light/60 border-ivory/15 text-ivory/70 hover:text-ivory hover:border-gold/35',
+              )}
+            >
+              <ShoppingCart className="w-3.5 h-3.5" />
+              Ticket
+              {cart.length > 0 && (
+                <span className={clsx('px-1.5 py-0.2 rounded-full text-[10px] tabular-nums', rightPanelTab === 'ticket' ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/80')}>
+                  {cart.reduce((s, i) => s + i.qty, 0)}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              disabled={cart.length === 0 && !selectedTable?.activeSession}
+              onClick={() => setRightPanelTab('checkout')}
+              className={clsx(
+                'flex items-center justify-center gap-1.5 py-1.5 rounded-xl text-xs font-bold transition-all border disabled:opacity-35 disabled:cursor-not-allowed',
+                rightPanelTab === 'checkout'
+                  ? 'bg-gold text-navy border-gold shadow-sm'
+                  : 'bg-navy-light/60 border-ivory/15 text-ivory/70 hover:text-ivory hover:border-gold/35',
+              )}
+            >
+              <Banknote className="w-3.5 h-3.5" />
+              Cobrar
+              {(cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
+                <span className="text-[10px] opacity-80 tabular-nums">
+                  {fmt(selectedTable ? (selectedTable.activeSession?.remainingAmount ?? 0) + total : total)}
+                </span>
+              )}
+            </button>
           </div>
         )}
 
-        {/* Selector de Mesa en vivo (compacto en 1 fila) */}
-        {tablesEnabled && tables.length > 0 && !saleResult && (
+        {/* Opción B: Cliente / Puntos compacto en 1 fila (se expande solo al tocarlo) */}
+        {!saleResult && (isTabletMode || rightPanelTab === 'ticket') && (
+          <div className="flex-shrink-0 px-3.5 py-2 border-b border-gold/10 bg-navy/40">
+            {!showClientBox ? (
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowClientBox(true)}
+                  className="flex-1 min-w-0 flex items-center gap-2 text-left text-xs text-ivory/75 hover:text-gold transition-colors"
+                >
+                  <Tag className="w-3.5 h-3.5 text-gold flex-shrink-0" />
+                  {selectedClient ? (
+                    <span className="truncate">
+                      <strong className="text-ivory">{selectedClient.name}</strong>
+                      {typeof selectedClient.pointsBalance === 'number' && (
+                        <span className="text-gold ml-1.5 font-semibold tabular-nums">
+                          · {selectedClient.pointsBalance} pts
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-ivory/55">Cliente / Puntos <span className="text-ivory/35">(opcional)</span></span>
+                  )}
+                </button>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  {selectedClient && (
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedClient(null); setSelectedRewardId(null); }}
+                      title="Quitar cliente"
+                      className="text-[11px] text-ivory/40 hover:text-red-400 px-1.5 py-0.5 rounded-lg"
+                    >
+                      Quitar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowClientBox(true)}
+                    className="text-[11px] font-bold text-gold hover:underline px-2 py-0.5 rounded-lg bg-gold/10 border border-gold/25"
+                  >
+                    {selectedClient ? 'Cambiar' : '+ Asociar'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-ivory/45">
+                    Cliente y Puntos
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowClientBox(false)}
+                    className="text-[11px] font-semibold text-ivory/50 hover:text-ivory"
+                  >
+                    Ocultar
+                  </button>
+                </div>
+                <PosClientLoyaltyBox
+                  selectedClient={selectedClient}
+                  onSelectClient={(c) => {
+                    setSelectedClient(c);
+                    if (c) setShowClientBox(false);
+                  }}
+                  selectedRewardId={selectedRewardId}
+                  onSelectRewardId={setSelectedRewardId}
+                  cartItems={cart.map((i) => {
+                    const prod = products.find((p) => p.id === i.productId);
+                    return {
+                      productId: i.productId,
+                      categoryId: prod?.category?.id ?? null,
+                      quantity: i.qty,
+                      unitPrice: i.price,
+                    };
+                  })}
+                  subtotal={subtotal}
+                  manualDiscount={discountAmount}
+                  onPreviewChange={setLoyaltyPreview}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Selector de Mesa en vivo (compacto en 1 fila, visible en Ticket) */}
+        {tablesEnabled && tables.length > 0 && !saleResult && (isTabletMode || rightPanelTab === 'ticket') && (
           <div className="flex-shrink-0 px-3.5 py-2 border-b border-gold/10 bg-navy/50 space-y-1.5">
             <div className="flex items-center gap-2">
               <div className="flex-1 min-w-0">
@@ -2617,27 +2746,27 @@ export default function POSPage() {
           </div>
         ) : (
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-            {/* Cuerpo scrolleable: productos del ticket + resumen y pago */}
-            <div className="flex-1 overflow-y-auto min-h-0">
-            {/* ── CART ITEMS ───────────────────────────────────── */}
-            <div className="px-4 py-3 max-h-[32vh] overflow-y-auto min-h-[96px]">
-              {cart.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full gap-3 text-center py-12">
-                  <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center">
-                    <ShoppingCart className="w-7 h-7 text-ivory/15" />
-                  </div>
-                  <p className="text-sm text-ivory/30 max-w-[180px]">
-                    Seleccioná productos del catálogo para armar el ticket
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  {/* Column headers */}
-                  <div className="flex items-center gap-2 px-3 pb-1">
-                    <span className="flex-1 text-[10px] text-ivory/30 font-medium uppercase tracking-wide">Producto</span>
-                    <span className="w-20 text-[10px] text-ivory/30 font-medium uppercase tracking-wide text-center">Cant.</span>
-                    <span className="w-20 text-[10px] text-ivory/30 font-medium uppercase tracking-wide text-right">Subtotal</span>
-                  </div>
+            {/* ── PESTAÑA 1: TICKET (lista de productos a altura completa + acceso directo a Cobrar) ── */}
+            {rightPanelTab === 'ticket' && (
+              <>
+                <div className="flex-1 overflow-y-auto min-h-0 px-4 py-3">
+                  {cart.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-full gap-3 text-center py-12">
+                      <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center">
+                        <ShoppingCart className="w-7 h-7 text-ivory/15" />
+                      </div>
+                      <p className="text-sm text-ivory/30 max-w-[180px]">
+                        Seleccioná productos del catálogo para armar el ticket
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {/* Column headers */}
+                      <div className="flex items-center gap-2 px-3 pb-1">
+                        <span className="flex-1 text-[10px] text-ivory/30 font-medium uppercase tracking-wide">Producto</span>
+                        <span className="w-20 text-[10px] text-ivory/30 font-medium uppercase tracking-wide text-center">Cant.</span>
+                        <span className="w-20 text-[10px] text-ivory/30 font-medium uppercase tracking-wide text-right">Subtotal</span>
+                      </div>
 
                   {cart.map((item) => (
                     <div
@@ -2689,15 +2818,78 @@ export default function POSPage() {
                       </button>
                     </div>
                   ))}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
 
-            </div>
+                {/* Acceso directo inferior en pestaña Ticket -> saltar a Cobrar */}
+                {(cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
+                  <div className="flex-shrink-0 border-t border-gold/15 bg-navy-light px-4 py-3 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-ivory/55 font-semibold">
+                        {cart.reduce((s, i) => s + i.qty, 0)} producto(s)
+                        {discountAmount > 0 && (
+                          <span className="text-emerald-400 ml-1.5 tabular-nums">(-{fmt(discountAmount)})</span>
+                        )}
+                      </span>
+                      <span className="text-xl font-extrabold text-gold tabular-nums">
+                        {fmt(selectedTable ? (selectedTable.activeSession?.remainingAmount ?? 0) + total : total)}
+                      </span>
+                    </div>
 
-            {/* ── CHECKOUT FIJO INFERIOR (sin scroll para cobrar) ── */}
-            {(cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
-              <div className="flex-shrink-0 border-t border-gold/15 bg-navy-light px-4 py-3 space-y-2.5">
+                    {selectedTable && cart.length > 0 ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={handleSendCartToTable}
+                          disabled={sendingToTable || isProcessing}
+                          className="min-h-[44px] bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white font-extrabold text-xs py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                        >
+                          {sendingToTable ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChefHat className="w-4 h-4" />}
+                          Enviar a Mesa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRightPanelTab('checkout')}
+                          className="min-h-[44px] bg-gold hover:bg-gold-light text-navy font-extrabold text-xs py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-gold/20"
+                        >
+                          Ir a Cobrar
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setRightPanelTab('checkout')}
+                        className="w-full min-h-[46px] flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark text-navy text-sm font-extrabold py-3 rounded-xl transition-colors shadow-lg shadow-gold/20"
+                      >
+                        Ir a Cobrar · {fmt(selectedTable ? (selectedTable.activeSession?.remainingAmount ?? 0) + total : total)}
+                        <ArrowRight className="w-4 h-4" />
+                        <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-navy/15 text-navy/80">F2</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* ── PESTAÑA 2: COBRAR (toda la altura dedicada a medios de pago, promos, vuelto y ARCA) ── */}
+            {rightPanelTab === 'checkout' && (cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
+              <div className="flex-1 overflow-y-auto min-h-0 bg-navy-light px-4 py-3.5 space-y-3">
+                {/* Resumen compacto con acceso rápido para volver a editar productos */}
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-navy/60 border border-ivory/10 text-xs">
+                  <span className="text-ivory/75 font-medium truncate">
+                    {cart.reduce((s, i) => s + i.qty, 0)} producto(s) en el ticket
+                    {selectedClient ? ` · ${selectedClient.name}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRightPanelTab('ticket')}
+                    className="text-[11px] font-bold text-gold hover:underline flex-shrink-0"
+                  >
+                    ← Editar ticket
+                  </button>
+                </div>
 
                 {/* Panel desplegable de opciones secundarias: Descuento, Promos, Vuelto, Nota */}
                 {showCheckoutExtras && (
@@ -2852,105 +3044,47 @@ export default function POSPage() {
                   </div>
                 )}
 
-                {/* Barra de Descuentos y Promos en 1 click (siempre visible cuando hay ítems) */}
-                {cart.length > 0 && (
-                  <div className="space-y-1.5">
-                    {promotions.length > 0 && (
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-semibold uppercase tracking-wide text-ivory/45 flex items-center gap-1 mr-0.5">
-                          <Percent className="w-3 h-3 text-gold" /> Promos:
-                        </span>
-                        {promotions.slice(0, 3).map((p) => {
-                          const active = appliedPromoIds.includes(p.id);
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => {
-                                const next = active
-                                  ? appliedPromoIds.filter((id) => id !== p.id)
-                                  : [...appliedPromoIds, p.id];
-                                handlePromosChange(next);
-                              }}
-                              className={clsx(
-                                'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all',
-                                active
-                                  ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
-                                  : 'bg-white/5 border-ivory/15 text-ivory/75 hover:border-gold/40 hover:text-ivory',
-                              )}
-                            >
-                              <span className="truncate max-w-[110px]">{p.name}</span>
-                              <span className="text-[10px] opacity-80 tabular-nums">
-                                {p.type === 'PERCENTAGE' ? `-${Number(p.value)}%` : `-${fmt(Number(p.value))}`}
-                              </span>
-                            </button>
-                          );
-                        })}
-                        {promotions.length > 3 && (
-                          <button
-                            type="button"
-                            onClick={() => setShowCheckoutExtras(true)}
-                            className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/5 border border-ivory/15 text-ivory/60 hover:text-gold hover:border-gold/35 transition-colors"
-                          >
-                            +{promotions.length - 3} más
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="flex items-center gap-1 flex-wrap">
-                      <span className="text-[10px] font-semibold uppercase tracking-wide text-ivory/45 mr-0.5">
-                        Desc:
-                      </span>
-                      {[5, 10, 15, 20].map((pct) => {
-                        const targetAmt = Math.round((subtotal * pct) / 100);
-                        const isSelected = targetAmt > 0 && Math.abs(manualDiscount - targetAmt) < 1;
-                        return (
-                          <button
-                            key={pct}
-                            type="button"
-                            onClick={() => setDiscount(isSelected ? '' : String(targetAmt))}
-                            className={clsx(
-                              'px-2 py-0.5 rounded-lg text-[11px] font-bold border transition-all tabular-nums',
-                              isSelected
-                                ? 'bg-gold text-navy border-gold'
-                                : 'bg-white/5 border-ivory/15 text-ivory/70 hover:border-gold/40 hover:text-gold',
-                            )}
-                          >
-                            -{pct}%
-                          </button>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowCheckoutExtras(true);
-                          setTimeout(() => discountInputRef.current?.focus(), 60);
-                        }}
-                        title="Ingresar descuento manual en pesos"
-                        className={clsx(
-                          'px-2 py-0.5 rounded-lg text-[11px] font-bold border transition-all',
-                          manualDiscount > 0 && ![5, 10, 15, 20].some((pct) => Math.abs(manualDiscount - Math.round((subtotal * pct) / 100)) < 1)
-                            ? 'bg-gold/20 border-gold/50 text-gold'
-                            : 'bg-white/5 border-ivory/15 text-ivory/70 hover:border-gold/40 hover:text-gold',
-                        )}
-                      >
-                        $ otro
-                      </button>
-                      {(manualDiscount > 0 || appliedPromoIds.length > 0) && (
+                {/* Promociones activas en 1 click (sin fila redundante de porcentajes DESC) */}
+                {cart.length > 0 && promotions.length > 0 && (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-ivory/45 flex items-center gap-1 mr-0.5">
+                      <Percent className="w-3 h-3 text-gold" /> Promos:
+                    </span>
+                    {promotions.slice(0, 3).map((p) => {
+                      const active = appliedPromoIds.includes(p.id);
+                      return (
                         <button
+                          key={p.id}
                           type="button"
                           onClick={() => {
-                            setDiscount('');
-                            if (appliedPromoIds.length > 0) handlePromosChange([]);
+                            const next = active
+                              ? appliedPromoIds.filter((id) => id !== p.id)
+                              : [...appliedPromoIds, p.id];
+                            handlePromosChange(next);
                           }}
-                          title="Quitar descuentos"
-                          className="px-1.5 py-0.5 rounded-lg text-[10px] font-bold bg-red-500/10 border border-red-500/25 text-red-400 hover:bg-red-500/20 transition-colors"
+                          className={clsx(
+                            'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all',
+                            active
+                              ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                              : 'bg-white/5 border-ivory/15 text-ivory/75 hover:border-gold/40 hover:text-ivory',
+                          )}
                         >
-                          ×
+                          <span className="truncate max-w-[110px]">{p.name}</span>
+                          <span className="text-[10px] opacity-80 tabular-nums">
+                            {p.type === 'PERCENTAGE' ? `-${Number(p.value)}%` : `-${fmt(Number(p.value))}`}
+                          </span>
                         </button>
-                      )}
-                    </div>
+                      );
+                    })}
+                    {promotions.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowCheckoutExtras(true)}
+                        className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/5 border border-ivory/15 text-ivory/60 hover:text-gold hover:border-gold/35 transition-colors"
+                      >
+                        +{promotions.length - 3} más
+                      </button>
+                    )}
                   </div>
                 )}
 
