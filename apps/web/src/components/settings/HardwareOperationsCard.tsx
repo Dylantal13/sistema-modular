@@ -84,6 +84,7 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
   const [newSectorName, setNewSectorName] = useState('');
   const [testBarcode, setTestBarcode] = useState('2000123002504');
   const [saving, setSaving] = useState(false);
+  const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [testingDrawer, setTestingDrawer] = useState(false);
   const [perfPref, setPerfPref] = useState<PerfModePreference>(() => getPerfModePreference());
   const legacyInfo = detectLegacyDevice();
@@ -279,38 +280,62 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
 
   const parsedTest = parseScaleBarcode(testBarcode);
 
-  return (
-    <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
-      <div className="px-5 py-4 border-b border-gold/10 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
-            <Printer className="w-4 h-4 text-gold" />
-            {mode === 'hardware'
-              ? 'Periféricos de Mostrador (Cajón y Visor Cliente)'
-              : mode === 'pos'
-                ? 'Funciones Opcionales del POS y Carta'
-                : 'Hardware de Mostrador y Operativa Avanzada'}
-          </h3>
-          <p className="text-xs text-ivory/50 mt-0.5">
-            {mode === 'hardware'
-              ? 'Activá solo el equipamiento físico que conectás a esta PC o mostrador.'
-              : mode === 'pos'
-                ? 'Activá las funciones de venta y cocina que necesita tu negocio. Lo desactivado queda oculto.'
-                : 'Todo es opcional y queda oculto si está desactivado para mantener tu POS limpio y veloz.'}
-          </p>
-        </div>
-        {onOpenWizard && (
-          <button
-            type="button"
-            onClick={onOpenWizard}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-bold text-gold transition-colors"
-          >
-            <Sparkles className="w-3.5 h-3.5" /> Abrir en Asistente
-          </button>
-        )}
-      </div>
+  const handleDirectToggle = async (
+    field: 'weighingScaleEnabled' | 'modifiersEnabled',
+    next: boolean,
+    label: string,
+  ) => {
+    setTogglingKey(field);
+    if (field === 'weighingScaleEnabled') setWeighingScaleEnabled(next);
+    else setModifiersEnabled(next);
 
-      <div className="p-5 space-y-5">
+    try {
+      await api.patch('/auth/tenant', { [field]: next });
+      await refreshSession();
+      toast.success(
+        next
+          ? `${label} activado`
+          : `${label} desactivado (tus datos previos siguen guardados)`,
+      );
+    } catch (err: any) {
+      if (field === 'weighingScaleEnabled') setWeighingScaleEnabled(!next);
+      else setModifiersEnabled(!next);
+      toast.error(err?.response?.data?.error ?? `No se pudo actualizar ${label}`);
+    } finally {
+      setTogglingKey(null);
+    }
+  };
+
+  return (
+    <div className={mode === 'pos' ? 'space-y-3' : 'bg-navy-light border border-gold/15 rounded-2xl overflow-hidden'}>
+      {mode !== 'pos' && (
+        <div className="px-5 py-4 border-b border-gold/10 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
+              <Printer className="w-4 h-4 text-gold" />
+              {mode === 'hardware'
+                ? 'Periféricos de Mostrador (Cajón y Visor Cliente)'
+                : 'Hardware de Mostrador y Operativa Avanzada'}
+            </h3>
+            <p className="text-xs text-ivory/50 mt-0.5">
+              {mode === 'hardware'
+                ? 'Activá solo el equipamiento físico que conectás a esta PC o mostrador.'
+                : 'Todo es opcional y queda oculto si está desactivado para mantener tu POS limpio y veloz.'}
+            </p>
+          </div>
+          {onOpenWizard && (
+            <button
+              type="button"
+              onClick={onOpenWizard}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-bold text-gold transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Abrir en Asistente
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className={mode === 'pos' ? 'space-y-3' : 'p-5 space-y-5'}>
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         {/* 1. Cajón de dinero */}
         {showHardware && (
@@ -565,6 +590,79 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
               },
             ].map((card) => {
               const CardIcon = card.icon;
+              const isDirectSwitch = card.key === 'modifiers' || card.key === 'scale';
+              const directField = card.key === 'scale' ? 'weighingScaleEnabled' : 'modifiersEnabled';
+              const directDisabled =
+                togglingKey === directField || (card.key === 'modifiers' && !canPlusOps);
+
+              if (isDirectSwitch) {
+                return (
+                  <div
+                    key={card.key}
+                    className={`rounded-2xl border p-3.5 flex flex-col justify-between gap-2.5 transition-all h-full min-h-[132px] ${
+                      card.active
+                        ? 'bg-navy/80 border-gold/35 shadow-sm'
+                        : 'bg-navy/50 border-ivory/10'
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className={`w-8 h-8 rounded-xl border flex items-center justify-center flex-shrink-0 ${card.iconCls}`}>
+                          <CardIcon className="w-4 h-4" />
+                        </div>
+                        {card.lockedLabel ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-purple-500/15 text-purple-300 border-purple-500/35 whitespace-nowrap">
+                            {card.lockedLabel}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={card.active}
+                            aria-label={`Activar o desactivar ${card.title}`}
+                            disabled={directDisabled}
+                            onClick={() => void handleDirectToggle(directField, !card.active, card.title)}
+                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+                              card.active ? 'bg-gold' : 'bg-white/20'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                                card.active ? 'translate-x-[18px]' : 'translate-x-1'
+                              }`}
+                            />
+                          </button>
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-[13px] font-bold text-ivory leading-snug">
+                          {card.title}
+                        </p>
+                        <p className="text-[11px] text-ivory/55 mt-0.5 line-clamp-2 leading-snug">
+                          {card.desc}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-ivory/10 flex items-center justify-between gap-2 text-[11px]">
+                      <span className={card.active ? 'text-emerald-300 font-semibold' : 'text-ivory/45'}>
+                        {card.lockedLabel ? 'Disponible en Plan Plus+' : card.active ? 'Activo' : 'Desactivado'}
+                      </span>
+                      {card.key === 'scale' && card.active && (
+                        <button
+                          type="button"
+                          onClick={() => setActivePosModal('scale')}
+                          className="inline-flex items-center gap-0.5 font-bold text-gold hover:underline flex-shrink-0"
+                        >
+                          Probar etiqueta
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <button
                   key={card.key}
@@ -615,6 +713,9 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                 </button>
               );
             })}
+            <p className="col-span-full text-[11px] text-ivory/45 pt-1">
+              Desactivar cualquier función solo la oculta del sistema: tus productos, modificadores, recetas, clientes y cuenta de Mercado Pago nunca se borran.
+            </p>
           </div>
         )}
 

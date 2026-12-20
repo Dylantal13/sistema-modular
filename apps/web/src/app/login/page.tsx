@@ -3,7 +3,8 @@
 import { useState, useEffect, FormEvent, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Store, Eye, EyeOff, Loader2, AlertCircle, Hash, UtensilsCrossed, Wrench, Scissors, Coffee } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, AlertCircle, Hash, UtensilsCrossed, Wrench, Scissors, Sparkles } from 'lucide-react';
+import BrandLogo from '@/components/ui/BrandLogo';
 import { useAuth } from '@/context/AuthContext';
 import { PwaInstallButton } from '@/components/pwa/PwaInstallButton';
 
@@ -142,194 +143,228 @@ export default function LoginPage() {
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] bg-gold/5 rounded-full blur-3xl" />
       </div>
 
-      <div className="relative w-full max-w-lg space-y-3">
-        <div className="flex items-center justify-between">
+      <div className="relative w-full max-w-4xl space-y-3">
+        <div className="flex items-center justify-between gap-2">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/60 hover:text-gold transition-colors px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/65 hover:text-gold transition-colors px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Volver al inicio
           </Link>
+          <Link
+            href="/pricing"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold hover:text-gold-light transition-colors px-3 py-1.5 rounded-xl bg-gold/10 hover:bg-gold/15 border border-gold/25"
+          >
+            Ver planes y precios
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
 
-        {/* Card */}
-        <div className="bg-navy-light border border-gold/15 rounded-2xl shadow-2xl shadow-black/40 p-6 sm:p-8 animate-scale-in">
-          {/* Header sobrio */}
-          <div className="flex items-center gap-3.5 mb-6">
-            <div className="w-11 h-11 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center shrink-0">
-              <Store className="w-5 h-5 text-gold" />
-            </div>
+        {/* 2-Column 1-Viewport Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch animate-scale-in">
+          {/* Columna izquierda: Acceso de clientes */}
+          <div className="lg:col-span-7 bg-navy-light border border-gold/15 rounded-2xl shadow-2xl shadow-black/40 p-6 flex flex-col justify-between">
             <div>
-              <h1 className="text-xl font-bold text-ivory leading-tight">Sistema Modular</h1>
-              <p className="text-xs text-ivory/50 mt-0.5">Ingresá a tu comercio</p>
-            </div>
-          </div>
-
-          {/* Mode tabs */}
-          <div className="flex bg-white/5 rounded-xl p-1 mb-6">
-            <button
-              onClick={() => handleSwitchMode('email')}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${mode === 'email' ? 'bg-gold text-navy shadow' : 'text-ivory/40 hover:text-ivory'}`}
-            >
-              Email
-            </button>
-            <button
-              onClick={() => handleSwitchMode('pin')}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 ${mode === 'pin' ? 'bg-gold text-navy shadow' : 'text-ivory/40 hover:text-ivory'}`}
-            >
-              <Hash className="w-3 h-3" /> PIN rápido
-            </button>
-          </div>
-
-          {/* Error */}
-          {error && (
-            <div className="flex items-start gap-3 bg-red-500/10 border border-red-500/20 rounded-xl p-3 mb-5">
-              <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-red-400">{error}</p>
-            </div>
-          )}
-
-          {/* ── Email form ─────────────────────────────────────────────────── */}
-          {mode === 'email' && (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-medium text-ivory/55 mb-1.5">Código del comercio</label>
-                  <input type="text" value={form.tenantSlug} onChange={(e) => setForm((f) => ({ ...f, tenantSlug: e.target.value }))}
-                    placeholder="ej: mi-comercio" required
-                    className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/45 focus:ring-1 focus:ring-gold/30 transition-colors" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-ivory/55 mb-1.5">Email</label>
-                  <input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                    placeholder="usuario@comercio.com" required
-                    className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/45 focus:ring-1 focus:ring-gold/30 transition-colors" />
+              <div className="flex items-center justify-between gap-3 mb-5">
+                <div className="flex items-center gap-3">
+                  <BrandLogo size="sm" />
+                  <div>
+                    <h1 className="text-lg font-bold text-ivory leading-tight">Ingresá a tu comercio</h1>
+                    <p className="text-xs text-ivory/50">Accedé con tu cuenta o PIN de mostrador</p>
+                  </div>
                 </div>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-ivory/50 mb-1.5">Contraseña</label>
-                <div className="relative">
-                  <input type={showPassword ? 'text' : 'password'} value={form.password}
-                    onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                    placeholder="••••••••" required
-                    className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 pr-10 outline-none focus:border-gold/40 focus:ring-1 focus:ring-gold/30 transition-colors" />
-                  <button type="button" onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ivory/30 hover:text-ivory transition-colors">
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-              <label className="flex items-center gap-2 text-xs text-ivory/65 cursor-pointer select-none pt-0.5">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded accent-gold cursor-pointer"
-                />
-                <span>Mantener sesión iniciada</span>
-              </label>
 
-              <button type="submit" disabled={isLoading}
-                className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light disabled:bg-gold/50 disabled:cursor-not-allowed text-navy text-sm font-semibold rounded-xl py-2.5 transition-colors mt-2 shadow-lg shadow-gold/20">
-                {isLoading ? <><Loader2 className="w-4 h-4 animate-spin" />Ingresando...</> : 'Ingresar'}
-              </button>
-              <div className="flex items-center justify-between text-xs">
-                <Link href="/signup" className="text-ivory/30 hover:text-gold transition-colors">Registrar nuevo comercio</Link>
-                <Link href={`/forgot-password${form.tenantSlug ? `?slug=${form.tenantSlug}` : ''}`} className="text-ivory/30 hover:text-gold transition-colors">
-                  ¿Olvidaste tu contraseña?
-                </Link>
+              {/* Mode tabs */}
+              <div className="flex bg-white/5 rounded-xl p-1 mb-5">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMode('email')}
+                  className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${mode === 'email' ? 'bg-gold text-navy shadow' : 'text-ivory/45 hover:text-ivory'}`}
+                >
+                  Email y contraseña
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMode('pin')}
+                  className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 ${mode === 'pin' ? 'bg-gold text-navy shadow' : 'text-ivory/45 hover:text-ivory'}`}
+                >
+                  <Hash className="w-3 h-3" /> PIN rápido
+                </button>
               </div>
-            </form>
-          )}
 
-          {/* ── PIN form ───────────────────────────────────────────────────── */}
-          {mode === 'pin' && (
-            <div className="space-y-5">
-              <div>
-                <label className="block text-xs font-medium text-ivory/55 mb-1.5">Código del comercio</label>
-                <input type="text" value={pinSlug} onChange={(e) => setPinSlug(e.target.value)}
-                  placeholder="ej: mi-comercio"
-                  className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/45 focus:ring-1 focus:ring-gold/30 transition-colors" />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-ivory/55 mb-3 text-center">PIN de 4 dígitos</label>
-                <div className="flex gap-3 justify-center">
-                  {[0, 1, 2, 3].map((idx) => (
-                    <input
-                      key={idx}
-                      ref={pinRefs[idx]}
-                      type="password"
-                      inputMode="numeric"
-                      maxLength={1}
-                      value={pin[idx] ?? ''}
-                      onChange={(e) => handlePinDigit(idx, e.target.value)}
-                      onKeyDown={(e) => handlePinKeyDown(idx, e)}
-                      className="w-14 h-14 text-center text-2xl font-bold bg-white/5 border border-gold/15 text-ivory rounded-2xl outline-none focus:border-gold/60 focus:ring-2 focus:ring-gold/30 transition-all"
-                    />
-                  ))}
-                </div>
-              </div>
-              {isLoading && (
-                <div className="flex justify-center">
-                  <Loader2 className="w-5 h-5 animate-spin text-gold" />
+              {/* Error */}
+              {error && (
+                <div className="flex items-start gap-2.5 bg-red-500/10 border border-red-500/20 rounded-xl p-3 mb-4">
+                  <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+                  <p className="text-xs text-red-400">{error}</p>
                 </div>
               )}
-              <p className="text-xs text-ivory/40 text-center">El PIN es configurado por el administrador en la sección de empleados.</p>
-            </div>
-          )}
 
-          {/* ── Demos por tipo de negocio ─────────────────────────────────── */}
-          <div className="mt-6 pt-5 border-t border-ivory/10 space-y-2.5">
-            <p className="text-[11px] font-semibold text-ivory/50 text-center">
-              ¿Querés probarlo? Ingresá a un negocio demo por rubro
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {([
-                { profile: 'GASTRONOMY', label: 'Restaurante', sub: 'Carta QR + Mesas', icon: UtensilsCrossed },
-                { profile: 'RETAIL',     label: 'Comercio',    sub: 'Stock + POS',      icon: Wrench },
-                { profile: 'SERVICES',   label: 'Servicios',   sub: 'Turnos + Abonos',  icon: Scissors },
-              ] as const).map((d) => (
-                <button
-                  key={d.profile}
-                  type="button"
-                  disabled={Boolean(demoLoading) || isLoading}
-                  onClick={async () => {
-                    setError(null);
-                    setDemoLoading(d.profile);
-                    try {
-                      await demoLogin(d.profile);
-                      window.location.replace('/dashboard');
-                    } catch {
-                      setError('No se pudo iniciar la demo. Intentá nuevamente.');
-                      setDemoLoading(null);
-                    }
-                  }}
-                  className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/10 hover:border-gold/35 text-left transition-all disabled:opacity-50"
-                >
-                  {demoLoading === d.profile ? (
-                    <Loader2 className="w-4 h-4 text-gold animate-spin flex-shrink-0" />
-                  ) : (
-                    <d.icon className="w-4 h-4 text-gold flex-shrink-0" />
-                  )}
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-ivory truncate">{d.label}</p>
-                    <p className="text-[10px] text-ivory/45 truncate">{d.sub}</p>
+              {/* ── Email form ─────────────────────────────────────────────────── */}
+              {mode === 'email' && (
+                <form onSubmit={handleSubmit} className="space-y-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-ivory/55 mb-1">Código del comercio</label>
+                      <input type="text" value={form.tenantSlug} onChange={(e) => setForm((f) => ({ ...f, tenantSlug: e.target.value }))}
+                        placeholder="ej: mi-comercio" required
+                        className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/45 focus:ring-1 focus:ring-gold/30 transition-colors" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-ivory/55 mb-1">Email</label>
+                      <input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                        placeholder="usuario@comercio.com" required
+                        className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/45 focus:ring-1 focus:ring-gold/30 transition-colors" />
+                    </div>
                   </div>
-                </button>
-              ))}
+                  <div>
+                    <label className="block text-xs font-medium text-ivory/55 mb-1">Contraseña</label>
+                    <div className="relative">
+                      <input type={showPassword ? 'text' : 'password'} value={form.password}
+                        onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                        placeholder="••••••••" required
+                        className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 pr-10 outline-none focus:border-gold/40 focus:ring-1 focus:ring-gold/30 transition-colors" />
+                      <button type="button" onClick={() => setShowPassword((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-ivory/35 hover:text-ivory transition-colors">
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <label className="flex items-center gap-2 text-xs text-ivory/65 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="w-4 h-4 rounded accent-gold cursor-pointer"
+                      />
+                      <span>Mantener sesión iniciada</span>
+                    </label>
+                    <Link href={`/forgot-password${form.tenantSlug ? `?slug=${form.tenantSlug}` : ''}`} className="text-xs text-ivory/45 hover:text-gold transition-colors">
+                      ¿Olvidaste tu contraseña?
+                    </Link>
+                  </div>
+
+                  <button type="submit" disabled={isLoading}
+                    className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light disabled:bg-gold/50 disabled:cursor-not-allowed text-navy text-sm font-bold rounded-xl py-2.5 transition-colors shadow-lg shadow-gold/20">
+                    {isLoading ? <><Loader2 className="w-4 h-4 animate-spin" />Ingresando...</> : 'Ingresar a mi cuenta'}
+                  </button>
+                </form>
+              )}
+
+              {/* ── PIN form ───────────────────────────────────────────────────── */}
+              {mode === 'pin' && (
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-medium text-ivory/55 mb-1.5">Código del comercio</label>
+                    <input type="text" value={pinSlug} onChange={(e) => setPinSlug(e.target.value)}
+                      placeholder="ej: mi-comercio"
+                      className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/45 focus:ring-1 focus:ring-gold/30 transition-colors" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-ivory/55 mb-3 text-center">PIN de 4 dígitos</label>
+                    <div className="flex gap-3 justify-center">
+                      {[0, 1, 2, 3].map((idx) => (
+                        <input
+                          key={idx}
+                          ref={pinRefs[idx]}
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={1}
+                          value={pin[idx] ?? ''}
+                          onChange={(e) => handlePinDigit(idx, e.target.value)}
+                          onKeyDown={(e) => handlePinKeyDown(idx, e)}
+                          className="w-14 h-14 text-center text-2xl font-bold bg-white/5 border border-gold/15 text-ivory rounded-2xl outline-none focus:border-gold/60 focus:ring-2 focus:ring-gold/30 transition-all"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  {isLoading && (
+                    <div className="flex justify-center">
+                      <Loader2 className="w-5 h-5 animate-spin text-gold" />
+                    </div>
+                  )}
+                  <p className="text-xs text-ivory/40 text-center">El PIN es configurado por el administrador en la sección de empleados.</p>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5 pt-4 border-t border-ivory/10 flex justify-center">
+              <PwaInstallButton variant="login" />
             </div>
           </div>
 
-          {/* Registro de nuevo comercio + instalar WebApp */}
-          <div className="mt-6 pt-5 border-t border-gold/10 text-center space-y-3">
-            <PwaInstallButton variant="login" />
-            <p className="text-xs text-ivory/40">
-              ¿Todavía no tenés cuenta para tu negocio?{' '}
-              <Link href="/signup" className="text-gold hover:underline font-medium">
-                Creá tu comercio gratis
+          {/* Columna derecha: Demos interactivas + Acceso directo a Planes */}
+          <div className="lg:col-span-5 bg-gradient-to-b from-gold/10 via-navy-light to-navy-light border border-gold/30 rounded-2xl shadow-2xl shadow-black/40 p-6 flex flex-col justify-between gap-5">
+            <div className="space-y-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gold/15 border border-gold/30 text-[10px] font-extrabold uppercase tracking-wider text-gold">
+                  <Sparkles className="w-3 h-3" /> Demo en vivo · Sin registro
+                </span>
+                <h2 className="text-lg font-extrabold text-ivory mt-2.5 leading-tight">
+                  Probá Prisma POS en 1 clic
+                </h2>
+                <p className="text-xs text-ivory/60 mt-1">
+                  Explorá el sistema completo con datos de ejemplo según tu rubro.
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                {([
+                  { profile: 'GASTRONOMY', label: 'Gastronomía / Restaurante', sub: 'Carta QR, Mesas, KDS y POS', icon: UtensilsCrossed },
+                  { profile: 'RETAIL',     label: 'Comercio / Local',          sub: 'Stock, Código de barras y POS', icon: Wrench },
+                  { profile: 'SERVICES',   label: 'Servicios / Turnos',        sub: 'Agenda, Abonos y Clientes', icon: Scissors },
+                ] as const).map((d) => (
+                  <button
+                    key={d.profile}
+                    type="button"
+                    disabled={Boolean(demoLoading) || isLoading}
+                    onClick={async () => {
+                      setError(null);
+                      setDemoLoading(d.profile);
+                      try {
+                        await demoLogin(d.profile);
+                        window.location.replace('/dashboard');
+                      } catch {
+                        setError('No se pudo iniciar la demo. Intentá nuevamente.');
+                        setDemoLoading(null);
+                      }
+                    }}
+                    className="w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl bg-navy/70 hover:bg-gold/15 border border-ivory/10 hover:border-gold/45 text-left transition-all disabled:opacity-50 group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-gold/15 border border-gold/25 flex items-center justify-center flex-shrink-0">
+                        {demoLoading === d.profile ? (
+                          <Loader2 className="w-4 h-4 text-gold animate-spin" />
+                        ) : (
+                          <d.icon className="w-4 h-4 text-gold" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-ivory truncate">{d.label}</p>
+                        <p className="text-[11px] text-ivory/50 truncate">{d.sub}</p>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-ivory/35 group-hover:text-gold group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-gold/15 space-y-2.5">
+              <p className="text-xs text-ivory/60 text-center">
+                ¿Querés activar Prisma POS en tu negocio?
+              </p>
+              <Link
+                href="/pricing"
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gold/15 hover:bg-gold hover:text-navy border border-gold/40 text-gold text-xs font-extrabold transition-all"
+              >
+                Elegir mi plan y contratar
+                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
-            </p>
+            </div>
           </div>
         </div>
       </div>

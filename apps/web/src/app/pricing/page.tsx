@@ -49,9 +49,9 @@ export default function PricingPage() {
           <span className="font-bold text-ivory text-sm tracking-tight">Sistema Modular</span>
         </Link>
         <div className="flex items-center gap-3">
-          <Link href="/login" className="text-sm text-ivory/50 hover:text-ivory transition-colors">Iniciar sesión</Link>
-          <Link href="/signup" className="flex items-center gap-1.5 text-sm font-semibold bg-gold hover:bg-gold-light text-navy px-4 py-2 rounded-xl transition-colors">
-            Registrarse <ArrowRight className="w-3.5 h-3.5" />
+          <Link href="/" className="text-sm text-ivory/50 hover:text-ivory transition-colors">Inicio</Link>
+          <Link href="/login" className="flex items-center gap-1.5 text-sm font-semibold bg-gold hover:bg-gold-light text-navy px-4 py-2 rounded-xl transition-colors">
+            Probar demo / Ingresar <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
       </nav>

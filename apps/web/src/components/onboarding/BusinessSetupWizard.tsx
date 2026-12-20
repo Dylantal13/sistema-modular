@@ -5,7 +5,7 @@ import {
   Store, UtensilsCrossed, Truck, Clock, Package, Palette,
   Printer, CheckCircle2, ArrowRight, ArrowLeft, X, Loader2,
   Wallet, QrCode, MonitorSmartphone, Check, Users,
-  LayoutGrid, Zap, FolderOpen, Plus, Trash2, Sparkles, Scale, Monitor, SlidersHorizontal, ChefHat, QrCode as QrIcon, Info,
+  LayoutGrid, Zap, FolderOpen, Plus, Trash2, Sparkles, Scale, Monitor, SlidersHorizontal, ChefHat, QrCode as QrIcon, Info, DollarSign, WifiOff,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -22,6 +22,7 @@ import {
 import { getOrCreateBrowserDeviceKey } from '@/components/settings/LinkedDevicesCard';
 import { getDefaultTagsForProfile, getTenantProductTags } from '@/lib/product-tags';
 import { normalizePlanKey, PLAN_TIER_RANK } from '@/lib/plan-catalog';
+import { getLocalDeviceId, detectDefaultDeviceName } from '@/lib/offline-device';
 
 type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 type ShiftRange = { open: string; close: string };
@@ -190,6 +191,11 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
   const [recipesEnabled, setRecipesEnabled] = useState(Boolean(tenant?.recipesEnabled));
   const [allowNegativeRecipeStock, setAllowNegativeRecipeStock] = useState(tenant?.allowNegativeRecipeStock !== false);
   const [mpPointEnabled, setMpPointEnabled] = useState(Boolean(tenant?.mpPointEnabled));
+  const [multiCurrencyEnabled, setMultiCurrencyEnabled] = useState(Boolean(tenant?.multiCurrencyEnabled));
+  const [publicCurrencySwitcher, setPublicCurrencySwitcher] = useState(Boolean(tenant?.publicCurrencySwitcher));
+  const [setAsOfflinePrimary, setSetAsOfflinePrimary] = useState(
+    Boolean(tenant?.offlinePrimaryDeviceId && tenant.offlinePrimaryDeviceId === getLocalDeviceId()),
+  );
 
   // Pasos dinámicos según el plan y el rubro elegido
   const steps = useMemo<{ id: StepId; label: string }[]>(() => {
@@ -368,6 +374,12 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
       }
       if (canMpPoint) {
         payload.mpPointEnabled = mpPointEnabled;
+      }
+      payload.multiCurrencyEnabled = multiCurrencyEnabled;
+      payload.publicCurrencySwitcher = publicCurrencySwitcher;
+      if (setAsOfflinePrimary) {
+        payload.offlinePrimaryDeviceId = getLocalDeviceId();
+        payload.offlinePrimaryDeviceName = deviceName.trim() || detectDefaultDeviceName();
       }
 
       await api.patch('/auth/tenant', payload);
@@ -1164,7 +1176,7 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                         )}
                       </p>
                       <p className="text-[11px] text-ivory/55 mt-0.5">
-                        <strong>Qué implica:</strong> agrega el botón <em>Cobrar con QR</em> en el POS con el monto exacto (evita errores de tipeo y capturas falsas) y se muestra automáticamente en el Visor Cliente.
+                        <strong>Qué implica:</strong> agrega el botón <em>QR MP</em> directo en el POS con el monto exacto y confirmación automática. Después vinculás tu cuenta de Mercado Pago en 1 clic desde <em>Configuración → Funciones del POS</em>.
                       </p>
                     </div>
                   </div>
@@ -1176,6 +1188,30 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                     className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                   />
                 </label>
+
+                {/* Precios en Moneda Extranjera (USD / EUR) */}
+                <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-3.5 space-y-2">
+                  <label className="flex items-start justify-between gap-3 cursor-pointer">
+                    <div className="flex items-start gap-2.5">
+                      <DollarSign className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Precios en USD / EUR y conversor en Carta Pública</p>
+                        <p className="text-[11px] text-ivory/55 mt-0.5">
+                          <strong>Qué implica:</strong> cargá precios en dólares o euros con actualización horaria automática (Dólar Blue Venta) y selector ARS/USD/EUR para turistas.
+                        </p>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={multiCurrencyEnabled}
+                      onChange={(e) => {
+                        setMultiCurrencyEnabled(e.target.checked);
+                        if (e.target.checked) setPublicCurrencySwitcher(true);
+                      }}
+                      className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                    />
+                  </label>
+                </div>
               </div>
             </div>
           )}
@@ -1278,6 +1314,25 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                     </div>
                   )}
                 </div>
+
+                {/* Equipo Principal sin conexión */}
+                <label className="flex items-start justify-between gap-3 rounded-xl bg-navy/60 border border-ivory/10 p-3.5 cursor-pointer">
+                  <div className="flex items-start gap-2.5">
+                    <WifiOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-bold text-ivory">Designar este equipo como Principal sin conexión</p>
+                      <p className="text-[11px] text-ivory/45 mt-0.5">
+                        Recomendado para tu caja principal: si se corta internet, solo este equipo cobra offline para evitar diferencias de stock (y en caso de corte de luz podrás usar Modo Emergencia desde celular o tablet).
+                      </p>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={setAsOfflinePrimary}
+                    onChange={(e) => setSetAsOfflinePrimary(e.target.checked)}
+                    className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
+                  />
+                </label>
               </div>
             </div>
           )}

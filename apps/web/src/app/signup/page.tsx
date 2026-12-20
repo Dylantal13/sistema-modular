@@ -2,12 +2,12 @@
 
 import { useState, useEffect, Suspense } from 'react';
 import {
-  Store, ArrowLeft, ArrowRight, Check, Loader2, Eye, EyeOff, Info, Sparkles,
+  Store, ArrowLeft, ArrowRight, Check, Loader2, Eye, EyeOff, Info, Sparkles, UtensilsCrossed, Wrench, Scissors,
 } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
-import { BUSINESS_PRESET_LIST, type BusinessPresetKey } from '@/lib/business-profiles';
+import { type BusinessPresetKey } from '@/lib/business-profiles';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import BankTransferModal from '@/components/billing/BankTransferModal';
 import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
@@ -37,9 +37,28 @@ export default function SignupPageWrapper() {
   );
 }
 
+const UNIFIED_RUBROS: {
+  key: BusinessPresetKey;
+  label: string;
+  desc: string;
+  icon: typeof UtensilsCrossed;
+}[] = [
+  { key: 'restaurante-bar', label: 'Gastronomía', desc: 'Carta QR, mesas y pedidos', icon: UtensilsCrossed },
+  { key: 'almacen-kiosco', label: 'Comercio', desc: 'Stock, código de barras y POS', icon: Wrench },
+  { key: 'peluqueria-estetica', label: 'Servicios', desc: 'Turnos, agenda y abonos', icon: Scissors },
+];
+
 function SignupPage() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const preselectedPlan = (searchParams.get('plan') || '').toUpperCase();
+
+  // Si alguien entra a /signup sin haber elegido plan, lo llevamos a /pricing
+  useEffect(() => {
+    if (!preselectedPlan) {
+      router.replace('/pricing');
+    }
+  }, [preselectedPlan, router]);
 
   // Paso 1 = Datos del comercio + admin, Paso 2 = Elegí tu plan → abre BankTransferModal
   const [step, setStep] = useState<1 | 2>(1);
@@ -306,156 +325,173 @@ function SignupPage() {
     );
   }
 
-  // ── PASO 1: DATOS DEL COMERCIO Y CUENTA ──────────────────────────────────
+  if (!preselectedPlan && step === 1) {
+    return (
+      <div className="min-h-screen bg-navy flex items-center justify-center p-4">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="w-7 h-7 text-gold animate-spin" />
+          <p className="text-xs text-ivory/55">Redirigiendo a planes…</p>
+        </div>
+      </div>
+    );
+  }
+
+  // ── PASO 1: DATOS DEL COMERCIO Y CUENTA (COMPACTO EN 1 VIEWPORT) ─────────
   return (
     <div className="min-h-screen bg-navy flex items-center justify-center p-4">
-      <div className="w-full max-w-lg space-y-6 py-8">
-
-        {/* Header */}
-        <div className="text-center space-y-2">
-          <div className="flex justify-center">
-            <BrandLogo size="lg" />
+      <div className="w-full max-w-4xl space-y-4 py-4">
+        {/* Top bar */}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <Link
+            href="/pricing"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/65 hover:text-gold transition-colors px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Volver a planes
+          </Link>
+          <div className="flex items-center gap-2.5">
+            <BrandLogo size="sm" />
+            <span className="text-xs font-semibold text-gold bg-gold/10 border border-gold/25 px-3 py-1 rounded-full">
+              Paso 1 de 2 · Datos de tu comercio
+            </span>
           </div>
-          <h1 className="text-2xl font-bold text-ivory">Registrá tu comercio</h1>
-          <p className="text-sm text-ivory/45">Paso 1 de 2 · Completá tus datos y luego elegí tu plan</p>
+          <Link href="/login" className="text-xs text-ivory/55 hover:text-gold transition-colors">
+            ¿Ya tenés cuenta? <span className="font-semibold text-gold">Ingresá</span>
+          </Link>
         </div>
 
-        <form onSubmit={handleContinueToPlans} className="space-y-5">
+        <form onSubmit={handleContinueToPlans} className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          {/* Columna izquierda: Datos del comercio + 3 rubros unificados */}
+          <div className="lg:col-span-7 bg-navy-light border border-gold/15 rounded-2xl p-5 space-y-3.5">
+            <p className="text-xs font-bold text-ivory/60 uppercase tracking-wider">Datos del comercio</p>
 
-          {/* Store section */}
-          <div className="bg-white/3 border border-gold/10 rounded-2xl p-5 space-y-4">
-            <p className="text-xs font-semibold text-ivory/50 uppercase tracking-wider">Datos del comercio</p>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2">
-                <label className="block text-xs text-ivory/50 mb-1.5">Nombre del comercio *</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs text-ivory/55 mb-1">Nombre del comercio *</label>
                 <input value={storeName} onChange={(e) => handleStoreName(e.target.value)} required
                   placeholder="ej: Mi Comercio"
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors" />
+                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 outline-none transition-colors" />
               </div>
 
-              <div className="col-span-2">
-                <label className="block text-xs text-ivory/50 mb-1.5">
+              <div className="sm:col-span-2">
+                <label className="block text-xs text-ivory/55 mb-1">
                   Identificador único (URL) *
-                  <span className="ml-1 text-ivory/30 font-normal">Solo minúsculas, números y guiones</span>
+                  <span className="ml-1 text-ivory/35 font-normal">Solo minúsculas, números y guiones</span>
                 </label>
                 <div className="flex items-center bg-white/5 border border-gold/15 focus-within:border-gold/40 rounded-xl overflow-hidden transition-colors">
-                  <span className="px-3 text-ivory/30 text-xs border-r border-gold/10 h-full flex items-center py-2.5">pos.crmprisma.com.ar/</span>
+                  <span className="px-3 text-ivory/35 text-xs border-r border-gold/10 h-full flex items-center py-2">pos.crmprisma.com.ar/</span>
                   <input value={slug} onChange={(e) => { setSlug(slugify(e.target.value)); setSlugEdited(true); }} required
                     placeholder="mi-comercio"
-                    className="flex-1 bg-transparent text-ivory placeholder-ivory/20 text-sm px-3 py-2.5 outline-none font-mono" />
+                    className="flex-1 bg-transparent text-ivory placeholder-ivory/25 text-sm px-3 py-2 outline-none font-mono" />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs text-ivory/50 mb-1.5">Email del comercio *</label>
+                <label className="block text-xs text-ivory/55 mb-1">Email del comercio *</label>
                 <input type="email" value={storeEmail} onChange={(e) => setStoreEmail(e.target.value)} required
                   placeholder="info@comercio.com"
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors" />
+                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 outline-none transition-colors" />
               </div>
 
               <div>
-                <label className="block text-xs text-ivory/50 mb-1.5">Teléfono <span className="text-ivory/30">(opcional)</span></label>
+                <label className="block text-xs text-ivory/55 mb-1">Teléfono <span className="text-ivory/35">(opcional)</span></label>
                 <input value={storePhone} onChange={(e) => setStorePhone(e.target.value)}
                   placeholder="+54 9 11 1234-5678"
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors" />
+                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 outline-none transition-colors" />
               </div>
+            </div>
 
-              <div className="col-span-2 pt-2 border-t border-gold/10">
-                <label className="block text-xs text-ivory/60 font-semibold mb-2">
-                  Rubro de tu negocio * <span className="text-ivory/35 font-normal">(adaptamos módulos y POS automáticamente; siempre editable)</span>
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {BUSINESS_PRESET_LIST.map((preset) => {
-                    const active = businessPreset === preset.key;
-                    return (
-                      <button
-                        key={preset.key}
-                        type="button"
-                        onClick={() => setBusinessPreset(preset.key)}
-                        className={`text-left rounded-xl p-2.5 border transition-all ${
-                          active
-                            ? 'bg-gold/15 border-gold text-ivory'
-                            : 'bg-white/5 border-gold/10 text-ivory/70 hover:border-gold/30'
-                        }`}
-                      >
-                        <p className="text-xs font-bold text-ivory">{preset.shortLabel}</p>
-                        <p className="text-[10px] text-ivory/50 line-clamp-2 mt-0.5 leading-snug">{preset.description}</p>
-                      </button>
-                    );
-                  })}
-                </div>
+            <div className="pt-2.5 border-t border-gold/10">
+              <label className="block text-xs text-ivory/65 font-semibold mb-2">
+                Tipo de negocio * <span className="text-ivory/40 font-normal">(siempre editable)</span>
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {UNIFIED_RUBROS.map((rubro) => {
+                  const active = businessPreset === rubro.key;
+                  const Icon = rubro.icon;
+                  return (
+                    <button
+                      key={rubro.key}
+                      type="button"
+                      onClick={() => setBusinessPreset(rubro.key)}
+                      className={`text-left rounded-xl p-3 border transition-all ${
+                        active
+                          ? 'bg-gold/15 border-gold text-ivory'
+                          : 'bg-white/5 border-gold/10 text-ivory/70 hover:border-gold/30'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <Icon className="w-4 h-4 text-gold flex-shrink-0" />
+                        <p className="text-xs font-bold text-ivory">{rubro.label}</p>
+                      </div>
+                      <p className="text-[10px] text-ivory/50 leading-snug">{rubro.desc}</p>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
 
-          {/* Admin section */}
-          <div className="bg-white/3 border border-gold/10 rounded-2xl p-5 space-y-4">
-            <p className="text-xs font-semibold text-ivory/50 uppercase tracking-wider">Tu cuenta de administrador</p>
+          {/* Columna derecha: Cuenta de administrador + continuar */}
+          <div className="lg:col-span-5 bg-navy-light border border-gold/15 rounded-2xl p-5 flex flex-col justify-between gap-4">
+            <div className="space-y-3.5">
+              <p className="text-xs font-bold text-ivory/60 uppercase tracking-wider">Tu cuenta de administrador</p>
 
-            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-ivory/50 mb-1.5">Tu nombre *</label>
+                <label className="block text-xs text-ivory/55 mb-1">Tu nombre *</label>
                 <input value={adminName} onChange={(e) => setAdminName(e.target.value)} required
                   placeholder="Juan Pérez"
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors" />
+                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 outline-none transition-colors" />
               </div>
+
               <div>
-                <label className="block text-xs text-ivory/50 mb-1.5">Tu email *</label>
+                <label className="block text-xs text-ivory/55 mb-1">Tu email *</label>
                 <input type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} required
                   placeholder="admin@comercio.com"
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors" />
+                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 outline-none transition-colors" />
               </div>
-              <div className="col-span-2">
-                <label className="block text-xs text-ivory/50 mb-1.5">Contraseña * <span className="text-ivory/30">(mín. 8 caracteres)</span></label>
+
+              <div>
+                <label className="block text-xs text-ivory/55 mb-1">Contraseña * <span className="text-ivory/35">(mín. 8 caracteres)</span></label>
                 <div className="relative">
                   <input type={showPw ? 'text' : 'password'} value={adminPw} onChange={(e) => setAdminPw(e.target.value)} required
                     placeholder="••••••••"
-                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 pr-10 outline-none transition-colors" />
+                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 pr-10 outline-none transition-colors" />
                   <button type="button" onClick={() => setShowPw(!showPw)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ivory/30 hover:text-ivory/60">
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ivory/35 hover:text-ivory/70">
                     {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
+
+              <label className="flex items-center gap-2 text-xs text-ivory/70 cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 rounded accent-gold cursor-pointer"
+                />
+                <span>Mantener sesión iniciada al crear mi cuenta</span>
+              </label>
+            </div>
+
+            <div className="space-y-3 pt-3 border-t border-gold/10">
+              <div className="flex items-start gap-2 text-[11px] text-ivory/45">
+                <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-gold/70" />
+                <span>En el siguiente paso confirmás tu plan y adjuntás el comprobante para activar tu comercio al instante.</span>
+              </div>
+
+              {error && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3.5 py-2">{error}</p>}
+
+              <button type="submit" disabled={checkingSlug}
+                className="w-full flex items-center justify-center gap-2 py-2.5 bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-sm font-bold rounded-xl transition-colors shadow-lg shadow-gold/20">
+                {checkingSlug ? <Loader2 className="w-4 h-4 animate-spin" /> : <Store className="w-4 h-4" />}
+                Continuar y activar plan
+                <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
           </div>
-
-          {/* Mantener sesión iniciada */}
-          <label className="flex items-center gap-2.5 px-1 text-xs text-ivory/70 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={rememberMe}
-              onChange={(e) => setRememberMe(e.target.checked)}
-              className="w-4 h-4 rounded accent-gold cursor-pointer"
-            />
-            <span>Mantener sesión iniciada al crear mi cuenta</span>
-          </label>
-
-          {/* Info */}
-          <div className="flex items-start gap-2 text-xs text-ivory/35 px-1">
-            <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
-            <span>En el siguiente paso elegís tu plan y adjuntás el comprobante de transferencia para activar tu comercio al instante.</span>
-          </div>
-
-          {error && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2">{error}</p>}
-
-          <button type="submit" disabled={checkingSlug}
-            className="w-full flex items-center justify-center gap-2 py-3 bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-sm font-bold rounded-xl transition-colors">
-            {checkingSlug ? <Loader2 className="w-4 h-4 animate-spin" /> : <Store className="w-4 h-4" />}
-            Continuar y elegir plan
-            <ArrowRight className="w-4 h-4" />
-          </button>
         </form>
-
-        <p className="text-center text-xs text-ivory/30">
-          ¿Ya tenés cuenta?{' '}
-          <Link href="/login" className="text-gold hover:text-gold-light transition-colors">Iniciar sesión</Link>
-        </p>
-
-        <Link href="/" className="flex items-center justify-center gap-1.5 text-xs text-ivory/20 hover:text-ivory/40 transition-colors">
-          <ArrowLeft className="w-3.5 h-3.5" /> Volver al inicio
-        </Link>
       </div>
     </div>
   );

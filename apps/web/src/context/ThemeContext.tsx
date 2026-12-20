@@ -1,8 +1,10 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { flushSync } from 'react-dom';
 import { reapplySavedThemeAccent } from '@/lib/theme-accent';
+import { isTenantLightModeAllowed } from '@/lib/theme-scope';
 
 type Theme = 'dark' | 'light';
 
@@ -17,25 +19,32 @@ const ThemeContext = createContext<ThemeContextValue>({
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [theme, setTheme] = useState<Theme>('dark');
 
   useEffect(() => {
     const saved = (localStorage.getItem('theme') as Theme) ?? 'dark';
     setTheme(saved);
-    document.documentElement.classList.toggle('light', saved === 'light');
-    reapplySavedThemeAccent();
-  }, []);
+    const allowLight = isTenantLightModeAllowed(pathname);
+    document.documentElement.classList.toggle('light', allowLight && saved === 'light');
+    if (allowLight) {
+      reapplySavedThemeAccent();
+    }
+  }, [pathname]);
 
   const toggleTheme = (e?: React.MouseEvent<HTMLElement>) => {
     const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    const allowLight = isTenantLightModeAllowed(pathname);
 
     const applyTheme = () => {
       flushSync(() => {
         setTheme(next);
       });
       localStorage.setItem('theme', next);
-      document.documentElement.classList.toggle('light', next === 'light');
-      reapplySavedThemeAccent();
+      document.documentElement.classList.toggle('light', allowLight && next === 'light');
+      if (allowLight) {
+        reapplySavedThemeAccent();
+      }
     };
 
     const doc = document as Document & {

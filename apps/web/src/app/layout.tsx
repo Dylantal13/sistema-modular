@@ -57,10 +57,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="es" suppressHydrationWarning>
       <head>
-        {/* Sync theme init — runs before first paint to avoid flash */}
+        {/* Sync theme init — runs before first paint to avoid flash (solo en rutas del panel del comercio) */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.classList.add('light');}catch(e){}})();`,
+            __html: `(function(){try{var p=location.pathname||'/';var darkOnly=['/','/login','/signup','/forgot-password','/reset-password','/pricing','/pos-por-rubro','/contacto','/sobre-nosotros','/terminos','/privacidad','/offline','/401','/403'];var isDark=darkOnly.indexOf(p)!==-1||p.indexOf('/platform')===0||p.indexOf('/carta/')===0||p.indexOf('/pos/')===0||p.indexOf('/pedido-rapido/')===0;var t=localStorage.getItem('theme');if(!isDark&&t==='light')document.documentElement.classList.add('light');}catch(e){}})();`,
           }}
         />
       </head>

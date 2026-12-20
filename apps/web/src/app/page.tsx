@@ -8,12 +8,11 @@ import {
   ShieldCheck, Receipt, TrendingUp, ShoppingCart,
   Package, Wallet, Users, Truck, FileText, Calendar,
   Radio, CreditCard, ClipboardList, RotateCcw,
-  Menu, X, Sun, Moon, Printer, QrCode, UtensilsCrossed,
+  Menu, X, Printer, QrCode, UtensilsCrossed,
   Percent, Bell, Building2, Globe, UserCheck, BookOpen,
   ScanLine, FileSpreadsheet,
 } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
-import { useTheme } from '@/context/ThemeContext';
 import BankTransferModal from '@/components/billing/BankTransferModal';
 import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
 import ScreenshotsShowcase from '@/components/landing/ScreenshotsShowcase';
@@ -280,7 +279,6 @@ const fadeUp = {
 };
 
 export default function LandingPage() {
-  const { theme, toggleTheme } = useTheme();
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [livePricing, setLivePricing] = useState<PlatformPricingData>(DEFAULT_PRICING);
   const [activeModuleTab, setActiveModuleTab] = useState<number>(0);
@@ -324,37 +322,22 @@ export default function LandingPage() {
           </nav>
 
           <div className="hidden md:flex items-center gap-2.5">
-            <button
-              onClick={(e) => toggleTheme(e)}
-              title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-              className="p-2 rounded-xl text-ivory/60 hover:text-gold hover:bg-ivory/5 transition-all active:scale-90"
-              aria-label="Cambiar tema"
-            >
-              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
             <Link
-              href="/login"
+              href="/pricing"
               className="text-sm font-medium text-ivory/75 hover:text-ivory px-3.5 py-2 rounded-xl hover:bg-ivory/5 transition-colors"
             >
-              Ingresar
+              Ver planes
             </Link>
             <Link
-              href="/signup"
+              href="/login"
               className="inline-flex items-center gap-1.5 text-sm font-semibold bg-gold hover:bg-gold-light text-navy px-4 py-2 rounded-xl transition-all shadow-lg shadow-gold/20 active:scale-95"
             >
-              Empezar gratis
+              Probar demo / Ingresar
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
 
           <div className="md:hidden flex items-center gap-1">
-            <button
-              onClick={(e) => toggleTheme(e)}
-              className="p-2 rounded-xl text-ivory/70 hover:text-gold hover:bg-ivory/5 active:scale-90 transition-all"
-              aria-label="Cambiar tema"
-            >
-              {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-            </button>
             <button
               onClick={() => setMobileMenu((v) => !v)}
               className="p-2 rounded-xl text-ivory/70 hover:text-ivory hover:bg-ivory/5"
@@ -380,8 +363,8 @@ export default function LandingPage() {
                 <Link href="/pos-por-rubro" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Rubros</Link>
                 <a href="#faq" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">FAQ</a>
                 <div className="grid grid-cols-2 gap-2 pt-3 mt-1 border-t border-ivory/10">
-                  <Link href="/login" className="text-center py-2.5 rounded-xl bg-ivory/5 text-ivory font-medium">Ingresar</Link>
-                  <Link href="/signup" className="text-center py-2.5 rounded-xl bg-gold text-navy font-semibold">Empezar gratis</Link>
+                  <Link href="/pricing" className="text-center py-2.5 rounded-xl bg-ivory/5 text-ivory font-medium">Ver planes</Link>
+                  <Link href="/login" className="text-center py-2.5 rounded-xl bg-gold text-navy font-semibold">Probar demo</Link>
                 </div>
               </div>
             </motion.div>
@@ -426,17 +409,17 @@ export default function LandingPage() {
               className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3"
             >
               <Link
-                href="/signup"
+                href="/login"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm shadow-xl shadow-gold/20 transition-all hover:-translate-y-0.5"
               >
-                Crear mi comercio gratis
+                Probar demo en vivo
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
-                href="/login"
+                href="/pricing"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-navy-light hover:bg-navy-muted border border-ivory/15 text-ivory font-semibold text-sm transition-all"
               >
-                Ingresar al sistema
+                Ver planes y precios
               </Link>
             </motion.div>
           </div>
@@ -725,14 +708,20 @@ export default function LandingPage() {
             Ordená tu negocio hoy mismo
           </h2>
           <p className="relative mt-2 text-sm text-ivory/60 max-w-lg mx-auto">
-            Creá tu comercio en 2 minutos, probalo desde tu celular o PC y hablá con nosotros por WhatsApp para armar tu plan a medida.
+            Probá una demo interactiva en 1 clic desde tu celular o PC, o elegí tu plan para activar tu comercio hoy mismo.
           </p>
           <div className="relative mt-7 flex flex-col sm:flex-row gap-3 justify-center">
             <Link
-              href="/signup"
+              href="/login"
               className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm shadow-xl shadow-gold/20 transition-all"
             >
-              Crear cuenta gratis <ArrowRight className="w-4 h-4" />
+              Probar demo en vivo <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/pricing"
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-navy hover:bg-navy-muted border border-ivory/15 text-ivory font-semibold text-sm transition-all"
+            >
+              Ver planes
             </Link>
             <a
               href={SALES_WA}
