@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `feat(pos/mp-qr)` (16:52) — Botón directo `QR MP` en el panel de medios de pago del Ticket de Venta (POS)
+- **Acceso visible al cobro con Mercado Pago (`apps/web/src/app/(dashboard)/pos/page.tsx`):** Agregado el botón **`QR MP`** directamente junto a *Efectivo*, *Tarjeta* y *Transferencia* (tanto en modo escritorio como en modo Tablet) cuando `mpPointEnabled` está activo, abriendo al instante el modal de QR dinámico de Mercado Pago con validación de conectividad.
+- **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(db/deploy)` (16:41) — Fix de nombre de tabla `"tenants"` en migraciones nuevas y resolución automática P3009 en `Dockerfile.api`
 - **Migraciones SQL (`20261220153500_tenant_offline_primary_device`, `20261220161500_tenant_mp_oauth_qr`):** Corregido `ALTER TABLE "Tenant"` por `ALTER TABLE "tenants"` (coincidiendo con `@@map("tenants")` en `schema.prisma`).
 - **Auto-resolución en deploy (`Dockerfile.api`):** Agregado `prisma migrate resolve --rolled-back` para ambas migraciones antes de `prisma migrate deploy` para destrabar el estado `P3009` en Dokploy automáticamente.

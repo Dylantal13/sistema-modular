@@ -2332,7 +2332,7 @@ export default function POSPage() {
                 </div>
 
                 {/* Medio de pago en 1 sola fila compacta */}
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className={clsx('grid gap-1.5', tenant?.mpPointEnabled ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3')}>
                   {PAYMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
                     <button
                       key={value}
@@ -2349,6 +2349,25 @@ export default function POSPage() {
                       {label}
                     </button>
                   ))}
+                  {tenant?.mpPointEnabled && (
+                    <button
+                      type="button"
+                      disabled={cart.length === 0 || isProcessing}
+                      onClick={() => {
+                        if (!isOnline) {
+                          toast.error('El cobro con QR de Mercado Pago requiere conexión a internet.');
+                          return;
+                        }
+                        setPaymentMethod('TRANSFER');
+                        setMpQrOpen(true);
+                      }}
+                      title="Generar QR dinámico de Mercado Pago por el total"
+                      className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all border bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-300 disabled:opacity-40"
+                    >
+                      <QrCode className="w-3.5 h-3.5" />
+                      QR MP
+                    </button>
+                  )}
                 </div>
 
                 {/* Efectivo compacto: billetes rápidos + botón teclado modal (sin ocupar media pantalla) */}
@@ -3007,7 +3026,7 @@ export default function POSPage() {
                 )}
 
                 {/* Medio de pago compacto en 1 fila */}
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className={clsx('grid gap-1.5', tenant?.mpPointEnabled ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3')}>
                   {PAYMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
                     <button
                       key={value}
@@ -3024,6 +3043,25 @@ export default function POSPage() {
                       <span className="truncate">{label}</span>
                     </button>
                   ))}
+                  {tenant?.mpPointEnabled && (
+                    <button
+                      type="button"
+                      disabled={cart.length === 0 || isProcessing}
+                      onClick={() => {
+                        if (!isOnline) {
+                          toast.error('El cobro con QR de Mercado Pago requiere conexión a internet.');
+                          return;
+                        }
+                        setPaymentMethod('TRANSFER');
+                        setMpQrOpen(true);
+                      }}
+                      title="Generar QR dinámico de Mercado Pago por el total"
+                      className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all border bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-300 disabled:opacity-40"
+                    >
+                      <QrCode className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span className="truncate">QR MP</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Alerta compacta de caja cerrada */}
