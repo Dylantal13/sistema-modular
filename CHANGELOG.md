@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `fix(db/deploy)` (16:41) — Fix de nombre de tabla `"tenants"` en migraciones nuevas y resolución automática P3009 en `Dockerfile.api`
+- **Migraciones SQL (`20261220153500_tenant_offline_primary_device`, `20261220161500_tenant_mp_oauth_qr`):** Corregido `ALTER TABLE "Tenant"` por `ALTER TABLE "tenants"` (coincidiendo con `@@map("tenants")` en `schema.prisma`).
+- **Auto-resolución en deploy (`Dockerfile.api`):** Agregado `prisma migrate resolve --rolled-back` para ambas migraciones antes de `prisma migrate deploy` para destrabar el estado `P3009` en Dokploy automáticamente.
+- **Archivos:** `packages/database/prisma/migrations/20261220153500_tenant_offline_primary_device/migration.sql`, `packages/database/prisma/migrations/20261220161500_tenant_mp_oauth_qr/migration.sql`, `Dockerfile.api`, `CHANGELOG.md`.
+
 ### `feat(ui/errors)` (16:31) — Pantallas personalizadas de error 404, 403, 401, 500 y Global Error con identidad Prisma POS
 - **Componente unificado (`ErrorStatusView.tsx`):** Diseño sobrio de alto contraste con logo oficial de `Prisma POS`, código HTTP (`tabular-nums`), copy en español argentino, sugerencia accionable y botones de navegación (*Ir al Inicio*, *Iniciar sesión*, *Reintentar*, *Volver*).
 - **Cobertura completa Next.js (`not-found.tsx`, `error.tsx`, `global-error.tsx`, `forbidden.tsx`, `unauthorized.tsx`, `403/page.tsx`, `401/page.tsx`, `ErrorBoundary.tsx`, `middleware.ts`):** Reemplazadas todas las pantallas de error por defecto de Next.js (incluido el fallback crítico raíz `global-error.tsx` y `ErrorBoundary` sin exponer mensajes técnicos internos en producción) y habilitadas rutas públicas `/403` y `/401` en `middleware.ts`.
