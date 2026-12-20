@@ -1,14 +1,264 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { authenticate } from '../middleware/auth';
+import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
+import {
+  buildMpAuthorizeUrl,
+  createMpDynamicQrOrder,
+  decryptSecret,
+  encryptSecret,
+  ensureMpStoreAndPos,
+  exchangeMpAuthorizationCode,
+  fetchMpMerchantOrderById,
+  fetchMpPaymentById,
+  fetchMpUserInfo,
+  getValidTenantMpCredentials,
+  isMpOAuthConfigured,
+  verifyMpWebhookSignature,
+  verifyOAuthState,
+} from '../lib/mercadopago';
 
 const router = Router();
+
+function getWebSettingsUrl(query: string): string {
+  const base = (process.env.WEB_URL || 'https://pos.crmprisma.com.ar').replace(/\/$/, '');
+  return `${base}/settings${query}`;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// RUTAS PÚBLICAS DE MERCADO PAGO (OAuth Callback + Webhook) — antes de JWT
+// ═════════════════════════════════════════════════════════════════════════════
+
+// GET /api/payments/mp/oauth/callback — Callback OAuth de Mercado Pago
+router.get('/mp/oauth/callback', async (req: Request, res: Response) => {
+  try {
+    const code = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+    const state = typeof req.query.state === 'string' ? req.query.state.trim() : '';
+    const mpError = typeof req.query.error === 'string' ? req.query.error : '';
+
+    if (mpError || !code || !state) {
+      res.redirect(getWebSettingsUrl('?mp_error=cancelled'));
+      return;
+    }
+
+    const verified = verifyOAuthState(state);
+    if (!verified) {
+      res.redirect(getWebSettingsUrl('?mp_error=invalid_state'));
+      return;
+    }
+
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: verified.tenantId },
+      select: { id: true, name: true, slug: true, address: true, mpStoreId: true, mpPosId: true },
+    });
+    if (!tenant) {
+      res.redirect(getWebSettingsUrl('?mp_error=tenant_not_found'));
+      return;
+    }
+
+    const tokenRes = await exchangeMpAuthorizationCode(code);
+    const mpUserId = String(tokenRes.user_id);
+    const userInfo = await fetchMpUserInfo(tokenRes.access_token).catch(() => ({ id: mpUserId, email: undefined, nickname: undefined }));
+
+    // Crear automáticamente Sucursal (Store) y Caja (POS) si no existen
+    const { externalStoreId, externalPosId } = await ensureMpStoreAndPos({
+      tenantId: tenant.id,
+      tenantName: tenant.name,
+      tenantSlug: tenant.slug,
+      tenantAddress: tenant.address,
+      accessToken: tokenRes.access_token,
+      mpUserId,
+      existingExternalStoreId: tenant.mpStoreId,
+      existingExternalPosId: tenant.mpPosId,
+    });
+
+    const expiresAt = tokenRes.expires_in
+      ? new Date(Date.now() + tokenRes.expires_in * 1000)
+      : new Date(Date.now() + 180 * 24 * 60 * 60 * 1000);
+
+    await prisma.tenant.update({
+      where: { id: tenant.id },
+      data: {
+        mpPointEnabled: true,
+        mpUserId,
+        mpAccessTokenEnc: encryptSecret(tokenRes.access_token),
+        ...(tokenRes.refresh_token ? { mpRefreshTokenEnc: encryptSecret(tokenRes.refresh_token) } : {}),
+        mpTokenExpiresAt: expiresAt,
+        mpConnectedAt: new Date(),
+        mpAccountEmail: userInfo.email || userInfo.nickname || null,
+        mpStoreId: externalStoreId,
+        mpPosId: externalPosId,
+      },
+    });
+
+    res.redirect(getWebSettingsUrl('?mp_connected=1'));
+  } catch (err) {
+    console.error('[MP OAuth callback]', err);
+    res.redirect(getWebSettingsUrl('?mp_error=oauth_failed'));
+  }
+});
+
+// POST /api/payments/webhook — Notificaciones IPN / Webhooks de Mercado Pago
+router.post('/webhook', async (req: Request, res: Response) => {
+  try {
+    const topic = String(req.body?.type || req.body?.topic || req.query?.type || req.query?.topic || '').toLowerCase();
+    const dataId = String(req.body?.data?.id || req.query?.['data.id'] || req.query?.id || '').trim();
+    const collectorUserId = req.body?.user_id ? String(req.body.user_id) : '';
+
+    if (!dataId) {
+      res.status(200).json({ ok: true, ignored: true });
+      return;
+    }
+
+    const sigValid = verifyMpWebhookSignature({
+      xSignature: typeof req.headers['x-signature'] === 'string' ? req.headers['x-signature'] : undefined,
+      xRequestId: typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'] : undefined,
+      dataId,
+    });
+    if (!sigValid) {
+      res.status(401).json({ error: 'Firma de webhook inválida' });
+      return;
+    }
+
+    // Buscar el comercio dueño del cobro por mpUserId
+    const tenant = collectorUserId
+      ? await prisma.tenant.findFirst({
+          where: { mpUserId: collectorUserId, mpAccessTokenEnc: { not: null } },
+          select: { id: true, mpAccessTokenEnc: true },
+        })
+      : null;
+
+    if (!tenant?.mpAccessTokenEnc) {
+      res.status(200).json({ ok: true, ignored: 'tenant_not_found' });
+      return;
+    }
+
+    const accessToken = decryptSecret(tenant.mpAccessTokenEnc);
+    let externalRef: string | undefined;
+    let approved = false;
+    let mpPaymentId: string | undefined;
+
+    if (topic === 'payment') {
+      const payment = await fetchMpPaymentById(dataId, accessToken);
+      if (payment) {
+        externalRef = payment.external_reference;
+        approved = payment.status === 'approved';
+        mpPaymentId = payment.id;
+      }
+    } else if (topic === 'merchant_order') {
+      const order = await fetchMpMerchantOrderById(dataId, accessToken);
+      if (order) {
+        externalRef = order.external_reference;
+        const paidPayment = order.payments?.find((p) => p.status === 'approved');
+        approved = Boolean(order.order_status === 'paid' || paidPayment);
+        mpPaymentId = paidPayment ? String(paidPayment.id) : undefined;
+      }
+    }
+
+    if (approved && externalRef) {
+      await prisma.paymentTransaction.updateMany({
+        where: { tenantId: tenant.id, externalId: externalRef, status: 'pending' },
+        data: {
+          status: 'approved',
+          metadata: {
+            mpTopic: topic,
+            mpDataId: dataId,
+            mpPaymentId: mpPaymentId || null,
+            approvedAt: new Date().toISOString(),
+          } as any,
+        } as any,
+      });
+    }
+
+    res.status(200).json({ ok: true });
+  } catch (err) {
+    console.error('[MP Webhook]', err);
+    // Responder 200/500 controlado
+    res.status(500).json({ error: 'Error procesando webhook de Mercado Pago' });
+  }
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// RUTAS AUTENTICADAS POR COMERCIO (Multi-Tenant)
+// ═════════════════════════════════════════════════════════════════════════════
 router.use(authenticate, tenantGuard);
 
-// POST /api/payments/point-qr — Crear orden de cobro QR dinámico / Point en mostrador
+// GET /api/payments/mp/status — Estado de conexión OAuth de Mercado Pago del comercio
+router.get('/mp/status', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        mpPointEnabled: true,
+        mpUserId: true,
+        mpAccessTokenEnc: true,
+        mpConnectedAt: true,
+        mpAccountEmail: true,
+        mpStoreId: true,
+        mpPosId: true,
+      },
+    });
+
+    res.json({
+      oauthConfigured: isMpOAuthConfigured(),
+      connected: Boolean(tenant?.mpAccessTokenEnc && tenant?.mpUserId),
+      mpPointEnabled: Boolean(tenant?.mpPointEnabled),
+      mpUserId: tenant?.mpUserId || null,
+      mpAccountEmail: tenant?.mpAccountEmail || null,
+      mpConnectedAt: tenant?.mpConnectedAt || null,
+      mpStoreId: tenant?.mpStoreId || null,
+      mpPosId: tenant?.mpPosId || null,
+    });
+  } catch (err) {
+    console.error('[MP status]', err);
+    res.status(500).json({ error: 'Error consultando estado de Mercado Pago' });
+  }
+});
+
+// GET /api/payments/mp/oauth/url — Genera URL para conectar cuenta de Mercado Pago en 1 clic
+router.get('/mp/oauth/url', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    if (!isMpOAuthConfigured()) {
+      res.status(503).json({
+        error: 'La integración OAuth de Mercado Pago aún no tiene MP_CLIENT_ID y MP_CLIENT_SECRET configurados en el servidor.',
+      });
+      return;
+    }
+    const { tenantId, userId } = req.user!;
+    const url = buildMpAuthorizeUrl(tenantId!, userId);
+    res.json({ url });
+  } catch (err) {
+    console.error('[MP oauth url]', err);
+    res.status(500).json({ error: 'No se pudo generar el enlace de conexión con Mercado Pago' });
+  }
+});
+
+// POST /api/payments/mp/disconnect — Desconecta la cuenta de Mercado Pago del comercio
+router.post('/mp/disconnect', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    await prisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        mpUserId: null,
+        mpAccessTokenEnc: null,
+        mpRefreshTokenEnc: null,
+        mpTokenExpiresAt: null,
+        mpConnectedAt: null,
+        mpAccountEmail: null,
+      },
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[MP disconnect]', err);
+    res.status(500).json({ error: 'No se pudo desconectar Mercado Pago' });
+  }
+});
+
+// POST /api/payments/point-qr — Crear orden de cobro QR dinámico en mostrador (Real si OAuth conectado, Sandbox si no)
 const pointQrSchema = z.object({
   amount: z.number().positive(),
   description: z.string().max(140).optional(),
@@ -24,16 +274,42 @@ router.post('/point-qr', async (req: Request, res: Response) => {
     });
     const isProOrGateway = Boolean(sub?.hasPaymentGateway || String(sub?.plan ?? '').toUpperCase() === 'PRO');
     if (!isProOrGateway) {
-      res.status(403).json({ error: 'El cobro con QR dinámico / Mercado Pago Point está disponible en el Plan Pro.' });
+      res.status(403).json({ error: 'El cobro con QR dinámico de Mercado Pago está disponible en el Plan Pro.' });
       return;
     }
+
     const body = pointQrSchema.parse(req.body);
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
       select: { name: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true },
     });
+
     const externalId = `mp_qr_${Date.now()}_${Math.floor(Math.random() * 9000 + 1000)}`;
-    const qrPayload = `https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=${externalId}&amount=${body.amount.toFixed(2)}`;
+    const mpCreds = await getValidTenantMpCredentials(tenantId!);
+
+    let qrPayload = '';
+    let inStoreOrderId = '';
+    let isSandbox = true;
+
+    if (mpCreds) {
+      // Producción / OAuth real: crea orden QR dinámico oficial en Mercado Pago
+      const mpOrder = await createMpDynamicQrOrder({
+        accessToken: mpCreds.accessToken,
+        mpUserId: mpCreds.mpUserId,
+        externalPosId: mpCreds.externalPosId,
+        externalReference: externalId,
+        title: `Venta ${tenant?.name || 'Prisma POS'}`,
+        description: body.description || `Cobro en mostrador — ${tenant?.name || 'Prisma POS'}`,
+        amount: body.amount,
+      });
+      qrPayload = mpOrder.qrData;
+      inStoreOrderId = mpOrder.inStoreOrderId;
+      isSandbox = false;
+    } else {
+      // Modo prueba local si el comercio aún no vinculó su cuenta con OAuth
+      qrPayload = `https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=${externalId}&amount=${body.amount.toFixed(2)}`;
+      isSandbox = true;
+    }
 
     const transaction = await prisma.paymentTransaction.create({
       data: {
@@ -44,9 +320,11 @@ router.post('/point-qr', async (req: Request, res: Response) => {
         externalId,
         saleId: body.saleId || null,
         metadata: {
-          mode: tenant?.mpPosId ? 'point_qr' : 'sandbox_qr',
-          posId: tenant?.mpPosId ?? null,
-          storeId: tenant?.mpStoreId ?? null,
+          mode: isSandbox ? 'sandbox_qr' : 'mp_dynamic_qr',
+          sandbox: isSandbox,
+          posId: mpCreds?.externalPosId ?? tenant?.mpPosId ?? null,
+          storeId: mpCreds?.externalStoreId ?? tenant?.mpStoreId ?? null,
+          inStoreOrderId: inStoreOrderId || null,
           description: body.description ?? `Cobro ${tenant?.name ?? 'POS'}`,
           qrData: qrPayload,
         },
@@ -59,16 +337,17 @@ router.post('/point-qr', async (req: Request, res: Response) => {
       status: transaction.status,
       amount: Number(transaction.amount),
       qrData: qrPayload,
-      sandbox: !tenant?.mpPosId,
+      sandbox: isSandbox,
     });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Monto inválido' }); return; }
     console.error('[Payments point-qr]', err);
-    res.status(500).json({ error: 'Error al generar cobro QR / Point' });
+    const msg = err instanceof Error ? err.message : 'Error al generar cobro QR de Mercado Pago';
+    res.status(500).json({ error: msg });
   }
 });
 
-// GET /api/payments/:id/status — Consultar estado de un cobro QR / Point
+// GET /api/payments/:id/status — Consultar estado de un cobro QR
 router.get('/:id/status', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
@@ -84,7 +363,7 @@ router.get('/:id/status', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/payments/:id/simulate-approve — Aprobación de prueba (sandbox/localhost)
+// POST /api/payments/:id/simulate-approve — Aprobación de prueba (solo para transacciones sandbox)
 router.post('/:id/simulate-approve', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
@@ -92,6 +371,11 @@ router.post('/:id/simulate-approve', async (req: Request, res: Response) => {
       where: { id: req.params.id, tenantId },
     });
     if (!existing) { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
+    const meta = (existing.metadata as Record<string, unknown> | null) || {};
+    if (meta.sandbox === false) {
+      res.status(400).json({ error: 'No se puede simular aprobación en un cobro real de Mercado Pago.' });
+      return;
+    }
     const updated = await prisma.paymentTransaction.update({
       where: { id: existing.id },
       data: { status: 'approved' },
@@ -119,8 +403,6 @@ router.post('/create-preference', async (req: Request, res: Response) => {
     const { tenantId } = req.user!;
     const body = preferenceSchema.parse(req.body);
 
-    // En producción conectaría con MercadoPago SDK
-    // Por ahora simulamos
     const transaction = await prisma.paymentTransaction.create({
       data: {
         tenantId,
@@ -130,7 +412,7 @@ router.post('/create-preference', async (req: Request, res: Response) => {
         externalId: `sim_${Date.now()}`,
         saleId: body.saleId || null,
         creditAccountId: body.creditAccountId || null,
-        metadata: { simulated: true, description: body.description },
+        metadata: { simulated: true, sandbox: true, description: body.description },
       } as any,
     });
 
@@ -163,32 +445,6 @@ router.get('/transactions', async (req: Request, res: Response) => {
 
     res.json({ transactions, total, page, limit, totalPages: Math.ceil(total / limit) });
   } catch (err) { console.error(err); res.status(500).json({ error: 'Error interno' }); }
-});
-
-// POST /api/payments/webhook — webhook de MercadoPago
-const webhookSchema = z.object({
-  type: z.string().min(1),
-  data: z.object({
-    id: z.string().min(1),
-  }).optional(),
-});
-
-router.post('/webhook', async (req: Request, res: Response) => {
-  try {
-    const { type, data } = webhookSchema.parse(req.body);
-
-    if (type === 'payment' && data?.id) {
-      await prisma.paymentTransaction.updateMany({
-        where: { externalId: String(data.id) },
-        data: { status: 'approved', metadata: { ...req.body } as any } as any,
-      });
-    }
-
-    res.json({ ok: true });
-  } catch (err) {
-    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }
-    console.error(err); res.status(500).json({ error: 'Error interno' });
-  }
 });
 
 export default router;

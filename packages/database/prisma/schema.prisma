@@ -151,6 +151,13 @@ model Tenant {
   customBusinessTaxes      Json?
   mpPosId                  String?
   mpStoreId                String?
+  /// Integración OAuth Mercado Pago QR Dinámico (tokens cifrados AES-256-GCM)
+  mpUserId                 String?
+  mpAccessTokenEnc         String?
+  mpRefreshTokenEnc        String?
+  mpTokenExpiresAt         DateTime?
+  mpConnectedAt            DateTime?
+  mpAccountEmail           String?
   /// Equipo principal autorizado para operar sin conexión (modo contingencia offline)
   offlinePrimaryDeviceId   String?
   offlinePrimaryDeviceName String?

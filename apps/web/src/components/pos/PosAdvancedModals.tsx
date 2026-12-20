@@ -305,7 +305,9 @@ export function PosMpQrModal({ amount, onQrGenerated, onCancel, onApproved }: Mp
     if (!txId || status !== 'pending') return;
     const t = setInterval(async () => {
       try {
-        const res = await api.get<{ status: string }>(`/payments/${txId}/status`);
+        const res = await api.get<{ status: string }>(`/payments/${txId}/status`, {
+          headers: { 'x-no-cache': '1' },
+        });
         if (res.data.status === 'approved') {
           setStatus('approved');
           setTimeout(() => onApproved(), 700);

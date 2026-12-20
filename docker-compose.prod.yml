@@ -55,6 +55,10 @@ services:
       SUPPORT_WHATSAPP_NUMBER: "${SUPPORT_WHATSAPP_NUMBER:-5491178149813}"
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
       TELEGRAM_CHAT_IDS: "${TELEGRAM_CHAT_IDS:-}"
+      API_PUBLIC_URL: "${API_PUBLIC_URL:-https://api-pos.crmprisma.com.ar}"
+      MP_CLIENT_ID: "${MP_CLIENT_ID:-}"
+      MP_CLIENT_SECRET: "${MP_CLIENT_SECRET:-}"
+      MP_WEBHOOK_SECRET: "${MP_WEBHOOK_SECRET:-}"
     volumes:
       - whatsapp_sessions:/app/apps/api/whatsapp_sessions
     depends_on:

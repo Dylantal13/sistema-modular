@@ -51,6 +51,16 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
   const [mpPointEnabled, setMpPointEnabled] = useState(Boolean(tenant?.mpPointEnabled));
   const [mpPosId, setMpPosId] = useState(tenant?.mpPosId ?? '');
   const [mpStoreId, setMpStoreId] = useState(tenant?.mpStoreId ?? '');
+  const [mpStatus, setMpStatus] = useState<{
+    oauthConfigured: boolean;
+    connected: boolean;
+    mpAccountEmail: string | null;
+    mpUserId: string | null;
+    mpStoreId: string | null;
+    mpPosId: string | null;
+  } | null>(null);
+  const [mpConnecting, setMpConnecting] = useState(false);
+  const [mpDisconnecting, setMpDisconnecting] = useState(false);
   const [multiCurrencyEnabled, setMultiCurrencyEnabled] = useState(Boolean(tenant?.multiCurrencyEnabled));
   const [usdRateMode, setUsdRateMode] = useState<'BLUE_VENTA' | 'OFICIAL_VENTA' | 'MEP_VENTA' | 'MANUAL'>(
     (tenant?.usdRateMode as any) || 'BLUE_VENTA',
@@ -90,6 +100,68 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
     setPublicCurrencySwitcher(Boolean(tenant.publicCurrencySwitcher));
     setSectors(Array.isArray(tenant.kitchenSectorsConfig) ? tenant.kitchenSectorsConfig : []);
   }, [tenant]);
+
+  useEffect(() => {
+    if (!showPos) return;
+    api
+      .get<{
+        oauthConfigured: boolean;
+        connected: boolean;
+        mpAccountEmail: string | null;
+        mpUserId: string | null;
+        mpStoreId: string | null;
+        mpPosId: string | null;
+      }>('/payments/mp/status', { headers: { 'x-no-cache': '1' } })
+      .then((r) => setMpStatus(r.data))
+      .catch(() => {});
+
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('mp_connected') === '1') {
+        toast.success('Cuenta de Mercado Pago conectada correctamente para cobros con QR');
+        refreshSession().catch(() => {});
+        params.delete('mp_connected');
+        const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+      } else if (params.get('mp_error')) {
+        toast.error('No se pudo completar la conexión con Mercado Pago. Intentá nuevamente.');
+        params.delete('mp_error');
+        const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    }
+  }, [showPos, refreshSession]);
+
+  const handleConnectMp = async () => {
+    setMpConnecting(true);
+    try {
+      const { data } = await api.get<{ url: string }>('/payments/mp/oauth/url');
+      if (data?.url) {
+        window.location.href = data.url;
+      }
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+        'No se pudo iniciar la conexión con Mercado Pago';
+      toast.error(msg);
+      setMpConnecting(false);
+    }
+  };
+
+  const handleDisconnectMp = async () => {
+    if (!window.confirm('¿Desconectar la cuenta de Mercado Pago de este comercio?')) return;
+    setMpDisconnecting(true);
+    try {
+      await api.post('/payments/mp/disconnect');
+      setMpStatus((prev) => (prev ? { ...prev, connected: false, mpAccountEmail: null, mpUserId: null } : prev));
+      await refreshSession();
+      toast.success('Mercado Pago desconectado');
+    } catch {
+      toast.error('No se pudo desconectar Mercado Pago');
+    } finally {
+      setMpDisconnecting(false);
+    }
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -524,24 +596,76 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
             />
           </div>
           {mpPointEnabled && (
-            <div className="pl-6 pt-2.5 border-t border-ivory/10 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-ivory/70 mb-1">External POS ID (opcional)</label>
-                <input
-                  value={mpPosId}
-                  onChange={(e) => setMpPosId(e.target.value)}
-                  placeholder="Ej: CAJA01 (vacío = modo prueba)"
-                  className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
-                />
+            <div className="pl-6 pt-2.5 border-t border-ivory/10 space-y-3">
+              {/* Conexión OAuth en 1 clic */}
+              <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs min-w-0">
+                  {mpStatus?.connected ? (
+                    <>
+                      <p className="font-bold text-emerald-300 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
+                        Mercado Pago conectado {mpStatus.mpAccountEmail ? `(${mpStatus.mpAccountEmail})` : ''}
+                      </p>
+                      <p className="text-[11px] text-ivory/55 mt-0.5">
+                        Sucursal: <strong className="text-ivory/80">{mpStatus.mpStoreId || mpStoreId || 'Automática'}</strong> · Caja QR: <strong className="text-ivory/80">{mpStatus.mpPosId || mpPosId || 'Automática'}</strong>
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-semibold text-ivory">
+                        Vinculá tu cuenta de Mercado Pago en 1 clic
+                      </p>
+                      <p className="text-[11px] text-ivory/55 mt-0.5">
+                        {mpStatus?.oauthConfigured === false
+                          ? 'El servidor todavía no tiene cargadas las claves MP_CLIENT_ID y MP_CLIENT_SECRET (funciona en modo prueba local).'
+                          : 'Prisma POS crea automáticamente tu sucursal y caja QR para cobrar con el monto exacto.'}
+                      </p>
+                    </>
+                  )}
+                </div>
+
+                {mpStatus?.connected ? (
+                  <button
+                    type="button"
+                    disabled={mpDisconnecting}
+                    onClick={handleDisconnectMp}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-bold disabled:opacity-50 transition-colors"
+                  >
+                    {mpDisconnecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                    Desconectar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={mpConnecting || mpStatus?.oauthConfigured === false}
+                    onClick={handleConnectMp}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs disabled:opacity-50 transition-colors"
+                  >
+                    {mpConnecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ExternalLink className="w-3.5 h-3.5" />}
+                    Conectar con Mercado Pago
+                  </button>
+                )}
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Store ID (opcional)</label>
-                <input
-                  value={mpStoreId}
-                  onChange={(e) => setMpStoreId(e.target.value)}
-                  placeholder="Ej: SUCURSAL01"
-                  className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
-                />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">External POS ID (opcional / automático)</label>
+                  <input
+                    value={mpPosId}
+                    onChange={(e) => setMpPosId(e.target.value)}
+                    placeholder="Se completa solo al conectar"
+                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Store ID (opcional / automático)</label>
+                  <input
+                    value={mpStoreId}
+                    onChange={(e) => setMpStoreId(e.target.value)}
+                    placeholder="Se completa solo al conectar"
+                    className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
+                  />
+                </div>
               </div>
             </div>
           )}
