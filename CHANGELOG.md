@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `fix(pwa/sw)` (16:55) — Eliminar cartel repetitivo de "Nueva versión disponible" al presionar F5
+- **Activación silenciosa del Service Worker (`apps/web/src/sw.ts`, `apps/web/src/context/PwaContext.tsx`):** Cambiado `skipWaiting: true` en Serwist para que las nuevas versiones se activen sin quedar bloqueadas en `waiting` entre recargas F5, y eliminado el toast repetitivo de actualización en `PwaContext.tsx` (promoviendo silenciosamente cualquier SW previo en espera sin forzar recargas).
+- **Archivos:** `apps/web/src/sw.ts`, `apps/web/src/context/PwaContext.tsx`, `CHANGELOG.md`.
+
 ### `style(settings/pos)` (16:54) — Grilla simétrica de tarjetitas clickeables con modal de configuración en Funciones del POS y Carta
 - **Cero espacios vacíos y altura uniforme (`HardwareOperationsCard.tsx`):** Reemplazadas las cajas expandibles de altura desigual en *Funciones del POS y Carta* por una grilla pareja de 6 tarjetitas (`grid-cols-1 sm:grid-cols-2 lg:grid-cols-3`, `min-h-[156px]`) con ícono, badge de estado (*Activo* / *Conectado* / *Inactivo* / *Plan*), resumen corto y botón **Configurar →**. Al hacer clic se abre un modal centrado exclusivo para esa función con guardado directo (*Guardar y cerrar*).
 - **Archivos:** `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `CHANGELOG.md`.

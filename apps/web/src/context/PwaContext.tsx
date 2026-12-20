@@ -64,39 +64,16 @@ export function PwaProvider({ children }: { children: ReactNode }) {
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [showIosGuide, setShowIosGuide] = useState(false);
-  const [hasUpdate, setHasUpdate] = useState(false);
+  const [hasUpdate] = useState(false);
   const waitingWorkerRef = useRef<ServiceWorker | null>(null);
-  const updateToastShownRef = useRef(false);
 
   const applyUpdate = useCallback(() => {
     const worker = waitingWorkerRef.current;
-    if (!worker) {
-      window.location.reload();
-      return;
+    if (worker) {
+      worker.postMessage({ type: 'SKIP_WAITING' });
     }
-    worker.postMessage({ type: 'SKIP_WAITING' });
+    window.location.reload();
   }, []);
-
-  const notifyUpdateAvailable = useCallback(
-    (worker: ServiceWorker) => {
-      waitingWorkerRef.current = worker;
-      setHasUpdate(true);
-      if (updateToastShownRef.current) return;
-      updateToastShownRef.current = true;
-
-      toast('Nueva versión de Prisma POS disponible', {
-        description: 'Actualizá cuando termines la operación actual para aplicar las mejoras.',
-        duration: 15000,
-        action: {
-          label: 'Actualizar',
-          onClick: () => {
-            worker.postMessage({ type: 'SKIP_WAITING' });
-          },
-        },
-      });
-    },
-    [],
-  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -130,33 +107,14 @@ export function PwaProvider({ children }: { children: ReactNode }) {
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
     window.addEventListener('appinstalled', onAppInstalled);
 
-    // Monitorear actualizaciones del Service Worker
-    let reloading = false;
-    const onControllerChange = () => {
-      if (reloading) return;
-      reloading = true;
-      window.location.reload();
-    };
-
+    // Si quedó un Service Worker anterior esperando, promoverlo en silencio sin mostrar carteles ni forzar recargas
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
-
       navigator.serviceWorker
         .getRegistration()
         .then((reg) => {
-          if (!reg) return;
-          if (reg.waiting && navigator.serviceWorker.controller) {
-            notifyUpdateAvailable(reg.waiting);
+          if (reg?.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
           }
-          reg.addEventListener('updatefound', () => {
-            const installing = reg.installing;
-            if (!installing) return;
-            installing.addEventListener('statechange', () => {
-              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-                notifyUpdateAvailable(installing);
-              }
-            });
-          });
         })
         .catch(() => {
           /* ignore */
@@ -169,11 +127,8 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       }
       window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
       window.removeEventListener('appinstalled', onAppInstalled);
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
-      }
     };
-  }, [notifyUpdateAvailable]);
+  }, []);
 
   const promptInstall = useCallback(async () => {
     if (isInstalled) return 'unavailable' as const;
