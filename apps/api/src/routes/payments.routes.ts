@@ -281,7 +281,7 @@ router.post('/point-qr', async (req: Request, res: Response) => {
     const body = pointQrSchema.parse(req.body);
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { name: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true },
+      select: { id: true, name: true, slug: true, address: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true },
     });
 
     const externalId = `mp_qr_${Date.now()}_${Math.floor(Math.random() * 9000 + 1000)}`;
@@ -293,18 +293,53 @@ router.post('/point-qr', async (req: Request, res: Response) => {
 
     if (mpCreds) {
       // Producción / OAuth real: crea orden QR dinámico oficial en Mercado Pago
-      const mpOrder = await createMpDynamicQrOrder({
-        accessToken: mpCreds.accessToken,
-        mpUserId: mpCreds.mpUserId,
-        externalPosId: mpCreds.externalPosId,
-        externalReference: externalId,
-        title: `Venta ${tenant?.name || 'Prisma POS'}`,
-        description: body.description || `Cobro en mostrador — ${tenant?.name || 'Prisma POS'}`,
-        amount: body.amount,
-      });
-      qrPayload = mpOrder.qrData;
-      inStoreOrderId = mpOrder.inStoreOrderId;
-      isSandbox = false;
+      try {
+        const mpOrder = await createMpDynamicQrOrder({
+          accessToken: mpCreds.accessToken,
+          mpUserId: mpCreds.mpUserId,
+          externalPosId: mpCreds.externalPosId,
+          externalReference: externalId,
+          title: `Venta ${tenant?.name || 'Prisma POS'}`,
+          description: body.description || `Cobro en mostrador — ${tenant?.name || 'Prisma POS'}`,
+          amount: body.amount,
+        });
+        qrPayload = mpOrder.qrData;
+        inStoreOrderId = mpOrder.inStoreOrderId;
+        isSandbox = false;
+      } catch (firstErr) {
+        // Si la caja aún no existía en Mercado Pago (ej: 404 POS not found), auto-reparar Store + POS y reintentar 1 vez
+        const statusCode = (firstErr as { statusCode?: number })?.statusCode;
+        if (tenant && (statusCode === 404 || statusCode === 400)) {
+          const ensured = await ensureMpStoreAndPos({
+            tenantId: tenant.id,
+            tenantName: tenant.name,
+            tenantSlug: tenant.slug,
+            tenantAddress: tenant.address,
+            accessToken: mpCreds.accessToken,
+            mpUserId: mpCreds.mpUserId,
+            existingExternalStoreId: mpCreds.externalStoreId,
+            existingExternalPosId: mpCreds.externalPosId,
+          });
+          await prisma.tenant.update({
+            where: { id: tenant.id },
+            data: { mpStoreId: ensured.externalStoreId, mpPosId: ensured.externalPosId },
+          });
+          const retryOrder = await createMpDynamicQrOrder({
+            accessToken: mpCreds.accessToken,
+            mpUserId: mpCreds.mpUserId,
+            externalPosId: ensured.externalPosId,
+            externalReference: externalId,
+            title: `Venta ${tenant.name || 'Prisma POS'}`,
+            description: body.description || `Cobro en mostrador — ${tenant.name || 'Prisma POS'}`,
+            amount: body.amount,
+          });
+          qrPayload = retryOrder.qrData;
+          inStoreOrderId = retryOrder.inStoreOrderId;
+          isSandbox = false;
+        } else {
+          throw firstErr;
+        }
+      }
     } else {
       // Modo prueba local si el comercio aún no vinculó su cuenta con OAuth
       qrPayload = `https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=${externalId}&amount=${body.amount.toFixed(2)}`;

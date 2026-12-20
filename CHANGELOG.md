@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `fix(payments/mp-qr)` (17:00) — Auto-reparación de Sucursal/Caja Mercado Pago (ubicación válida AR) y mensaje de error detallado en modal QR
+- **Ubicación válida en Argentina y reutilización de Store/POS (`apps/api/src/lib/mercadopago.ts`, `payments.routes.ts`):** Corregido `location` al crear la Sucursal en Mercado Pago (`state_name: 'Capital Federal'`, `city_name: 'Palermo'`, evitando rechazo 400 de Mercado Pago), reutilización automática de sucursales/cajas existentes del vendedor y auto-reparación automática si el cobro QR devuelve 404/400 (sin necesidad de desconectar y reconectar la cuenta).
+- **Diagnóstico claro en el POS (`PosAdvancedModals.tsx`):** `PosMpQrModal` ahora muestra el motivo exacto devuelto por Mercado Pago/API si falla la generación del QR.
+- **Archivos:** `apps/api/src/lib/mercadopago.ts`, `apps/api/src/routes/payments.routes.ts`, `apps/web/src/components/pos/PosAdvancedModals.tsx`, `CHANGELOG.md`.
+
 ### `fix(pwa/sw)` (16:55) — Eliminar cartel repetitivo de "Nueva versión disponible" al presionar F5
 - **Activación silenciosa del Service Worker (`apps/web/src/sw.ts`, `apps/web/src/context/PwaContext.tsx`):** Cambiado `skipWaiting: true` en Serwist para que las nuevas versiones se activen sin quedar bloqueadas en `waiting` entre recargas F5, y eliminado el toast repetitivo de actualización en `PwaContext.tsx` (promoviendo silenciosamente cualquier SW previo en espera sin forzar recargas).
 - **Archivos:** `apps/web/src/sw.ts`, `apps/web/src/context/PwaContext.tsx`, `CHANGELOG.md`.

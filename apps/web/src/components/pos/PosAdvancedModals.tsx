@@ -280,10 +280,12 @@ export function PosMpQrModal({ amount, onQrGenerated, onCancel, onApproved }: Mp
   const [qrData, setQrData] = useState<string | null>(null);
   const [sandbox, setSandbox] = useState(true);
   const [status, setStatus] = useState<'loading' | 'pending' | 'approved' | 'error'>('loading');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [simulating, setSimulating] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    setErrorMsg(null);
     api
       .post<{ id: string; qrData: string; sandbox: boolean }>('/payments/point-qr', { amount })
       .then((r) => {
@@ -294,8 +296,14 @@ export function PosMpQrModal({ amount, onQrGenerated, onCancel, onApproved }: Mp
         setStatus('pending');
         onQrGenerated?.(r.data.qrData);
       })
-      .catch(() => {
-        if (!cancelled) setStatus('error');
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          const msg =
+            (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+            'No se pudo generar el QR de cobro.';
+          setErrorMsg(msg);
+          setStatus('error');
+        }
       });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -350,7 +358,14 @@ export function PosMpQrModal({ amount, onQrGenerated, onCancel, onApproved }: Mp
           <div className="py-10 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-cyan-400" /></div>
         )}
         {status === 'error' && (
-          <p className="text-xs text-red-400 py-6">No se pudo generar el QR de cobro.</p>
+          <div className="py-4 space-y-2">
+            <p className="text-xs font-semibold text-red-400">No se pudo generar el QR de cobro.</p>
+            {errorMsg && errorMsg !== 'No se pudo generar el QR de cobro.' && (
+              <p className="text-[11px] text-red-300/80 bg-red-500/10 border border-red-500/25 rounded-xl px-3 py-2 break-words">
+                {errorMsg}
+              </p>
+            )}
+          </div>
         )}
         {status === 'approved' && (
           <div className="py-8 space-y-2">

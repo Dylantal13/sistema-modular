@@ -226,18 +226,39 @@ export async function ensureMpStoreAndPos(params: {
     'Content-Type': 'application/json',
   };
 
-  // 1. Buscar o crear Store
+  // 1. Buscar o crear Store (Sucursal)
   let numericStoreId: string | number | null = null;
+  let resolvedExternalStoreId = externalStoreId;
+
   const searchStoreRes = await fetch(
     `${MP_API_BASE}/users/${encodeURIComponent(params.mpUserId)}/stores/search?external_id=${encodeURIComponent(externalStoreId)}`,
     { headers },
   );
   if (searchStoreRes.ok) {
     const searchData = (await searchStoreRes.json().catch(() => ({}))) as {
-      results?: Array<{ id: string | number }>;
+      results?: Array<{ id: string | number; external_id?: string }>;
     };
     if (searchData.results && searchData.results.length > 0) {
       numericStoreId = searchData.results[0].id;
+    }
+  }
+
+  // Si no encontramos por external_id, probar si el vendedor ya tiene alguna sucursal existente en MP
+  if (!numericStoreId) {
+    const anyStoreRes = await fetch(
+      `${MP_API_BASE}/users/${encodeURIComponent(params.mpUserId)}/stores/search`,
+      { headers },
+    );
+    if (anyStoreRes.ok) {
+      const anyData = (await anyStoreRes.json().catch(() => ({}))) as {
+        results?: Array<{ id: string | number; external_id?: string }>;
+      };
+      if (anyData.results && anyData.results.length > 0) {
+        numericStoreId = anyData.results[0].id;
+        if (anyData.results[0].external_id) {
+          resolvedExternalStoreId = anyData.results[0].external_id;
+        }
+      }
     }
   }
 
@@ -249,26 +270,33 @@ export async function ensureMpStoreAndPos(params: {
         headers,
         body: JSON.stringify({
           name: params.tenantName.slice(0, 48) || 'Sucursal Principal',
-          external_id: externalStoreId,
+          external_id: resolvedExternalStoreId,
           location: {
             street_number: '100',
-            street_name: (params.tenantAddress || 'Av. Principal').slice(0, 60),
-            city_name: 'Buenos Aires',
-            state_name: 'Buenos Aires',
-            latitude: -34.6037,
-            longitude: -58.3816,
+            street_name: (params.tenantAddress || 'Av. Cabildo').slice(0, 60),
+            city_name: 'Palermo',
+            state_name: 'Capital Federal',
+            latitude: -34.5885,
+            longitude: -58.4299,
             reference: 'Local Prisma POS',
           },
         }),
       },
     );
-    if (createStoreRes.ok) {
-      const created = (await createStoreRes.json().catch(() => ({}))) as { id?: string | number };
-      if (created.id) numericStoreId = created.id;
+    const storeBody = (await createStoreRes.json().catch(() => ({}))) as {
+      id?: string | number;
+      message?: string;
+      causes?: unknown;
+    };
+    if (createStoreRes.ok && storeBody.id) {
+      numericStoreId = storeBody.id;
+    } else {
+      console.error('[MP ensureStoreAndPos] Error creando Store:', createStoreRes.status, JSON.stringify(storeBody));
     }
   }
 
   // 2. Buscar o crear POS (Caja)
+  let resolvedExternalPosId = externalPosId;
   const searchPosRes = await fetch(
     `${MP_API_BASE}/pos?external_id=${encodeURIComponent(externalPosId)}`,
     { headers },
@@ -276,7 +304,7 @@ export async function ensureMpStoreAndPos(params: {
   let posExists = false;
   if (searchPosRes.ok) {
     const posData = (await searchPosRes.json().catch(() => ({}))) as {
-      results?: Array<{ id: number; external_id: string }>;
+      results?: Array<{ id: number; external_id?: string }>;
     };
     if (posData.results && posData.results.length > 0) {
       posExists = true;
@@ -288,8 +316,8 @@ export async function ensureMpStoreAndPos(params: {
       name: `Caja Principal ${params.tenantName}`.slice(0, 45),
       fixed_amount: true,
       category: 621102,
-      external_id: externalPosId,
-      external_store_id: externalStoreId,
+      external_id: resolvedExternalPosId,
+      external_store_id: resolvedExternalStoreId,
       ...(numericStoreId ? { store_id: Number(numericStoreId) } : {}),
     };
 
@@ -299,13 +327,29 @@ export async function ensureMpStoreAndPos(params: {
       body: JSON.stringify(createPosBody),
     });
 
-    if (!createPosRes.ok) {
+    if (createPosRes.ok) {
+      posExists = true;
+    } else {
       const errBody = await createPosRes.text().catch(() => '');
-      console.warn('[MP ensureStoreAndPos] No se pudo crear caja automáticamente:', createPosRes.status, errBody);
+      console.error('[MP ensureStoreAndPos] Error creando POS:', createPosRes.status, errBody);
+
+      // Fallback: si ya existe alguna caja con external_id en la cuenta del vendedor, usarla
+      const allPosRes = await fetch(`${MP_API_BASE}/pos`, { headers });
+      if (allPosRes.ok) {
+        const allPosData = (await allPosRes.json().catch(() => ({}))) as {
+          results?: Array<{ id: number; external_id?: string; external_store_id?: string }>;
+        };
+        const withExt = allPosData.results?.find((p) => Boolean(p.external_id));
+        if (withExt?.external_id) {
+          resolvedExternalPosId = withExt.external_id;
+          if (withExt.external_store_id) resolvedExternalStoreId = withExt.external_store_id;
+          posExists = true;
+        }
+      }
     }
   }
 
-  return { externalStoreId, externalPosId };
+  return { externalStoreId: resolvedExternalStoreId, externalPosId: resolvedExternalPosId };
 }
 
 /** Obtiene un Access Token vigente del comercio (renovándolo automáticamente si vence en < 24h) */
@@ -435,10 +479,18 @@ export async function createMpDynamicQrOrder(params: {
     in_store_order_id?: string;
     message?: string;
     error?: string;
+    causes?: Array<{ code?: string; description?: string }>;
   };
 
   if (!res.ok || !data.qr_data) {
-    throw new Error(data.message || data.error || `Error creando QR dinámico en Mercado Pago (${res.status})`);
+    const causeText = Array.isArray(data.causes) && data.causes.length > 0
+      ? ` (${data.causes.map((c) => c.description || c.code).filter(Boolean).join(', ')})`
+      : '';
+    const err = new Error(
+      `Mercado Pago (${res.status}): ${data.message || data.error || 'Error creando QR dinámico'}${causeText}`,
+    ) as Error & { statusCode?: number };
+    err.statusCode = res.status;
+    throw err;
   }
 
   return {
