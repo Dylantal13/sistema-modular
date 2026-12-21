@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `fix(demo)` (14:31) — Demo Comercio & Servicios siempre en Plan PRO tras cada deploy (sin revertir a PLUS)
+- **Fix de regresión en reinicios (`apps/api/src/services/demo-seed.service.ts`):** Actualizado `demo-ferreteria` en `DEMOS` de `tier: 'PLUS'` / `"Ferretería El Tornillo"` a `tier: 'PRO'` / `"Comercio & Servicios Demo"` con `disabledModules: ['hasTables', 'hasMenu']`, evitando que `syncExistingVerticalDemos()` al iniciar la API volviera a bajar la demo a Plan Plus o apagara Turnos/Pedidos. Además renombra el usuario residual `"Admin Ferretería El Tornillo"` a `"Admin Comercio & Servicios"` y deja de pisar `menuSubtitle` en cada arranque.
+- **Archivos:** `apps/api/src/services/demo-seed.service.ts`, `CHANGELOG.md`.
+
 ### `feat(ecommerce/shipping/reservas)` (14:22) — Zippin/Envíopack, avisos WhatsApp obligatorios para Tienda Online, rediseño /reservas/[slug], personalización de tienda y dominio centralizado
 - **Correos automatizados (Zippin / Envíopack) + seguimiento (`schema.prisma`, `20261221140000_cleanup_old_demo_and_tracking/migration.sql`, `shipping-provider.service.ts`, `shipping.routes.ts`, `index.ts`):**
   - Nuevo `Tenant.shippingProviderConfig` y campos `shippingCarrier`, `shippingServiceName`, `trackingNumber`, `shippingExternalId` y `shippingLabelUrl` en `MenuOrder`.

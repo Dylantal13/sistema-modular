@@ -92,17 +92,17 @@ const DEMOS: DemoSpec[] = [
     promo: { name: 'Promo Merienda 15% OFF', type: 'PERCENTAGE', value: 15, description: '15% de descuento llevando facturas o pastelería' },
   },
   {
-    rubro: 'Ferretería',
-    name: 'Ferretería El Tornillo',
+    rubro: 'Comercio y Servicios',
+    name: 'Comercio & Servicios Demo',
     slug: 'demo-ferreteria',
     email: 'demo@ferreteria.com',
     phone: '+54 9 11 4521-1002',
     address: 'Av. San Martín 2140, Vicente López',
-    tier: 'PLUS',
+    tier: 'PRO',
     businessProfile: 'RETAIL',
     posCatalogSource: 'INVENTORY',
     orderMonitorIcon: 'package',
-    disabledModules: ['hasTables', 'hasMenu', 'mod:pedidos', 'hasAppointments', 'mod:abonos', 'hasExpiry', 'hasFranchise'],
+    disabledModules: ['hasTables', 'hasMenu'],
     products: [
       { name: 'Taladro Percutor 650W 13mm', category: 'Herramientas Eléctricas', price: 89500, costPrice: 58000, stock: 8, minStock: 2, sku: 'HER-001' },
       { name: 'Amoladora Angular 115mm 850W', category: 'Herramientas Eléctricas', price: 76000, costPrice: 49000, stock: 6, minStock: 2, sku: 'HER-002' },
@@ -692,16 +692,24 @@ export async function syncExistingVerticalDemos(): Promise<number> {
       prisma.tenant.update({
         where: { id: existing.id },
         data: {
+          ...(spec.slug === 'demo-ferreteria' ? { name: spec.name } : {}),
           businessProfile: spec.businessProfile,
           posCatalogSource: spec.posCatalogSource ?? 'INVENTORY',
           posTurnEnabled: spec.posTurnEnabled ?? false,
           orderMonitorIcon: spec.orderMonitorIcon ?? 'package',
           operatesWithTables: spec.operatesWithTables ?? false,
           deliveryModes: spec.deliveryModes ?? ['TAKEAWAY', 'DELIVERY'],
-          menuSubtitle: spec.menuSubtitle ?? null,
           disabledModules: spec.disabledModules,
         },
       }),
+      ...(spec.slug === 'demo-ferreteria'
+        ? [
+            prisma.user.updateMany({
+              where: { tenantId: existing.id, name: { in: ['Admin Ferretería El Tornillo', 'Admin Ferretería Demo'] } },
+              data: { name: 'Admin Comercio & Servicios' },
+            }),
+          ]
+        : []),
       prisma.subscription.upsert({
         where: { tenantId: existing.id },
         update: {
