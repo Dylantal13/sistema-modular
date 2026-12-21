@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import {
-  Store, Globe, Plus, Trash2, RefreshCw, ExternalLink, Copy, Check, ShoppingBag,
+  Store, Globe, Plus, Trash2, RefreshCw, ExternalLink, Copy, Check, ShoppingBag, Palette, Save, Loader2,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
@@ -12,13 +12,42 @@ import { useAuth } from '@/context/AuthContext';
 import DeliveryConfigCard from '@/components/settings/DeliveryConfigCard';
 
 export default function EcommercePage() {
-  const { tenant } = useAuth();
+  const { tenant, refreshSession } = useAuth();
   const [configs, setConfigs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ platform: 'tiendanube', apiKey: '', storeId: '' });
   const [syncing, setSyncing] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [showExternal, setShowExternal] = useState(false);
+
+  // Personalización visual de la Tienda Online
+  const [storeSubtitle, setStoreSubtitle] = useState('');
+  const [storeBannerUrl, setStoreBannerUrl] = useState('');
+  const [storeAccent, setStoreAccent] = useState('#f5ba46');
+  const [savingBrand, setSavingBrand] = useState(false);
+
+  useEffect(() => {
+    setStoreSubtitle(tenant?.menuSubtitle ?? '');
+    setStoreBannerUrl(tenant?.menuBannerUrl ?? '');
+    setStoreAccent(tenant?.menuAccentColor || tenant?.themeAccentColor || '#f5ba46');
+  }, [tenant]);
+
+  const handleSaveBranding = async () => {
+    setSavingBrand(true);
+    try {
+      await api.patch('/auth/tenant', {
+        menuSubtitle: storeSubtitle.trim() || null,
+        menuBannerUrl: storeBannerUrl.trim() || null,
+        menuAccentColor: storeAccent.trim() || null,
+      });
+      await refreshSession();
+      toast.success('Diseño de la Tienda Online guardado');
+    } catch {
+      toast.error('No se pudo guardar el diseño de la tienda');
+    } finally {
+      setSavingBrand(false);
+    }
+  };
 
   useEffect(() => {
     api.get('/ecommerce/configs')
@@ -112,6 +141,62 @@ export default function EcommercePage() {
               </a>
             </>
           )}
+        </div>
+      </div>
+
+      {/* Personalización visual de la Tienda Online */}
+      <div className="rounded-xl border border-ivory/10 bg-navy/40 p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
+              <Palette className="w-3.5 h-3.5 text-gold" /> Apariencia de tu Tienda Online
+            </p>
+            <p className="text-[11px] text-ivory/50">
+              Personalizá la portada, descripción de bienvenida y color principal de los botones en <code>/tienda/{tenant?.slug || 'tu-local'}</code>.
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="sm:col-span-2">
+            <label className="block text-[11px] text-ivory/55 mb-1">Descripción / bienvenida de la tienda</label>
+            <input
+              type="text"
+              value={storeSubtitle}
+              onChange={(e) => setStoreSubtitle(e.target.value)}
+              placeholder="Ej: Envíos a todo el país · Retiro sin cargo en el local"
+              className="w-full bg-white/5 border border-ivory/15 focus:border-gold/45 rounded-lg px-3 py-1.5 text-xs text-ivory outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-ivory/55 mb-1">URL de portada / banner (opcional)</label>
+            <input
+              type="url"
+              value={storeBannerUrl}
+              onChange={(e) => setStoreBannerUrl(e.target.value)}
+              placeholder="https://..."
+              className="w-full bg-white/5 border border-ivory/15 focus:border-gold/45 rounded-lg px-3 py-1.5 text-xs text-ivory outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-ivory/55 mb-1">Color de marca</label>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="color"
+                value={storeAccent}
+                onChange={(e) => setStoreAccent(e.target.value)}
+                className="w-8 h-8 rounded-lg bg-transparent border border-ivory/15 cursor-pointer"
+              />
+              <button
+                type="button"
+                onClick={handleSaveBranding}
+                disabled={savingBrand}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-xs font-bold transition-colors"
+              >
+                {savingBrand ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                Guardar
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 

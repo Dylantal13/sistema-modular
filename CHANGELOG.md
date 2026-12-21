@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `feat(storefront)` (23:52) — Nueva Tienda Online de E-commerce tradicional minimalista en `/tienda/[slug]` y personalización visual en `/ecommerce`
+- **Tienda Online dedicada (`apps/web/src/app/tienda/[slug]/page.tsx`):** Reemplazado el alias de Carta QR por una tienda de e-commerce tradicional minimalista que arranca en **Modo Claro por defecto** (con switch Claro/Oscuro), header sticky con buscador y carrito, barra automática de beneficios (envío gratis desde `$X`, retiro, Mercado Pago, WhatsApp), sidebar de categorías + filtros (*Solo en stock*, *En oferta*) y orden (*Destacados*, *Menor/Mayor precio*, *A–Z*), grilla vertical de productos (`2` a `4` cols), ficha de producto en 2 columnas (1 viewport), slide-over carrito con barra de envío gratis y checkout con dirección estructurada + **QR Mercado Pago** / **Coordinar WhatsApp**.
+- **Personalización directa en `/ecommerce` (`apps/web/src/app/(dashboard)/ecommerce/page.tsx`):** Sumado el bloque **Apariencia de tu Tienda Online** (descripción de bienvenida, URL de banner y color de marca) junto al configurador de envíos para gestionar toda la tienda en una sola pantalla.
+- **Archivos:** `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(sidebar/ecommerce)` (23:40) — Mostrar Tienda Online en Operación del menú lateral y convertir /ecommerce en el panel de Tienda Online + Envíos
 - **Acceso directo en Operación (`Sidebar.tsx`):** Agregado el ítem **Tienda Online** (`/ecommerce`, flag `hasEcommerce`) dentro del grupo **Operación** del menú lateral para negocios de Comercio y Servicios (oculto en Gastronomía).
 - **Panel de Tienda Online (`apps/web/src/app/(dashboard)/ecommerce/page.tsx`):** Renovada la vista `/ecommerce` con accesos rápidos a **Abrir tienda (`/tienda/[slug]`)**, **Copiar link**, **Ver pedidos**, el configurador completo de envíos/zonas/QR Mercado Pago (`DeliveryConfigCard`) y las integraciones externas opcionales (Tiendanube / Mercado Libre) colapsadas debajo.
