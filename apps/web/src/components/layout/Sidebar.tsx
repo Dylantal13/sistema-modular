@@ -282,6 +282,8 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     if (item.adminOnly && user?.role !== 'ADMIN') return false;
     if (isMenuOnly && (item.href === '/inventory' || item.href === '/categories')) return false;
     if (item.href === '/mesas' && tenant?.operatesWithTables === false) return false;
+    if (item.href === '/turnos' && tenant?.businessProfile !== 'SERVICES') return false;
+    if (item.href === '/carta' && tenant?.businessProfile !== 'GASTRONOMY' && tenant?.businessProfile !== 'HYBRID') return false;
     // Ocultar módulos que el propio comercio desactivó en Configuración > Módulos de tu plan
     if (item.flag && disabledSet.has(String(item.flag))) return false;
     if (item.moduleKey && disabledSet.has(item.moduleKey)) return false;

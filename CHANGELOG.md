@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `feat(turnos/ux)` (22:55) — Restringir módulo Turnos solo a Servicios y rediseñar /turnos con calendario mensual minimalista en 1 viewport
+- **Turnos exclusivo para Servicios (`Sidebar.tsx`, `dashboard/page.tsx`, `settings/page.tsx`):** Ocultado el módulo **Turnos (`hasAppointments`)** del menú lateral, del Inicio y de *Configuración → Módulos activos* para comercios y gastronomía (también ocultado `/carta` del menú lateral fuera de Gastronomía/Híbrido).
+- **Calendario mensual minimalista en 1 viewport (`apps/web/src/app/(dashboard)/turnos/page.tsx`):** Reemplazada la grilla horaria larga por un diseño de 2 columnas que entra completo en 1 viewport: a la izquierda el calendario mensual minimalista (`LUN`–`DOM`, días redondeados con badge circular en hoy, contador y puntitos de color por servicio) y a la derecha el panel **Agenda del día** al tocar cualquier fecha con los turnos agendados, acciones rápidas (*Confirmar*, *Completar*, *Cancelar*, *Editar*) y botón **+ Agendar**.
+- **Archivos:** `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/app/(dashboard)/dashboard/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/(dashboard)/turnos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(auth/demo)` (22:47) — Actualizar todas las cuentas demo al Plan PRO total con 100% de módulos habilitados
 - **Plan PRO total garantizado en `/demo-login` (`apps/api/src/routes/auth.routes.ts`):** Cada ingreso demo ejecuta `subscription.upsert` activando `PLAN_CATALOG.PRO` con todos los flags de funcionalidades en `true` (`hasPOS`, `hasBilling`, `hasCRM`, `hasAppointments`, `hasOnlineOrders`, `hasTables`, `hasHR`, `hasFranchise`, `hasWhatsapp`, `hasPaymentGateway`, etc.), `isActive: true`, `isBlocked: false` y `accountStatus: 'ACTIVE'`. Además, si la demo de **Servicios** no tiene servicios creados en la agenda, siembra 3 servicios de ejemplo para probar `/turnos` y `/reservas/demo-servicios` al instante.
 - **Archivos:** `apps/api/src/routes/auth.routes.ts`, `CHANGELOG.md`.

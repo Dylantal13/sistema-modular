@@ -76,7 +76,10 @@ export default function AppointmentsPage() {
   const [employees, setEmployees] = useState<EmployeeItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [viewMode, setViewMode] = useState<'week' | 'day'>('week');
+  const [viewMonth, setViewMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
   const [selectedDate, setSelectedDate] = useState(() => toDateISO(new Date()));
 
   // Modal create / edit
@@ -94,23 +97,32 @@ export default function AppointmentsPage() {
     notes: '',
   });
 
-  const visibleDays = useMemo(() => {
-    if (viewMode === 'day') {
-      return [new Date(`${selectedDate}T12:00:00`)];
-    }
-    const mon = getMonday(selectedDate);
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(mon);
-      d.setDate(mon.getDate() + i);
-      return d;
+  // Grilla mensual de 35 o 42 días (Lun..Dom) para vista minimalista en 1 viewport
+  const monthGridDays = useMemo(() => {
+    const year = viewMonth.getFullYear();
+    const month = viewMonth.getMonth();
+    const firstOfMonth = new Date(year, month, 1);
+    const offset = (firstOfMonth.getDay() + 6) % 7; // Lun = 0 .. Dom = 6
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const totalCells = offset + daysInMonth > 35 ? 42 : 35;
+    const gridStart = new Date(year, month, 1 - offset);
+    return Array.from({ length: totalCells }, (_, i) => {
+      const d = new Date(gridStart);
+      d.setDate(gridStart.getDate() + i);
+      return {
+        date: d,
+        iso: toDateISO(d),
+        dayNum: d.getDate(),
+        inCurrentMonth: d.getMonth() === month,
+      };
     });
-  }, [viewMode, selectedDate]);
+  }, [viewMonth]);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const first = visibleDays[0];
-      const last = visibleDays[visibleDays.length - 1];
+      const first = monthGridDays[0].date;
+      const last = monthGridDays[monthGridDays.length - 1].date;
       const from = new Date(first); from.setHours(0, 0, 0, 0);
       const to = new Date(last); to.setHours(23, 59, 59, 999);
 
@@ -130,16 +142,47 @@ export default function AppointmentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [visibleDays]);
+  }, [monthGridDays]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
-  const shiftDate = (deltaDays: number) => {
-    const d = new Date(`${selectedDate}T12:00:00`);
-    d.setDate(d.getDate() + deltaDays);
-    setSelectedDate(toDateISO(d));
+  const appointmentsByDay = useMemo(() => {
+    const map = new Map<string, Appointment[]>();
+    for (const a of appointments) {
+      const key = toDateISO(new Date(a.date));
+      const list = map.get(key) ?? [];
+      list.push(a);
+      map.set(key, list);
+    }
+    for (const [k, list] of map.entries()) {
+      list.sort((x, y) => new Date(x.date).getTime() - new Date(y.date).getTime());
+      map.set(k, list);
+    }
+    return map;
+  }, [appointments]);
+
+  const selectedDayAppointments = appointmentsByDay.get(selectedDate) ?? [];
+
+  const shiftMonth = (delta: number) => {
+    setViewMonth((m) => new Date(m.getFullYear(), m.getMonth() + delta, 1));
+  };
+
+  const handleQuickStatus = async (id: string, status: Appointment['status']) => {
+    try {
+      await api.put(`/appointments/appointments/${id}`, { status });
+      toast.success(
+        status === 'confirmed'
+          ? 'Turno confirmado'
+          : status === 'completed'
+            ? 'Turno completado'
+            : 'Turno cancelado',
+      );
+      await fetchData();
+    } catch {
+      toast.error('No se pudo actualizar el estado del turno');
+    }
   };
 
   const openNewAt = (dayIso: string, hourStr: string) => {
@@ -294,197 +337,238 @@ export default function AppointmentsPage() {
         </div>
       </div>
 
-      {/* Calendar toolbar */}
-      <div className="bg-navy-light border border-gold/15 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => shiftDate(viewMode === 'week' ? -7 : -1)}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10 text-ivory/70 hover:text-gold transition-colors"
-            title="Anterior"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedDate(todayIso)}
-            className="px-3 py-1.5 rounded-xl bg-gold/15 border border-gold/30 text-gold text-xs font-semibold hover:bg-gold/25 transition-colors"
-          >
-            Hoy
-          </button>
-          <button
-            type="button"
-            onClick={() => shiftDate(viewMode === 'week' ? 7 : 1)}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10 text-ivory/70 hover:text-gold transition-colors"
-            title="Siguiente"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="ml-1 px-3 py-1.5 bg-navy border border-gold/20 rounded-xl text-xs text-ivory outline-none focus:border-gold"
-          />
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-ivory/45 hidden sm:inline">
-            {appointments.filter((a) => a.status !== 'cancelled').length} turnos activos en vista
-          </span>
-          <div className="inline-flex p-1 rounded-xl bg-navy border border-ivory/10">
-            <button
-              type="button"
-              onClick={() => setViewMode('day')}
-              className={clsx(
-                'px-3 py-1 rounded-lg text-xs font-semibold transition-colors',
-                viewMode === 'day' ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory',
-              )}
-            >
-              Día
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('week')}
-              className={clsx(
-                'px-3 py-1 rounded-lg text-xs font-semibold transition-colors',
-                viewMode === 'week' ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory',
-              )}
-            >
-              Semana
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Visual Schedule Grid */}
-      <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
-        {loading ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="w-7 h-7 text-gold animate-spin" />
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <div className={viewMode === 'week' ? 'min-w-[820px]' : 'min-w-[360px]'}>
-              {/* Day headers */}
-              <div
-                className="grid border-b border-ivory/10 bg-navy/60"
-                style={{ gridTemplateColumns: `72px repeat(${visibleDays.length}, minmax(0, 1fr))` }}
+      {/* Calendario mensual minimalista (izq.) + Panel de turnos del día (der.) en 1 viewport */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* Columna izquierda: Calendario mensual minimalista */}
+        <div className="lg:col-span-8 bg-navy-light border border-ivory/10 rounded-2xl p-4 flex flex-col gap-3">
+          {/* Header del mes */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-base sm:text-lg font-extrabold text-ivory capitalize">
+                {viewMonth.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  const now = new Date();
+                  setViewMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+                  setSelectedDate(todayIso);
+                }}
+                className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-gold/15 border border-ivory/15 text-[11px] font-semibold text-ivory/75 hover:text-gold transition-colors"
               >
-                <div className="px-3 py-3 text-[10px] font-semibold uppercase tracking-wider text-ivory/35 flex items-center justify-center">
-                  Hora
-                </div>
-                {visibleDays.map((d) => {
-                  const iso = toDateISO(d);
-                  const isToday = iso === todayIso;
-                  return (
-                    <div
-                      key={iso}
-                      className={clsx(
-                        'px-3 py-3 text-center border-l border-ivory/10',
-                        isToday && 'bg-gold/10',
-                      )}
-                    >
-                      <p className="text-[10px] uppercase tracking-wider text-ivory/45">
-                        {d.toLocaleDateString('es-AR', { weekday: 'short' })}
-                      </p>
-                      <p className={clsx('text-sm font-bold mt-0.5', isToday ? 'text-gold' : 'text-ivory')}>
-                        {d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Hourly slots */}
-              <div className="divide-y divide-ivory/5">
-                {HOURS.map((hour) => {
-                  const hourLabel = `${String(hour).padStart(2, '0')}:00`;
-                  return (
-                    <div
-                      key={hour}
-                      className="grid min-h-[64px]"
-                      style={{ gridTemplateColumns: `72px repeat(${visibleDays.length}, minmax(0, 1fr))` }}
-                    >
-                      <div className="px-2 py-2 text-xs font-mono text-ivory/40 flex items-start justify-center border-r border-ivory/10 bg-navy/30">
-                        {hourLabel}
-                      </div>
-                      {visibleDays.map((d) => {
-                        const iso = toDateISO(d);
-                        const slotApps = slotMap.get(`${iso}_${hour}`) ?? [];
-                        return (
-                          <div
-                            key={`${iso}_${hour}`}
-                            onClick={() => slotApps.length === 0 && openNewAt(iso, hourLabel)}
-                            className={clsx(
-                              'p-1.5 border-l border-ivory/5 transition-colors relative group',
-                              slotApps.length === 0
-                                ? 'cursor-pointer hover:bg-gold/5'
-                                : 'bg-white/[0.015]',
-                            )}
-                          >
-                            {slotApps.length === 0 ? (
-                              <div className="h-full min-h-[48px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gold/15 border border-gold/30 text-[10px] font-semibold text-gold">
-                                  <Plus className="w-3 h-3" /> Agendar {hourLabel}
-                                </span>
-                              </div>
-                            ) : (
-                              <div className="space-y-1.5">
-                                {slotApps.map((a) => {
-                                  const dur = a.duration ?? a.service.duration;
-                                  const st = STATUS_META[a.status] ?? STATUS_META.pending;
-                                  return (
-                                    <div
-                                      key={a.id}
-                                      onClick={(e) => { e.stopPropagation(); openEdit(a); }}
-                                      className="rounded-xl p-2 border bg-navy/90 hover:border-gold/45 transition-all cursor-pointer shadow-sm"
-                                      style={{ borderLeftWidth: 3, borderLeftColor: a.service.color || '#efba34' }}
-                                    >
-                                      <div className="flex items-start justify-between gap-1">
-                                        <p className="text-xs font-bold text-ivory truncate">{a.service.name}</p>
-                                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold border flex-shrink-0 ${st.badge}`}>
-                                          {st.label}
-                                        </span>
-                                      </div>
-                                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[10px] text-ivory/55">
-                                        <span className="inline-flex items-center gap-0.5">
-                                          <Clock className="w-2.5 h-2.5 text-gold/70" />
-                                          {new Date(a.date).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} · {dur}m
-                                        </span>
-                                        {a.client && (
-                                          <span className="inline-flex items-center gap-0.5 truncate">
-                                            <UserRound className="w-2.5 h-2.5" /> {a.client.name}
-                                          </span>
-                                        )}
-                                        {a.user && (
-                                          <span className="inline-flex items-center gap-0.5 truncate text-ivory/40">
-                                            <Briefcase className="w-2.5 h-2.5" /> {a.user.name}
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); openNewAt(iso, hourLabel); }}
-                                  className="w-full py-1 rounded-lg border border-dashed border-ivory/15 text-[10px] text-ivory/35 hover:text-gold hover:border-gold/35 transition-colors"
-                                >
-                                  + Sumar turno en {hourLabel}
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
+                Hoy
+              </button>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => shiftMonth(-1)}
+                className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/10 text-ivory/70 hover:text-gold transition-colors"
+                title="Mes anterior"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => shiftMonth(1)}
+                className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/10 text-ivory/70 hover:text-gold transition-colors"
+                title="Mes siguiente"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
           </div>
-        )}
+
+          {/* Cabecera LUN..DOM */}
+          <div className="grid grid-cols-7 gap-2">
+            {['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'].map((d) => (
+              <div key={d} className="text-center text-[10px] font-bold tracking-wider text-ivory/40">
+                {d}
+              </div>
+            ))}
+          </div>
+
+          {/* Celdas del mes */}
+          {loading ? (
+            <div className="flex items-center justify-center py-24">
+              <Loader2 className="w-7 h-7 text-gold animate-spin" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-7 gap-2 flex-1">
+              {monthGridDays.map((cell) => {
+                const dayApps = (appointmentsByDay.get(cell.iso) ?? []).filter((a) => a.status !== 'cancelled');
+                const isToday = cell.iso === todayIso;
+                const isSelected = cell.iso === selectedDate;
+                return (
+                  <button
+                    key={cell.iso}
+                    type="button"
+                    onClick={() => setSelectedDate(cell.iso)}
+                    className={clsx(
+                      'min-h-[68px] sm:min-h-[78px] rounded-xl p-2 border text-left flex flex-col justify-between transition-all',
+                      isSelected
+                        ? 'bg-gold/12 border-gold/70 shadow-sm'
+                        : isToday
+                          ? 'bg-navy border-ivory/35 hover:border-gold/50'
+                          : cell.inCurrentMonth
+                            ? 'bg-navy/60 border-ivory/10 hover:border-ivory/25'
+                            : 'bg-navy/25 border-ivory/5 opacity-40 hover:opacity-65',
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={clsx(
+                          'w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold tabular-nums',
+                          isToday
+                            ? 'bg-sky-500 text-white'
+                            : isSelected
+                              ? 'bg-gold text-navy'
+                              : cell.inCurrentMonth
+                                ? 'text-ivory/85'
+                                : 'text-ivory/45',
+                        )}
+                      >
+                        {cell.dayNum}
+                      </span>
+                      {dayApps.length > 0 && (
+                        <span className="text-[10px] font-bold text-gold tabular-nums">
+                          {dayApps.length}
+                        </span>
+                      )}
+                    </div>
+
+                    {dayApps.length > 0 && (
+                      <div className="flex items-center gap-1 flex-wrap mt-1">
+                        {dayApps.slice(0, 4).map((a) => (
+                          <span
+                            key={a.id}
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: a.service.color || '#f5ba46' }}
+                            title={`${new Date(a.date).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} · ${a.service.name}`}
+                          />
+                        ))}
+                        {dayApps.length > 4 && (
+                          <span className="text-[9px] text-ivory/55 font-semibold">+{dayApps.length - 4}</span>
+                        )}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Columna derecha: Detalle de turnos del día seleccionado */}
+        <div className="lg:col-span-4 bg-navy-light border border-ivory/10 rounded-2xl p-4 flex flex-col justify-between gap-3 max-h-[560px]">
+          <div className="flex items-start justify-between gap-2 pb-3 border-b border-ivory/10">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Agenda del día</p>
+              <h3 className="text-sm font-extrabold text-ivory capitalize truncate mt-0.5">
+                {new Date(`${selectedDate}T12:00:00`).toLocaleDateString('es-AR', {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                })}
+              </h3>
+              <p className="text-[11px] text-ivory/45 mt-0.5">
+                {selectedDayAppointments.filter((a) => a.status !== 'cancelled').length} turno(s) agendado(s)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openNewAt(selectedDate, '09:00')}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors flex-shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" /> Agendar
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-2.5 pr-0.5">
+            {selectedDayAppointments.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-center py-10 px-4 space-y-2.5">
+                <div className="w-11 h-11 rounded-2xl bg-white/5 border border-ivory/10 flex items-center justify-center text-ivory/35">
+                  <CalendarIcon className="w-5 h-5" />
+                </div>
+                <p className="text-xs font-semibold text-ivory/70">Sin turnos para este día</p>
+                <p className="text-[11px] text-ivory/45">
+                  Tocá en <strong>Agendar</strong> para cargar un turno o compartí tu link de reservas.
+                </p>
+              </div>
+            ) : (
+              selectedDayAppointments.map((a) => {
+                const dur = a.duration ?? a.service.duration;
+                const st = STATUS_META[a.status] ?? STATUS_META.pending;
+                const timeStr = new Date(a.date).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+                return (
+                  <div
+                    key={a.id}
+                    onClick={() => openEdit(a)}
+                    className="rounded-xl p-3 border border-ivory/10 bg-navy/70 hover:border-gold/45 transition-all cursor-pointer space-y-2"
+                    style={{ borderLeftWidth: 3, borderLeftColor: a.service.color || '#f5ba46' }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-ivory truncate">{a.service.name}</p>
+                        <p className="text-[11px] text-gold font-semibold tabular-nums mt-0.5 inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3" /> {timeStr} hs · {dur} min
+                        </p>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border flex-shrink-0 ${st.badge}`}>
+                        {st.label}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ivory/65">
+                      {a.client && (
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <UserRound className="w-3 h-3 text-ivory/40" /> {a.client.name}
+                        </span>
+                      )}
+                      {a.user && (
+                        <span className="inline-flex items-center gap-1 truncate text-ivory/50">
+                          <Briefcase className="w-3 h-3 text-ivory/40" /> {a.user.name}
+                        </span>
+                      )}
+                    </div>
+
+                    {a.notes && (
+                      <p className="text-[11px] text-ivory/50 line-clamp-2">{a.notes}</p>
+                    )}
+
+                    {a.status !== 'completed' && a.status !== 'cancelled' && (
+                      <div className="flex items-center gap-1.5 pt-1 border-t border-ivory/10">
+                        {a.status === 'pending' && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); void handleQuickStatus(a.id, 'confirmed'); }}
+                            className="flex-1 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold transition-colors"
+                          >
+                            Confirmar
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); void handleQuickStatus(a.id, 'completed'); }}
+                          className="flex-1 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-[10px] font-bold transition-colors"
+                        >
+                          Completar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); void handleQuickStatus(a.id, 'cancelled'); }}
+                          className="px-2 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-300 text-[10px] font-bold transition-colors"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Structured Appointment Modal (#13) */}

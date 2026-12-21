@@ -791,7 +791,9 @@ export default function SettingsPage() {
       items: [
         { key: 'hasCRM',          label: 'Clientes (CRM)',   desc: 'Base de clientes, historial de compras y etiquetas.',             icon: UserRound,     active: subscription?.hasCRM },
         { key: 'mod:abonos',      label: 'Abonos y Cuotas',  desc: 'Planes mensuales, vencimientos y cobros (requiere CRM).',         icon: CalendarCheck, active: subscription?.hasCRM },
-        { key: 'hasAppointments', label: 'Turnos / Agenda',  desc: 'Calendario diario/semanal con reservas por servicio.',            icon: CalendarCheck, active: subscription?.hasAppointments },
+        ...(profileForMods === 'SERVICES'
+          ? [{ key: 'hasAppointments', label: 'Turnos / Agenda', desc: 'Calendario mensual con reservas online y por servicio.', icon: CalendarCheck, active: subscription?.hasAppointments }]
+          : []),
       ],
     },
     {
