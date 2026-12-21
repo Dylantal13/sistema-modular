@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `style(horarios)` (15:19) — Rediseño visual de Feriados y fechas especiales en tarjetas de 3 columnas con mini-calendario y filtro de fechas pasadas
+- **UI más limpia en `BusinessHoursCard.tsx`:** Ocultados por defecto los feriados que ya pasaron (con botón discreto *Ver pasados*), tarjetas compactas en grilla de 3 columnas con **mini-calendario visual** (mes + día), badge de estado (`Cerrado` en rojo / horario especial en esmeralda), botones explícitos de **Editar** y **Eliminar**, y selector segmentado `Cerrado | Horario especial` en la barra de alta rápida.
+- **Archivos:** `apps/web/src/components/settings/BusinessHoursCard.tsx`, `CHANGELOG.md`.
+
 ### `style(public)` (15:15) — Remover toggle de modo oscuro en `/reservas/[slug]` y `/tienda/[slug]`
 - **Estética unificada y limpia (`apps/web/src/app/reservas/[slug]/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`):** Eliminado el botón de cambio a modo oscuro en ambas webs públicas para mantener siempre el diseño claro de alto contraste (en `/reservas/[slug]`, tarjeta blanca protagonista sobre fondo `#090d16`; en `/tienda/[slug]`, tienda e-commerce clara).
 - **Archivos:** `apps/web/src/app/reservas/[slug]/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `CHANGELOG.md`.

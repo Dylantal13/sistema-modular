@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Clock, Save, Loader2, Wallet, QrCode, TimerOff, Plus, Trash2, Copy, CalendarDays, RotateCcw } from 'lucide-react';
+import { Clock, Save, Loader2, Wallet, QrCode, TimerOff, Plus, Trash2, Copy, CalendarDays, RotateCcw, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -141,7 +141,19 @@ export default function BusinessHoursCard() {
   const [newSpecialClosed, setNewSpecialClosed] = useState(true);
   const [newSpecialOpen, setNewSpecialOpen] = useState('10:00');
   const [newSpecialClose, setNewSpecialClose] = useState('14:00');
+  const [showPastSpecials, setShowPastSpecials] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const todayIsoLocal = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+
+  const MONTHS_SHORT_ES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+  const visibleSpecialHours = showPastSpecials
+    ? specialHours
+    : specialHours.filter((sp) => sp.date >= todayIsoLocal);
+  const pastSpecialCount = specialHours.length - specialHours.filter((sp) => sp.date >= todayIsoLocal).length;
 
   useEffect(() => {
     const both = Boolean(tenant?.autoCashEnabled && !tenant?.autoCashOpenEnabled && !tenant?.autoCashCloseEnabled);
@@ -483,18 +495,15 @@ export default function BusinessHoursCard() {
 
         {hoursTab === 'special' ? (
           <div className="space-y-3">
-            {/* Alta rápida de feriado o día puntual */}
-            <div className="rounded-xl bg-navy/60 border border-ivory/10 p-3 space-y-2.5">
-              <p className="text-[11px] text-ivory/60">
-                Definí feriados cerrados o un horario especial para cualquier fecha puntual (reemplaza el horario semanal ese día).
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+            {/* Alta / edición rápida en 1 sola barra compacta */}
+            <div className="rounded-xl bg-navy/60 border border-ivory/10 p-3">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
                 <div className="sm:col-span-3">
-                  <label className="block text-[10px] font-semibold text-ivory/55 mb-1">Fecha</label>
+                  <label className="block text-[10px] font-semibold uppercase tracking-wide text-ivory/50 mb-1">Fecha</label>
                   <SpanishDatePicker value={newSpecialDate} onChange={setNewSpecialDate} />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[10px] font-semibold text-ivory/55 mb-1">Motivo (opcional)</label>
+                  <label className="block text-[10px] font-semibold uppercase tracking-wide text-ivory/50 mb-1">Motivo (opcional)</label>
                   <input
                     type="text"
                     value={newSpecialLabel}
@@ -503,17 +512,26 @@ export default function BusinessHoursCard() {
                     className="w-full bg-white/5 border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
                   />
                 </div>
-                <div className="sm:col-span-4">
-                  <div className="flex items-center gap-2 mb-1">
-                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ivory/80 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newSpecialClosed}
-                        onChange={(e) => setNewSpecialClosed(e.target.checked)}
-                        className="w-3.5 h-3.5 rounded accent-[var(--color-gold)] cursor-pointer"
-                      />
-                      Cerrado todo el día
-                    </label>
+                <div className="sm:col-span-4 space-y-1">
+                  <div className="inline-flex p-0.5 rounded-lg bg-navy border border-ivory/15 text-[10px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setNewSpecialClosed(true)}
+                      className={`px-2 py-0.5 rounded-md transition-colors ${
+                        newSpecialClosed ? 'bg-red-500/25 text-red-300' : 'text-ivory/55 hover:text-ivory'
+                      }`}
+                    >
+                      Cerrado
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewSpecialClosed(false)}
+                      className={`px-2 py-0.5 rounded-md transition-colors ${
+                        !newSpecialClosed ? 'bg-emerald-500/25 text-emerald-300' : 'text-ivory/55 hover:text-ivory'
+                      }`}
+                    >
+                      Horario especial
+                    </button>
                   </div>
                   {!newSpecialClosed ? (
                     <div className="flex items-center gap-1.5">
@@ -521,19 +539,19 @@ export default function BusinessHoursCard() {
                         type="time"
                         value={newSpecialOpen}
                         onChange={(e) => setNewSpecialOpen(e.target.value)}
-                        className="flex-1 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2 py-1.5 text-xs text-ivory font-mono outline-none"
+                        className="flex-1 bg-navy border border-ivory/15 focus:border-gold rounded-xl px-2.5 py-1.5 text-xs text-ivory font-mono outline-none"
                       />
                       <span className="text-ivory/40">–</span>
                       <input
                         type="time"
                         value={newSpecialClose}
                         onChange={(e) => setNewSpecialClose(e.target.value)}
-                        className="flex-1 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2 py-1.5 text-xs text-ivory font-mono outline-none"
+                        className="flex-1 bg-navy border border-ivory/15 focus:border-gold rounded-xl px-2.5 py-1.5 text-xs text-ivory font-mono outline-none"
                       />
                     </div>
                   ) : (
-                    <div className="px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-[11px] text-red-300 font-semibold">
-                      Sin atención ese día
+                    <div className="px-3 py-2 rounded-xl bg-white/[0.03] border border-ivory/10 text-[11px] text-ivory/50">
+                      Local cerrado todo el día
                     </div>
                   )}
                 </div>
@@ -543,17 +561,28 @@ export default function BusinessHoursCard() {
                     onClick={handleAddSpecialDate}
                     className="w-full inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Agregar
+                    <Plus className="w-3.5 h-3.5" /> Guardar fecha
                   </button>
                 </div>
               </div>
             </div>
 
-            {/* Lista de fechas especiales cargadas */}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-ivory/60">
-                Fechas cargadas ({specialHours.length}) — podés editar cualquier feriado o eliminarlo si abrís normal
-              </span>
+            {/* Header de lista + filtros */}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-ivory/75">
+                  Próximos feriados y fechas especiales ({visibleSpecialHours.length})
+                </span>
+                {pastSpecialCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPastSpecials((v) => !v)}
+                    className="text-[11px] font-medium text-ivory/45 hover:text-ivory underline underline-offset-2"
+                  >
+                    {showPastSpecials ? 'Ocultar pasados' : `Ver pasados (${pastSpecialCount})`}
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => {
@@ -572,55 +601,87 @@ export default function BusinessHoursCard() {
                 <RotateCcw className="w-3 h-3" /> Restaurar feriados AR
               </button>
             </div>
-            {specialHours.length === 0 ? (
-              <p className="text-xs text-ivory/45 text-center py-6">
-                No tenés feriados ni horarios especiales cargados.
-              </p>
+
+            {/* Grilla compacta de 3 columnas con mini-calendario visual */}
+            {visibleSpecialHours.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-ivory/15 py-8 text-center">
+                <p className="text-xs text-ivory/50">No hay feriados ni fechas especiales próximos.</p>
+              </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[210px] overflow-y-auto pr-0.5">
-                {specialHours.map((sp) => {
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 max-h-[240px] overflow-y-auto pr-0.5">
+                {visibleSpecialHours.map((sp) => {
                   const [y, m, d] = sp.date.split('-');
+                  const monthLabel = MONTHS_SHORT_ES[Math.max(0, Number(m) - 1)] ?? m;
+                  const isPast = sp.date < todayIsoLocal;
                   return (
                     <div
                       key={sp.date}
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-navy/60 border border-ivory/10"
+                      className={`group flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                        isPast
+                          ? 'bg-white/[0.02] border-ivory/5 opacity-50'
+                          : 'bg-navy/70 border-ivory/10 hover:border-gold/35'
+                      }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewSpecialDate(sp.date);
-                          setNewSpecialLabel(sp.label || '');
-                          setNewSpecialClosed(sp.closed);
-                          if (!sp.closed && sp.shifts[0]) {
-                            setNewSpecialOpen(sp.shifts[0].open);
-                            setNewSpecialClose(sp.shifts[0].close);
-                          }
-                        }}
-                        title="Clic para editar esta fecha"
-                        className="min-w-0 text-left flex-1 hover:opacity-85 transition-opacity"
+                      {/* Mini calendario visual */}
+                      <div
+                        className={`w-11 h-11 rounded-xl border flex flex-col items-center justify-center flex-shrink-0 ${
+                          sp.closed
+                            ? 'bg-red-500/10 border-red-500/25 text-red-300'
+                            : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                        }`}
                       >
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-extrabold text-gold tabular-nums">
-                            {d}/{m}/{y}
-                          </span>
-                          <span className="text-xs font-semibold text-ivory truncate">
-                            {sp.label || (sp.closed ? 'Cerrado' : 'Horario especial')}
-                          </span>
+                        <span className="text-[9px] font-extrabold tracking-wider leading-none">{monthLabel}</span>
+                        <span className="text-sm font-extrabold tabular-nums leading-tight mt-0.5">{d}</span>
+                      </div>
+
+                      {/* Info + pill de estado */}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs font-bold text-ivory truncate">
+                            {sp.label || (sp.closed ? 'Feriado' : 'Horario especial')}
+                          </p>
+                          <span className="text-[10px] text-ivory/35 tabular-nums flex-shrink-0">{y}</span>
                         </div>
-                        <p className="text-[11px] text-ivory/55 mt-0.5">
+                        <span
+                          className={`inline-flex items-center mt-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                            sp.closed
+                              ? 'bg-red-500/15 text-red-300'
+                              : 'bg-emerald-500/15 text-emerald-300 tabular-nums'
+                          }`}
+                        >
                           {sp.closed
-                            ? 'Cerrado todo el día'
+                            ? 'Cerrado'
                             : sp.shifts.map((s) => `${s.open} – ${s.close}`).join(' · ')}
-                        </p>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSpecialHours((prev) => prev.filter((x) => x.date !== sp.date))}
-                        className="p-1.5 rounded-lg text-ivory/40 hover:text-red-400 hover:bg-red-500/10 transition-colors flex-shrink-0"
-                        title="Eliminar fecha"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        </span>
+                      </div>
+
+                      {/* Acciones claras: Editar / Eliminar */}
+                      <div className="flex items-center gap-0.5 flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewSpecialDate(sp.date);
+                            setNewSpecialLabel(sp.label || '');
+                            setNewSpecialClosed(sp.closed);
+                            if (!sp.closed && sp.shifts[0]) {
+                              setNewSpecialOpen(sp.shifts[0].open);
+                              setNewSpecialClose(sp.shifts[0].close);
+                            }
+                          }}
+                          title="Editar fecha u horario"
+                          className="p-1.5 rounded-lg text-ivory/45 hover:text-gold hover:bg-gold/10 transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSpecialHours((prev) => prev.filter((x) => x.date !== sp.date))}
+                          title="Eliminar fecha"
+                          className="p-1.5 rounded-lg text-ivory/45 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
