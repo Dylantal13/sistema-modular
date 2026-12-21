@@ -33,6 +33,7 @@ import barcodeRoutes from './routes/barcode.routes';
 import paymentGatewayRoutes from './routes/payments.routes';
 import ecommerceRoutes from './routes/ecommerce.routes';
 import appointmentRoutes from './routes/appointments.routes';
+import publicBookingRoutes from './routes/public-booking.routes';
 import liveRoutes from './routes/live.routes';
 import whatsappRoutes from './routes/whatsapp.routes';
 import syncRoutes from './routes/sync.routes';
@@ -179,6 +180,7 @@ app.use('/api/auto-purchases', authenticate, requireEmployeeModule('__ADMIN_ONLY
 app.use('/api/barcode',        barcodeRoutes);
 app.use('/api/payments',       paymentGatewayRoutes);
 app.use('/api/ecommerce',      authenticate, requireEmployeeModule('__ADMIN_ONLY__'), ecommerceRoutes);
+app.use('/api/public-booking', publicBookingRoutes);
 app.use('/api/appointments',   authenticate, requireEmployeeModule('hasAppointments'),appointmentRoutes);
 app.use('/api/live',           authenticate, requireEmployeeModule('__ADMIN_ONLY__'), liveRoutes);
 app.use('/api/whatsapp',       whatsappRoutes);

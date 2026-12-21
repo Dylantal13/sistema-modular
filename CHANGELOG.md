@@ -44,6 +44,15 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `feat(booking/services)` (21:40) — Fase 2: Web pública de Servicios (`/reservas/[slug]`) con calendario interactivo sincronizado a horarios del negocio
+- **API pública de reservas y disponibilidad (`apps/api/src/routes/public-booking.routes.ts`, `apps/api/src/index.ts`):**
+  - `GET /api/public-booking/:slug`: devuelve branding del negocio, servicios activos, profesionales y `businessHours` normalizados.
+  - `GET /api/public-booking/:slug/availability`: calcula franjas horarias disponibles en hora Argentina (`-03:00`) respetando los turnos de apertura/cierre del día (`businessHours`), la duración del servicio y la capacidad de profesionales sin solapamientos.
+  - `POST /api/public-booking/:slug/book`: valida disponibilidad en servidor, vincula o crea cliente en CRM, guarda el turno directo en `/turnos` (`Appointment`) y avisa por WhatsApp si está activo.
+- **Web pública interactiva (`apps/web/src/app/reservas/[slug]/page.tsx`, `theme-scope.ts`, `layout.tsx`):** Interfaz adaptable (claro/oscuro + color de marca del negocio) en 2 columnas con selector de servicio, profesional opcional, calendario mensual que bloquea días cerrados/pasados según `businessHours`, grilla de horarios en vivo y pantalla de confirmación con botón a WhatsApp.
+- **Accesos directos (`turnos/page.tsx`, `settings/page.tsx`):** Botones *"Copiar link reservas"* y *"Web de reservas"* (`/reservas/[slug]`) en el encabezado de `/turnos` y en *Configuración → Rubro y Perfil Operativo* para negocios de Servicios.
+- **Archivos:** `apps/api/src/routes/public-booking.routes.ts`, `apps/api/src/index.ts`, `apps/web/src/app/reservas/[slug]/page.tsx`, `apps/web/src/lib/theme-scope.ts`, `apps/web/src/app/layout.tsx`, `apps/web/src/app/(dashboard)/turnos/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(settings/wizard)` (21:30) — Ocultar Modificadores, Recetas/Escandallos y Sectores de comanda en Comercio y Servicios
 - **Funciones del POS filtradas por rubro (`HardwareOperationsCard.tsx`, `BusinessSetupWizard.tsx`):** En perfiles `RETAIL` (Comercio) y `SERVICES` (Servicios) se ocultan las tarjetas y pasos de **Modificadores y adicionales**, **Recetas / Escandallos** y **Sectores de comanda** (y **Peso fraccionado / Balanzas** en Servicios), dejándolos visibles únicamente para **Gastronomía** e **Híbrido**.
 - **Archivos:** `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `CHANGELOG.md`.

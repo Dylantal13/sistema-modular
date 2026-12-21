@@ -4,9 +4,10 @@ import { useEffect, useState, useMemo, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
   CalendarCheck, Plus, X, Clock, UserRound, Scissors, ChevronLeft, ChevronRight,
-  CheckCircle2, XCircle, Loader2, Calendar as CalendarIcon, Briefcase,
+  CheckCircle2, XCircle, Loader2, Calendar as CalendarIcon, Briefcase, ExternalLink, Copy, Check,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { clsx } from 'clsx';
@@ -67,6 +68,8 @@ function getMonday(dateStr: string): Date {
 }
 
 export default function AppointmentsPage() {
+  const { tenant } = useAuth();
+  const [copiedBookingLink, setCopiedBookingLink] = useState(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [clients, setClients] = useState<ClientItem[]>([]);
@@ -254,12 +257,41 @@ export default function AppointmentsPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => openNewAt(selectedDate, '09:00')}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-gold hover:bg-gold-light text-navy font-bold text-sm rounded-xl transition-colors shadow-lg shadow-gold/20"
-        >
-          <Plus className="w-4 h-4" /> Nuevo turno
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          {tenant?.slug && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const url = `${window.location.origin}/reservas/${tenant.slug}`;
+                  navigator.clipboard?.writeText(url).then(() => {
+                    setCopiedBookingLink(true);
+                    toast.success('Link de reservas copiado');
+                    setTimeout(() => setCopiedBookingLink(false), 2000);
+                  }).catch(() => {});
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 font-semibold text-xs rounded-xl transition-colors"
+              >
+                {copiedBookingLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                Copiar link reservas
+              </button>
+              <a
+                href={`/reservas/${tenant.slug}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-gold/15 hover:bg-gold/25 border border-gold/35 text-gold font-bold text-xs rounded-xl transition-colors"
+              >
+                Web de reservas <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </>
+          )}
+          <button
+            onClick={() => openNewAt(selectedDate, '09:00')}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-gold hover:bg-gold-light text-navy font-bold text-sm rounded-xl transition-colors shadow-lg shadow-gold/20"
+          >
+            <Plus className="w-4 h-4" /> Nuevo turno
+          </button>
+        </div>
       </div>
 
       {/* Calendar toolbar */}

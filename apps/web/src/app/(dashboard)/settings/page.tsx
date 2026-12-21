@@ -1598,6 +1598,25 @@ export default function SettingsPage() {
 
             {showDeliveryModes && <DeliveryConfigCard />}
 
+            {activeProfile === 'SERVICES' && tenant?.slug && (
+              <div className="rounded-xl border border-gold/25 bg-gold/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-ivory">Web pública de Reservas Online</p>
+                  <p className="text-[11px] text-ivory/55">
+                    Tus clientes eligen servicio, día y horario disponible sincronizado con tus horarios de funcionamiento.
+                  </p>
+                </div>
+                <a
+                  href={`/reservas/${tenant.slug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors flex-shrink-0"
+                >
+                  Abrir /reservas/{tenant.slug}
+                </a>
+              </div>
+            )}
+
             {/* Catálogo del POS / Insumos e Inventario + Turnos en el POS directo en Rubro y Perfil Operativo */}
             <div className="space-y-3">
               {/* 1. Catálogo del POS e Insumos adaptado al rubro */}
