@@ -784,27 +784,29 @@ export default function InventoryPage() {
           {/* Backdrop */}
           <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={() => setModalOpen(false)} />
 
-          {/* Panel ancho en 2 columnas para evitar scroll vertical en desktop */}
-          <div className="relative w-full max-w-4xl max-h-[92vh] overflow-y-auto bg-navy border border-gold/20 rounded-3xl shadow-2xl shadow-black/60 p-5 sm:p-6 space-y-5">
+          {/* Panel ancho en 2 columnas compacto en 1 viewport */}
+          <div className="relative w-full max-w-4xl max-h-[94vh] overflow-y-auto bg-navy border border-gold/20 rounded-3xl shadow-2xl shadow-black/60 p-4 sm:p-5 space-y-3.5">
             {/* Header */}
-            <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-ivory/10">
+            <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-ivory/10">
               <div>
-                <h3 className="text-base sm:text-lg font-bold text-ivory leading-tight">
-                  {editTarget ? `Editar ${domainLabels.inventorySingular.toLowerCase()}` : `Nuevo ${domainLabels.inventorySingular.toLowerCase()}`}
+                <h3 className="text-base font-bold text-ivory leading-tight">
+                  {editTarget ? `Editar ${form.isService ? 'servicio' : domainLabels.inventorySingular.toLowerCase()}` : `Nuevo ${form.isService ? 'servicio' : domainLabels.inventorySingular.toLowerCase()}`}
                 </h3>
-                <p className="text-xs text-ivory/50 mt-0.5">
-                  Configurá los datos comerciales, precio, stock, categorías y etiquetas del ítem.
+                <p className="text-[11px] text-ivory/50 mt-0.5">
+                  {form.isService
+                    ? 'Configurá nombre, duración, precio y categoría. Se sincroniza automáticamente con Turnos.'
+                    : 'Configurá los datos comerciales, precio, stock, categorías y etiquetas del ítem.'}
                 </p>
               </div>
-              <button onClick={() => setModalOpen(false)} className="p-2 text-ivory/40 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors flex-shrink-0">
+              <button onClick={() => setModalOpen(false)} className="p-1.5 text-ivory/40 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors flex-shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Form en 2 columnas */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
               {/* ── COLUMNA IZQUIERDA: Tipo, Foto, Nombre/SKU, Precio/Stock y Descripción ── */}
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {/* Tipo: Producto físico vs Servicio */}
                 <div>
                   <label className="block text-xs font-medium text-ivory/60 mb-1.5 uppercase tracking-wide">Tipo de ítem</label>
@@ -889,26 +891,28 @@ export default function InventoryPage() {
                   />
                 </div>
 
-                {/* Name + SKU */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="sm:col-span-2">
+                {/* Name + SKU (SKU oculto cuando es Servicio) */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className={form.isService ? 'sm:col-span-3' : 'sm:col-span-2'}>
                     <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">Nombre *</label>
                     <input
                       value={form.name}
                       onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                       className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2 outline-none focus:border-gold/50 transition-colors"
-                      placeholder="Ej: Caña Shimano Catana 2.70m"
+                      placeholder={form.isService ? 'Ej: Corte + Lavado / Service técnico' : 'Ej: Amoladora Angular 115mm'}
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">SKU</label>
-                    <input
-                      value={form.sku}
-                      onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))}
-                      className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3 py-2 outline-none focus:border-gold/50 transition-colors"
-                      placeholder="CAÑ-001"
-                    />
-                  </div>
+                  {!form.isService && (
+                    <div>
+                      <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">SKU <span className="text-ivory/30 normal-case">(opc.)</span></label>
+                      <input
+                        value={form.sku}
+                        onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))}
+                        className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3 py-2 outline-none focus:border-gold/50 transition-colors"
+                        placeholder="PROD-001"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* Price + Cost + Stock row */}
@@ -1063,9 +1067,15 @@ export default function InventoryPage() {
                     </div>
                     {form.isInternalSupply ? (
                       <p className="text-[11px] text-amber-300/80 mt-2 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
-                        Los insumos internos (limpieza, papelería, herramientas) se ocultan automáticamente en POS, Carta Digital y Devoluciones.
+                        {isGastroSuppliesOnly
+                          ? 'Los insumos internos (ingredientes, descartables, limpieza) se ocultan en POS, Carta Digital y Devoluciones.'
+                          : 'Los insumos internos (limpieza, papelería, descartables, herramientas) se ocultan automáticamente en POS, Tienda Online y Reservas.'}
                       </p>
-                    ) : (
+                    ) : form.isService ? (
+                      <p className="text-[11px] text-purple-300/90 mt-2 bg-purple-500/10 border border-purple-500/25 rounded-xl px-3 py-2">
+                        Este servicio se sincroniza automáticamente con tu <strong>Agenda de Turnos</strong> y tu <strong>Web de Reservas</strong>.
+                      </p>
+                    ) : isGastroSuppliesOnly ? (
                       <label className="mt-2.5 flex items-start gap-2.5 p-2.5 rounded-xl bg-white/5 border border-ivory/10 cursor-pointer">
                         <input
                           type="checkbox"
@@ -1080,6 +1090,10 @@ export default function InventoryPage() {
                           </span>
                         </span>
                       </label>
+                    ) : (
+                      <p className="text-[11px] text-emerald-300/85 mt-2 bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-3 py-2">
+                        Visible automáticamente en el <strong>POS</strong> y en tu <strong>Tienda Online</strong> mientras tenga stock.
+                      </p>
                     )}
                   </div>
                 ) : (

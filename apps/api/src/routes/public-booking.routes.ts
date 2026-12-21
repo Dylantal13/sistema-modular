@@ -5,7 +5,13 @@ import { prisma } from '../lib/prisma';
 import { findOrCreateClientByPhoneTx } from '../services/loyalty.service';
 import { sendWhatsAppMessage } from '../services/whatsapp.service';
 import { realtimeBus } from '../lib/realtime';
+import { ensureInventoryServicesSynced } from '../lib/service-sync';
 import type { BusinessHoursMap } from '../services/auto-cash-cron';
+
+interface BookingConfigShape {
+  slotIntervalMin?: number;
+  maxConcurrentBookings?: number;
+}
 
 const router = Router();
 
@@ -100,12 +106,16 @@ router.get('/:slug', async (req: Request, res: Response) => {
         themeAccentColor: true,
         menuTheme: true,
         businessHours: true,
+        bookingConfig: true,
+        disabledModules: true,
       },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Negocio no encontrado' });
       return;
     }
+
+    await ensureInventoryServicesSynced(tenant.id).catch(() => {});
 
     const [services, professionals] = await Promise.all([
       prisma.service.findMany({
@@ -121,11 +131,21 @@ router.get('/:slug', async (req: Request, res: Response) => {
     ]);
 
     const normalizedHours = normalizeBusinessHours(tenant.businessHours as BusinessHoursMap | null);
+    const bCfg = (tenant.bookingConfig ?? {}) as BookingConfigShape;
+    const hasOnlineStore = Boolean(
+      tenant.businessProfile !== 'GASTRONOMY' &&
+      !(tenant.disabledModules ?? []).includes('hasEcommerce'),
+    );
 
     res.json({
       tenant: {
         ...tenant,
         businessHours: normalizedHours,
+        bookingConfig: {
+          slotIntervalMin: bCfg.slotIntervalMin ?? 30,
+          maxConcurrentBookings: bCfg.maxConcurrentBookings ?? 1,
+        },
+        hasOnlineStore,
       },
       services,
       professionals,
@@ -151,7 +171,7 @@ router.get('/:slug/availability', async (req: Request, res: Response) => {
 
     const tenant = await prisma.tenant.findUnique({
       where: { slug: req.params.slug },
-      select: { id: true, isActive: true, businessHours: true },
+      select: { id: true, isActive: true, businessHours: true, bookingConfig: true },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Negocio no encontrado' });
@@ -199,8 +219,15 @@ router.get('/:slug/availability', async (req: Request, res: Response) => {
       }),
     ]);
 
-    const capacity = userId ? 1 : Math.max(1, staffCount);
-    const stepMin = durationMin >= 30 && durationMin % 30 === 0 ? 30 : 15;
+    const bCfg = (tenant.bookingConfig ?? {}) as BookingConfigShape;
+    const configuredMax = bCfg.maxConcurrentBookings && bCfg.maxConcurrentBookings >= 1 ? bCfg.maxConcurrentBookings : null;
+    const capacity = userId ? 1 : (configuredMax ?? Math.max(1, staffCount));
+    const stepMin =
+      bCfg.slotIntervalMin && [15, 20, 30, 45, 60].includes(bCfg.slotIntervalMin)
+        ? bCfg.slotIntervalMin
+        : durationMin >= 30 && durationMin % 30 === 0
+          ? 30
+          : 15;
     const minAllowedStartMs = Date.now() + 20 * 60 * 1000; // 20 min de margen mínimo si es hoy
 
     const slots: Array<{ time: string; iso: string; available: boolean }> = [];
@@ -288,6 +315,7 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
         address: true,
         isActive: true,
         businessHours: true,
+        bookingConfig: true,
         orderNotifyWhatsappEnabled: true,
         orderNotifyWhatsappPhones: true,
       },
@@ -349,7 +377,9 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
       }),
     ]);
 
-    const capacity = body.userId ? 1 : Math.max(1, staffCount);
+    const bCfgBook = (tenant.bookingConfig ?? {}) as BookingConfigShape;
+    const configuredMaxBook = bCfgBook.maxConcurrentBookings && bCfgBook.maxConcurrentBookings >= 1 ? bCfgBook.maxConcurrentBookings : null;
+    const capacity = body.userId ? 1 : (configuredMaxBook ?? Math.max(1, staffCount));
     let overlapping = 0;
     for (const appt of existingAppointments) {
       const aStart = appt.date.getTime();

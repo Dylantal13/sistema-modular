@@ -5,6 +5,7 @@ import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
 import { sendWhatsAppMessage } from '../services/whatsapp.service';
+import { ensureInventoryServicesSynced } from '../lib/service-sync';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
@@ -22,6 +23,7 @@ const serviceSchema = z.object({
 router.get('/services', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
+    await ensureInventoryServicesSynced(tenantId).catch(() => {});
     const services = await prisma.service.findMany({
       where: { tenantId, isActive: true },
       orderBy: { name: 'asc' },

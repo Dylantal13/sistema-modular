@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { realtimeBus } from '../lib/realtime';
 import { recalculateRecipeCostsForIngredientsTx } from '../lib/recipe-stock';
+import { syncInventoryProductToService } from '../lib/service-sync';
 import { convertForeignToArs, syncTenantCurrencyRates, type SupportedCurrency } from '../lib/currency-rates';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
@@ -318,6 +319,9 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
         minStock: data.isService ? 0 : (data.minStock ?? 0),
       } as any,
     });
+    if (product.isService) {
+      await syncInventoryProductToService(tenantId, product).catch(() => {});
+    }
     await prisma.auditLog.create({
       data: {
         tenantId,
@@ -472,6 +476,9 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
         : {}),
     };
     const updated = await prisma.product.update({ where: { id: req.params.id }, data: cleanData });
+    if (updated.isService || existing.isService) {
+      await syncInventoryProductToService(tenantId, updated, existing.name).catch(() => {});
+    }
     if (data.costPrice !== undefined) {
       await recalculateRecipeCostsForIngredientsTx(prisma, tenantId, [updated.id]).catch(() => {});
     }
@@ -504,6 +511,9 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
     const existing = await prisma.product.findFirst({ where: { id: req.params.id, tenantId } });
     if (!existing) { res.status(404).json({ error: 'Producto no encontrado' }); return; }
     await prisma.product.update({ where: { id: req.params.id }, data: { isActive: false, deletedAt: new Date() } });
+    if (existing.isService) {
+      await syncInventoryProductToService(tenantId, { ...existing, isActive: false, deletedAt: new Date() }, existing.name).catch(() => {});
+    }
     await prisma.auditLog.create({
       data: {
         tenantId,

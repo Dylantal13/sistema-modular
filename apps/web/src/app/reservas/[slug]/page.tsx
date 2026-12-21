@@ -48,6 +48,7 @@ interface BookingTenant {
   menuAccentColor: string | null;
   themeAccentColor: string | null;
   menuTheme: 'DARK' | 'LIGHT';
+  hasOnlineStore?: boolean;
   businessHours: Record<DayKey, { enabled: boolean; shifts: Array<{ open: string; close: string }> }>;
 }
 
@@ -372,18 +373,43 @@ export default function PublicBookingPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setPublicTheme((t) => (t === 'DARK' ? 'LIGHT' : 'DARK'))}
-            className={`p-2 rounded-xl border transition-colors ${isLight ? 'border-slate-200 text-slate-600 hover:bg-slate-100' : 'border-ivory/15 text-ivory/70 hover:bg-white/5'}`}
-            title={isLight ? 'Modo oscuro' : 'Modo claro'}
-          >
-            {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-          </button>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {tenant.hasOnlineStore && (
+              <div className={`inline-flex p-0.5 rounded-xl border text-xs font-bold ${isLight ? 'bg-slate-100 border-slate-200' : 'bg-navy border-ivory/15'}`}>
+                <a
+                  href={`/tienda/${encodeURIComponent(slug)}`}
+                  className={`px-3 py-1.5 rounded-lg transition-colors ${isLight ? 'text-slate-600 hover:text-slate-900' : 'text-ivory/65 hover:text-ivory'}`}
+                >
+                  Tienda
+                </a>
+                <span className="px-3 py-1.5 rounded-lg bg-gold text-navy">
+                  Reservar turno
+                </span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setPublicTheme((t) => (t === 'DARK' ? 'LIGHT' : 'DARK'))}
+              className={`p-2 rounded-xl border transition-colors ${isLight ? 'border-slate-200 text-slate-600 hover:bg-slate-100' : 'border-ivory/15 text-ivory/70 hover:bg-white/5'}`}
+              title={isLight ? 'Modo oscuro' : 'Modo claro'}
+            >
+              {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 py-5 space-y-4">
+      <main className="max-w-3xl mx-auto px-4 py-4 space-y-3">
+        {(tenant.menuBannerUrl || tenant.menuSubtitle) && !confirmed && (
+          <div className={`rounded-2xl overflow-hidden border ${isLight ? 'bg-white border-slate-200' : 'bg-navy-light border-ivory/10'}`}>
+            {tenant.menuBannerUrl && (
+              <img src={tenant.menuBannerUrl} alt={tenant.name} className="w-full h-24 sm:h-28 object-cover" />
+            )}
+            {tenant.menuSubtitle && (
+              <p className={`px-4 py-2 text-xs ${isLight ? 'text-slate-600' : 'text-ivory/70'}`}>{tenant.menuSubtitle}</p>
+            )}
+          </div>
+        )}
         {confirmed ? (
           <div className={`max-w-md mx-auto rounded-3xl border p-7 text-center space-y-4 shadow-xl ${isLight ? 'bg-white border-slate-200' : 'bg-navy-light border-gold/25'}`}>
             <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center">
@@ -727,7 +753,7 @@ export default function PublicBookingPage() {
                   ) : slots.filter((s) => s.available).length === 0 ? (
                     <p className="text-xs opacity-60 py-8 text-center">No quedan turnos disponibles para este día. Probá con otra fecha.</p>
                   ) : (
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 max-h-[260px] overflow-y-auto pr-1">
+                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-[240px] overflow-y-auto pr-1">
                       {slots.map((s) => {
                         const active = selectedTime === s.time;
                         return (
@@ -739,7 +765,7 @@ export default function PublicBookingPage() {
                               setSelectedTime(s.time);
                               setStep(4);
                             }}
-                            className={`py-2.5 rounded-xl text-xs font-bold tabular-nums border transition-all ${
+                            className={`py-2 rounded-xl text-xs font-bold tabular-nums border transition-all ${
                               active
                                 ? 'bg-gold text-navy border-gold shadow'
                                 : !s.available
@@ -749,7 +775,7 @@ export default function PublicBookingPage() {
                                     : 'bg-navy/60 border-ivory/10 hover:border-gold/50 text-ivory'
                             }`}
                           >
-                            {s.time} hs
+                            {s.time}
                           </button>
                         );
                       })}

@@ -133,6 +133,7 @@ interface MenuData {
     } | null;
     mpConnected?: boolean;
     mpPointEnabled?: boolean;
+    hasBooking?: boolean;
     menuBannerUrl?: string | null;
     menuSubtitle?: string | null;
     menuAccentColor?: string | null;
@@ -827,6 +828,23 @@ export default function PublicCartaPage() {
 
   return (
     <div className="min-h-screen bg-navy text-ivory pb-32" style={publicAccentStyle}>
+      {/* Switcher superior Tienda | Reservar turno cuando el comercio tiene ambos canales activos */}
+      {data.tenant.hasBooking && (
+        <div className="bg-navy-light/95 border-b border-ivory/10">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-ivory/75 truncate">{data.tenant.name}</span>
+            <div className="inline-flex p-0.5 rounded-xl bg-navy border border-ivory/15 text-xs font-bold">
+              <span className="px-3 py-1 rounded-lg bg-gold text-navy">Tienda</span>
+              <a
+                href={`/reservas/${encodeURIComponent(slug)}`}
+                className="px-3 py-1 rounded-lg text-ivory/70 hover:text-ivory transition-colors"
+              >
+                Reservar turno
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
       {/* ── HERO DEL LOCAL (con foto de portada personalizable) ── */}
       <div className="relative overflow-hidden bg-gradient-to-br from-navy-light via-navy to-navy-muted border-b border-ivory/10">
         {data.tenant.menuBannerUrl ? (

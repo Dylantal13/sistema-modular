@@ -96,6 +96,8 @@ model Tenant {
   deliveryModes      String[] @default(["TABLE", "TAKEAWAY", "DELIVERY"])
   /// Configuración de envíos a domicilio y pagos en Tienda / Carta Pública
   deliveryConfig     Json?
+  /// Configuración de agenda online (intervalo de turnos y capacidad simultánea por horario)
+  bookingConfig      Json?
   /// Perfil operativo del comercio: RETAIL | GASTRONOMY | SERVICES | HYBRID
   businessProfile    String   @default("RETAIL")
   /// Preset de rubro aplicado (ej: restaurante-bar, panaderia-heladeria, peluqueria-estetica, etc.)

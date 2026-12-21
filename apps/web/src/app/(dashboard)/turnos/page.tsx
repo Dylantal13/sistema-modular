@@ -319,6 +319,12 @@ export default function AppointmentsPage() {
                 Copiar link reservas
               </button>
               <a
+                href="/settings#rubro"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 font-semibold text-xs rounded-xl transition-colors"
+              >
+                Configurar agenda
+              </a>
+              <a
                 href={`/reservas/${tenant.slug}`}
                 target="_blank"
                 rel="noopener noreferrer"

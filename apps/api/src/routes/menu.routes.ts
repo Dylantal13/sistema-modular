@@ -42,6 +42,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       select: {
         id: true, name: true, slug: true, address: true, phone: true, logoUrl: true, isActive: true,
         businessProfile: true,
+        disabledModules: true,
         operatesWithTables: true, deliveryModes: true, deliveryConfig: true, menuBannerUrl: true, menuSubtitle: true,
         menuAccentColor: true, themeAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true,
         menuSortMode: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true,
@@ -73,8 +74,9 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       tenant.businessProfile === 'GASTRONOMY'
         ? { scope: 'MENU' as const }
         : tenant.businessProfile === 'RETAIL'
-          ? { OR: [{ scope: 'INVENTORY' as const }, { scope: 'MENU' as const }] }
+          ? { isService: false, OR: [{ scope: 'INVENTORY' as const }, { scope: 'MENU' as const }] }
           : {
+              isService: false,
               OR: [
                 { scope: 'MENU' as const },
                 { scope: 'INVENTORY' as const, showInMenu: true },
@@ -181,11 +183,16 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       tenant.subscription?.plan === 'PRO',
     );
 
-    const { mpAccessTokenEnc: _mpTok, ...publicTenant } = tenant;
+    const { mpAccessTokenEnc: _mpTok, disabledModules: _disabledMods, ...publicTenant } = tenant;
+    const hasBooking = Boolean(
+      tenant.businessProfile !== 'GASTRONOMY' &&
+      !(_disabledMods ?? []).includes('hasAppointments'),
+    );
     res.json({
       tenant: {
         ...publicTenant,
         mpConnected: Boolean(_mpTok),
+        hasBooking,
       },
       categories,
       products: orderedProducts,

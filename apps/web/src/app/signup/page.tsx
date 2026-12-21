@@ -43,9 +43,8 @@ const UNIFIED_RUBROS: {
   desc: string;
   icon: typeof UtensilsCrossed;
 }[] = [
-  { key: 'restaurante-bar', label: 'Gastronomía', desc: 'Carta QR, mesas y pedidos', icon: UtensilsCrossed },
-  { key: 'almacen-kiosco', label: 'Comercio', desc: 'Stock, código de barras y POS', icon: Wrench },
-  { key: 'peluqueria-estetica', label: 'Servicios', desc: 'Turnos, agenda y abonos', icon: Scissors },
+  { key: 'restaurante-bar', label: 'Gastronomía', desc: 'Carta QR, mesas, cocina y POS', icon: UtensilsCrossed },
+  { key: 'almacen-kiosco', label: 'Comercio y Servicios', desc: 'Stock, Tienda Online, Turnos y POS', icon: Wrench },
 ];
 
 function SignupPage() {
@@ -405,7 +404,7 @@ function SignupPage() {
               <label className="block text-xs text-ivory/65 font-semibold mb-2">
                 Tipo de negocio * <span className="text-ivory/40 font-normal">(siempre editable)</span>
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {UNIFIED_RUBROS.map((rubro) => {
                   const active = businessPreset === rubro.key;
                   const Icon = rubro.icon;

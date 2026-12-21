@@ -37,6 +37,10 @@ export interface AuthTenant {
     allowMpOnline?: boolean;
     zones?: Array<{ id: string; name: string; fee: number }>;
   } | null;
+  bookingConfig?: {
+    slotIntervalMin?: number;
+    maxConcurrentBookings?: number;
+  } | null;
   businessProfile?: 'RETAIL' | 'GASTRONOMY' | 'SERVICES' | 'HYBRID';
   businessPreset?: string | null;
   posCatalogSource?: 'INVENTORY' | 'MENU' | 'BOTH';

@@ -314,8 +314,7 @@ export default function LoginPage() {
               <div className="space-y-2.5">
                 {([
                   { profile: 'GASTRONOMY', label: 'Gastronomía / Restaurante', sub: 'Carta QR, Mesas, KDS y POS', icon: UtensilsCrossed },
-                  { profile: 'RETAIL',     label: 'Comercio / Local',          sub: 'Stock, Código de barras y POS', icon: Wrench },
-                  { profile: 'SERVICES',   label: 'Servicios / Turnos',        sub: 'Agenda, Abonos y Clientes', icon: Scissors },
+                  { profile: 'RETAIL',     label: 'Comercio y Servicios',      sub: 'Stock, Tienda Online, Turnos y POS', icon: Wrench },
                 ] as const).map((d) => (
                   <button
                     key={d.profile}

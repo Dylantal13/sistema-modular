@@ -21,6 +21,7 @@ import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
 import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
 import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
 import DeliveryConfigCard from '@/components/settings/DeliveryConfigCard';
+import BookingConfigCard from '@/components/settings/BookingConfigCard';
 import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
 import LinkedDevicesCard from '@/components/settings/LinkedDevicesCard';
 import HardwareOperationsCard from '@/components/settings/HardwareOperationsCard';
@@ -745,20 +746,21 @@ export default function SettingsPage() {
         { key: 'hasPOS',          label: 'Punto de Venta (POS)',    desc: 'Cobro rápido en mostrador y celular.',                       icon: Package,         active: subscription?.hasPOS },
         ...(isGastroOrHybridMods
           ? [{ key: 'hasTables', label: 'Mesas', desc: 'Mapa visual de salón, comandas, marchas a Pedidos y división de cuentas.', icon: UtensilsCrossed, active: subscription?.hasTables }]
-          : []),
+          : [
+              { key: 'hasEcommerce', label: 'Tienda Online', desc: 'Web pública de venta de productos con carrito, envíos y QR Mercado Pago.', icon: Store, active: subscription?.hasEcommerce },
+              { key: 'hasAppointments', label: 'Turnos y Agenda', desc: 'Calendario mensual y web pública de reservas online por servicio.', icon: CalendarCheck, active: subscription?.hasAppointments },
+            ]),
         { key: 'mod:promociones', label: 'Descuentos',              desc: 'Reglas de descuento por producto, categoría o medio de pago.', icon: Percent,      active: true },
         { key: 'mod:ventas',      label: 'Historial de Ventas',     desc: 'Listado de tickets y comprobantes emitidos (requiere POS).', icon: Receipt,         active: subscription?.hasPOS },
-        ...(profileForMods !== 'SERVICES'
-          ? [{
-              key: 'mod:pedidos',
-              label: 'Pedidos',
-              desc: isGastroOrHybridMods
-                ? 'Tablero de pedidos en tiempo real (requiere Carta Digital).'
-                : 'Tablero de pedidos de tu Tienda Online (retiro y envíos a domicilio).',
-              icon: ChefHat,
-              active: isGastroOrHybridMods ? subscription?.hasMenu : true,
-            }]
-          : []),
+        {
+          key: 'mod:pedidos',
+          label: 'Pedidos',
+          desc: isGastroOrHybridMods
+            ? 'Tablero de pedidos en tiempo real (requiere Carta Digital).'
+            : 'Tablero de pedidos de tu Tienda Online (retiro y envíos a domicilio).',
+          icon: ChefHat,
+          active: isGastroOrHybridMods ? subscription?.hasMenu : true,
+        },
         { key: 'hasCashRegister', label: 'Control de Caja',         desc: 'Apertura, cierre, arqueo y movimientos diarios.',            icon: Wallet,          active: subscription?.hasCashRegister },
         { key: 'hasReturns',      label: 'Devoluciones',            desc: 'Reintegros y reposición automática de stock.',               icon: RotateCcw,       active: subscription?.hasReturns },
       ],
@@ -787,13 +789,10 @@ export default function SettingsPage() {
       ],
     },
     {
-      title: 'Clientes y Agenda',
+      title: 'Clientes',
       items: [
         { key: 'hasCRM',          label: 'Clientes (CRM)',   desc: 'Base de clientes, historial de compras y etiquetas.',             icon: UserRound,     active: subscription?.hasCRM },
         { key: 'mod:abonos',      label: 'Abonos y Cuotas',  desc: 'Planes mensuales, vencimientos y cobros (requiere CRM).',         icon: CalendarCheck, active: subscription?.hasCRM },
-        ...(profileForMods === 'SERVICES'
-          ? [{ key: 'hasAppointments', label: 'Turnos / Agenda', desc: 'Calendario mensual con reservas online y por servicio.', icon: CalendarCheck, active: subscription?.hasAppointments }]
-          : []),
       ],
     },
     {
@@ -806,7 +805,9 @@ export default function SettingsPage() {
         { key: 'mod:employees',    label: 'Personal y Usuarios',     desc: 'Alta de empleados, roles, PIN operativo y permisos por módulo.', icon: UserRound,     active: true },
         { key: 'hasHR',            label: 'Nómina y Asistencia (RRHH)', desc: 'Fichajes, horas extras, liquidación de sueldos e impuestos.', icon: UserRound, active: subscription?.hasHR },
         { key: 'hasFranchise',     label: 'Franquicias / Multi-Sucursal', desc: 'Panel HQ comparativo, catálogo centralizado y regalías.', icon: Store,         active: subscription?.hasFranchise },
-        { key: 'hasEcommerce',     label: 'E-commerce',              desc: 'Integración con tienda online y sincronización.',         icon: Store,         active: subscription?.hasEcommerce },
+        ...(isGastroOrHybridMods
+          ? [{ key: 'hasEcommerce', label: 'E-commerce', desc: 'Integración con tienda online y sincronización.', icon: Store, active: subscription?.hasEcommerce }]
+          : []),
         { key: 'mod:audit',        label: 'Auditoría',               desc: 'Registro histórico de acciones críticas del sistema.',    icon: Shield,        active: true },
       ],
     },
@@ -1616,24 +1617,7 @@ export default function SettingsPage() {
 
             {showDeliveryModes && <DeliveryConfigCard />}
 
-            {activeProfile === 'SERVICES' && tenant?.slug && (
-              <div className="rounded-xl border border-gold/25 bg-gold/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-bold text-ivory">Web pública de Reservas Online</p>
-                  <p className="text-[11px] text-ivory/55">
-                    Tus clientes eligen servicio, día y horario disponible sincronizado con tus horarios de funcionamiento.
-                  </p>
-                </div>
-                <a
-                  href={`/reservas/${tenant.slug}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors flex-shrink-0"
-                >
-                  Abrir /reservas/{tenant.slug}
-                </a>
-              </div>
-            )}
+            {activeProfile !== 'GASTRONOMY' && <BookingConfigCard />}
 
             {/* Catálogo del POS / Insumos e Inventario + Turnos en el POS directo en Rubro y Perfil Operativo */}
             <div className="space-y-3">
