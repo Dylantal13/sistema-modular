@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `style(ecommerce)` (16:36) — Rediseño minimalista en 2 columnas de Envíos y Pagos con indicadores visuales inequívocos
+- **Mayor claridad y 1-viewport en `/ecommerce → Envíos y Pagos` (`apps/web/src/app/(dashboard)/ecommerce/page.tsx`):** Reorganizado en 2 columnas (Izquierda: Retiro, Envío, tarifas y zonas; Derecha: Correo automatizado Zippin/Envíopack, QR Mercado Pago y Guardar), con círculos con tilde (`✓`) en cada tarjeta seleccionable para saber al instante qué está activo, y ocultando *Gratis desde (\$)* cuando ya está elegido **Envío gratis**.
+- **Archivos:** `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `CHANGELOG.md`.
+
 ### `refactor(settings)` (16:33) — Unificar Perfiles Operativos en Configuración a solo 2: Gastronomía y Comercio/Servicios
 - **Rubro y Perfil Operativo (`apps/web/src/app/(dashboard)/settings/page.tsx`):** Eliminada la tarjeta separada de *Servicios* dejando únicamente **Restaurante / Gastronómico** y **Comercio y Servicios** en 2 columnas, además de corregir el subtítulo de *Modalidades de entrega* para que mencione **Tienda Online** (y no Carta Digital QR) en Comercio y Servicios.
 - **Archivos:** `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.
