@@ -96,12 +96,98 @@ router.get('/appointments', async (req: Request, res: Response) => {
   } catch (err) { console.error(err); res.status(500).json({ error: 'Error interno' }); }
 });
 
+const DAY_KEYS_AR = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+function parseHHMMToMin(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+/**
+ * Valida que el turno a agendar respete feriados/fechas especiales y horarios de atención del comercio.
+ */
+async function validateAppointmentHours(
+  tenantId: string,
+  appointmentDate: Date,
+  durationMin: number,
+): Promise<string | null> {
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { businessHours: true, specialHours: true },
+  });
+  if (!tenant) return null;
+
+  // Convertir fecha UTC a fecha y hora de Argentina (UTC-3)
+  const arMs = appointmentDate.getTime() - 3 * 60 * 60 * 1000;
+  const ar = new Date(arMs);
+  const dateStr = `${ar.getUTCFullYear()}-${String(ar.getUTCMonth() + 1).padStart(2, '0')}-${String(ar.getUTCDate()).padStart(2, '0')}`;
+  const startMin = ar.getUTCHours() * 60 + ar.getUTCMinutes();
+  const endMin = startMin + durationMin;
+
+  const specialList = Array.isArray(tenant.specialHours) ? (tenant.specialHours as Array<any>) : [];
+  const special = specialList.find((sp) => sp && sp.date === dateStr);
+  if (special) {
+    if (special.closed || !Array.isArray(special.shifts) || special.shifts.length === 0) {
+      return `El local figura cerrado ese día${special.label ? ` (${special.label})` : ''}. No se pueden agendar turnos.`;
+    }
+    const fitsSpecial = special.shifts.some(
+      (s: any) => s?.open && s?.close && startMin >= parseHHMMToMin(s.open) && endMin <= parseHHMMToMin(s.close),
+    );
+    if (!fitsSpecial) {
+      const label = special.shifts.map((s: any) => `${s.open}–${s.close}`).join(', ');
+      return `Ese día tiene horario especial (${label}). Elegí un horario dentro de esa franja.`;
+    }
+    return null;
+  }
+
+  // Si tiene horarios semanales configurados, validar contra el día de semana
+  const bh = tenant.businessHours as Record<string, any> | null;
+  if (bh && typeof bh === 'object' && Object.keys(bh).length > 0) {
+    const dk = DAY_KEYS_AR[ar.getUTCDay()];
+    const dayCfg = bh[dk];
+    if (dayCfg) {
+      if (!dayCfg.enabled) {
+        return 'El local figura cerrado ese día según tus Horarios de funcionamiento.';
+      }
+      const shifts: Array<{ open: string; close: string }> =
+        Array.isArray(dayCfg.shifts) && dayCfg.shifts.length > 0
+          ? dayCfg.shifts
+          : dayCfg.open && dayCfg.close
+            ? [{ open: dayCfg.open, close: dayCfg.close }]
+            : [];
+      if (shifts.length > 0) {
+        const fits = shifts.some(
+          (s) => startMin >= parseHHMMToMin(s.open) && endMin <= parseHHMMToMin(s.close),
+        );
+        if (!fits) {
+          const label = shifts.map((s) => `${s.open}–${s.close}`).join(', ');
+          return `El horario elegido está fuera del horario de atención (${label}).`;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 router.post('/appointments', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const data = appointmentSchema.parse(req.body);
 
     let service: { duration: number } | null = null;
+    if (data.date) {
+      const hoursError = await validateAppointmentHours(
+        tenantId,
+        new Date(data.date),
+        data.duration ?? 30,
+      );
+      if (hoursError) {
+        res.status(400).json({ error: hoursError });
+        return;
+      }
+    }
+
     if (data.serviceId) {
       service = await prisma.service.findFirst({ where: { id: data.serviceId, tenantId }, select: { duration: true } });
       if (!service) { res.status(400).json({ error: 'Servicio no encontrado o no pertenece a este tenant' }); return; }
@@ -112,12 +198,19 @@ router.post('/appointments', async (req: Request, res: Response) => {
       if (!client) { res.status(400).json({ error: 'Cliente no encontrado o no pertenece a este tenant' }); return; }
     }
 
+    const resolvedDuration = data.duration ?? service?.duration ?? 30;
+    const hoursError = await validateAppointmentHours(tenantId, new Date(data.date), resolvedDuration);
+    if (hoursError) {
+      res.status(400).json({ error: hoursError });
+      return;
+    }
+
     const appointment = await prisma.appointment.create({
       data: {
         tenantId,
         serviceId: data.serviceId || null,
         date: new Date(data.date),
-        duration: data.duration ?? service?.duration ?? 30,
+        duration: resolvedDuration,
         status: data.status,
         clientId: data.clientId || null,
         userId: data.userId || null,
@@ -136,6 +229,18 @@ router.put('/appointments/:id', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const data = appointmentSchema.partial().parse(req.body);
+
+    if (data.date) {
+      const hoursError = await validateAppointmentHours(
+        tenantId,
+        new Date(data.date),
+        data.duration ?? 30,
+      );
+      if (hoursError) {
+        res.status(400).json({ error: hoursError });
+        return;
+      }
+    }
 
     if (data.serviceId) {
       const service = await prisma.service.findFirst({ where: { id: data.serviceId, tenantId } });

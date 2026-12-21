@@ -44,6 +44,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `fix(horarios/turnos)` (14:53) — DatePicker en portal sin recorte y validación dinámica de feriados/horarios especiales al agendar turnos
+- **Fix visual en `SpanishDatePicker.tsx`:** El calendario desplegable ahora se monta mediante `createPortal` en `#tenant-dashboard-root` con `position: fixed` y posicionamiento inteligente (hacia abajo o hacia arriba según espacio disponible), evitando que contenedores `overflow-hidden` como *Horarios y Caja* recorten el calendario.
+- **Validación dinámica de feriados y horarios especiales al agendar turnos (`appointments.routes.ts`, `turnos/page.tsx`):**
+  - `POST /api/appointments/appointments` y `PUT /api/appointments/appointments/:id` validan automáticamente `specialHours` (y `businessHours`) en hora Argentina: bloquean turnos en feriados cerrados y horarios fuera de la franja especial configurada.
+  - En `/turnos`, el modal *Agendar nuevo turno* muestra un aviso inmediato si la fecha elegida es feriado cerrado (deshabilitando el botón de guardado) o si tiene horario especial.
+- **Archivos:** `apps/web/src/components/ui/SpanishDatePicker.tsx`, `apps/api/src/routes/appointments.routes.ts`, `apps/web/src/app/(dashboard)/turnos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(horarios/reservas)` (14:46) — Feriados y horarios especiales por fecha puntual + manejo de reintento en `/reservas/[slug]`
 - **Feriados y fechas puntuales (`schema.prisma`, `20261221144500_tenant_special_hours/migration.sql`, `auth.routes.ts`, `public-booking.routes.ts`, `BusinessHoursCard.tsx`, `AuthContext.tsx`):**
   - Nuevo campo `Tenant.specialHours` (array de fechas `YYYY-MM-DD` con motivo opcional, flag `closed` o `shifts` especiales) que tiene prioridad sobre el horario semanal en la disponibilidad y validación de turnos.

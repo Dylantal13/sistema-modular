@@ -244,6 +244,11 @@ export default function AppointmentsPage() {
     return services.filter((s) => s.name.toLowerCase().includes(q));
   }, [services, serviceSearch]);
 
+  const formSpecialHour = useMemo(() => {
+    const list = tenant?.specialHours ?? [];
+    return list.find((sp) => sp.date === form.date) ?? null;
+  }, [tenant?.specialHours, form.date]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.date || !form.time) {
@@ -655,6 +660,27 @@ export default function AppointmentsPage() {
               </button>
             </div>
 
+            {formSpecialHour && (
+              <div
+                className={`rounded-xl px-3 py-2 text-xs border ${
+                  formSpecialHour.closed
+                    ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                    : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                }`}
+              >
+                {formSpecialHour.closed ? (
+                  <span>
+                    <strong>Día cerrado{formSpecialHour.label ? ` (${formSpecialHour.label})` : ''}:</strong> no se pueden agendar turnos en esta fecha.
+                  </span>
+                ) : (
+                  <span>
+                    <strong>Horario especial{formSpecialHour.label ? ` (${formSpecialHour.label})` : ''}:</strong>{' '}
+                    {formSpecialHour.shifts.map((s) => `${s.open} – ${s.close}`).join(' · ')}
+                  </span>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Cliente */}
               <div>
@@ -868,7 +894,7 @@ export default function AppointmentsPage() {
               </button>
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || Boolean(formSpecialHour?.closed)}
                 className="flex-1 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {saving && <Loader2 className="w-4 h-4 animate-spin" />}
