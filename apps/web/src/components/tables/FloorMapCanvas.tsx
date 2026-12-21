@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Clock, Users, Receipt, ChefHat, CalendarClock, Move, Maximize2 } from 'lucide-react';
 import { clsx } from 'clsx';
 
@@ -77,6 +77,8 @@ export default function FloorMapCanvas({
   onMoveOrResize,
 }: FloorMapCanvasProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
+  const suppressClickRef = useRef(false);
+  const [ctrlPressed, setCtrlPressed] = useState(false);
   const [dragging, setDragging] = useState<{
     id: string;
     mode: 'move' | 'resize';
@@ -92,13 +94,37 @@ export default function FloorMapCanvas({
     curH: number;
   } | null>(null);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Control' || e.key === 'Meta') setCtrlPressed(true);
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Control' || e.key === 'Meta') setCtrlPressed(false);
+    };
+    const onBlur = () => setCtrlPressed(false);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
   const startDrag = (
     e: React.PointerEvent,
     t: RestaurantTableDTO,
     mode: 'move' | 'resize',
   ) => {
-    if (!editMode) return;
+    const quickCtrlMove = !editMode && mode === 'move' && (e.ctrlKey || e.metaKey);
+    if (!editMode && !quickCtrlMove) return;
+    if (e.button !== 0) return;
     e.stopPropagation();
+    e.preventDefault();
+    if (quickCtrlMove) {
+      suppressClickRef.current = true;
+    }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setDragging({
       id: t.id,
@@ -134,6 +160,11 @@ export default function FloorMapCanvas({
     const tbl = tables.find((x) => x.id === dragging.id);
     const { curX, curY, curW, curH, origX, origY, origW, origH } = dragging;
     setDragging(null);
+    if (suppressClickRef.current) {
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 80);
+    }
     if (tbl && (curX !== origX || curY !== origY || curW !== origW || curH !== origH)) {
       onMoveOrResize(tbl, { posX: curX, posY: curY, width: curW, height: curH });
     }
@@ -172,6 +203,7 @@ export default function FloorMapCanvas({
         ref={canvasRef}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
         className="relative min-w-[780px] min-h-[540px] select-none touch-none"
         style={{
           backgroundImage:
@@ -198,8 +230,13 @@ export default function FloorMapCanvas({
           return (
             <div
               key={t.id}
-              onPointerDown={(e) => (editMode ? startDrag(e, t, 'move') : undefined)}
-              onClick={() => {
+              onPointerDown={(e) => (editMode || e.ctrlKey || e.metaKey ? startDrag(e, t, 'move') : undefined)}
+              onClick={(e) => {
+                if (suppressClickRef.current) {
+                  suppressClickRef.current = false;
+                  return;
+                }
+                if (e.ctrlKey || e.metaKey) return;
                 if (!editMode) onSelectTable(t);
               }}
               style={{
@@ -212,7 +249,11 @@ export default function FloorMapCanvas({
                 'absolute border-2 flex flex-col items-center justify-center p-2 transition-shadow select-none',
                 t.shape === 'ROUND' ? 'rounded-full' : 'rounded-2xl',
                 st.box,
-                editMode ? 'cursor-grab active:cursor-grabbing ring-1 ring-gold/40' : 'cursor-pointer active:scale-[0.98]',
+                editMode
+                  ? 'cursor-grab active:cursor-grabbing ring-1 ring-gold/40'
+                  : ctrlPressed
+                    ? 'cursor-grab active:cursor-grabbing ring-1 ring-gold/35'
+                    : 'cursor-pointer active:scale-[0.98]',
                 isDrag && 'z-30 shadow-2xl opacity-95',
               )}
             >
@@ -295,6 +336,11 @@ export default function FloorMapCanvas({
             </div>
           );
         })}
+        {!editMode && tables.length > 0 && (
+          <div className="pointer-events-none absolute bottom-2.5 right-3.5 text-[11px] text-ivory/40">
+            Mantené <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-ivory/15 text-[10px] font-mono text-ivory/60">Ctrl</kbd> + arrastrá una mesa para moverla rápido
+          </div>
+        )}
       </div>
     </div>
   );

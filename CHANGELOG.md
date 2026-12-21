@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `feat(mesas)` (19:11) — Arrastre rápido de mesas manteniendo `Ctrl` sin entrar a modo edición
+- **Qué se cambió:** En el mapa de mesas de Gastronomía (`FloorMapCanvas`), ahora se puede mover cualquier mesa de lugar directamente manteniendo `Ctrl` (o `Cmd` en Mac) y arrastrando, sin necesidad de activar *"Editar mapa"*.
+- **Comodidad y prevención de errores:** Mientras se mantiene `Ctrl`, el cursor cambia a `grab` con un borde sutil en las mesas; al soltar tras arrastrar no se abre accidentalmente la comanda, y si se suelta `Ctrl` a mitad del movimiento el arrastre continúa normalmente hasta soltar el botón del mouse. Se agregó un aviso discreto en el pie del mapa.
+- **Archivos:** `apps/web/src/components/tables/FloorMapCanvas.tsx`, `CHANGELOG.md`.
+
 ### `style(landing/login)` (18:58) — Rediseño futurista minimalista "anti-IA" en `/login` y landing `/`
 - **Login unificado y sobrio (`apps/web/src/app/login/page.tsx`, `PwaInstallButton.tsx`):** Reemplazadas las dos cajas separadas con degradados/glows dorados y pills en mayúsculas (*"DEMO EN VIVO · SIN REGISTRO"*) por una sola tarjeta arquitectónica dividida al medio sobre una grilla fina de 1 px (`#080c14`), tabs con línea inferior, filas limpias sin cajas alrededor de íconos, botón *Instalar Prisma POS* en neutro para no competir con el CTA principal y eliminación del botón duplicado de planes.
 - **Landing `/` futurista minimalista (`apps/web/src/app/page.tsx`):** Eliminados los glows difusos (`blur-[120px]` / `blur-3xl`), textos con degradado y tarjetas con íconos encerrados en cajas doradas; reemplazados por grilla sutil en Hero, tabs con línea inferior y grilla 1 px hairline en Módulos, tarjetas de planes planas y sobrias, acordeón editorial con líneas finas en FAQ, CTA final limpio y marca actualizada a **Prisma POS** en footer y link de WhatsApp.
