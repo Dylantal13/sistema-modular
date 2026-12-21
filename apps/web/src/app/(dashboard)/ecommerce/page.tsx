@@ -51,6 +51,7 @@ export default function EcommercePage() {
   const [pickupEnabled, setPickupEnabled] = useState(true);
   const [pickupInstructions, setPickupInstructions] = useState('');
   const [deliveryEnabled, setDeliveryEnabled] = useState(true);
+  const [coverageArea, setCoverageArea] = useState('');
   const [feeMode, setFeeMode] = useState<'FREE' | 'FIXED' | 'COORDINATE'>('COORDINATE');
   const [fixedFee, setFixedFee] = useState('');
   const [freeAbove, setFreeAbove] = useState('');
@@ -102,6 +103,7 @@ export default function EcommercePage() {
     setPickupEnabled(cfg?.pickupEnabled ?? modes.includes('TAKEAWAY'));
     setPickupInstructions(cfg?.pickupInstructions ?? '');
     setDeliveryEnabled(cfg?.deliveryEnabled ?? modes.includes('DELIVERY'));
+    setCoverageArea(cfg?.coverageArea ?? '');
     setFeeMode(cfg?.feeMode || 'COORDINATE');
     setFixedFee(cfg?.fixedFee ? String(cfg.fixedFee) : '');
     setFreeAbove(cfg?.freeAbove ? String(cfg.freeAbove) : '');
@@ -227,6 +229,7 @@ export default function EcommercePage() {
           pickupEnabled,
           pickupInstructions: pickupInstructions.trim(),
           deliveryEnabled,
+          coverageArea: coverageArea.trim(),
           feeMode,
           fixedFee: feeMode === 'FIXED' ? Math.max(0, Number(fixedFee) || 0) : 0,
           freeAbove: freeAbove.trim() ? Math.max(0, Number(freeAbove) || 0) : null,
@@ -636,6 +639,20 @@ export default function EcommercePage() {
                             className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none"
                           />
                         </div>
+                      </div>
+
+                      {/* Cobertura / ciudad o zonas específicas donde el local realiza envíos */}
+                      <div>
+                        <label className="block text-[10px] text-ivory/55 mb-1">
+                          Zona o ciudad de cobertura <span className="text-ivory/35">(se muestra en la tienda y checkout)</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={coverageArea}
+                          onChange={(e) => setCoverageArea(e.target.value)}
+                          placeholder="Ej: Solo Rosario y alrededores · CABA y Zona Norte"
+                          className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                        />
                       </div>
 
                       {/* Zonas configurables */}

@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `feat(ecommerce/coverage)` (16:45) — Zona o ciudad específica de cobertura de envíos visible en Tienda Online y checkout
+- **Cobertura de envíos configurable (`auth.routes.ts`, `AuthContext.tsx`, `ecommerce/page.tsx`, `tienda/[slug]/page.tsx`):** Agregado campo `deliveryConfig.coverageArea` en `/ecommerce → Envíos y Pagos` (ej. *"Solo Rosario y alrededores"*, *"CABA y Zona Norte"*) que se muestra visiblemente tanto en la barra superior de la Tienda Online como dentro del formulario de Dirección de entrega en el checkout.
+- **Archivos:** `apps/api/src/routes/auth.routes.ts`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `style(ecommerce)` (16:36) — Rediseño minimalista en 2 columnas de Envíos y Pagos con indicadores visuales inequívocos
 - **Mayor claridad y 1-viewport en `/ecommerce → Envíos y Pagos` (`apps/web/src/app/(dashboard)/ecommerce/page.tsx`):** Reorganizado en 2 columnas (Izquierda: Retiro, Envío, tarifas y zonas; Derecha: Correo automatizado Zippin/Envíopack, QR Mercado Pago y Guardar), con círculos con tilde (`✓`) en cada tarjeta seleccionable para saber al instante qué está activo, y ocultando *Gratis desde (\$)* cuando ya está elegido **Envío gratis**.
 - **Archivos:** `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `CHANGELOG.md`.

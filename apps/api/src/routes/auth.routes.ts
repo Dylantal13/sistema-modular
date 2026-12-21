@@ -407,6 +407,7 @@ const updateTenantSelfSchema = z.object({
     pickupEnabled: z.boolean().optional(),
     pickupInstructions: z.string().trim().max(180).optional(),
     deliveryEnabled: z.boolean().optional(),
+    coverageArea: z.string().trim().max(140).optional(),
     feeMode: z.enum(['FREE', 'FIXED', 'COORDINATE']).optional(),
     fixedFee: z.number().min(0).max(1_000_000).optional(),
     freeAbove: z.number().min(0).max(100_000_000).nullable().optional(),

@@ -41,6 +41,7 @@ interface DeliveryConfig {
   pickupEnabled?: boolean;
   pickupInstructions?: string;
   deliveryEnabled?: boolean;
+  coverageArea?: string;
   feeMode?: 'FREE' | 'FIXED' | 'COORDINATE';
   fixedFee?: number;
   freeAbove?: number | null;
@@ -785,6 +786,11 @@ export default function OnlineStorePage() {
               {deliveryCfg?.estimatedTime ? ` · ${deliveryCfg.estimatedTime}` : ''}
             </span>
           )}
+          {allowedModes.includes('DELIVERY') && deliveryCfg?.coverageArea && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-semibold bg-white border-slate-200 text-slate-700">
+              <MapPin className="w-3.5 h-3.5 text-gold" /> Envíos en: {deliveryCfg.coverageArea}
+            </span>
+          )}
           {allowedModes.includes('TAKEAWAY') && (
             <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-medium ${isLight ? 'bg-white border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-white/80'}`}>
               <Store className="w-3.5 h-3.5 text-gold" /> Retiro en local
@@ -1352,6 +1358,12 @@ export default function OnlineStorePage() {
                       <p className="text-xs font-bold flex items-center gap-1.5">
                         <Truck className="w-3.5 h-3.5 text-gold" /> Dirección de entrega
                       </p>
+                      {deliveryCfg?.coverageArea && (
+                        <p className="text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 flex-shrink-0" style={{ color: accentHex }} />
+                          <span>Zona de envíos: <strong>{deliveryCfg.coverageArea}</strong></span>
+                        </p>
+                      )}
                       <div className="grid grid-cols-3 gap-2">
                         <input
                           required

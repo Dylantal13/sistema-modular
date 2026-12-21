@@ -32,6 +32,7 @@ export interface AuthTenant {
     pickupEnabled?: boolean;
     pickupInstructions?: string;
     deliveryEnabled?: boolean;
+    coverageArea?: string;
     feeMode?: 'FREE' | 'FIXED' | 'COORDINATE';
     fixedFee?: number;
     freeAbove?: number | null;
