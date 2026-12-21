@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
   ShoppingCart,
+  Store,
   Package,
   BarChart3,
   FileText,
@@ -85,6 +86,7 @@ const NAV_ITEMS: NavItem[] = [
   // Operación
   { href: '/dashboard',    label: 'Inicio',           icon: LayoutDashboard, flag: null,              group: 'operacion' },
   { href: '/pos',          label: 'Punto de Venta',   icon: ShoppingCart,    flag: 'hasPOS',          group: 'operacion' },
+  { href: '/ecommerce',    label: 'Tienda Online',    icon: Store,           flag: 'hasEcommerce',    group: 'operacion' },
   { href: '/mesas',        label: 'Mesas',            icon: Armchair,        flag: 'hasTables',       group: 'operacion' },
   { href: '/pedidos',      label: 'Pedidos',          icon: ChefHat,         flag: 'hasOnlineOrders', moduleKey: 'mod:pedidos', group: 'operacion' },
   { href: '/promociones',  label: 'Descuentos',       icon: Percent,         flag: null,              moduleKey: 'mod:promociones', group: 'operacion' },
@@ -283,6 +285,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     if (isMenuOnly && (item.href === '/inventory' || item.href === '/categories')) return false;
     if (item.href === '/mesas' && tenant?.operatesWithTables === false) return false;
     if (item.href === '/turnos' && tenant?.businessProfile === 'GASTRONOMY') return false;
+    if (item.href === '/ecommerce' && tenant?.businessProfile === 'GASTRONOMY') return false;
     if (item.href === '/carta' && tenant?.businessProfile !== 'GASTRONOMY' && tenant?.businessProfile !== 'HYBRID') return false;
     // Ocultar módulos que el propio comercio desactivó en Configuración > Módulos de tu plan
     if (item.flag && disabledSet.has(String(item.flag))) return false;

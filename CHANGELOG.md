@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `feat(sidebar/ecommerce)` (23:40) — Mostrar Tienda Online en Operación del menú lateral y convertir /ecommerce en el panel de Tienda Online + Envíos
+- **Acceso directo en Operación (`Sidebar.tsx`):** Agregado el ítem **Tienda Online** (`/ecommerce`, flag `hasEcommerce`) dentro del grupo **Operación** del menú lateral para negocios de Comercio y Servicios (oculto en Gastronomía).
+- **Panel de Tienda Online (`apps/web/src/app/(dashboard)/ecommerce/page.tsx`):** Renovada la vista `/ecommerce` con accesos rápidos a **Abrir tienda (`/tienda/[slug]`)**, **Copiar link**, **Ver pedidos**, el configurador completo de envíos/zonas/QR Mercado Pago (`DeliveryConfigCard`) y las integraciones externas opcionales (Tiendanube / Mercado Libre) colapsadas debajo.
+- **Archivos:** `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `CHANGELOG.md`.
+
 ### `style(pedidos/settings)` (23:38) — Cambiar ícono de Pedidos de gorro de chef a bolsa/paquete en Comercio y Servicios
 - **Ícono acorde al rubro (`settings/page.tsx`, `pedidos/page.tsx`):** Reemplazado `ChefHat` por `ShoppingBag` en *Configuración → Módulos activos* y por `Package` en el KPI/columna *"Armando pedido"* de `/pedidos` para negocios de Comercio y Servicios.
 - **Archivos:** `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
