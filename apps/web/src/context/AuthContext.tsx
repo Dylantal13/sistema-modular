@@ -95,6 +95,12 @@ export interface AuthTenant {
     string,
     { enabled: boolean; open?: string; close?: string; shifts?: Array<{ open: string; close: string }> }
   > | null;
+  specialHours?: Array<{
+    date: string;
+    label?: string;
+    closed: boolean;
+    shifts: Array<{ open: string; close: string }>;
+  }> | null;
   onboardingCompleted?: boolean;
   orderNotifyWhatsappEnabled?: boolean;
   orderNotifyWhatsappPhones?: string[];

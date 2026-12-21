@@ -44,6 +44,15 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `feat(horarios/reservas)` (14:46) — Feriados y horarios especiales por fecha puntual + manejo de reintento en `/reservas/[slug]`
+- **Feriados y fechas puntuales (`schema.prisma`, `20261221144500_tenant_special_hours/migration.sql`, `auth.routes.ts`, `public-booking.routes.ts`, `BusinessHoursCard.tsx`, `AuthContext.tsx`):**
+  - Nuevo campo `Tenant.specialHours` (array de fechas `YYYY-MM-DD` con motivo opcional, flag `closed` o `shifts` especiales) que tiene prioridad sobre el horario semanal en la disponibilidad y validación de turnos.
+  - Nueva pestaña **Feriados y fechas especiales** en *Configuración → Horarios y Caja* (`BusinessHoursCard.tsx`) con `SpanishDatePicker` para marcar feriados cerrados o definir horarios especiales para un día puntual en 1 viewport.
+- **Calendario y reintento en `/reservas/[slug]` (`apps/web/src/app/reservas/[slug]/page.tsx`):**
+  - El calendario respeta automáticamente los feriados cerrados y horarios especiales configurados.
+  - Si falla una consulta a `/availability` (ej. durante un reinicio/deploy), ahora muestra un aviso claro con botón **Reintentar** en lugar de informar erróneamente *"No quedan turnos disponibles"*.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261221144500_tenant_special_hours/migration.sql`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/public-booking.routes.ts`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/components/settings/BusinessHoursCard.tsx`, `apps/web/src/app/reservas/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(reservas/tienda)` (14:38) — Horarios llenos desaparecen automáticamente y footer con alto contraste y link directo a Prisma POS
 - **Disponibilidad dinámica limpia (`apps/web/src/app/reservas/[slug]/page.tsx`):** Los horarios que ya alcanzaron el cupo de `maxConcurrentBookings` o que ya pasaron en el día ahora desaparecen directamente de la grilla Mañana/Tarde (en lugar de quedar tachados), mostrando solo turnos realmente disponibles.
 - **Footer con alto contraste (`apps/web/src/app/reservas/[slug]/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`):** Mejorado el contraste del texto y del enlace subrayado en color de acento hacia `SITE_URL` (`Prisma POS`) en Modo Claro y Oscuro.

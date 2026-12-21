@@ -24,6 +24,45 @@ interface NormalizedShift {
   close: string;
 }
 
+interface SpecialDateEntry {
+  date: string;
+  label?: string;
+  closed: boolean;
+  shifts: NormalizedShift[];
+}
+
+function normalizeSpecialHours(raw: unknown): SpecialDateEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item: any) => item && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date))
+    .map((item: any) => ({
+      date: String(item.date),
+      label: typeof item.label === 'string' ? item.label.trim() : undefined,
+      closed: Boolean(item.closed),
+      shifts: Array.isArray(item.shifts)
+        ? item.shifts
+            .filter((s: any) => s?.open && s?.close)
+            .map((s: any) => ({ open: String(s.open), close: String(s.close) }))
+        : [],
+    }));
+}
+
+function resolveDaySchedule(
+  dateStr: string,
+  normalizedHours: Record<DayKey, { enabled: boolean; shifts: NormalizedShift[] }>,
+  specialHours: SpecialDateEntry[],
+): { enabled: boolean; shifts: NormalizedShift[]; specialLabel?: string } {
+  const override = specialHours.find((s) => s.date === dateStr);
+  if (override) {
+    if (override.closed || override.shifts.length === 0) {
+      return { enabled: false, shifts: [], specialLabel: override.label };
+    }
+    return { enabled: true, shifts: override.shifts, specialLabel: override.label };
+  }
+  const dayKey = getDayKeyForArDate(dateStr);
+  return normalizedHours[dayKey] ?? { enabled: false, shifts: [] };
+}
+
 const DEFAULT_FALLBACK_HOURS: Record<DayKey, { enabled: boolean; shifts: NormalizedShift[] }> = {
   sun: { enabled: false, shifts: [] },
   mon: { enabled: true, shifts: [{ open: '09:00', close: '20:00' }] },
@@ -107,6 +146,7 @@ router.get('/:slug', async (req: Request, res: Response) => {
         themeAccentColor: true,
         menuTheme: true,
         businessHours: true,
+        specialHours: true,
         bookingConfig: true,
         disabledModules: true,
         orderNotifyWhatsappEnabled: true,
@@ -134,6 +174,7 @@ router.get('/:slug', async (req: Request, res: Response) => {
     ]);
 
     const normalizedHours = normalizeBusinessHours(tenant.businessHours as BusinessHoursMap | null);
+    const specialHours = normalizeSpecialHours(tenant.specialHours);
     const bCfg = (tenant.bookingConfig ?? {}) as BookingConfigShape;
     const whatsappNotifyReady = Boolean(
       tenant.orderNotifyWhatsappEnabled && (tenant.orderNotifyWhatsappPhones?.length ?? 0) > 0,
@@ -150,6 +191,7 @@ router.get('/:slug', async (req: Request, res: Response) => {
       tenant: {
         ...publicTenant,
         businessHours: normalizedHours,
+        specialHours,
         bookingConfig: {
           slotIntervalMin: bCfg.slotIntervalMin ?? 30,
           maxConcurrentBookings: bCfg.maxConcurrentBookings ?? 1,
@@ -181,7 +223,7 @@ router.get('/:slug/availability', async (req: Request, res: Response) => {
 
     const tenant = await prisma.tenant.findUnique({
       where: { slug: req.params.slug },
-      select: { id: true, isActive: true, businessHours: true, bookingConfig: true },
+      select: { id: true, isActive: true, businessHours: true, specialHours: true, bookingConfig: true },
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Negocio no encontrado' });
@@ -189,11 +231,11 @@ router.get('/:slug/availability', async (req: Request, res: Response) => {
     }
 
     const normalizedHours = normalizeBusinessHours(tenant.businessHours as BusinessHoursMap | null);
-    const dayKey = getDayKeyForArDate(dateStr);
-    const dayCfg = normalizedHours[dayKey];
+    const specialHours = normalizeSpecialHours(tenant.specialHours);
+    const dayCfg = resolveDaySchedule(dateStr, normalizedHours, specialHours);
 
     if (!dayCfg || !dayCfg.enabled || dayCfg.shifts.length === 0) {
-      res.json({ date: dateStr, closed: true, shifts: [], slots: [] });
+      res.json({ date: dateStr, closed: true, specialLabel: dayCfg.specialLabel ?? null, shifts: [], slots: [] });
       return;
     }
 
@@ -321,6 +363,7 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
         address: true,
         isActive: true,
         businessHours: true,
+        specialHours: true,
         bookingConfig: true,
         orderNotifyWhatsappEnabled: true,
         orderNotifyWhatsappPhones: true,
@@ -351,8 +394,8 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
       : 'Turno general';
 
     const normalizedHours = normalizeBusinessHours(tenant.businessHours as BusinessHoursMap | null);
-    const dayKey = getDayKeyForArDate(body.date);
-    const dayCfg = normalizedHours[dayKey];
+    const specialHours = normalizeSpecialHours(tenant.specialHours);
+    const dayCfg = resolveDaySchedule(body.date, normalizedHours, specialHours);
     const reqStartMin = parseHHMM(body.time);
     const reqEndMin = reqStartMin + totalDuration;
     const fitsShift = Boolean(

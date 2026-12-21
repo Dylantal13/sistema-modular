@@ -262,7 +262,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, logoUrl: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, deliveryConfig: true, bookingConfig: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, offlinePrimaryDeviceId: true, offlinePrimaryDeviceName: true, multiCurrencyEnabled: true, usdRateMode: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true, currencyRateUpdatedAt: true, publicCurrencySwitcher: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
+        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, logoUrl: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, deliveryConfig: true, bookingConfig: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, offlinePrimaryDeviceId: true, offlinePrimaryDeviceName: true, multiCurrencyEnabled: true, usdRateMode: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true, currencyRateUpdatedAt: true, publicCurrencySwitcher: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, specialHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
@@ -370,6 +370,26 @@ const updateTenantSelfSchema = z.object({
           .optional(),
       }),
     )
+    .nullable()
+    .optional(),
+  specialHours: z
+    .array(
+      z.object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        label: z.string().trim().max(60).optional(),
+        closed: z.boolean(),
+        shifts: z
+          .array(
+            z.object({
+              open: z.string().regex(/^\d{2}:\d{2}$/),
+              close: z.string().regex(/^\d{2}:\d{2}$/),
+            }),
+          )
+          .max(6)
+          .default([]),
+      }),
+    )
+    .max(60)
     .nullable()
     .optional(),
   orderNotifyWhatsappEnabled: z.boolean().optional(),
@@ -599,13 +619,14 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.menuHoursEnabled !== undefined ? { menuHoursEnabled: d.menuHoursEnabled } : {}),
         ...(d.menuOrderCutoffMinutes !== undefined ? { menuOrderCutoffMinutes: d.menuOrderCutoffMinutes } : {}),
         ...(d.businessHours !== undefined ? { businessHours: d.businessHours as any } : {}),
+        ...(d.specialHours !== undefined ? { specialHours: d.specialHours as any } : {}),
         ...(d.orderNotifyWhatsappEnabled !== undefined ? { orderNotifyWhatsappEnabled: d.orderNotifyWhatsappEnabled } : {}),
         ...(d.orderNotifyWhatsappPhones !== undefined ? { orderNotifyWhatsappPhones: d.orderNotifyWhatsappPhones.map((p) => p.replace(/\D/g, '')).filter(Boolean) } : {}),
         ...(d.deliveryConfig !== undefined ? { deliveryConfig: d.deliveryConfig as any } : {}),
         ...(d.bookingConfig !== undefined ? { bookingConfig: d.bookingConfig as any } : {}),
         ...(d.onboardingCompleted !== undefined ? { onboardingCompleted: d.onboardingCompleted } : {}),
       },
-      select: { id: true, name: true, slug: true, address: true, phone: true, logoUrl: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, deliveryConfig: true, bookingConfig: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, offlinePrimaryDeviceId: true, offlinePrimaryDeviceName: true, multiCurrencyEnabled: true, usdRateMode: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true, currencyRateUpdatedAt: true, publicCurrencySwitcher: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, logoUrl: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, deliveryConfig: true, bookingConfig: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, offlinePrimaryDeviceId: true, offlinePrimaryDeviceName: true, multiCurrencyEnabled: true, usdRateMode: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true, currencyRateUpdatedAt: true, publicCurrencySwitcher: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, specialHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
     });
 
     const currencyTouched =

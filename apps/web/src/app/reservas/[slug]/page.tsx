@@ -55,6 +55,12 @@ interface BookingTenant {
     includeServices?: boolean;
   };
   businessHours: Record<DayKey, { enabled: boolean; shifts: Array<{ open: string; close: string }> }>;
+  specialHours?: Array<{
+    date: string;
+    label?: string;
+    closed: boolean;
+    shifts: Array<{ open: string; close: string }>;
+  }>;
 }
 
 interface SlotItem {
@@ -136,6 +142,8 @@ export default function PublicBookingPage() {
   const [slots, setSlots] = useState<SlotItem[]>([]);
   const [dayClosed, setDayClosed] = useState(false);
   const [loadingSlots, setLoadingSlots] = useState(false);
+  const [slotsError, setSlotsError] = useState(false);
+  const [slotsReloadTick, setSlotsReloadTick] = useState(0);
   const [selectedTime, setSelectedTime] = useState<string>('');
 
   // Customer info
@@ -191,6 +199,7 @@ export default function PublicBookingPage() {
     if (showServicesStep && selectedServiceIds.length === 0) return;
     let cancelled = false;
     setLoadingSlots(true);
+    setSlotsError(false);
     setErrorMsg(null);
     const qs = new URLSearchParams({
       date: selectedDate,
@@ -199,14 +208,20 @@ export default function PublicBookingPage() {
       ...(selectedUserId ? { userId: selectedUserId } : {}),
     });
     fetch(`${apiBase}/public-booking/${encodeURIComponent(slug)}/availability?${qs.toString()}`)
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        if (!r.ok) throw new Error('HTTP error');
+        return r.json();
+      })
       .then((json) => {
         if (cancelled || !json) return;
         setDayClosed(Boolean(json.closed));
         setSlots(Array.isArray(json.slots) ? json.slots : []);
       })
       .catch(() => {
-        if (!cancelled) setSlots([]);
+        if (!cancelled) {
+          setSlots([]);
+          setSlotsError(true);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingSlots(false);
@@ -214,7 +229,7 @@ export default function PublicBookingPage() {
     return () => {
       cancelled = true;
     };
-  }, [tenant, slug, apiBase, selectedDate, showServicesStep, selectedServiceIds, totalDuration, selectedUserId]);
+  }, [tenant, slug, apiBase, selectedDate, showServicesStep, selectedServiceIds, totalDuration, selectedUserId, slotsReloadTick]);
 
   const calendarDays = useMemo(() => {
     const year = viewMonth.getFullYear();
@@ -222,18 +237,24 @@ export default function PublicBookingPage() {
     const firstDay = new Date(year, month, 1);
     const offset = (firstDay.getDay() + 6) % 7;
     const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const cells: Array<{ dateStr: string; dayNum: number; disabled: boolean; closed: boolean } | null> = [];
+    const specialMap = new Map((tenant?.specialHours ?? []).map((sp) => [sp.date, sp]));
+    const cells: Array<{ dateStr: string; dayNum: number; disabled: boolean; closed: boolean; specialLabel?: string } | null> = [];
     for (let i = 0; i < offset; i++) cells.push(null);
     for (let d = 1; d <= daysInMonth; d++) {
       const dt = new Date(year, month, d);
       const dateStr = toDateStr(dt);
       const isPast = dateStr < todayStr;
+      const special = specialMap.get(dateStr);
       const dk = DAY_KEYS[dt.getDay()];
-      const closed = tenant?.businessHours ? !tenant.businessHours[dk]?.enabled : false;
-      cells.push({ dateStr, dayNum: d, disabled: isPast || closed, closed });
+      const closed = special
+        ? special.closed || special.shifts.length === 0
+        : tenant?.businessHours
+          ? !tenant.businessHours[dk]?.enabled
+          : false;
+      cells.push({ dateStr, dayNum: d, disabled: isPast || closed, closed, specialLabel: special?.label });
     }
     return cells;
-  }, [viewMonth, todayStr, tenant?.businessHours]);
+  }, [viewMonth, todayStr, tenant?.businessHours, tenant?.specialHours]);
 
   // Horarios disponibles agrupados en Mañana / Tarde (los ocupados o pasados desaparecen automáticamente)
   const groupedSlots = useMemo(() => {
@@ -880,7 +901,7 @@ export default function PublicBookingPage() {
                                   setSelectedTime('');
                                   setStep(3);
                                 }}
-                                title={cell.closed ? 'Cerrado' : cell.dateStr}
+                                title={cell.specialLabel ? `${cell.specialLabel}${cell.closed ? ' (Cerrado)' : ''}` : cell.closed ? 'Cerrado' : cell.dateStr}
                                 style={
                                   isSelected
                                     ? { backgroundColor: accentHex, color: accentFg, borderColor: accentHex }
@@ -960,6 +981,18 @@ export default function PublicBookingPage() {
                       {loadingSlots ? (
                         <div className="flex items-center justify-center py-12">
                           <Loader2 className="w-6 h-6 animate-spin" style={{ color: accentTextColor }} />
+                        </div>
+                      ) : slotsError ? (
+                        <div className="py-10 text-center space-y-2.5">
+                          <p className="text-xs opacity-70">No pudimos consultar los horarios en este momento.</p>
+                          <button
+                            type="button"
+                            onClick={() => setSlotsReloadTick((n) => n + 1)}
+                            style={{ backgroundColor: accentHex, color: accentFg }}
+                            className="px-4 py-1.5 rounded-xl text-xs font-bold hover:opacity-90"
+                          >
+                            Reintentar
+                          </button>
                         </div>
                       ) : dayClosed ? (
                         <p className="text-xs opacity-65 py-10 text-center">
