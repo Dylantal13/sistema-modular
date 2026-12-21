@@ -94,6 +94,8 @@ model Tenant {
   employeeAllowedModules String[] @default(["hasPOS", "mod:inventory", "hasMenu"])
   operatesWithTables     Boolean  @default(true)
   deliveryModes      String[] @default(["TABLE", "TAKEAWAY", "DELIVERY"])
+  /// Configuración de envíos a domicilio y pagos en Tienda / Carta Pública
+  deliveryConfig     Json?
   /// Perfil operativo del comercio: RETAIL | GASTRONOMY | SERVICES | HYBRID
   businessProfile    String   @default("RETAIL")
   /// Preset de rubro aplicado (ej: restaurante-bar, panaderia-heladeria, peluqueria-estetica, etc.)
@@ -1431,6 +1433,11 @@ model MenuOrder {
   customerName    String?
   customerPhone   String?
   deliveryAddress String?
+  deliveryFee     Decimal  @default(0) @db.Decimal(12, 2)
+  deliveryZone    String?
+  deliveryNotes   String?
+  paymentMethod   String?  // WHATSAPP | MERCADOPAGO | CASH | TRANSFER
+  mpOrderId       String?
   orderType       String   @default("TABLE")   // TABLE | TAKEAWAY | DELIVERY
   status       String   @default("PENDING") // PENDING | PREPARING | READY | DELIVERED | CANCELLED
   items        Json

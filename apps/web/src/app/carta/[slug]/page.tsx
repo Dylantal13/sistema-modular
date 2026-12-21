@@ -7,7 +7,7 @@ import {
   Search, ShoppingBag, Plus, Minus, X, CheckCircle2,
   MapPin, Phone, UtensilsCrossed, Percent, Send, Loader2,
   MessageCircle, Sparkles, Flame, Leaf, WheatOff, ChefHat, Trash2,
-  Clock, Bell, Truck, PackageCheck, XCircle, Sun, Moon,
+  Clock, Bell, Truck, PackageCheck, XCircle, Sun, Moon, QrCode,
 } from 'lucide-react';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getCategoryBadgeClasses } from '@/lib/color-system';
@@ -117,8 +117,22 @@ interface MenuData {
     slug: string;
     address: string | null;
     phone: string | null;
+    logoUrl?: string | null;
+    businessProfile?: 'RETAIL' | 'GASTRONOMY' | 'SERVICES' | 'HYBRID';
     operatesWithTables?: boolean;
     deliveryModes?: string[];
+    deliveryConfig?: {
+      feeMode?: 'FREE' | 'FIXED' | 'COORDINATE';
+      fixedFee?: number;
+      freeAbove?: number | null;
+      minOrder?: number | null;
+      estimatedTime?: string;
+      whatsappNumber?: string;
+      allowMpOnline?: boolean;
+      zones?: Array<{ id: string; name: string; fee: number }>;
+    } | null;
+    mpConnected?: boolean;
+    mpPointEnabled?: boolean;
     menuBannerUrl?: string | null;
     menuSubtitle?: string | null;
     menuAccentColor?: string | null;
@@ -311,6 +325,18 @@ export default function PublicCartaPage() {
   const [customerPhone, setCustomerPhone] = useState('');
   const selectedCountry = COUNTRY_CODES.find((c) => c.dial === phoneDial) ?? COUNTRY_CODES[0];
   const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [deliveryFloor, setDeliveryFloor] = useState('');
+  const [deliveryZone, setDeliveryZone] = useState('');
+  const [deliveryNotes, setDeliveryNotes] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'WHATSAPP' | 'MERCADOPAGO'>('WHATSAPP');
+  const [mpQrModal, setMpQrModal] = useState<{
+    orderId: string;
+    orderNumber: number;
+    qrData: string;
+    amount: number;
+    status: 'PENDING' | 'APPROVED';
+    error?: string;
+  } | null>(null);
   const [orderNotes, setOrderNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -616,6 +642,55 @@ export default function PublicCartaPage() {
   const totalItems = cart.reduce((s, i) => s + i.qty, 0);
   const totalAmount = cart.reduce((s, i) => s + i.price * i.qty, 0);
 
+  // Polling de pago QR Mercado Pago en Tienda / Carta Online
+  useEffect(() => {
+    if (!mpQrModal || mpQrModal.status === 'APPROVED' || !mpQrModal.qrData) return;
+    let cancelled = false;
+    const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
+    const checkStatus = async () => {
+      try {
+        const res = await fetch(`${apiBase}/menu/public/${encodeURIComponent(slug)}/orders/${encodeURIComponent(mpQrModal.orderId)}/mp-status`);
+        if (!res.ok || cancelled) return;
+        const json = await res.json();
+        if (json.status === 'APPROVED') {
+          setMpQrModal((prev) => (prev ? { ...prev, status: 'APPROVED' } : null));
+        }
+      } catch { /* ignore */ }
+    };
+    const timer = setInterval(checkStatus, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [mpQrModal?.orderId, mpQrModal?.status, mpQrModal?.qrData, slug]);
+
+  const isRetailStore = data?.tenant.businessProfile === 'RETAIL';
+  const deliveryCfg = data?.tenant.deliveryConfig ?? null;
+  const deliveryZones = Array.isArray(deliveryCfg?.zones) ? deliveryCfg!.zones : [];
+  const mpOnlineAvailable = Boolean(data?.tenant.mpConnected && deliveryCfg?.allowMpOnline !== false);
+
+  const computedDeliveryFee = useMemo(() => {
+    if (orderType !== 'DELIVERY' || !deliveryCfg) return 0;
+    if (deliveryCfg.freeAbove && deliveryCfg.freeAbove > 0 && totalAmount >= deliveryCfg.freeAbove) {
+      return 0;
+    }
+    if (deliveryZone && deliveryZones.length > 0) {
+      const match = deliveryZones.find((z) => z.name.toLowerCase() === deliveryZone.trim().toLowerCase());
+      if (match) return Number(match.fee || 0);
+    }
+    if (deliveryCfg.feeMode === 'FIXED') return Number(deliveryCfg.fixedFee || 0);
+    return 0;
+  }, [orderType, deliveryCfg, deliveryZone, deliveryZones, totalAmount]);
+
+  const finalCheckoutTotal = totalAmount + computedDeliveryFee;
+  const belowMinDeliveryOrder = Boolean(
+    orderType === 'DELIVERY' && deliveryCfg?.minOrder && deliveryCfg.minOrder > 0 && totalAmount < deliveryCfg.minOrder,
+  );
+  const remainingForFreeDelivery =
+    orderType === 'DELIVERY' && deliveryCfg?.freeAbove && deliveryCfg.freeAbove > 0 && totalAmount < deliveryCfg.freeAbove
+      ? deliveryCfg.freeAbove - totalAmount
+      : 0;
+
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) return;
@@ -641,9 +716,19 @@ export default function PublicCartaPage() {
       return;
     }
     if (orderType === 'DELIVERY' && !deliveryAddress.trim()) {
-      alert('Indicá la dirección de entrega para el delivery');
+      alert('Indicá la calle y altura de entrega para el envío a domicilio');
       return;
     }
+    if (orderType === 'DELIVERY' && deliveryZones.length > 0 && !deliveryZone.trim()) {
+      alert('Elegí tu zona o barrio de entrega');
+      return;
+    }
+    if (belowMinDeliveryOrder && deliveryCfg?.minOrder) {
+      alert(`El monto mínimo para envío a domicilio es ${fmtARS(deliveryCfg.minOrder)}`);
+      return;
+    }
+
+    const combinedAddress = [deliveryAddress.trim(), deliveryFloor.trim()].filter(Boolean).join(' · ');
 
     setSubmitting(true);
     try {
@@ -656,7 +741,10 @@ export default function PublicCartaPage() {
           tableNumber: orderType === 'TABLE' ? tableNumber.trim() : null,
           customerName: customerName.trim() || null,
           customerPhone: buildFullWhatsappNumber(phoneDial, customerPhone),
-          deliveryAddress: orderType === 'DELIVERY' ? deliveryAddress.trim() : null,
+          deliveryAddress: orderType === 'DELIVERY' ? combinedAddress : null,
+          deliveryZone: orderType === 'DELIVERY' && deliveryZone.trim() ? deliveryZone.trim() : null,
+          deliveryNotes: orderType === 'DELIVERY' && deliveryNotes.trim() ? deliveryNotes.trim() : null,
+          paymentMethod: mpOnlineAvailable ? paymentMethod : 'WHATSAPP',
           notes: orderNotes.trim() || null,
           items: cart.map((i) => ({
             productId: i.productId,
@@ -688,7 +776,18 @@ export default function PublicCartaPage() {
       setCart([]);
       setOrderNotes('');
       setDrawerOpen(false);
-      setTrackerOpen(true);
+      if (json.mpQr && (json.mpQr.qrData || json.mpQr.error)) {
+        setMpQrModal({
+          orderId: json.id,
+          orderNumber: json.orderNumber,
+          qrData: json.mpQr.qrData || '',
+          amount: Number(json.total),
+          status: 'PENDING',
+          error: json.mpQr.error,
+        });
+      } else {
+        setTrackerOpen(true);
+      }
     } catch (err: any) {
       alert(err?.message || 'No se pudo enviar el pedido');
     } finally {
@@ -1481,7 +1580,7 @@ export default function PublicCartaPage() {
                 {/* Peticiones / aclaraciones del plato */}
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-ivory/80">
-                    Peticiones o aclaraciones para cocina <span className="text-ivory/40 font-normal">(opcional)</span>
+                    {isRetailStore ? 'Aclaraciones del producto' : 'Peticiones o aclaraciones para cocina'} <span className="text-ivory/40 font-normal">(opcional)</span>
                   </label>
                   <textarea
                     rows={2}
@@ -1927,15 +2026,120 @@ export default function PublicCartaPage() {
                   )}
 
                   {orderType === 'DELIVERY' && (
-                    <div>
-                      <label className="block text-xs text-ivory/65 mb-1">Dirección de entrega *</label>
-                      <input
-                        required
-                        value={deliveryAddress}
-                        onChange={(e) => setDeliveryAddress(e.target.value)}
-                        placeholder="ej: Av. Rivadavia 4820, Piso 3B"
-                        className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                      />
+                    <div className="space-y-2.5 p-3 rounded-xl bg-white/5 border border-ivory/10">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
+                          <Truck className="w-3.5 h-3.5 text-gold" /> Datos de envío a domicilio
+                        </p>
+                        {deliveryCfg?.estimatedTime && (
+                          <span className="text-[10px] font-semibold text-gold bg-gold/10 px-2 py-0.5 rounded-full">
+                            Demora: {deliveryCfg.estimatedTime}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] text-ivory/65 mb-1">Calle y altura *</label>
+                          <input
+                            required
+                            value={deliveryAddress}
+                            onChange={(e) => setDeliveryAddress(e.target.value)}
+                            placeholder="ej: Av. Rivadavia 4820"
+                            className="w-full bg-navy/60 border border-ivory/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-ivory outline-none focus:border-gold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-ivory/65 mb-1">Piso / Depto</label>
+                          <input
+                            value={deliveryFloor}
+                            onChange={(e) => setDeliveryFloor(e.target.value)}
+                            placeholder="ej: 3B"
+                            className="w-full bg-navy/60 border border-ivory/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-ivory outline-none focus:border-gold"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[11px] text-ivory/65 mb-1">
+                            {deliveryZones.length > 0 ? 'Zona / Barrio *' : 'Barrio / Localidad'}
+                          </label>
+                          {deliveryZones.length > 0 ? (
+                            <select
+                              required
+                              value={deliveryZone}
+                              onChange={(e) => setDeliveryZone(e.target.value)}
+                              className="w-full bg-navy-light border border-ivory/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-ivory outline-none focus:border-gold"
+                            >
+                              <option value="">Elegí tu zona...</option>
+                              {deliveryZones.map((z) => (
+                                <option key={z.id} value={z.name} className="bg-navy text-ivory">
+                                  {z.name} ({z.fee > 0 ? fmtARS(z.fee) : 'Gratis'})
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              value={deliveryZone}
+                              onChange={(e) => setDeliveryZone(e.target.value)}
+                              placeholder="ej: Centro / Caballito"
+                              className="w-full bg-navy/60 border border-ivory/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-ivory outline-none focus:border-gold"
+                            />
+                          )}
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-ivory/65 mb-1">Entre calles / Referencia</label>
+                          <input
+                            value={deliveryNotes}
+                            onChange={(e) => setDeliveryNotes(e.target.value)}
+                            placeholder="ej: Portón negro, timbre 2"
+                            className="w-full bg-navy/60 border border-ivory/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-ivory outline-none focus:border-gold"
+                          />
+                        </div>
+                      </div>
+
+                      {remainingForFreeDelivery > 0 && (
+                        <p className="text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 rounded-lg px-2.5 py-1.5">
+                          Te faltan <strong>{fmtARS(remainingForFreeDelivery)}</strong> para tener <strong>envío gratis</strong>.
+                        </p>
+                      )}
+                      {belowMinDeliveryOrder && deliveryCfg?.minOrder && (
+                        <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
+                          El pedido mínimo para envío a domicilio es <strong>{fmtARS(deliveryCfg.minOrder)}</strong>.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Medio de pago: QR Mercado Pago o a coordinar por WhatsApp */}
+                  {mpOnlineAvailable && (
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-ivory/65">¿Cómo querés pagar?</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('MERCADOPAGO')}
+                          className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1.5 ${
+                            paymentMethod === 'MERCADOPAGO'
+                              ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                              : 'bg-white/5 border-ivory/10 text-ivory/65 hover:text-ivory'
+                          }`}
+                        >
+                          <QrCode className="w-3.5 h-3.5" /> QR Mercado Pago
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('WHATSAPP')}
+                          className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1.5 ${
+                            paymentMethod === 'WHATSAPP'
+                              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                              : 'bg-white/5 border-ivory/10 text-ivory/65 hover:text-ivory'
+                          }`}
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" /> Coordinar WhatsApp
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -1944,25 +2148,137 @@ export default function PublicCartaPage() {
                     <input
                       value={orderNotes}
                       onChange={(e) => setOrderNotes(e.target.value)}
-                      placeholder="ej: Traer cubiertos, servir todo junto..."
+                      placeholder={isRetailStore ? 'ej: Necesito factura, envolver para regalo...' : 'ej: Traer cubiertos, servir todo junto...'}
                       className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
                     />
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-ivory/10">
-                    <span className="text-sm text-ivory/65">Total</span>
-                    <span className="text-xl font-extrabold text-gold tabular-nums">{fmtARS(totalAmount)}</span>
+                  <div className="space-y-1 pt-2 border-t border-ivory/10">
+                    {orderType === 'DELIVERY' && (
+                      <>
+                        <div className="flex items-center justify-between text-xs text-ivory/60">
+                          <span>Subtotal</span>
+                          <span className="tabular-nums">{fmtARS(totalAmount)}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs text-ivory/75">
+                          <span>Envío a domicilio</span>
+                          <span className="tabular-nums font-semibold">
+                            {computedDeliveryFee > 0
+                              ? fmtARS(computedDeliveryFee)
+                              : deliveryCfg?.feeMode === 'COORDINATE' && deliveryZones.length === 0
+                                ? 'A coordinar'
+                                : 'Gratis'}
+                          </span>
+                        </div>
+                      </>
+                    )}
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-sm text-ivory/75 font-semibold">Total</span>
+                      <span className="text-xl font-extrabold text-gold tabular-nums">{fmtARS(finalCheckoutTotal)}</span>
+                    </div>
                   </div>
 
                   <button
                     type="submit"
-                    disabled={submitting || ordersBlocked}
+                    disabled={submitting || ordersBlocked || belowMinDeliveryOrder}
                     className="w-full py-3.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50"
                   >
                     {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                    {ordersBlocked ? 'Fuera de horario de pedidos' : 'Confirmar y enviar pedido'}
+                    {ordersBlocked
+                      ? 'Fuera de horario de pedidos'
+                      : mpOnlineAvailable && paymentMethod === 'MERCADOPAGO'
+                        ? 'Confirmar y generar QR Mercado Pago'
+                        : 'Confirmar y enviar pedido'}
                   </button>
                 </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ── MODAL DE PAGO QR MERCADO PAGO ONLINE ── */}
+      <AnimatePresence>
+        {mpQrModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              className="w-full max-w-sm bg-navy-light border border-sky-400/35 rounded-3xl p-6 text-center space-y-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-sky-400">
+                  Pedido #{mpQrModal.orderNumber}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMpQrModal(null);
+                    setTrackerOpen(true);
+                  }}
+                  className="p-1.5 rounded-lg bg-white/5 text-ivory/60 hover:text-ivory"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {mpQrModal.status === 'APPROVED' ? (
+                <div className="py-4 space-y-3">
+                  <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center">
+                    <CheckCircle2 className="w-9 h-9 text-emerald-400" />
+                  </div>
+                  <h3 className="text-lg font-extrabold text-ivory">¡Pago acreditado!</h3>
+                  <p className="text-xs text-ivory/65">
+                    Recibimos tu pago de <strong>{fmtARS(mpQrModal.amount)}</strong> por Mercado Pago. Tu pedido ya está confirmado.
+                  </p>
+                </div>
+              ) : mpQrModal.qrData ? (
+                <div className="space-y-3">
+                  <h3 className="text-base font-extrabold text-ivory">Escaneá con Mercado Pago</h3>
+                  <p className="text-2xl font-extrabold text-gold tabular-nums">{fmtARS(mpQrModal.amount)}</p>
+                  <div className="bg-white p-3 rounded-2xl inline-block shadow-lg">
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(mpQrModal.qrData)}`}
+                      alt="Código QR Mercado Pago"
+                      className="w-52 h-52"
+                    />
+                  </div>
+                  <p className="text-[11px] text-ivory/60 flex items-center justify-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400" />
+                    Esperando confirmación automática del pago…
+                  </p>
+                </div>
+              ) : (
+                <div className="py-3 space-y-2">
+                  <p className="text-sm font-bold text-amber-300">Pedido registrado (#{mpQrModal.orderNumber})</p>
+                  <p className="text-xs text-ivory/65">
+                    {mpQrModal.error || 'No se pudo generar el QR en este momento. Podés coordinar el pago por WhatsApp.'}
+                  </p>
+                </div>
+              )}
+
+              <div className="space-y-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMpQrModal(null);
+                    setTrackerOpen(true);
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs transition-colors"
+                >
+                  Ver estado de mi pedido
+                </button>
+                {(deliveryCfg?.whatsappNumber || data?.tenant.phone) && (
+                  <a
+                    href={`https://wa.me/${(deliveryCfg?.whatsappNumber || data?.tenant.phone || '').replace(/\D/g, '')}?text=${encodeURIComponent(`Hola! Acabo de hacer el pedido #${mpQrModal.orderNumber} por ${fmtARS(mpQrModal.amount)}.`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 font-semibold text-xs inline-flex items-center justify-center gap-1.5"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" /> Hablar por WhatsApp
+                  </a>
+                )}
+              </div>
             </motion.div>
           </div>
         )}

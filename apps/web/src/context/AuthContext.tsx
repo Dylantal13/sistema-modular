@@ -27,6 +27,16 @@ export interface AuthTenant {
   employeeAllowedModules?: string[];
   operatesWithTables?: boolean;
   deliveryModes?: string[];
+  deliveryConfig?: {
+    feeMode?: 'FREE' | 'FIXED' | 'COORDINATE';
+    fixedFee?: number;
+    freeAbove?: number | null;
+    minOrder?: number | null;
+    estimatedTime?: string;
+    whatsappNumber?: string;
+    allowMpOnline?: boolean;
+    zones?: Array<{ id: string; name: string; fee: number }>;
+  } | null;
   businessProfile?: 'RETAIL' | 'GASTRONOMY' | 'SERVICES' | 'HYBRID';
   businessPreset?: string | null;
   posCatalogSource?: 'INVENTORY' | 'MENU' | 'BOTH';

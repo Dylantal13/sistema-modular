@@ -630,50 +630,50 @@ export default function InventoryPage() {
                   ? ['SKU', 'Insumo', 'Categoría', 'Costo', 'Stock', 'Acciones']
                   : ['SKU', 'Producto', 'Tipo', 'Categoría', 'Precio', 'Stock', 'Acciones']
                 ).map((h) => (
-                  <th key={h} className={`px-5 py-3 text-xs font-medium text-ivory/35 uppercase tracking-wide ${h === 'Acciones' ? 'text-right' : 'text-left'}`}>{h}</th>
+                  <th key={h} className={`px-4 py-3 text-xs font-medium text-ivory/35 uppercase tracking-wide whitespace-nowrap ${h === 'Acciones' ? 'text-right' : 'text-left'}`}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-gold/5">
               {products.map((p) => (
                 <tr key={p.id} className="hover:bg-white/3 transition-colors group">
-                  <td className="px-5 py-3.5 font-mono text-xs text-ivory/30">{p.sku ?? '—'}</td>
-                  <td className="px-5 py-3.5">
+                  <td className="px-4 py-3.5 font-mono text-xs text-ivory/40 whitespace-nowrap">{p.sku ?? '—'}</td>
+                  <td className="px-4 py-3.5 min-w-[200px]">
                     <div className="flex items-center gap-2.5">
                       <MediaThumbnail
                         src={p.imageUrl}
                         alt={p.name}
                         kind="product"
                         aspect="4/3"
-                        className="w-12 rounded-lg"
+                        className="w-12 rounded-lg flex-shrink-0"
                         iconClassName="w-4 h-4"
                       />
-                      <span className="font-semibold text-ivory">{p.name}</span>
+                      <span className="font-semibold text-ivory leading-snug">{p.name}</span>
                     </div>
                   </td>
                   {!isGastroSuppliesOnly && (
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       {p.isInternalSupply ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/25">
-                          <Wrench className="w-3 h-3" /> Insumo Interno
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/25 whitespace-nowrap">
+                          <Wrench className="w-3 h-3 flex-shrink-0" /> Insumo Interno
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
-                          <ShoppingBag className="w-3 h-3" /> Venta
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 whitespace-nowrap">
+                          <ShoppingBag className="w-3 h-3 flex-shrink-0" /> Venta
                         </span>
                       )}
                     </td>
                   )}
-                  <td className="px-5 py-3.5">
+                  <td className="px-4 py-3.5 whitespace-nowrap">
                     {p.category ? (
-                      <span className={`inline-flex items-center px-2 py-0.5 text-xs font-bold rounded-lg border ${getCategoryBadgeClasses(p.category.name)}`}>
+                      <span className={`inline-flex items-center px-2.5 py-0.5 text-xs font-bold rounded-lg border whitespace-nowrap ${getCategoryBadgeClasses(p.category.name)}`}>
                         {p.category.name}
                       </span>
                     ) : (
-                      <span className="text-xs text-ivory/35">Sin categoría</span>
+                      <span className="text-xs text-ivory/35 whitespace-nowrap">Sin categoría</span>
                     )}
                   </td>
-                  <td className="px-5 py-3.5 font-semibold text-gold tabular-nums">
+                  <td className="px-4 py-3.5 font-semibold text-gold tabular-nums whitespace-nowrap">
                     {isGastroSuppliesOnly
                       ? (p.costPrice ? fmt(parseFloat(p.costPrice)) : '—')
                       : (
@@ -687,21 +687,21 @@ export default function InventoryPage() {
                         </div>
                       )}
                   </td>
-                  <td className="px-5 py-3.5">
+                  <td className="px-4 py-3.5 whitespace-nowrap">
                     {p.isService ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/25">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/25 whitespace-nowrap">
                         Servicio{p.durationMin ? ` · ${p.durationMin}m` : ''}
                       </span>
                     ) : (
-                      <div className="flex items-center gap-2">
+                      <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                         {p.stock <= LOW_STOCK && <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
-                        <span className={`font-semibold ${p.stock === 0 ? 'text-red-400' : p.stock <= LOW_STOCK ? 'text-amber-400' : 'text-green-400'}`}>
+                        <span className={`font-semibold tabular-nums ${p.stock === 0 ? 'text-red-400' : p.stock <= LOW_STOCK ? 'text-amber-400' : 'text-green-400'}`}>
                           {p.stock} u.
                         </span>
                       </div>
                     )}
                   </td>
-                  <td className="px-5 py-3.5 text-right">
+                  <td className="px-4 py-3.5 text-right whitespace-nowrap">
                     {isAdmin && (
                       <div className="inline-flex items-center justify-end gap-1.5">
                         <button

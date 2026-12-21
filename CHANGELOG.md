@@ -44,6 +44,17 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `feat(store/delivery/inventory)` (21:25) — Fase 1: Tienda Online para Comercio (`/tienda/[slug]`), Envíos a domicilio con dirección estructurada + QR Mercado Pago y fix visual en Inventario
+- **Fix visual en Inventario (`apps/web/src/app/(dashboard)/inventory/page.tsx`):** Agregado `whitespace-nowrap` en columnas SKU, Tipo, Categoría, Precio, Stock y Acciones para que códigos (`HER-002`) y cantidades (`6 u.`) nunca se partan en dos líneas.
+- **Base de datos y API de Envíos + Tienda Online (`schema.prisma`, `20261220213000_delivery_config_and_online_store/migration.sql`, `auth.routes.ts`, `menu.routes.ts`):**
+  - Agregado `Tenant.deliveryConfig` (JSON: modalidad `FREE | FIXED | COORDINATE`, costo fijo, envío gratis desde `$X`, pedido mínimo, demora estimada, zonas con tarifa propia, WhatsApp de pedidos y switch de QR Mercado Pago online).
+  - Agregados `deliveryFee`, `deliveryZone`, `deliveryNotes`, `paymentMethod` y `mpOrderId` en `MenuOrder`.
+  - Para comercios (`RETAIL`), `GET /api/menu/public/:slug` y `POST /api/menu/public/:slug/orders` publican el catálogo activo de Inventario directamente y calculan automáticamente el costo de envío (o envío gratis).
+  - Generación de **QR dinámico Mercado Pago** directo al confirmar pedidos online (`POST /api/menu/public/:slug/orders` + `GET /api/menu/public/:slug/orders/:orderId/mp-status`) vinculado a `PaymentTransaction` para acreditación automática por webhook.
+- **Configuración de Envíos (`DeliveryConfigCard.tsx`, `settings/page.tsx`):** Nueva tarjeta en *Rubro y Perfil Operativo* con enlace directo a `/tienda/[slug]` o `/carta/[slug]`, configuración de costos/zonas/demora y pago QR MP online.
+- **Checkout con Dirección Estructurada + QR MP (`carta/[slug]/page.tsx`, `tienda/[slug]/page.tsx`, `pedidos/page.tsx`):** Formulario de envío con Calle y altura, Piso/Depto, Zona/Barrio, Entre calles/Referencia, barra de envío gratis, desglose Subtotal + Envío = Total, selector **QR Mercado Pago** vs **Coordinar WhatsApp**, modal QR en vivo y vista enriquecida en `/pedidos` con enlace **"Ver en Maps →"** y columna **"Armando pedido"** para Comercio.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261220213000_delivery_config_and_online_store/migration.sql`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/lib/theme-scope.ts`, `apps/web/src/app/layout.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/settings/DeliveryConfigCard.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `refactor(pricing/login)` (19:39) — Eliminar `/pricing` duplicado (redirige a `/#planes` en la Landing) y quitar ícono de estrellita en `/login`
 - **Única fuente de precios en la Landing (`pricing/page.tsx`, `page.tsx`, `login/page.tsx`, `signup/page.tsx`):** Reemplazada la pantalla duplicada `/pricing` por una redirección directa a `/#planes`, actualizados todos los botones de planes para apuntar a `#planes` / `/#planes` y agregado `scroll-mt-20` en la sección `#planes` para que el título quede centrado debajo del header.
 - **Limpieza visual en `/login` (`login/page.tsx`):** Eliminado el ícono `Sparkles` del badge *"Demo en vivo · Sin registro"*.

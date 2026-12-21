@@ -25,6 +25,7 @@ export function isTenantLightModeAllowed(pathname: string | null | undefined): b
   if (DARK_ONLY_EXACT_PATHS.has(pathname)) return false;
   if (pathname.startsWith('/platform')) return false;
   if (pathname.startsWith('/carta/') && pathname.length > 7) return false;
+  if (pathname.startsWith('/tienda/') && pathname.length > 8) return false;
   if (pathname.startsWith('/pos/') && pathname.length > 5) return false;
   if (pathname.startsWith('/pedido-rapido/')) return false;
   return true;

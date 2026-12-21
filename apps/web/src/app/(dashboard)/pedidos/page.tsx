@@ -38,6 +38,10 @@ interface MenuOrder {
   customerName: string | null;
   customerPhone?: string | null;
   deliveryAddress?: string | null;
+  deliveryFee?: string | number | null;
+  deliveryZone?: string | null;
+  deliveryNotes?: string | null;
+  paymentMethod?: string | null;
   orderType: 'TABLE' | 'TAKEAWAY' | 'DELIVERY';
   status: 'PENDING' | 'PREPARING' | 'READY' | 'DELIVERED' | 'CANCELLED';
   items: MenuOrderItem[];
@@ -373,6 +377,11 @@ export default function MonitorPedidosPage() {
                 Pago pendiente
               </span>
             )}
+            {order.paymentMethod === 'MERCADOPAGO' && (
+              <span className="px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/35 text-[11px] font-bold text-sky-300">
+                QR Mercado Pago
+              </span>
+            )}
           </div>
           {order.customerName && (
             <p className="text-xs text-ivory/70 mt-1">{order.customerName}</p>
@@ -384,11 +393,28 @@ export default function MonitorPedidosPage() {
               rel="noopener noreferrer"
               className="inline-block text-[11px] text-emerald-400 hover:underline mt-0.5"
             >
-              📱 {order.customerPhone}
+              WhatsApp: {order.customerPhone}
             </a>
           )}
           {order.deliveryAddress && (
-            <p className="text-[11px] text-sky-300 mt-0.5">📍 {order.deliveryAddress}</p>
+            <div className="mt-1 space-y-0.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <p className="text-[11px] text-sky-300 font-medium">
+                  {order.deliveryAddress}{order.deliveryZone ? ` (${order.deliveryZone})` : ''}
+                </p>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([order.deliveryAddress, order.deliveryZone].filter(Boolean).join(', '))}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[10px] font-bold text-gold hover:underline"
+                >
+                  Ver en Maps →
+                </a>
+              </div>
+              {order.deliveryNotes && (
+                <p className="text-[11px] text-ivory/60">Ref: {order.deliveryNotes}</p>
+              )}
+            </div>
           )}
         </div>
         <span className="inline-flex items-center gap-1 text-[11px] text-ivory/45 flex-shrink-0">
@@ -408,6 +434,12 @@ export default function MonitorPedidosPage() {
             )}
           </div>
         ))}
+        {Number(order.deliveryFee || 0) > 0 && (
+          <div className="flex justify-between gap-2 text-xs pt-1 border-t border-ivory/5 text-sky-300">
+            <span>Envío a domicilio{order.deliveryZone ? ` (${order.deliveryZone})` : ''}</span>
+            <span className="tabular-nums font-semibold">{fmtARS(order.deliveryFee!)}</span>
+          </div>
+        )}
       </div>
 
       {order.notes && (
@@ -618,7 +650,9 @@ export default function MonitorPedidosPage() {
         </div>
         <div className="rounded-2xl bg-navy-light border-2 border-blue-500/45 border-l-4 border-l-blue-600 p-4 flex items-center justify-between shadow-sm">
           <div>
-            <p className="text-xs font-bold text-blue-400 uppercase tracking-wide">En preparación</p>
+            <p className="text-xs font-bold text-blue-400 uppercase tracking-wide">
+              {tenant?.businessProfile === 'RETAIL' ? 'Armando pedido' : 'En preparación'}
+            </p>
             <p className="text-2xl font-extrabold text-ivory tabular-nums mt-0.5">{preparingOrders.length}</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
@@ -662,12 +696,12 @@ export default function MonitorPedidosPage() {
             </div>
           </div>
 
-          {/* En preparación */}
+          {/* En preparación / Armando pedido */}
           <div className="rounded-2xl bg-navy-light border-2 border-blue-500/35 overflow-hidden flex flex-col">
             <div className="px-4 py-3 bg-blue-500/15 border-b border-blue-500/30 flex items-center justify-between gap-2">
               <h3 className="text-xs font-extrabold text-blue-400 uppercase tracking-wider flex items-center gap-2">
                 <ChefHat className="w-4 h-4" />
-                En preparación
+                {tenant?.businessProfile === 'RETAIL' ? 'Armando pedido' : 'En preparación'}
               </h3>
               <span className="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-xs font-extrabold tabular-nums">
                 {preparingOrders.length}

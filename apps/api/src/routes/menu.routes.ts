@@ -15,6 +15,18 @@ import {
 } from '../services/loyalty.service';
 import { evaluatePublicMenuSchedule, type BusinessHoursMap } from '../services/auto-cash-cron';
 import { convertForeignToArs, syncTenantCurrencyRates, type SupportedCurrency } from '../lib/currency-rates';
+import { getValidTenantMpCredentials, createMpDynamicQrOrder } from '../lib/mercadopago';
+
+interface DeliveryConfigShape {
+  feeMode?: 'FREE' | 'FIXED' | 'COORDINATE';
+  fixedFee?: number;
+  freeAbove?: number | null;
+  minOrder?: number | null;
+  estimatedTime?: string;
+  whatsappNumber?: string;
+  allowMpOnline?: boolean;
+  zones?: Array<{ id: string; name: string; fee: number }>;
+}
 
 const router = Router();
 
@@ -28,12 +40,13 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     const tenant = await prisma.tenant.findUnique({
       where: { slug: req.params.slug },
       select: {
-        id: true, name: true, slug: true, address: true, phone: true, isActive: true,
+        id: true, name: true, slug: true, address: true, phone: true, logoUrl: true, isActive: true,
         businessProfile: true,
-        operatesWithTables: true, deliveryModes: true, menuBannerUrl: true, menuSubtitle: true,
+        operatesWithTables: true, deliveryModes: true, deliveryConfig: true, menuBannerUrl: true, menuSubtitle: true,
         menuAccentColor: true, themeAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true,
         menuSortMode: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true,
         multiCurrencyEnabled: true, publicCurrencySwitcher: true, usdRateMode: true, usdRateValue: true, eurRateValue: true,
+        mpPointEnabled: true, mpAccessTokenEnc: true,
         businessHours: true,
         subscription: { select: { plan: true, hasOnlineOrders: true } },
       },
@@ -59,12 +72,14 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     const publicScopeFilter =
       tenant.businessProfile === 'GASTRONOMY'
         ? { scope: 'MENU' as const }
-        : {
-            OR: [
-              { scope: 'MENU' as const },
-              { scope: 'INVENTORY' as const, showInMenu: true },
-            ],
-          };
+        : tenant.businessProfile === 'RETAIL'
+          ? { OR: [{ scope: 'INVENTORY' as const }, { scope: 'MENU' as const }] }
+          : {
+              OR: [
+                { scope: 'MENU' as const },
+                { scope: 'INVENTORY' as const, showInMenu: true },
+              ],
+            };
 
     const [products, promotions] = await Promise.all([
       // En Gastronomía muestra únicamente platos/bebidas de Carta Digital QR (scope=MENU).
@@ -166,7 +181,18 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       tenant.subscription?.plan === 'PRO',
     );
 
-    res.json({ tenant, categories, products: orderedProducts, promotions, schedule, canOrderOnline });
+    const { mpAccessTokenEnc: _mpTok, ...publicTenant } = tenant;
+    res.json({
+      tenant: {
+        ...publicTenant,
+        mpConnected: Boolean(_mpTok),
+      },
+      categories,
+      products: orderedProducts,
+      promotions,
+      schedule,
+      canOrderOnline,
+    });
   } catch (err) {
     console.error('[Menu public GET]', err);
     res.status(500).json({ error: 'Error al cargar la carta' });
@@ -177,7 +203,10 @@ const publicOrderSchema = z.object({
   tableNumber:     z.string().trim().max(30).optional().nullable(),
   customerName:    z.string().trim().min(2, 'Ingresá tu nombre para hacer el pedido').max(80),
   customerPhone:   z.string().trim().max(30).optional().nullable(),
-  deliveryAddress: z.string().trim().max(220).optional().nullable(),
+  deliveryAddress: z.string().trim().max(260).optional().nullable(),
+  deliveryZone:    z.string().trim().max(80).optional().nullable(),
+  deliveryNotes:   z.string().trim().max(240).optional().nullable(),
+  paymentMethod:   z.enum(['WHATSAPP', 'MERCADOPAGO', 'CASH', 'TRANSFER']).optional().nullable(),
   orderType:       z.enum(['TABLE', 'TAKEAWAY', 'DELIVERY']).default('TABLE'),
   notes:           z.string().trim().max(400).optional().nullable(),
   items: z.array(z.object({
@@ -267,6 +296,9 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
         isActive: true,
         operatesWithTables: true,
         deliveryModes: true,
+        deliveryConfig: true,
+        mpPointEnabled: true,
+        mpAccessTokenEnc: true,
         orderNotifyWhatsappEnabled: true,
         orderNotifyWhatsappPhones: true,
         menuHoursEnabled: true,
@@ -334,7 +366,9 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
     const orderScopeFilter =
       tenant.businessProfile === 'GASTRONOMY'
         ? { scope: 'MENU' as const }
-        : { OR: [{ scope: 'MENU' as const }, { scope: 'INVENTORY' as const, showInMenu: true }] };
+        : tenant.businessProfile === 'RETAIL'
+          ? { OR: [{ scope: 'INVENTORY' as const }, { scope: 'MENU' as const }] }
+          : { OR: [{ scope: 'MENU' as const }, { scope: 'INVENTORY' as const, showInMenu: true }] };
 
     const dbProducts = await prisma.product.findMany({
       where: {
@@ -429,6 +463,27 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       });
     }
 
+    // Cálculo de envío a domicilio según deliveryConfig del comercio
+    const dCfg = (tenant.deliveryConfig ?? null) as DeliveryConfigShape | null;
+    let deliveryFee = 0;
+    const subtotalBeforeDelivery = total;
+    if (body.orderType === 'DELIVERY' && dCfg) {
+      if (dCfg.minOrder && dCfg.minOrder > 0 && subtotalBeforeDelivery < dCfg.minOrder) {
+        const minFmt = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(dCfg.minOrder);
+        res.status(400).json({ error: `El monto mínimo para envío a domicilio es ${minFmt}` });
+        return;
+      }
+      if (dCfg.freeAbove && dCfg.freeAbove > 0 && subtotalBeforeDelivery >= dCfg.freeAbove) {
+        deliveryFee = 0;
+      } else if (body.deliveryZone && Array.isArray(dCfg.zones) && dCfg.zones.length > 0) {
+        const matchedZone = dCfg.zones.find((z) => z.name.toLowerCase() === body.deliveryZone!.trim().toLowerCase());
+        deliveryFee = matchedZone ? Number(matchedZone.fee || 0) : (dCfg.feeMode === 'FIXED' ? Number(dCfg.fixedFee || 0) : 0);
+      } else if (dCfg.feeMode === 'FIXED') {
+        deliveryFee = Number(dCfg.fixedFee || 0);
+      }
+    }
+    total = subtotalBeforeDelivery + deliveryFee;
+
     // Número correlativo de pedido del día
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -510,6 +565,10 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
           customerName:    body.customerName || null,
           customerPhone:   body.customerPhone || null,
           deliveryAddress: body.deliveryAddress || null,
+          deliveryFee,
+          deliveryZone:    body.deliveryZone || null,
+          deliveryNotes:   body.deliveryNotes || null,
+          paymentMethod:   body.paymentMethod || 'WHATSAPP',
           orderType:       body.orderType,
           status:          'PENDING',
           items:           orderItems as any,
@@ -571,6 +630,10 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
         (order.customerName ? `👤 *Cliente:* ${order.customerName}\n` : '') +
         (order.customerPhone ? `📱 *WhatsApp cliente:* ${order.customerPhone}\n` : '') +
         (order.deliveryAddress ? `🏠 *Dirección:* ${order.deliveryAddress}\n` : '') +
+        (order.deliveryZone ? `🗺️ *Zona/Barrio:* ${order.deliveryZone}\n` : '') +
+        (order.deliveryNotes ? `📌 *Referencia:* ${order.deliveryNotes}\n` : '') +
+        (deliveryFee > 0 ? `🚚 *Envío:* ${new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(deliveryFee)}\n` : '') +
+        (order.paymentMethod ? `💳 *Pago:* ${order.paymentMethod === 'MERCADOPAGO' ? 'QR Mercado Pago' : 'A coordinar por WhatsApp'}\n` : '') +
         `\n*Detalle:*\n${itemsText}\n` +
         (order.notes ? `\n📝 *Nota:* ${order.notes}\n` : '') +
         `\n💰 *Total:* ${totalFormatted}\n\n` +
@@ -581,7 +644,56 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       ).catch(() => {});
     }
 
-    res.status(201).json(order);
+    // Si el cliente eligió pagar con QR Mercado Pago y el comercio tiene MP conectado, generamos el QR dinámico
+    let mpQr: { qrData: string; inStoreOrderId: string; externalReference: string; amount: number; error?: string } | null = null;
+    if (body.paymentMethod === 'MERCADOPAGO' && tenant.mpAccessTokenEnc && total > 0) {
+      try {
+        const creds = await getValidTenantMpCredentials(tenant.id);
+        const externalReference = `online-order:${order.id}`;
+        const qr = await createMpDynamicQrOrder({
+          accessToken: creds.accessToken,
+          mpUserId: creds.mpUserId,
+          externalPosId: creds.externalPosId,
+          externalReference,
+          title: `Pedido #${order.orderNumber} — ${tenant.name}`,
+          description: orderItems.map((i) => `${i.quantity}x ${i.name}`).join(', ').slice(0, 120),
+          amount: total,
+        });
+        await prisma.paymentTransaction.create({
+          data: {
+            tenantId: tenant.id,
+            amount: total,
+            gateway: 'mercadopago_point_qr',
+            status: 'pending',
+            externalId: externalReference,
+            metadata: {
+              mode: 'mp_dynamic_qr_online',
+              sandbox: false,
+              orderId: order.id,
+              orderNumber: order.orderNumber,
+              inStoreOrderId: qr.inStoreOrderId || null,
+              qrData: qr.qrData,
+            },
+          } as any,
+        }).catch(() => {});
+        await prisma.menuOrder.update({
+          where: { id: order.id },
+          data: { mpOrderId: externalReference },
+        }).catch(() => {});
+        mpQr = { qrData: qr.qrData, inStoreOrderId: qr.inStoreOrderId, externalReference, amount: total };
+      } catch (mpErr) {
+        console.warn('[Menu public order MP QR]', mpErr);
+        mpQr = {
+          qrData: '',
+          inStoreOrderId: '',
+          externalReference: `online-order:${order.id}`,
+          amount: total,
+          error: mpErr instanceof Error ? mpErr.message : 'No se pudo generar el QR de Mercado Pago. Podés coordinar por WhatsApp.',
+        };
+      }
+    }
+
+    res.status(201).json({ ...order, mpQr });
   } catch (err) {
     if (err instanceof StockValidationError) {
       res.status(400).json({ error: err.message });
@@ -593,6 +705,33 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
     }
     console.error('[Menu public order POST]', err);
     res.status(500).json({ error: 'Error al enviar el pedido' });
+  }
+});
+
+// GET /api/menu/public/:slug/orders/:orderId/mp-status — Consultar estado de pago QR MP del pedido online
+router.get('/public/:slug/orders/:orderId/mp-status', async (req: Request, res: Response) => {
+  try {
+    const tenant = await prisma.tenant.findUnique({
+      where: { slug: req.params.slug },
+      select: { id: true },
+    });
+    if (!tenant) {
+      res.status(404).json({ error: 'Comercio no encontrado' });
+      return;
+    }
+    const externalReference = `online-order:${req.params.orderId}`;
+    const tx = await prisma.paymentTransaction.findFirst({
+      where: { tenantId: tenant.id, externalId: externalReference },
+      select: { status: true, updatedAt: true },
+    });
+    if (!tx) {
+      res.json({ status: 'PENDING' });
+      return;
+    }
+    res.json({ status: tx.status.toUpperCase(), paidAt: tx.status === 'approved' ? tx.updatedAt : null });
+  } catch (err) {
+    console.error('[Menu public order MP status]', err);
+    res.status(500).json({ error: 'Error consultando estado de pago' });
   }
 });
 

@@ -20,6 +20,7 @@ import BankTransferModal from '@/components/billing/BankTransferModal';
 import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
 import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
 import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
+import DeliveryConfigCard from '@/components/settings/DeliveryConfigCard';
 import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
 import LinkedDevicesCard from '@/components/settings/LinkedDevicesCard';
 import HardwareOperationsCard from '@/components/settings/HardwareOperationsCard';
@@ -1478,6 +1479,8 @@ export default function SettingsPage() {
               : 'POS: Inventario';
         const showDeliveryModes =
           activeProfile === 'GASTRONOMY' ||
+          activeProfile === 'RETAIL' ||
+          activeProfile === 'HYBRID' ||
           Boolean(subscription?.hasMenu && !disabledSet.has('hasMenu'));
         const gastroInventoryEnabled = !disabledSet.has('mod:inventory');
 
@@ -1556,11 +1559,11 @@ export default function SettingsPage() {
                     </p>
                   </div>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className={`grid gap-2 ${activeProfile === 'RETAIL' ? 'grid-cols-2' : 'grid-cols-3'}`}>
                   {[
-                    { id: 'TABLE',    label: 'En mesa' },
-                    { id: 'TAKEAWAY', label: 'Retiro' },
-                    { id: 'DELIVERY', label: 'Delivery' },
+                    ...(activeProfile === 'RETAIL' ? [] : [{ id: 'TABLE', label: 'En mesa' }]),
+                    { id: 'TAKEAWAY', label: 'Retiro en local' },
+                    { id: 'DELIVERY', label: 'Envío a domicilio' },
                   ].map((m) => {
                     const active = storeForm.deliveryModes.includes(m.id);
                     return (
@@ -1592,6 +1595,8 @@ export default function SettingsPage() {
                 </div>
               </div>
             )}
+
+            {showDeliveryModes && <DeliveryConfigCard />}
 
             {/* Catálogo del POS / Insumos e Inventario + Turnos en el POS directo en Rubro y Perfil Operativo */}
             <div className="space-y-3">
