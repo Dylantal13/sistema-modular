@@ -6,6 +6,7 @@ import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
 import { sendWhatsAppMessage } from '../services/whatsapp.service';
 import { ensureInventoryServicesSynced } from '../lib/service-sync';
+import { resolveEffectiveSpecialHours } from '../lib/argentine-holidays';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
@@ -124,8 +125,8 @@ async function validateAppointmentHours(
   const startMin = ar.getUTCHours() * 60 + ar.getUTCMinutes();
   const endMin = startMin + durationMin;
 
-  const specialList = Array.isArray(tenant.specialHours) ? (tenant.specialHours as Array<any>) : [];
-  const special = specialList.find((sp) => sp && sp.date === dateStr);
+  const specialList = resolveEffectiveSpecialHours(tenant.specialHours, ar.getUTCFullYear());
+  const special = specialList.find((sp) => sp.date === dateStr);
   if (special) {
     if (special.closed || !Array.isArray(special.shifts) || special.shifts.length === 0) {
       return `El local figura cerrado ese día${special.label ? ` (${special.label})` : ''}. No se pueden agendar turnos.`;

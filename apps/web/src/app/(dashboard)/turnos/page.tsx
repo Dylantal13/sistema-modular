@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import SpanishDatePicker from '@/components/ui/SpanishDatePicker';
 import BookingConfigCard from '@/components/settings/BookingConfigCard';
+import { resolveClientSpecialHours } from '@/lib/argentine-holidays';
 import { clsx } from 'clsx';
 
 interface ServiceItem {
@@ -245,7 +246,7 @@ export default function AppointmentsPage() {
   }, [services, serviceSearch]);
 
   const formSpecialHour = useMemo(() => {
-    const list = tenant?.specialHours ?? [];
+    const list = resolveClientSpecialHours(tenant?.specialHours);
     return list.find((sp) => sp.date === form.date) ?? null;
   }, [tenant?.specialHours, form.date]);
 

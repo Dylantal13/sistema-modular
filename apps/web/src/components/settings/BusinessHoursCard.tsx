@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Clock, Save, Loader2, Wallet, QrCode, TimerOff, Plus, Trash2, Copy, CalendarDays } from 'lucide-react';
+import { Clock, Save, Loader2, Wallet, QrCode, TimerOff, Plus, Trash2, Copy, CalendarDays, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import SpanishDatePicker from '@/components/ui/SpanishDatePicker';
+import { getDefaultArgentineHolidays, resolveClientSpecialHours } from '@/lib/argentine-holidays';
 
 interface SpecialDateHour {
   date: string;
@@ -129,7 +130,7 @@ export default function BusinessHoursCard() {
   );
   const [hours, setHours] = useState<HoursState>(() => mergeHours(tenant?.businessHours));
   const [specialHours, setSpecialHours] = useState<SpecialDateHour[]>(() =>
-    Array.isArray(tenant?.specialHours) ? tenant.specialHours : [],
+    resolveClientSpecialHours(tenant?.specialHours),
   );
   const [hoursTab, setHoursTab] = useState<'weekly' | 'special'>('weekly');
   const [newSpecialDate, setNewSpecialDate] = useState(() => {
@@ -149,7 +150,7 @@ export default function BusinessHoursCard() {
     setMenuHoursEnabled(Boolean(tenant?.menuHoursEnabled));
     setMenuOrderCutoffMinutes(String(Number(tenant?.menuOrderCutoffMinutes ?? 0)));
     setHours(mergeHours(tenant?.businessHours));
-    setSpecialHours(Array.isArray(tenant?.specialHours) ? tenant.specialHours : []);
+    setSpecialHours(resolveClientSpecialHours(tenant?.specialHours));
   }, [
     tenant?.autoCashEnabled,
     tenant?.autoCashOpenEnabled,
@@ -549,9 +550,31 @@ export default function BusinessHoursCard() {
             </div>
 
             {/* Lista de fechas especiales cargadas */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-ivory/60">
+                Fechas cargadas ({specialHours.length}) — podés editar cualquier feriado o eliminarlo si abrís normal
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const defaults = getDefaultArgentineHolidays();
+                  setSpecialHours((prev) => {
+                    const map = new Map(prev.map((x) => [x.date, x]));
+                    for (const d of defaults) {
+                      if (!map.has(d.date)) map.set(d.date, d);
+                    }
+                    return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
+                  });
+                  toast.success('Feriados argentinos restaurados');
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-gold hover:text-gold-light"
+              >
+                <RotateCcw className="w-3 h-3" /> Restaurar feriados AR
+              </button>
+            </div>
             {specialHours.length === 0 ? (
               <p className="text-xs text-ivory/45 text-center py-6">
-                No cargaste feriados ni horarios especiales todavía.
+                No tenés feriados ni horarios especiales cargados.
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[210px] overflow-y-auto pr-0.5">
@@ -562,7 +585,20 @@ export default function BusinessHoursCard() {
                       key={sp.date}
                       className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-navy/60 border border-ivory/10"
                     >
-                      <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewSpecialDate(sp.date);
+                          setNewSpecialLabel(sp.label || '');
+                          setNewSpecialClosed(sp.closed);
+                          if (!sp.closed && sp.shifts[0]) {
+                            setNewSpecialOpen(sp.shifts[0].open);
+                            setNewSpecialClose(sp.shifts[0].close);
+                          }
+                        }}
+                        title="Clic para editar esta fecha"
+                        className="min-w-0 text-left flex-1 hover:opacity-85 transition-opacity"
+                      >
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-extrabold text-gold tabular-nums">
                             {d}/{m}/{y}
@@ -576,7 +612,7 @@ export default function BusinessHoursCard() {
                             ? 'Cerrado todo el día'
                             : sp.shifts.map((s) => `${s.open} – ${s.close}`).join(' · ')}
                         </p>
-                      </div>
+                      </button>
                       <button
                         type="button"
                         onClick={() => setSpecialHours((prev) => prev.filter((x) => x.date !== sp.date))}

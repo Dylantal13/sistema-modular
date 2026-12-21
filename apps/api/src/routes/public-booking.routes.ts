@@ -6,6 +6,7 @@ import { findOrCreateClientByPhoneTx } from '../services/loyalty.service';
 import { sendWhatsAppMessage } from '../services/whatsapp.service';
 import { realtimeBus } from '../lib/realtime';
 import { ensureInventoryServicesSynced } from '../lib/service-sync';
+import { resolveEffectiveSpecialHours, type SpecialDateHourEntry } from '../lib/argentine-holidays';
 import type { BusinessHoursMap } from '../services/auto-cash-cron';
 
 interface BookingConfigShape {
@@ -24,33 +25,14 @@ interface NormalizedShift {
   close: string;
 }
 
-interface SpecialDateEntry {
-  date: string;
-  label?: string;
-  closed: boolean;
-  shifts: NormalizedShift[];
-}
-
-function normalizeSpecialHours(raw: unknown): SpecialDateEntry[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((item: any) => item && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date))
-    .map((item: any) => ({
-      date: String(item.date),
-      label: typeof item.label === 'string' ? item.label.trim() : undefined,
-      closed: Boolean(item.closed),
-      shifts: Array.isArray(item.shifts)
-        ? item.shifts
-            .filter((s: any) => s?.open && s?.close)
-            .map((s: any) => ({ open: String(s.open), close: String(s.close) }))
-        : [],
-    }));
+function normalizeSpecialHours(raw: unknown): SpecialDateHourEntry[] {
+  return resolveEffectiveSpecialHours(raw);
 }
 
 function resolveDaySchedule(
   dateStr: string,
   normalizedHours: Record<DayKey, { enabled: boolean; shifts: NormalizedShift[] }>,
-  specialHours: SpecialDateEntry[],
+  specialHours: SpecialDateHourEntry[],
 ): { enabled: boolean; shifts: NormalizedShift[]; specialLabel?: string } {
   const override = specialHours.find((s) => s.date === dateStr);
   if (override) {
