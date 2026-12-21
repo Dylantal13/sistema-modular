@@ -492,9 +492,10 @@ export default function SettingsPage() {
       flagKey === 'hasEcommerce' &&
       willEnableCheck &&
       tenant?.businessProfile !== 'GASTRONOMY' &&
+      !tenant?.whatsappEverConnected &&
       (!tenant?.orderNotifyWhatsappEnabled || (tenant?.orderNotifyWhatsappPhones?.length ?? 0) === 0)
     ) {
-      toast.error('Activá primero los avisos por WhatsApp (con al menos un número) para habilitar la Tienda Online.');
+      toast.error('Vinculá tu WhatsApp (por QR o avisos) en Integraciones para habilitar la Tienda Online.');
       setActiveSection('integrations');
       return;
     }

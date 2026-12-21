@@ -44,6 +44,16 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `feat(ecommerce/loyalty)` (16:12) — Desbloqueo único de WhatsApp (sobrevive desconexiones), registro automático por DNI + Teléfono y portal "Mis pedidos" con puntos
+- **Desbloqueo permanente de WhatsApp (`schema.prisma`, `20261221161000_tenant_whatsapp_ever_connected/migration.sql`, `whatsapp.service.ts`, `auth.routes.ts`, `public-booking.routes.ts`, `menu.routes.ts`, `ecommerce/page.tsx`, `settings/page.tsx`):**
+  - Nuevo flag persistente `Tenant.whatsappEverConnected` + helper `isStoreWhatsappUnlocked()` que desbloquea la Tienda Online **una sola vez** al conectar el QR de WhatsApp (en vivo o por sesión guardada) o al activar avisos de pedidos. Si WhatsApp se desconecta temporalmente más adelante, la Tienda Online sigue accesible y operativa sin volver a bloquearse.
+- **Registro automático de clientes + Puntos de fidelidad en `/tienda/[slug]` (`loyalty.service.ts`, `menu.routes.ts`, `tienda/[slug]/page.tsx`):**
+  - El checkout de la Tienda Online ahora solicita **Nombre completo**, **DNI** y **Teléfono / WhatsApp** con lista desplegable de característica del país (`AR +54`, `UY +598`, `CL +56`, `PY +595`, `BR +55`, `BO +591`, `PE +51`, `MX +52`, `ES +34`, `US +1`).
+  - `findOrCreateClientByPhoneTx` busca o crea automáticamente la cuenta del cliente en **Clientes (CRM)** guardando DNI y teléfono, vinculando el pedido y acreditando puntos de fidelidad automáticamente si el comercio tiene el programa activo.
+- **Portal *"Mis pedidos"* en `/tienda/[slug]` (`POST /api/menu/public/:slug/my-orders`, `tienda/[slug]/page.tsx`):**
+  - Botón **Mis pedidos** en la cabecera de la tienda donde el comprador ingresa con su **DNI** y **Teléfono** (con desplegable de característica). Si alguno no coincide, muestra *"No se encontró a nadie con esos datos"*. Si coinciden, muestra sus **puntos de fidelidad acumulados** y el historial de pedidos con estado en tiempo real y link de seguimiento de envío.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261221161000_tenant_whatsapp_ever_connected/migration.sql`, `apps/api/src/services/whatsapp.service.ts`, `apps/api/src/services/loyalty.service.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/public-booking.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `style(reservas)` (15:26) — Fondo claro limpio en `/reservas/[slug]`
 - **Estética clara uniforme (`apps/web/src/app/reservas/[slug]/page.tsx`):** Reemplazado el fondo oscuro exterior `#090d16` por un fondo claro limpio (`bg-slate-50`) con tarjeta blanca de borde suave y footer de alto contraste con enlace en color de acento hacia **Prisma POS**.
 - **Archivos:** `apps/web/src/app/reservas/[slug]/page.tsx`, `CHANGELOG.md`.

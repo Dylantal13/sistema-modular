@@ -179,6 +179,8 @@ model Tenant {
   onboardingCompleted    Boolean  @default(false)
   orderNotifyWhatsappEnabled Boolean  @default(false)
   orderNotifyWhatsappPhones  String[] @default([])
+  /// Marca permanente de que el comercio vinculó WhatsApp al menos una vez (evita bloquear Tienda Online ante desconexiones)
+  whatsappEverConnected      Boolean  @default(false)
   planId             String?
   plan      Plan?     @relation(fields: [planId], references: [id])
   /// Franquicia / Marca corporativa (HQ) a la que pertenece esta sucursal (opcional)

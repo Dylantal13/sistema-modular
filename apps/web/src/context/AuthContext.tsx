@@ -104,6 +104,7 @@ export interface AuthTenant {
   onboardingCompleted?: boolean;
   orderNotifyWhatsappEnabled?: boolean;
   orderNotifyWhatsappPhones?: string[];
+  whatsappEverConnected?: boolean;
   franchiseId?: string | null;
   branchCode?: string | null;
   isHeadquarters?: boolean;

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
-import { sendWhatsAppMessage } from '../services/whatsapp.service';
+import { sendWhatsAppMessage, isStoreWhatsappUnlocked } from '../services/whatsapp.service';
 import { realtimeBus } from '../lib/realtime';
 import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
 import {
@@ -48,7 +48,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         menuSortMode: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true,
         multiCurrencyEnabled: true, publicCurrencySwitcher: true, usdRateMode: true, usdRateValue: true, eurRateValue: true,
         mpPointEnabled: true, mpAccessTokenEnc: true,
-        orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true,
+        orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, whatsappEverConnected: true,
         businessHours: true,
         subscription: { select: { plan: true, hasOnlineOrders: true } },
       },
@@ -58,12 +58,10 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       return;
     }
 
-    // Para Tienda Online (Comercio / Servicios), exigir que tenga el módulo activo y avisos por WhatsApp configurados
+    // Para Tienda Online (Comercio / Servicios), exigir que tenga el módulo activo y haya vinculado WhatsApp al menos una vez
     if (tenant.businessProfile !== 'GASTRONOMY') {
       const storeEnabled = !(tenant.disabledModules ?? []).includes('hasEcommerce');
-      const waReady = Boolean(
-        tenant.orderNotifyWhatsappEnabled && (tenant.orderNotifyWhatsappPhones?.length ?? 0) > 0,
-      );
+      const waReady = isStoreWhatsappUnlocked(tenant.id, tenant);
       if (!storeEnabled || !waReady) {
         res.status(404).json({ error: 'Esta tienda online todavía no está habilitada.' });
         return;
@@ -222,6 +220,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
 const publicOrderSchema = z.object({
   tableNumber:     z.string().trim().max(30).optional().nullable(),
   customerName:    z.string().trim().min(2, 'Ingresá tu nombre para hacer el pedido').max(80),
+  customerDni:     z.string().trim().max(20).optional().nullable(),
   customerPhone:   z.string().trim().max(30).optional().nullable(),
   deliveryAddress: z.string().trim().max(260).optional().nullable(),
   deliveryZone:    z.string().trim().max(80).optional().nullable(),
@@ -350,6 +349,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
         mpAccessTokenEnc: true,
         orderNotifyWhatsappEnabled: true,
         orderNotifyWhatsappPhones: true,
+        whatsappEverConnected: true,
         menuHoursEnabled: true,
         menuOrderCutoffMinutes: true,
         businessHours: true,
@@ -364,7 +364,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
 
     if (
       tenant.businessProfile !== 'GASTRONOMY' &&
-      (!tenant.orderNotifyWhatsappEnabled || (tenant.orderNotifyWhatsappPhones?.length ?? 0) === 0)
+      !isStoreWhatsappUnlocked(tenant.id, tenant)
     ) {
       res.status(403).json({ error: 'Esta tienda online todavía no tiene habilitados los pedidos.' });
       return;
@@ -604,14 +604,16 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       ]);
       const nextOrderNumber = Math.max(lastOrder?.orderNumber ?? 0, lastTurn?.turnNumber ?? 0) + 1;
 
-      // Vincular o crear cliente automáticamente en CRM por teléfono de WhatsApp (origen QR_MENU)
-      const linkedClient = body.customerPhone
-        ? await findOrCreateClientByPhoneTx(tx, tenant.id, {
-            name: body.customerName,
-            phone: body.customerPhone,
-            source: 'QR_MENU',
-          })
-        : null;
+      // Vincular o crear cliente automáticamente en CRM por DNI / teléfono (origen QR_MENU)
+      const linkedClient =
+        body.customerPhone || body.customerDni
+          ? await findOrCreateClientByPhoneTx(tx, tenant.id, {
+              name: body.customerName,
+              phone: body.customerPhone,
+              document: body.customerDni,
+              source: 'QR_MENU',
+            })
+          : null;
 
       const created = await tx.menuOrder.create({
         data: {
@@ -1009,6 +1011,118 @@ router.patch('/public/claim/:token/status', async (req: Request, res: Response) 
 // ═══════════════════════════════════════════════════════════════════════════
 // RUTAS PRIVADAS — Panel del local / cocina / mostrador
 // ═══════════════════════════════════════════════════════════════════════════
+
+// POST /api/menu/public/:slug/my-orders — Consultar pedidos y puntos del cliente con DNI + Teléfono
+const myOrdersLookupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Demasiados intentos. Esperá unos minutos e intentá nuevamente.' },
+});
+
+router.post('/public/:slug/my-orders', myOrdersLookupLimiter, async (req: Request, res: Response) => {
+  try {
+    const parsed = z.object({
+      dni: z.string().trim().min(6, 'Ingresá tu DNI').max(20),
+      phone: z.string().trim().min(8, 'Ingresá tu teléfono').max(30),
+    }).safeParse(req.body);
+
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Ingresá DNI y teléfono válidos' });
+      return;
+    }
+
+    const cleanDni = parsed.data.dni.replace(/\D/g, '');
+    const cleanPhone = parsed.data.phone.replace(/\D/g, '');
+    if (cleanDni.length < 6 || cleanPhone.length < 8) {
+      res.status(400).json({ error: 'Ingresá un DNI y número de teléfono válidos.' });
+      return;
+    }
+
+    const tenant = await prisma.tenant.findFirst({
+      where: { slug: req.params.slug, isActive: true },
+      select: {
+        id: true,
+        loyaltyProgram: { select: { isEnabled: true, pointsLabel: true } },
+      },
+    });
+    if (!tenant) {
+      res.status(404).json({ error: 'Tienda no encontrada' });
+      return;
+    }
+
+    const phoneTail = cleanPhone.slice(-8);
+    const candidates = await prisma.client.findMany({
+      where: {
+        tenantId: tenant.id,
+        deletedAt: null,
+        document: { not: null },
+      },
+      select: {
+        id: true,
+        name: true,
+        document: true,
+        phone: true,
+        phoneNormalized: true,
+        pointsBalance: true,
+      },
+    });
+
+    const matched = candidates.find((c) => {
+      const cDni = (c.document ?? '').replace(/\D/g, '');
+      const cPhone = (c.phoneNormalized || c.phone || '').replace(/\D/g, '');
+      if (!cDni || !cPhone) return false;
+      const dniMatches = cDni === cleanDni;
+      const phoneMatches = cPhone === cleanPhone || cPhone.endsWith(phoneTail) || cleanPhone.endsWith(cPhone.slice(-8));
+      return dniMatches && phoneMatches;
+    });
+
+    if (!matched) {
+      res.status(404).json({ error: 'No se encontró a nadie con esos datos. Verificá tu DNI y número de teléfono.' });
+      return;
+    }
+
+    const orders = await prisma.menuOrder.findMany({
+      where: { tenantId: tenant.id, clientId: matched.id },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        orderType: true,
+        deliveryAddress: true,
+        deliveryZone: true,
+        deliveryFee: true,
+        shippingCarrier: true,
+        shippingServiceName: true,
+        trackingNumber: true,
+        paymentMethod: true,
+        items: true,
+        total: true,
+        pointsEarned: true,
+        createdAt: true,
+      },
+    });
+
+    res.json({
+      client: {
+        id: matched.id,
+        name: matched.name,
+        document: matched.document,
+        phone: matched.phone,
+        pointsBalance: matched.pointsBalance ?? 0,
+        loyaltyEnabled: Boolean(tenant.loyaltyProgram?.isEnabled),
+        pointsLabel: tenant.loyaltyProgram?.pointsLabel || 'Puntos',
+      },
+      orders,
+    });
+  } catch (err) {
+    console.error('[Public MyOrders POST]', err);
+    res.status(500).json({ error: 'Error al consultar tus pedidos' });
+  }
+});
 
 router.use(authenticate, tenantGuard);
 

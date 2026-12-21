@@ -3,7 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { findOrCreateClientByPhoneTx } from '../services/loyalty.service';
-import { sendWhatsAppMessage } from '../services/whatsapp.service';
+import { sendWhatsAppMessage, isStoreWhatsappUnlocked } from '../services/whatsapp.service';
 import { realtimeBus } from '../lib/realtime';
 import { ensureInventoryServicesSynced } from '../lib/service-sync';
 import { resolveEffectiveSpecialHours, type SpecialDateHourEntry } from '../lib/argentine-holidays';
@@ -133,6 +133,7 @@ router.get('/:slug', async (req: Request, res: Response) => {
         disabledModules: true,
         orderNotifyWhatsappEnabled: true,
         orderNotifyWhatsappPhones: true,
+        whatsappEverConnected: true,
       },
     });
     if (!tenant || !tenant.isActive) {
@@ -158,16 +159,14 @@ router.get('/:slug', async (req: Request, res: Response) => {
     const normalizedHours = normalizeBusinessHours(tenant.businessHours as BusinessHoursMap | null);
     const specialHours = normalizeSpecialHours(tenant.specialHours);
     const bCfg = (tenant.bookingConfig ?? {}) as BookingConfigShape;
-    const whatsappNotifyReady = Boolean(
-      tenant.orderNotifyWhatsappEnabled && (tenant.orderNotifyWhatsappPhones?.length ?? 0) > 0,
-    );
+    const whatsappNotifyReady = isStoreWhatsappUnlocked(tenant.id, tenant);
     const hasOnlineStore = Boolean(
       tenant.businessProfile !== 'GASTRONOMY' &&
       !(tenant.disabledModules ?? []).includes('hasEcommerce') &&
       whatsappNotifyReady,
     );
 
-    const { orderNotifyWhatsappEnabled: _waEn, orderNotifyWhatsappPhones: _waPh, ...publicTenant } = tenant;
+    const { orderNotifyWhatsappEnabled: _waEn, orderNotifyWhatsappPhones: _waPh, whatsappEverConnected: _waEv, ...publicTenant } = tenant;
 
     res.json({
       tenant: {
@@ -349,6 +348,7 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
         bookingConfig: true,
         orderNotifyWhatsappEnabled: true,
         orderNotifyWhatsappPhones: true,
+        whatsappEverConnected: true,
       },
     });
     if (!tenant || !tenant.isActive) {

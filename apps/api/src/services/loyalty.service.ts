@@ -59,21 +59,28 @@ export async function generateNextCustomerCodeTx(tx: TxClient, tenantId: string)
 export async function findOrCreateClientByPhoneTx(
   tx: TxClient,
   tenantId: string,
-  input: { name?: string | null; phone?: string | null; source: 'POS' | 'QR_MENU' | 'MANUAL' },
+  input: { name?: string | null; phone?: string | null; document?: string | null; source: 'POS' | 'QR_MENU' | 'MANUAL' },
 ) {
   const phoneNorm = normalizePhone(input.phone);
-  if (!phoneNorm) return null;
+  const cleanDoc = (input.document ?? '').replace(/\D/g, '').trim();
+  if (!phoneNorm && !cleanDoc) return null;
 
-  const tail10 = phoneNorm.length >= 10 ? phoneNorm.slice(-10) : phoneNorm;
+  const tail10 = phoneNorm && phoneNorm.length >= 10 ? phoneNorm.slice(-10) : phoneNorm;
+
+  const orConditions: any[] = [];
+  if (cleanDoc.length >= 6) {
+    orConditions.push({ document: cleanDoc });
+  }
+  if (phoneNorm) {
+    orConditions.push({ phoneNormalized: phoneNorm });
+    if (tail10) orConditions.push({ phoneNormalized: { endsWith: tail10 } });
+  }
 
   const existing = await tx.client.findFirst({
     where: {
       tenantId,
       deletedAt: null,
-      OR: [
-        { phoneNormalized: phoneNorm },
-        { phoneNormalized: { endsWith: tail10 } },
-      ],
+      OR: orConditions,
     },
   });
 
@@ -86,14 +93,16 @@ export async function findOrCreateClientByPhoneTx(
       (currentName.length === 0 ||
         currentName.toLowerCase() === 'cliente' ||
         (cleanName.length > currentName.length + 3 && cleanName.toLowerCase().includes(currentName.toLowerCase())));
+    const shouldUpdateDoc = cleanDoc.length >= 6 && !existing.document;
 
-    if (shouldUpdateName || !existing.phoneNormalized || !existing.customerCode) {
+    if (shouldUpdateName || shouldUpdateDoc || (phoneNorm && !existing.phoneNormalized) || !existing.customerCode) {
       const customerCode = existing.customerCode ?? (await generateNextCustomerCodeTx(tx, tenantId));
       return tx.client.update({
         where: { id: existing.id },
         data: {
           ...(shouldUpdateName ? { name: cleanName } : {}),
-          phoneNormalized: phoneNorm,
+          ...(shouldUpdateDoc ? { document: cleanDoc } : {}),
+          ...(phoneNorm ? { phoneNormalized: phoneNorm } : {}),
           ...(!existing.phone && input.phone ? { phone: input.phone.trim() } : {}),
           customerCode,
         },
@@ -107,9 +116,10 @@ export async function findOrCreateClientByPhoneTx(
     data: {
       tenantId,
       customerCode,
-      name: cleanName.length >= 2 ? cleanName : `Cliente ${phoneNorm.slice(-4)}`,
-      phone: input.phone?.trim() || `+${phoneNorm}`,
-      phoneNormalized: phoneNorm,
+      name: cleanName.length >= 2 ? cleanName : `Cliente ${(phoneNorm || cleanDoc).slice(-4)}`,
+      document: cleanDoc.length >= 6 ? cleanDoc : null,
+      phone: input.phone?.trim() || (phoneNorm ? `+${phoneNorm}` : null),
+      phoneNormalized: phoneNorm || null,
       source: input.source,
       isActive: true,
     },

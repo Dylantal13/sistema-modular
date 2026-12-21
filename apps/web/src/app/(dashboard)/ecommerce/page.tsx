@@ -87,6 +87,9 @@ export default function EcommercePage() {
   const [savingShip, setSavingShip] = useState(false);
   const [testingShip, setTestingShip] = useState(false);
 
+  // Estado en vivo de WhatsApp (desbloqueo único si el QR ya está conectado)
+  const [waLiveConnected, setWaLiveConnected] = useState(false);
+
   // Integraciones externas
   const [configs, setConfigs] = useState<any[]>([]);
   const [loadingExt, setLoadingExt] = useState(true);
@@ -116,6 +119,16 @@ export default function EcommercePage() {
   }, [tenant]);
 
   useEffect(() => {
+    api.get('/whatsapp/status')
+      .then((res) => {
+        if (res.data?.status === 'connected') {
+          setWaLiveConnected(true);
+          if (!tenant?.whatsappEverConnected) {
+            refreshSession().catch(() => {});
+          }
+        }
+      })
+      .catch(() => {});
     api.get('/ecommerce/configs')
       .then((res) => setConfigs(Array.isArray(res.data) ? res.data : []))
       .catch(() => {})
@@ -326,7 +339,9 @@ export default function EcommercePage() {
   const previewAccent = storeAccentColor || tenant?.themeAccentColor || '#4f46e5';
   const previewFg = isHexDark(previewAccent) ? '#ffffff' : '#0f172a';
   const whatsappNotifyReady = Boolean(
-    tenant?.orderNotifyWhatsappEnabled && (tenant?.orderNotifyWhatsappPhones?.length ?? 0) > 0,
+    tenant?.whatsappEverConnected ||
+    waLiveConnected ||
+    (tenant?.orderNotifyWhatsappEnabled && (tenant?.orderNotifyWhatsappPhones?.length ?? 0) > 0),
   );
 
   if (!whatsappNotifyReady) {

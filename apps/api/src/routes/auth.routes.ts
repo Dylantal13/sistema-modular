@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import rateLimit from 'express-rate-limit';
+import { getWhatsAppStatus, isStoreWhatsappUnlocked } from '../services/whatsapp.service';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { resolvePlanTier, PLAN_CATALOG } from '../lib/plan-catalog';
@@ -262,7 +263,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, logoUrl: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, deliveryConfig: true, bookingConfig: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, offlinePrimaryDeviceId: true, offlinePrimaryDeviceName: true, multiCurrencyEnabled: true, usdRateMode: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true, currencyRateUpdatedAt: true, publicCurrencySwitcher: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, specialHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, franchiseId: true, branchCode: true, isHeadquarters: true },
+        select: { id: true, name: true, slug: true, isActive: true, address: true, phone: true, logoUrl: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, deliveryConfig: true, bookingConfig: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, offlinePrimaryDeviceId: true, offlinePrimaryDeviceName: true, multiCurrencyEnabled: true, usdRateMode: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true, currencyRateUpdatedAt: true, publicCurrencySwitcher: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, specialHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, whatsappEverConnected: true, franchiseId: true, branchCode: true, isHeadquarters: true },
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
@@ -283,9 +284,17 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
 
     const billingStatus = await syncAndGetTenantBillingStatus(tenant.id);
 
+    // Si WhatsApp ya está vinculado (en vivo o por sesión guardada) y todavía no tenía el flag persistido, persistirlo 1 sola vez
+    const unlockedNow = isStoreWhatsappUnlocked(tenant.id, tenant);
+    if (unlockedNow && !tenant.whatsappEverConnected) {
+      prisma.tenant
+        .update({ where: { id: tenant.id }, data: { whatsappEverConnected: true } })
+        .catch(() => {});
+    }
+
     res.json({
       user,
-      tenant,
+      tenant: { ...tenant, whatsappEverConnected: Boolean(tenant.whatsappEverConnected || unlockedNow) },
       subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), hasCRM: Boolean(subscription.hasCRM || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName, billingStatus } : null,
     });
   } catch (err: unknown) {
@@ -484,6 +493,7 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         autoCashCloseEnabled: true,
         orderNotifyWhatsappEnabled: true,
         orderNotifyWhatsappPhones: true,
+        whatsappEverConnected: true,
       },
     });
 
@@ -550,22 +560,25 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
       }
     }
 
-    // Requisito obligatorio: para activar Tienda Online (hasEcommerce) en Comercio/Servicios,
-    // primero deben estar activados los avisos por WhatsApp con al menos 1 número configurado.
+    // Requisito obligatorio (una sola vez): para activar Tienda Online (hasEcommerce) en Comercio/Servicios,
+    // el comercio debe haber vinculado WhatsApp o activado los avisos al menos una vez.
     const wasEcommerceDisabled = (currentTenant?.disabledModules ?? []).includes('hasEcommerce');
     const willEnableEcommerce =
       finalDisabledModules !== undefined &&
       wasEcommerceDisabled &&
       !finalDisabledModules.includes('hasEcommerce');
-    if (willEnableEcommerce && effectiveProfile !== 'GASTRONOMY') {
-      const nextWaEnabled = d.orderNotifyWhatsappEnabled ?? currentTenant?.orderNotifyWhatsappEnabled ?? false;
-      const nextWaPhones = d.orderNotifyWhatsappPhones ?? currentTenant?.orderNotifyWhatsappPhones ?? [];
-      if (!nextWaEnabled || nextWaPhones.length === 0) {
-        res.status(400).json({
-          error: 'Para activar la Tienda Online primero tenés que activar los avisos por WhatsApp (con al menos un número) en Configuración → Integraciones.',
-        });
-        return;
-      }
+    const nextWaEnabled = d.orderNotifyWhatsappEnabled ?? currentTenant?.orderNotifyWhatsappEnabled ?? false;
+    const nextWaPhones = d.orderNotifyWhatsappPhones ?? currentTenant?.orderNotifyWhatsappPhones ?? [];
+    const waUnlockedNow = isStoreWhatsappUnlocked(tenantId, {
+      whatsappEverConnected: currentTenant?.whatsappEverConnected,
+      orderNotifyWhatsappEnabled: nextWaEnabled,
+      orderNotifyWhatsappPhones: nextWaPhones,
+    });
+    if (willEnableEcommerce && effectiveProfile !== 'GASTRONOMY' && !waUnlockedNow) {
+      res.status(400).json({
+        error: 'Para activar la Tienda Online primero vinculá tu WhatsApp (por QR o avisos de pedidos) en Configuración → Integraciones.',
+      });
+      return;
     }
 
     const updated = await prisma.tenant.update({
@@ -622,11 +635,12 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
         ...(d.specialHours !== undefined ? { specialHours: d.specialHours as any } : {}),
         ...(d.orderNotifyWhatsappEnabled !== undefined ? { orderNotifyWhatsappEnabled: d.orderNotifyWhatsappEnabled } : {}),
         ...(d.orderNotifyWhatsappPhones !== undefined ? { orderNotifyWhatsappPhones: d.orderNotifyWhatsappPhones.map((p) => p.replace(/\D/g, '')).filter(Boolean) } : {}),
+        ...(waUnlockedNow && !currentTenant?.whatsappEverConnected ? { whatsappEverConnected: true } : {}),
         ...(d.deliveryConfig !== undefined ? { deliveryConfig: d.deliveryConfig as any } : {}),
         ...(d.bookingConfig !== undefined ? { bookingConfig: d.bookingConfig as any } : {}),
         ...(d.onboardingCompleted !== undefined ? { onboardingCompleted: d.onboardingCompleted } : {}),
       },
-      select: { id: true, name: true, slug: true, address: true, phone: true, logoUrl: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, deliveryConfig: true, bookingConfig: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, offlinePrimaryDeviceId: true, offlinePrimaryDeviceName: true, multiCurrencyEnabled: true, usdRateMode: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true, currencyRateUpdatedAt: true, publicCurrencySwitcher: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, specialHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+      select: { id: true, name: true, slug: true, address: true, phone: true, logoUrl: true, disabledModules: true, employeeAllowedModules: true, operatesWithTables: true, deliveryModes: true, deliveryConfig: true, bookingConfig: true, businessProfile: true, businessPreset: true, posCatalogSource: true, posTurnEnabled: true, orderMonitorIcon: true, menuBannerUrl: true, menuSubtitle: true, menuAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true, themeAccentColor: true, ticketPaperSize: true, ticketFooterText: true, ticketAutoSavePdf: true, cashDrawerEnabled: true, cashDrawerAutoOpen: true, customerDisplayEnabled: true, weighingScaleEnabled: true, modifiersEnabled: true, recipesEnabled: true, allowNegativeRecipeStock: true, kitchenSectorsConfig: true, mpPointEnabled: true, mpPosId: true, mpStoreId: true, offlinePrimaryDeviceId: true, offlinePrimaryDeviceName: true, multiCurrencyEnabled: true, usdRateMode: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true, currencyRateUpdatedAt: true, publicCurrencySwitcher: true, autoCashEnabled: true, autoCashOpenEnabled: true, autoCashCloseEnabled: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true, businessHours: true, specialHours: true, onboardingCompleted: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, whatsappEverConnected: true },
     });
 
     const currencyTouched =

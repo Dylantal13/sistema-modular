@@ -9,6 +9,7 @@ import { Boom } from '@hapi/boom';
 import { join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 import pino from 'pino';
+import { prisma } from '../lib/prisma';
 
 const SESSIONS_DIR = join(__dirname, '..', '..', 'whatsapp_sessions');
 const logger = pino({ level: 'silent' });
@@ -138,6 +139,10 @@ async function connectTenant(tenantId: string): Promise<{ qr: string | null; sta
         session.qr = null;
         session.reconnectAttempts = 0;
         session.lastError = null;
+        // Desbloqueo permanente de Tienda Online (una sola vez, sobrevive a desconexiones futuras)
+        prisma.tenant
+          .update({ where: { id: tenantId }, data: { whatsappEverConnected: true } })
+          .catch(() => {});
         const phoneFile = join(authDir, 'phone.txt');
         try {
           const phone = sock.user?.id?.split(':')[0] || null;
@@ -378,6 +383,27 @@ export function getWhatsAppStatus(tenantId: string): {
     qrGeneratedAt: session.qrGeneratedAt,
     lastError: session.lastError,
   };
+}
+
+/**
+ * Devuelve true si el comercio ya cumplió al menos una vez con la vinculación de WhatsApp
+ * (bot conectado actualmente, sesión guardada en disco, conectado alguna vez en el pasado, o avisos de pedidos configurados).
+ * Así una desconexión temporal de WhatsApp nunca vuelve a bloquear la Tienda Online.
+ */
+export function isStoreWhatsappUnlocked(
+  tenantId: string,
+  tenant: {
+    whatsappEverConnected?: boolean | null;
+    orderNotifyWhatsappEnabled?: boolean | null;
+    orderNotifyWhatsappPhones?: string[] | null;
+  } | null | undefined,
+): boolean {
+  if (!tenant) return false;
+  if (tenant.whatsappEverConnected) return true;
+  if (getWhatsAppStatus(tenantId).status === 'connected') return true;
+  if (hasSavedWhatsAppCredentials(tenantId)) return true;
+  if (tenant.orderNotifyWhatsappEnabled && (tenant.orderNotifyWhatsappPhones?.length ?? 0) > 0) return true;
+  return false;
 }
 
 export async function disconnectWhatsApp(tenantId: string): Promise<void> {
