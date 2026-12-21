@@ -223,8 +223,8 @@ router.get('/:slug/availability', async (req: Request, res: Response) => {
     const configuredMax = bCfg.maxConcurrentBookings && bCfg.maxConcurrentBookings >= 1 ? bCfg.maxConcurrentBookings : null;
     const capacity = userId ? 1 : (configuredMax ?? Math.max(1, staffCount));
     const stepMin =
-      bCfg.slotIntervalMin && [15, 20, 30, 45, 60].includes(bCfg.slotIntervalMin)
-        ? bCfg.slotIntervalMin
+      bCfg.slotIntervalMin && bCfg.slotIntervalMin >= 5 && bCfg.slotIntervalMin <= 180
+        ? Math.round(bCfg.slotIntervalMin)
         : durationMin >= 30 && durationMin % 30 === 0
           ? 30
           : 15;

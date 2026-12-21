@@ -378,9 +378,8 @@ export default function OnlineStorePage() {
   };
 
   const isLight = theme === 'LIGHT';
-  // En Modo Claro usamos un índigo vibrante (#4f46e5) si el comercio no definió color propio,
-  // y calculamos automáticamente texto blanco u oscuro según la luminancia para garantizar contraste siempre.
-  const rawTenantHex = data?.tenant.menuAccentColor || data?.tenant.themeAccentColor || null;
+  // Usa automáticamente el color del sistema (themeAccentColor); si no hay uno configurado, índigo vibrante en Claro o dorado en Oscuro
+  const rawTenantHex = data?.tenant.themeAccentColor || data?.tenant.menuAccentColor || null;
   const accentHex = rawTenantHex || (isLight ? '#4f46e5' : '#f5ba46');
   const accentTextHex = isHexDark(accentHex) ? '#ffffff' : '#0f172a';
   const primaryBtnStyle: React.CSSProperties = { backgroundColor: accentHex, color: accentTextHex };

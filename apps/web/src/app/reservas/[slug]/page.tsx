@@ -213,7 +213,7 @@ export default function PublicBookingPage() {
     return cells;
   }, [viewMonth, todayStr, tenant?.businessHours]);
 
-  const accentHex = tenant?.themeAccentColor || tenant?.menuAccentColor || null;
+  const accentHex = tenant?.themeAccentColor || null;
   const accentStyle = useMemo(
     () => computeThemeAccentCssVars(accentHex, publicTheme === 'LIGHT') as React.CSSProperties,
     [accentHex, publicTheme],

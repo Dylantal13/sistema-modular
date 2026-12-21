@@ -388,7 +388,7 @@ const updateTenantSelfSchema = z.object({
     })).max(20).optional(),
   }).nullable().optional(),
   bookingConfig: z.object({
-    slotIntervalMin: z.number().int().min(15).max(60).optional(),
+    slotIntervalMin: z.number().int().min(5).max(180).optional(),
     maxConcurrentBookings: z.number().int().min(1).max(50).optional(),
   }).nullable().optional(),
   onboardingCompleted: z.boolean().optional(),

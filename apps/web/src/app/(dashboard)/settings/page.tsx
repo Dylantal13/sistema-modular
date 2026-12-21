@@ -21,7 +21,6 @@ import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
 import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
 import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
 import DeliveryConfigCard from '@/components/settings/DeliveryConfigCard';
-import BookingConfigCard from '@/components/settings/BookingConfigCard';
 import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
 import LinkedDevicesCard from '@/components/settings/LinkedDevicesCard';
 import HardwareOperationsCard from '@/components/settings/HardwareOperationsCard';
@@ -1617,9 +1616,7 @@ export default function SettingsPage() {
               </div>
             )}
 
-            {showDeliveryModes && <DeliveryConfigCard />}
-
-            {activeProfile !== 'GASTRONOMY' && <BookingConfigCard />}
+            {activeProfile === 'GASTRONOMY' && <DeliveryConfigCard />}
 
             {/* Catálogo del POS / Insumos e Inventario + Turnos en el POS directo en Rubro y Perfil Operativo */}
             <div className="space-y-3">

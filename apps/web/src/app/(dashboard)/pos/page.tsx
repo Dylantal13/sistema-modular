@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -1562,35 +1562,71 @@ export default function POSPage() {
             )}
           </div>
 
-          {/* Category tabs — scrollable horizontal */}
-          <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-            <button
-              onClick={() => setActiveCategoryId('all')}
-              className={clsx(
-                'flex-shrink-0 px-3 rounded-lg font-medium transition-all border',
-                isTabletMode ? 'min-h-[44px] px-4 text-sm font-bold' : 'py-1.5 text-xs',
-                activeCategoryId === 'all'
-                  ? 'bg-gold/15 border-gold/35 text-gold'
-                  : 'bg-navy-light border-gold/10 text-ivory/40 hover:text-ivory/70',
-              )}
-            >
-              Todos ({products.filter(p => p.isActive).length})
-            </button>
-            {categories.map((cat) => (
+          {/* Category tabs — scrollable horizontal con flechas y rueda del mouse */}
+          <div className="flex items-center gap-1">
+            {categories.length > 3 && (
               <button
-                key={cat.id}
-                onClick={() => setActiveCategoryId(cat.id)}
+                type="button"
+                aria-label="Desplazar categorías a la izquierda"
+                onClick={() => {
+                  const el = document.getElementById('pos-category-strip');
+                  if (el) el.scrollBy({ left: -220, behavior: 'smooth' });
+                }}
+                className="flex-shrink-0 p-1.5 rounded-lg bg-navy-light border border-gold/15 text-ivory/50 hover:text-gold transition-colors"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <div
+              id="pos-category-strip"
+              onWheel={(e) => {
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                  e.currentTarget.scrollLeft += e.deltaY;
+                }
+              }}
+              className="flex-1 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            >
+              <button
+                onClick={() => setActiveCategoryId('all')}
                 className={clsx(
-                  'flex-shrink-0 px-3 rounded-lg font-medium transition-all border',
+                  'flex-shrink-0 px-3 rounded-lg font-medium transition-all border whitespace-nowrap',
                   isTabletMode ? 'min-h-[44px] px-4 text-sm font-bold' : 'py-1.5 text-xs',
-                  activeCategoryId === cat.id
+                  activeCategoryId === 'all'
                     ? 'bg-gold/15 border-gold/35 text-gold'
                     : 'bg-navy-light border-gold/10 text-ivory/40 hover:text-ivory/70',
                 )}
               >
-                {cat.name} ({cat._count.products})
+                Todos ({products.filter(p => p.isActive).length})
               </button>
-            ))}
+              {categories.map((cat) => (
+                <button
+                  key={cat.id}
+                  onClick={() => setActiveCategoryId(cat.id)}
+                  className={clsx(
+                    'flex-shrink-0 px-3 rounded-lg font-medium transition-all border whitespace-nowrap',
+                    isTabletMode ? 'min-h-[44px] px-4 text-sm font-bold' : 'py-1.5 text-xs',
+                    activeCategoryId === cat.id
+                      ? 'bg-gold/15 border-gold/35 text-gold'
+                      : 'bg-navy-light border-gold/10 text-ivory/40 hover:text-ivory/70',
+                  )}
+                >
+                  {cat.name} ({cat._count.products})
+                </button>
+              ))}
+            </div>
+            {categories.length > 3 && (
+              <button
+                type="button"
+                aria-label="Desplazar categorías a la derecha"
+                onClick={() => {
+                  const el = document.getElementById('pos-category-strip');
+                  if (el) el.scrollBy({ left: 220, behavior: 'smooth' });
+                }}
+                className="flex-shrink-0 p-1.5 rounded-lg bg-navy-light border border-gold/15 text-ivory/50 hover:text-gold transition-colors"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -1670,23 +1706,27 @@ export default function POSPage() {
                       const tags = product.menuTags ?? [];
                       if (!product.category && extraCats.length === 0 && tags.length === 0) return null;
                       return (
-                        <div className="flex items-center gap-1 flex-wrap mb-2.5">
+                        <div className={clsx('flex items-center gap-1 overflow-hidden mb-2.5', inCart && !isOutOfStock && 'pr-7')}>
                           {product.category && (
-                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${cs}`}>
-                              <Tag className="w-2.5 h-2.5" />
-                              {product.category.name}
+                            <span
+                              title={product.category.name}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border max-w-full min-w-0 whitespace-nowrap ${cs}`}
+                            >
+                              <Tag className="w-2.5 h-2.5 flex-shrink-0" />
+                              <span className="truncate">{product.category.name}</span>
                             </span>
                           )}
-                          {extraCats.map((cat) => (
+                          {extraCats.slice(0, 1).map((cat) => (
                             <span
                               key={cat.id}
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${getCategoryBadgeClasses(cat.name)}`}
+                              title={cat.name}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border max-w-[110px] min-w-0 whitespace-nowrap ${getCategoryBadgeClasses(cat.name)}`}
                             >
-                              <Tag className="w-2.5 h-2.5" />
-                              {cat.name}
+                              <Tag className="w-2.5 h-2.5 flex-shrink-0" />
+                              <span className="truncate">{cat.name}</span>
                             </span>
                           ))}
-                          {tags.map((tag) => (
+                          {tags.slice(0, 1).map((tag) => (
                             <ProductTagBadge key={tag} tag={tag} size="sm" />
                           ))}
                         </div>

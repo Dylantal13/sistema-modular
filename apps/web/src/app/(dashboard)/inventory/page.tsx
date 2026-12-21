@@ -836,59 +836,50 @@ export default function InventoryPage() {
                   </div>
                 </div>
 
-                {/* Foto del producto / servicio con recortador 4:3 */}
-                <div className="rounded-2xl bg-white/[0.03] border border-ivory/10 p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <label className="block text-xs font-medium text-ivory/60 uppercase tracking-wide">Foto (visible en POS)</label>
-                    <span className="px-2 py-0.5 rounded-md bg-gold/12 border border-gold/25 text-gold text-[10px] font-semibold">
-                      Recomendado: 800 × 600 px (4:3)
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="w-28 aspect-[4/3] rounded-xl bg-navy-light border border-ivory/15 overflow-hidden flex items-center justify-center flex-shrink-0">
+                {/* Foto compacta del producto / servicio con recortador 4:3 */}
+                <div className="rounded-2xl bg-white/[0.03] border border-ivory/10 p-2.5 space-y-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-16 aspect-[4/3] rounded-xl bg-navy-light border border-ivory/15 overflow-hidden flex items-center justify-center flex-shrink-0">
                       {form.imageUrl ? (
                         <img src={form.imageUrl} alt="Vista previa" className="w-full h-full object-cover" />
                       ) : (
-                        <Package className="w-6 h-6 text-ivory/25" />
+                        <Package className="w-5 h-5 text-ivory/25" />
                       )}
                     </div>
-                    <div className="flex-1 min-w-0 space-y-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold cursor-pointer transition-colors">
-                          <Upload className="w-3.5 h-3.5" /> Subir y recortar
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-[11px] font-semibold text-gold cursor-pointer transition-colors">
+                          <Upload className="w-3 h-3" /> Subir y recortar
                           <input type="file" accept="image/*" onChange={handleProductPhotoUpload} className="hidden" />
                         </label>
                         {form.imageUrl && (
-                          <>
+                          <div className="flex items-center gap-1">
                             <button
                               type="button"
                               onClick={() => setCropSrc(form.imageUrl)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/80"
                             >
                               <Crop className="w-3 h-3 text-gold" /> Recortar
                             </button>
                             <button
                               type="button"
                               onClick={() => setForm((f) => ({ ...f, imageUrl: '' }))}
-                              className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400"
+                              className="p-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400"
                               title="Quitar foto"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3 h-3" />
                             </button>
-                          </>
+                          </div>
                         )}
                       </div>
-                      <p className="text-[11px] leading-snug text-ivory/45">
-                        Se actualiza en tiempo real en tu catálogo y POS.
-                      </p>
+                      <input
+                        value={form.imageUrl.startsWith('data:') ? '' : form.imageUrl}
+                        onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))}
+                        placeholder="O pegá una URL de imagen (https://...)"
+                        className="w-full bg-navy-light border border-gold/15 text-ivory placeholder-ivory/25 text-[11px] leading-normal rounded-lg px-2.5 py-1.5 outline-none focus:border-gold/50"
+                      />
                     </div>
                   </div>
-                  <input
-                    value={form.imageUrl.startsWith('data:') ? '' : form.imageUrl}
-                    onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))}
-                    placeholder="O pegá una URL de imagen (https://...)"
-                    className="w-full bg-navy-light border border-gold/15 text-ivory placeholder-ivory/25 text-xs leading-normal rounded-xl px-3 py-2 outline-none focus:border-gold/50"
-                  />
                 </div>
 
                 {/* Name + SKU (SKU oculto cuando es Servicio) */}
@@ -1022,21 +1013,10 @@ export default function InventoryPage() {
                   )}
                 </div>
 
-                {/* Description */}
-                <div>
-                  <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">Descripción</label>
-                  <textarea
-                    value={form.description}
-                    onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                    rows={2}
-                    className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2 outline-none focus:border-gold/50 transition-colors resize-none"
-                    placeholder="Descripción opcional..."
-                  />
-                </div>
               </div>
 
-              {/* ── COLUMNA DERECHA: Clasificación comercial, Categorías y Etiquetas ── */}
-              <div className="space-y-4">
+              {/* ── COLUMNA DERECHA: Clasificación comercial, Categorías, Etiquetas y Descripción ── */}
+              <div className="space-y-3">
                 {/* Destino: Producto de Venta vs Insumo Interno (en Gastronomía siempre es Insumo Interno) */}
                 {!isGastroSuppliesOnly ? (
                   <div>
@@ -1346,9 +1326,25 @@ export default function InventoryPage() {
                         onChange={(e) => setForm((f) => ({ ...f, isPromo: e.target.checked }))}
                         className="accent-gold"
                       />
-                      <span>Marcar como <b>{tenant?.menuPromoTitle || 'Promoción'}</b> (arriba de la Carta)</span>
+                      <span>
+                        {isGastroSuppliesOnly
+                          ? <>Marcar como <b>{tenant?.menuPromoTitle || 'Promoción'}</b> (arriba de la Carta)</>
+                          : <>Destacar en <b>Promociones / Tienda Online</b></>}
+                      </span>
                     </label>
                   )}
+                </div>
+
+                {/* Descripción compacta en columna derecha para balancear ambos lados en 1 viewport */}
+                <div>
+                  <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">Descripción</label>
+                  <textarea
+                    value={form.description}
+                    onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                    rows={2}
+                    className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-xs rounded-xl px-3 py-2 outline-none focus:border-gold/50 transition-colors resize-none"
+                    placeholder="Descripción opcional..."
+                  />
                 </div>
               </div>
             </div>

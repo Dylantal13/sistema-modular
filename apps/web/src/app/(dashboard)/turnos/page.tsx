@@ -347,9 +347,9 @@ export default function AppointmentsPage() {
       </div>
 
       {/* Calendario mensual minimalista (izq.) + Panel de turnos del día (der.) en 1 viewport */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
         {/* Columna izquierda: Calendario mensual minimalista */}
-        <div className="lg:col-span-8 bg-navy-light border border-ivory/10 rounded-2xl p-4 flex flex-col gap-3">
+        <div className="lg:col-span-8 bg-navy-light border border-ivory/10 rounded-2xl p-3.5 flex flex-col gap-2.5">
           {/* Header del mes */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -389,7 +389,7 @@ export default function AppointmentsPage() {
           </div>
 
           {/* Cabecera LUN..DOM */}
-          <div className="grid grid-cols-7 gap-2">
+          <div className="grid grid-cols-7 gap-1.5">
             {['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'].map((d) => (
               <div key={d} className="text-center text-[10px] font-bold tracking-wider text-ivory/40">
                 {d}
@@ -399,11 +399,11 @@ export default function AppointmentsPage() {
 
           {/* Celdas del mes */}
           {loading ? (
-            <div className="flex items-center justify-center py-24">
+            <div className="flex items-center justify-center py-20">
               <Loader2 className="w-7 h-7 text-gold animate-spin" />
             </div>
           ) : (
-            <div className="grid grid-cols-7 gap-2 flex-1">
+            <div className="grid grid-cols-7 gap-1.5 flex-1">
               {monthGridDays.map((cell) => {
                 const dayApps = (appointmentsByDay.get(cell.iso) ?? []).filter((a) => a.status !== 'cancelled');
                 const isToday = cell.iso === todayIso;
@@ -414,7 +414,7 @@ export default function AppointmentsPage() {
                     type="button"
                     onClick={() => setSelectedDate(cell.iso)}
                     className={clsx(
-                      'min-h-[68px] sm:min-h-[78px] rounded-xl p-2 border text-left flex flex-col justify-between transition-all',
+                      'min-h-[54px] sm:min-h-[60px] rounded-xl p-1.5 border text-left flex flex-col justify-between transition-all',
                       isSelected
                         ? 'bg-gold/12 border-gold/70 shadow-sm'
                         : isToday
@@ -469,7 +469,7 @@ export default function AppointmentsPage() {
         </div>
 
         {/* Columna derecha: Detalle de turnos del día seleccionado */}
-        <div className="lg:col-span-4 bg-navy-light border border-ivory/10 rounded-2xl p-4 flex flex-col justify-between gap-3 max-h-[560px]">
+        <div className="lg:col-span-4 bg-navy-light border border-ivory/10 rounded-2xl p-3.5 flex flex-col justify-between gap-2.5 max-h-[465px]">
           <div className="flex items-start justify-between gap-2 pb-3 border-b border-ivory/10">
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Agenda del día</p>

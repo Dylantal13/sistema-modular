@@ -42,6 +42,15 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2026-12-21
+
+### `refactor(ux/minimal)` (00:25) — Paquete integral de minimalismo y 1-viewport: /ecommerce en pestañas, Agenda editable a mano, POS sin solapamiento, /turnos e Inventario compactos
+- **Tienda Online `/ecommerce` minimalista en 1 viewport (`apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `settings/page.tsx`):** Reemplazadas las 3 cajas apiladas y botones duplicados por un solo contenedor con **3 pestañas (`Envíos y Pagos` | `Diseño` | `Integraciones`)**, removiendo además los bloques duplicados de *Envíos* y *Agenda* en *Configuración → Rubro y Perfil Operativo* para Comercio/Servicios.
+- **Agenda simplificada y editable a mano (`BookingConfigCard.tsx`, `auth.routes.ts`, `public-booking.routes.ts`, `tienda/[slug]/page.tsx`, `reservas/[slug]/page.tsx`):** *Cada cuánto son los turnos* pasa a input numérico libre (`5` a `180` min) con `data-vk-inline="true"`, *Turnos simultáneos por horario* sin texto entre paréntesis, removidos *Tema de la web pública* y *Color de acento* (heredan automáticamente el color del sistema `themeAccentColor` y las webs públicas mantienen su propio toggle sol/luna).
+- **POS más limpio y navegable (`apps/web/src/app/(dashboard)/pos/page.tsx`):** Etiquetas de categoría en tarjetas forzadas a **1 sola línea** (`truncate whitespace-nowrap`) con espacio reservado (`pr-7`) para que el badge de cantidad en carrito nunca se superponga; barra de categorías con flechas `<` / `>` y desplazamiento horizontal con la rueda del mouse.
+- **`/turnos` y modal *Nuevo producto* en 1 viewport (`turnos/page.tsx`, `inventory/page.tsx`):** Celdas del calendario mensual y panel *Agenda del día* compactados para entrar en 1 viewport; en el modal de Inventario se compactó el bloque de Foto, se movió Descripción a la columna derecha y se cambió *"arriba de la Carta"* por *"Destacar en Promociones / Tienda Online"* para Comercio/Servicios.
+- **Archivos:** `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/public-booking.routes.ts`, `apps/web/src/components/settings/BookingConfigCard.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/turnos/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/web/src/app/reservas/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ## 2026-12-20
 
 ### `style(storefront/contrast)` (23:59) — Paleta vibrante (índigo por defecto) y contraste automático WCAG AA+ en Modo Claro de `/tienda/[slug]`
