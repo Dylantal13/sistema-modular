@@ -683,7 +683,7 @@ export default function AppointmentsPage() {
               </div>
 
               {/* Hora de inicio + Duración */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className={`grid grid-cols-2 gap-2 ${employees.length <= 1 ? 'sm:col-span-2' : ''}`}>
                 <div>
                   <label className="block text-xs font-semibold text-ivory/65 mb-1">Hora inicio *</label>
                   <input
@@ -708,21 +708,23 @@ export default function AppointmentsPage() {
                 </div>
               </div>
 
-              {/* Profesional / Empleado asignado */}
-              <div>
-                <label className="block text-xs font-semibold text-ivory/65 mb-1">Profesional (opcional)</label>
-                <CustomSelect
-                  value={form.userId}
-                  onChange={(val) => setForm((f) => ({ ...f, userId: val }))}
-                  placeholder="Sin asignar"
-                  allowClear
-                  options={employees.map((e) => ({
-                    value: e.id,
-                    label: e.name,
-                    sublabel: e.role === 'ADMIN' ? 'Administrador' : 'Empleado',
-                  }))}
-                />
-              </div>
+              {/* Profesional / Empleado asignado (solo si hay más de 1 usuario/empleado cargado) */}
+              {employees.length > 1 && (
+                <div>
+                  <label className="block text-xs font-semibold text-ivory/65 mb-1">Profesional (opcional)</label>
+                  <CustomSelect
+                    value={form.userId}
+                    onChange={(val) => setForm((f) => ({ ...f, userId: val }))}
+                    placeholder="Sin asignar"
+                    allowClear
+                    options={employees.map((e) => ({
+                      value: e.id,
+                      label: e.name,
+                      sublabel: e.role === 'ADMIN' ? 'Administrador' : 'Empleado',
+                    }))}
+                  />
+                </div>
+              )}
             </div>
 
             {/* Checkbox opcional: Incluir servicio de Inventario */}

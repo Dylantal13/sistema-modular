@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `fix(turnos)` (14:32) — Ocultar selector de Profesional cuando hay un solo usuario cargado
+- **Modal de turnos más limpio (`apps/web/src/app/(dashboard)/turnos/page.tsx`):** El campo *Profesional (opcional)* solo se muestra cuando el comercio tiene más de 1 usuario/empleado (`employees.length > 1`); si hay un solo usuario, desaparece y la fila de *Hora inicio + Duración* ocupa el ancho completo sin dejar huecos.
+- **Archivos:** `apps/web/src/app/(dashboard)/turnos/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(demo)` (14:31) — Demo Comercio & Servicios siempre en Plan PRO tras cada deploy (sin revertir a PLUS)
 - **Fix de regresión en reinicios (`apps/api/src/services/demo-seed.service.ts`):** Actualizado `demo-ferreteria` en `DEMOS` de `tier: 'PLUS'` / `"Ferretería El Tornillo"` a `tier: 'PRO'` / `"Comercio & Servicios Demo"` con `disabledModules: ['hasTables', 'hasMenu']`, evitando que `syncExistingVerticalDemos()` al iniciar la API volviera a bajar la demo a Plan Plus o apagara Turnos/Pedidos. Además renombra el usuario residual `"Admin Ferretería El Tornillo"` a `"Admin Comercio & Servicios"` y deja de pisar `menuSubtitle` en cada arranque.
 - **Archivos:** `apps/api/src/services/demo-seed.service.ts`, `CHANGELOG.md`.
