@@ -235,10 +235,11 @@ export default function PublicBookingPage() {
     return cells;
   }, [viewMonth, todayStr, tenant?.businessHours]);
 
-  // Horarios agrupados en Mañana / Tarde para escaneo visual instantáneo
+  // Horarios disponibles agrupados en Mañana / Tarde (los ocupados o pasados desaparecen automáticamente)
   const groupedSlots = useMemo(() => {
-    const morning = slots.filter((s) => parseInt(s.time.slice(0, 2), 10) < 13);
-    const afternoon = slots.filter((s) => parseInt(s.time.slice(0, 2), 10) >= 13);
+    const avail = slots.filter((s) => s.available);
+    const morning = avail.filter((s) => parseInt(s.time.slice(0, 2), 10) < 13);
+    const afternoon = avail.filter((s) => parseInt(s.time.slice(0, 2), 10) >= 13);
     return { morning, afternoon };
   }, [slots]);
 
@@ -624,7 +625,7 @@ export default function PublicBookingPage() {
                     )}
                     <div className="flex items-center justify-between gap-2">
                       <span className="opacity-60">Fecha</span>
-                      <span className="font-semibold capitalize">
+                      <span className={`font-semibold ${selectedDate ? 'capitalize' : ''}`}>
                         {selectedDate ? formatShortDate(selectedDate) : 'Sin elegir'}
                       </span>
                     </div>
@@ -1125,14 +1126,21 @@ export default function PublicBookingPage() {
         )}
       </main>
 
-      {/* Footer con link centralizado a Prisma POS */}
-      <footer className={`py-4 text-center text-[11px] ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
-        Agenda online con{' '}
+      {/* Footer con alto contraste y link directo a Prisma POS */}
+      <footer
+        className={`py-4 text-center text-xs border-t ${
+          isLight
+            ? 'bg-white/80 border-slate-200/80 text-slate-700'
+            : 'bg-[#0f1626]/80 border-white/10 text-slate-300'
+        }`}
+      >
+        Agenda online impulsada por{' '}
         <a
           href={SITE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className={`font-bold hover:underline ${isLight ? 'text-slate-600' : 'text-slate-300'}`}
+          style={{ color: accentTextColor }}
+          className="font-extrabold underline underline-offset-2 hover:opacity-80 transition-opacity"
         >
           {SITE_NAME}
         </a>

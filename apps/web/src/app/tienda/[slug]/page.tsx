@@ -912,13 +912,14 @@ export default function OnlineStorePage() {
               </span>
             )}
           </div>
-          <span className="opacity-70">
+          <span className={isLight ? 'text-slate-700 font-medium' : 'text-slate-300 font-medium'}>
             Tienda creada con{' '}
             <a
               href={SITE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-bold underline-offset-2 hover:underline"
+              style={{ color: accentHex }}
+              className="font-extrabold underline underline-offset-2 hover:opacity-80 transition-opacity"
             >
               {SITE_NAME}
             </a>

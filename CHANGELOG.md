@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `fix(reservas/tienda)` (14:38) — Horarios llenos desaparecen automáticamente y footer con alto contraste y link directo a Prisma POS
+- **Disponibilidad dinámica limpia (`apps/web/src/app/reservas/[slug]/page.tsx`):** Los horarios que ya alcanzaron el cupo de `maxConcurrentBookings` o que ya pasaron en el día ahora desaparecen directamente de la grilla Mañana/Tarde (en lugar de quedar tachados), mostrando solo turnos realmente disponibles.
+- **Footer con alto contraste (`apps/web/src/app/reservas/[slug]/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`):** Mejorado el contraste del texto y del enlace subrayado en color de acento hacia `SITE_URL` (`Prisma POS`) en Modo Claro y Oscuro.
+- **Archivos:** `apps/web/src/app/reservas/[slug]/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(ecommerce/booking)` (14:34) — Ocultar Tienda en `/reservas/[slug]` y bloquear `/tienda/[slug]` si no tiene avisos por WhatsApp configurados
 - **Consistencia pública del requisito de WhatsApp (`apps/api/src/routes/public-booking.routes.ts`, `apps/api/src/routes/menu.routes.ts`):**
   - En `GET /api/public-booking/:slug`, `hasOnlineStore` ahora exige `orderNotifyWhatsappEnabled && orderNotifyWhatsappPhones.length > 0` (sin exponer los números internos), ocultando el switcher **Tienda | Turnos** en `/reservas/[slug]` cuando el comercio aún no configuró WhatsApp.
