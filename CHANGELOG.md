@@ -44,6 +44,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `fix(ecommerce/booking)` (14:34) — Ocultar Tienda en `/reservas/[slug]` y bloquear `/tienda/[slug]` si no tiene avisos por WhatsApp configurados
+- **Consistencia pública del requisito de WhatsApp (`apps/api/src/routes/public-booking.routes.ts`, `apps/api/src/routes/menu.routes.ts`):**
+  - En `GET /api/public-booking/:slug`, `hasOnlineStore` ahora exige `orderNotifyWhatsappEnabled && orderNotifyWhatsappPhones.length > 0` (sin exponer los números internos), ocultando el switcher **Tienda | Turnos** en `/reservas/[slug]` cuando el comercio aún no configuró WhatsApp.
+  - En `GET /api/menu/public/:slug` y `POST /api/menu/public/:slug/orders`, los comercios no gastronómicos sin `hasEcommerce` activo o sin avisos por WhatsApp configurados devuelven `404`/`403` para que `/tienda/[slug]` tampoco sea accesible por enlace directo.
+- **Archivos:** `apps/api/src/routes/public-booking.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `CHANGELOG.md`.
+
 ### `fix(turnos)` (14:32) — Ocultar selector de Profesional cuando hay un solo usuario cargado
 - **Modal de turnos más limpio (`apps/web/src/app/(dashboard)/turnos/page.tsx`):** El campo *Profesional (opcional)* solo se muestra cuando el comercio tiene más de 1 usuario/empleado (`employees.length > 1`); si hay un solo usuario, desaparece y la fila de *Hora inicio + Duración* ocupa el ancho completo sin dejar huecos.
 - **Archivos:** `apps/web/src/app/(dashboard)/turnos/page.tsx`, `CHANGELOG.md`.

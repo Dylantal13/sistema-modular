@@ -109,6 +109,8 @@ router.get('/:slug', async (req: Request, res: Response) => {
         businessHours: true,
         bookingConfig: true,
         disabledModules: true,
+        orderNotifyWhatsappEnabled: true,
+        orderNotifyWhatsappPhones: true,
       },
     });
     if (!tenant || !tenant.isActive) {
@@ -133,14 +135,20 @@ router.get('/:slug', async (req: Request, res: Response) => {
 
     const normalizedHours = normalizeBusinessHours(tenant.businessHours as BusinessHoursMap | null);
     const bCfg = (tenant.bookingConfig ?? {}) as BookingConfigShape;
+    const whatsappNotifyReady = Boolean(
+      tenant.orderNotifyWhatsappEnabled && (tenant.orderNotifyWhatsappPhones?.length ?? 0) > 0,
+    );
     const hasOnlineStore = Boolean(
       tenant.businessProfile !== 'GASTRONOMY' &&
-      !(tenant.disabledModules ?? []).includes('hasEcommerce'),
+      !(tenant.disabledModules ?? []).includes('hasEcommerce') &&
+      whatsappNotifyReady,
     );
+
+    const { orderNotifyWhatsappEnabled: _waEn, orderNotifyWhatsappPhones: _waPh, ...publicTenant } = tenant;
 
     res.json({
       tenant: {
-        ...tenant,
+        ...publicTenant,
         businessHours: normalizedHours,
         bookingConfig: {
           slotIntervalMin: bCfg.slotIntervalMin ?? 30,

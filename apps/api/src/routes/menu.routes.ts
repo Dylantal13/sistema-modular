@@ -48,6 +48,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         menuSortMode: true, menuHoursEnabled: true, menuOrderCutoffMinutes: true,
         multiCurrencyEnabled: true, publicCurrencySwitcher: true, usdRateMode: true, usdRateValue: true, eurRateValue: true,
         mpPointEnabled: true, mpAccessTokenEnc: true,
+        orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true,
         businessHours: true,
         subscription: { select: { plan: true, hasOnlineOrders: true } },
       },
@@ -55,6 +56,18 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Carta no encontrada' });
       return;
+    }
+
+    // Para Tienda Online (Comercio / Servicios), exigir que tenga el módulo activo y avisos por WhatsApp configurados
+    if (tenant.businessProfile !== 'GASTRONOMY') {
+      const storeEnabled = !(tenant.disabledModules ?? []).includes('hasEcommerce');
+      const waReady = Boolean(
+        tenant.orderNotifyWhatsappEnabled && (tenant.orderNotifyWhatsappPhones?.length ?? 0) > 0,
+      );
+      if (!storeEnabled || !waReady) {
+        res.status(404).json({ error: 'Esta tienda online todavía no está habilitada.' });
+        return;
+      }
     }
 
     // Si el selector público de moneda está activo y aún no hay cotización en caché, sincronizarla al vuelo
@@ -346,6 +359,14 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
     });
     if (!tenant || !tenant.isActive) {
       res.status(404).json({ error: 'Comercio no encontrado' });
+      return;
+    }
+
+    if (
+      tenant.businessProfile !== 'GASTRONOMY' &&
+      (!tenant.orderNotifyWhatsappEnabled || (tenant.orderNotifyWhatsappPhones?.length ?? 0) === 0)
+    ) {
+      res.status(403).json({ error: 'Esta tienda online todavía no tiene habilitados los pedidos.' });
       return;
     }
 
