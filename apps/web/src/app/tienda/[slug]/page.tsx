@@ -93,6 +93,17 @@ const COUNTRY_CODES = [
 const fmtARS = (n: number | string) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(n));
 
+/** Determina si un hex es oscuro para garantizar texto blanco (#fff) o oscuro (#0f172a) con contraste WCAG AA+ */
+function isHexDark(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return true;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum < 0.62;
+}
+
 function getPromo(p: StoreProduct, promos: StorePromotion[]): { pct: number; finalPrice: number; basePrice: number } | null {
   const basePrice = Number(p.price);
   let best = 0;
@@ -367,7 +378,12 @@ export default function OnlineStorePage() {
   };
 
   const isLight = theme === 'LIGHT';
-  const accentHex = data?.tenant.menuAccentColor || data?.tenant.themeAccentColor || '#111827';
+  // En Modo Claro usamos un índigo vibrante (#4f46e5) si el comercio no definió color propio,
+  // y calculamos automáticamente texto blanco u oscuro según la luminancia para garantizar contraste siempre.
+  const rawTenantHex = data?.tenant.menuAccentColor || data?.tenant.themeAccentColor || null;
+  const accentHex = rawTenantHex || (isLight ? '#4f46e5' : '#f5ba46');
+  const accentTextHex = isHexDark(accentHex) ? '#ffffff' : '#0f172a';
+  const primaryBtnStyle: React.CSSProperties = { backgroundColor: accentHex, color: accentTextHex };
   const accentStyle = useMemo(
     () => computeThemeAccentCssVars(accentHex, isLight) as React.CSSProperties,
     [accentHex, isLight],
@@ -447,7 +463,7 @@ export default function OnlineStorePage() {
           <div className="flex items-center gap-2 flex-shrink-0">
             {data.tenant.hasBooking && (
               <div className={`hidden sm:inline-flex p-0.5 rounded-full border text-xs font-bold ${isLight ? 'bg-slate-100 border-slate-200' : 'bg-white/5 border-white/10'}`}>
-                <span className="px-3 py-1 rounded-full bg-gold text-navy">Tienda</span>
+                <span style={primaryBtnStyle} className="px-3 py-1 rounded-full shadow-xs">Tienda</span>
                 <a
                   href={`/reservas/${encodeURIComponent(slug)}`}
                   className={`px-3 py-1 rounded-full transition-colors ${isLight ? 'text-slate-600 hover:text-slate-900' : 'text-white/70 hover:text-white'}`}
@@ -471,12 +487,13 @@ export default function OnlineStorePage() {
             <button
               type="button"
               onClick={() => { setCheckoutStep('CART'); setCartOpen(true); }}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-gold hover:bg-gold-light text-navy font-extrabold text-xs sm:text-sm shadow-sm transition-all active:scale-95"
+              style={primaryBtnStyle}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full font-extrabold text-xs sm:text-sm shadow-md transition-all hover:opacity-95 active:scale-95"
             >
               <ShoppingBag className="w-4 h-4" />
               <span className="tabular-nums">{cartCount}</span>
               {cartSubtotal > 0 && (
-                <span className="hidden sm:inline border-l border-navy/20 pl-2 tabular-nums">
+                <span className="hidden sm:inline border-l border-current/25 pl-2 tabular-nums">
                   {fmtARS(cartSubtotal)}
                 </span>
               )}
@@ -577,28 +594,30 @@ export default function OnlineStorePage() {
             <button
               type="button"
               onClick={() => setSelectedCat('ALL')}
+              style={selectedCat === 'ALL' ? primaryBtnStyle : undefined}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
                 selectedCat === 'ALL'
-                  ? 'bg-gold text-navy font-bold'
+                  ? 'font-bold shadow-sm'
                   : isLight ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-white/5 text-white/75'
               }`}
             >
               <span>Todos los productos</span>
-              <span className="opacity-70 tabular-nums">{products.length}</span>
+              <span className="opacity-80 tabular-nums">{products.length}</span>
             </button>
             {categories.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCat(cat.id)}
+                style={selectedCat === cat.id ? primaryBtnStyle : undefined}
                 className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
                   selectedCat === cat.id
-                    ? 'bg-gold text-navy font-bold'
+                    ? 'font-bold shadow-sm'
                     : isLight ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-white/5 text-white/75'
                 }`}
               >
                 <span className="truncate">{cat.name}</span>
-                <span className="opacity-70 tabular-nums">{categoryCounts.get(cat.id) ?? 0}</span>
+                <span className="opacity-80 tabular-nums">{categoryCounts.get(cat.id) ?? 0}</span>
               </button>
             ))}
           </div>
@@ -627,9 +646,10 @@ export default function OnlineStorePage() {
             <button
               type="button"
               onClick={() => setSelectedCat('ALL')}
+              style={selectedCat === 'ALL' ? primaryBtnStyle : undefined}
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border ${
                 selectedCat === 'ALL'
-                  ? 'bg-gold text-navy border-gold'
+                  ? 'border-transparent shadow-sm'
                   : isLight ? 'bg-white border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-white/75'
               }`}
             >
@@ -640,9 +660,10 @@ export default function OnlineStorePage() {
                 key={c.id}
                 type="button"
                 onClick={() => setSelectedCat(c.id)}
+                style={selectedCat === c.id ? primaryBtnStyle : undefined}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border ${
                   selectedCat === c.id
-                    ? 'bg-gold text-navy border-gold'
+                    ? 'border-transparent shadow-sm'
                     : isLight ? 'bg-white border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-white/75'
                 }`}
               >
@@ -698,17 +719,29 @@ export default function OnlineStorePage() {
                       onClick={() => { setDetailProduct(p); setDetailQty(1); }}
                       className="relative block w-full text-left overflow-hidden"
                     >
-                      <MediaThumbnail
-                        src={p.imageUrl}
-                        alt={p.name}
-                        kind="product"
-                        aspect="4/3"
-                        className="w-full rounded-none group-hover:scale-[1.03] transition-transform duration-300"
-                        iconClassName="w-8 h-8"
-                      />
+                      {p.imageUrl ? (
+                        <MediaThumbnail
+                          src={p.imageUrl}
+                          alt={p.name}
+                          kind="product"
+                          aspect="4/3"
+                          className="w-full rounded-none group-hover:scale-[1.03] transition-transform duration-300"
+                          iconClassName="w-8 h-8"
+                        />
+                      ) : (
+                        <div
+                          className={`aspect-[4/3] w-full flex items-center justify-center transition-transform duration-300 group-hover:scale-[1.03] ${
+                            isLight
+                              ? 'bg-gradient-to-br from-slate-100 via-indigo-50/60 to-sky-50/70'
+                              : 'bg-gradient-to-br from-white/[0.06] to-white/[0.02]'
+                          }`}
+                        >
+                          <Package className={`w-9 h-9 ${isLight ? 'text-slate-400' : 'text-white/25'}`} />
+                        </div>
+                      )}
                       {promo && !soldOut && (
-                        <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold shadow">
-                          -{promo.pct}%
+                        <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold shadow-sm">
+                          -{promo.pct}% OFF
                         </span>
                       )}
                       {soldOut && (
@@ -777,7 +810,8 @@ export default function OnlineStorePage() {
                         <button
                           type="button"
                           onClick={() => addToCart(p, 1)}
-                          className="w-full py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-xs transition-colors"
+                          style={primaryBtnStyle}
+                          className="w-full py-2 rounded-xl font-extrabold text-xs shadow-sm transition-all hover:opacity-95 active:scale-[0.98]"
                         >
                           Agregar
                         </button>
@@ -901,7 +935,8 @@ export default function OnlineStorePage() {
                         setDetailProduct(null);
                         setCartOpen(true);
                       }}
-                      className="flex-1 py-3 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-xs sm:text-sm transition-colors"
+                      style={primaryBtnStyle}
+                      className="flex-1 py-3 rounded-xl font-extrabold text-xs sm:text-sm shadow-sm transition-opacity hover:opacity-95"
                     >
                       Agregar · {fmtARS(unitPrice * detailQty)}
                     </button>
@@ -987,7 +1022,8 @@ export default function OnlineStorePage() {
                   <button
                     type="button"
                     onClick={() => setCheckoutStep('FORM')}
-                    className="w-full py-3 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm inline-flex items-center justify-center gap-2"
+                    style={primaryBtnStyle}
+                    className="w-full py-3 rounded-xl font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-sm hover:opacity-95 transition-opacity"
                   >
                     Continuar al envío y pago <ArrowRight className="w-4 h-4" />
                   </button>
@@ -1004,9 +1040,10 @@ export default function OnlineStorePage() {
                           key={m}
                           type="button"
                           onClick={() => setOrderType(m)}
+                          style={orderType === m ? primaryBtnStyle : undefined}
                           className={`py-2.5 rounded-xl text-xs font-bold border transition-colors ${
                             orderType === m
-                              ? 'bg-gold text-navy border-gold'
+                              ? 'border-transparent shadow-sm'
                               : isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-white/5 border-white/10 text-white/70'
                           }`}
                         >
@@ -1188,7 +1225,8 @@ export default function OnlineStorePage() {
                     <button
                       type="submit"
                       disabled={submitting || belowMinOrder}
-                      className="flex-1 py-2.5 rounded-xl bg-gold hover:bg-gold-light disabled:opacity-45 text-navy font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5"
+                      style={primaryBtnStyle}
+                      className="flex-1 py-2.5 rounded-xl disabled:opacity-45 font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition-opacity"
                     >
                       {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                       {mpOnlineAvailable && paymentMethod === 'MERCADOPAGO' ? 'Generar QR Mercado Pago' : 'Confirmar pedido'}

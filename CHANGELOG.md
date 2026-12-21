@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `style(storefront/contrast)` (23:59) — Paleta vibrante (índigo por defecto) y contraste automático WCAG AA+ en Modo Claro de `/tienda/[slug]`
+- **Contraste automático y colores llamativos (`apps/web/src/app/tienda/[slug]/page.tsx`):** Reemplazado el fallback oscuro (`#111827`) por índigo eléctrico (`#4f46e5`) en Modo Claro, calculando dinámicamente texto blanco (`#ffffff`) u oscuro (`#0f172a`) vía `isHexDark(accentHex)` sobre botones, carrito, pestaña activa y categoría seleccionada (eliminando el texto oscuro sobre fondo oscuro).
+- **Placeholders luminosos sin foto:** Reemplazado el fondo gris plomo en productos sin imagen por un degradado suave (`from-slate-100 via-indigo-50/60 to-sky-50/70`) con ícono nítido y badge `-X% OFF` en esmeralda vibrante.
+- **Archivos:** `apps/web/src/app/tienda/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(turnos/hours)` (23:58) — Modal funcional en "Configurar agenda" de `/turnos` y remoción de menciones a "Carta Pública" en Horarios y Caja para Comercio/Servicios
 - **Configurar agenda directo en `/turnos` (`apps/web/src/app/(dashboard)/turnos/page.tsx`):** El botón **"Configurar agenda"** ahora abre un modal directo con `BookingConfigCard` (intervalo de turnos, capacidad simultánea y estética de `/reservas/[slug]`) sin tener que salir de la agenda.
 - **Horarios y Caja sin menciones a Carta Pública fuera de Gastronomía (`settings/page.tsx`, `BusinessHoursCard.tsx`):** Para Comercio y Servicios la sección se titula **"Horarios y Caja"**, se actualiza la descripción a caja automática y agenda de turnos, y se oculta el switch *"Limitar pedidos en Carta Pública"*.
