@@ -735,15 +735,30 @@ export default function SettingsPage() {
     }
   };
 
+  const profileForMods = tenant?.businessProfile ?? 'RETAIL';
+  const isGastroOrHybridMods = profileForMods === 'GASTRONOMY' || profileForMods === 'HYBRID';
+
   const moduleGroups = [
     {
       title: 'Operación / Ventas',
       items: [
         { key: 'hasPOS',          label: 'Punto de Venta (POS)',    desc: 'Cobro rápido en mostrador y celular.',                       icon: Package,         active: subscription?.hasPOS },
-        { key: 'hasTables',       label: 'Mesas',                   desc: 'Mapa visual de salón, comandas, marchas a Pedidos y división de cuentas.', icon: UtensilsCrossed, active: subscription?.hasTables },
+        ...(isGastroOrHybridMods
+          ? [{ key: 'hasTables', label: 'Mesas', desc: 'Mapa visual de salón, comandas, marchas a Pedidos y división de cuentas.', icon: UtensilsCrossed, active: subscription?.hasTables }]
+          : []),
         { key: 'mod:promociones', label: 'Descuentos',              desc: 'Reglas de descuento por producto, categoría o medio de pago.', icon: Percent,      active: true },
         { key: 'mod:ventas',      label: 'Historial de Ventas',     desc: 'Listado de tickets y comprobantes emitidos (requiere POS).', icon: Receipt,         active: subscription?.hasPOS },
-        { key: 'mod:pedidos',     label: 'Pedidos',                 desc: 'Tablero de pedidos en tiempo real (requiere Carta Digital).', icon: ChefHat,         active: subscription?.hasMenu },
+        ...(profileForMods !== 'SERVICES'
+          ? [{
+              key: 'mod:pedidos',
+              label: 'Pedidos',
+              desc: isGastroOrHybridMods
+                ? 'Tablero de pedidos en tiempo real (requiere Carta Digital).'
+                : 'Tablero de pedidos de tu Tienda Online (retiro y envíos a domicilio).',
+              icon: ChefHat,
+              active: isGastroOrHybridMods ? subscription?.hasMenu : true,
+            }]
+          : []),
         { key: 'hasCashRegister', label: 'Control de Caja',         desc: 'Apertura, cierre, arqueo y movimientos diarios.',            icon: Wallet,          active: subscription?.hasCashRegister },
         { key: 'hasReturns',      label: 'Devoluciones',            desc: 'Reintegros y reposición automática de stock.',               icon: RotateCcw,       active: subscription?.hasReturns },
       ],
@@ -752,7 +767,9 @@ export default function SettingsPage() {
       title: 'Catálogo y Stock',
       items: [
         { key: 'mod:inventory',    label: 'Inventario y Categorías',desc: 'Stock de productos físicos, servicios, costos y categorías.',icon: Package,         active: true },
-        { key: 'hasMenu',          label: 'Carta Digital QR',       desc: 'Catálogo público QR con fotos y códigos de mesa.',           icon: UtensilsCrossed, active: subscription?.hasMenu },
+        ...(isGastroOrHybridMods
+          ? [{ key: 'hasMenu', label: 'Carta Digital QR', desc: 'Catálogo público QR con fotos y códigos de mesa.', icon: UtensilsCrossed, active: subscription?.hasMenu }]
+          : []),
         { key: 'hasSuppliers',     label: 'Proveedores y Compras',  desc: 'Gestión de proveedores, órdenes de compra e historial.',     icon: Truck,           active: subscription?.hasSuppliers },
         { key: 'hasAutoPurchases', label: 'Reposición Automática',  desc: 'Sugerencias de compra cuando cae el stock mínimo.',          icon: ShoppingBag,     active: subscription?.hasAutoPurchases },
         { key: 'hasExpiry',        label: 'Vencimientos y Lotes',   desc: 'Alertas anticipadas de productos próximos a vencer.',        icon: AlertTriangle,   active: subscription?.hasExpiry },

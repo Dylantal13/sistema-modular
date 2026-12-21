@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `fix(settings/modules)` (22:33) — Ocultar Carta Digital QR y Mesas en Módulos activos para Comercio y Servicios
+- **Módulos filtrados por rubro (`apps/web/src/app/(dashboard)/settings/page.tsx`):** En negocios `RETAIL` (Comercio) y `SERVICES` (Servicios) se ocultan **Carta Digital QR (`hasMenu`)** y **Mesas (`hasTables`)** del listado de módulos activables; en `SERVICES` también se oculta **Pedidos** y en `RETAIL` **Pedidos** muestra descripción de Tienda Online.
+- **Archivos:** `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(booking/services)` (21:40) — Fase 2: Web pública de Servicios (`/reservas/[slug]`) con calendario interactivo sincronizado a horarios del negocio
 - **API pública de reservas y disponibilidad (`apps/api/src/routes/public-booking.routes.ts`, `apps/api/src/index.ts`):**
   - `GET /api/public-booking/:slug`: devuelve branding del negocio, servicios activos, profesionales y `businessHours` normalizados.
