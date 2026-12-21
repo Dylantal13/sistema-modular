@@ -486,6 +486,18 @@ export default function SettingsPage() {
 
   const handleToggleModule = async (flagKey: string) => {
     if (user?.role !== 'ADMIN') return;
+    const currentCheck = new Set(tenant?.disabledModules ?? []);
+    const willEnableCheck = currentCheck.has(flagKey);
+    if (
+      flagKey === 'hasEcommerce' &&
+      willEnableCheck &&
+      tenant?.businessProfile !== 'GASTRONOMY' &&
+      (!tenant?.orderNotifyWhatsappEnabled || (tenant?.orderNotifyWhatsappPhones?.length ?? 0) === 0)
+    ) {
+      toast.error('Activá primero los avisos por WhatsApp (con al menos un número) para habilitar la Tienda Online.');
+      setActiveSection('integrations');
+      return;
+    }
     setTogglingMod(flagKey);
     try {
       const current = new Set(tenant?.disabledModules ?? []);

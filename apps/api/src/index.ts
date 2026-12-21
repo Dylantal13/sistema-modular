@@ -50,6 +50,7 @@ import franchiseRoutes from './routes/franchise.routes';
 import posTurnsRoutes from './routes/pos-turns.routes';
 import devicesRoutes from './routes/devices.routes';
 import loyaltyRoutes from './routes/loyalty.routes';
+import shippingRoutes from './routes/shipping.routes';
 import { prisma } from './lib/prisma';
 import { authenticate } from './middleware/auth';
 import { gzipCompression } from './middleware/compression';
@@ -198,6 +199,7 @@ app.use('/api/franchise',    franchiseRoutes);
 app.use('/api/pos-turns',    posTurnsRoutes);
 app.use('/api/devices',      devicesRoutes);
 app.use('/api/loyalty',      loyaltyRoutes);
+app.use('/api/shipping',     shippingRoutes);
 
 // ── 404 handler ────────────────────────────────────────────────────────────
 app.use((_req, res) => {

@@ -42,6 +42,11 @@ interface MenuOrder {
   deliveryFee?: string | number | null;
   deliveryZone?: string | null;
   deliveryNotes?: string | null;
+  shippingCarrier?: string | null;
+  shippingServiceName?: string | null;
+  trackingNumber?: string | null;
+  shippingExternalId?: string | null;
+  shippingLabelUrl?: string | null;
   paymentMethod?: string | null;
   orderType: 'TABLE' | 'TAKEAWAY' | 'DELIVERY';
   status: 'PENDING' | 'PREPARING' | 'READY' | 'DELIVERED' | 'CANCELLED';
@@ -60,6 +65,21 @@ interface MenuOrder {
 }
 
 const CANCEL_REASONS = ['Cliente canceló', 'Error de carga', 'Sin stock', 'Demora excesiva'];
+
+const SHIPPING_CARRIERS: Array<{ id: string; label: string; trackUrl?: (code: string) => string }> = [
+  { id: 'Correo Argentino', label: 'Correo Argentino', trackUrl: (c) => `https://www.correoargentino.com.ar/formularios/e-commerce?id=${encodeURIComponent(c)}` },
+  { id: 'Andreani', label: 'Andreani', trackUrl: (c) => `https://www.andreani.com/#!/informacionEnvio/${encodeURIComponent(c)}` },
+  { id: 'OCA', label: 'OCA', trackUrl: (c) => `https://www.oca.com.ar/Busquedas/Envios?numeroEnvio=${encodeURIComponent(c)}` },
+  { id: 'Via Cargo', label: 'Vía Cargo', trackUrl: (c) => `https://www.viacargo.com.ar/tracking?guia=${encodeURIComponent(c)}` },
+  { id: 'Moto / Cadetería', label: 'Moto / Cadetería propia' },
+  { id: 'Otro', label: 'Otro transporte' },
+];
+
+function buildTrackingUrl(carrier: string | null | undefined, code: string | null | undefined): string | null {
+  if (!carrier || !code?.trim()) return null;
+  const found = SHIPPING_CARRIERS.find((c) => c.id === carrier);
+  return found?.trackUrl ? found.trackUrl(code.trim()) : null;
+}
 
 const fmtARS = (n: number | string) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(n));
@@ -109,6 +129,62 @@ export default function MonitorPedidosPage() {
   const [cancelConfirmOrder, setCancelConfirmOrder] = useState<MenuOrder | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  // Modal seguimiento de envío (correo + código tracking) y despacho Zippin/Envíopack
+  const [trackingOrder, setTrackingOrder] = useState<MenuOrder | null>(null);
+  const [trackingCarrier, setTrackingCarrier] = useState('Correo Argentino');
+  const [trackingCode, setTrackingCode] = useState('');
+  const [savingTracking, setSavingTracking] = useState(false);
+  const [shippingProvider, setShippingProvider] = useState<'NONE' | 'ZIPPIN' | 'ENVIOPACK'>('NONE');
+  const [dispatchingId, setDispatchingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isGastro) return;
+    api.get('/shipping/config')
+      .then((res) => setShippingProvider(res.data?.provider || 'NONE'))
+      .catch(() => {});
+  }, [isGastro]);
+
+  const handleAutoDispatch = async (order: MenuOrder) => {
+    setDispatchingId(order.id);
+    try {
+      const { data } = await api.post(`/shipping/orders/${order.id}/create-shipment`, {});
+      toast.success(`Envío generado en ${shippingProvider === 'ZIPPIN' ? 'Zippin' : 'Envíopack'}`);
+      await loadOrders(true);
+      if (data?.order?.shippingLabelUrl) {
+        window.open(data.order.shippingLabelUrl, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'No se pudo generar el envío automático');
+    } finally {
+      setDispatchingId(null);
+    }
+  };
+
+  const openTrackingModal = (order: MenuOrder) => {
+    setTrackingOrder(order);
+    setTrackingCarrier(order.shippingCarrier || 'Correo Argentino');
+    setTrackingCode(order.trackingNumber || '');
+  };
+
+  const handleSaveTracking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!trackingOrder) return;
+    setSavingTracking(true);
+    try {
+      await api.patch(`/menu/orders/${trackingOrder.id}/shipping`, {
+        shippingCarrier: trackingCarrier.trim() || null,
+        trackingNumber: trackingCode.trim() || null,
+      });
+      toast.success('Datos de seguimiento guardados');
+      setTrackingOrder(null);
+      await loadOrders(true);
+    } catch {
+      toast.error('No se pudo guardar el seguimiento');
+    } finally {
+      setSavingTracking(false);
+    }
+  };
+
   const kdsRef = useRef<HTMLDivElement>(null);
 
   const sortOrdersDesc = (list: MenuOrder[]) =>
@@ -823,6 +899,52 @@ export default function MonitorPedidosPage() {
                           <p className="text-[11px] text-ivory/55">Referencia envío: {order.deliveryNotes}</p>
                         )}
 
+                        {/* Seguimiento de envío si fue cargado */}
+                        {(order.shippingCarrier || order.trackingNumber) && (
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] bg-sky-500/10 border border-sky-500/25 rounded-xl px-2.5 py-1.5 w-fit">
+                            <Truck className="w-3.5 h-3.5 text-sky-400" />
+                            <span className="font-bold text-sky-300">
+                              {order.shippingCarrier || 'Envío'}
+                              {order.shippingServiceName ? ` (${order.shippingServiceName})` : ''}
+                            </span>
+                            {order.trackingNumber && (
+                              <span className="font-mono text-ivory/90">{order.trackingNumber}</span>
+                            )}
+                            {order.shippingLabelUrl && (
+                              <a
+                                href={order.shippingLabelUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-gold font-bold hover:underline"
+                              >
+                                <FileDown className="w-3 h-3" /> Etiqueta PDF
+                              </a>
+                            )}
+                            {buildTrackingUrl(order.shippingCarrier, order.trackingNumber) && (
+                              <a
+                                href={buildTrackingUrl(order.shippingCarrier, order.trackingNumber)!}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-gold font-bold hover:underline"
+                              >
+                                Rastrear →
+                              </a>
+                            )}
+                            {order.customerPhone && (
+                              <a
+                                href={`https://wa.me/${order.customerPhone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                                  `Hola ${order.customerName || ''}! Tu pedido #${order.orderNumber} de ${tenant?.name || 'nuestra tienda'} ya fue despachado por ${order.shippingCarrier || 'correo'}.${order.trackingNumber ? ` Código de seguimiento: ${order.trackingNumber}.` : ''}${buildTrackingUrl(order.shippingCarrier, order.trackingNumber) ? ` Podés seguirlo acá: ${buildTrackingUrl(order.shippingCarrier, order.trackingNumber)}` : ''}`,
+                                )}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-emerald-400 font-bold hover:underline"
+                              >
+                                <MessageCircle className="w-3 h-3" /> Enviar por WhatsApp
+                              </a>
+                            )}
+                          </div>
+                        )}
+
                         {/* Productos del pedido */}
                         <div className="flex flex-wrap gap-1.5 pt-1">
                           {order.items.map((item, idx) => (
@@ -897,6 +1019,29 @@ export default function MonitorPedidosPage() {
                                 <CheckCircle2 className="w-3.5 h-3.5" /> Entregado
                               </button>
                             )
+                          )}
+
+                          {isDelivery && order.status !== 'CANCELLED' && shippingProvider !== 'NONE' && !order.shippingExternalId && (
+                            <button
+                              type="button"
+                              disabled={dispatchingId === order.id}
+                              onClick={() => handleAutoDispatch(order)}
+                              title={`Crear envío y etiqueta PDF en ${shippingProvider === 'ZIPPIN' ? 'Zippin' : 'Envíopack'}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-gold text-[11px] font-bold transition-colors disabled:opacity-50"
+                            >
+                              {dispatchingId === order.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Truck className="w-3.5 h-3.5" />}
+                              Despachar {shippingProvider === 'ZIPPIN' ? 'Zippin' : 'Envíopack'}
+                            </button>
+                          )}
+                          {isDelivery && order.status !== 'CANCELLED' && (
+                            <button
+                              type="button"
+                              onClick={() => openTrackingModal(order)}
+                              title="Cargar correo y N° de seguimiento"
+                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 text-sky-300 text-[11px] font-bold transition-colors"
+                            >
+                              <Truck className="w-3.5 h-3.5" /> {order.trackingNumber ? 'Seguimiento' : 'Cargar guía'}
+                            </button>
                           )}
 
                           <button
@@ -1138,6 +1283,81 @@ export default function MonitorPedidosPage() {
         </div>
       )}
         </>
+      )}
+
+      {/* ── Modal de seguimiento de envío (Correo + N° de guía) ── */}
+      {trackingOrder && (
+        <div
+          onClick={() => setTrackingOrder(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveTracking}
+            className="w-full max-w-md rounded-2xl bg-navy-light border border-gold/25 p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-gold" /> Seguimiento del pedido #{trackingOrder.orderNumber}
+                </h3>
+                <p className="text-[11px] text-ivory/55 mt-0.5">
+                  Cargá el correo y número de guía para compartírselo al cliente por WhatsApp en 1 clic.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTrackingOrder(null)}
+                className="p-1 rounded-lg text-ivory/45 hover:text-ivory"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-ivory/70 mb-1">Correo / Transporte</label>
+                <select
+                  value={trackingCarrier}
+                  onChange={(e) => setTrackingCarrier(e.target.value)}
+                  className="w-full px-3 py-2 bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl text-xs text-ivory outline-none"
+                >
+                  {SHIPPING_CARRIERS.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-ivory/70 mb-1">N° de seguimiento / guía</label>
+                <input
+                  type="text"
+                  value={trackingCode}
+                  onChange={(e) => setTrackingCode(e.target.value)}
+                  placeholder="Ej: 0000123456789AR"
+                  className="w-full px-3 py-2 bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl text-xs font-mono text-ivory outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setTrackingOrder(null)}
+                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingTracking}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-xs font-bold"
+              >
+                {savingTracking && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Guardar seguimiento
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* ── Modal de confirmación: Ticket ya impreso ── */}

@@ -23,11 +23,15 @@ export interface AuthTenant {
   slug: string;
   address?: string | null;
   phone?: string | null;
+  logoUrl?: string | null;
   disabledModules?: string[];
   employeeAllowedModules?: string[];
   operatesWithTables?: boolean;
   deliveryModes?: string[];
   deliveryConfig?: {
+    pickupEnabled?: boolean;
+    pickupInstructions?: string;
+    deliveryEnabled?: boolean;
     feeMode?: 'FREE' | 'FIXED' | 'COORDINATE';
     fixedFee?: number;
     freeAbove?: number | null;
@@ -35,7 +39,7 @@ export interface AuthTenant {
     estimatedTime?: string;
     whatsappNumber?: string;
     allowMpOnline?: boolean;
-    zones?: Array<{ id: string; name: string; fee: number }>;
+    zones?: Array<{ id: string; name: string; fee: number; estimatedTime?: string }>;
   } | null;
   bookingConfig?: {
     slotIntervalMin?: number;

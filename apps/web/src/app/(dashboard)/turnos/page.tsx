@@ -618,7 +618,7 @@ export default function AppointmentsPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <BookingConfigCard />
+            <BookingConfigCard hideHeaderLinks />
           </div>
         </div>
       )}

@@ -3,24 +3,24 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'next/navigation';
 import {
-  Calendar as CalendarIcon, Clock, MapPin, Phone, CheckCircle2, ChevronLeft, ChevronRight,
-  Loader2, User, Scissors, MessageCircle, Sun, Moon, AlertCircle, Lock, Check, ArrowRight, ArrowLeft,
+  Calendar as CalendarIcon, CalendarCheck, Clock, MapPin, Phone, CheckCircle2, ChevronLeft, ChevronRight,
+  Loader2, User, MessageCircle, Sun, Moon, AlertCircle, Check, ArrowRight, ArrowLeft,
 } from 'lucide-react';
-import { computeThemeAccentCssVars } from '@/lib/theme-accent';
+import { SITE_NAME, SITE_URL } from '@/lib/site-config';
 
 type DayKey = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
 const DAY_KEYS: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-const WEEKDAY_HEADERS = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
+const WEEKDAY_HEADERS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const MONTH_NAMES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
 ];
 
 const COUNTRY_CODES = [
-  { iso: 'AR', dial: '54', label: 'AR +54', placeholder: '11 5544-3322', minDigits: 10, maxDigits: 10 },
-  { iso: 'UY', dial: '598', label: 'UY +598', placeholder: '99 123 456', minDigits: 8, maxDigits: 9 },
-  { iso: 'CL', dial: '56', label: 'CL +56', placeholder: '9 8765 4321', minDigits: 9, maxDigits: 9 },
-  { iso: 'PY', dial: '595', label: 'PY +595', placeholder: '981 123 456', minDigits: 9, maxDigits: 9 },
+  { iso: 'AR', dial: '54', label: 'AR +54', placeholder: '11 5544-3322', minDigits: 10 },
+  { iso: 'UY', dial: '598', label: 'UY +598', placeholder: '99 123 456', minDigits: 8 },
+  { iso: 'CL', dial: '56', label: 'CL +56', placeholder: '9 8765 4321', minDigits: 9 },
+  { iso: 'PY', dial: '595', label: 'PY +595', placeholder: '981 123 456', minDigits: 9 },
 ];
 
 interface ServiceItem {
@@ -75,6 +75,16 @@ interface ConfirmedBooking {
 const fmtARS = (n: number | string) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(n));
 
+function isHexDark(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return true;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum < 0.62;
+}
+
 function toDateStr(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -85,15 +95,17 @@ function toDateStr(d: Date): string {
 function formatReadableDate(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   if (!y || !m || !d) return dateStr;
-  const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return new Date(y, m - 1, d).toLocaleDateString('es-AR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
 }
 
 function formatShortDate(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   if (!y || !m || !d) return dateStr;
-  const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+  return new Date(y, m - 1, d).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
 }
 
 type BookingStep = 1 | 2 | 3 | 4;
@@ -108,10 +120,11 @@ export default function PublicBookingPage() {
   const [tenant, setTenant] = useState<BookingTenant | null>(null);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [professionals, setProfessionals] = useState<ProfessionalItem[]>([]);
-  const [publicTheme, setPublicTheme] = useState<'DARK' | 'LIGHT'>('DARK');
+  // Modo Claro por defecto (coherente con Tienda Online)
+  const [publicTheme, setPublicTheme] = useState<'DARK' | 'LIGHT'>('LIGHT');
 
-  // Progressive tabs state
-  const [step, setStep] = useState<BookingStep>(1);
+  // Stepper state
+  const [step, setStep] = useState<BookingStep>(2);
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string>('');
   const todayStr = useMemo(() => toDateStr(new Date()), []);
@@ -147,7 +160,6 @@ export default function PublicBookingPage() {
         }
         const json = await res.json();
         setTenant(json.tenant);
-        setPublicTheme(json.tenant?.menuTheme === 'LIGHT' ? 'LIGHT' : 'DARK');
         const svcs: ServiceItem[] = Array.isArray(json.services) ? json.services : [];
         setServices(svcs);
         setProfessionals(Array.isArray(json.professionals) ? json.professionals : []);
@@ -223,13 +235,23 @@ export default function PublicBookingPage() {
     return cells;
   }, [viewMonth, todayStr, tenant?.businessHours]);
 
-  const accentHex = tenant?.themeAccentColor || null;
-  const accentStyle = useMemo(
-    () => computeThemeAccentCssVars(accentHex, publicTheme === 'LIGHT') as React.CSSProperties,
-    [accentHex, publicTheme],
-  );
+  // Horarios agrupados en Mañana / Tarde para escaneo visual instantáneo
+  const groupedSlots = useMemo(() => {
+    const morning = slots.filter((s) => parseInt(s.time.slice(0, 2), 10) < 13);
+    const afternoon = slots.filter((s) => parseInt(s.time.slice(0, 2), 10) >= 13);
+    return { morning, afternoon };
+  }, [slots]);
 
-  // Unlocking logic
+  const isLight = publicTheme === 'LIGHT';
+  // Contraste WCAG AA+ en Modo Claro: índigo vibrante por defecto (nunca amarillo pálido sobre blanco)
+  const rawAccent = tenant?.menuAccentColor || tenant?.themeAccentColor || null;
+  const accentHex = isLight
+    ? (rawAccent && isHexDark(rawAccent) ? rawAccent : '#4f46e5')
+    : (rawAccent || '#f5ba46');
+  const accentFg = isHexDark(accentHex) ? '#ffffff' : '#0f172a';
+  const accentSoftBg = isLight ? `${accentHex}14` : `${accentHex}22`;
+  const accentTextColor = isLight ? accentHex : accentHex;
+
   const step2Unlocked = !showServicesStep || selectedServiceIds.length > 0;
   const step3Unlocked = step2Unlocked && Boolean(selectedDate);
   const step4Unlocked = step3Unlocked && Boolean(selectedTime);
@@ -291,144 +313,130 @@ export default function PublicBookingPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-navy flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-gold animate-spin" />
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-indigo-600 animate-spin" />
       </div>
     );
   }
 
   if (notFound || !tenant) {
     return (
-      <div className="min-h-screen bg-navy text-ivory flex items-center justify-center p-6">
-        <div className="max-w-md text-center space-y-3 bg-navy-light border border-ivory/10 rounded-2xl p-8">
-          <Scissors className="w-10 h-10 text-gold mx-auto" />
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-6">
+        <div className="max-w-md text-center space-y-3 bg-white border border-slate-200 rounded-3xl p-8 shadow-sm">
+          <CalendarCheck className="w-10 h-10 text-indigo-600 mx-auto" />
           <h1 className="text-xl font-bold">Agenda no encontrada</h1>
-          <p className="text-sm text-ivory/60">Verificá el enlace con el comercio para reservar tu turno.</p>
+          <p className="text-sm text-slate-500">Verificá el enlace con el comercio para reservar tu turno.</p>
         </div>
       </div>
     );
   }
 
-  const isLight = publicTheme === 'LIGHT';
+  const stepsMeta: Array<{ id: BookingStep; num: number; label: string; unlocked: boolean; done: boolean }> =
+    showServicesStep
+      ? [
+          { id: 1, num: 1, label: 'Servicios', unlocked: true, done: selectedServiceIds.length > 0 && step > 1 },
+          { id: 2, num: 2, label: 'Fecha', unlocked: step2Unlocked, done: Boolean(selectedDate) && step > 2 },
+          { id: 3, num: 3, label: 'Horario', unlocked: step3Unlocked, done: Boolean(selectedTime) && step > 3 },
+          { id: 4, num: 4, label: 'Tus datos', unlocked: step4Unlocked, done: false },
+        ]
+      : [
+          { id: 2, num: 1, label: 'Fecha', unlocked: true, done: Boolean(selectedDate) && step > 2 },
+          { id: 3, num: 2, label: 'Horario', unlocked: step3Unlocked, done: Boolean(selectedTime) && step > 3 },
+          { id: 4, num: 3, label: 'Tus datos', unlocked: step4Unlocked, done: false },
+        ];
 
-  const tabs: Array<{
-    id: BookingStep;
-    label: string;
-    summary: string | null;
-    unlocked: boolean;
-    done: boolean;
-  }> = showServicesStep
-    ? [
-        {
-          id: 1,
-          label: '1. Servicios',
-          summary: selectedServices.length > 0 ? `${selectedServices.length} elegido${selectedServices.length > 1 ? 's' : ''}` : null,
-          unlocked: true,
-          done: selectedServiceIds.length > 0 && step > 1,
-        },
-        {
-          id: 2,
-          label: '2. Fecha',
-          summary: selectedDate ? formatShortDate(selectedDate) : null,
-          unlocked: step2Unlocked,
-          done: Boolean(selectedDate) && step > 2,
-        },
-        {
-          id: 3,
-          label: '3. Horario',
-          summary: selectedTime ? `${selectedTime} hs` : null,
-          unlocked: step3Unlocked,
-          done: Boolean(selectedTime) && step > 3,
-        },
-        {
-          id: 4,
-          label: '4. Tus datos',
-          summary: null,
-          unlocked: step4Unlocked,
-          done: false,
-        },
-      ]
-    : [
-        {
-          id: 2,
-          label: '1. Fecha',
-          summary: selectedDate ? formatShortDate(selectedDate) : null,
-          unlocked: true,
-          done: Boolean(selectedDate) && step > 2,
-        },
-        {
-          id: 3,
-          label: '2. Horario',
-          summary: selectedTime ? `${selectedTime} hs` : null,
-          unlocked: step3Unlocked,
-          done: Boolean(selectedTime) && step > 3,
-        },
-        {
-          id: 4,
-          label: '3. Tus datos',
-          summary: null,
-          unlocked: step4Unlocked,
-          done: false,
-        },
-      ];
+  const renderSlotBtn = (s: SlotItem) => {
+    const active = selectedTime === s.time;
+    return (
+      <button
+        key={s.time}
+        type="button"
+        disabled={!s.available}
+        onClick={() => {
+          setSelectedTime(s.time);
+          setStep(4);
+        }}
+        style={active ? { backgroundColor: accentHex, color: accentFg, borderColor: accentHex } : undefined}
+        className={`py-2 px-2 rounded-xl text-xs font-bold tabular-nums border transition-all ${
+          active
+            ? 'shadow-sm'
+            : !s.available
+              ? isLight
+                ? 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed line-through'
+                : 'bg-white/[0.02] border-white/5 text-white/20 cursor-not-allowed line-through'
+              : isLight
+                ? 'bg-white border-slate-200 text-slate-800 hover:border-slate-400 hover:bg-slate-50'
+                : 'bg-white/[0.04] border-white/10 text-white hover:border-white/30 hover:bg-white/[0.08]'
+        }`}
+      >
+        {s.time}
+      </button>
+    );
+  };
 
   return (
     <div
-      style={accentStyle}
-      className={`min-h-screen transition-colors ${isLight ? 'bg-slate-50 text-slate-900' : 'bg-navy text-ivory'}`}
+      className={`min-h-screen flex flex-col justify-between transition-colors ${
+        isLight ? 'bg-slate-100/80 text-slate-900' : 'bg-[#090d16] text-slate-100'
+      }`}
     >
-      {/* Header compacto */}
-      <header className={`border-b ${isLight ? 'bg-white border-slate-200' : 'bg-navy-light/90 border-ivory/10'} sticky top-0 z-30 backdrop-blur-md`}>
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Topbar ultra-limpia */}
+      <header
+        className={`border-b sticky top-0 z-30 backdrop-blur-md ${
+          isLight ? 'bg-white/90 border-slate-200/80' : 'bg-[#0f1626]/90 border-white/10'
+        }`}
+      >
+        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             {tenant.logoUrl ? (
-              <img src={tenant.logoUrl} alt={tenant.name} className="w-9 h-9 rounded-xl object-cover border border-gold/25 flex-shrink-0" />
+              <img
+                src={tenant.logoUrl}
+                alt={tenant.name}
+                className="w-8 h-8 rounded-xl object-cover border border-black/10 flex-shrink-0"
+              />
             ) : (
-              <div className="w-9 h-9 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center flex-shrink-0">
-                <Scissors className="w-4 h-4 text-gold" />
+              <div
+                className="w-8 h-8 rounded-xl flex items-center justify-center text-xs font-extrabold flex-shrink-0"
+                style={{ backgroundColor: accentHex, color: accentFg }}
+              >
+                {tenant.name.charAt(0).toUpperCase()}
               </div>
             )}
-            <div className="min-w-0">
-              <h1 className="text-base font-extrabold truncate leading-tight">{tenant.name}</h1>
-              <div className={`flex items-center gap-3 text-[11px] flex-wrap ${isLight ? 'text-slate-500' : 'text-ivory/55'}`}>
-                {tenant.address && (
-                  <span className="inline-flex items-center gap-1 truncate">
-                    <MapPin className="w-3 h-3 text-gold flex-shrink-0" /> {tenant.address}
-                  </span>
-                )}
-                {tenant.phone && (
-                  <a
-                    href={`https://wa.me/${tenant.phone.replace(/\D/g, '')}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-emerald-500 hover:underline"
-                  >
-                    <Phone className="w-3 h-3" /> {tenant.phone}
-                  </a>
-                )}
-              </div>
-            </div>
+            <span className="text-sm font-extrabold truncate">{tenant.name}</span>
           </div>
 
           <div className="flex items-center gap-2 flex-shrink-0">
             {tenant.hasOnlineStore && (
-              <div className={`inline-flex p-0.5 rounded-xl border text-xs font-bold ${isLight ? 'bg-slate-100 border-slate-200' : 'bg-navy border-ivory/15'}`}>
+              <div
+                className={`inline-flex p-0.5 rounded-xl border text-xs font-bold ${
+                  isLight ? 'bg-slate-100 border-slate-200' : 'bg-white/5 border-white/10'
+                }`}
+              >
                 <a
                   href={`/tienda/${encodeURIComponent(slug)}`}
-                  className={`px-3 py-1.5 rounded-lg transition-colors ${isLight ? 'text-slate-600 hover:text-slate-900' : 'text-ivory/65 hover:text-ivory'}`}
+                  className={`px-3 py-1 rounded-lg transition-colors ${
+                    isLight ? 'text-slate-600 hover:text-slate-900' : 'text-white/65 hover:text-white'
+                  }`}
                 >
                   Tienda
                 </a>
-                <span className="px-3 py-1.5 rounded-lg bg-gold text-navy">
-                  Reservar turno
+                <span
+                  className="px-3 py-1 rounded-lg shadow-sm"
+                  style={{ backgroundColor: accentHex, color: accentFg }}
+                >
+                  Turnos
                 </span>
               </div>
             )}
             <button
               type="button"
               onClick={() => setPublicTheme((t) => (t === 'DARK' ? 'LIGHT' : 'DARK'))}
-              className={`p-2 rounded-xl border transition-colors ${isLight ? 'border-slate-200 text-slate-600 hover:bg-slate-100' : 'border-ivory/15 text-ivory/70 hover:bg-white/5'}`}
-              title={isLight ? 'Modo oscuro' : 'Modo claro'}
+              className={`p-2 rounded-xl border transition-colors ${
+                isLight
+                  ? 'border-slate-200 text-slate-600 hover:bg-slate-100'
+                  : 'border-white/15 text-white/75 hover:bg-white/10'
+              }`}
+              title={isLight ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
             >
               {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
             </button>
@@ -436,32 +444,33 @@ export default function PublicBookingPage() {
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 py-4 space-y-3">
-        {(tenant.menuBannerUrl || tenant.menuSubtitle) && !confirmed && (
-          <div className={`rounded-2xl overflow-hidden border ${isLight ? 'bg-white border-slate-200' : 'bg-navy-light border-ivory/10'}`}>
-            {tenant.menuBannerUrl && (
-              <img src={tenant.menuBannerUrl} alt={tenant.name} className="w-full h-24 sm:h-28 object-cover" />
-            )}
-            {tenant.menuSubtitle && (
-              <p className={`px-4 py-2 text-xs ${isLight ? 'text-slate-600' : 'text-ivory/70'}`}>{tenant.menuSubtitle}</p>
-            )}
-          </div>
-        )}
+      {/* Contenido central: Tarjeta dividida tipo Cal.com en 1 viewport */}
+      <main className="flex-1 flex items-center justify-center px-4 py-6">
         {confirmed ? (
-          <div className={`max-w-md mx-auto rounded-3xl border p-7 text-center space-y-4 shadow-xl ${isLight ? 'bg-white border-slate-200' : 'bg-navy-light border-gold/25'}`}>
+          <div
+            className={`w-full max-w-md rounded-3xl border p-7 text-center space-y-4 shadow-xl ${
+              isLight ? 'bg-white border-slate-200' : 'bg-[#0f1626] border-white/10'
+            }`}
+          >
             <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center">
               <CheckCircle2 className="w-9 h-9 text-emerald-500" />
             </div>
             <div>
               <h2 className="text-xl font-extrabold">¡Turno solicitado!</h2>
-              <p className={`text-xs mt-1 ${isLight ? 'text-slate-500' : 'text-ivory/60'}`}>
-                Te avisaremos por <strong>WhatsApp</strong> cuando <strong>{tenant.name}</strong> confirme tu turno.
+              <p className={`text-xs mt-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                Te avisaremos por <strong>WhatsApp</strong> cuando <strong>{tenant.name}</strong> confirme tu reserva.
               </p>
             </div>
-            <div className={`rounded-2xl p-4 text-left space-y-2 text-xs border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-navy/70 border-ivory/10'}`}>
+            <div
+              className={`rounded-2xl p-4 text-left space-y-2 text-xs border ${
+                isLight ? 'bg-slate-50 border-slate-200' : 'bg-white/[0.03] border-white/10'
+              }`}
+            >
               <div className="flex justify-between gap-2">
-                <span className="opacity-65">Servicio(s)</span>
-                <span className="font-bold text-right">{confirmed.service.name} ({confirmed.service.duration} min)</span>
+                <span className="opacity-65">Reserva</span>
+                <span className="font-bold text-right">
+                  {confirmed.service.name} ({confirmed.service.duration} min)
+                </span>
               </div>
               <div className="flex justify-between gap-2">
                 <span className="opacity-65">Fecha</span>
@@ -469,7 +478,9 @@ export default function PublicBookingPage() {
               </div>
               <div className="flex justify-between gap-2">
                 <span className="opacity-65">Horario</span>
-                <span className="font-bold text-gold">{confirmed.time} hs</span>
+                <span className="font-extrabold" style={{ color: accentTextColor }}>
+                  {confirmed.time} hs
+                </span>
               </div>
               {confirmed.professional && (
                 <div className="flex justify-between gap-2">
@@ -480,7 +491,9 @@ export default function PublicBookingPage() {
               {Number(confirmed.service.price) > 0 && (
                 <div className="flex justify-between gap-2 pt-2 border-t border-current/10">
                   <span className="opacity-65">Valor estimado</span>
-                  <span className="font-extrabold text-gold">{fmtARS(confirmed.service.price)}</span>
+                  <span className="font-extrabold" style={{ color: accentTextColor }}>
+                    {fmtARS(confirmed.service.price)}
+                  </span>
                 </div>
               )}
             </div>
@@ -507,446 +520,623 @@ export default function PublicBookingPage() {
                   setSelectedTime('');
                   setStep(showServicesStep ? 1 : 2);
                 }}
-                className={`w-full py-2.5 rounded-xl font-semibold text-xs border transition-colors ${isLight ? 'border-slate-300 text-slate-700 hover:bg-slate-100' : 'border-ivory/15 text-ivory/75 hover:bg-white/5'}`}
+                className={`w-full py-2.5 rounded-xl font-semibold text-xs border transition-colors ${
+                  isLight
+                    ? 'border-slate-300 text-slate-700 hover:bg-slate-50'
+                    : 'border-white/15 text-slate-300 hover:bg-white/5'
+                }`}
               >
                 Reservar otro turno
               </button>
             </div>
           </div>
         ) : tenant.bookingConfig?.includeServices && services.length === 0 ? (
-          <div className={`max-w-md mx-auto rounded-2xl border p-8 text-center space-y-2 ${isLight ? 'bg-white border-slate-200' : 'bg-navy-light border-ivory/10'}`}>
-            <CalendarIcon className="w-8 h-8 text-gold mx-auto" />
+          <div
+            className={`w-full max-w-md rounded-3xl border p-8 text-center space-y-2 shadow-sm ${
+              isLight ? 'bg-white border-slate-200' : 'bg-[#0f1626] border-white/10'
+            }`}
+          >
+            <CalendarCheck className="w-9 h-9 mx-auto" style={{ color: accentTextColor }} />
             <h2 className="text-base font-bold">Próximamente turnos online</h2>
-            <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-ivory/55'}`}>
+            <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
               Este negocio aún no cargó sus servicios para reserva online.
             </p>
           </div>
         ) : (
-          <>
-            {/* Barra de pestañas progresivas que se van desbloqueando */}
-            <div className={`grid gap-2 ${showServicesStep ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
-              {tabs.map((t) => {
-                const isActive = step === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    disabled={!t.unlocked}
-                    onClick={() => t.unlocked && setStep(t.id)}
-                    className={`rounded-xl px-3 py-2.5 border text-left transition-all flex items-center justify-between gap-2 ${
-                      isActive
-                        ? 'bg-gold/15 border-gold text-gold shadow-sm'
-                        : t.done
-                          ? isLight
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                            : 'bg-emerald-500/10 border-emerald-500/35 text-emerald-300'
-                          : t.unlocked
-                            ? isLight
-                              ? 'bg-white border-slate-200 text-slate-700 hover:border-gold/50'
-                              : 'bg-navy-light border-ivory/15 text-ivory/80 hover:border-gold/40'
-                            : isLight
-                              ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60'
-                              : 'bg-navy/50 border-ivory/5 text-ivory/30 cursor-not-allowed opacity-60'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold truncate">{t.label}</p>
-                      <p className="text-[10px] opacity-75 truncate">
-                        {t.summary || (t.unlocked ? (isActive ? 'En curso' : 'Disponible') : 'Bloqueado')}
+          <div
+            className={`w-full max-w-5xl rounded-3xl border shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 ${
+              isLight ? 'bg-white border-slate-200/90 shadow-slate-200/60' : 'bg-[#0f1626] border-white/10 shadow-black/50'
+            }`}
+          >
+            {/* ── Columna Izquierda: Identidad + Resumen en vivo ── */}
+            <aside
+              className={`lg:col-span-4 flex flex-col justify-between border-b lg:border-b-0 lg:border-r ${
+                isLight ? 'bg-slate-50/70 border-slate-200/80' : 'bg-white/[0.02] border-white/10'
+              }`}
+            >
+              <div>
+                {tenant.menuBannerUrl && (
+                  <img
+                    src={tenant.menuBannerUrl}
+                    alt={tenant.name}
+                    className="w-full h-32 object-cover"
+                  />
+                )}
+                <div className="p-5 space-y-4">
+                  <div className="space-y-1.5">
+                    <span
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
+                      style={{ backgroundColor: accentSoftBg, color: accentTextColor }}
+                    >
+                      <CalendarCheck className="w-3.5 h-3.5" /> Reserva online
+                    </span>
+                    <h1 className="text-xl font-extrabold tracking-tight leading-snug">{tenant.name}</h1>
+                    {tenant.menuSubtitle && (
+                      <p className={`text-xs leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                        {tenant.menuSubtitle}
                       </p>
-                    </div>
-                    {t.done ? (
-                      <Check className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
-                    ) : !t.unlocked ? (
-                      <Lock className="w-3 h-3 flex-shrink-0 opacity-50" />
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
+                    )}
+                  </div>
 
-            {/* Contenido de la pestaña activa (entra en 1 viewport) */}
-            <div className={`rounded-2xl border p-5 space-y-4 ${isLight ? 'bg-white border-slate-200' : 'bg-navy-light border-ivory/10'}`}>
-              {/* ═══ PASO 1: SERVICIOS (MULTI-SELECCIÓN TENTATIVA) ═══ */}
-              {step === 1 && (
-                <>
-                  <div className="space-y-1">
-                    <h2 className="text-base font-extrabold">Elegí uno o más servicios</h2>
-                    <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-ivory/60'}`}>
-                      La selección es <strong>tentativa</strong> para reservar el tiempo estimado; si querés sumar o cambiar algo en el momento, lo definís en el local.
+                  {/* Datos del comercio */}
+                  <div className={`space-y-1.5 text-xs ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                    {tenant.address && (
+                      <p className="flex items-start gap-2">
+                        <MapPin className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" style={{ color: accentTextColor }} />
+                        <span>{tenant.address}</span>
+                      </p>
+                    )}
+                    {tenant.phone && (
+                      <a
+                        href={`https://wa.me/${tenant.phone.replace(/\D/g, '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold hover:underline"
+                      >
+                        <Phone className="w-3.5 h-3.5 flex-shrink-0" />
+                        {tenant.phone}
+                      </a>
+                    )}
+                    <p className="flex items-center gap-2">
+                      <Clock className="w-3.5 h-3.5 flex-shrink-0" style={{ color: accentTextColor }} />
+                      <span>Duración estimada: <strong>{totalDuration} min</strong></span>
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[300px] overflow-y-auto pr-0.5">
-                    {services.map((svc) => {
-                      const active = selectedServiceIds.includes(svc.id);
-                      return (
-                        <button
-                          key={svc.id}
-                          type="button"
-                          onClick={() => toggleService(svc.id)}
-                          className={`text-left rounded-xl p-3 border transition-all flex flex-col justify-between gap-2 ${
-                            active
-                              ? 'bg-gold/15 border-gold shadow-sm'
-                              : isLight
-                                ? 'bg-slate-50 border-slate-200 hover:border-slate-300'
-                                : 'bg-navy/60 border-ivory/10 hover:border-gold/35'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-bold leading-snug">{svc.name}</span>
-                            <span
-                              className={`w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 ${
-                                active ? 'bg-gold border-gold text-navy' : 'border-current/25'
-                              }`}
-                            >
-                              {active && <Check className="w-3 h-3" />}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="inline-flex items-center gap-1 opacity-65">
-                              <Clock className="w-3 h-3" /> {svc.duration} min
-                            </span>
-                            <span className="font-extrabold text-gold tabular-nums">{fmtARS(svc.price)}</span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {professionals.length > 1 && (
-                    <div className="pt-2 border-t border-current/10 space-y-2">
-                      <p className="text-[11px] font-bold uppercase tracking-wider opacity-60">Profesional (opcional)</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedUserId('')}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                            !selectedUserId
-                              ? 'bg-gold text-navy border-gold'
-                              : isLight
-                                ? 'bg-slate-50 border-slate-200 text-slate-700'
-                                : 'bg-navy/60 border-ivory/10 text-ivory/75'
-                          }`}
-                        >
-                          Cualquier profesional
-                        </button>
-                        {professionals.map((pro) => (
-                          <button
-                            key={pro.id}
-                            type="button"
-                            onClick={() => setSelectedUserId(pro.id)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                              selectedUserId === pro.id
-                                ? 'bg-gold text-navy border-gold'
-                                : isLight
-                                  ? 'bg-slate-50 border-slate-200 text-slate-700'
-                                  : 'bg-navy/60 border-ivory/10 text-ivory/75'
-                            }`}
-                          >
-                            <User className="w-3 h-3" /> {pro.name}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="pt-3 border-t border-current/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="text-xs">
-                      {selectedServices.length > 0 ? (
-                        <span>
-                          <strong>{selectedServices.length}</strong> servicio(s) · <strong>{totalDuration} min</strong> ·{' '}
-                          <strong className="text-gold">{fmtARS(totalPrice)}</strong> estimado
+                  {/* Resumen en vivo de la selección */}
+                  <div
+                    className={`rounded-2xl p-3.5 border space-y-2 text-xs ${
+                      isLight ? 'bg-white border-slate-200/80' : 'bg-[#090d16]/60 border-white/10'
+                    }`}
+                  >
+                    <p className={`text-[10px] font-bold uppercase tracking-wider ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
+                      Resumen de tu turno
+                    </p>
+                    {showServicesStep && (
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="opacity-60">Servicios</span>
+                        <span className="font-semibold text-right">
+                          {selectedServices.length > 0
+                            ? selectedServices.map((s) => s.name).join(' + ')
+                            : 'Sin elegir'}
                         </span>
-                      ) : (
-                        <span className="opacity-55">Seleccioná al menos 1 servicio para continuar</span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="opacity-60">Fecha</span>
+                      <span className="font-semibold capitalize">
+                        {selectedDate ? formatShortDate(selectedDate) : 'Sin elegir'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="opacity-60">Horario</span>
+                      <span className="font-bold" style={selectedTime ? { color: accentTextColor } : undefined}>
+                        {selectedTime ? `${selectedTime} hs` : 'Sin elegir'}
+                      </span>
+                    </div>
+                    {showServicesStep && totalPrice > 0 && (
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-current/10">
+                        <span className="opacity-60">Estimado</span>
+                        <span className="text-sm font-extrabold tabular-nums" style={{ color: accentTextColor }}>
+                          {fmtARS(totalPrice)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className={`px-5 py-3 text-[11px] border-t ${isLight ? 'border-slate-200/80 text-slate-400' : 'border-white/10 text-slate-500'}`}>
+                Confirmación rápida por WhatsApp sin crear cuenta.
+              </div>
+            </aside>
+
+            {/* ── Columna Derecha: Flujo interactivo minimalista ── */}
+            <section className="lg:col-span-8 p-5 sm:p-6 flex flex-col justify-between gap-5">
+              {/* Stepper minimalista en línea */}
+              <div className="flex items-center gap-2 flex-wrap">
+                {stepsMeta.map((st, idx) => {
+                  const isActive = step === st.id;
+                  return (
+                    <div key={st.id} className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={!st.unlocked}
+                        onClick={() => st.unlocked && setStep(st.id)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
+                          isActive
+                            ? 'shadow-sm'
+                            : st.done
+                              ? isLight
+                                ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                : 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                              : st.unlocked
+                                ? isLight
+                                  ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                  : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                                : isLight
+                                  ? 'text-slate-400 cursor-not-allowed'
+                                  : 'text-slate-600 cursor-not-allowed'
+                        }`}
+                        style={isActive ? { backgroundColor: accentHex, color: accentFg } : undefined}
+                      >
+                        <span
+                          className={`w-4 h-4 rounded-full inline-flex items-center justify-center text-[10px] font-extrabold ${
+                            isActive
+                              ? 'bg-black/15'
+                              : st.done
+                                ? 'bg-emerald-500 text-white'
+                                : isLight
+                                  ? 'bg-slate-200 text-slate-600'
+                                  : 'bg-white/10 text-slate-400'
+                          }`}
+                        >
+                          {st.done ? <Check className="w-2.5 h-2.5" /> : st.num}
+                        </span>
+                        {st.label}
+                      </button>
+                      {idx < stepsMeta.length - 1 && (
+                        <span className={`text-xs ${isLight ? 'text-slate-300' : 'text-slate-700'}`}>/</span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      disabled={!step2Unlocked}
-                      onClick={() => setStep(2)}
-                      className="px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light disabled:opacity-40 text-navy font-extrabold text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      Elegir fecha <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </>
-              )}
+                  );
+                })}
+              </div>
 
-              {/* ═══ PASO 2: FECHA (CALENDARIO MINIMALISTA) ═══ */}
-              {step === 2 && (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-base font-extrabold">Elegí el día</h2>
-                      <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-ivory/55'}`}>
-                        Los días tachados corresponden a días cerrados según el horario del negocio.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setViewMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))}
-                        className={`p-1.5 rounded-lg border ${isLight ? 'border-slate-200 hover:bg-slate-100' : 'border-ivory/10 hover:bg-white/5'}`}
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <span className="text-xs font-bold min-w-[115px] text-center">
-                        {MONTH_NAMES[viewMonth.getMonth()]} {viewMonth.getFullYear()}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setViewMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))}
-                        className={`p-1.5 rounded-lg border ${isLight ? 'border-slate-200 hover:bg-slate-100' : 'border-ivory/10 hover:bg-white/5'}`}
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
+              {/* Contenido del paso activo */}
+              <div className="flex-1 flex flex-col justify-between gap-4">
+                {/* ═══ PASO 1: SERVICIOS (solo si includeServices está activo) ═══ */}
+                {step === 1 && showServicesStep && (
+                  <>
+                    <div className="space-y-3">
+                      <div>
+                        <h2 className="text-base font-extrabold">Elegí uno o más servicios</h2>
+                        <p className={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                          Es orientativo para reservar el tiempo; si sumás algo en el local lo ajustan ahí.
+                        </p>
+                      </div>
 
-                  <div>
-                    <div className="grid grid-cols-7 gap-1.5 mb-1.5">
-                      {WEEKDAY_HEADERS.map((w) => (
-                        <div key={w} className="text-center text-[10px] font-bold opacity-45 py-1">
-                          {w}
-                        </div>
-                      ))}
-                    </div>
-                    <div className="grid grid-cols-7 gap-1.5">
-                      {calendarDays.map((cell, idx) => {
-                        if (!cell) return <div key={`empty-${idx}`} className="h-11" />;
-                        const isSelected = cell.dateStr === selectedDate;
-                        const isToday = cell.dateStr === todayStr;
-                        return (
-                          <button
-                            key={cell.dateStr}
-                            type="button"
-                            disabled={cell.disabled}
-                            onClick={() => {
-                              setSelectedDate(cell.dateStr);
-                              setSelectedTime('');
-                              setStep(3);
-                            }}
-                            title={cell.closed ? 'Cerrado' : cell.dateStr}
-                            className={`h-11 rounded-xl text-xs font-bold border transition-all ${
-                              isSelected
-                                ? 'bg-gold text-navy border-gold shadow-md shadow-gold/25'
-                                : cell.disabled
-                                  ? 'opacity-25 cursor-not-allowed line-through border-transparent'
-                                  : isToday
-                                    ? 'border-gold/50 bg-gold/10 text-gold hover:bg-gold/20'
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[280px] overflow-y-auto pr-0.5">
+                        {services.map((svc) => {
+                          const active = selectedServiceIds.includes(svc.id);
+                          return (
+                            <button
+                              key={svc.id}
+                              type="button"
+                              onClick={() => toggleService(svc.id)}
+                              style={active ? { borderColor: accentHex, backgroundColor: accentSoftBg } : undefined}
+                              className={`text-left rounded-2xl p-3.5 border transition-all flex flex-col justify-between gap-2 ${
+                                active
+                                  ? 'shadow-sm'
+                                  : isLight
+                                    ? 'bg-white border-slate-200 hover:border-slate-300'
+                                    : 'bg-white/[0.03] border-white/10 hover:border-white/25'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="text-xs font-bold leading-snug">{svc.name}</span>
+                                <span
+                                  className="w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0"
+                                  style={
+                                    active
+                                      ? { backgroundColor: accentHex, borderColor: accentHex, color: accentFg }
+                                      : undefined
+                                  }
+                                >
+                                  {active && <Check className="w-3 h-3" />}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="inline-flex items-center gap-1 opacity-65">
+                                  <Clock className="w-3 h-3" /> {svc.duration} min
+                                </span>
+                                <span className="font-extrabold tabular-nums" style={{ color: accentTextColor }}>
+                                  {fmtARS(svc.price)}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {professionals.length > 1 && (
+                        <div className="pt-2 space-y-1.5">
+                          <p className="text-[11px] font-bold uppercase tracking-wider opacity-55">Profesional (opcional)</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedUserId('')}
+                              style={!selectedUserId ? { backgroundColor: accentHex, color: accentFg, borderColor: accentHex } : undefined}
+                              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                                !selectedUserId
+                                  ? ''
+                                  : isLight
+                                    ? 'bg-slate-50 border-slate-200 text-slate-700'
+                                    : 'bg-white/5 border-white/10 text-slate-300'
+                              }`}
+                            >
+                              Cualquiera
+                            </button>
+                            {professionals.map((pro) => (
+                              <button
+                                key={pro.id}
+                                type="button"
+                                onClick={() => setSelectedUserId(pro.id)}
+                                style={selectedUserId === pro.id ? { backgroundColor: accentHex, color: accentFg, borderColor: accentHex } : undefined}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                                  selectedUserId === pro.id
+                                    ? ''
                                     : isLight
-                                      ? 'bg-slate-50 border-slate-200 hover:border-gold text-slate-800'
-                                      : 'bg-navy/60 border-ivory/10 hover:border-gold/50 text-ivory'
+                                      ? 'bg-slate-50 border-slate-200 text-slate-700'
+                                      : 'bg-white/5 border-white/10 text-slate-300'
+                                }`}
+                              >
+                                <User className="w-3 h-3" /> {pro.name}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-3 border-t border-current/10 flex justify-end">
+                      <button
+                        type="button"
+                        disabled={!step2Unlocked}
+                        onClick={() => setStep(2)}
+                        style={{ backgroundColor: accentHex, color: accentFg }}
+                        className="px-5 py-2.5 rounded-xl disabled:opacity-40 font-extrabold text-xs inline-flex items-center gap-1.5 transition-opacity hover:opacity-90"
+                      >
+                        Elegir fecha <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {/* ═══ PASO 2: FECHA (CALENDARIO LIMPIO Y PROPORCIONADO) ═══ */}
+                {step === 2 && (
+                  <>
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h2 className="text-base font-extrabold">Elegí el día</h2>
+                          <p className={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                            Tocá una fecha disponible para ver los horarios.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setViewMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))}
+                            aria-label="Mes anterior"
+                            className={`p-2 rounded-xl border transition-colors ${
+                              isLight ? 'border-slate-200 hover:bg-slate-100 text-slate-700' : 'border-white/10 hover:bg-white/5 text-slate-300'
                             }`}
                           >
-                            {cell.dayNum}
+                            <ChevronLeft className="w-4 h-4" />
                           </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                          <span className="text-xs font-extrabold min-w-[116px] text-center">
+                            {MONTH_NAMES[viewMonth.getMonth()]} {viewMonth.getFullYear()}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setViewMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))}
+                            aria-label="Mes siguiente"
+                            className={`p-2 rounded-xl border transition-colors ${
+                              isLight ? 'border-slate-200 hover:bg-slate-100 text-slate-700' : 'border-white/10 hover:bg-white/5 text-slate-300'
+                            }`}
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
 
-                  <div className="pt-2 border-t border-current/10 flex items-center justify-between">
-                    {showServicesStep ? (
+                      <div className="max-w-md mx-auto w-full">
+                        <div className="grid grid-cols-7 gap-1.5 mb-2">
+                          {WEEKDAY_HEADERS.map((w) => (
+                            <div
+                              key={w}
+                              className={`text-center text-[11px] font-bold uppercase tracking-wide py-1 ${
+                                isLight ? 'text-slate-400' : 'text-slate-500'
+                              }`}
+                            >
+                              {w}
+                            </div>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-7 gap-1.5">
+                          {calendarDays.map((cell, idx) => {
+                            if (!cell) return <div key={`empty-${idx}`} className="h-10" />;
+                            const isSelected = cell.dateStr === selectedDate;
+                            const isToday = cell.dateStr === todayStr;
+                            return (
+                              <button
+                                key={cell.dateStr}
+                                type="button"
+                                disabled={cell.disabled}
+                                onClick={() => {
+                                  setSelectedDate(cell.dateStr);
+                                  setSelectedTime('');
+                                  setStep(3);
+                                }}
+                                title={cell.closed ? 'Cerrado' : cell.dateStr}
+                                style={
+                                  isSelected
+                                    ? { backgroundColor: accentHex, color: accentFg, borderColor: accentHex }
+                                    : isToday && !cell.disabled
+                                      ? { borderColor: accentHex, color: accentTextColor, backgroundColor: accentSoftBg }
+                                      : undefined
+                                }
+                                className={`h-10 rounded-xl text-xs font-bold border transition-all relative flex items-center justify-center ${
+                                  isSelected
+                                    ? 'shadow-md'
+                                    : cell.disabled
+                                      ? isLight
+                                        ? 'border-transparent text-slate-300 cursor-not-allowed'
+                                        : 'border-transparent text-slate-700 cursor-not-allowed'
+                                      : isToday
+                                        ? ''
+                                        : isLight
+                                          ? 'bg-slate-50/80 border-slate-200/80 text-slate-800 hover:border-slate-400 hover:bg-white'
+                                          : 'bg-white/[0.04] border-white/10 text-slate-100 hover:border-white/30 hover:bg-white/10'
+                                }`}
+                              >
+                                {cell.dayNum}
+                                {isToday && !isSelected && !cell.disabled && (
+                                  <span
+                                    className="w-1 h-1 rounded-full absolute bottom-1.5"
+                                    style={{ backgroundColor: accentHex }}
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-current/10 flex items-center justify-between">
+                      {showServicesStep ? (
+                        <button
+                          type="button"
+                          onClick={() => setStep(1)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold opacity-65 hover:opacity-100"
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" /> Cambiar servicios
+                        </button>
+                      ) : (
+                        <span className={`text-[11px] ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
+                          Los días atenuados no tienen disponibilidad
+                        </span>
+                      )}
+                      {selectedDate && (
+                        <button
+                          type="button"
+                          onClick={() => setStep(3)}
+                          style={{ backgroundColor: accentHex, color: accentFg }}
+                          className="px-4 py-2 rounded-xl font-extrabold text-xs inline-flex items-center gap-1.5 hover:opacity-90"
+                        >
+                          Ver horarios <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {/* ═══ PASO 3: HORARIOS (MAÑANA / TARDE) ═══ */}
+                {step === 3 && (
+                  <>
+                    <div className="space-y-4">
+                      <div>
+                        <h2 className="text-base font-extrabold capitalize">
+                          {formatReadableDate(selectedDate)}
+                        </h2>
+                        <p className={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                          Elegí el horario que mejor te quede.
+                        </p>
+                      </div>
+
+                      {loadingSlots ? (
+                        <div className="flex items-center justify-center py-12">
+                          <Loader2 className="w-6 h-6 animate-spin" style={{ color: accentTextColor }} />
+                        </div>
+                      ) : dayClosed ? (
+                        <p className="text-xs opacity-65 py-10 text-center">
+                          El negocio se encuentra cerrado ese día. Probá con otra fecha.
+                        </p>
+                      ) : slots.filter((s) => s.available).length === 0 ? (
+                        <p className="text-xs opacity-65 py-10 text-center">
+                          No quedan turnos disponibles para este día. Elegí otra fecha.
+                        </p>
+                      ) : (
+                        <div className="space-y-4 max-h-[280px] overflow-y-auto pr-1">
+                          {groupedSlots.morning.length > 0 && (
+                            <div className="space-y-1.5">
+                              <p className={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
+                                Mañana
+                              </p>
+                              <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+                                {groupedSlots.morning.map(renderSlotBtn)}
+                              </div>
+                            </div>
+                          )}
+                          {groupedSlots.afternoon.length > 0 && (
+                            <div className="space-y-1.5">
+                              <p className={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
+                                Tarde
+                              </p>
+                              <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+                                {groupedSlots.afternoon.map(renderSlotBtn)}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-3 border-t border-current/10 flex items-center justify-between">
                       <button
                         type="button"
-                        onClick={() => setStep(1)}
+                        onClick={() => setStep(2)}
                         className="inline-flex items-center gap-1 text-xs font-semibold opacity-65 hover:opacity-100"
                       >
-                        <ArrowLeft className="w-3.5 h-3.5" /> Cambiar servicios
+                        <ArrowLeft className="w-3.5 h-3.5" /> Cambiar fecha
                       </button>
-                    ) : (
-                      <span className="text-[11px] opacity-55">Seleccioná una fecha para ver horarios</span>
-                    )}
-                    {selectedDate && (
+                      {selectedTime && (
+                        <button
+                          type="button"
+                          onClick={() => setStep(4)}
+                          style={{ backgroundColor: accentHex, color: accentFg }}
+                          className="px-4 py-2 rounded-xl font-extrabold text-xs inline-flex items-center gap-1.5 hover:opacity-90"
+                        >
+                          Cargar mis datos <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {/* ═══ PASO 4: TUS DATOS ═══ */}
+                {step === 4 && (
+                  <form onSubmit={handleConfirmBooking} className="flex-1 flex flex-col justify-between gap-4">
+                    <div className="space-y-3.5">
+                      <div>
+                        <h2 className="text-base font-extrabold">Completá tus datos</h2>
+                        <p className={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                          Te confirmamos el turno por WhatsApp al instante.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold opacity-75 mb-1">Tu nombre *</label>
+                          <input
+                            required
+                            minLength={2}
+                            value={customerName}
+                            onChange={(e) => setCustomerName(e.target.value)}
+                            placeholder="Ej: Lucas Gómez"
+                            className={`w-full rounded-xl px-3.5 py-2.5 text-sm border outline-none transition-colors ${
+                              isLight
+                                ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-slate-500'
+                                : 'bg-white/5 border-white/15 text-white focus:border-white/40'
+                            }`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold opacity-75 mb-1">Tu WhatsApp *</label>
+                          <div className="flex items-stretch gap-1.5">
+                            <select
+                              aria-label="Característica del país"
+                              value={phoneDial}
+                              onChange={(e) => setPhoneDial(e.target.value)}
+                              className={`rounded-xl px-2 py-2.5 text-xs font-semibold border outline-none ${
+                                isLight
+                                  ? 'bg-slate-100 border-slate-300 text-slate-900'
+                                  : 'bg-[#090d16] border-white/15 text-white'
+                              }`}
+                            >
+                              {COUNTRY_CODES.map((c) => (
+                                <option key={c.iso} value={c.dial}>{c.label}</option>
+                              ))}
+                            </select>
+                            <input
+                              required
+                              type="tel"
+                              inputMode="numeric"
+                              value={customerPhone}
+                              onChange={(e) => setCustomerPhone(e.target.value)}
+                              placeholder={selectedCountry.placeholder}
+                              className={`flex-1 min-w-0 rounded-xl px-3 py-2.5 text-sm font-mono border outline-none ${
+                                isLight
+                                  ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-slate-500'
+                                  : 'bg-white/5 border-white/15 text-white focus:border-white/40'
+                              }`}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold opacity-75 mb-1">Aclaración (opcional)</label>
+                        <input
+                          value={notes}
+                          onChange={(e) => setNotes(e.target.value)}
+                          placeholder="Ej: Primera visita, consulta puntual..."
+                          className={`w-full rounded-xl px-3.5 py-2.5 text-sm border outline-none ${
+                            isLight
+                              ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-slate-500'
+                              : 'bg-white/5 border-white/15 text-white focus:border-white/40'
+                          }`}
+                        />
+                      </div>
+
+                      {errorMsg && (
+                        <div className="flex items-start gap-2 rounded-xl bg-red-500/10 border border-red-500/25 px-3 py-2 text-xs text-red-500">
+                          <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                          <span>{errorMsg}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-3 border-t border-current/10 flex items-center justify-between gap-3">
                       <button
                         type="button"
                         onClick={() => setStep(3)}
-                        className="px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-xs inline-flex items-center gap-1.5"
+                        className="inline-flex items-center gap-1 text-xs font-semibold opacity-65 hover:opacity-100"
                       >
-                        Ver horarios <ArrowRight className="w-3.5 h-3.5" />
+                        <ArrowLeft className="w-3.5 h-3.5" /> Cambiar horario
                       </button>
-                    )}
-                  </div>
-                </>
-              )}
-
-              {/* ═══ PASO 3: HORARIO ═══ */}
-              {step === 3 && (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-base font-extrabold capitalize">
-                        Horarios para {formatReadableDate(selectedDate)}
-                      </h2>
-                      <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-ivory/55'}`}>
-                        Duración estimada: <strong>{totalDuration} min</strong>
-                        {showServicesStep && selectedServices.length > 0
-                          ? ` (${selectedServices.map((s) => s.name).join(' + ')})`
-                          : ''}
-                      </p>
-                    </div>
-                  </div>
-
-                  {loadingSlots ? (
-                    <div className="flex items-center justify-center py-12">
-                      <Loader2 className="w-6 h-6 text-gold animate-spin" />
-                    </div>
-                  ) : dayClosed ? (
-                    <p className="text-xs opacity-60 py-8 text-center">El negocio se encuentra cerrado ese día. Elegí otra fecha.</p>
-                  ) : slots.filter((s) => s.available).length === 0 ? (
-                    <p className="text-xs opacity-60 py-8 text-center">No quedan turnos disponibles para este día. Probá con otra fecha.</p>
-                  ) : (
-                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-[240px] overflow-y-auto pr-1">
-                      {slots.map((s) => {
-                        const active = selectedTime === s.time;
-                        return (
-                          <button
-                            key={s.time}
-                            type="button"
-                            disabled={!s.available}
-                            onClick={() => {
-                              setSelectedTime(s.time);
-                              setStep(4);
-                            }}
-                            className={`py-2 rounded-xl text-xs font-bold tabular-nums border transition-all ${
-                              active
-                                ? 'bg-gold text-navy border-gold shadow'
-                                : !s.available
-                                  ? 'opacity-25 line-through cursor-not-allowed border-transparent'
-                                  : isLight
-                                    ? 'bg-slate-50 border-slate-200 hover:border-gold text-slate-800'
-                                    : 'bg-navy/60 border-ivory/10 hover:border-gold/50 text-ivory'
-                            }`}
-                          >
-                            {s.time}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  <div className="pt-2 border-t border-current/10 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setStep(2)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold opacity-65 hover:opacity-100"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" /> Cambiar fecha
-                    </button>
-                    {selectedTime && (
                       <button
-                        type="button"
-                        onClick={() => setStep(4)}
-                        className="px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-xs inline-flex items-center gap-1.5"
+                        type="submit"
+                        disabled={submitting}
+                        style={{ backgroundColor: accentHex, color: accentFg }}
+                        className="px-6 py-2.5 rounded-xl disabled:opacity-45 font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90 shadow-md"
                       >
-                        Cargar mis datos <ArrowRight className="w-3.5 h-3.5" />
+                        {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CalendarIcon className="w-4 h-4" />}
+                        Confirmar turno
                       </button>
-                    )}
-                  </div>
-                </>
-              )}
-
-              {/* ═══ PASO 4: TUS DATOS + CONFIRMACIÓN ═══ */}
-              {step === 4 && (
-                <form onSubmit={handleConfirmBooking} className="space-y-4">
-                  {/* Resumen compacto del turno */}
-                  <div className={`rounded-xl p-3.5 border text-xs flex flex-wrap items-center justify-between gap-2 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-navy/60 border-gold/25'}`}>
-                    <div>
-                      <p className="font-bold">
-                        {showServicesStep && selectedServices.length > 0
-                          ? selectedServices.map((s) => s.name).join(' + ')
-                          : 'Turno general'}
-                      </p>
-                      <p className="opacity-65 capitalize mt-0.5">
-                        {formatReadableDate(selectedDate)} · <strong className="text-gold">{selectedTime} hs</strong> · {totalDuration} min
-                      </p>
                     </div>
-                    {showServicesStep && totalPrice > 0 && (
-                      <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(totalPrice)}</span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs opacity-70 mb-1">Tu nombre *</label>
-                      <input
-                        required
-                        minLength={2}
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="Ej: Lucas Gómez"
-                        className={`w-full rounded-xl px-3.5 py-2.5 text-sm border outline-none focus:border-gold ${isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-navy/60 border-ivory/15 text-ivory'}`}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs opacity-70 mb-1">Tu WhatsApp * (te avisamos por acá)</label>
-                      <div className="flex items-stretch gap-1.5">
-                        <select
-                          aria-label="Característica del país"
-                          value={phoneDial}
-                          onChange={(e) => setPhoneDial(e.target.value)}
-                          className={`rounded-xl px-2 py-2.5 text-xs font-semibold border outline-none focus:border-gold ${isLight ? 'bg-slate-100 border-slate-300 text-slate-900' : 'bg-navy border-ivory/15 text-ivory'}`}
-                        >
-                          {COUNTRY_CODES.map((c) => (
-                            <option key={c.iso} value={c.dial}>{c.label}</option>
-                          ))}
-                        </select>
-                        <input
-                          required
-                          type="tel"
-                          inputMode="numeric"
-                          value={customerPhone}
-                          onChange={(e) => setCustomerPhone(e.target.value)}
-                          placeholder={selectedCountry.placeholder}
-                          className={`flex-1 min-w-0 rounded-xl px-3 py-2.5 text-sm font-mono border outline-none focus:border-gold ${isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-navy/60 border-ivory/15 text-ivory'}`}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs opacity-70 mb-1">Aclaración (opcional)</label>
-                    <input
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Ej: Capaz sumo barba en el momento, primera vez..."
-                      className={`w-full rounded-xl px-3.5 py-2.5 text-sm border outline-none focus:border-gold ${isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-navy/60 border-ivory/15 text-ivory'}`}
-                    />
-                  </div>
-
-                  {errorMsg && (
-                    <div className="flex items-start gap-2 rounded-xl bg-red-500/10 border border-red-500/25 px-3 py-2 text-xs text-red-400">
-                      <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                      <span>{errorMsg}</span>
-                    </div>
-                  )}
-
-                  <div className="pt-2 border-t border-current/10 flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setStep(3)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold opacity-65 hover:opacity-100"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" /> Cambiar horario
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={submitting}
-                      className="px-6 py-3 rounded-xl bg-gold hover:bg-gold-light disabled:opacity-45 text-navy font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-lg shadow-gold/20"
-                    >
-                      {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CalendarIcon className="w-4 h-4" />}
-                      Confirmar turno
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </>
+                  </form>
+                )}
+              </div>
+            </section>
+          </div>
         )}
       </main>
+
+      {/* Footer con link centralizado a Prisma POS */}
+      <footer className={`py-4 text-center text-[11px] ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
+        Agenda online con{' '}
+        <a
+          href={SITE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`font-bold hover:underline ${isLight ? 'text-slate-600' : 'text-slate-300'}`}
+        >
+          {SITE_NAME}
+        </a>
+      </footer>
     </div>
   );
 }

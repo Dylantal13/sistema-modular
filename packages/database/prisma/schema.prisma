@@ -96,6 +96,8 @@ model Tenant {
   deliveryModes      String[] @default(["TABLE", "TAKEAWAY", "DELIVERY"])
   /// Configuración de envíos a domicilio y pagos en Tienda / Carta Pública
   deliveryConfig     Json?
+  /// Credenciales y parámetros de correo automatizado por comercio (Zippin / Envíopack)
+  shippingProviderConfig Json?
   /// Configuración de agenda online (intervalo de turnos y capacidad simultánea por horario)
   bookingConfig      Json?
   /// Perfil operativo del comercio: RETAIL | GASTRONOMY | SERVICES | HYBRID
@@ -1438,6 +1440,11 @@ model MenuOrder {
   deliveryFee     Decimal  @default(0) @db.Decimal(12, 2)
   deliveryZone    String?
   deliveryNotes   String?
+  shippingCarrier     String?
+  shippingServiceName String?
+  trackingNumber      String?
+  shippingExternalId  String?
+  shippingLabelUrl    String?
   paymentMethod   String?  // WHATSAPP | MERCADOPAGO | CASH | TRANSFER
   mpOrderId       String?
   orderType       String   @default("TABLE")   // TABLE | TAKEAWAY | DELIVERY

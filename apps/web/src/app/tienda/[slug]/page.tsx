@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { computeThemeAccentCssVars } from '@/lib/theme-accent';
+import { SITE_NAME, SITE_URL } from '@/lib/site-config';
 
 interface StoreProduct {
   id: string;
@@ -37,6 +38,9 @@ interface StorePromotion {
 }
 
 interface DeliveryConfig {
+  pickupEnabled?: boolean;
+  pickupInstructions?: string;
+  deliveryEnabled?: boolean;
   feeMode?: 'FREE' | 'FIXED' | 'COORDINATE';
   fixedFee?: number;
   freeAbove?: number | null;
@@ -44,7 +48,7 @@ interface DeliveryConfig {
   estimatedTime?: string;
   whatsappNumber?: string;
   allowMpOnline?: boolean;
-  zones?: Array<{ id: string; name: string; fee: number }>;
+  zones?: Array<{ id: string; name: string; fee: number; estimatedTime?: string }>;
 }
 
 interface StoreTenant {
@@ -72,6 +76,16 @@ interface StoreData {
   products: StoreProduct[];
   promotions: StorePromotion[];
   canOrderOnline?: boolean;
+}
+
+interface LiveShippingQuote {
+  id: string;
+  provider: 'ZIPPIN' | 'ENVIOPACK';
+  carrier: string;
+  serviceName: string;
+  deliveryType: 'HOME' | 'BRANCH';
+  price: number;
+  estimatedDays: string;
 }
 
 interface CartItem {
@@ -154,7 +168,12 @@ export default function OnlineStorePage() {
   const [customerPhone, setCustomerPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryFloor, setDeliveryFloor] = useState('');
+  const [deliveryCity, setDeliveryCity] = useState('');
+  const [deliveryPostalCode, setDeliveryPostalCode] = useState('');
   const [deliveryZone, setDeliveryZone] = useState('');
+  const [liveQuotes, setLiveQuotes] = useState<LiveShippingQuote[]>([]);
+  const [selectedQuoteId, setSelectedQuoteId] = useState<string>('');
+  const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [deliveryNotes, setDeliveryNotes] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'WHATSAPP' | 'MERCADOPAGO'>('WHATSAPP');
@@ -227,9 +246,16 @@ export default function OnlineStorePage() {
   const deliveryCfg = data?.tenant.deliveryConfig ?? null;
   const deliveryZones = Array.isArray(deliveryCfg?.zones) ? deliveryCfg!.zones : [];
   const allowedModes = useMemo(() => {
+    const cfg = data?.tenant.deliveryConfig;
+    if (cfg && (cfg.pickupEnabled !== undefined || cfg.deliveryEnabled !== undefined)) {
+      const m: Array<'TAKEAWAY' | 'DELIVERY'> = [];
+      if (cfg.deliveryEnabled !== false) m.push('DELIVERY');
+      if (cfg.pickupEnabled !== false) m.push('TAKEAWAY');
+      return m.length > 0 ? m : (['TAKEAWAY', 'DELIVERY'] as Array<'TAKEAWAY' | 'DELIVERY'>);
+    }
     const raw = (data?.tenant.deliveryModes ?? ['TAKEAWAY', 'DELIVERY']).filter((m) => m === 'TAKEAWAY' || m === 'DELIVERY') as Array<'TAKEAWAY' | 'DELIVERY'>;
     return raw.length > 0 ? raw : (['TAKEAWAY', 'DELIVERY'] as Array<'TAKEAWAY' | 'DELIVERY'>);
-  }, [data?.tenant.deliveryModes]);
+  }, [data?.tenant.deliveryModes, data?.tenant.deliveryConfig]);
   const mpOnlineAvailable = Boolean(data?.tenant.mpConnected && deliveryCfg?.allowMpOnline !== false);
 
   const filteredProducts = useMemo(() => {
@@ -285,16 +311,58 @@ export default function OnlineStorePage() {
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
   const cartSubtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
 
+  // Cotización en vivo por Código Postal (Zippin / Envíopack) si el comercio conectó correo
+  useEffect(() => {
+    const cp = deliveryPostalCode.replace(/\D/g, '');
+    if (orderType !== 'DELIVERY' || cp.length < 4 || !slug) {
+      setLiveQuotes([]);
+      setSelectedQuoteId('');
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      setLoadingQuotes(true);
+      fetch(`${apiBase}/shipping/public/${encodeURIComponent(slug)}/quote?postalCode=${encodeURIComponent(cp)}&declaredValue=${Math.max(100, Math.round(cartSubtotal))}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          if (cancelled || !json) return;
+          const q: LiveShippingQuote[] = Array.isArray(json.quotes) ? json.quotes : [];
+          setLiveQuotes(q);
+          setSelectedQuoteId((prev) => (q.some((x) => x.id === prev) ? prev : (q[0]?.id ?? '')));
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setLiveQuotes([]);
+            setSelectedQuoteId('');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingQuotes(false);
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [orderType, deliveryPostalCode, slug, apiBase, cartSubtotal]);
+
+  const selectedLiveQuote = useMemo(
+    () => liveQuotes.find((q) => q.id === selectedQuoteId) ?? null,
+    [liveQuotes, selectedQuoteId],
+  );
+
   const computedDeliveryFee = useMemo(() => {
-    if (orderType !== 'DELIVERY' || !deliveryCfg) return 0;
-    if (deliveryCfg.freeAbove && deliveryCfg.freeAbove > 0 && cartSubtotal >= deliveryCfg.freeAbove) return 0;
+    if (orderType !== 'DELIVERY') return 0;
+    if (deliveryCfg?.freeAbove && deliveryCfg.freeAbove > 0 && cartSubtotal >= deliveryCfg.freeAbove) return 0;
+    if (selectedLiveQuote) return Number(selectedLiveQuote.price || 0);
+    if (!deliveryCfg) return 0;
     if (deliveryZone && deliveryZones.length > 0) {
       const z = deliveryZones.find((x) => x.name.toLowerCase() === deliveryZone.trim().toLowerCase());
       if (z) return Number(z.fee || 0);
     }
     if (deliveryCfg.feeMode === 'FIXED') return Number(deliveryCfg.fixedFee || 0);
     return 0;
-  }, [orderType, deliveryCfg, deliveryZone, deliveryZones, cartSubtotal]);
+  }, [orderType, deliveryCfg, selectedLiveQuote, deliveryZone, deliveryZones, cartSubtotal]);
 
   const finalTotal = cartSubtotal + computedDeliveryFee;
   const freeAbove = deliveryCfg?.freeAbove && deliveryCfg.freeAbove > 0 ? deliveryCfg.freeAbove : 0;
@@ -320,7 +388,7 @@ export default function OnlineStorePage() {
       setSubmitError('Ingresá la calle y altura para el envío.');
       return;
     }
-    if (orderType === 'DELIVERY' && deliveryZones.length > 0 && !deliveryZone.trim()) {
+    if (orderType === 'DELIVERY' && liveQuotes.length === 0 && deliveryZones.length > 0 && !deliveryZone.trim()) {
       setSubmitError('Elegí tu zona o barrio.');
       return;
     }
@@ -330,7 +398,8 @@ export default function OnlineStorePage() {
     }
 
     const fullPhone = phoneDial === '54' ? `+54 9 ${digits}` : `+${phoneDial} ${digits}`;
-    const combinedAddr = [deliveryAddress.trim(), deliveryFloor.trim()].filter(Boolean).join(' · ');
+    const cityCp = [deliveryCity.trim(), deliveryPostalCode.trim() ? `CP ${deliveryPostalCode.trim()}` : ''].filter(Boolean).join(', ');
+    const combinedAddr = [deliveryAddress.trim(), deliveryFloor.trim(), cityCp].filter(Boolean).join(' · ');
 
     setSubmitting(true);
     try {
@@ -344,6 +413,9 @@ export default function OnlineStorePage() {
           deliveryAddress: orderType === 'DELIVERY' ? combinedAddr : null,
           deliveryZone: orderType === 'DELIVERY' && deliveryZone.trim() ? deliveryZone.trim() : null,
           deliveryNotes: orderType === 'DELIVERY' && deliveryNotes.trim() ? deliveryNotes.trim() : null,
+          shippingCarrier: orderType === 'DELIVERY' && selectedLiveQuote ? selectedLiveQuote.carrier : null,
+          shippingServiceName: orderType === 'DELIVERY' && selectedLiveQuote ? selectedLiveQuote.serviceName : null,
+          shippingQuotePrice: orderType === 'DELIVERY' && selectedLiveQuote ? selectedLiveQuote.price : null,
           paymentMethod: mpOnlineAvailable ? paymentMethod : 'WHATSAPP',
           notes: orderNotes.trim() || null,
           items: cart.map((i) => ({ productId: i.productId, quantity: i.qty })),
@@ -378,8 +450,8 @@ export default function OnlineStorePage() {
   };
 
   const isLight = theme === 'LIGHT';
-  // Usa automáticamente el color del sistema (themeAccentColor); si no hay uno configurado, índigo vibrante en Claro o dorado en Oscuro
-  const rawTenantHex = data?.tenant.themeAccentColor || data?.tenant.menuAccentColor || null;
+  // Prioriza el color propio de la tienda (menuAccentColor), luego el del sistema (themeAccentColor), o índigo vibrante en Claro
+  const rawTenantHex = data?.tenant.menuAccentColor || data?.tenant.themeAccentColor || null;
   const accentHex = rawTenantHex || (isLight ? '#4f46e5' : '#f5ba46');
   const accentTextHex = isHexDark(accentHex) ? '#ffffff' : '#0f172a';
   const primaryBtnStyle: React.CSSProperties = { backgroundColor: accentHex, color: accentTextHex };
@@ -840,7 +912,17 @@ export default function OnlineStorePage() {
               </span>
             )}
           </div>
-          <span className="opacity-60">Tienda impulsada por Prisma POS</span>
+          <span className="opacity-70">
+            Tienda creada con{' '}
+            <a
+              href={SITE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold underline-offset-2 hover:underline"
+            >
+              {SITE_NAME}
+            </a>
+          </span>
         </div>
       </footer>
 
@@ -1087,6 +1169,16 @@ export default function OnlineStorePage() {
                     </div>
                   </div>
 
+                  {/* Indicaciones de retiro en local */}
+                  {orderType === 'TAKEAWAY' && deliveryCfg?.pickupInstructions && (
+                    <div className={`p-3 rounded-2xl border text-xs ${isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-white/80'}`}>
+                      <p className="font-bold flex items-center gap-1.5 mb-0.5">
+                        <Store className="w-3.5 h-3.5 text-gold" /> Retiro en local
+                      </p>
+                      <p className="opacity-80">{deliveryCfg.pickupInstructions}</p>
+                    </div>
+                  )}
+
                   {/* Dirección estructurada */}
                   {orderType === 'DELIVERY' && (
                     <div className={`p-3 rounded-2xl border space-y-2.5 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-white/5 border-white/10'}`}>
@@ -1108,7 +1200,60 @@ export default function OnlineStorePage() {
                           className={`rounded-xl px-3 py-2 text-xs border outline-none focus:border-gold ${isLight ? 'bg-white border-slate-300' : 'bg-black/20 border-white/15'}`}
                         />
                       </div>
-                      {deliveryZones.length > 0 ? (
+                      <div className="grid grid-cols-3 gap-2">
+                        <input
+                          value={deliveryCity}
+                          onChange={(e) => setDeliveryCity(e.target.value)}
+                          placeholder="Localidad / Ciudad"
+                          className={`col-span-2 rounded-xl px-3 py-2 text-xs border outline-none focus:border-gold ${isLight ? 'bg-white border-slate-300' : 'bg-black/20 border-white/15'}`}
+                        />
+                        <input
+                          value={deliveryPostalCode}
+                          onChange={(e) => setDeliveryPostalCode(e.target.value)}
+                          placeholder="Cód. Postal"
+                          className={`rounded-xl px-3 py-2 text-xs border outline-none focus:border-gold ${isLight ? 'bg-white border-slate-300' : 'bg-black/20 border-white/15'}`}
+                        />
+                      </div>
+                      {/* Cotización en vivo por Código Postal (Zippin / Envíopack) */}
+                      {loadingQuotes && (
+                        <div className="flex items-center gap-2 text-[11px] opacity-70 py-1">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Cotizando opciones de correo para CP {deliveryPostalCode}...
+                        </div>
+                      )}
+                      {!loadingQuotes && liveQuotes.length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="text-[11px] font-bold opacity-75">Elegí el correo para tu Código Postal:</p>
+                          <div className="space-y-1.5">
+                            {liveQuotes.map((q) => {
+                              const active = selectedQuoteId === q.id;
+                              return (
+                                <button
+                                  key={q.id}
+                                  type="button"
+                                  onClick={() => setSelectedQuoteId(q.id)}
+                                  style={active ? { borderColor: accentHex, backgroundColor: `${accentHex}15` } : undefined}
+                                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${
+                                    active
+                                      ? ''
+                                      : isLight
+                                        ? 'bg-white border-slate-200 hover:border-slate-300'
+                                        : 'bg-black/20 border-white/10 hover:border-white/25'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-bold truncate">{q.carrier} · {q.serviceName}</p>
+                                    <p className="text-[10px] opacity-60">Entrega estimada: {q.estimatedDays}</p>
+                                  </div>
+                                  <span className="text-xs font-extrabold tabular-nums flex-shrink-0">
+                                    {freeAbove > 0 && cartSubtotal >= freeAbove ? 'Gratis' : fmtARS(q.price)}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      {deliveryZones.length > 0 && liveQuotes.length === 0 ? (
                         <select
                           required
                           value={deliveryZone}
@@ -1118,7 +1263,7 @@ export default function OnlineStorePage() {
                           <option value="">Elegí tu zona / barrio *</option>
                           {deliveryZones.map((z) => (
                             <option key={z.id} value={z.name}>
-                              {z.name} ({z.fee > 0 ? fmtARS(z.fee) : 'Gratis'})
+                              {z.name} ({z.fee > 0 ? fmtARS(z.fee) : 'Gratis'}{z.estimatedTime ? ` · ${z.estimatedTime}` : ''})
                             </option>
                           ))}
                         </select>
@@ -1126,7 +1271,7 @@ export default function OnlineStorePage() {
                         <input
                           value={deliveryZone}
                           onChange={(e) => setDeliveryZone(e.target.value)}
-                          placeholder="Barrio / Localidad"
+                          placeholder="Barrio / Zona (opcional)"
                           className={`w-full rounded-xl px-3 py-2 text-xs border outline-none focus:border-gold ${isLight ? 'bg-white border-slate-300' : 'bg-black/20 border-white/15'}`}
                         />
                       )}

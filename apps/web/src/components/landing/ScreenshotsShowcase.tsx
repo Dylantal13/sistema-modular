@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { SITE_DOMAIN } from '@/lib/site-config';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ZoomIn, ZoomOut, RotateCcw, X, ChevronLeft, ChevronRight, Maximize2, Move,
@@ -177,7 +178,7 @@ export default function ScreenshotsShowcase() {
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/75" />
           </div>
           <span className="text-[11px] font-mono text-ivory/50 truncate px-3">
-            pos.crmprisma.com.ar · {current.title}
+            {SITE_DOMAIN} · {current.title}
           </span>
           <button
             type="button"

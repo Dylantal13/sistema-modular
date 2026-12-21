@@ -213,6 +213,9 @@ const publicOrderSchema = z.object({
   deliveryAddress: z.string().trim().max(260).optional().nullable(),
   deliveryZone:    z.string().trim().max(80).optional().nullable(),
   deliveryNotes:   z.string().trim().max(240).optional().nullable(),
+  shippingCarrier:     z.string().trim().max(60).optional().nullable(),
+  shippingServiceName: z.string().trim().max(80).optional().nullable(),
+  shippingQuotePrice:  z.number().min(0).max(1_000_000).optional().nullable(),
   paymentMethod:   z.enum(['WHATSAPP', 'MERCADOPAGO', 'CASH', 'TRANSFER']).optional().nullable(),
   orderType:       z.enum(['TABLE', 'TAKEAWAY', 'DELIVERY']).default('TABLE'),
   notes:           z.string().trim().max(400).optional().nullable(),
@@ -229,34 +232,58 @@ const publicOrderSchema = z.object({
   })).min(1, 'Agregá al menos un producto'),
 });
 
+function buildCarrierTrackUrl(carrier: string | null | undefined, code: string | null | undefined): string | null {
+  if (!carrier || !code?.trim()) return null;
+  const c = carrier.toLowerCase();
+  const q = encodeURIComponent(code.trim());
+  if (c.includes('correo argentino')) return `https://www.correoargentino.com.ar/formularios/e-commerce?id=${q}`;
+  if (c.includes('andreani')) return `https://www.andreani.com/#!/informacionEnvio/${q}`;
+  if (c.includes('oca')) return `https://www.oca.com.ar/Busquedas/Envios?numeroEnvio=${q}`;
+  if (c.includes('via cargo') || c.includes('vía cargo')) return `https://www.viacargo.com.ar/tracking?guia=${q}`;
+  return null;
+}
+
 /**
  * Envía un aviso automático por WhatsApp al cliente cuando cambia el estado de su pedido
  * (solo si el cliente dejó su WhatsApp y el comercio tiene el bot conectado).
  */
 function notifyCustomerOrderStatus(
-  tenant: { id: string; name: string; address?: string | null },
+  tenant: { id: string; name: string; address?: string | null; businessProfile?: string | null },
   order: {
     orderNumber: number;
     orderType: string;
     tableNumber?: string | null;
     customerPhone?: string | null;
     deliveryAddress?: string | null;
+    shippingCarrier?: string | null;
+    trackingNumber?: string | null;
   },
   nextStatus: string,
 ) {
   const digits = (order.customerPhone ?? '').replace(/\D/g, '');
   if (digits.length < 8) return;
+  const isStore = tenant.businessProfile && tenant.businessProfile !== 'GASTRONOMY';
 
   let msg = '';
   if (nextStatus === 'PREPARING') {
-    msg =
-      `👨‍🍳 *¡Tu pedido #${order.orderNumber} está en preparación!* — ${tenant.name}\n` +
-      `Te avisamos por acá apenas esté listo.`;
+    msg = isStore
+      ? `📦 *¡Estamos armando tu pedido #${order.orderNumber}!* — ${tenant.name}\nTe avisamos por acá apenas esté listo o despachado.`
+      : `👨‍🍳 *¡Tu pedido #${order.orderNumber} está en preparación!* — ${tenant.name}\nTe avisamos por acá apenas esté listo.`;
   } else if (nextStatus === 'READY') {
     if (order.orderType === 'DELIVERY') {
-      msg =
-        `🛵 *¡Tu pedido #${order.orderNumber} ya está LISTO y salió en camino!* — ${tenant.name}` +
-        (order.deliveryAddress ? `\n📍 Destino: ${order.deliveryAddress}` : '');
+      if (isStore) {
+        const trackUrl = buildCarrierTrackUrl(order.shippingCarrier, order.trackingNumber);
+        msg =
+          `🚚 *¡Tu pedido #${order.orderNumber} ya fue despachado!* — ${tenant.name}` +
+          (order.shippingCarrier ? `\n📮 Correo: ${order.shippingCarrier}` : '') +
+          (order.trackingNumber ? `\n🔎 Código de seguimiento: ${order.trackingNumber}` : '') +
+          (trackUrl ? `\n🔗 Seguilo acá: ${trackUrl}` : '') +
+          (order.deliveryAddress ? `\n📍 Destino: ${order.deliveryAddress}` : '');
+      } else {
+        msg =
+          `🛵 *¡Tu pedido #${order.orderNumber} ya está LISTO y salió en camino!* — ${tenant.name}` +
+          (order.deliveryAddress ? `\n📍 Destino: ${order.deliveryAddress}` : '');
+      }
     } else if (order.orderType === 'TAKEAWAY') {
       msg =
         `✅ *¡Tu pedido #${order.orderNumber} ya está LISTO para retirar!* — ${tenant.name}` +
@@ -267,7 +294,9 @@ function notifyCustomerOrderStatus(
         `Enseguida te lo acercamos${order.tableNumber ? ` a la Mesa ${order.tableNumber}` : ''}.`;
     }
   } else if (nextStatus === 'DELIVERED') {
-    msg = `🎉 *Pedido #${order.orderNumber} entregado* — ¡Gracias por elegir ${tenant.name}!`;
+    msg = isStore
+      ? `🎉 *¡Pedido #${order.orderNumber} entregado!* — Gracias por tu compra en ${tenant.name}.`
+      : `🎉 *Pedido #${order.orderNumber} entregado* — ¡Gracias por elegir ${tenant.name}!`;
   } else if (nextStatus === 'CANCELLED') {
     msg = `❌ *Tu pedido #${order.orderNumber} en ${tenant.name} fue cancelado.*\nSi tenés alguna duda, escribinos por este medio.`;
   }
@@ -482,6 +511,8 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       }
       if (dCfg.freeAbove && dCfg.freeAbove > 0 && subtotalBeforeDelivery >= dCfg.freeAbove) {
         deliveryFee = 0;
+      } else if (body.shippingCarrier && body.shippingQuotePrice != null && body.shippingQuotePrice >= 0) {
+        deliveryFee = Math.round(Number(body.shippingQuotePrice));
       } else if (body.deliveryZone && Array.isArray(dCfg.zones) && dCfg.zones.length > 0) {
         const matchedZone = dCfg.zones.find((z) => z.name.toLowerCase() === body.deliveryZone!.trim().toLowerCase());
         deliveryFee = matchedZone ? Number(matchedZone.fee || 0) : (dCfg.feeMode === 'FIXED' ? Number(dCfg.fixedFee || 0) : 0);
@@ -573,9 +604,11 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
           customerPhone:   body.customerPhone || null,
           deliveryAddress: body.deliveryAddress || null,
           deliveryFee,
-          deliveryZone:    body.deliveryZone || null,
-          deliveryNotes:   body.deliveryNotes || null,
-          paymentMethod:   body.paymentMethod || 'WHATSAPP',
+          deliveryZone:        body.deliveryZone || null,
+          deliveryNotes:       body.deliveryNotes || null,
+          shippingCarrier:     body.shippingCarrier || null,
+          shippingServiceName: body.shippingServiceName || null,
+          paymentMethod:       body.paymentMethod || 'WHATSAPP',
           orderType:       body.orderType,
           status:          'PENDING',
           items:           orderItems as any,
@@ -649,6 +682,30 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       Promise.allSettled(
         tenant.orderNotifyWhatsappPhones.map((phone) => sendWhatsAppMessage(tenant.id, phone, waMsg)),
       ).catch(() => {});
+    }
+
+    // Confirmación automática al comprador por WhatsApp para Tienda Online (Comercio / Servicios)
+    if (tenant.businessProfile !== 'GASTRONOMY' && order.customerPhone) {
+      const custDigits = order.customerPhone.replace(/\D/g, '');
+      if (custDigits.length >= 8) {
+        const itemsSummary = orderItems.map((i) => `• ${i.quantity}x ${i.name}`).join('\n');
+        const totalFmt = new Intl.NumberFormat('es-AR', {
+          style: 'currency',
+          currency: 'ARS',
+          maximumFractionDigits: 0,
+        }).format(total);
+        const deliveryLine =
+          order.orderType === 'DELIVERY'
+            ? `🚚 *Envío:* ${order.shippingCarrier ? `${order.shippingCarrier}${order.shippingServiceName ? ` (${order.shippingServiceName})` : ''}` : 'A domicilio'}${order.deliveryAddress ? `\n📍 *Dirección:* ${order.deliveryAddress}` : ''}`
+            : `🏪 *Entrega:* Retiro en local`;
+        const confirmMsg =
+          `✅ *¡Recibimos tu pedido #${order.orderNumber}!* — ${tenant.name}\n\n` +
+          `${itemsSummary}\n\n` +
+          `${deliveryLine}\n` +
+          `💰 *Total:* ${totalFmt}\n\n` +
+          `Te vamos a avisar por este WhatsApp cuando estemos armando y despachando tu compra.`;
+        sendWhatsAppMessage(tenant.id, custDigits, confirmMsg).catch(() => {});
+      }
     }
 
     // Si el cliente eligió pagar con QR Mercado Pago y el comercio tiene MP conectado, generamos el QR dinámico
@@ -1532,7 +1589,7 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
 
     const existing = await prisma.menuOrder.findFirst({
       where: { id: req.params.id, tenantId },
-      include: { tenant: { select: { id: true, name: true, address: true } } },
+      include: { tenant: { select: { id: true, name: true, address: true, businessProfile: true } } },
     });
     if (!existing) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
 
@@ -1590,6 +1647,37 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Estado inválido' }); return; }
     console.error('[Menu status PATCH]', err);
     res.status(500).json({ error: 'Error al actualizar pedido' });
+  }
+});
+
+// PATCH /api/menu/orders/:id/shipping — Guardar correo y código de seguimiento del envío
+router.patch('/orders/:id/shipping', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const body = z.object({
+      shippingCarrier: z.string().trim().max(60).nullable().optional(),
+      trackingNumber: z.string().trim().max(120).nullable().optional(),
+    }).parse(req.body);
+
+    const existing = await prisma.menuOrder.findFirst({
+      where: { id: req.params.id, tenantId },
+      select: { id: true },
+    });
+    if (!existing) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+
+    const updated = await prisma.menuOrder.update({
+      where: { id: existing.id },
+      data: {
+        shippingCarrier: body.shippingCarrier?.trim() || null,
+        trackingNumber: body.trackingNumber?.trim() || null,
+      },
+    });
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: updated.id });
+    res.json(updated);
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos de seguimiento inválidos' }); return; }
+    console.error('[Menu shipping PATCH]', err);
+    res.status(500).json({ error: 'Error al guardar el seguimiento' });
   }
 });
 

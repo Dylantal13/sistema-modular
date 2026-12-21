@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { KeyRound, ArrowLeft, CheckCircle2, Loader2, MessageCircle, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
+import { SITE_DOMAIN } from '@/lib/site-config';
 import api from '@/lib/api';
 
 const DEFAULT_SUPPORT_WA = (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? '5491178149813').replace(/\D/g, '');
@@ -84,7 +85,7 @@ export default function ForgotPasswordPage() {
             </div>
             <h1 className="text-xl font-bold text-ivory">Recuperar contraseña</h1>
             <p className="text-xs text-ivory/55 leading-relaxed">
-              Te enviaremos un enlace seguro desde <span className="text-gold font-medium">consultas@helmdevs.com.ar</span> para restablecer tu acceso en <span className="text-ivory/80 font-medium">pos.crmprisma.com.ar</span>.
+              Te enviaremos un enlace seguro desde <span className="text-gold font-medium">consultas@helmdevs.com.ar</span> para restablecer tu acceso en <span className="text-ivory/80 font-medium">{SITE_DOMAIN}</span>.
             </p>
           </div>
 

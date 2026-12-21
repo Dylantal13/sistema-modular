@@ -7,6 +7,7 @@ import {
 import BrandLogo from '@/components/ui/BrandLogo';
 import { type BusinessPresetKey } from '@/lib/business-profiles';
 import Link from 'next/link';
+import { SITE_DOMAIN } from '@/lib/site-config';
 import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import BankTransferModal from '@/components/billing/BankTransferModal';
@@ -378,7 +379,7 @@ function SignupPage() {
                   <span className="ml-1 text-ivory/35 font-normal">Solo minúsculas, números y guiones</span>
                 </label>
                 <div className="flex items-center bg-white/5 border border-gold/15 focus-within:border-gold/40 rounded-xl overflow-hidden transition-colors">
-                  <span className="px-3 text-ivory/35 text-xs border-r border-gold/10 h-full flex items-center py-2">pos.crmprisma.com.ar/</span>
+                  <span className="px-3 text-ivory/35 text-xs border-r border-gold/10 h-full flex items-center py-2">{SITE_DOMAIN}/</span>
                   <input value={slug} onChange={(e) => { setSlug(slugify(e.target.value)); setSlugEdited(true); }} required
                     placeholder="mi-comercio"
                     className="flex-1 bg-transparent text-ivory placeholder-ivory/25 text-sm px-3 py-2 outline-none font-mono" />

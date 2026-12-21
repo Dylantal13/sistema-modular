@@ -1,15 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import {
   Store, Globe, Plus, Trash2, RefreshCw, ExternalLink, Copy, Check, ShoppingBag,
-  Truck, Palette, Save, Loader2, QrCode,
+  Truck, Palette, Save, Loader2, QrCode, Upload, Image as ImageIcon, RotateCcw,
+  MessageCircle, ShieldAlert, ArrowRight, Plug,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
+import { compressImageFile } from '@/lib/image-compress';
 
 type StoreTab = 'delivery' | 'design' | 'integrations';
 
@@ -17,6 +19,27 @@ interface DeliveryZoneItem {
   id: string;
   name: string;
   fee: number;
+  estimatedTime?: string;
+}
+
+const STORE_COLOR_PRESETS = [
+  { label: 'Índigo',    hex: '#4f46e5' },
+  { label: 'Esmeralda', hex: '#059669' },
+  { label: 'Azul',      hex: '#0284c7' },
+  { label: 'Rubí',      hex: '#e11d48' },
+  { label: 'Violeta',   hex: '#7c3aed' },
+  { label: 'Naranja',   hex: '#ea580c' },
+  { label: 'Carbón',    hex: '#111827' },
+  { label: 'Ámbar',     hex: '#d97706' },
+];
+
+function isHexDark(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return true;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.62;
 }
 
 export default function EcommercePage() {
@@ -24,7 +47,10 @@ export default function EcommercePage() {
   const [activeTab, setActiveTab] = useState<StoreTab>('delivery');
   const [copied, setCopied] = useState(false);
 
-  // Envíos y pagos
+  // Envíos y pagos (100% configurable)
+  const [pickupEnabled, setPickupEnabled] = useState(true);
+  const [pickupInstructions, setPickupInstructions] = useState('');
+  const [deliveryEnabled, setDeliveryEnabled] = useState(true);
   const [feeMode, setFeeMode] = useState<'FREE' | 'FIXED' | 'COORDINATE'>('COORDINATE');
   const [fixedFee, setFixedFee] = useState('');
   const [freeAbove, setFreeAbove] = useState('');
@@ -35,10 +61,31 @@ export default function EcommercePage() {
   const [zones, setZones] = useState<DeliveryZoneItem[]>([]);
   const [savingDelivery, setSavingDelivery] = useState(false);
 
-  // Diseño (hereda color del sistema automáticamente)
-  const [storeSubtitle, setStoreSubtitle] = useState('');
+  // Diseño personalizado de la tienda
+  const [storeLogoUrl, setStoreLogoUrl] = useState('');
   const [storeBannerUrl, setStoreBannerUrl] = useState('');
+  const [storeSubtitle, setStoreSubtitle] = useState('');
+  const [storePromoTitle, setStorePromoTitle] = useState('');
+  const [storeAccentColor, setStoreAccentColor] = useState('');
   const [savingBrand, setSavingBrand] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const bannerInputRef = useRef<HTMLInputElement>(null);
+
+  // Correos automatizados (Zippin / Envíopack)
+  const [shipProvider, setShipProvider] = useState<'NONE' | 'ZIPPIN' | 'ENVIOPACK'>('NONE');
+  const [shipApiKey, setShipApiKey] = useState('');
+  const [shipApiSecret, setShipApiSecret] = useState('');
+  const [shipHasKey, setShipHasKey] = useState(false);
+  const [shipHasSecret, setShipHasSecret] = useState(false);
+  const [shipAccountId, setShipAccountId] = useState('');
+  const [shipOriginId, setShipOriginId] = useState('');
+  const [shipOriginCp, setShipOriginCp] = useState('');
+  const [shipWeight, setShipWeight] = useState('500');
+  const [shipLength, setShipLength] = useState('20');
+  const [shipWidth, setShipWidth] = useState('15');
+  const [shipHeight, setShipHeight] = useState('10');
+  const [savingShip, setSavingShip] = useState(false);
+  const [testingShip, setTestingShip] = useState(false);
 
   // Integraciones externas
   const [configs, setConfigs] = useState<any[]>([]);
@@ -48,6 +95,10 @@ export default function EcommercePage() {
 
   useEffect(() => {
     const cfg = tenant?.deliveryConfig;
+    const modes = tenant?.deliveryModes ?? ['TAKEAWAY', 'DELIVERY'];
+    setPickupEnabled(cfg?.pickupEnabled ?? modes.includes('TAKEAWAY'));
+    setPickupInstructions(cfg?.pickupInstructions ?? '');
+    setDeliveryEnabled(cfg?.deliveryEnabled ?? modes.includes('DELIVERY'));
     setFeeMode(cfg?.feeMode || 'COORDINATE');
     setFixedFee(cfg?.fixedFee ? String(cfg.fixedFee) : '');
     setFreeAbove(cfg?.freeAbove ? String(cfg.freeAbove) : '');
@@ -56,8 +107,12 @@ export default function EcommercePage() {
     setWhatsappNumber(cfg?.whatsappNumber ?? tenant?.phone ?? '');
     setAllowMpOnline(cfg?.allowMpOnline !== false);
     setZones(Array.isArray(cfg?.zones) ? cfg.zones : []);
-    setStoreSubtitle(tenant?.menuSubtitle ?? '');
+
+    setStoreLogoUrl(tenant?.logoUrl ?? '');
     setStoreBannerUrl(tenant?.menuBannerUrl ?? '');
+    setStoreSubtitle(tenant?.menuSubtitle ?? '');
+    setStorePromoTitle(tenant?.menuPromoTitle ?? '');
+    setStoreAccentColor(tenant?.menuAccentColor ?? '');
   }, [tenant]);
 
   useEffect(() => {
@@ -65,16 +120,100 @@ export default function EcommercePage() {
       .then((res) => setConfigs(Array.isArray(res.data) ? res.data : []))
       .catch(() => {})
       .finally(() => setLoadingExt(false));
+    api.get('/shipping/config')
+      .then((res) => {
+        const c = res.data;
+        if (!c) return;
+        setShipProvider(c.provider || 'NONE');
+        setShipHasKey(Boolean(c.hasApiKey));
+        setShipHasSecret(Boolean(c.hasApiSecret));
+        setShipAccountId(c.accountId || '');
+        setShipOriginId(c.originId || '');
+        setShipOriginCp(c.originPostalCode || '');
+        setShipWeight(String(c.defaultWeightGrams ?? 500));
+        setShipLength(String(c.defaultLengthCm ?? 20));
+        setShipWidth(String(c.defaultWidthCm ?? 15));
+        setShipHeight(String(c.defaultHeightCm ?? 10));
+      })
+      .catch(() => {});
   }, []);
 
+  const handleSaveShippingProvider = async () => {
+    setSavingShip(true);
+    try {
+      const { data } = await api.patch('/shipping/config', {
+        provider: shipProvider,
+        ...(shipApiKey.trim() ? { apiKey: shipApiKey.trim() } : {}),
+        ...(shipApiSecret.trim() ? { apiSecret: shipApiSecret.trim() } : {}),
+        accountId: shipAccountId.trim(),
+        originId: shipOriginId.trim(),
+        originPostalCode: shipOriginCp.trim(),
+        defaultWeightGrams: Math.max(50, Number(shipWeight) || 500),
+        defaultLengthCm: Math.max(1, Number(shipLength) || 20),
+        defaultWidthCm: Math.max(1, Number(shipWidth) || 15),
+        defaultHeightCm: Math.max(1, Number(shipHeight) || 10),
+      });
+      setShipHasKey(Boolean(data?.config?.hasApiKey));
+      setShipHasSecret(Boolean(data?.config?.hasApiSecret));
+      setShipApiKey('');
+      setShipApiSecret('');
+      toast.success(
+        shipProvider === 'NONE'
+          ? 'Correo automatizado desactivado'
+          : `Configuración de ${shipProvider === 'ZIPPIN' ? 'Zippin' : 'Envíopack'} guardada`,
+      );
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'No se pudo guardar el correo');
+    } finally {
+      setSavingShip(false);
+    }
+  };
+
+  const handleTestShippingProvider = async () => {
+    setTestingShip(true);
+    try {
+      const { data } = await api.post('/shipping/test', {
+        provider: shipProvider,
+        ...(shipApiKey.trim() ? { apiKey: shipApiKey.trim() } : {}),
+        ...(shipApiSecret.trim() ? { apiSecret: shipApiSecret.trim() } : {}),
+        accountId: shipAccountId.trim(),
+        originId: shipOriginId.trim(),
+        originPostalCode: shipOriginCp.trim(),
+      });
+      toast.success(data?.message || 'Conexión verificada correctamente');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || 'No se pudo conectar');
+    } finally {
+      setTestingShip(false);
+    }
+  };
+
   const handleSaveDelivery = async () => {
+    if (!pickupEnabled && !deliveryEnabled) {
+      toast.error('Activá al menos Retiro en local o Envío a domicilio');
+      return;
+    }
     setSavingDelivery(true);
     try {
       const cleanZones = zones
-        .map((z) => ({ id: z.id, name: z.name.trim(), fee: Math.max(0, Number(z.fee) || 0) }))
+        .map((z) => ({
+          id: z.id,
+          name: z.name.trim(),
+          fee: Math.max(0, Number(z.fee) || 0),
+          ...(z.estimatedTime?.trim() ? { estimatedTime: z.estimatedTime.trim() } : {}),
+        }))
         .filter((z) => z.name.length > 0);
+
+      const nextModes: string[] = [];
+      if (pickupEnabled) nextModes.push('TAKEAWAY');
+      if (deliveryEnabled) nextModes.push('DELIVERY');
+
       await api.patch('/auth/tenant', {
+        deliveryModes: nextModes,
         deliveryConfig: {
+          pickupEnabled,
+          pickupInstructions: pickupInstructions.trim(),
+          deliveryEnabled,
           feeMode,
           fixedFee: feeMode === 'FIXED' ? Math.max(0, Number(fixedFee) || 0) : 0,
           freeAbove: freeAbove.trim() ? Math.max(0, Number(freeAbove) || 0) : null,
@@ -94,12 +233,41 @@ export default function EcommercePage() {
     }
   };
 
+  const handleUploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, { maxWidth: 400, maxHeight: 400, quality: 0.88 });
+      setStoreLogoUrl(dataUrl);
+      toast.success('Logo cargado. Guardá el diseño para aplicarlo.');
+    } catch (err: any) {
+      toast.error(err?.message || 'No se pudo cargar el logo');
+    }
+  };
+
+  const handleUploadBanner = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, { maxWidth: 1280, maxHeight: 560, quality: 0.84 });
+      setStoreBannerUrl(dataUrl);
+      toast.success('Banner cargado. Guardá el diseño para aplicarlo.');
+    } catch (err: any) {
+      toast.error(err?.message || 'No se pudo cargar el banner');
+    }
+  };
+
   const handleSaveDesign = async () => {
     setSavingBrand(true);
     try {
       await api.patch('/auth/tenant', {
-        menuSubtitle: storeSubtitle.trim() || null,
+        logoUrl: storeLogoUrl.trim() || null,
         menuBannerUrl: storeBannerUrl.trim() || null,
+        menuSubtitle: storeSubtitle.trim() || null,
+        menuPromoTitle: storePromoTitle.trim() || null,
+        menuAccentColor: storeAccentColor.trim() || null,
       });
       await refreshSession();
       toast.success('Diseño de la tienda guardado');
@@ -155,6 +323,60 @@ export default function EcommercePage() {
     }).catch(() => {});
   };
 
+  const previewAccent = storeAccentColor || tenant?.themeAccentColor || '#4f46e5';
+  const previewFg = isHexDark(previewAccent) ? '#ffffff' : '#0f172a';
+  const whatsappNotifyReady = Boolean(
+    tenant?.orderNotifyWhatsappEnabled && (tenant?.orderNotifyWhatsappPhones?.length ?? 0) > 0,
+  );
+
+  if (!whatsappNotifyReady) {
+    return (
+      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold text-ivory flex items-center gap-2">
+              <Store className="w-5 h-5 text-gold" /> Tienda Online
+            </h1>
+            <p className="text-xs text-ivory/50 mt-0.5">
+              Catálogo público conectado a tu Inventario con envíos, retiro, diseño propio y QR Mercado Pago.
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-navy-light border border-amber-500/30 p-6 sm:p-8 max-w-2xl mx-auto text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center mx-auto text-emerald-400">
+            <MessageCircle className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-300">
+              <ShieldAlert className="w-3.5 h-3.5" /> Requisito obligatorio
+            </span>
+            <h2 className="text-lg font-extrabold text-ivory">
+              Activá los avisos por WhatsApp para configurar tu Tienda Online
+            </h2>
+            <p className="text-xs text-ivory/60 max-w-md mx-auto leading-relaxed">
+              Para recibir las compras de tus clientes y enviarles automáticamente la confirmación y el seguimiento del envío, primero tenés que activar los <strong>Avisos de pedidos por WhatsApp</strong> con al menos un número.
+            </p>
+          </div>
+
+          <div className="pt-1 flex items-center justify-center gap-2.5 flex-wrap">
+            <Link
+              href="/settings?section=integrations"
+              onClick={() => {
+                if (typeof window !== 'undefined') {
+                  window.dispatchEvent(new CustomEvent('prisma:settings-section', { detail: { section: 'integrations' } }));
+                }
+              }}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors shadow-lg shadow-gold/20"
+            >
+              Configurar avisos por WhatsApp <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+      </motion.div>
+    );
+  }
+
   return (
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
       {/* Header único y limpio */}
@@ -164,7 +386,7 @@ export default function EcommercePage() {
             <Store className="w-5 h-5 text-gold" /> Tienda Online
           </h1>
           <p className="text-xs text-ivory/50 mt-0.5">
-            Catálogo público conectado a tu Inventario con envíos, retiro y QR Mercado Pago.
+            Catálogo público conectado a tu Inventario con envíos, retiro, diseño propio y QR Mercado Pago.
           </p>
         </div>
 
@@ -201,7 +423,7 @@ export default function EcommercePage() {
       {/* Contenedor único con 3 pestañas minimalistas que entra en 1 viewport */}
       <div className="rounded-2xl bg-navy-light border border-ivory/10 overflow-hidden">
         {/* Pestañas */}
-        <div className="px-4 pt-3 border-b border-ivory/10 flex items-center gap-1.5 overflow-x-auto">
+        <div className="px-4 pt-2.5 border-b border-ivory/10 flex items-center gap-1.5 overflow-x-auto">
           {([
             { id: 'delivery' as const, label: 'Envíos y Pagos', icon: Truck },
             { id: 'design' as const, label: 'Diseño', icon: Palette },
@@ -228,133 +450,347 @@ export default function EcommercePage() {
         </div>
 
         {/* Contenido de la pestaña activa */}
-        <div className="p-5">
+        <div className="p-4 sm:p-5">
           {activeTab === 'delivery' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {([
-                  { id: 'FREE', label: 'Envío gratis', desc: 'Sin cargo adicional' },
-                  { id: 'FIXED', label: 'Precio fijo', desc: 'Importe único de envío' },
-                  { id: 'COORDINATE', label: 'A coordinar', desc: 'Se acuerda por WhatsApp' },
-                ] as const).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setFeeMode(opt.id)}
-                    className={`text-left px-3.5 py-2.5 rounded-xl border transition-all ${
-                      feeMode === opt.id
-                        ? 'bg-gold/15 border-gold/50 text-ivory'
-                        : 'bg-navy/50 border-ivory/10 text-ivory/65 hover:border-ivory/25'
-                    }`}
-                  >
-                    <p className="text-xs font-bold">{opt.label}</p>
-                    <p className="text-[11px] text-ivory/45">{opt.desc}</p>
-                  </button>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {feeMode === 'FIXED' && (
-                  <div>
-                    <label className="block text-[11px] text-ivory/60 mb-1">Costo de envío ($)</label>
-                    <input
-                      type="number"
-                      data-vk-inline="true"
-                      min="0"
-                      value={fixedFee}
-                      onChange={(e) => setFixedFee(e.target.value)}
-                      placeholder="2500"
-                      className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none tabular-nums"
-                    />
+              {/* Modalidades habilitadas (Retiro en local + Envío a domicilio) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <label className="flex items-start justify-between gap-3 p-3 rounded-xl bg-navy/50 border border-ivory/10 hover:border-gold/35 cursor-pointer transition-colors">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
+                      <Store className="w-3.5 h-3.5 text-gold" /> Retiro en local
+                    </p>
+                    <p className="text-[11px] text-ivory/45 mt-0.5">El cliente pasa a buscar el pedido sin costo de envío.</p>
                   </div>
-                )}
-                <div>
-                  <label className="block text-[11px] text-ivory/60 mb-1">Envío gratis desde ($)</label>
                   <input
-                    type="number"
-                    data-vk-inline="true"
-                    min="0"
-                    value={freeAbove}
-                    onChange={(e) => setFreeAbove(e.target.value)}
-                    placeholder="Opcional (ej: 50000)"
-                    className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none tabular-nums"
+                    type="checkbox"
+                    checked={pickupEnabled}
+                    onChange={(e) => setPickupEnabled(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded accent-[var(--color-gold)] cursor-pointer flex-shrink-0"
                   />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-ivory/60 mb-1">Pedido mínimo delivery ($)</label>
+                </label>
+
+                <label className="flex items-start justify-between gap-3 p-3 rounded-xl bg-navy/50 border border-ivory/10 hover:border-gold/35 cursor-pointer transition-colors">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
+                      <Truck className="w-3.5 h-3.5 text-gold" /> Envío a domicilio
+                    </p>
+                    <p className="text-[11px] text-ivory/45 mt-0.5">Envío local, por zonas propias o a coordinar por WhatsApp.</p>
+                  </div>
                   <input
-                    type="number"
-                    data-vk-inline="true"
-                    min="0"
-                    value={minOrder}
-                    onChange={(e) => setMinOrder(e.target.value)}
-                    placeholder="Opcional (ej: 10000)"
-                    className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none tabular-nums"
+                    type="checkbox"
+                    checked={deliveryEnabled}
+                    onChange={(e) => setDeliveryEnabled(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded accent-[var(--color-gold)] cursor-pointer flex-shrink-0"
                   />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-ivory/60 mb-1">Demora estimada</label>
-                  <input
-                    type="text"
-                    value={estimatedTime}
-                    onChange={(e) => setEstimatedTime(e.target.value)}
-                    placeholder="24 a 48 hs"
-                    className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
-                  />
-                </div>
-                <div className={feeMode === 'FIXED' ? 'sm:col-span-2 lg:col-span-4' : ''}>
-                  <label className="block text-[11px] text-ivory/60 mb-1">WhatsApp de pedidos</label>
-                  <input
-                    type="text"
-                    value={whatsappNumber}
-                    onChange={(e) => setWhatsappNumber(e.target.value)}
-                    placeholder="+54 9 11 1234-5678"
-                    className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
-                  />
-                </div>
+                </label>
               </div>
 
-              {/* Zonas opcionales */}
-              <div className="space-y-2 pt-2 border-t border-ivory/10">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-ivory/70">Zonas con tarifa propia <span className="text-ivory/35 font-normal">(opcional)</span></span>
-                  <button
-                    type="button"
-                    onClick={() => setZones((prev) => [...prev, { id: `z-${Date.now().toString(36)}`, name: '', fee: 0 }])}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/10 text-[11px] font-semibold text-gold transition-colors"
-                  >
-                    <Plus className="w-3 h-3" /> Agregar zona
-                  </button>
+              {pickupEnabled && (
+                <div>
+                  <label className="block text-[11px] text-ivory/60 mb-1">Horarios o indicaciones para retiro en local (opcional)</label>
+                  <input
+                    type="text"
+                    value={pickupInstructions}
+                    onChange={(e) => setPickupInstructions(e.target.value)}
+                    placeholder="Ej: Lun a Sáb de 9 a 19 hs · Presentar N° de pedido"
+                    className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                  />
                 </div>
-                {zones.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {zones.map((z) => (
-                      <div key={z.id} className="flex items-center gap-1.5 bg-navy/60 border border-ivory/10 rounded-xl p-1.5">
-                        <input
-                          type="text"
-                          value={z.name}
-                          onChange={(e) => setZones((prev) => prev.map((it) => (it.id === z.id ? { ...it, name: e.target.value } : it)))}
-                          placeholder="Ej: Centro"
-                          className="flex-1 min-w-0 bg-transparent text-xs text-ivory px-2 py-1 outline-none"
-                        />
-                        <span className="text-[11px] text-ivory/40">$</span>
+              )}
+
+              {deliveryEnabled && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {([
+                      { id: 'FREE', label: 'Envío gratis', desc: 'Sin cargo adicional' },
+                      { id: 'FIXED', label: 'Precio fijo', desc: 'Importe único de envío' },
+                      { id: 'COORDINATE', label: 'A coordinar', desc: 'Se acuerda por WhatsApp' },
+                    ] as const).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setFeeMode(opt.id)}
+                        className={`text-left px-3 py-2 rounded-xl border transition-all ${
+                          feeMode === opt.id
+                            ? 'bg-gold/15 border-gold/50 text-ivory'
+                            : 'bg-navy/50 border-ivory/10 text-ivory/65 hover:border-ivory/25'
+                        }`}
+                      >
+                        <p className="text-xs font-bold">{opt.label}</p>
+                        <p className="text-[11px] text-ivory/45">{opt.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {feeMode === 'FIXED' && (
+                      <div>
+                        <label className="block text-[11px] text-ivory/60 mb-1">Costo de envío ($)</label>
                         <input
                           type="number"
                           data-vk-inline="true"
                           min="0"
-                          value={z.fee}
-                          onChange={(e) => setZones((prev) => prev.map((it) => (it.id === z.id ? { ...it, fee: Number(e.target.value) || 0 } : it)))}
-                          className="w-20 bg-navy border border-ivory/10 rounded-lg px-2 py-1 text-xs text-ivory tabular-nums outline-none"
+                          value={fixedFee}
+                          onChange={(e) => setFixedFee(e.target.value)}
+                          placeholder="2500"
+                          className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none tabular-nums"
                         />
+                      </div>
+                    )}
+                    <div>
+                      <label className="block text-[11px] text-ivory/60 mb-1">Envío gratis desde ($)</label>
+                      <input
+                        type="number"
+                        data-vk-inline="true"
+                        min="0"
+                        value={freeAbove}
+                        onChange={(e) => setFreeAbove(e.target.value)}
+                        placeholder="Opcional (ej: 50000)"
+                        className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-ivory/60 mb-1">Pedido mínimo ($)</label>
+                      <input
+                        type="number"
+                        data-vk-inline="true"
+                        min="0"
+                        value={minOrder}
+                        onChange={(e) => setMinOrder(e.target.value)}
+                        placeholder="Opcional (ej: 10000)"
+                        className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-ivory/60 mb-1">Demora estimada</label>
+                      <input
+                        type="text"
+                        value={estimatedTime}
+                        onChange={(e) => setEstimatedTime(e.target.value)}
+                        placeholder="24 a 48 hs"
+                        className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                      />
+                    </div>
+                    <div className={feeMode === 'FIXED' ? 'sm:col-span-2 lg:col-span-4' : ''}>
+                      <label className="block text-[11px] text-ivory/60 mb-1">WhatsApp de pedidos</label>
+                      <input
+                        type="text"
+                        value={whatsappNumber}
+                        onChange={(e) => setWhatsappNumber(e.target.value)}
+                        placeholder="+54 9 11 1234-5678"
+                        className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Zonas personalizables con tarifa y demora propia */}
+                  <div className="space-y-2 pt-2 border-t border-ivory/10">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-ivory/75">
+                        Zonas / barrios configurables <span className="text-ivory/35 font-normal">(tarifa y demora propia)</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZones((prev) => [
+                            ...prev,
+                            { id: `z-${Date.now().toString(36)}`, name: '', fee: 0, estimatedTime: '' },
+                          ])
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/10 text-[11px] font-semibold text-gold transition-colors"
+                      >
+                        <Plus className="w-3 h-3" /> Agregar zona
+                      </button>
+                    </div>
+                    {zones.length > 0 && (
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                        {zones.map((z) => (
+                          <div key={z.id} className="flex items-center gap-1.5 bg-navy/60 border border-ivory/10 rounded-xl p-1.5">
+                            <input
+                              type="text"
+                              value={z.name}
+                              onChange={(e) => setZones((prev) => prev.map((it) => (it.id === z.id ? { ...it, name: e.target.value } : it)))}
+                              placeholder="Zona (ej: Centro)"
+                              className="flex-1 min-w-0 bg-transparent text-xs text-ivory px-2 py-1 outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={z.estimatedTime ?? ''}
+                              onChange={(e) => setZones((prev) => prev.map((it) => (it.id === z.id ? { ...it, estimatedTime: e.target.value } : it)))}
+                              placeholder="Demora (ej: 24 hs)"
+                              className="w-24 bg-navy border border-ivory/10 rounded-lg px-2 py-1 text-[11px] text-ivory/80 outline-none"
+                            />
+                            <span className="text-[11px] text-ivory/40">$</span>
+                            <input
+                              type="number"
+                              data-vk-inline="true"
+                              min="0"
+                              value={z.fee}
+                              onChange={(e) => setZones((prev) => prev.map((it) => (it.id === z.id ? { ...it, fee: Number(e.target.value) || 0 } : it)))}
+                              className="w-20 bg-navy border border-ivory/10 rounded-lg px-2 py-1 text-xs text-ivory tabular-nums outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setZones((prev) => prev.filter((it) => it.id !== z.id))}
+                              className="p-1 text-ivory/40 hover:text-red-400"
+                              title="Quitar zona"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {/* Correos automatizados: Zippin / Envíopack */}
+              <div className="rounded-xl bg-navy/50 border border-ivory/10 p-3.5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
+                      <Plug className="w-3.5 h-3.5 text-gold" /> Correos automatizados (Zippin / Envíopack)
+                    </p>
+                    <p className="text-[11px] text-ivory/50">
+                      Cotizá Correo Argentino, Andreani y OCA automáticamente por Código Postal y generá etiquetas PDF con tu propia cuenta.
+                    </p>
+                  </div>
+                  <div className="inline-flex p-0.5 rounded-xl bg-navy border border-ivory/15 text-[11px] font-bold flex-shrink-0">
+                    {([
+                      { id: 'NONE', label: 'Desactivado' },
+                      { id: 'ZIPPIN', label: 'Zippin' },
+                      { id: 'ENVIOPACK', label: 'Envíopack' },
+                    ] as const).map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setShipProvider(p.id)}
+                        className={`px-2.5 py-1 rounded-lg transition-colors ${
+                          shipProvider === p.id ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {shipProvider !== 'NONE' && (
+                  <div className="space-y-3 pt-2 border-t border-ivory/10">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] text-ivory/60 mb-1">API Key</label>
+                        <input
+                          type="password"
+                          value={shipApiKey}
+                          onChange={(e) => setShipApiKey(e.target.value)}
+                          placeholder={shipHasKey ? 'Guardada (escribí para cambiar)' : 'Tu API Key'}
+                          className="w-full bg-navy border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-ivory/60 mb-1">Secret Key</label>
+                        <input
+                          type="password"
+                          value={shipApiSecret}
+                          onChange={(e) => setShipApiSecret(e.target.value)}
+                          placeholder={shipHasSecret ? 'Guardada (escribí para cambiar)' : 'Tu Secret Key'}
+                          className="w-full bg-navy border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                        />
+                      </div>
+                      {shipProvider === 'ZIPPIN' ? (
+                        <>
+                          <div>
+                            <label className="block text-[11px] text-ivory/60 mb-1">Account ID (Zippin)</label>
+                            <input
+                              type="text"
+                              value={shipAccountId}
+                              onChange={(e) => setShipAccountId(e.target.value)}
+                              placeholder="Ej: 12345"
+                              className="w-full bg-navy border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-ivory/60 mb-1">Origin ID (depósito)</label>
+                            <input
+                              type="text"
+                              value={shipOriginId}
+                              onChange={(e) => setShipOriginId(e.target.value)}
+                              placeholder="Ej: 67890"
+                              className="w-full bg-navy border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] text-ivory/60 mb-1">Código Postal de origen</label>
+                          <input
+                            type="text"
+                            value={shipOriginCp}
+                            onChange={(e) => setShipOriginCp(e.target.value)}
+                            placeholder="Ej: 1414"
+                            className="w-full bg-navy border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
+                      <div className="grid grid-cols-4 gap-2 flex-1 max-w-md">
+                        <div>
+                          <label className="block text-[10px] text-ivory/50 mb-0.5">Peso std (g)</label>
+                          <input type="number" min={50} value={shipWeight} onChange={(e) => setShipWeight(e.target.value)} className="w-full bg-navy border border-ivory/15 rounded-lg px-2 py-1 text-xs text-ivory tabular-nums outline-none" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-ivory/50 mb-0.5">Largo (cm)</label>
+                          <input type="number" min={1} value={shipLength} onChange={(e) => setShipLength(e.target.value)} className="w-full bg-navy border border-ivory/15 rounded-lg px-2 py-1 text-xs text-ivory tabular-nums outline-none" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-ivory/50 mb-0.5">Ancho (cm)</label>
+                          <input type="number" min={1} value={shipWidth} onChange={(e) => setShipWidth(e.target.value)} className="w-full bg-navy border border-ivory/15 rounded-lg px-2 py-1 text-xs text-ivory tabular-nums outline-none" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-ivory/50 mb-0.5">Alto (cm)</label>
+                          <input type="number" min={1} value={shipHeight} onChange={(e) => setShipHeight(e.target.value)} className="w-full bg-navy border border-ivory/15 rounded-lg px-2 py-1 text-xs text-ivory tabular-nums outline-none" />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setZones((prev) => prev.filter((it) => it.id !== z.id))}
-                          className="p-1 text-ivory/40 hover:text-red-400"
+                          onClick={handleTestShippingProvider}
+                          disabled={testingShip}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory disabled:opacity-50"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          {testingShip && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          Probar conexión
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSaveShippingProvider}
+                          disabled={savingShip}
+                          className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                        >
+                          {savingShip ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                          Guardar correo
                         </button>
                       </div>
-                    ))}
+                    </div>
+                  </div>
+                )}
+
+                {shipProvider === 'NONE' && (shipHasKey || shipHasSecret) && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleSaveShippingProvider}
+                      disabled={savingShip}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
+                    >
+                      Confirmar desactivación
+                    </button>
                   </div>
                 )}
               </div>
@@ -365,7 +801,7 @@ export default function EcommercePage() {
                     type="checkbox"
                     checked={allowMpOnline}
                     onChange={(e) => setAllowMpOnline(e.target.checked)}
-                    className="w-4 h-4 rounded accent-gold cursor-pointer"
+                    className="w-4 h-4 rounded accent-[var(--color-gold)] cursor-pointer"
                   />
                   <QrCode className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
                   <span>Permitir pago con <strong>QR Mercado Pago</strong> en la tienda online</span>
@@ -384,38 +820,216 @@ export default function EcommercePage() {
           )}
 
           {activeTab === 'design' && (
-            <div className="space-y-4">
-              <p className="text-xs text-ivory/55">
-                El color principal de tu tienda se sincroniza automáticamente con el color de marca elegido en <strong>Configuración → Apariencia</strong>.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs text-ivory/65 mb-1">Descripción / bienvenida</label>
-                  <input
-                    type="text"
-                    value={storeSubtitle}
-                    onChange={(e) => setStoreSubtitle(e.target.value)}
-                    placeholder="Ej: Envíos a todo el país · Retiro sin cargo en el local"
-                    className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3.5 py-2.5 text-xs text-ivory outline-none"
-                  />
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* Columna izquierda: Logo, Banner y Textos */}
+              <div className="lg:col-span-7 space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+                  {/* Logo */}
+                  <div className="sm:col-span-4 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-semibold text-ivory/70">Logo</label>
+                      {storeLogoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setStoreLogoUrl('')}
+                          className="text-[10px] text-red-400 hover:underline font-semibold"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
+                    <input ref={logoInputRef} type="file" accept="image/*" onChange={handleUploadLogo} className="hidden" />
+                    <button
+                      type="button"
+                      onClick={() => logoInputRef.current?.click()}
+                      className="w-full h-24 rounded-xl border border-dashed border-ivory/20 hover:border-gold/50 bg-navy/50 flex flex-col items-center justify-center gap-1.5 overflow-hidden group relative transition-colors"
+                    >
+                      {storeLogoUrl ? (
+                        <>
+                          <img src={storeLogoUrl} alt="Logo" className="w-full h-full object-contain p-2" />
+                          <span className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-[11px] font-bold text-white transition-opacity">
+                            <Upload className="w-3.5 h-3.5 mr-1" /> Cambiar
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="w-4 h-4 text-gold" />
+                          <span className="text-[11px] font-semibold text-ivory/60">Subir logo</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Banner / Portada */}
+                  <div className="sm:col-span-8 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-semibold text-ivory/70">Banner / Portada</label>
+                      {storeBannerUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setStoreBannerUrl('')}
+                          className="text-[10px] text-red-400 hover:underline font-semibold"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
+                    <input ref={bannerInputRef} type="file" accept="image/*" onChange={handleUploadBanner} className="hidden" />
+                    <button
+                      type="button"
+                      onClick={() => bannerInputRef.current?.click()}
+                      className="w-full h-24 rounded-xl border border-dashed border-ivory/20 hover:border-gold/50 bg-navy/50 flex flex-col items-center justify-center gap-1.5 overflow-hidden group relative transition-colors"
+                    >
+                      {storeBannerUrl ? (
+                        <>
+                          <img src={storeBannerUrl} alt="Banner" className="w-full h-full object-cover" />
+                          <span className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-[11px] font-bold text-white transition-opacity">
+                            <Upload className="w-3.5 h-3.5 mr-1" /> Cambiar portada
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <ImageIcon className="w-4 h-4 text-gold" />
+                          <span className="text-[11px] font-semibold text-ivory/60">Subir foto de portada (1280×420)</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs text-ivory/65 mb-1">URL de portada / banner (opcional)</label>
-                  <input
-                    type="url"
-                    value={storeBannerUrl}
-                    onChange={(e) => setStoreBannerUrl(e.target.value)}
-                    placeholder="https://..."
-                    className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3.5 py-2.5 text-xs text-ivory outline-none"
-                  />
+
+                {/* Textos */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Descripción / bienvenida</label>
+                    <input
+                      type="text"
+                      value={storeSubtitle}
+                      onChange={(e) => setStoreSubtitle(e.target.value)}
+                      placeholder="Ej: Envíos a todo el país · Retiro sin cargo"
+                      className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Título de destacados / ofertas</label>
+                    <input
+                      type="text"
+                      value={storePromoTitle}
+                      onChange={(e) => setStorePromoTitle(e.target.value)}
+                      placeholder="Ej: Ofertas de la semana"
+                      className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/45 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Color principal de la tienda */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold text-ivory/70">Color principal de tu tienda</label>
+                    {storeAccentColor && (
+                      <button
+                        type="button"
+                        onClick={() => setStoreAccentColor('')}
+                        className="inline-flex items-center gap-1 text-[11px] text-ivory/55 hover:text-ivory"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Usar color del sistema
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {STORE_COLOR_PRESETS.map((p) => {
+                      const active = storeAccentColor.toLowerCase() === p.hex.toLowerCase();
+                      return (
+                        <button
+                          key={p.hex}
+                          type="button"
+                          onClick={() => setStoreAccentColor(p.hex)}
+                          title={p.label}
+                          className={`w-7 h-7 rounded-full border-2 transition-transform ${
+                            active ? 'scale-110 border-white ring-2 ring-gold/60' : 'border-white/15 hover:scale-105'
+                          }`}
+                          style={{ backgroundColor: p.hex }}
+                        />
+                      );
+                    })}
+                    <label
+                      title="Elegir otro color"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/80 cursor-pointer"
+                    >
+                      <input
+                        type="color"
+                        value={previewAccent}
+                        onChange={(e) => setStoreAccentColor(e.target.value)}
+                        className="w-4 h-4 rounded cursor-pointer bg-transparent border-0 p-0"
+                      />
+                      Personalizado
+                    </label>
+                  </div>
                 </div>
               </div>
-              <div className="flex justify-end pt-3 border-t border-ivory/10">
+
+              {/* Columna derecha: Mini vista previa en vivo + Guardar */}
+              <div className="lg:col-span-5 space-y-3">
+                <p className="text-[11px] font-semibold text-ivory/65">Vista previa en vivo</p>
+                <div className="rounded-2xl overflow-hidden border border-slate-200 bg-white text-slate-900 shadow-lg">
+                  {/* Topbar simulada */}
+                  <div className="px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {storeLogoUrl ? (
+                        <img src={storeLogoUrl} alt="Logo" className="w-7 h-7 rounded-lg object-cover border border-slate-200" />
+                      ) : (
+                        <div
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-extrabold"
+                          style={{ backgroundColor: previewAccent, color: previewFg }}
+                        >
+                          {(tenant?.name || 'T').charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <span className="text-xs font-extrabold truncate">{tenant?.name || 'Tu Tienda'}</span>
+                    </div>
+                    <span
+                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold"
+                      style={{ backgroundColor: previewAccent, color: previewFg }}
+                    >
+                      Carrito (2)
+                    </span>
+                  </div>
+                  {/* Banner simulado */}
+                  {storeBannerUrl ? (
+                    <div className="relative h-24">
+                      <img src={storeBannerUrl} alt="Banner" className="w-full h-full object-cover" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex items-end p-3">
+                        <p className="text-[11px] font-semibold text-white truncate">
+                          {storeSubtitle || 'Envíos a domicilio y retiro en local'}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="px-3.5 py-4 bg-slate-50 border-b border-slate-100">
+                      <p className="text-xs font-bold text-slate-800">{storePromoTitle || 'Catálogo Online'}</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        {storeSubtitle || 'Envíos a domicilio y retiro en local'}
+                      </p>
+                    </div>
+                  )}
+                  <div className="p-3 flex items-center justify-between gap-2 bg-white">
+                    <div>
+                      <p className="text-[11px] font-bold text-slate-800">Producto de ejemplo</p>
+                      <p className="text-xs font-extrabold text-slate-900">$14.900</p>
+                    </div>
+                    <span
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-bold"
+                      style={{ backgroundColor: previewAccent, color: previewFg }}
+                    >
+                      Agregar
+                    </span>
+                  </div>
+                </div>
+
                 <button
                   type="button"
                   onClick={handleSaveDesign}
                   disabled={savingBrand}
-                  className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-xl bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-xs font-bold transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-xs font-bold transition-colors"
                 >
                   {savingBrand ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                   Guardar diseño
@@ -425,71 +1039,79 @@ export default function EcommercePage() {
           )}
 
           {activeTab === 'integrations' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <form onSubmit={saveExternalConfig} className="space-y-2.5">
-                <p className="text-xs font-semibold text-ivory/75">Conectar plataforma externa (opcional)</p>
-                <select
-                  value={form.platform}
-                  onChange={(e) => setForm({ ...form, platform: e.target.value })}
-                  className="w-full px-3 py-2 bg-navy border border-ivory/15 rounded-xl text-xs text-ivory"
-                >
-                  <option value="tiendanube">Tiendanube</option>
-                  <option value="mercadolibre">Mercado Libre</option>
-                </select>
-                <input
-                  value={form.apiKey}
-                  onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
-                  placeholder="API Key / Token"
-                  required
-                  className="w-full px-3 py-2 bg-navy border border-ivory/15 rounded-xl text-xs text-ivory"
-                />
-                <input
-                  value={form.storeId}
-                  onChange={(e) => setForm({ ...form, storeId: e.target.value })}
-                  placeholder="Store ID (opcional)"
-                  className="w-full px-3 py-2 bg-navy border border-ivory/15 rounded-xl text-xs text-ivory"
-                />
-                <button
-                  type="submit"
-                  className="w-full px-4 py-2 bg-gold hover:bg-gold-light text-navy font-bold text-xs rounded-xl flex items-center justify-center gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Guardar integración
-                </button>
-              </form>
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <form onSubmit={saveExternalConfig} className="space-y-2.5">
+                  <p className="text-xs font-semibold text-ivory/75">Conectar plataforma externa (opcional)</p>
+                  <select
+                    value={form.platform}
+                    onChange={(e) => setForm({ ...form, platform: e.target.value })}
+                    className="w-full px-3 py-2 bg-navy border border-ivory/15 rounded-xl text-xs text-ivory"
+                  >
+                    <option value="tiendanube">Tiendanube</option>
+                    <option value="mercadolibre">Mercado Libre</option>
+                  </select>
+                  <input
+                    value={form.apiKey}
+                    onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
+                    placeholder="API Key / Token"
+                    required
+                    className="w-full px-3 py-2 bg-navy border border-ivory/15 rounded-xl text-xs text-ivory"
+                  />
+                  <input
+                    value={form.storeId}
+                    onChange={(e) => setForm({ ...form, storeId: e.target.value })}
+                    placeholder="Store ID (opcional)"
+                    className="w-full px-3 py-2 bg-navy border border-ivory/15 rounded-xl text-xs text-ivory"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full px-4 py-2 bg-gold hover:bg-gold-light text-navy font-bold text-xs rounded-xl flex items-center justify-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Guardar integración
+                  </button>
+                </form>
 
-              <div className="space-y-2">
-                {loadingExt ? null : configs.length === 0 ? (
-                  <div className="bg-navy/50 border border-ivory/10 rounded-xl p-8 text-center">
-                    <Globe className="w-6 h-6 text-ivory/25 mx-auto mb-1.5" />
-                    <p className="text-ivory/45 text-xs">Sin integraciones externas conectadas</p>
-                  </div>
-                ) : (
-                  configs.map((c) => (
-                    <div key={c.id} className="bg-navy/60 border border-ivory/10 rounded-xl p-3 flex items-center justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-bold text-ivory capitalize">{c.platform}</p>
-                        <p className="text-[11px] text-ivory/45">{c.storeId ? `ID: ${c.storeId}` : 'Conectada'}</p>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => syncCatalog(c.id)}
-                          disabled={syncing === c.id}
-                          className="px-2.5 py-1.5 rounded-lg bg-gold/15 text-gold text-xs font-semibold inline-flex items-center gap-1"
-                        >
-                          <RefreshCw className={`w-3 h-3 ${syncing === c.id ? 'animate-spin' : ''}`} /> Sincronizar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteConfig(c.id)}
-                          className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                <div className="space-y-2">
+                  {loadingExt ? null : configs.length === 0 ? (
+                    <div className="bg-navy/50 border border-ivory/10 rounded-xl p-8 text-center">
+                      <Globe className="w-6 h-6 text-ivory/25 mx-auto mb-1.5" />
+                      <p className="text-ivory/45 text-xs">Sin integraciones externas conectadas</p>
                     </div>
-                  ))
-                )}
+                  ) : (
+                    configs.map((c) => (
+                      <div key={c.id} className="bg-navy/60 border border-ivory/10 rounded-xl p-3 flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-ivory capitalize">{c.platform}</p>
+                          <p className="text-[11px] text-ivory/45">{c.storeId ? `ID: ${c.storeId}` : 'Conectada'}</p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => syncCatalog(c.id)}
+                            disabled={syncing === c.id}
+                            className="px-2.5 py-1.5 rounded-lg bg-gold/15 text-gold text-xs font-semibold inline-flex items-center gap-1"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${syncing === c.id ? 'animate-spin' : ''}`} /> Sincronizar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteConfig(c.id)}
+                            className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-navy/50 border border-ivory/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-ivory/60">
+                <span>
+                  <strong className="text-ivory">Correos automatizados (Zippin / Envíopack):</strong> configuralos directamente desde la pestaña <strong>Envíos y Pagos</strong>.
+                </span>
               </div>
             </div>
           )}
