@@ -635,9 +635,7 @@ export default function OnlineStorePage() {
   return (
     <div
       style={accentStyle}
-      className={`min-h-screen flex flex-col transition-colors ${
-        isLight ? 'bg-slate-50 text-slate-900' : 'bg-[#0b0f19] text-slate-100'
-      }`}
+      className="public-light-surface min-h-screen flex flex-col transition-colors bg-slate-50 text-slate-900"
     >
       {/* ═══ HEADER DE E-COMMERCE STICKY ═══ */}
       <header
@@ -1322,7 +1320,7 @@ export default function OnlineStorePage() {
                       <select
                         value={phoneDial}
                         onChange={(e) => setPhoneDial(e.target.value)}
-                        className={`rounded-xl px-2 py-2 text-xs font-bold border outline-none ${isLight ? 'bg-slate-100 border-slate-300' : 'bg-white/5 border-white/15'}`}
+                        className="rounded-xl px-2 py-2 text-xs font-bold border border-slate-300 bg-slate-100 text-slate-900 outline-none"
                       >
                         {COUNTRY_CODES.map((c) => <option key={c.iso} value={c.dial}>{c.label}</option>)}
                       </select>

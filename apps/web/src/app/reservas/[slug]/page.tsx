@@ -393,7 +393,7 @@ export default function PublicBookingPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-slate-50 text-slate-900">
+    <div className="public-light-surface min-h-screen flex flex-col justify-between bg-slate-50 text-slate-900">
       {/* Contenido central: solo el rectángulo protagonista en 1 viewport */}
       <main className="flex-1 flex items-center justify-center px-4 py-6">
         {confirmed ? (

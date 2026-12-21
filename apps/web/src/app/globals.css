@@ -145,6 +145,16 @@
     background-color: #ffffff;
     color: #0f172a;
   }
+  /* Webs públicas con superficie clara propia (/tienda/[slug], /reservas/[slug]) sin afectar html */
+  .public-light-surface select {
+    color-scheme: light;
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+  .public-light-surface select option {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
 }
 
 /* ── Circular expanding theme transition (View Transitions API) ── */
