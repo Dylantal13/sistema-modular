@@ -390,6 +390,7 @@ const updateTenantSelfSchema = z.object({
   bookingConfig: z.object({
     slotIntervalMin: z.number().int().min(5).max(180).optional(),
     maxConcurrentBookings: z.number().int().min(1).max(50).optional(),
+    includeServices: z.boolean().optional(),
   }).nullable().optional(),
   onboardingCompleted: z.boolean().optional(),
 });
@@ -1351,29 +1352,16 @@ router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Respo
       create: { tenantId: tenant.id, ...fullProData },
     });
 
-    // Si es demo de Comercio y Servicios (RETAIL) o Servicios (SERVICES) y aún no tiene servicios en la agenda, sembrar ejemplos
-    if (profile === 'SERVICES' || profile === 'RETAIL') {
-      const existingSvcCount = await prisma.service.count({ where: { tenantId: tenant.id, isActive: true } });
-      if (existingSvcCount === 0) {
-        await prisma.service.createMany({
-          data: [
-            { tenantId: tenant.id, name: 'Corte de pelo', duration: 30, price: 12000, color: '#f5ba46', isActive: true },
-            { tenantId: tenant.id, name: 'Service / Diagnóstico', duration: 45, price: 16500, color: '#38bdf8', isActive: true },
-            { tenantId: tenant.id, name: 'Asesoría personalizada', duration: 60, price: 24000, color: '#a855f7', isActive: true },
-          ],
-        }).catch(() => {});
-      }
-      if (profile === 'RETAIL') {
-        // Habilitar Turnos + Tienda Online en la demo unificada Comercio y Servicios
-        const cleanDisabled = (tenant.disabledModules ?? []).filter(
-          (m) => m !== 'hasAppointments' && m !== 'hasEcommerce',
-        );
-        if (cleanDisabled.length !== (tenant.disabledModules ?? []).length) {
-          tenant = await prisma.tenant.update({
-            where: { id: tenant.id },
-            data: { disabledModules: cleanDisabled },
-          });
-        }
+    if (profile === 'RETAIL') {
+      // Habilitar Turnos + Tienda Online en la demo unificada Comercio y Servicios
+      const cleanDisabled = (tenant.disabledModules ?? []).filter(
+        (m) => m !== 'hasAppointments' && m !== 'hasEcommerce',
+      );
+      if (cleanDisabled.length !== (tenant.disabledModules ?? []).length) {
+        tenant = await prisma.tenant.update({
+          where: { id: tenant.id },
+          data: { disabledModules: cleanDisabled },
+        });
       }
     }
     const token = jwt.sign(

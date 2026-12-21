@@ -68,7 +68,7 @@ router.delete('/services/:id', requireAdmin, async (req: Request, res: Response)
 
 const appointmentSchema = z.object({
   clientId: z.string().optional().nullable(),
-  serviceId: z.string().min(1),
+  serviceId: z.string().optional().nullable(),
   userId: z.string().optional().nullable(),
   date: z.string().datetime(),
   duration: z.number().int().min(5).max(480).optional().nullable(),
@@ -101,8 +101,11 @@ router.post('/appointments', async (req: Request, res: Response) => {
     const { tenantId } = req.user!;
     const data = appointmentSchema.parse(req.body);
 
-    const service = await prisma.service.findFirst({ where: { id: data.serviceId, tenantId } });
-    if (!service) { res.status(400).json({ error: 'Servicio no encontrado o no pertenece a este tenant' }); return; }
+    let service: { duration: number } | null = null;
+    if (data.serviceId) {
+      service = await prisma.service.findFirst({ where: { id: data.serviceId, tenantId }, select: { duration: true } });
+      if (!service) { res.status(400).json({ error: 'Servicio no encontrado o no pertenece a este tenant' }); return; }
+    }
 
     if (data.clientId) {
       const client = await prisma.client.findFirst({ where: { id: data.clientId, tenantId } });
@@ -112,9 +115,9 @@ router.post('/appointments', async (req: Request, res: Response) => {
     const appointment = await prisma.appointment.create({
       data: {
         tenantId,
-        serviceId: data.serviceId,
+        serviceId: data.serviceId || null,
         date: new Date(data.date),
-        duration: data.duration ?? service.duration,
+        duration: data.duration ?? service?.duration ?? 30,
         status: data.status,
         clientId: data.clientId || null,
         userId: data.userId || null,
@@ -145,7 +148,7 @@ router.put('/appointments/:id', async (req: Request, res: Response) => {
     }
 
     const updateData: any = {};
-    if (data.serviceId) updateData.serviceId = data.serviceId;
+    if (data.serviceId !== undefined) updateData.serviceId = data.serviceId || null;
     if (data.userId !== undefined) updateData.userId = data.userId || null;
     if (data.clientId !== undefined) updateData.clientId = data.clientId || null;
     if (data.status) updateData.status = data.status;
@@ -179,7 +182,7 @@ router.put('/appointments/:id', async (req: Request, res: Response) => {
         if (data.status === 'confirmed') {
           msg =
             `✅ *¡Tu turno fue CONFIRMADO!* — ${updatedAppt.tenant.name}\n` +
-            `✂️ *Servicio:* ${updatedAppt.service.name}\n` +
+            (updatedAppt.service?.name ? `✂️ *Servicio:* ${updatedAppt.service.name}\n` : '') +
             `🗓️ *Fecha y hora:* ${dtStr} hs` +
             (updatedAppt.tenant.address ? `\n📍 *Dirección:* ${updatedAppt.tenant.address}` : '');
         } else if (data.status === 'completed') {

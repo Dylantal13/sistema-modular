@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 import {
   Settings, Store, User, Shield, Package, CreditCard,
   BarChart3, Wallet, Truck, Check, Eye, EyeOff, KeyRound,
@@ -93,6 +94,7 @@ async function compressBannerFile(file: File): Promise<string> {
 }
 
 export default function SettingsPage() {
+  const pathname = usePathname();
   const { user, tenant, subscription, refreshSession } = useAuth();
   const { uiMode, setUiMode } = useUiMode();
 
@@ -142,26 +144,49 @@ export default function SettingsPage() {
   const [wizardInitialStep, setWizardInitialStep] = useState<WizardStepId | undefined>(undefined);
   const [profileSaving, setProfileSaving] = useState(false);
 
-  // Abrir subconfiguración directa si se navega con hash (#plan, #perfil-negocio, #mi-cuenta, #dispositivos, #impresion, #horarios)
+  // Abrir subconfiguración directa si se navega con ?section= o #hash (compatible con Keep-Alive SPA)
   useEffect(() => {
-    const syncHash = () => {
-      const hash = window.location.hash.replace('#', '');
-      if (hash === 'perfil-negocio') setActiveSection('business');
-      else if (hash === 'horarios') setActiveSection('hours');
-      else if (hash === 'colores') setActiveSection('colors');
-      else if (hash === 'puntos' || hash === 'pos') setActiveSection('pos_features');
-      else if (hash === 'plan') setActiveSection('plan');
-      else if (hash === 'dispositivos') setActiveSection('devices');
-      else if (hash === 'impresion' || hash === 'hardware') setActiveSection('hardware');
-      else if (hash === 'mi-cuenta') {
-        setAccountTab('profile');
+    const applyTarget = (rawTarget: string | null | undefined, tabOverride?: 'store' | 'profile') => {
+      const target = (rawTarget || '').toLowerCase().trim();
+      if (!target) return;
+      if (target === 'perfil-negocio' || target === 'business') setActiveSection('business');
+      else if (target === 'horarios' || target === 'hours') setActiveSection('hours');
+      else if (target === 'colores' || target === 'colors') setActiveSection('colors');
+      else if (target === 'puntos' || target === 'pos' || target === 'pos_features') setActiveSection('pos_features');
+      else if (target === 'plan') setActiveSection('plan');
+      else if (target === 'dispositivos' || target === 'devices') setActiveSection('devices');
+      else if (target === 'impresion' || target === 'hardware') setActiveSection('hardware');
+      else if (target === 'modulos' || target === 'modules') setActiveSection('modules');
+      else if (target === 'integraciones' || target === 'integrations') setActiveSection('integrations');
+      else if (target === 'mi-cuenta' || target === 'account') {
+        setAccountTab(tabOverride ?? 'profile');
         setActiveSection('account');
       }
     };
-    syncHash();
-    window.addEventListener('hashchange', syncHash);
-    return () => window.removeEventListener('hashchange', syncHash);
-  }, []);
+
+    const syncFromUrl = () => {
+      if (typeof window === 'undefined') return;
+      const params = new URLSearchParams(window.location.search);
+      const sectionParam = params.get('section');
+      const hashParam = window.location.hash.replace('#', '');
+      applyTarget(sectionParam || hashParam);
+    };
+
+    const handleCustomSection = (e: Event) => {
+      const detail = (e as CustomEvent<{ section?: string; accountTab?: 'store' | 'profile' }>).detail;
+      applyTarget(detail?.section, detail?.accountTab);
+    };
+
+    syncFromUrl();
+    window.addEventListener('hashchange', syncFromUrl);
+    window.addEventListener('popstate', syncFromUrl);
+    window.addEventListener('prisma:settings-section', handleCustomSection);
+    return () => {
+      window.removeEventListener('hashchange', syncFromUrl);
+      window.removeEventListener('popstate', syncFromUrl);
+      window.removeEventListener('prisma:settings-section', handleCustomSection);
+    };
+  }, [pathname]);
   const [sendingEmailCode, setSendingEmailCode] = useState(false);
   const [emailCodeSent, setEmailCodeSent] = useState(false);
   const [devEmailCode, setDevEmailCode] = useState<string | null>(null);
@@ -996,7 +1021,9 @@ export default function SettingsPage() {
             type="button"
             onClick={() => {
               setActiveSection(null);
-              if (window.location.hash) window.history.replaceState(null, '', '/settings');
+              if (window.location.hash || window.location.search) {
+                window.history.replaceState(null, '', '/settings');
+              }
             }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-gold/20 text-ivory text-xs font-semibold transition-colors"
           >

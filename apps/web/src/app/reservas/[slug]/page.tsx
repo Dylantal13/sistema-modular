@@ -49,6 +49,11 @@ interface BookingTenant {
   themeAccentColor: string | null;
   menuTheme: 'DARK' | 'LIGHT';
   hasOnlineStore?: boolean;
+  bookingConfig?: {
+    slotIntervalMin?: number;
+    maxConcurrentBookings?: number;
+    includeServices?: boolean;
+  };
   businessHours: Record<DayKey, { enabled: boolean; shifts: Array<{ open: string; close: string }> }>;
 }
 
@@ -62,7 +67,7 @@ interface ConfirmedBooking {
   id: string;
   date: string;
   time: string;
-  service: { id: string; name: string; duration: number; price: string | number };
+  service: { id: string | null; name: string; duration: number; price: string | number };
   professional: string | null;
   customerName: string;
 }
@@ -146,19 +151,23 @@ export default function PublicBookingPage() {
         const svcs: ServiceItem[] = Array.isArray(json.services) ? json.services : [];
         setServices(svcs);
         setProfessionals(Array.isArray(json.professionals) ? json.professionals : []);
+        const wantsServices = Boolean(json.tenant?.bookingConfig?.includeServices && svcs.length > 0);
+        setStep(wantsServices ? 1 : 2);
       })
       .catch(() => setNotFound(true))
       .finally(() => setLoading(false));
   }, [slug, apiBase]);
 
+  const showServicesStep = Boolean(tenant?.bookingConfig?.includeServices && services.length > 0);
+
   const selectedServices = useMemo(
     () => services.filter((s) => selectedServiceIds.includes(s.id)),
     [services, selectedServiceIds],
   );
-  const totalDuration = useMemo(
-    () => Math.min(480, selectedServices.reduce((acc, s) => acc + (s.duration || 30), 0)),
-    [selectedServices],
-  );
+  const totalDuration = useMemo(() => {
+    if (!showServicesStep) return tenant?.bookingConfig?.slotIntervalMin || 30;
+    return Math.min(480, selectedServices.reduce((acc, s) => acc + (s.duration || 30), 0)) || 30;
+  }, [showServicesStep, selectedServices, tenant?.bookingConfig?.slotIntervalMin]);
   const totalPrice = useMemo(
     () => selectedServices.reduce((acc, s) => acc + Number(s.price || 0), 0),
     [selectedServices],
@@ -166,14 +175,15 @@ export default function PublicBookingPage() {
 
   // Cargar disponibilidad cuando cambia fecha, duración o profesional
   useEffect(() => {
-    if (!tenant || !selectedDate || selectedServiceIds.length === 0) return;
+    if (!tenant || !selectedDate) return;
+    if (showServicesStep && selectedServiceIds.length === 0) return;
     let cancelled = false;
     setLoadingSlots(true);
     setErrorMsg(null);
     const qs = new URLSearchParams({
       date: selectedDate,
-      serviceId: selectedServiceIds[0],
       duration: String(totalDuration || 30),
+      ...(showServicesStep && selectedServiceIds[0] ? { serviceId: selectedServiceIds[0] } : {}),
       ...(selectedUserId ? { userId: selectedUserId } : {}),
     });
     fetch(`${apiBase}/public-booking/${encodeURIComponent(slug)}/availability?${qs.toString()}`)
@@ -192,7 +202,7 @@ export default function PublicBookingPage() {
     return () => {
       cancelled = true;
     };
-  }, [tenant, slug, apiBase, selectedDate, selectedServiceIds, totalDuration, selectedUserId]);
+  }, [tenant, slug, apiBase, selectedDate, showServicesStep, selectedServiceIds, totalDuration, selectedUserId]);
 
   const calendarDays = useMemo(() => {
     const year = viewMonth.getFullYear();
@@ -220,7 +230,7 @@ export default function PublicBookingPage() {
   );
 
   // Unlocking logic
-  const step2Unlocked = selectedServiceIds.length > 0;
+  const step2Unlocked = !showServicesStep || selectedServiceIds.length > 0;
   const step3Unlocked = step2Unlocked && Boolean(selectedDate);
   const step4Unlocked = step3Unlocked && Boolean(selectedTime);
 
@@ -234,8 +244,12 @@ export default function PublicBookingPage() {
   const handleConfirmBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    if (selectedServiceIds.length === 0 || !selectedDate || !selectedTime) {
-      setErrorMsg('Completá servicio, fecha y horario antes de confirmar.');
+    if ((showServicesStep && selectedServiceIds.length === 0) || !selectedDate || !selectedTime) {
+      setErrorMsg(
+        showServicesStep
+          ? 'Completá servicio, fecha y horario antes de confirmar.'
+          : 'Elegí fecha y horario antes de confirmar.',
+      );
       return;
     }
     if (customerName.trim().length < 2) {
@@ -256,8 +270,7 @@ export default function PublicBookingPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          serviceIds: selectedServiceIds,
-          serviceId: selectedServiceIds[0],
+          ...(showServicesStep ? { serviceIds: selectedServiceIds, serviceId: selectedServiceIds[0] } : {}),
           date: selectedDate,
           time: selectedTime,
           userId: selectedUserId || null,
@@ -304,36 +317,60 @@ export default function PublicBookingPage() {
     summary: string | null;
     unlocked: boolean;
     done: boolean;
-  }> = [
-    {
-      id: 1,
-      label: '1. Servicios',
-      summary: selectedServices.length > 0 ? `${selectedServices.length} elegido${selectedServices.length > 1 ? 's' : ''}` : null,
-      unlocked: true,
-      done: selectedServiceIds.length > 0 && step > 1,
-    },
-    {
-      id: 2,
-      label: '2. Fecha',
-      summary: selectedDate ? formatShortDate(selectedDate) : null,
-      unlocked: step2Unlocked,
-      done: Boolean(selectedDate) && step > 2,
-    },
-    {
-      id: 3,
-      label: '3. Horario',
-      summary: selectedTime ? `${selectedTime} hs` : null,
-      unlocked: step3Unlocked,
-      done: Boolean(selectedTime) && step > 3,
-    },
-    {
-      id: 4,
-      label: '4. Tus datos',
-      summary: null,
-      unlocked: step4Unlocked,
-      done: false,
-    },
-  ];
+  }> = showServicesStep
+    ? [
+        {
+          id: 1,
+          label: '1. Servicios',
+          summary: selectedServices.length > 0 ? `${selectedServices.length} elegido${selectedServices.length > 1 ? 's' : ''}` : null,
+          unlocked: true,
+          done: selectedServiceIds.length > 0 && step > 1,
+        },
+        {
+          id: 2,
+          label: '2. Fecha',
+          summary: selectedDate ? formatShortDate(selectedDate) : null,
+          unlocked: step2Unlocked,
+          done: Boolean(selectedDate) && step > 2,
+        },
+        {
+          id: 3,
+          label: '3. Horario',
+          summary: selectedTime ? `${selectedTime} hs` : null,
+          unlocked: step3Unlocked,
+          done: Boolean(selectedTime) && step > 3,
+        },
+        {
+          id: 4,
+          label: '4. Tus datos',
+          summary: null,
+          unlocked: step4Unlocked,
+          done: false,
+        },
+      ]
+    : [
+        {
+          id: 2,
+          label: '1. Fecha',
+          summary: selectedDate ? formatShortDate(selectedDate) : null,
+          unlocked: true,
+          done: Boolean(selectedDate) && step > 2,
+        },
+        {
+          id: 3,
+          label: '2. Horario',
+          summary: selectedTime ? `${selectedTime} hs` : null,
+          unlocked: step3Unlocked,
+          done: Boolean(selectedTime) && step > 3,
+        },
+        {
+          id: 4,
+          label: '3. Tus datos',
+          summary: null,
+          unlocked: step4Unlocked,
+          done: false,
+        },
+      ];
 
   return (
     <div
@@ -440,10 +477,12 @@ export default function PublicBookingPage() {
                   <span className="font-bold">{confirmed.professional}</span>
                 </div>
               )}
-              <div className="flex justify-between gap-2 pt-2 border-t border-current/10">
-                <span className="opacity-65">Valor estimado</span>
-                <span className="font-extrabold text-gold">{fmtARS(confirmed.service.price)}</span>
-              </div>
+              {Number(confirmed.service.price) > 0 && (
+                <div className="flex justify-between gap-2 pt-2 border-t border-current/10">
+                  <span className="opacity-65">Valor estimado</span>
+                  <span className="font-extrabold text-gold">{fmtARS(confirmed.service.price)}</span>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2 pt-1">
@@ -466,7 +505,7 @@ export default function PublicBookingPage() {
                   setSelectedServiceIds([]);
                   setSelectedDate('');
                   setSelectedTime('');
-                  setStep(1);
+                  setStep(showServicesStep ? 1 : 2);
                 }}
                 className={`w-full py-2.5 rounded-xl font-semibold text-xs border transition-colors ${isLight ? 'border-slate-300 text-slate-700 hover:bg-slate-100' : 'border-ivory/15 text-ivory/75 hover:bg-white/5'}`}
               >
@@ -474,7 +513,7 @@ export default function PublicBookingPage() {
               </button>
             </div>
           </div>
-        ) : services.length === 0 ? (
+        ) : tenant.bookingConfig?.includeServices && services.length === 0 ? (
           <div className={`max-w-md mx-auto rounded-2xl border p-8 text-center space-y-2 ${isLight ? 'bg-white border-slate-200' : 'bg-navy-light border-ivory/10'}`}>
             <CalendarIcon className="w-8 h-8 text-gold mx-auto" />
             <h2 className="text-base font-bold">Próximamente turnos online</h2>
@@ -485,7 +524,7 @@ export default function PublicBookingPage() {
         ) : (
           <>
             {/* Barra de pestañas progresivas que se van desbloqueando */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className={`grid gap-2 ${showServicesStep ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
               {tabs.map((t) => {
                 const isActive = step === t.id;
                 return (
@@ -710,13 +749,17 @@ export default function PublicBookingPage() {
                   </div>
 
                   <div className="pt-2 border-t border-current/10 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setStep(1)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold opacity-65 hover:opacity-100"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" /> Cambiar servicios
-                    </button>
+                    {showServicesStep ? (
+                      <button
+                        type="button"
+                        onClick={() => setStep(1)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold opacity-65 hover:opacity-100"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" /> Cambiar servicios
+                      </button>
+                    ) : (
+                      <span className="text-[11px] opacity-55">Seleccioná una fecha para ver horarios</span>
+                    )}
                     {selectedDate && (
                       <button
                         type="button"
@@ -739,7 +782,10 @@ export default function PublicBookingPage() {
                         Horarios para {formatReadableDate(selectedDate)}
                       </h2>
                       <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-ivory/55'}`}>
-                        Duración estimada: <strong>{totalDuration} min</strong> ({selectedServices.map((s) => s.name).join(' + ')})
+                        Duración estimada: <strong>{totalDuration} min</strong>
+                        {showServicesStep && selectedServices.length > 0
+                          ? ` (${selectedServices.map((s) => s.name).join(' + ')})`
+                          : ''}
                       </p>
                     </div>
                   </div>
@@ -809,12 +855,18 @@ export default function PublicBookingPage() {
                   {/* Resumen compacto del turno */}
                   <div className={`rounded-xl p-3.5 border text-xs flex flex-wrap items-center justify-between gap-2 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-navy/60 border-gold/25'}`}>
                     <div>
-                      <p className="font-bold">{selectedServices.map((s) => s.name).join(' + ')}</p>
+                      <p className="font-bold">
+                        {showServicesStep && selectedServices.length > 0
+                          ? selectedServices.map((s) => s.name).join(' + ')
+                          : 'Turno general'}
+                      </p>
                       <p className="opacity-65 capitalize mt-0.5">
                         {formatReadableDate(selectedDate)} · <strong className="text-gold">{selectedTime} hs</strong> · {totalDuration} min
                       </p>
                     </div>
-                    <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(totalPrice)}</span>
+                    {showServicesStep && totalPrice > 0 && (
+                      <span className="text-base font-extrabold text-gold tabular-nums">{fmtARS(totalPrice)}</span>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -342,8 +342,14 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                 {tenant?.name ?? 'Sistema Modular'}
               </p>
               <Link
-                href="/settings#plan"
-                onClick={onClose}
+                href="/settings?section=plan"
+                onClick={() => {
+                  onClose();
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('prisma:settings-section', { detail: { section: 'plan' } }));
+                  }
+                }}
+                title="Ver o mejorar tu plan actual"
                 className={clsx(
                   'inline-flex items-center mt-0.5 px-1.5 py-0.5 border text-[10px] font-bold rounded leading-none tracking-wide uppercase whitespace-nowrap flex-shrink-0 hover:opacity-90 transition-opacity',
                   activeTier.badgeClass,
@@ -599,9 +605,14 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           <PwaInstallButton variant="sidebar" collapsed={collapsed} />
           <div className={clsx('flex items-center rounded-xl bg-white/5', collapsed ? 'justify-center p-2' : 'gap-2 px-2 py-1.5')}>
             <Link
-              href="/settings#mi-cuenta"
-              onClick={onClose}
-              title={collapsed ? `${user?.name ?? ''} — Ir a Mi cuenta` : 'Ir a Mi cuenta y Configuración'}
+              href="/settings?section=account"
+              onClick={() => {
+                onClose();
+                if (typeof window !== 'undefined') {
+                  window.dispatchEvent(new CustomEvent('prisma:settings-section', { detail: { section: 'account', accountTab: 'profile' } }));
+                }
+              }}
+              title={collapsed ? `${user?.name ?? ''} — Ir a Mi cuenta` : 'Ir a Mi cuenta'}
               className={clsx(
                 'flex items-center min-w-0 rounded-lg hover:bg-white/5 transition-colors group',
                 collapsed ? 'justify-center' : 'flex-1 gap-2.5 py-0.5 pr-1',

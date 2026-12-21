@@ -4,12 +4,13 @@ import { useEffect, useState, useMemo, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
   CalendarCheck, Plus, X, Clock, UserRound, Scissors, ChevronLeft, ChevronRight,
-  CheckCircle2, XCircle, Loader2, Calendar as CalendarIcon, Briefcase, ExternalLink, Copy, Check,
+  CheckCircle2, XCircle, Loader2, Calendar as CalendarIcon, Briefcase, ExternalLink, Copy, Check, Search,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import SpanishDatePicker from '@/components/ui/SpanishDatePicker';
 import BookingConfigCard from '@/components/settings/BookingConfigCard';
 import { clsx } from 'clsx';
 
@@ -40,7 +41,7 @@ interface Appointment {
   status: 'pending' | 'confirmed' | 'cancelled' | 'completed';
   notes: string | null;
   client: { id: string; name: string; phone: string | null } | null;
-  service: { id: string; name: string; duration: number; color: string; price: number | string };
+  service: { id: string; name: string; duration: number; color: string; price: number | string } | null;
   user: { id: string; name: string } | null;
 }
 
@@ -88,6 +89,8 @@ export default function AppointmentsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Appointment | null>(null);
   const [saving, setSaving] = useState(false);
+  const [includeService, setIncludeService] = useState(false);
+  const [serviceSearch, setServiceSearch] = useState('');
   const [form, setForm] = useState({
     clientId: '',
     serviceId: '',
@@ -188,14 +191,17 @@ export default function AppointmentsPage() {
   };
 
   const openNewAt = (dayIso: string, hourStr: string) => {
-    const defaultSvc = services[0];
+    const defaultInclude = Boolean(tenant?.bookingConfig?.includeServices);
+    const defaultSlotMin = tenant?.bookingConfig?.slotIntervalMin ?? 30;
     setEditing(null);
+    setIncludeService(defaultInclude);
+    setServiceSearch('');
     setForm({
       clientId: '',
-      serviceId: defaultSvc?.id ?? '',
+      serviceId: '',
       date: dayIso,
       time: hourStr,
-      duration: String(defaultSvc?.duration ?? 30),
+      duration: String(defaultSlotMin),
       userId: '',
       status: 'pending',
       notes: '',
@@ -208,12 +214,14 @@ export default function AppointmentsPage() {
     const hh = String(dt.getHours()).padStart(2, '0');
     const mm = String(dt.getMinutes()).padStart(2, '0');
     setEditing(a);
+    setIncludeService(Boolean(a.service));
+    setServiceSearch('');
     setForm({
       clientId: a.client?.id ?? '',
-      serviceId: a.service.id,
+      serviceId: a.service?.id ?? '',
       date: toDateISO(dt),
       time: `${hh}:${mm}`,
-      duration: String(a.duration ?? a.service.duration ?? 30),
+      duration: String(a.duration ?? a.service?.duration ?? tenant?.bookingConfig?.slotIntervalMin ?? 30),
       userId: a.user?.id ?? '',
       status: a.status,
       notes: a.notes ?? '',
@@ -230,17 +238,27 @@ export default function AppointmentsPage() {
     }));
   };
 
+  const filteredServices = useMemo(() => {
+    const q = serviceSearch.trim().toLowerCase();
+    if (!q) return services;
+    return services.filter((s) => s.name.toLowerCase().includes(q));
+  }, [services, serviceSearch]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.serviceId || !form.date || !form.time) {
-      toast.error('Completá servicio, fecha y hora de inicio');
+    if (!form.date || !form.time) {
+      toast.error('Completá fecha y hora de inicio');
+      return;
+    }
+    if (includeService && services.length > 0 && !form.serviceId) {
+      toast.error('Seleccioná un servicio o destildá "Incluir servicio"');
       return;
     }
     setSaving(true);
     try {
       const appDate = new Date(`${form.date}T${form.time}:00`);
       const payload = {
-        serviceId: form.serviceId,
+        serviceId: includeService && form.serviceId ? form.serviceId : null,
         clientId: form.clientId || null,
         userId: form.userId || null,
         date: appDate.toISOString(),
@@ -452,8 +470,8 @@ export default function AppointmentsPage() {
                           <span
                             key={a.id}
                             className="w-2 h-2 rounded-full"
-                            style={{ backgroundColor: a.service.color || '#f5ba46' }}
-                            title={`${new Date(a.date).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} · ${a.service.name}`}
+                            style={{ backgroundColor: a.service?.color || '#f5ba46' }}
+                            title={`${new Date(a.date).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} · ${a.service?.name ?? 'Turno general'}`}
                           />
                         ))}
                         {dayApps.length > 4 && (
@@ -506,7 +524,7 @@ export default function AppointmentsPage() {
               </div>
             ) : (
               selectedDayAppointments.map((a) => {
-                const dur = a.duration ?? a.service.duration;
+                const dur = a.duration ?? a.service?.duration ?? 30;
                 const st = STATUS_META[a.status] ?? STATUS_META.pending;
                 const timeStr = new Date(a.date).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
                 return (
@@ -514,11 +532,11 @@ export default function AppointmentsPage() {
                     key={a.id}
                     onClick={() => openEdit(a)}
                     className="rounded-xl p-3 border border-ivory/10 bg-navy/70 hover:border-gold/45 transition-all cursor-pointer space-y-2"
-                    style={{ borderLeftWidth: 3, borderLeftColor: a.service.color || '#f5ba46' }}
+                    style={{ borderLeftWidth: 3, borderLeftColor: a.service?.color || '#f5ba46' }}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-ivory truncate">{a.service.name}</p>
+                        <p className="text-xs font-bold text-ivory truncate">{a.service?.name ?? 'Turno general'}</p>
                         <p className="text-[11px] text-gold font-semibold tabular-nums mt-0.5 inline-flex items-center gap-1">
                           <Clock className="w-3 h-3" /> {timeStr} hs · {dur} min
                         </p>
@@ -607,10 +625,14 @@ export default function AppointmentsPage() {
 
       {/* Structured Appointment Modal (#13) */}
       {modalOpen && (
-        <div className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          onClick={() => setModalOpen(false)}
+          className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleSubmit}
-            className="w-full max-w-lg bg-navy border border-gold/25 rounded-2xl shadow-2xl p-6 space-y-4 max-h-[92vh] overflow-y-auto animate-scale-in"
+            className={`w-full ${includeService ? 'max-w-2xl' : 'max-w-lg'} bg-navy border border-gold/25 rounded-2xl shadow-2xl p-5 space-y-3.5 max-h-[92vh] overflow-y-auto animate-scale-in transition-all`}
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -621,7 +643,7 @@ export default function AppointmentsPage() {
                   <h2 className="text-base font-bold text-ivory">
                     {editing ? 'Editar turno' : 'Agendar nuevo turno'}
                   </h2>
-                  <p className="text-[11px] text-ivory/45">Completá los datos del servicio, horario y cliente.</p>
+                  <p className="text-[11px] text-ivory/45">Cargá cliente, fecha y horario en segundos.</p>
                 </div>
               </div>
               <button
@@ -633,10 +655,10 @@ export default function AppointmentsPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Cliente */}
               <div>
-                <label className="block text-xs font-semibold text-ivory/65 mb-1.5">Cliente</label>
+                <label className="block text-xs font-semibold text-ivory/65 mb-1">Cliente</label>
                 <CustomSelect
                   value={form.clientId}
                   onChange={(val) => setForm((f) => ({ ...f, clientId: val }))}
@@ -651,49 +673,29 @@ export default function AppointmentsPage() {
                 />
               </div>
 
-              {/* Servicio */}
+              {/* Fecha (Calendario Prisma POS en español) */}
               <div>
-                <label className="block text-xs font-semibold text-ivory/65 mb-1.5">Servicio *</label>
-                <CustomSelect
-                  value={form.serviceId}
-                  onChange={handleServiceChange}
-                  placeholder="Seleccionar servicio..."
-                  searchable={services.length > 5}
-                  options={services.map((s) => ({
-                    value: s.id,
-                    label: s.name,
-                    sublabel: `${s.duration} min`,
-                    badge: `$${Number(s.price).toLocaleString('es-AR')}`,
-                  }))}
-                />
-              </div>
-
-              {/* Fecha */}
-              <div>
-                <label className="block text-xs font-semibold text-ivory/65 mb-1.5">Fecha *</label>
-                <input
-                  type="date"
-                  required
+                <label className="block text-xs font-semibold text-ivory/65 mb-1">Fecha *</label>
+                <SpanishDatePicker
                   value={form.date}
-                  onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 bg-navy-light border border-gold/20 rounded-xl text-sm text-ivory outline-none focus:border-gold"
+                  onChange={(iso) => setForm((f) => ({ ...f, date: iso }))}
                 />
               </div>
 
               {/* Hora de inicio + Duración */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-semibold text-ivory/65 mb-1.5">Hora inicio *</label>
+                  <label className="block text-xs font-semibold text-ivory/65 mb-1">Hora inicio *</label>
                   <input
                     type="time"
                     required
                     value={form.time}
                     onChange={(e) => setForm((f) => ({ ...f, time: e.target.value }))}
-                    className="w-full px-3 py-2.5 bg-navy-light border border-gold/20 rounded-xl text-sm text-ivory outline-none focus:border-gold"
+                    className="w-full px-3 py-2 bg-white/5 border border-ivory/15 rounded-xl text-sm text-ivory outline-none focus:border-gold tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-ivory/65 mb-1.5">Duración (min)</label>
+                  <label className="block text-xs font-semibold text-ivory/65 mb-1">Duración (min)</label>
                   <input
                     type="number"
                     min={5}
@@ -701,14 +703,14 @@ export default function AppointmentsPage() {
                     step={5}
                     value={form.duration}
                     onChange={(e) => setForm((f) => ({ ...f, duration: e.target.value }))}
-                    className="w-full px-3 py-2.5 bg-navy-light border border-gold/20 rounded-xl text-sm text-ivory outline-none focus:border-gold tabular-nums"
+                    className="w-full px-3 py-2 bg-white/5 border border-ivory/15 rounded-xl text-sm text-ivory outline-none focus:border-gold tabular-nums"
                   />
                 </div>
               </div>
 
               {/* Profesional / Empleado asignado */}
               <div>
-                <label className="block text-xs font-semibold text-ivory/65 mb-1.5">Profesional / Empleado (opcional)</label>
+                <label className="block text-xs font-semibold text-ivory/65 mb-1">Profesional (opcional)</label>
                 <CustomSelect
                   value={form.userId}
                   onChange={(val) => setForm((f) => ({ ...f, userId: val }))}
@@ -721,10 +723,83 @@ export default function AppointmentsPage() {
                   }))}
                 />
               </div>
+            </div>
 
-              {/* Estado */}
+            {/* Checkbox opcional: Incluir servicio de Inventario */}
+            <div className="rounded-xl border border-ivory/10 bg-white/[0.02] p-3 space-y-2.5">
+              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                <span className="flex items-center gap-2 text-xs font-semibold text-ivory">
+                  <input
+                    type="checkbox"
+                    checked={includeService}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setIncludeService(next);
+                      if (!next) setForm((f) => ({ ...f, serviceId: '' }));
+                    }}
+                    className="w-4 h-4 rounded border-ivory/30 bg-navy accent-[var(--color-gold)] cursor-pointer"
+                  />
+                  Incluir servicio
+                </span>
+                <span className="text-[11px] text-ivory/45">
+                  {services.length > 0 ? `${services.length} servicio(s) en Inventario` : 'Sin servicios en Inventario'}
+                </span>
+              </label>
+
+              {includeService && (
+                services.length === 0 ? (
+                  <p className="text-[11px] text-amber-300/80 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-2">
+                    No tenés ítems marcados como <strong>Servicio</strong> en Inventario. Podés agendar el turno igual destildando esta opción.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {services.length > 4 && (
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-ivory/40 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={serviceSearch}
+                          onChange={(e) => setServiceSearch(e.target.value)}
+                          placeholder="Buscar servicio..."
+                          className="w-full pl-8 pr-3 py-1.5 bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg text-xs text-ivory placeholder:text-ivory/35 outline-none"
+                        />
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[148px] overflow-y-auto pr-0.5">
+                      {filteredServices.map((s) => {
+                        const active = form.serviceId === s.id;
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => handleServiceChange(s.id)}
+                            className={clsx(
+                              'flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-left transition-all',
+                              active
+                                ? 'bg-gold/15 border-gold text-ivory'
+                                : 'bg-navy-light/70 border-ivory/10 text-ivory/80 hover:border-gold/40',
+                            )}
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold truncate">{s.name}</p>
+                              <p className="text-[10px] text-ivory/50">{s.duration} min</p>
+                            </div>
+                            <span className="text-xs font-bold text-gold tabular-nums flex-shrink-0">
+                              ${Number(s.price).toLocaleString('es-AR')}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )
+              )}
+            </div>
+
+            {/* Estado + Notas en la misma fila */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-ivory/65 mb-1.5">Estado</label>
+                <label className="block text-xs font-semibold text-ivory/65 mb-1">Estado</label>
                 <CustomSelect
                   value={form.status}
                   onChange={(val) => setForm((f) => ({ ...f, status: val as Appointment['status'] }))}
@@ -736,18 +811,16 @@ export default function AppointmentsPage() {
                   ]}
                 />
               </div>
-            </div>
-
-            {/* Notas */}
-            <div>
-              <label className="block text-xs font-semibold text-ivory/65 mb-1.5">Notas / Observaciones</label>
-              <textarea
-                rows={2}
-                value={form.notes}
-                onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-                placeholder="Indicaciones especiales, recordatorios..."
-                className="w-full px-3.5 py-2.5 bg-navy-light border border-gold/20 rounded-xl text-sm text-ivory placeholder:text-ivory/25 outline-none focus:border-gold resize-none"
-              />
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-ivory/65 mb-1">Notas / Observaciones</label>
+                <input
+                  type="text"
+                  value={form.notes}
+                  onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                  placeholder="Indicaciones especiales, recordatorios..."
+                  className="w-full px-3 py-2 bg-white/5 border border-ivory/15 rounded-xl text-sm text-ivory placeholder:text-ivory/25 outline-none focus:border-gold"
+                />
+              </div>
             </div>
 
             {/* Quick status buttons when editing */}

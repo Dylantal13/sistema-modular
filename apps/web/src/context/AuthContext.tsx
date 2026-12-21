@@ -40,6 +40,7 @@ export interface AuthTenant {
   bookingConfig?: {
     slotIntervalMin?: number;
     maxConcurrentBookings?: number;
+    includeServices?: boolean;
   } | null;
   businessProfile?: 'RETAIL' | 'GASTRONOMY' | 'SERVICES' | 'HYBRID';
   businessPreset?: string | null;

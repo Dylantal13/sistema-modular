@@ -90,6 +90,17 @@ export async function ensureInventoryServicesSynced(tenantId: string) {
   ]);
 
   const byLowerName = new Map(existingServices.map((s) => [s.name.trim().toLowerCase(), s]));
+  const invLowerNames = new Set(invServices.map((p) => p.name.trim().toLowerCase()));
+
+  // Desactivar servicios huérfanos que ya no existan como Servicio activo en Inventario
+  for (const s of existingServices) {
+    if (s.isActive && !invLowerNames.has(s.name.trim().toLowerCase())) {
+      await prisma.service.update({
+        where: { id: s.id },
+        data: { isActive: false },
+      }).catch(() => {});
+    }
+  }
 
   for (const p of invServices) {
     const key = p.name.trim().toLowerCase();

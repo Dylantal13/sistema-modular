@@ -11,6 +11,7 @@ import type { BusinessHoursMap } from '../services/auto-cash-cron';
 interface BookingConfigShape {
   slotIntervalMin?: number;
   maxConcurrentBookings?: number;
+  includeServices?: boolean;
 }
 
 const router = Router();
@@ -144,6 +145,7 @@ router.get('/:slug', async (req: Request, res: Response) => {
         bookingConfig: {
           slotIntervalMin: bCfg.slotIntervalMin ?? 30,
           maxConcurrentBookings: bCfg.maxConcurrentBookings ?? 1,
+          includeServices: Boolean(bCfg.includeServices),
         },
         hasOnlineStore,
       },
@@ -282,8 +284,8 @@ router.get('/:slug/availability', async (req: Request, res: Response) => {
 });
 
 const bookAppointmentSchema = z.object({
-  serviceId: z.string().min(1, 'Elegí al menos un servicio').optional(),
-  serviceIds: z.array(z.string().min(1)).min(1).max(10).optional(),
+  serviceId: z.string().optional().nullable(),
+  serviceIds: z.array(z.string().min(1)).max(10).optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida'),
   time: z.string().regex(/^\d{2}:\d{2}$/, 'Horario inválido'),
   userId: z.string().optional().nullable(),
@@ -302,10 +304,6 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
         ...(body.serviceId ? [body.serviceId] : []),
       ]),
     );
-    if (requestedIds.length === 0) {
-      res.status(400).json({ error: 'Elegí al menos un servicio para reservar' });
-      return;
-    }
 
     const tenant = await prisma.tenant.findUnique({
       where: { slug: req.params.slug },
@@ -325,18 +323,24 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
       return;
     }
 
-    const selectedServices = await prisma.service.findMany({
-      where: { id: { in: requestedIds }, tenantId: tenant.id, isActive: true },
-      select: { id: true, name: true, duration: true, price: true },
-    });
-    if (selectedServices.length === 0) {
-      res.status(404).json({ error: 'Los servicios seleccionados ya no están disponibles' });
-      return;
-    }
-    const primaryService = selectedServices[0];
-    const totalDuration = Math.min(480, selectedServices.reduce((s, x) => s + (x.duration || 30), 0));
+    const bCfgEarly = (tenant.bookingConfig ?? {}) as BookingConfigShape;
+    const defaultSlotDuration = bCfgEarly.slotIntervalMin && bCfgEarly.slotIntervalMin >= 5 ? bCfgEarly.slotIntervalMin : 30;
+
+    const selectedServices = requestedIds.length > 0
+      ? await prisma.service.findMany({
+          where: { id: { in: requestedIds }, tenantId: tenant.id, isActive: true },
+          select: { id: true, name: true, duration: true, price: true },
+        })
+      : [];
+
+    const primaryService = selectedServices[0] ?? null;
+    const totalDuration = selectedServices.length > 0
+      ? Math.min(480, selectedServices.reduce((s, x) => s + (x.duration || defaultSlotDuration), 0))
+      : defaultSlotDuration;
     const totalPrice = selectedServices.reduce((s, x) => s + Number(x.price || 0), 0);
-    const servicesLabel = selectedServices.map((s) => s.name).join(' + ');
+    const servicesLabel = selectedServices.length > 0
+      ? selectedServices.map((s) => s.name).join(' + ')
+      : 'Turno general';
 
     const normalizedHours = normalizeBusinessHours(tenant.businessHours as BusinessHoursMap | null);
     const dayKey = getDayKeyForArDate(body.date);
@@ -404,14 +408,14 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
       return tx.appointment.create({
         data: {
           tenantId: tenant.id,
-          serviceId: primaryService.id,
+          serviceId: primaryService?.id ?? null,
           clientId: client?.id ?? null,
           userId: body.userId || null,
           date: slotStart,
           duration: totalDuration,
           status: 'pending',
           notes: `[Reserva Web] ${extraServicesNote}${body.notes ? body.notes : `${body.customerName} (${body.customerPhone})`}`.slice(0, 480),
-        },
+        } as any,
         include: {
           service: { select: { id: true, name: true, duration: true, price: true } },
           user: { select: { id: true, name: true } },
@@ -456,7 +460,7 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
       time: body.time,
       status: created.status,
       service: {
-        id: primaryService.id,
+        id: primaryService?.id ?? null,
         name: servicesLabel,
         duration: totalDuration,
         price: totalPrice,

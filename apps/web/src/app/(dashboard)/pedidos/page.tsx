@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import {
   ChefHat, RefreshCw, CheckCircle2, Bell, DollarSign, XCircle, Loader2,
   Maximize2, Minimize2, Clock, UtensilsCrossed, ShoppingCart, Printer, FileDown, AlertTriangle, X, Package,
+  Search, Truck, Store, ExternalLink, MapPin, MessageCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -88,6 +89,7 @@ interface QuickMenuItem {
 
 export default function MonitorPedidosPage() {
   const { subscription, tenant, user } = useAuth();
+  const isGastro = tenant?.businessProfile === 'GASTRONOMY';
   const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon);
   const monitorTitle = getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile);
   const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
@@ -96,6 +98,10 @@ export default function MonitorPedidosPage() {
   const [showStockBar, setShowStockBar] = useState(false);
   const [loading, setLoading] = useState(true);
   const [chargingId, setChargingId] = useState<string | null>(null);
+  // Filtros para vista de administración de Pedidos de Tienda (Comercio / Servicios)
+  const [storeStatusFilter, setStoreStatusFilter] = useState<'ACTIVE' | 'PENDING' | 'PREPARING' | 'READY' | 'DELIVERED' | 'CANCELLED' | 'ALL'>('ACTIVE');
+  const [storeModeFilter, setStoreModeFilter] = useState<'ALL' | 'DELIVERY' | 'TAKEAWAY'>('ALL');
+  const [storeSearch, setStoreSearch] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(
     () => typeof document !== 'undefined' && Boolean(document.fullscreenElement),
   );
@@ -349,6 +355,45 @@ export default function MonitorPedidosPage() {
   const pendingOrders = orders.filter((o) => o.status === 'PENDING');
   const preparingOrders = orders.filter((o) => o.status === 'PREPARING');
   const readyOrders = orders.filter((o) => o.status === 'READY');
+  const deliveredOrders = orders.filter((o) => o.status === 'DELIVERED');
+  const cancelledOrders = orders.filter((o) => o.status === 'CANCELLED');
+  const activeStoreOrdersCount = pendingOrders.length + preparingOrders.length + readyOrders.length;
+
+  const filteredStoreOrders = useMemo(() => {
+    const q = storeSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (storeStatusFilter === 'ACTIVE') {
+        if (o.status !== 'PENDING' && o.status !== 'PREPARING' && o.status !== 'READY') return false;
+      } else if (storeStatusFilter !== 'ALL' && o.status !== storeStatusFilter) {
+        return false;
+      }
+      if (storeModeFilter === 'DELIVERY' && o.orderType !== 'DELIVERY') return false;
+      if (storeModeFilter === 'TAKEAWAY' && o.orderType === 'DELIVERY') return false;
+      if (q) {
+        const hay = [
+          `#${o.orderNumber}`,
+          String(o.orderNumber),
+          o.customerName ?? '',
+          o.customerPhone ?? '',
+          o.deliveryAddress ?? '',
+          o.deliveryZone ?? '',
+          ...o.items.map((i) => i.name),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [orders, storeStatusFilter, storeModeFilter, storeSearch]);
+
+  const STORE_STATUS_BADGE: Record<MenuOrder['status'], { label: string; cls: string }> = {
+    PENDING:   { label: 'Nuevo',              cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
+    PREPARING: { label: 'Armando',            cls: 'bg-blue-500/15 text-blue-300 border-blue-500/35' },
+    READY:     { label: 'Listo / En camino',  cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' },
+    DELIVERED: { label: 'Entregado',          cls: 'bg-white/10 text-ivory/75 border-ivory/20' },
+    CANCELLED: { label: 'Cancelado',          cls: 'bg-red-500/15 text-red-300 border-red-500/30' },
+  };
 
   const renderOrderCard = (order: MenuOrder) => (
     <div
@@ -541,7 +586,362 @@ export default function MonitorPedidosPage() {
       }
     >
       <TicketFolderHealthBanner />
-      {/* Header */}
+      {!isGastro ? (
+        /* ════════════════════════════════════════════════════════════════════
+           VISTA DEDICADA: ADMINISTRACIÓN DE PEDIDOS DE TIENDA (COMERCIO / SERVICIOS)
+           ════════════════════════════════════════════════════════════════════ */
+        <div className="space-y-4">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold text-ivory flex items-center gap-2">
+                <Package className="w-5 h-5 text-gold" />
+                Pedidos de Tienda
+              </h2>
+              <p className="text-xs text-ivory/55 mt-0.5">
+                Administrá pedidos online, envíos a domicilio y retiros en local desde un solo lugar.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              {tenant?.slug && (
+                <a
+                  href={`/tienda/${tenant.slug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors"
+                >
+                  Abrir Tienda <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+              <Link
+                href="/ecommerce"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory transition-colors"
+              >
+                <Truck className="w-3.5 h-3.5 text-gold" /> Envíos
+              </Link>
+              {posEnabled && (
+                <Link
+                  href="/pos"
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.pos}`}
+                >
+                  <ShoppingCart className="w-3.5 h-3.5" /> Ir al POS
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => loadOrders()}
+                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 hover:text-gold transition-colors"
+                title="Actualizar pedidos"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Barra unificada: Tabs de estado + Buscador + Filtro Envío/Retiro */}
+          <div className="rounded-2xl bg-navy-light border border-ivory/10 p-3 space-y-2.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {(
+                [
+                  { id: 'ACTIVE',    label: 'Activos',           count: activeStoreOrdersCount },
+                  { id: 'PENDING',   label: 'Nuevos',            count: pendingOrders.length },
+                  { id: 'PREPARING', label: 'Armando',           count: preparingOrders.length },
+                  { id: 'READY',     label: 'Listos / En camino', count: readyOrders.length },
+                  { id: 'DELIVERED', label: 'Entregados',        count: deliveredOrders.length },
+                  { id: 'CANCELLED', label: 'Cancelados',        count: cancelledOrders.length },
+                  { id: 'ALL',       label: 'Todos',             count: orders.length },
+                ] as const
+              ).map((tab) => {
+                const active = storeStatusFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStoreStatusFilter(tab.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors ${
+                      active
+                        ? 'bg-gold text-navy border-gold'
+                        : 'bg-white/[0.03] border-ivory/10 text-ivory/70 hover:text-ivory hover:border-ivory/25'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
+                        active ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/75'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-ivory/40 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={storeSearch}
+                  onChange={(e) => setStoreSearch(e.target.value)}
+                  placeholder="Buscar por #pedido, cliente, WhatsApp, dirección o producto..."
+                  className="w-full pl-8 pr-3 py-2 bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl text-xs text-ivory placeholder:text-ivory/35 outline-none"
+                />
+              </div>
+              <div className="inline-flex items-center gap-1 bg-navy border border-ivory/15 rounded-xl p-1 flex-shrink-0">
+                {(
+                  [
+                    { id: 'ALL',      label: 'Todos' },
+                    { id: 'DELIVERY', label: 'Envío' },
+                    { id: 'TAKEAWAY', label: 'Retiro' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setStoreModeFilter(m.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                      storeModeFilter === m.id
+                        ? 'bg-gold text-navy'
+                        : 'text-ivory/60 hover:text-ivory'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Listado limpio de pedidos */}
+          {loading ? (
+            <div className="flex justify-center py-16">
+              <Loader2 className="w-6 h-6 animate-spin text-gold" />
+            </div>
+          ) : filteredStoreOrders.length === 0 ? (
+            <div className="rounded-2xl bg-navy-light border border-ivory/10 py-14 px-6 text-center space-y-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-white/5 border border-ivory/10 flex items-center justify-center mx-auto text-ivory/35">
+                <Package className="w-6 h-6" />
+              </div>
+              <p className="text-sm font-bold text-ivory/80">
+                {storeSearch.trim()
+                  ? 'No encontramos pedidos con ese filtro'
+                  : storeStatusFilter === 'ACTIVE'
+                    ? 'No hay pedidos activos en este momento'
+                    : 'No hay pedidos en esta categoría'}
+              </p>
+              <p className="text-xs text-ivory/45 max-w-md mx-auto">
+                Cuando un cliente compre desde tu Tienda Online o cargues un pedido, aparecerá acá en tiempo real para armarlo, despacharlo y cobrarlo.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredStoreOrders.map((order) => {
+                const stMeta = STORE_STATUS_BADGE[order.status] ?? STORE_STATUS_BADGE.PENDING;
+                const isDelivery = order.orderType === 'DELIVERY';
+                return (
+                  <div
+                    key={order.id}
+                    className="rounded-2xl bg-navy-light border border-ivory/12 hover:border-gold/35 p-4 transition-colors"
+                  >
+                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                      {/* Izquierda: Identidad + Cliente + Entrega + Ítems */}
+                      <div className="flex-1 min-w-0 space-y-2.5">
+                        {/* Fila de badges */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-extrabold text-gold tabular-nums">
+                            #{order.orderNumber}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold ${stMeta.cls}`}>
+                            {stMeta.label}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-bold ${
+                              isDelivery
+                                ? 'bg-sky-500/15 border-sky-500/30 text-sky-300'
+                                : 'bg-white/5 border-ivory/15 text-ivory/75'
+                            }`}
+                          >
+                            {isDelivery ? <Truck className="w-3 h-3" /> : <Store className="w-3 h-3" />}
+                            {isDelivery ? 'Envío a domicilio' : 'Retiro en local'}
+                          </span>
+                          {order.saleId ? (
+                            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-bold text-emerald-300">
+                              ✓ Cobrado
+                            </span>
+                          ) : order.paymentMethod === 'MERCADOPAGO' ? (
+                            <span className="px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/35 text-[11px] font-bold text-sky-300">
+                              QR Mercado Pago
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-300">
+                              Pago pendiente
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 text-[11px] text-ivory/45 ml-auto lg:ml-0">
+                            <Clock className="w-3 h-3" /> {minsAgo(order.createdAt)}
+                          </span>
+                        </div>
+
+                        {/* Cliente y dirección */}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                          {order.customerName && (
+                            <span className="font-semibold text-ivory">{order.customerName}</span>
+                          )}
+                          {order.customerPhone && (
+                            <a
+                              href={`https://wa.me/${order.customerPhone.replace(/\D/g, '')}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-emerald-400 hover:underline font-medium"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              {order.customerPhone}
+                            </a>
+                          )}
+                          {order.deliveryAddress && (
+                            <span className="inline-flex items-center gap-1.5 text-sky-300">
+                              <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
+                              <span>
+                                {order.deliveryAddress}
+                                {order.deliveryZone ? ` (${order.deliveryZone})` : ''}
+                              </span>
+                              <a
+                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([order.deliveryAddress, order.deliveryZone].filter(Boolean).join(', '))}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[11px] font-bold text-gold hover:underline"
+                              >
+                                Ver en Maps →
+                              </a>
+                            </span>
+                          )}
+                        </div>
+
+                        {order.deliveryNotes && (
+                          <p className="text-[11px] text-ivory/55">Referencia envío: {order.deliveryNotes}</p>
+                        )}
+
+                        {/* Productos del pedido */}
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {order.items.map((item, idx) => (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-navy/80 border border-ivory/10 text-xs text-ivory/90"
+                            >
+                              <strong className="text-gold">{item.quantity}×</strong>
+                              <span>{item.name}</span>
+                              <span className="text-ivory/45 tabular-nums">{fmtARS(item.subtotal)}</span>
+                            </span>
+                          ))}
+                          {Number(order.deliveryFee || 0) > 0 && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/25 text-xs text-sky-300">
+                              Envío: <strong className="tabular-nums">{fmtARS(order.deliveryFee!)}</strong>
+                            </span>
+                          )}
+                        </div>
+
+                        {order.notes && (
+                          <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-2.5 py-1.5 inline-block">
+                            Nota: {order.notes}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Derecha: Total + Acciones rápidas */}
+                      <div className="flex flex-row lg:flex-col items-center lg:items-end justify-between gap-2.5 pt-2.5 lg:pt-0 border-t lg:border-t-0 border-ivory/10 lg:min-w-[210px] flex-shrink-0">
+                        <div className="text-left lg:text-right">
+                          <p className="text-[10px] uppercase tracking-wider text-ivory/45 font-semibold">Total</p>
+                          <p className="text-lg font-extrabold text-gold tabular-nums leading-tight">
+                            {fmtARS(order.total)}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                          {order.status === 'PENDING' && (
+                            <button
+                              type="button"
+                              onClick={() => updateStatus(order.id, 'PREPARING')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 text-xs font-bold transition-colors"
+                            >
+                              <Package className="w-3.5 h-3.5" /> Armar
+                            </button>
+                          )}
+                          {order.status === 'PREPARING' && (
+                            <button
+                              type="button"
+                              onClick={() => updateStatus(order.id, 'READY')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold transition-colors"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" /> {isDelivery ? 'Despachar' : 'Listo'}
+                            </button>
+                          )}
+                          {order.status === 'READY' && (
+                            posEnabled && !order.saleId ? (
+                              <button
+                                type="button"
+                                disabled={chargingId === order.id}
+                                onClick={() => convertToSale(order, 'CASH')}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors disabled:opacity-50"
+                              >
+                                {chargingId === order.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <DollarSign className="w-3.5 h-3.5" />}
+                                Cobrar y Entregar
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => updateStatus(order.id, 'DELIVERED')}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Entregado
+                              </button>
+                            )
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handlePrintOrderClick(order)}
+                            title="Imprimir ticket"
+                            className="p-1.5 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/15 text-ivory/75 hover:text-gold transition-colors"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                          </button>
+                          {!isOrderPdfSaved(order) && (
+                            <button
+                              type="button"
+                              onClick={() => handleSaveOrderPdf(order)}
+                              title="Guardar PDF"
+                              className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 hover:text-ivory transition-colors"
+                            >
+                              <FileDown className="w-3.5 h-3.5 text-gold" />
+                            </button>
+                          )}
+                          {order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCancelReason('');
+                                setCancelConfirmOrder(order);
+                              }}
+                              title="Cancelar pedido"
+                              className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 transition-colors"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+      {/* Header (Gastronomía / KDS) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-ivory flex items-center gap-2">
@@ -736,6 +1136,8 @@ export default function MonitorPedidosPage() {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* ── Modal de confirmación: Ticket ya impreso ── */}

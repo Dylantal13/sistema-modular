@@ -1200,7 +1200,7 @@ model Appointment {
   id        String   @id @default(cuid())
   tenantId  String
   clientId  String?
-  serviceId String
+  serviceId String?
   userId    String?
   date      DateTime
   duration  Int?
@@ -1211,7 +1211,7 @@ model Appointment {
 
   tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   client  Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
-  service Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  service Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, date])

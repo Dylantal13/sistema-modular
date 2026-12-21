@@ -10,6 +10,7 @@ export default function BookingConfigCard({ hideHeaderLinks = false }: { hideHea
   const { tenant, refreshSession } = useAuth();
   const [slotIntervalMin, setSlotIntervalMin] = useState<string>('30');
   const [maxConcurrentBookings, setMaxConcurrentBookings] = useState<string>('1');
+  const [includeServices, setIncludeServices] = useState<boolean>(false);
   const [subtitle, setSubtitle] = useState('');
   const [bannerUrl, setBannerUrl] = useState('');
   const [saving, setSaving] = useState(false);
@@ -18,6 +19,7 @@ export default function BookingConfigCard({ hideHeaderLinks = false }: { hideHea
   useEffect(() => {
     setSlotIntervalMin(String(tenant?.bookingConfig?.slotIntervalMin ?? 30));
     setMaxConcurrentBookings(String(tenant?.bookingConfig?.maxConcurrentBookings ?? 1));
+    setIncludeServices(Boolean(tenant?.bookingConfig?.includeServices));
     setSubtitle(tenant?.menuSubtitle ?? '');
     setBannerUrl(tenant?.menuBannerUrl ?? '');
   }, [tenant]);
@@ -31,6 +33,7 @@ export default function BookingConfigCard({ hideHeaderLinks = false }: { hideHea
         bookingConfig: {
           slotIntervalMin: parsedInterval,
           maxConcurrentBookings: parsedCapacity,
+          includeServices,
         },
         menuSubtitle: subtitle.trim() || null,
         menuBannerUrl: bannerUrl.trim() || null,
@@ -115,6 +118,22 @@ export default function BookingConfigCard({ hideHeaderLinks = false }: { hideHea
           />
         </div>
       </div>
+
+      {/* Opcional: incluir selección de servicios */}
+      <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white/[0.03] border border-ivory/10 hover:border-gold/30 cursor-pointer transition-colors">
+        <input
+          type="checkbox"
+          checked={includeServices}
+          onChange={(e) => setIncludeServices(e.target.checked)}
+          className="mt-0.5 w-4 h-4 rounded border-ivory/30 bg-navy accent-[var(--color-gold)] cursor-pointer flex-shrink-0"
+        />
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-ivory">Incluir servicios</p>
+          <p className="text-[11px] text-ivory/50 leading-snug mt-0.5">
+            Si lo activás, los clientes y vos van a poder elegir servicios cargados en Inventario al pedir un turno. Desactivado, el turno pide solo fecha, horario y datos del cliente.
+          </p>
+        </div>
+      </label>
 
       {/* Textos y portada de la web pública (el color hereda automáticamente el del sistema) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-ivory/10">

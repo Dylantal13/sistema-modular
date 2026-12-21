@@ -12,7 +12,6 @@ import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import { useTour } from '@/context/TourContext';
-import { getPlanTierMeta } from '@/lib/plan-catalog';
 import { getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
 import { ACTION_BTN } from '@/lib/color-system';
 
@@ -56,13 +55,12 @@ interface TopbarProps {
 
 export default function Topbar({ onMenuToggle }: TopbarProps) {
   const pathname = usePathname();
-  const { user, tenant, subscription, logout } = useAuth();
+  const { tenant, subscription, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { canUndo, canRedo, undo, redo, undoLabel, redoLabel } = useUndoRedo();
   const { startModuleTour } = useTour();
   const [showPinSwitch, setShowPinSwitch] = useState(false);
   const [showPinClock, setShowPinClock] = useState(false);
-  const activeTier = getPlanTierMeta(subscription?.plan || subscription?.planName);
   const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
 
   const title =
@@ -86,17 +84,7 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
           <Menu className="w-5 h-5" />
         </button>
         <div className="min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <h1 className="text-sm font-semibold text-ivory leading-tight truncate">{title}</h1>
-            <Link
-              href="/settings#plan"
-              title={`Plan activo: ${activeTier.name} — Ver o upgradear plan`}
-              className={`hidden xl:inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider whitespace-nowrap flex-shrink-0 hover:opacity-90 transition-opacity ${activeTier.badgeClass}`}
-            >
-              Plan {activeTier.name}
-            </Link>
-          </div>
-          <p className="text-[11px] text-ivory/45 leading-tight truncate">{tenant?.name}</p>
+          <h1 className="text-sm font-semibold text-ivory leading-tight truncate">{title}</h1>
         </div>
       </div>
 
@@ -162,34 +150,8 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
         {/* Divider */}
         <div className="hidden sm:block w-px h-6 bg-gold/10 mx-0.5 flex-shrink-0" />
 
-        {/* User pill */}
+        {/* Acciones de turno y sesión */}
         <div className="flex items-center gap-1.5 flex-shrink-0">
-          <Link
-            href="/settings#mi-cuenta"
-            title="Ir a Mi cuenta y Configuración"
-            className="flex items-center gap-2 rounded-xl px-1 sm:px-1.5 py-1 hover:bg-white/5 transition-colors group"
-          >
-            <div className="w-7 h-7 bg-gradient-to-br from-gold to-gold-dark rounded-full overflow-hidden flex items-center justify-center text-navy text-xs font-bold flex-shrink-0 group-hover:ring-2 group-hover:ring-gold/50 transition-all">
-              {user?.avatarUrl ? (
-                <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
-              ) : (
-                user?.name?.charAt(0).toUpperCase() ?? '?'
-              )}
-            </div>
-            <span className="hidden xl:block text-sm font-medium text-ivory group-hover:text-gold max-w-[110px] truncate whitespace-nowrap transition-colors">
-              {user?.name}
-            </span>
-            <span
-              className={`hidden xl:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold tracking-wide whitespace-nowrap ${
-                user?.role === 'ADMIN'
-                  ? 'bg-gold/15 text-gold border border-gold/25'
-                  : 'bg-white/5 text-ivory/50 border border-white/10'
-              }`}
-            >
-              {user?.role === 'ADMIN' ? 'Admin' : 'Empleado'}
-            </span>
-          </Link>
-
           {subscription?.hasHR && (
             <>
               <button
