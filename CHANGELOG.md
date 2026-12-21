@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `feat(auth/demo)` (22:47) — Actualizar todas las cuentas demo al Plan PRO total con 100% de módulos habilitados
+- **Plan PRO total garantizado en `/demo-login` (`apps/api/src/routes/auth.routes.ts`):** Cada ingreso demo ejecuta `subscription.upsert` activando `PLAN_CATALOG.PRO` con todos los flags de funcionalidades en `true` (`hasPOS`, `hasBilling`, `hasCRM`, `hasAppointments`, `hasOnlineOrders`, `hasTables`, `hasHR`, `hasFranchise`, `hasWhatsapp`, `hasPaymentGateway`, etc.), `isActive: true`, `isBlocked: false` y `accountStatus: 'ACTIVE'`. Además, si la demo de **Servicios** no tiene servicios creados en la agenda, siembra 3 servicios de ejemplo para probar `/turnos` y `/reservas/demo-servicios` al instante.
+- **Archivos:** `apps/api/src/routes/auth.routes.ts`, `CHANGELOG.md`.
+
 ### `fix(settings/modules)` (22:33) — Ocultar Carta Digital QR y Mesas en Módulos activos para Comercio y Servicios
 - **Módulos filtrados por rubro (`apps/web/src/app/(dashboard)/settings/page.tsx`):** En negocios `RETAIL` (Comercio) y `SERVICES` (Servicios) se ocultan **Carta Digital QR (`hasMenu`)** y **Mesas (`hasTables`)** del listado de módulos activables; en `SERVICES` también se oculta **Pedidos** y en `RETAIL` **Pedidos** muestra descripción de Tienda Online.
 - **Archivos:** `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.

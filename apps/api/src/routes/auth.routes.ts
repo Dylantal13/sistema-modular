@@ -1304,7 +1304,61 @@ router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Respo
     });
     if (!user) { res.status(500).json({ error: 'Usuario demo no disponible' }); return; }
 
-    const subscription = await prisma.subscription.findUnique({ where: { tenantId: tenant.id } });
+    // Garantizar siempre Plan PRO total con todos los módulos activos y sin bloqueos en las cuentas demo
+    const fullProData = {
+      plan: proTier.enumValue,
+      ...proTier.features,
+      hasPOS: true,
+      hasBilling: true,
+      hasStats: true,
+      hasCashRegister: true,
+      hasSuppliers: true,
+      hasExpenses: true,
+      hasQuotes: true,
+      hasReturns: true,
+      hasCRM: true,
+      hasCreditAccount: true,
+      hasFinancialReports: true,
+      hasAutoPurchases: true,
+      hasNotifications: true,
+      hasBarcodeScanner: true,
+      hasPaymentGateway: true,
+      hasEcommerce: true,
+      hasAppointments: true,
+      hasMobileApp: true,
+      hasLiveDashboard: true,
+      hasWhatsapp: true,
+      hasExpiry: true,
+      hasMenu: true,
+      hasOnlineOrders: true,
+      hasTables: true,
+      hasHR: true,
+      hasFranchise: true,
+      isActive: true,
+      isBlocked: false,
+      paymentStatus: 'paid',
+      accountStatus: 'ACTIVE',
+    };
+
+    const subscription = await prisma.subscription.upsert({
+      where: { tenantId: tenant.id },
+      update: fullProData,
+      create: { tenantId: tenant.id, ...fullProData },
+    });
+
+    // Si es demo de Servicios y aún no tiene servicios en la agenda (/turnos y /reservas), sembrar ejemplos
+    if (profile === 'SERVICES') {
+      const existingSvcCount = await prisma.service.count({ where: { tenantId: tenant.id, isActive: true } });
+      if (existingSvcCount === 0) {
+        await prisma.service.createMany({
+          data: [
+            { tenantId: tenant.id, name: 'Corte de pelo', duration: 30, price: 12000, color: '#f5ba46', isActive: true },
+            { tenantId: tenant.id, name: 'Corte + Barba', duration: 45, price: 16500, color: '#38bdf8', isActive: true },
+            { tenantId: tenant.id, name: 'Coloración / Nutrición', duration: 60, price: 28000, color: '#a855f7', isActive: true },
+          ],
+        }).catch(() => {});
+      }
+    }
     const token = jwt.sign(
       { userId: user.id, tenantId: tenant.id, role: user.role },
       process.env.API_SECRET_KEY as string,
