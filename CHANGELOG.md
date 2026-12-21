@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `style(landing/login)` (18:58) — Rediseño futurista minimalista "anti-IA" en `/login` y landing `/`
+- **Login unificado y sobrio (`apps/web/src/app/login/page.tsx`, `PwaInstallButton.tsx`):** Reemplazadas las dos cajas separadas con degradados/glows dorados y pills en mayúsculas (*"DEMO EN VIVO · SIN REGISTRO"*) por una sola tarjeta arquitectónica dividida al medio sobre una grilla fina de 1 px (`#080c14`), tabs con línea inferior, filas limpias sin cajas alrededor de íconos, botón *Instalar Prisma POS* en neutro para no competir con el CTA principal y eliminación del botón duplicado de planes.
+- **Landing `/` futurista minimalista (`apps/web/src/app/page.tsx`):** Eliminados los glows difusos (`blur-[120px]` / `blur-3xl`), textos con degradado y tarjetas con íconos encerrados en cajas doradas; reemplazados por grilla sutil en Hero, tabs con línea inferior y grilla 1 px hairline en Módulos, tarjetas de planes planas y sobrias, acordeón editorial con líneas finas en FAQ, CTA final limpio y marca actualizada a **Prisma POS** en footer y link de WhatsApp.
+- **Archivos:** `apps/web/src/app/login/page.tsx`, `apps/web/src/components/pwa/PwaInstallButton.tsx`, `apps/web/src/app/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(ecommerce/coverage)` (16:45) — Zona o ciudad específica de cobertura de envíos visible en Tienda Online y checkout
 - **Cobertura de envíos configurable (`auth.routes.ts`, `AuthContext.tsx`, `ecommerce/page.tsx`, `tienda/[slug]/page.tsx`):** Agregado campo `deliveryConfig.coverageArea` en `/ecommerce → Envíos y Pagos` (ej. *"Solo Rosario y alrededores"*, *"CABA y Zona Norte"*) que se muestra visiblemente tanto en la barra superior de la Tienda Online como dentro del formulario de Dirección de entrega en el checkout.
 - **Archivos:** `apps/api/src/routes/auth.routes.ts`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `CHANGELOG.md`.

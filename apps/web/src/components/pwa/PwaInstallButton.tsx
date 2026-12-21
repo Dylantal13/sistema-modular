@@ -36,9 +36,9 @@ export function PwaInstallButton({ variant = 'sidebar', collapsed = false }: Pwa
       <button
         type="button"
         onClick={() => void promptInstall()}
-        className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-gold/25 bg-gold/10 hover:bg-gold/20 text-gold text-xs font-semibold transition-colors"
+        className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-white/10 bg-white/[0.02] hover:bg-white/[0.06] text-ivory/65 hover:text-ivory text-xs font-medium transition-colors"
       >
-        <Download className="w-4 h-4 flex-shrink-0" />
+        <Download className="w-3.5 h-3.5 flex-shrink-0 text-ivory/50" />
         Instalar Prisma POS en este equipo
       </button>
     );

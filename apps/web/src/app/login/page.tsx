@@ -137,58 +137,59 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-navy flex items-center justify-center p-4">
-      {/* Background glow */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] bg-gold/5 rounded-full blur-3xl" />
-      </div>
-
-      <div className="relative w-full max-w-4xl space-y-3">
-        <div className="flex items-center justify-between gap-2">
+    <div
+      className="min-h-screen bg-[#080c14] flex items-center justify-center p-4 sm:p-6 relative overflow-hidden"
+      style={{
+        backgroundImage:
+          'linear-gradient(to right, rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.025) 1px, transparent 1px)',
+        backgroundSize: '48px 48px',
+      }}
+    >
+      <div className="relative w-full max-w-4xl space-y-4">
+        <div className="flex items-center justify-between">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/65 hover:text-gold transition-colors px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-ivory/55 hover:text-ivory transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Volver al inicio
           </Link>
-          <Link
-            href="/#planes"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold hover:text-gold-light transition-colors px-3 py-1.5 rounded-xl bg-gold/10 hover:bg-gold/15 border border-gold/25"
-          >
-            Ver planes y precios
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
         </div>
 
-        {/* 2-Column 1-Viewport Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch animate-scale-in">
+        {/* Contenedor único dividido al medio — estética sobria y precisa */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl bg-[#0e1422] border border-white/10 shadow-2xl shadow-black/60 overflow-hidden animate-scale-in">
           {/* Columna izquierda: Acceso de clientes */}
-          <div className="lg:col-span-7 bg-navy-light border border-gold/15 rounded-2xl shadow-2xl shadow-black/40 p-6 flex flex-col justify-between">
+          <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between gap-3 mb-5">
-                <div className="flex items-center gap-3">
-                  <BrandLogo size="sm" />
-                  <div>
-                    <h1 className="text-lg font-bold text-ivory leading-tight">Ingresá a tu comercio</h1>
-                    <p className="text-xs text-ivory/50">Accedé con tu cuenta o PIN de mostrador</p>
-                  </div>
+              <div className="flex items-center gap-3 mb-6">
+                <BrandLogo size="sm" />
+                <div>
+                  <h1 className="text-base font-bold text-ivory tracking-tight leading-tight">Ingresá a tu comercio</h1>
+                  <p className="text-xs text-ivory/45 mt-0.5">Cuenta de usuario o PIN de mostrador</p>
                 </div>
               </div>
 
-              {/* Mode tabs */}
-              <div className="flex bg-white/5 rounded-xl p-1 mb-5">
+              {/* Mode tabs con indicador de línea fina */}
+              <div className="flex border-b border-white/10 mb-5 gap-5">
                 <button
                   type="button"
                   onClick={() => handleSwitchMode('email')}
-                  className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${mode === 'email' ? 'bg-gold text-navy shadow' : 'text-ivory/45 hover:text-ivory'}`}
+                  className={`pb-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors ${
+                    mode === 'email'
+                      ? 'border-gold text-ivory'
+                      : 'border-transparent text-ivory/45 hover:text-ivory/75'
+                  }`}
                 >
                   Email y contraseña
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSwitchMode('pin')}
-                  className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 ${mode === 'pin' ? 'bg-gold text-navy shadow' : 'text-ivory/45 hover:text-ivory'}`}
+                  className={`pb-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors inline-flex items-center gap-1.5 ${
+                    mode === 'pin'
+                      ? 'border-gold text-ivory'
+                      : 'border-transparent text-ivory/45 hover:text-ivory/75'
+                  }`}
                 >
                   <Hash className="w-3 h-3" /> PIN rápido
                 </button>
@@ -196,7 +197,7 @@ export default function LoginPage() {
 
               {/* Error */}
               {error && (
-                <div className="flex items-start gap-2.5 bg-red-500/10 border border-red-500/20 rounded-xl p-3 mb-4">
+                <div className="flex items-start gap-2.5 bg-red-500/10 border border-red-500/20 rounded-lg p-3 mb-4">
                   <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
                   <p className="text-xs text-red-400">{error}</p>
                 </div>
@@ -207,25 +208,25 @@ export default function LoginPage() {
                 <form onSubmit={handleSubmit} className="space-y-3.5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-ivory/55 mb-1">Código del comercio</label>
+                      <label className="block text-[11px] font-medium text-ivory/55 mb-1.5">Código del comercio</label>
                       <input type="text" value={form.tenantSlug} onChange={(e) => setForm((f) => ({ ...f, tenantSlug: e.target.value }))}
-                        placeholder="ej: mi-comercio" required
-                        className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/45 focus:ring-1 focus:ring-gold/30 transition-colors" />
+                        placeholder="mi-comercio" required
+                        className="w-full bg-[#090d16] border border-white/10 text-ivory placeholder-ivory/25 text-sm rounded-lg px-3 py-2.5 outline-none focus:border-gold/70 transition-colors" />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-ivory/55 mb-1">Email</label>
+                      <label className="block text-[11px] font-medium text-ivory/55 mb-1.5">Email</label>
                       <input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                         placeholder="usuario@comercio.com" required
-                        className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/45 focus:ring-1 focus:ring-gold/30 transition-colors" />
+                        className="w-full bg-[#090d16] border border-white/10 text-ivory placeholder-ivory/25 text-sm rounded-lg px-3 py-2.5 outline-none focus:border-gold/70 transition-colors" />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-ivory/55 mb-1">Contraseña</label>
+                    <label className="block text-[11px] font-medium text-ivory/55 mb-1.5">Contraseña</label>
                     <div className="relative">
                       <input type={showPassword ? 'text' : 'password'} value={form.password}
                         onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
                         placeholder="••••••••" required
-                        className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2.5 pr-10 outline-none focus:border-gold/40 focus:ring-1 focus:ring-gold/30 transition-colors" />
+                        className="w-full bg-[#090d16] border border-white/10 text-ivory placeholder-ivory/20 text-sm rounded-lg px-3 py-2.5 pr-10 outline-none focus:border-gold/70 transition-colors" />
                       <button type="button" onClick={() => setShowPassword((v) => !v)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-ivory/35 hover:text-ivory transition-colors">
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -233,23 +234,23 @@ export default function LoginPage() {
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <label className="flex items-center gap-2 text-xs text-ivory/65 cursor-pointer select-none">
+                    <label className="flex items-center gap-2 text-xs text-ivory/60 cursor-pointer select-none">
                       <input
                         type="checkbox"
                         checked={rememberMe}
                         onChange={(e) => setRememberMe(e.target.checked)}
-                        className="w-4 h-4 rounded accent-gold cursor-pointer"
+                        className="w-3.5 h-3.5 rounded accent-gold cursor-pointer"
                       />
-                      <span>Mantener sesión iniciada</span>
+                      <span>Mantener sesión</span>
                     </label>
-                    <Link href={`/forgot-password${form.tenantSlug ? `?slug=${form.tenantSlug}` : ''}`} className="text-xs text-ivory/45 hover:text-gold transition-colors">
+                    <Link href={`/forgot-password${form.tenantSlug ? `?slug=${form.tenantSlug}` : ''}`} className="text-xs text-ivory/45 hover:text-ivory transition-colors">
                       ¿Olvidaste tu contraseña?
                     </Link>
                   </div>
 
                   <button type="submit" disabled={isLoading}
-                    className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light disabled:bg-gold/50 disabled:cursor-not-allowed text-navy text-sm font-bold rounded-xl py-2.5 transition-colors shadow-lg shadow-gold/20">
-                    {isLoading ? <><Loader2 className="w-4 h-4 animate-spin" />Ingresando...</> : 'Ingresar a mi cuenta'}
+                    className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light disabled:bg-gold/50 disabled:cursor-not-allowed text-navy text-sm font-bold rounded-lg py-2.5 transition-colors">
+                    {isLoading ? <><Loader2 className="w-4 h-4 animate-spin" />Ingresando...</> : 'Ingresar'}
                   </button>
                 </form>
               )}
@@ -258,14 +259,14 @@ export default function LoginPage() {
               {mode === 'pin' && (
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-ivory/55 mb-1.5">Código del comercio</label>
+                    <label className="block text-[11px] font-medium text-ivory/55 mb-1.5">Código del comercio</label>
                     <input type="text" value={pinSlug} onChange={(e) => setPinSlug(e.target.value)}
-                      placeholder="ej: mi-comercio"
-                      className="w-full bg-white/5 border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-gold/45 focus:ring-1 focus:ring-gold/30 transition-colors" />
+                      placeholder="mi-comercio"
+                      className="w-full bg-[#090d16] border border-white/10 text-ivory placeholder-ivory/25 text-sm rounded-lg px-3 py-2.5 outline-none focus:border-gold/70 transition-colors" />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-ivory/55 mb-3 text-center">PIN de 4 dígitos</label>
-                    <div className="flex gap-3 justify-center">
+                    <label className="block text-[11px] font-medium text-ivory/55 mb-3 text-center">PIN de 4 dígitos</label>
+                    <div className="flex gap-2.5 justify-center">
                       {[0, 1, 2, 3].map((idx) => (
                         <input
                           key={idx}
@@ -276,7 +277,7 @@ export default function LoginPage() {
                           value={pin[idx] ?? ''}
                           onChange={(e) => handlePinDigit(idx, e.target.value)}
                           onKeyDown={(e) => handlePinKeyDown(idx, e)}
-                          className="w-14 h-14 text-center text-2xl font-bold bg-white/5 border border-gold/15 text-ivory rounded-2xl outline-none focus:border-gold/60 focus:ring-2 focus:ring-gold/30 transition-all"
+                          className="w-12 h-12 text-center text-xl font-bold bg-[#090d16] border border-white/10 text-ivory rounded-lg outline-none focus:border-gold/70 transition-colors"
                         />
                       ))}
                     </div>
@@ -286,35 +287,32 @@ export default function LoginPage() {
                       <Loader2 className="w-5 h-5 animate-spin text-gold" />
                     </div>
                   )}
-                  <p className="text-xs text-ivory/40 text-center">El PIN es configurado por el administrador en la sección de empleados.</p>
+                  <p className="text-[11px] text-ivory/40 text-center">El PIN lo configura el administrador en Empleados.</p>
                 </div>
               )}
             </div>
 
-            <div className="mt-5 pt-4 border-t border-ivory/10 flex justify-center">
+            <div className="mt-5 pt-4 border-t border-white/10">
               <PwaInstallButton variant="login" />
             </div>
           </div>
 
-          {/* Columna derecha: Demos interactivas + Acceso directo a Planes */}
-          <div className="lg:col-span-5 bg-gradient-to-b from-gold/10 via-navy-light to-navy-light border border-gold/30 rounded-2xl shadow-2xl shadow-black/40 p-6 flex flex-col justify-between gap-5">
-            <div className="space-y-4">
+          {/* Columna derecha: Cuentas de prueba sobre superficie más oscura, sin glows ni cajas doradas */}
+          <div className="lg:col-span-5 bg-[#0a0f1a] border-t lg:border-t-0 lg:border-l border-white/10 p-6 sm:p-8 flex flex-col justify-between gap-6">
+            <div className="space-y-5">
               <div>
-                <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-gold/15 border border-gold/30 text-[10px] font-extrabold uppercase tracking-wider text-gold">
-                  Demo en vivo · Sin registro
-                </span>
-                <h2 className="text-lg font-extrabold text-ivory mt-2.5 leading-tight">
-                  Probá Prisma POS en 1 clic
+                <h2 className="text-sm font-bold text-ivory tracking-tight">
+                  Cuentas de prueba
                 </h2>
-                <p className="text-xs text-ivory/60 mt-1">
-                  Explorá el sistema completo con datos de ejemplo según tu rubro.
+                <p className="text-xs text-ivory/50 mt-1 leading-relaxed">
+                  Entrá con datos precargados para recorrer el sistema según tu rubro, sin registrarte.
                 </p>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="divide-y divide-white/10 border-y border-white/10">
                 {([
-                  { profile: 'GASTRONOMY', label: 'Gastronomía / Restaurante', sub: 'Carta QR, Mesas, KDS y POS', icon: UtensilsCrossed },
-                  { profile: 'RETAIL',     label: 'Comercio y Servicios',      sub: 'Stock, Tienda Online, Turnos y POS', icon: Wrench },
+                  { profile: 'GASTRONOMY', label: 'Gastronomía', sub: 'Carta QR, Mesas, KDS y POS', icon: UtensilsCrossed },
+                  { profile: 'RETAIL',     label: 'Comercio y Servicios', sub: 'Stock, Tienda Online, Turnos y POS', icon: Wrench },
                 ] as const).map((d) => (
                   <button
                     key={d.profile}
@@ -327,41 +325,39 @@ export default function LoginPage() {
                         await demoLogin(d.profile);
                         window.location.replace('/dashboard');
                       } catch {
-                        setError('No se pudo iniciar la demo. Intentá nuevamente.');
+                        setError('No se pudo iniciar la cuenta de prueba. Intentá nuevamente.');
                         setDemoLoading(null);
                       }
                     }}
-                    className="w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl bg-navy/70 hover:bg-gold/15 border border-ivory/10 hover:border-gold/45 text-left transition-all disabled:opacity-50 group"
+                    className="w-full flex items-center justify-between gap-3 py-3.5 px-1 text-left transition-colors hover:bg-white/[0.03] disabled:opacity-50 group"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-gold/15 border border-gold/25 flex items-center justify-center flex-shrink-0">
-                        {demoLoading === d.profile ? (
-                          <Loader2 className="w-4 h-4 text-gold animate-spin" />
-                        ) : (
-                          <d.icon className="w-4 h-4 text-gold" />
-                        )}
-                      </div>
+                      {demoLoading === d.profile ? (
+                        <Loader2 className="w-4 h-4 text-gold animate-spin flex-shrink-0" />
+                      ) : (
+                        <d.icon className="w-4 h-4 text-ivory/50 group-hover:text-gold transition-colors flex-shrink-0" />
+                      )}
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-ivory truncate">{d.label}</p>
-                        <p className="text-[11px] text-ivory/50 truncate">{d.sub}</p>
+                        <p className="text-xs font-semibold text-ivory group-hover:text-gold transition-colors truncate">{d.label}</p>
+                        <p className="text-[11px] text-ivory/45 truncate mt-0.5">{d.sub}</p>
                       </div>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-ivory/35 group-hover:text-gold group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                    <ArrowRight className="w-3.5 h-3.5 text-ivory/30 group-hover:text-ivory group-hover:translate-x-0.5 transition-all flex-shrink-0" />
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="pt-4 border-t border-gold/15 space-y-2.5">
-              <p className="text-xs text-ivory/60 text-center">
-                ¿Querés activar Prisma POS en tu negocio?
+            <div className="space-y-2">
+              <p className="text-[11px] text-ivory/45">
+                ¿Todavía no tenés cuenta?
               </p>
               <Link
                 href="/#planes"
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gold/15 hover:bg-gold hover:text-navy border border-gold/40 text-gold text-xs font-extrabold transition-all"
+                className="w-full inline-flex items-center justify-between py-2.5 px-3.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-ivory text-xs font-semibold transition-colors"
               >
-                Elegir mi plan y contratar
-                <ArrowRight className="w-3.5 h-3.5" />
+                <span>Ver planes y precios</span>
+                <ArrowRight className="w-3.5 h-3.5 text-gold" />
               </Link>
             </div>
           </div>

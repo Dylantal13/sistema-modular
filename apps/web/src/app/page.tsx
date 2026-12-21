@@ -51,7 +51,7 @@ interface PublicPlan {
   hasExpiry: boolean;
 }
 
-const SALES_WA = 'https://wa.me/5491178149813?text=Hola%2C%20quiero%20conocer%20los%20planes%20de%20Sistema%20Modular';
+const SALES_WA = 'https://wa.me/5491178149813?text=Hola%2C%20quiero%20conocer%20los%20planes%20de%20Prisma%20POS';
 
 const MODULE_SECTIONS = [
   {
@@ -307,33 +307,33 @@ export default function LandingPage() {
       : Math.round(livePricing.plans.CUSTOM_BASE * 0.8);
 
   return (
-    <div className="min-h-screen bg-navy text-ivory overflow-x-hidden">
+    <div className="min-h-screen bg-[#080c14] text-ivory overflow-x-hidden">
       {/* ═══ NAVBAR ═══ */}
-      <header className="sticky top-0 z-50 bg-navy/80 backdrop-blur-xl border-b border-ivory/10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <Link href="/" className="hover:opacity-95 transition-opacity">
+      <header className="sticky top-0 z-50 bg-[#080c14]/85 backdrop-blur-md border-b border-white/10">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+          <Link href="/" className="hover:opacity-90 transition-opacity">
             <BrandLogo size="sm" showText />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm text-ivory/65">
+          <nav className="hidden md:flex items-center gap-8 text-xs font-medium text-ivory/60">
             <a href="#modulos" className="hover:text-ivory transition-colors">Módulos</a>
             <a href="#planes" className="hover:text-ivory transition-colors">Planes</a>
-            <a href="#faq" className="hover:text-ivory transition-colors">FAQ</a>
+            <a href="#faq" className="hover:text-ivory transition-colors">Preguntas</a>
           </nav>
 
-          <div className="hidden md:flex items-center gap-2.5">
+          <div className="hidden md:flex items-center gap-3">
             <a
               href="#planes"
-              className="text-sm font-medium text-ivory/75 hover:text-ivory px-3.5 py-2 rounded-xl hover:bg-ivory/5 transition-colors"
+              className="text-xs font-medium text-ivory/65 hover:text-ivory transition-colors px-2 py-1.5"
             >
-              Ver planes
+              Precios
             </a>
             <Link
               href="/login"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold bg-gold hover:bg-gold-light text-navy px-4 py-2 rounded-xl transition-all shadow-lg shadow-gold/20 active:scale-95"
+              className="inline-flex items-center gap-1.5 text-xs font-bold bg-gold hover:bg-gold-light text-navy px-4 py-2 rounded-lg transition-colors"
             >
-              Probar demo / Ingresar
-              <ArrowRight className="w-4 h-4" />
+              Ingresar
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
@@ -373,53 +373,54 @@ export default function LandingPage() {
       </header>
 
       {/* ═══ HERO ═══ */}
-      <section className="relative pt-16 pb-20 sm:pt-24 sm:pb-28">
-        {/* Ambient glow */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[720px] h-[420px] rounded-full bg-gold/10 blur-[120px]"
-        />
-
+      <section
+        className="relative pt-16 pb-20 sm:pt-24 sm:pb-28 border-b border-white/10"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px)',
+          backgroundSize: '56px 56px',
+        }}
+      >
         <div className="relative max-w-6xl mx-auto px-4 sm:px-6">
           <div className="max-w-3xl mx-auto text-center">
             <motion.h1
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.06 }}
-              className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-ivory leading-[1.08]"
+              transition={{ duration: 0.4 }}
+              className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-[-0.03em] text-ivory leading-[1.06]"
             >
               El sistema modular que se adapta a{' '}
-              <span className="text-gradient">tu negocio</span>
+              <span className="text-gold">tu negocio</span>
             </motion.h1>
 
             <motion.p
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.12 }}
-              className="mt-5 text-base sm:text-lg text-ivory/60 max-w-2xl mx-auto leading-relaxed"
+              transition={{ duration: 0.4, delay: 0.08 }}
+              className="mt-5 text-base sm:text-lg text-ivory/55 max-w-2xl mx-auto leading-relaxed"
             >
               Vendé, facturá en ARCA, controlá stock, caja y clientes desde cualquier dispositivo.
-              Activá solo los módulos que tu comercio necesita y crecé sin cambiar de sistema.
+              Activá solo los módulos que usás y escalá sin cambiar de software.
             </motion.p>
 
             <motion.div
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.18 }}
+              transition={{ duration: 0.4, delay: 0.14 }}
               className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3"
             >
               <Link
                 href="/login"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm shadow-xl shadow-gold/20 transition-all hover:-translate-y-0.5"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-gold hover:bg-gold-light text-navy font-bold text-sm transition-colors"
               >
-                Probar demo en vivo
+                Probar demo
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <a
                 href="#planes"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-navy-light hover:bg-navy-muted border border-ivory/15 text-ivory font-semibold text-sm transition-all"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] border border-white/10 text-ivory font-medium text-sm transition-colors"
               >
-                Ver planes y precios
+                Ver planes
               </a>
             </motion.div>
           </div>
@@ -429,20 +430,20 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ═══ MÓDULOS Y VENTAJAS (ORGANIZADOS POR PESTAÑAS DE GRUPO) ═══ */}
-      <section id="modulos" className="py-20 bg-navy-light/40 border-y border-ivory/5">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
-          <div className="text-center max-w-2xl mx-auto">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-ivory tracking-tight">
-              Qué módulos incluye el sistema
+      {/* ═══ MÓDULOS Y VENTAJAS (GRILLA ARQUITECTÓNICA SIN CAJAS DORADAS) ═══ */}
+      <section id="modulos" className="py-20 bg-[#0b101b] border-b border-white/10">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
+          <div className="max-w-2xl">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory tracking-[-0.02em]">
+              Módulos integrados
             </h2>
-            <p className="mt-3 text-sm sm:text-base text-ivory/55">
-              Elegí un área para explorar sus herramientas. Cada módulo trabaja integrado y podés activar solo los que tu negocio necesita.
+            <p className="mt-2 text-sm text-ivory/50">
+              Cada herramienta comparte el mismo inventario, caja y clientes. Activá solo lo que tu comercio necesita.
             </p>
           </div>
 
-          {/* Selector de grupo */}
-          <div className="flex flex-wrap items-center justify-center gap-2">
+          {/* Barra de pestañas minimalista con línea inferior */}
+          <div className="flex items-center gap-6 overflow-x-auto border-b border-white/10">
             {MODULE_SECTIONS.map((sec, idx) => {
               const active = activeModuleTab === idx;
               return (
@@ -450,10 +451,10 @@ export default function LandingPage() {
                   key={sec.area}
                   type="button"
                   onClick={() => setActiveModuleTab(idx)}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all ${
+                  className={`pb-3 text-xs sm:text-sm font-semibold whitespace-nowrap border-b-2 -mb-px transition-colors ${
                     active
-                      ? 'bg-gold text-navy border-gold shadow-lg shadow-gold/20'
-                      : 'bg-navy border-ivory/15 text-ivory/65 hover:text-ivory hover:border-gold/35'
+                      ? 'border-gold text-ivory'
+                      : 'border-transparent text-ivory/45 hover:text-ivory/80'
                   }`}
                 >
                   {sec.area}
@@ -462,22 +463,20 @@ export default function LandingPage() {
             })}
           </div>
 
-          {/* Tarjetas del grupo activo */}
+          {/* Grilla 1px hairline del grupo activo */}
           {(() => {
             const currentGroup = MODULE_SECTIONS[activeModuleTab] ?? MODULE_SECTIONS[0];
             return (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-white/10 border border-white/10 rounded-2xl overflow-hidden">
                 {currentGroup.items.map((m) => (
                   <div
                     key={m.title}
-                    className="rounded-2xl bg-navy border border-ivory/10 hover:border-gold/30 p-5 flex items-start gap-4 transition-colors"
+                    className="bg-[#0e1422] hover:bg-[#11192b] p-6 flex items-start gap-4 transition-colors"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-gold/10 border border-gold/25 flex items-center justify-center flex-shrink-0">
-                      <m.icon className="w-5 h-5 text-gold" />
-                    </div>
+                    <m.icon className="w-4 h-4 text-gold mt-1 flex-shrink-0" />
                     <div className="min-w-0">
-                      <h3 className="text-sm sm:text-base font-bold text-ivory mb-1">{m.title}</h3>
-                      <p className="text-xs sm:text-sm text-ivory/60 leading-relaxed">{m.desc}</p>
+                      <h3 className="text-sm font-bold text-ivory mb-1 tracking-tight">{m.title}</h3>
+                      <p className="text-xs text-ivory/55 leading-relaxed">{m.desc}</p>
                     </div>
                   </div>
                 ))}
@@ -541,17 +540,17 @@ export default function LandingPage() {
                   whileInView="visible"
                   viewport={{ once: true }}
                   transition={{ duration: 0.4, delay: idx * 0.06 }}
-                  className={`relative rounded-2xl p-5 flex flex-col justify-between transition-all ${
+                  className={`relative rounded-xl p-5 flex flex-col justify-between transition-colors ${
                     featured
-                      ? 'bg-navy-light border-2 border-gold/55 shadow-2xl shadow-gold/10 lg:-translate-y-1.5'
-                      : 'bg-navy-light/70 border border-ivory/10 hover:border-ivory/25'
+                      ? 'bg-[#101829] border border-gold/70'
+                      : 'bg-[#0e1422] border border-white/10 hover:border-white/20'
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2">
-                      <h3 className="text-base font-extrabold text-ivory">Plan {plan.name}</h3>
+                      <h3 className="text-sm font-bold text-ivory">Plan {plan.name}</h3>
                       {featured && (
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider bg-gold text-navy px-2.5 py-0.5 rounded-full">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-gold">
                           Recomendado
                         </span>
                       )}
@@ -584,10 +583,10 @@ export default function LandingPage() {
                       setSelectedCustomModules(undefined);
                       setSelectedPlanForPay(plan);
                     }}
-                    className={`w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-extrabold transition-all ${
+                    className={`w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-xs font-bold transition-colors ${
                       featured
-                        ? 'bg-gold hover:bg-gold-light text-navy shadow-lg shadow-gold/20'
-                        : 'bg-ivory/5 hover:bg-ivory/10 border border-ivory/10 text-ivory'
+                        ? 'bg-gold hover:bg-gold-light text-navy'
+                        : 'bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-ivory'
                     }`}
                   >
                     Contratar {plan.name}
@@ -598,26 +597,26 @@ export default function LandingPage() {
             })}
           </div>
 
-          {/* 5to Plan: Personalizado centrado en ancho completo */}
-          <div className="mt-6 rounded-2xl bg-gradient-to-r from-navy-light via-navy-light to-gold/10 border border-gold/30 p-6 flex flex-col md:flex-row items-center justify-between gap-5">
+          {/* 5to Plan: Personalizado sobrio sin degradado amarillo */}
+          <div className="mt-5 rounded-xl bg-[#0e1422] border border-white/10 p-6 flex flex-col md:flex-row items-center justify-between gap-5">
             <div className="text-center md:text-left max-w-2xl">
-              <div className="inline-flex items-center gap-2 mb-1">
-                <h3 className="text-lg font-extrabold text-ivory">Plan Personalizado</h3>
-                <span className="px-2.5 py-0.5 rounded-full bg-gold/15 border border-gold/30 text-gold text-[10px] font-bold uppercase">
+              <div className="inline-flex items-center gap-2.5 mb-1">
+                <h3 className="text-base font-bold text-ivory">Plan Personalizado</h3>
+                <span className="text-xs font-semibold text-gold tabular-nums">
                   Desde {fmtARS(customBasePrice)}/mes
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-ivory/60">
-                ¿Necesitás una combinación puntual? Elegí módulo por módulo (POS, Pedidos Online, Facturación ARCA, Vendedores, Mesas, WhatsApp y más) y pagá solo por lo que usás.
+              <p className="text-xs text-ivory/55">
+                Elegí módulo por módulo (POS, Pedidos Online, Facturación ARCA, Vendedores, Mesas, WhatsApp y más) y pagá solo por lo que usás.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowCustomBuilder((v) => !v)}
-              className="px-5 py-3 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm inline-flex items-center gap-2 shrink-0 shadow-lg shadow-gold/20 transition-colors"
+              className="px-4 py-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-ivory font-semibold text-xs inline-flex items-center gap-2 shrink-0 transition-colors"
             >
-              {showCustomBuilder ? 'Ocultar configurador' : 'Armar mi plan a medida'}
-              <ArrowRight className="w-4 h-4" />
+              {showCustomBuilder ? 'Ocultar configurador' : 'Armar plan a medida'}
+              <ArrowRight className="w-3.5 h-3.5 text-gold" />
             </button>
           </div>
 
@@ -661,24 +660,24 @@ export default function LandingPage() {
         />
       )}
 
-      {/* ═══ FAQ ═══ */}
-      <section id="faq" className="py-20 border-t border-ivory/5">
+      {/* ═══ FAQ (LISTA EDITORIAL CON LÍNEAS FINAS) ═══ */}
+      <section id="faq" className="py-20 border-t border-white/10">
         <div className="max-w-3xl mx-auto px-4 sm:px-6">
-          <div className="text-center mb-10">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory">Preguntas frecuentes</h2>
+          <div className="mb-8">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory tracking-[-0.02em]">Preguntas frecuentes</h2>
           </div>
 
-          <div className="space-y-3">
+          <div className="divide-y divide-white/10 border-y border-white/10">
             {FAQS.map((item, idx) => {
               const isOpen = openFaq === idx;
               return (
-                <div key={item.q} className="rounded-2xl bg-navy-light border border-ivory/10 overflow-hidden">
+                <div key={item.q}>
                   <button
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="w-full px-5 py-4 flex items-center justify-between text-left gap-4"
+                    className="w-full py-4 flex items-center justify-between text-left gap-4 group"
                   >
-                    <span className="text-sm font-semibold text-ivory">{item.q}</span>
-                    <ChevronDown className={`w-4 h-4 text-gold flex-shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                    <span className="text-sm font-semibold text-ivory group-hover:text-gold transition-colors">{item.q}</span>
+                    <ChevronDown className={`w-4 h-4 text-ivory/45 flex-shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-gold' : ''}`} />
                   </button>
                   <AnimatePresence initial={false}>
                     {isOpen && (
@@ -686,10 +685,10 @@ export default function LandingPage() {
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: 'auto', opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.22 }}
+                        transition={{ duration: 0.2 }}
                         className="overflow-hidden"
                       >
-                        <p className="px-5 pb-4 text-xs sm:text-sm text-ivory/60 leading-relaxed">{item.a}</p>
+                        <p className="pb-4 text-xs sm:text-sm text-ivory/55 leading-relaxed">{item.a}</p>
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -700,47 +699,42 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ═══ CTA FINAL ═══ */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 pb-20">
-        <div className="relative rounded-3xl bg-gradient-to-br from-navy-light via-navy-muted/60 to-navy-light border border-gold/25 p-8 sm:p-12 text-center overflow-hidden">
-          <div aria-hidden className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-96 h-48 bg-gold/15 blur-3xl rounded-full" />
-          <h2 className="relative text-2xl sm:text-3xl font-extrabold text-ivory">
-            Ordená tu negocio hoy mismo
-          </h2>
-          <p className="relative mt-2 text-sm text-ivory/60 max-w-lg mx-auto">
-            Probá una demo interactiva en 1 clic desde tu celular o PC, o elegí tu plan para activar tu comercio hoy mismo.
-          </p>
-          <div className="relative mt-7 flex flex-col sm:flex-row gap-3 justify-center">
+      {/* ═══ CTA FINAL (SOBRIO, SIN GLOWS DIFUSOS) ═══ */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-20">
+        <div className="rounded-2xl bg-[#0e1422] border border-white/10 px-6 py-10 sm:px-10 sm:py-12 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="max-w-xl">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory tracking-[-0.02em]">
+              Ordená tu negocio hoy mismo
+            </h2>
+            <p className="mt-2 text-sm text-ivory/55">
+              Probá una cuenta de ejemplo desde tu celular o computadora, o escribinos por WhatsApp si tenés dudas.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2.5 flex-shrink-0">
             <Link
               href="/login"
-              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm shadow-xl shadow-gold/20 transition-all"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-gold hover:bg-gold-light text-navy font-bold text-xs sm:text-sm transition-colors"
             >
-              Probar demo en vivo <ArrowRight className="w-4 h-4" />
+              Probar demo <ArrowRight className="w-4 h-4" />
             </Link>
-            <a
-              href="#planes"
-              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-navy hover:bg-navy-muted border border-ivory/15 text-ivory font-semibold text-sm transition-all"
-            >
-              Ver planes
-            </a>
             <a
               href={SALES_WA}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 font-semibold text-sm transition-all"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-ivory font-semibold text-xs sm:text-sm transition-colors"
             >
-              <MessageCircle className="w-4 h-4" /> Hablar por WhatsApp
+              <MessageCircle className="w-4 h-4 text-emerald-400" /> WhatsApp
             </a>
           </div>
         </div>
       </section>
 
       {/* ═══ FOOTER ═══ */}
-      <footer className="border-t border-ivory/10 bg-navy">
+      <footer className="border-t border-white/10 bg-[#080c14]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-            <Link href="/" className="text-lg font-extrabold tracking-tight text-ivory hover:opacity-90 transition-opacity">
-              Sistema Modular
+            <Link href="/" className="text-base font-bold tracking-tight text-ivory hover:opacity-90 transition-opacity">
+              Prisma POS
             </Link>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-ivory/55">
               <a href="#modulos" className="hover:text-ivory transition-colors">Módulos</a>
