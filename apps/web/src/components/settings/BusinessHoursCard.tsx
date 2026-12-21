@@ -237,6 +237,9 @@ export default function BusinessHoursCard() {
     }
   };
 
+  const isGastroOrHybrid = tenant?.businessProfile === 'GASTRONOMY' || tenant?.businessProfile === 'HYBRID';
+  const showMenuHoursSwitch = Boolean(subscription?.hasMenu && isGastroOrHybrid);
+
   return (
     <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
       <div className="px-4 py-3 border-b border-gold/10 flex flex-wrap items-center justify-between gap-2.5">
@@ -245,7 +248,9 @@ export default function BusinessHoursCard() {
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-ivory leading-tight">Horarios de funcionamiento del negocio</h3>
             <p className="text-[11px] text-ivory/45 truncate">
-              Horarios cortados o nocturnos (hora Argentina) para caja automática y Carta Pública.
+              {isGastroOrHybrid
+                ? 'Horarios cortados o nocturnos (hora Argentina) para caja automática y Carta Pública.'
+                : 'Horarios cortados o de atención (hora Argentina) para caja automática y agenda de turnos.'}
             </p>
           </div>
         </div>
@@ -261,8 +266,8 @@ export default function BusinessHoursCard() {
       </div>
 
       <div className="p-4 space-y-3">
-        {/* Switches de aplicación: Caja automática y Carta Pública */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+        {/* Switches de aplicación: Caja automática (y Carta Pública solo en Gastronomía) */}
+        <div className={`grid grid-cols-1 md:grid-cols-2 ${showMenuHoursSwitch ? 'xl:grid-cols-3' : ''} gap-2.5`}>
           {subscription?.hasCashRegister && (
             <>
               <div
@@ -333,7 +338,7 @@ export default function BusinessHoursCard() {
             </>
           )}
 
-          {subscription?.hasMenu && (
+          {showMenuHoursSwitch && (
             <div
               className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors ${
                 menuHoursEnabled
@@ -370,7 +375,7 @@ export default function BusinessHoursCard() {
         </div>
 
         {/* Corte anticipado de pedidos en Carta Pública */}
-        {subscription?.hasMenu && menuHoursEnabled && (
+        {showMenuHoursSwitch && menuHoursEnabled && (
           <div className="rounded-xl bg-navy/70 border border-gold/20 px-3.5 py-2.5">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2 min-w-0">

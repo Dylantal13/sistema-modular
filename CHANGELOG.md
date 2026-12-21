@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `fix(turnos/hours)` (23:58) — Modal funcional en "Configurar agenda" de `/turnos` y remoción de menciones a "Carta Pública" en Horarios y Caja para Comercio/Servicios
+- **Configurar agenda directo en `/turnos` (`apps/web/src/app/(dashboard)/turnos/page.tsx`):** El botón **"Configurar agenda"** ahora abre un modal directo con `BookingConfigCard` (intervalo de turnos, capacidad simultánea y estética de `/reservas/[slug]`) sin tener que salir de la agenda.
+- **Horarios y Caja sin menciones a Carta Pública fuera de Gastronomía (`settings/page.tsx`, `BusinessHoursCard.tsx`):** Para Comercio y Servicios la sección se titula **"Horarios y Caja"**, se actualiza la descripción a caja automática y agenda de turnos, y se oculta el switch *"Limitar pedidos en Carta Pública"*.
+- **Archivos:** `apps/web/src/app/(dashboard)/turnos/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/components/settings/BusinessHoursCard.tsx`, `CHANGELOG.md`.
+
 ### `feat(storefront)` (23:52) — Nueva Tienda Online de E-commerce tradicional minimalista en `/tienda/[slug]` y personalización visual en `/ecommerce`
 - **Tienda Online dedicada (`apps/web/src/app/tienda/[slug]/page.tsx`):** Reemplazado el alias de Carta QR por una tienda de e-commerce tradicional minimalista que arranca en **Modo Claro por defecto** (con switch Claro/Oscuro), header sticky con buscador y carrito, barra automática de beneficios (envío gratis desde `$X`, retiro, Mercado Pago, WhatsApp), sidebar de categorías + filtros (*Solo en stock*, *En oferta*) y orden (*Destacados*, *Menor/Mayor precio*, *A–Z*), grilla vertical de productos (`2` a `4` cols), ficha de producto en 2 columnas (1 viewport), slide-over carrito con barra de envío gratis y checkout con dirección estructurada + **QR Mercado Pago** / **Coordinar WhatsApp**.
 - **Personalización directa en `/ecommerce` (`apps/web/src/app/(dashboard)/ecommerce/page.tsx`):** Sumado el bloque **Apariencia de tu Tienda Online** (descripción de bienvenida, URL de banner y color de marca) junto al configurador de envíos para gestionar toda la tienda en una sola pantalla.

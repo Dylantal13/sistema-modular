@@ -10,6 +10,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import BookingConfigCard from '@/components/settings/BookingConfigCard';
 import { clsx } from 'clsx';
 
 interface ServiceItem {
@@ -70,6 +71,7 @@ function getMonday(dateStr: string): Date {
 export default function AppointmentsPage() {
   const { tenant } = useAuth();
   const [copiedBookingLink, setCopiedBookingLink] = useState(false);
+  const [configModalOpen, setConfigModalOpen] = useState(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [clients, setClients] = useState<ClientItem[]>([]);
@@ -318,12 +320,13 @@ export default function AppointmentsPage() {
                 {copiedBookingLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                 Copiar link reservas
               </button>
-              <a
-                href="/settings#rubro"
+              <button
+                type="button"
+                onClick={() => setConfigModalOpen(true)}
                 className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 font-semibold text-xs rounded-xl transition-colors"
               >
                 Configurar agenda
-              </a>
+              </button>
               <a
                 href={`/reservas/${tenant.slug}`}
                 target="_blank"
@@ -576,6 +579,31 @@ export default function AppointmentsPage() {
           </div>
         </div>
       </div>
+
+      {/* Modal de Configuración de Agenda y Web de Reservas */}
+      {configModalOpen && (
+        <div
+          onClick={() => setConfigModalOpen(false)}
+          className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl bg-navy border border-gold/25 rounded-2xl shadow-2xl p-5 space-y-3 max-h-[92vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-ivory/10">
+              <h2 className="text-base font-bold text-ivory">Configurar agenda y web de reservas</h2>
+              <button
+                type="button"
+                onClick={() => setConfigModalOpen(false)}
+                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/5"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <BookingConfigCard />
+          </div>
+        </div>
+      )}
 
       {/* Structured Appointment Modal (#13) */}
       {modalOpen && (

@@ -846,8 +846,10 @@ export default function SettingsPage() {
     {
       id: 'hours' as const,
       group: 'operacion' as SettingsGroupKey,
-      title: 'Horarios, Caja y Carta Pública',
-      desc: 'Días y horarios del negocio para caja automática y pedidos en la Carta Pública.',
+      title: isGastroOrHybridMods ? 'Horarios, Caja y Carta Pública' : 'Horarios y Caja',
+      desc: isGastroOrHybridMods
+        ? 'Días y horarios del negocio para caja automática y pedidos en la Carta Pública.'
+        : 'Días y horarios de atención para caja automática y agenda de turnos.',
       icon: Clock,
       badge: tenant?.autoCashEnabled || tenant?.menuHoursEnabled ? 'Activo' : 'Opcional',
       visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCashRegister || subscription?.hasMenu),
