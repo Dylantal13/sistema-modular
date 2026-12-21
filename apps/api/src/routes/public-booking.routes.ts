@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { findOrCreateClientByPhoneTx } from '../services/loyalty.service';
 import { sendWhatsAppMessage } from '../services/whatsapp.service';
+import { realtimeBus } from '../lib/realtime';
 import type { BusinessHoursMap } from '../services/auto-cash-cron';
 
 const router = Router();
@@ -140,6 +141,7 @@ router.get('/:slug/availability', async (req: Request, res: Response) => {
   try {
     const dateStr = String(req.query.date || '').trim();
     const serviceId = String(req.query.serviceId || '').trim();
+    const durationOverride = Number(req.query.duration || 0);
     const userId = String(req.query.userId || '').trim() || null;
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
@@ -165,8 +167,8 @@ router.get('/:slug/availability', async (req: Request, res: Response) => {
       return;
     }
 
-    let durationMin = 30;
-    if (serviceId) {
+    let durationMin = durationOverride >= 10 && durationOverride <= 480 ? Math.round(durationOverride) : 30;
+    if (!durationOverride && serviceId) {
       const svc = await prisma.service.findFirst({
         where: { id: serviceId, tenantId: tenant.id, isActive: true },
         select: { duration: true },
@@ -253,7 +255,8 @@ router.get('/:slug/availability', async (req: Request, res: Response) => {
 });
 
 const bookAppointmentSchema = z.object({
-  serviceId: z.string().min(1, 'Elegí un servicio'),
+  serviceId: z.string().min(1, 'Elegí al menos un servicio').optional(),
+  serviceIds: z.array(z.string().min(1)).min(1).max(10).optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida'),
   time: z.string().regex(/^\d{2}:\d{2}$/, 'Horario inválido'),
   userId: z.string().optional().nullable(),
@@ -266,12 +269,23 @@ const bookAppointmentSchema = z.object({
 router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) => {
   try {
     const body = bookAppointmentSchema.parse(req.body);
+    const requestedIds = Array.from(
+      new Set([
+        ...(body.serviceIds ?? []),
+        ...(body.serviceId ? [body.serviceId] : []),
+      ]),
+    );
+    if (requestedIds.length === 0) {
+      res.status(400).json({ error: 'Elegí al menos un servicio para reservar' });
+      return;
+    }
 
     const tenant = await prisma.tenant.findUnique({
       where: { slug: req.params.slug },
       select: {
         id: true,
         name: true,
+        address: true,
         isActive: true,
         businessHours: true,
         orderNotifyWhatsappEnabled: true,
@@ -283,20 +297,24 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
       return;
     }
 
-    const service = await prisma.service.findFirst({
-      where: { id: body.serviceId, tenantId: tenant.id, isActive: true },
+    const selectedServices = await prisma.service.findMany({
+      where: { id: { in: requestedIds }, tenantId: tenant.id, isActive: true },
       select: { id: true, name: true, duration: true, price: true },
     });
-    if (!service) {
-      res.status(404).json({ error: 'El servicio seleccionado ya no está disponible' });
+    if (selectedServices.length === 0) {
+      res.status(404).json({ error: 'Los servicios seleccionados ya no están disponibles' });
       return;
     }
+    const primaryService = selectedServices[0];
+    const totalDuration = Math.min(480, selectedServices.reduce((s, x) => s + (x.duration || 30), 0));
+    const totalPrice = selectedServices.reduce((s, x) => s + Number(x.price || 0), 0);
+    const servicesLabel = selectedServices.map((s) => s.name).join(' + ');
 
     const normalizedHours = normalizeBusinessHours(tenant.businessHours as BusinessHoursMap | null);
     const dayKey = getDayKeyForArDate(body.date);
     const dayCfg = normalizedHours[dayKey];
     const reqStartMin = parseHHMM(body.time);
-    const reqEndMin = reqStartMin + service.duration;
+    const reqEndMin = reqStartMin + totalDuration;
     const fitsShift = Boolean(
       dayCfg?.enabled &&
       dayCfg.shifts.some((s) => reqStartMin >= parseHHMM(s.open) && reqEndMin <= parseHHMM(s.close)),
@@ -307,7 +325,7 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
     }
 
     const slotStart = buildArDate(body.date, body.time);
-    const slotEndMs = slotStart.getTime() + service.duration * 60 * 1000;
+    const slotEndMs = slotStart.getTime() + totalDuration * 60 * 1000;
     if (slotStart.getTime() < Date.now() + 10 * 60 * 1000) {
       res.status(400).json({ error: 'Ese horario ya pasó. Elegí otro turno disponible.' });
       return;
@@ -343,6 +361,9 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
       return;
     }
 
+    const extraServicesNote =
+      selectedServices.length > 1 ? `Servicios tentativos: ${servicesLabel}. ` : '';
+
     const created = await prisma.$transaction(async (tx) => {
       const client = await findOrCreateClientByPhoneTx(tx, tenant.id, {
         name: body.customerName,
@@ -353,15 +374,13 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
       return tx.appointment.create({
         data: {
           tenantId: tenant.id,
-          serviceId: service.id,
+          serviceId: primaryService.id,
           clientId: client?.id ?? null,
           userId: body.userId || null,
           date: slotStart,
-          duration: service.duration,
+          duration: totalDuration,
           status: 'pending',
-          notes: body.notes
-            ? `[Reserva Web] ${body.notes}`
-            : `[Reserva Web] ${body.customerName} (${body.customerPhone})`,
+          notes: `[Reserva Web] ${extraServicesNote}${body.notes ? body.notes : `${body.customerName} (${body.customerPhone})`}`.slice(0, 480),
         },
         include: {
           service: { select: { id: true, name: true, duration: true, price: true } },
@@ -371,13 +390,15 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
       });
     });
 
-    // Aviso por WhatsApp al negocio si tiene notificaciones activas
+    realtimeBus.publish(tenant.id, 'kds:updated', { entityId: created.id });
+
+    // 1) Aviso por WhatsApp al negocio (si tiene notificaciones activas)
     if (tenant.orderNotifyWhatsappEnabled && tenant.orderNotifyWhatsappPhones.length > 0) {
       const waMsg =
         `📅 *Nueva Reserva de Turno* — ${tenant.name}\n` +
         `👤 *Cliente:* ${body.customerName}\n` +
         `📱 *WhatsApp:* ${body.customerPhone}\n` +
-        `✂️ *Servicio:* ${service.name} (${service.duration} min)\n` +
+        `✂️ *Servicio(s):* ${servicesLabel} (${totalDuration} min)\n` +
         `🗓️ *Fecha y hora:* ${body.date} a las ${body.time} hs` +
         (created.user?.name ? `\n🧑‍💼 *Profesional:* ${created.user.name}` : '') +
         (body.notes ? `\n📝 *Nota:* ${body.notes}` : '');
@@ -386,12 +407,31 @@ router.post('/:slug/book', bookingLimiter, async (req: Request, res: Response) =
       ).catch(() => {});
     }
 
+    // 2) Confirmación automática por WhatsApp al cliente (mismo sistema que Gastronomía)
+    const clientDigits = body.customerPhone.replace(/\D/g, '');
+    if (clientDigits.length >= 8) {
+      const clientMsg =
+        `📅 *¡Recibimos tu solicitud de turno!* — ${tenant.name}\n` +
+        `✂️ *Servicio(s):* ${servicesLabel} (${totalDuration} min)\n` +
+        `🗓️ *Fecha y hora:* ${body.date} a las ${body.time} hs` +
+        (created.user?.name ? `\n🧑‍💼 *Profesional:* ${created.user.name}` : '') +
+        (tenant.address ? `\n📍 *Dirección:* ${tenant.address}` : '') +
+        `\n\nTe avisamos por este medio apenas quede confirmado.`;
+      sendWhatsAppMessage(tenant.id, clientDigits, clientMsg).catch(() => {});
+    }
+
     res.status(201).json({
       id: created.id,
       date: body.date,
       time: body.time,
       status: created.status,
-      service: created.service,
+      service: {
+        id: primaryService.id,
+        name: servicesLabel,
+        duration: totalDuration,
+        price: totalPrice,
+      },
+      services: selectedServices,
       professional: created.user?.name ?? null,
       customerName: body.customerName,
     });

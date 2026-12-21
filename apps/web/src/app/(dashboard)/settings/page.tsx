@@ -1499,8 +1499,7 @@ export default function SettingsPage() {
         const showDeliveryModes =
           activeProfile === 'GASTRONOMY' ||
           activeProfile === 'RETAIL' ||
-          activeProfile === 'HYBRID' ||
-          Boolean(subscription?.hasMenu && !disabledSet.has('hasMenu'));
+          activeProfile === 'HYBRID';
         const gastroInventoryEnabled = !disabledSet.has('mod:inventory');
 
         return (

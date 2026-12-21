@@ -665,6 +665,13 @@ export default function PublicCartaPage() {
   }, [mpQrModal?.orderId, mpQrModal?.status, mpQrModal?.qrData, slug]);
 
   const isRetailStore = data?.tenant.businessProfile === 'RETAIL';
+
+  // Si un comercio de tipo Servicios es abierto por /tienda/[slug] o /carta/[slug], redirigir a su agenda de turnos /reservas/[slug]
+  useEffect(() => {
+    if (data?.tenant.businessProfile === 'SERVICES' && slug) {
+      window.location.replace(`/reservas/${encodeURIComponent(slug)}`);
+    }
+  }, [data?.tenant.businessProfile, slug]);
   const deliveryCfg = data?.tenant.deliveryConfig ?? null;
   const deliveryZones = Array.isArray(deliveryCfg?.zones) ? deliveryCfg!.zones : [];
   const mpOnlineAvailable = Boolean(data?.tenant.mpConnected && deliveryCfg?.allowMpOnline !== false);

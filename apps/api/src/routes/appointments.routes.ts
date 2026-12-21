@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
+import { sendWhatsAppMessage } from '../services/whatsapp.service';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
@@ -151,6 +152,45 @@ router.put('/appointments/:id', async (req: Request, res: Response) => {
     if (data.duration !== undefined) updateData.duration = data.duration;
 
     await prisma.appointment.updateMany({ where: { id: req.params.id, tenantId }, data: updateData as any });
+
+    // Aviso automático por WhatsApp al cliente al cambiar el estado del turno (igual que Gastronomía)
+    if (data.status && (data.status === 'confirmed' || data.status === 'completed' || data.status === 'cancelled')) {
+      const updatedAppt = await prisma.appointment.findFirst({
+        where: { id: req.params.id, tenantId },
+        include: {
+          tenant: { select: { id: true, name: true, address: true } },
+          client: { select: { name: true, phone: true } },
+          service: { select: { name: true } },
+        },
+      }).catch(() => null);
+
+      const digits = (updatedAppt?.client?.phone ?? '').replace(/\D/g, '');
+      if (updatedAppt && digits.length >= 8) {
+        const dtStr = updatedAppt.date.toLocaleString('es-AR', {
+          timeZone: 'America/Argentina/Buenos_Aires',
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        let msg = '';
+        if (data.status === 'confirmed') {
+          msg =
+            `✅ *¡Tu turno fue CONFIRMADO!* — ${updatedAppt.tenant.name}\n` +
+            `✂️ *Servicio:* ${updatedAppt.service.name}\n` +
+            `🗓️ *Fecha y hora:* ${dtStr} hs` +
+            (updatedAppt.tenant.address ? `\n📍 *Dirección:* ${updatedAppt.tenant.address}` : '');
+        } else if (data.status === 'completed') {
+          msg = `🎉 *¡Gracias por visitarnos!* — ${updatedAppt.tenant.name}\nTe esperamos pronto.`;
+        } else if (data.status === 'cancelled') {
+          msg = `❌ *Tu turno del ${dtStr} hs en ${updatedAppt.tenant.name} fue cancelado.*\nSi querés reprogramar, escribinos por este medio.`;
+        }
+        if (msg) {
+          sendWhatsAppMessage(tenantId, digits, msg).catch(() => {});
+        }
+      }
+    }
+
     res.json({ ok: true });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
