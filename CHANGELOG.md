@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `refactor(settings)` (16:33) — Unificar Perfiles Operativos en Configuración a solo 2: Gastronomía y Comercio/Servicios
+- **Rubro y Perfil Operativo (`apps/web/src/app/(dashboard)/settings/page.tsx`):** Eliminada la tarjeta separada de *Servicios* dejando únicamente **Restaurante / Gastronómico** y **Comercio y Servicios** en 2 columnas, además de corregir el subtítulo de *Modalidades de entrega* para que mencione **Tienda Online** (y no Carta Digital QR) en Comercio y Servicios.
+- **Archivos:** `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(public/select)` (16:22) — Contraste de desplegables `<select>` en `/tienda/[slug]` y `/reservas/[slug]`
 - **Fix visual en selects de webs públicas (`globals.css`, `tienda/[slug]/page.tsx`, `reservas/[slug]/page.tsx`):** Agregada clase `.public-light-surface` que aplica `color-scheme: light`, fondo blanco y texto `#0f172a` en `<select>` y `<option>` dentro de las webs públicas claras, evitando que la regla global oscura pintara texto blanco sobre fondo claro en el selector de característica de teléfono y zonas.
 - **Archivos:** `apps/web/src/app/globals.css`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/web/src/app/reservas/[slug]/page.tsx`, `CHANGELOG.md`.

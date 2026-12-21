@@ -931,11 +931,7 @@ export default function SettingsPage() {
       badge:
         tenant?.businessProfile === 'GASTRONOMY'
           ? 'Gastronomía'
-          : tenant?.businessProfile === 'SERVICES'
-            ? 'Servicios'
-            : tenant?.businessProfile === 'HYBRID'
-              ? 'Híbrido'
-              : 'Comercio',
+          : 'Comercio y Servicios',
       visible: user?.role === 'ADMIN',
     },
     {
@@ -1507,7 +1503,7 @@ export default function SettingsPage() {
           HYBRID: 'Híbrido',
         };
         const CORE_PROFILES: Array<{
-          key: 'GASTRONOMY' | 'RETAIL' | 'SERVICES';
+          key: 'GASTRONOMY' | 'RETAIL';
           title: string;
           tag: string;
           desc: string;
@@ -1520,24 +1516,14 @@ export default function SettingsPage() {
           },
           {
             key: 'RETAIL',
-            title: 'Comercio / Retail',
-            tag: 'Comercio',
-            desc: 'Ferretería, kiosco, almacén, indumentaria o tienda. POS conectado a Inventario con stock, SKU, código de barras y compras.',
-          },
-          {
-            key: 'SERVICES',
-            title: 'Servicios',
-            tag: 'Servicios',
-            desc: 'Peluquería, estética, gimnasio, consultorio o taller. Catálogo de servicios, agenda de turnos, abonos/cuotas y CRM.',
+            title: 'Comercio y Servicios',
+            tag: 'Comercio / Servicios',
+            desc: 'Tienda, ferretería, indumentaria, peluquería, estética, taller o consultorio. Inventario unificado (productos y servicios), Tienda Online, Turnos y CRM.',
           },
         ];
         const activeProfile = tenant?.businessProfile ?? 'RETAIL';
-        const currentSourceLabel =
-          activeProfile === 'GASTRONOMY'
-            ? 'POS: Menú QR'
-            : activeProfile === 'SERVICES'
-              ? 'POS: Servicios'
-              : 'POS: Inventario';
+        const isGastroProfile = activeProfile === 'GASTRONOMY';
+        const currentSourceLabel = isGastroProfile ? 'POS: Menú QR' : 'POS: Inventario';
         const showDeliveryModes =
           activeProfile === 'GASTRONOMY' ||
           activeProfile === 'RETAIL' ||
@@ -1562,10 +1548,10 @@ export default function SettingsPage() {
           </div>
 
           <div className="p-5 space-y-4">
-            {/* Selector de 3 tipos de negocio: Restaurante, Comercio y Servicios */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {/* Selector de 2 perfiles unificados: Gastronomía vs Comercio y Servicios */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {CORE_PROFILES.map((prof) => {
-                const active = activeProfile === prof.key;
+                const active = prof.key === 'GASTRONOMY' ? isGastroProfile : !isGastroProfile;
                 return (
                   <button
                     key={prof.key}
@@ -1615,13 +1601,15 @@ export default function SettingsPage() {
                   <div>
                     <p className="text-xs font-semibold text-ivory">Modalidades de entrega y atención</p>
                     <p className="text-[11px] text-ivory/45">
-                      Elegí qué modalidades ven tus clientes al hacer pedidos desde la Carta Digital QR.
+                      {isGastroProfile
+                        ? 'Elegí qué modalidades ven tus clientes al hacer pedidos desde la Carta Digital QR.'
+                        : 'Elegí qué modalidades ven tus clientes al hacer pedidos desde tu Tienda Online.'}
                     </p>
                   </div>
                 </div>
-                <div className={`grid gap-2 ${activeProfile === 'RETAIL' ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                <div className={`grid gap-2 ${!isGastroProfile ? 'grid-cols-2' : 'grid-cols-3'}`}>
                   {[
-                    ...(activeProfile === 'RETAIL' ? [] : [{ id: 'TABLE', label: 'En mesa' }]),
+                    ...(!isGastroProfile ? [] : [{ id: 'TABLE', label: 'En mesa' }]),
                     { id: 'TAKEAWAY', label: 'Retiro en local' },
                     { id: 'DELIVERY', label: 'Envío a domicilio' },
                   ].map((m) => {
