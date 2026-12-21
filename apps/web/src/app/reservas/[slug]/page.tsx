@@ -397,77 +397,17 @@ export default function PublicBookingPage() {
   };
 
   return (
-    <div
-      className={`min-h-screen flex flex-col justify-between transition-colors ${
-        isLight ? 'bg-slate-100/80 text-slate-900' : 'bg-[#090d16] text-slate-100'
-      }`}
-    >
-      {/* Topbar ultra-limpia */}
-      <header
-        className={`border-b sticky top-0 z-30 backdrop-blur-md ${
-          isLight ? 'bg-white/90 border-slate-200/80' : 'bg-[#0f1626]/90 border-white/10'
-        }`}
-      >
-        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {tenant.logoUrl ? (
-              <img
-                src={tenant.logoUrl}
-                alt={tenant.name}
-                className="w-8 h-8 rounded-xl object-cover border border-black/10 flex-shrink-0"
-              />
-            ) : (
-              <div
-                className="w-8 h-8 rounded-xl flex items-center justify-center text-xs font-extrabold flex-shrink-0"
-                style={{ backgroundColor: accentHex, color: accentFg }}
-              >
-                {tenant.name.charAt(0).toUpperCase()}
-              </div>
-            )}
-            <span className="text-sm font-extrabold truncate">{tenant.name}</span>
-          </div>
+    <div className="min-h-screen flex flex-col justify-between bg-[#090d16] relative overflow-hidden">
+      {/* Resplandor ambiental sutil sobre fondo oscuro */}
+      <div
+        className="pointer-events-none fixed inset-0 opacity-25"
+        style={{
+          background: `radial-gradient(640px circle at 50% 25%, ${accentHex}40, transparent 70%)`,
+        }}
+      />
 
-          <div className="flex items-center gap-2 flex-shrink-0">
-            {tenant.hasOnlineStore && (
-              <div
-                className={`inline-flex p-0.5 rounded-xl border text-xs font-bold ${
-                  isLight ? 'bg-slate-100 border-slate-200' : 'bg-white/5 border-white/10'
-                }`}
-              >
-                <a
-                  href={`/tienda/${encodeURIComponent(slug)}`}
-                  className={`px-3 py-1 rounded-lg transition-colors ${
-                    isLight ? 'text-slate-600 hover:text-slate-900' : 'text-white/65 hover:text-white'
-                  }`}
-                >
-                  Tienda
-                </a>
-                <span
-                  className="px-3 py-1 rounded-lg shadow-sm"
-                  style={{ backgroundColor: accentHex, color: accentFg }}
-                >
-                  Turnos
-                </span>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => setPublicTheme((t) => (t === 'DARK' ? 'LIGHT' : 'DARK'))}
-              className={`p-2 rounded-xl border transition-colors ${
-                isLight
-                  ? 'border-slate-200 text-slate-600 hover:bg-slate-100'
-                  : 'border-white/15 text-white/75 hover:bg-white/10'
-              }`}
-              title={isLight ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
-            >
-              {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Contenido central: Tarjeta dividida tipo Cal.com en 1 viewport */}
-      <main className="flex-1 flex items-center justify-center px-4 py-6">
+      {/* Contenido central: solo el rectángulo protagonista en 1 viewport */}
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-6">
         {confirmed ? (
           <div
             className={`w-full max-w-md rounded-3xl border p-7 text-center space-y-4 shadow-xl ${
@@ -566,8 +506,8 @@ export default function PublicBookingPage() {
           </div>
         ) : (
           <div
-            className={`w-full max-w-5xl rounded-3xl border shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 ${
-              isLight ? 'bg-white border-slate-200/90 shadow-slate-200/60' : 'bg-[#0f1626] border-white/10 shadow-black/50'
+            className={`w-full max-w-5xl rounded-3xl border shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 ${
+              isLight ? 'bg-white text-slate-900 border-white/15 shadow-black/50' : 'bg-[#0f1626] text-slate-100 border-white/10 shadow-black/60'
             }`}
           >
             {/* ── Columna Izquierda: Identidad + Resumen en vivo ── */}
@@ -585,13 +525,29 @@ export default function PublicBookingPage() {
                   />
                 )}
                 <div className="p-5 space-y-4">
-                  <div className="space-y-1.5">
-                    <span
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
-                      style={{ backgroundColor: accentSoftBg, color: accentTextColor }}
-                    >
-                      <CalendarCheck className="w-3.5 h-3.5" /> Reserva online
-                    </span>
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2.5">
+                      {tenant.logoUrl ? (
+                        <img
+                          src={tenant.logoUrl}
+                          alt={tenant.name}
+                          className="w-9 h-9 rounded-xl object-cover border border-black/10 flex-shrink-0"
+                        />
+                      ) : (
+                        <div
+                          className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-extrabold flex-shrink-0"
+                          style={{ backgroundColor: accentHex, color: accentFg }}
+                        >
+                          {tenant.name.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <span
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
+                        style={{ backgroundColor: accentSoftBg, color: accentTextColor }}
+                      >
+                        <CalendarCheck className="w-3.5 h-3.5" /> Reserva online
+                      </span>
+                    </div>
                     <h1 className="text-xl font-extrabold tracking-tight leading-snug">{tenant.name}</h1>
                     {tenant.menuSubtitle && (
                       <p className={`text-xs leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
@@ -675,8 +631,9 @@ export default function PublicBookingPage() {
 
             {/* ── Columna Derecha: Flujo interactivo minimalista ── */}
             <section className="lg:col-span-8 p-5 sm:p-6 flex flex-col justify-between gap-5">
-              {/* Stepper minimalista en línea */}
-              <div className="flex items-center gap-2 flex-wrap">
+              {/* Stepper minimalista en línea + controles discretos (Tienda / Tema) */}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
                 {stepsMeta.map((st, idx) => {
                   const isActive = step === st.id;
                   return (
@@ -723,6 +680,34 @@ export default function PublicBookingPage() {
                     </div>
                   );
                 })}
+                </div>
+
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  {tenant.hasOnlineStore && (
+                    <a
+                      href={`/tienda/${encodeURIComponent(slug)}`}
+                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors ${
+                        isLight
+                          ? 'border-slate-200 text-slate-700 hover:bg-slate-100'
+                          : 'border-white/15 text-slate-200 hover:bg-white/10'
+                      }`}
+                    >
+                      Ir a Tienda
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPublicTheme((t) => (t === 'DARK' ? 'LIGHT' : 'DARK'))}
+                    className={`p-1.5 rounded-xl border transition-colors ${
+                      isLight
+                        ? 'border-slate-200 text-slate-600 hover:bg-slate-100'
+                        : 'border-white/15 text-slate-300 hover:bg-white/10'
+                    }`}
+                    title={isLight ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
+                  >
+                    {isLight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
               </div>
 
               {/* Contenido del paso activo */}
@@ -1159,21 +1144,14 @@ export default function PublicBookingPage() {
         )}
       </main>
 
-      {/* Footer con alto contraste y link directo a Prisma POS */}
-      <footer
-        className={`py-4 text-center text-xs border-t ${
-          isLight
-            ? 'bg-white/80 border-slate-200/80 text-slate-700'
-            : 'bg-[#0f1626]/80 border-white/10 text-slate-300'
-        }`}
-      >
+      {/* Footer sutil sobre fondo oscuro con enlace nítido a Prisma POS */}
+      <footer className="relative z-10 py-4 text-center text-xs text-slate-400">
         Agenda online impulsada por{' '}
         <a
           href={SITE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          style={{ color: accentTextColor }}
-          className="font-extrabold underline underline-offset-2 hover:opacity-80 transition-opacity"
+          className="font-extrabold text-white underline underline-offset-2 hover:text-indigo-300 transition-colors"
         >
           {SITE_NAME}
         </a>

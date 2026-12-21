@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `style(reservas)` (15:06) — Web de turnos sin navbar superior, centrada sobre fondo oscuro
+- **Enfoque minimalista en `/reservas/[slug]` (`apps/web/src/app/reservas/[slug]/page.tsx`):** Eliminada la barra superior completa para dejar únicamente la tarjeta protagonista centrada sobre un fondo oscuro `#090d16` con resplandor ambiental sutil; el logo del negocio vive ahora dentro del panel izquierdo y el toggle sol/luna (+ acceso a Tienda cuando corresponde) queda integrado discretamente en la cabecera del paso activo.
+- **Archivos:** `apps/web/src/app/reservas/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(horarios/feriados)` (15:02) — Feriados nacionales argentinos preconfigurados (cerrados por defecto) y editables por comercio
 - **Feriados argentinos por defecto (`apps/api/src/lib/argentine-holidays.ts`, `apps/web/src/lib/argentine-holidays.ts`):** Preconfigurados los 9 feriados nacionales fijos de Argentina (*Año Nuevo*, *Día de la Memoria*, *Día de Malvinas*, *Día del Trabajador*, *Revolución de Mayo*, *Día de la Bandera*, *Día de la Independencia*, *Inmaculada Concepción* y *Navidad*) para el año en curso y el siguiente, cerrados por defecto para cualquier comercio nuevo o existente mientras `specialHours` sea `null`.
 - **Edición y restauración en 1 clic (`BusinessHoursCard.tsx`, `public-booking.routes.ts`, `appointments.routes.ts`, `turnos/page.tsx`):** En *Configuración → Horarios y Caja → Feriados y fechas especiales*, los feriados aparecen precargados; tocar cualquiera lo carga en el formulario para abrirlo con horario especial, se puede eliminar si el local abre normal, y hay un botón **Restaurar feriados AR**. En cuanto el comercio guarda su lista, su configuración personalizada prevalece siempre.
