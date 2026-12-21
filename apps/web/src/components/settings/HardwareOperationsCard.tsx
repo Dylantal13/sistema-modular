@@ -588,7 +588,17 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                   ? 'Clientes + Puntos y Recompensas'
                   : 'Oculto en POS y menú lateral',
               },
-            ].map((card) => {
+            ].filter((card) => {
+              const profile = tenant?.businessProfile ?? 'RETAIL';
+              const isGastroOrHybrid = profile === 'GASTRONOMY' || profile === 'HYBRID';
+              if (!isGastroOrHybrid && (card.key === 'modifiers' || card.key === 'recipes' || card.key === 'sectors')) {
+                return false;
+              }
+              if (profile === 'SERVICES' && card.key === 'scale') {
+                return false;
+              }
+              return true;
+            }).map((card) => {
               const CardIcon = card.icon;
               const isDirectSwitch = card.key === 'modifiers' || card.key === 'scale';
               const directField = card.key === 'scale' ? 'weighingScaleEnabled' : 'modifiersEnabled';

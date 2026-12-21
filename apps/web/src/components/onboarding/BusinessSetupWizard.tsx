@@ -1062,7 +1062,8 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                   />
                 </label>
 
-                {/* Venta por peso / balanza */}
+                {/* Venta por peso / balanza (no aplica en Servicios) */}
+                {businessProfile !== 'SERVICES' && (
                 <label className="flex items-start justify-between gap-3 rounded-2xl bg-navy/60 border border-ivory/10 p-3.5 cursor-pointer">
                   <div className="flex items-start gap-2.5">
                     <Scale className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
@@ -1080,7 +1081,11 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                     className="w-4 h-4 accent-gold cursor-pointer mt-0.5 shrink-0"
                   />
                 </label>
+                )}
 
+                {/* Modificadores con precio y Recetas / Escandallos (solo Gastronomía e Híbrido) */}
+                {(businessProfile === 'GASTRONOMY' || businessProfile === 'HYBRID') && (
+                <>
                 {/* Modificadores con precio */}
                 <label className="flex items-start justify-between gap-3 rounded-2xl bg-navy/60 border border-ivory/10 p-3.5 cursor-pointer">
                   <div className="flex items-start gap-2.5">
@@ -1163,6 +1168,8 @@ export default function BusinessSetupWizard({ onClose, isManualReplay = false, i
                     </div>
                   )}
                 </div>
+                </>
+                )}
 
                 {/* Cobro QR dinámico / MP Point */}
                 <label className="flex items-start justify-between gap-3 rounded-2xl bg-navy/60 border border-ivory/10 p-3.5 cursor-pointer">

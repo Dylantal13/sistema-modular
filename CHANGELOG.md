@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `fix(settings/wizard)` (21:30) — Ocultar Modificadores, Recetas/Escandallos y Sectores de comanda en Comercio y Servicios
+- **Funciones del POS filtradas por rubro (`HardwareOperationsCard.tsx`, `BusinessSetupWizard.tsx`):** En perfiles `RETAIL` (Comercio) y `SERVICES` (Servicios) se ocultan las tarjetas y pasos de **Modificadores y adicionales**, **Recetas / Escandallos** y **Sectores de comanda** (y **Peso fraccionado / Balanzas** en Servicios), dejándolos visibles únicamente para **Gastronomía** e **Híbrido**.
+- **Archivos:** `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `CHANGELOG.md`.
+
 ### `feat(store/delivery/inventory)` (21:25) — Fase 1: Tienda Online para Comercio (`/tienda/[slug]`), Envíos a domicilio con dirección estructurada + QR Mercado Pago y fix visual en Inventario
 - **Fix visual en Inventario (`apps/web/src/app/(dashboard)/inventory/page.tsx`):** Agregado `whitespace-nowrap` en columnas SKU, Tipo, Categoría, Precio, Stock y Acciones para que códigos (`HER-002`) y cantidades (`6 u.`) nunca se partan en dos líneas.
 - **Base de datos y API de Envíos + Tienda Online (`schema.prisma`, `20261220213000_delivery_config_and_online_store/migration.sql`, `auth.routes.ts`, `menu.routes.ts`):**
