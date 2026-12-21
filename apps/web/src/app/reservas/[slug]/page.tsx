@@ -393,17 +393,9 @@ export default function PublicBookingPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-[#090d16] relative overflow-hidden">
-      {/* Resplandor ambiental sutil sobre fondo oscuro */}
-      <div
-        className="pointer-events-none fixed inset-0 opacity-25"
-        style={{
-          background: `radial-gradient(640px circle at 50% 25%, ${accentHex}40, transparent 70%)`,
-        }}
-      />
-
+    <div className="min-h-screen flex flex-col justify-between bg-slate-50 text-slate-900">
       {/* Contenido central: solo el rectángulo protagonista en 1 viewport */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-6">
+      <main className="flex-1 flex items-center justify-center px-4 py-6">
         {confirmed ? (
           <div
             className={`w-full max-w-md rounded-3xl border p-7 text-center space-y-4 shadow-xl ${
@@ -502,9 +494,7 @@ export default function PublicBookingPage() {
           </div>
         ) : (
           <div
-            className={`w-full max-w-5xl rounded-3xl border shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 ${
-              isLight ? 'bg-white text-slate-900 border-white/15 shadow-black/50' : 'bg-[#0f1626] text-slate-100 border-white/10 shadow-black/60'
-            }`}
+            className="w-full max-w-5xl rounded-3xl border border-slate-200/90 bg-white text-slate-900 shadow-lg shadow-slate-200/60 overflow-hidden grid grid-cols-1 lg:grid-cols-12"
           >
             {/* ── Columna Izquierda: Identidad + Resumen en vivo ── */}
             <aside
@@ -1124,14 +1114,15 @@ export default function PublicBookingPage() {
         )}
       </main>
 
-      {/* Footer sutil sobre fondo oscuro con enlace nítido a Prisma POS */}
-      <footer className="relative z-10 py-4 text-center text-xs text-slate-400">
+      {/* Footer limpio sobre fondo claro con enlace nítido a Prisma POS */}
+      <footer className="py-4 text-center text-xs text-slate-600">
         Agenda online impulsada por{' '}
         <a
           href={SITE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-extrabold text-white underline underline-offset-2 hover:text-indigo-300 transition-colors"
+          style={{ color: accentTextColor }}
+          className="font-extrabold underline underline-offset-2 hover:opacity-80 transition-opacity"
         >
           {SITE_NAME}
         </a>

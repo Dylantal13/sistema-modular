@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `style(reservas)` (15:26) — Fondo claro limpio en `/reservas/[slug]`
+- **Estética clara uniforme (`apps/web/src/app/reservas/[slug]/page.tsx`):** Reemplazado el fondo oscuro exterior `#090d16` por un fondo claro limpio (`bg-slate-50`) con tarjeta blanca de borde suave y footer de alto contraste con enlace en color de acento hacia **Prisma POS**.
+- **Archivos:** `apps/web/src/app/reservas/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `style(horarios)` (15:19) — Rediseño visual de Feriados y fechas especiales en tarjetas de 3 columnas con mini-calendario y filtro de fechas pasadas
 - **UI más limpia en `BusinessHoursCard.tsx`:** Ocultados por defecto los feriados que ya pasaron (con botón discreto *Ver pasados*), tarjetas compactas en grilla de 3 columnas con **mini-calendario visual** (mes + día), badge de estado (`Cerrado` en rojo / horario especial en esmeralda), botones explícitos de **Editar** y **Eliminar**, y selector segmentado `Cerrado | Horario especial` en la barra de alta rápida.
 - **Archivos:** `apps/web/src/components/settings/BusinessHoursCard.tsx`, `CHANGELOG.md`.
