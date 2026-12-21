@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'next/navigation';
 import {
   Search, ShoppingBag, Plus, Minus, X, CheckCircle2, MapPin, Phone,
-  Truck, Store, QrCode, MessageCircle, Sun, Moon, Loader2, Trash2,
+  Truck, Store, QrCode, MessageCircle, Loader2, Trash2,
   SlidersHorizontal, Package, ShieldCheck, ArrowRight, Clock,
 } from 'lucide-react';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
@@ -144,8 +144,8 @@ export default function OnlineStorePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<StoreData | null>(null);
-  // Tiendas arrancan en Modo Claro por defecto (estilo e-commerce moderno)
-  const [theme, setTheme] = useState<'LIGHT' | 'DARK'>('LIGHT');
+  // Tienda pública siempre en Modo Claro limpio (sin toggle oscuro)
+  const theme = 'LIGHT' as const;
 
   // Filtros y orden
   const [search, setSearch] = useState('');
@@ -543,17 +543,6 @@ export default function OnlineStorePage() {
                 </a>
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => setTheme((t) => (t === 'LIGHT' ? 'DARK' : 'LIGHT'))}
-              className={`p-2 rounded-full border transition-colors ${
-                isLight ? 'border-slate-200 text-slate-600 hover:bg-slate-100' : 'border-white/15 text-white/70 hover:bg-white/10'
-              }`}
-              title={isLight ? 'Modo oscuro' : 'Modo claro'}
-            >
-              {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-            </button>
 
             <button
               type="button"

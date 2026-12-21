@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `style(public)` (15:15) — Remover toggle de modo oscuro en `/reservas/[slug]` y `/tienda/[slug]`
+- **Estética unificada y limpia (`apps/web/src/app/reservas/[slug]/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`):** Eliminado el botón de cambio a modo oscuro en ambas webs públicas para mantener siempre el diseño claro de alto contraste (en `/reservas/[slug]`, tarjeta blanca protagonista sobre fondo `#090d16`; en `/tienda/[slug]`, tienda e-commerce clara).
+- **Archivos:** `apps/web/src/app/reservas/[slug]/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `style(reservas)` (15:06) — Web de turnos sin navbar superior, centrada sobre fondo oscuro
 - **Enfoque minimalista en `/reservas/[slug]` (`apps/web/src/app/reservas/[slug]/page.tsx`):** Eliminada la barra superior completa para dejar únicamente la tarjeta protagonista centrada sobre un fondo oscuro `#090d16` con resplandor ambiental sutil; el logo del negocio vive ahora dentro del panel izquierdo y el toggle sol/luna (+ acceso a Tienda cuando corresponde) queda integrado discretamente en la cabecera del paso activo.
 - **Archivos:** `apps/web/src/app/reservas/[slug]/page.tsx`, `CHANGELOG.md`.

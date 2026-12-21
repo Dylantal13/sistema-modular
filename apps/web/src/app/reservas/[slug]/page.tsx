@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'next/navigation';
 import {
   Calendar as CalendarIcon, CalendarCheck, Clock, MapPin, Phone, CheckCircle2, ChevronLeft, ChevronRight,
-  Loader2, User, MessageCircle, Sun, Moon, AlertCircle, Check, ArrowRight, ArrowLeft,
+  Loader2, User, MessageCircle, AlertCircle, Check, ArrowRight, ArrowLeft,
 } from 'lucide-react';
 import { SITE_NAME, SITE_URL } from '@/lib/site-config';
 
@@ -126,8 +126,7 @@ export default function PublicBookingPage() {
   const [tenant, setTenant] = useState<BookingTenant | null>(null);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [professionals, setProfessionals] = useState<ProfessionalItem[]>([]);
-  // Modo Claro por defecto (coherente con Tienda Online)
-  const [publicTheme, setPublicTheme] = useState<'DARK' | 'LIGHT'>('LIGHT');
+  const isLight = true;
 
   // Stepper state
   const [step, setStep] = useState<BookingStep>(2);
@@ -264,12 +263,9 @@ export default function PublicBookingPage() {
     return { morning, afternoon };
   }, [slots]);
 
-  const isLight = publicTheme === 'LIGHT';
   // Contraste WCAG AA+ en Modo Claro: índigo vibrante por defecto (nunca amarillo pálido sobre blanco)
   const rawAccent = tenant?.menuAccentColor || tenant?.themeAccentColor || null;
-  const accentHex = isLight
-    ? (rawAccent && isHexDark(rawAccent) ? rawAccent : '#4f46e5')
-    : (rawAccent || '#f5ba46');
+  const accentHex = rawAccent && isHexDark(rawAccent) ? rawAccent : '#4f46e5';
   const accentFg = isHexDark(accentHex) ? '#ffffff' : '#0f172a';
   const accentSoftBg = isLight ? `${accentHex}14` : `${accentHex}22`;
   const accentTextColor = isLight ? accentHex : accentHex;
@@ -682,32 +678,16 @@ export default function PublicBookingPage() {
                 })}
                 </div>
 
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  {tenant.hasOnlineStore && (
+                {tenant.hasOnlineStore && (
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
                     <a
                       href={`/tienda/${encodeURIComponent(slug)}`}
-                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors ${
-                        isLight
-                          ? 'border-slate-200 text-slate-700 hover:bg-slate-100'
-                          : 'border-white/15 text-slate-200 hover:bg-white/10'
-                      }`}
+                      className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 text-[11px] font-bold transition-colors"
                     >
                       Ir a Tienda
                     </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setPublicTheme((t) => (t === 'DARK' ? 'LIGHT' : 'DARK'))}
-                    className={`p-1.5 rounded-xl border transition-colors ${
-                      isLight
-                        ? 'border-slate-200 text-slate-600 hover:bg-slate-100'
-                        : 'border-white/15 text-slate-300 hover:bg-white/10'
-                    }`}
-                    title={isLight ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
-                  >
-                    {isLight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
+                  </div>
+                )}
               </div>
 
               {/* Contenido del paso activo */}
