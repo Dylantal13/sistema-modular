@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
   ChefHat, RefreshCw, CheckCircle2, Bell, DollarSign, XCircle, Loader2,
-  Maximize2, Minimize2, Clock, UtensilsCrossed, ShoppingCart, Printer, FileDown, AlertTriangle, X,
+  Maximize2, Minimize2, Clock, UtensilsCrossed, ShoppingCart, Printer, FileDown, AlertTriangle, X, Package,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -656,7 +656,7 @@ export default function MonitorPedidosPage() {
             <p className="text-2xl font-extrabold text-ivory tabular-nums mt-0.5">{preparingOrders.length}</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
-            <ChefHat className="w-5 h-5" />
+            {tenant?.businessProfile === 'RETAIL' || tenant?.businessProfile === 'SERVICES' ? <Package className="w-5 h-5" /> : <ChefHat className="w-5 h-5" />}
           </div>
         </div>
         <div className="rounded-2xl bg-navy-light border-2 border-emerald-500/45 border-l-4 border-l-emerald-600 p-4 flex items-center justify-between shadow-sm">
@@ -700,7 +700,7 @@ export default function MonitorPedidosPage() {
           <div className="rounded-2xl bg-navy-light border-2 border-blue-500/35 overflow-hidden flex flex-col">
             <div className="px-4 py-3 bg-blue-500/15 border-b border-blue-500/30 flex items-center justify-between gap-2">
               <h3 className="text-xs font-extrabold text-blue-400 uppercase tracking-wider flex items-center gap-2">
-                <ChefHat className="w-4 h-4" />
+                {tenant?.businessProfile === 'RETAIL' || tenant?.businessProfile === 'SERVICES' ? <Package className="w-4 h-4" /> : <ChefHat className="w-4 h-4" />}
                 {tenant?.businessProfile === 'RETAIL' ? 'Armando pedido' : 'En preparación'}
               </h3>
               <span className="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-xs font-extrabold tabular-nums">

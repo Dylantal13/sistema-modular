@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-20
 
+### `style(pedidos/settings)` (23:38) — Cambiar ícono de Pedidos de gorro de chef a bolsa/paquete en Comercio y Servicios
+- **Ícono acorde al rubro (`settings/page.tsx`, `pedidos/page.tsx`):** Reemplazado `ChefHat` por `ShoppingBag` en *Configuración → Módulos activos* y por `Package` en el KPI/columna *"Armando pedido"* de `/pedidos` para negocios de Comercio y Servicios.
+- **Archivos:** `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(commerce-services)` (23:30) — Unificación de Comercio y Servicios, sincronización dinámica de Servicios con Inventario, personalización/capacidad de Turnos y 2 demos unificadas
 - **Unificación Comercio + Servicios (`login/page.tsx`, `signup/page.tsx`, `Sidebar.tsx`, `dashboard/page.tsx`, `settings/page.tsx`, `auth.routes.ts`):**
   - Reducidas las demos en `/login` y rubros en `/signup` a **2 mundos claros**: **Gastronomía** y **Comercio y Servicios** (demo unificada con productos físicos + servicios + Tienda Online + Turnos activos).

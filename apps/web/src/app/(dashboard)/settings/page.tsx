@@ -758,7 +758,7 @@ export default function SettingsPage() {
           desc: isGastroOrHybridMods
             ? 'Tablero de pedidos en tiempo real (requiere Carta Digital).'
             : 'Tablero de pedidos de tu Tienda Online (retiro y envíos a domicilio).',
-          icon: ChefHat,
+          icon: isGastroOrHybridMods ? ChefHat : ShoppingBag,
           active: isGastroOrHybridMods ? subscription?.hasMenu : true,
         },
         { key: 'hasCashRegister', label: 'Control de Caja',         desc: 'Apertura, cierre, arqueo y movimientos diarios.',            icon: Wallet,          active: subscription?.hasCashRegister },
