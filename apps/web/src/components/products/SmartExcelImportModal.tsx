@@ -47,8 +47,12 @@ const INVENTORY_FIELD_OPTIONS: Array<{ value: TargetField; label: string }> = [
   { value: 'costPrice', label: 'Costo ($)' },
   { value: 'categoryName', label: 'Categoría' },
   { value: 'sku', label: 'SKU / Código' },
+  { value: 'barcode', label: 'Código de barras (EAN)' },
   { value: 'stock', label: 'Stock actual' },
   { value: 'minStock', label: 'Stock mínimo' },
+  { value: 'ivaRate', label: 'Alícuota IVA (%)' },
+  { value: 'supplierName', label: 'Proveedor habitual' },
+  { value: 'variants', label: 'Variantes (Nombre:Stock | ...)' },
   { value: 'description', label: 'Descripción' },
 ];
 
@@ -165,6 +169,7 @@ export default function SmartExcelImportModal({
             name: r.name,
             categoryName: r.categoryName || 'General',
             sku: r.sku,
+            barcode: r.barcode,
             price: r.price,
             ...(multiCurrencyEnabled && r.currency && r.currency !== 'ARS'
               ? { currency: r.currency, foreignPrice: r.price }
@@ -172,6 +177,9 @@ export default function SmartExcelImportModal({
             costPrice: r.costPrice,
             stock: r.stock,
             minStock: r.minStock,
+            ivaRate: r.ivaRate,
+            supplierName: r.supplierName,
+            variants: r.variants,
             description: r.description,
           })),
         };

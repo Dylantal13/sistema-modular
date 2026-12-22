@@ -14,6 +14,8 @@ import {
 } from '../lib/pricing-config';
 import { notifyTelegramEvent } from '../lib/telegram';
 import { BUSINESS_PRESET_LIST, resolveBusinessPreset } from '../lib/business-profiles';
+import { authenticate, requireAdmin } from '../middleware/auth';
+import { tenantGuard } from '../middleware/tenant.middleware';
 
 const router = Router();
 
@@ -212,6 +214,240 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
     }
     console.error('[SIGNUP error]', err);
     res.status(500).json({ error: 'Error interno al crear el comercio' });
+  }
+});
+
+const backupLimiter = rateLimit({
+  windowMs: 2 * 60 * 1000,
+  max: 3,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Esperá un par de minutos antes de generar otro respaldo completo.' },
+});
+
+// GET /api/tenants/export-backup — Exportación completa de datos del comercio (solo ADMIN, sin secretos)
+router.get('/export-backup', authenticate, tenantGuard, requireAdmin, backupLimiter, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const [
+      tenant,
+      products,
+      variants,
+      clients,
+      suppliers,
+      sales,
+      purchases,
+      expenses,
+      cashRegisters,
+      vouchers,
+      appointments,
+    ] = await Promise.all([
+      prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { name: true, slug: true, email: true, phone: true, address: true, businessProfile: true },
+      }),
+      prisma.product.findMany({
+        where: { tenantId, deletedAt: null },
+        include: { category: { select: { name: true } }, defaultSupplier: { select: { name: true } } },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.productVariant.findMany({
+        where: { tenantId, isActive: true },
+        include: { product: { select: { name: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.client.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { name: 'asc' },
+        select: { customerCode: true, name: true, document: true, phone: true, email: true, address: true, pointsBalance: true, notes: true, createdAt: true },
+      }),
+      prisma.supplier.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { name: 'asc' },
+        select: { name: true, cuit: true, contact: true, phone: true, email: true, address: true, notes: true, createdAt: true },
+      }),
+      prisma.sale.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: 5000,
+        include: {
+          client: { select: { name: true } },
+          user: { select: { name: true } },
+          items: { select: { quantity: true, unitPrice: true, subtotal: true, variantName: true, product: { select: { name: true } } } },
+        },
+      }),
+      prisma.purchase.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: 2000,
+        include: { supplier: { select: { name: true } } },
+      }),
+      prisma.expense.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { date: 'desc' },
+        take: 2000,
+        select: { date: true, category: true, description: true, amount: true, notes: true },
+      }),
+      prisma.cashRegister.findMany({
+        where: { tenantId },
+        orderBy: { openedAt: 'desc' },
+        take: 500,
+        select: { terminalName: true, status: true, openingAmount: true, closingAmount: true, expectedAmount: true, difference: true, openedAt: true, closedAt: true, notes: true },
+      }),
+      prisma.storeVoucher.findMany({
+        where: { tenantId },
+        orderBy: { createdAt: 'desc' },
+        select: { code: true, type: true, initialAmount: true, balance: true, status: true, expiresAt: true, notes: true, createdAt: true },
+      }),
+      prisma.appointment.findMany({
+        where: { tenantId },
+        orderBy: { date: 'desc' },
+        take: 2000,
+        include: { client: { select: { name: true, phone: true } }, service: { select: { name: true } } },
+      }),
+    ]);
+
+    if (!tenant) {
+      res.status(404).json({ error: 'Comercio no encontrado' });
+      return;
+    }
+
+    const fmtDate = (d?: Date | null) => (d ? new Date(d).toLocaleString('es-AR') : '');
+
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      tenant,
+      summary: {
+        products: products.length,
+        variants: variants.length,
+        clients: clients.length,
+        suppliers: suppliers.length,
+        sales: sales.length,
+        purchases: purchases.length,
+        expenses: expenses.length,
+        cashRegisters: cashRegisters.length,
+        vouchers: vouchers.length,
+        appointments: appointments.length,
+      },
+      data: {
+        products: products.map((p) => ({
+          SKU: p.sku ?? '',
+          'Código de Barras': p.barcode ?? '',
+          Nombre: p.name,
+          Tipo: p.isService ? 'Servicio' : p.isInternalSupply ? 'Insumo Interno' : 'Producto',
+          Categoría: p.category?.name ?? '',
+          Precio: Number(p.price),
+          Costo: p.costPrice != null ? Number(p.costPrice) : '',
+          Stock: p.stock,
+          'Stock Mínimo': p.minStock,
+          IVA: p.ivaRate ?? 'IVA_21',
+          Proveedor: p.defaultSupplier?.name ?? '',
+          Descripción: p.description ?? '',
+        })),
+        variants: variants.map((v) => ({
+          Producto: v.product?.name ?? '',
+          Variante: v.name,
+          SKU: v.sku ?? '',
+          'Código de Barras': v.barcode ?? '',
+          Precio: v.price != null ? Number(v.price) : '',
+          Stock: v.stock,
+        })),
+        clients: clients.map((c) => ({
+          Código: c.customerCode ?? '',
+          Nombre: c.name,
+          'DNI / CUIT': c.document ?? '',
+          Teléfono: c.phone ?? '',
+          Email: c.email ?? '',
+          Dirección: c.address ?? '',
+          Puntos: c.pointsBalance,
+          Notas: c.notes ?? '',
+          Alta: fmtDate(c.createdAt),
+        })),
+        suppliers: suppliers.map((s) => ({
+          Nombre: s.name,
+          CUIT: s.cuit ?? '',
+          Contacto: s.contact ?? '',
+          Teléfono: s.phone ?? '',
+          Email: s.email ?? '',
+          Dirección: s.address ?? '',
+          Notas: s.notes ?? '',
+        })),
+        sales: sales.map((s) => ({
+          Fecha: fmtDate(s.createdAt),
+          Total: Number(s.total),
+          Descuento: Number(s.discount),
+          'Medio Pago': s.paymentMethod,
+          Lista: s.priceListName ?? '',
+          Vale: s.voucherCode ?? '',
+          Cliente: s.client?.name ?? '',
+          Vendedor: s.user?.name ?? '',
+          Detalle: s.items.map((i) => `${i.quantity}x ${i.product?.name ?? 'Ítem'}${i.variantName ? ` (${i.variantName})` : ''}`).join(' | '),
+          Notas: s.notes ?? '',
+        })),
+        purchases: purchases.map((p) => ({
+          Fecha: fmtDate(p.createdAt),
+          Proveedor: p.supplier?.name ?? '',
+          Comprobante: p.invoiceNumber ? `${p.invoiceType || ''} ${p.invoiceNumber}`.trim() : '',
+          Total: Number(p.total),
+          Abonado: Number(p.paidAmount || 0),
+          Estado: p.paymentStatus,
+          Vencimiento: fmtDate(p.dueDate),
+          Notas: p.notes ?? '',
+        })),
+        expenses: expenses.map((e) => ({
+          Fecha: fmtDate(e.date),
+          Categoría: e.category,
+          Descripción: e.description,
+          Monto: Number(e.amount),
+          Notas: e.notes ?? '',
+        })),
+        cashRegisters: cashRegisters.map((c) => ({
+          Caja: c.terminalName,
+          Estado: c.status,
+          Apertura: fmtDate(c.openedAt),
+          Cierre: fmtDate(c.closedAt),
+          'Monto Inicial': Number(c.openingAmount),
+          'Monto Cierre': c.closingAmount != null ? Number(c.closingAmount) : '',
+          Esperado: c.expectedAmount != null ? Number(c.expectedAmount) : '',
+          Diferencia: c.difference != null ? Number(c.difference) : '',
+          Notas: c.notes ?? '',
+        })),
+        vouchers: vouchers.map((v) => ({
+          Código: v.code,
+          Tipo: v.type === 'GIFT_CARD' ? 'Gift Card' : 'Vale de cambio',
+          'Monto Inicial': Number(v.initialAmount),
+          Saldo: Number(v.balance),
+          Estado: v.status,
+          Vencimiento: fmtDate(v.expiresAt),
+          Notas: v.notes ?? '',
+        })),
+        appointments: appointments.map((a) => ({
+          Fecha: fmtDate(a.date),
+          Estado: a.status,
+          Cliente: a.client?.name ?? '',
+          Teléfono: a.client?.phone ?? '',
+          Servicio: a.service?.name ?? '',
+          Notas: a.notes ?? '',
+        })),
+      },
+    };
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'EXPORT',
+        entity: 'TenantBackup',
+        entityId: tenantId,
+        newValues: payload.summary as object,
+        ipAddress: req.ip,
+      },
+    });
+
+    res.json(payload);
+  } catch (err) {
+    console.error('[GET /tenants/export-backup]', err);
+    res.status(500).json({ error: 'Error al generar el respaldo del local' });
   }
 });
 

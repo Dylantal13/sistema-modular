@@ -129,7 +129,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
               ],
             };
 
-    const [products, promotions] = await Promise.all([
+    const [products, promotions, publicPriceLists] = await Promise.all([
       // En Gastronomía muestra únicamente platos/bebidas de Carta Digital QR (scope=MENU).
       // (Los agotados se devuelven igualmente para mostrarse grisados con badge "Agotado")
       prisma.product.findMany({
@@ -168,6 +168,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           currency: true,
           foreignPrice: true,
           modifierGroups: true,
+          priceEntries: { select: { priceListId: true, price: true } },
           categoryId: true,
           category: { select: { id: true, name: true, sortOrder: true } },
         },
@@ -182,6 +183,11 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           ],
         },
         select: { id: true, name: true, description: true, type: true, value: true, scope: true, categoryId: true, productIds: true, paymentMethod: true, minPurchase: true },
+      }),
+      prisma.priceList.findMany({
+        where: { tenantId: tenant.id, isActive: true, publicVisibility: { in: ['PRIMARY', 'SECONDARY'] } },
+        orderBy: [{ publicVisibility: 'asc' }, { name: 'asc' }],
+        select: { id: true, name: true, type: true, adjustmentPct: true, publicVisibility: true, autoPaymentMethod: true },
       }),
     ]);
 
@@ -243,6 +249,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       categories,
       products: orderedProducts,
       promotions,
+      publicPriceLists,
       schedule,
       canOrderOnline,
     });

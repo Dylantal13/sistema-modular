@@ -9,9 +9,13 @@ export type TargetField =
   | 'categoryName'
   | 'description'
   | 'sku'
+  | 'barcode'
   | 'costPrice'
   | 'stock'
   | 'minStock'
+  | 'ivaRate'
+  | 'supplierName'
+  | 'variants'
   | 'tags';
 
 export interface ParsedSheetData {
@@ -35,9 +39,13 @@ export interface NormalizedImportRow {
   categoryName: string;
   description?: string;
   sku?: string;
+  barcode?: string;
   costPrice?: number;
   stock?: number;
   minStock?: number;
+  ivaRate?: 'IVA_21' | 'IVA_105' | 'IVA_27' | 'IVA_0';
+  supplierName?: string;
+  variants?: Array<{ name: string; stock: number }>;
   menuTags?: string[];
   warning?: string;
 }
@@ -132,9 +140,13 @@ const HEADER_KEYWORDS: Record<Exclude<TargetField, 'ignore'>, string[]> = {
   costPrice: ['costo', 'precio costo', 'p costo', 'compra', 'cost', 'cost price', 'costo unitario'],
   categoryName: ['categoria', 'categ', 'rubro', 'familia', 'seccion', 'grupo', 'tipo', 'linea', 'departamento', 'category', 'section', 'group'],
   description: ['observaciones', 'observacion', 'notas', 'descripcion', 'detalle', 'ingredientes', 'info', 'description', 'details'],
-  sku: ['sku', 'codigo', 'cod', 'code', 'barcode', 'ean', 'plu', 'ref', 'referencia'],
+  sku: ['sku', 'codigo', 'cod', 'code', 'plu', 'ref', 'referencia'],
+  barcode: ['codigo de barras', 'cod barras', 'barcode', 'ean', 'ean13', 'upc'],
   stock: ['stock', 'stock disp', 'cantidad', 'cant', 'existencia', 'unidades', 'disponible', 'qty', 'quantity'],
   minStock: ['stock minimo', 'minimo', 'min stock', 'stock min', 'alerta'],
+  ivaRate: ['iva', 'alicuota', 'alicuota iva', 'iva %'],
+  supplierName: ['proveedor', 'proveedor habitual', 'supplier'],
+  variants: ['variantes', 'talles', 'colores', 'variants'],
   tags: ['etiquetas', 'tags', 'tag', 'dieta', 'alergenos', 'caracteristicas'],
 };
 
@@ -145,13 +157,20 @@ function matchHeaderKeyword(header: string, mode: ImportMode): TargetField | nul
   // Coincidencias compuestas prioritarias
   if (/(precio|p)\s*(de\s*)?costo|^costo/.test(h)) return mode === 'INVENTORY' ? 'costPrice' : 'ignore';
   if (/stock\s*min|minimo|^min$/.test(h)) return mode === 'INVENTORY' ? 'minStock' : 'ignore';
-  if (/\b(sku|cod|codigo|ean|barcode|plu|ref)\b/.test(h)) return mode === 'INVENTORY' ? 'sku' : 'ignore';
-  if (/\b(proveedor|marca|fecha|actualiz|act)\b/.test(h)) return 'ignore';
+  if (/barras|barcode|\bean\b|\bupc\b/.test(h)) return mode === 'INVENTORY' ? 'barcode' : 'ignore';
+  if (/\b(sku|cod|codigo|plu|ref)\b/.test(h)) return mode === 'INVENTORY' ? 'sku' : 'ignore';
+  if (/^iva|alicuota/.test(h)) return mode === 'INVENTORY' ? 'ivaRate' : 'ignore';
+  if (/\bproveedor\b/.test(h)) return mode === 'INVENTORY' ? 'supplierName' : 'ignore';
+  if (/\bvariantes?\b/.test(h)) return mode === 'INVENTORY' ? 'variants' : 'ignore';
+  if (/\b(marca|fecha|actualiz|act)\b/.test(h)) return 'ignore';
   // "Descripción del Artículo" / "Detalle de Producto" -> es el NOMBRE principal, no observaciones
   if (/\b(articulo|producto|plato|item)\b/.test(h)) return 'name';
 
   for (const [field, keywords] of Object.entries(HEADER_KEYWORDS) as Array<[Exclude<TargetField, 'ignore'>, string[]]>) {
-    if (mode === 'MENU' && (field === 'sku' || field === 'costPrice' || field === 'minStock')) continue;
+    if (
+      mode === 'MENU' &&
+      (field === 'sku' || field === 'barcode' || field === 'costPrice' || field === 'minStock' || field === 'ivaRate' || field === 'supplierName' || field === 'variants')
+    ) continue;
     for (const kw of keywords) {
       if (h === kw || h.includes(kw)) return field;
     }
@@ -490,9 +509,13 @@ export function buildNormalizedRows(
   const catCol = colOf('categoryName');
   const descCol = colOf('description');
   const skuCol = colOf('sku');
+  const barcodeCol = colOf('barcode');
   const costCol = colOf('costPrice');
   const stockCol = colOf('stock');
   const minStockCol = colOf('minStock');
+  const ivaCol = colOf('ivaRate');
+  const supplierCol = colOf('supplierName');
+  const variantsCol = colOf('variants');
   const tagsCol = colOf('tags');
 
   sheet.rawRows.forEach((row, idx) => {
@@ -590,6 +613,41 @@ export function buildNormalizedRows(
 
     const shouldInclude = !isExactDuplicate && (allowZeroPrice ? parsedPrice === null || parsedPrice >= 0 : !priceInvalid && price > 0);
 
+    const barcodeRaw = barcodeCol >= 0 ? (row[barcodeCol] ?? '').trim() : '';
+    const barcode = barcodeRaw ? barcodeRaw.slice(0, 60) : undefined;
+
+    const ivaRaw = ivaCol >= 0 ? (row[ivaCol] ?? '').trim().toUpperCase().replace(',', '.') : '';
+    let ivaRate: 'IVA_21' | 'IVA_105' | 'IVA_27' | 'IVA_0' | undefined;
+    if (ivaRaw) {
+      if (ivaRaw.includes('10.5') || ivaRaw === 'IVA_105') ivaRate = 'IVA_105';
+      else if (ivaRaw.includes('27') || ivaRaw === 'IVA_27') ivaRate = 'IVA_27';
+      else if (ivaRaw === '0' || ivaRaw === '0%' || ivaRaw === 'IVA_0' || ivaRaw.includes('EXENTO')) ivaRate = 'IVA_0';
+      else if (ivaRaw.includes('21') || ivaRaw === 'IVA_21') ivaRate = 'IVA_21';
+    }
+
+    const supplierRaw = supplierCol >= 0 ? cleanTextCell(row[supplierCol] ?? '') : '';
+    const supplierName = supplierRaw || undefined;
+
+    const variantsRaw = variantsCol >= 0 ? (row[variantsCol] ?? '').trim() : '';
+    let variants: Array<{ name: string; stock: number }> | undefined;
+    if (variantsRaw) {
+      const parsedVars = variantsRaw
+        .split('|')
+        .map((chunk) => chunk.trim())
+        .filter(Boolean)
+        .map((chunk) => {
+          const colonIdx = chunk.lastIndexOf(':');
+          if (colonIdx > 0) {
+            const vName = chunk.slice(0, colonIdx).trim();
+            const vStock = Math.max(0, parseInt(chunk.slice(colonIdx + 1).trim(), 10) || 0);
+            return vName ? { name: vName, stock: vStock } : null;
+          }
+          return { name: chunk, stock: 0 };
+        })
+        .filter((v): v is { name: string; stock: number } => Boolean(v));
+      if (parsedVars.length > 0) variants = parsedVars;
+    }
+
     out.push({
       rowIndex: idx,
       included: shouldInclude,
@@ -599,9 +657,13 @@ export function buildNormalizedRows(
       categoryName,
       description,
       sku,
+      barcode,
       costPrice,
       stock,
       minStock,
+      ivaRate,
+      supplierName,
+      variants,
       menuTags,
       warning: warnings.length > 0 ? warnings.join(' · ') : undefined,
     });
@@ -643,23 +705,31 @@ export function downloadImportTemplate(mode: ImportMode) {
       : [
           {
             SKU: 'FER-001',
+            'Codigo de Barras': '7790001000012',
             Nombre: 'Martillo Carpintero 500g',
             Categoria: 'Herramientas',
             'Precio Venta': 12500,
             'Precio Costo': 8200,
             Stock: 20,
             'Stock Minimo': 5,
+            'IVA (%)': 21,
+            Proveedor: 'Distribuidora Central',
+            Variantes: '',
             Descripcion: 'Mango de fibra de vidrio reforzado',
           },
           {
-            SKU: 'PIN-004',
-            Nombre: 'Pintura Látex Interior 4L',
-            Categoria: 'Pinturería',
-            'Precio Venta': 28500,
-            'Precio Costo': 19400,
-            Stock: 12,
-            'Stock Minimo': 3,
-            Descripcion: 'Blanco mate lavable',
+            SKU: 'IND-014',
+            'Codigo de Barras': '7790001000142',
+            Nombre: 'Remera Algodón Premium',
+            Categoria: 'Indumentaria',
+            'Precio Venta': 24000,
+            'Precio Costo': 13500,
+            Stock: 19,
+            'Stock Minimo': 4,
+            'IVA (%)': 21,
+            Proveedor: 'Textil Sur',
+            Variantes: 'S / Negro:5 | M / Negro:10 | L / Blanco:4',
+            Descripcion: '100% algodón peinado (formato variantes: Nombre:Stock separados por |)',
           },
         ];
 

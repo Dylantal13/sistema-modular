@@ -13,6 +13,8 @@ import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getCategoryBadgeClasses } from '@/lib/color-system';
 import { ProductTagBadge } from '@/components/ui/ProductTagBadge';
 import { computeDisplayPrice, getPublicWeightPresets } from '@/lib/weight-display';
+import PublicPriceBlock from '@/components/public/PublicPriceBlock';
+import type { PublicPriceEntry, PublicPriceList } from '@/lib/public-price-lists';
 import { computeThemeAccentCssVars } from '@/lib/theme-accent';
 
 interface MenuProduct {
@@ -46,6 +48,7 @@ interface MenuProduct {
   }> | null;
   categoryId: string | null;
   category: { id: string; name: string } | null;
+  priceEntries?: PublicPriceEntry[];
 }
 
 function isProductSoldOut(p: MenuProduct): boolean {
@@ -149,6 +152,7 @@ interface MenuData {
   categories: Array<{ id: string; name: string }>;
   products: MenuProduct[];
   promotions: PublicPromotion[];
+  publicPriceLists?: PublicPriceList[];
   schedule?: PublicMenuScheduleStatus;
   canOrderOnline?: boolean;
 }
@@ -1184,18 +1188,30 @@ export default function PublicCartaPage() {
                             : null;
                           return (
                             <div>
-                              <span className="text-base font-extrabold text-gold tabular-nums">
-                                {fmtARS(dp ? dp.displayPrice : p.price)}
-                                {p.sellByWeight && (
-                                  <span className="text-[11px] font-semibold text-ivory/55 ml-1">
-                                    / {dp ? dp.unitLabel : (p.unit || 'kg')}
+                              {!p.sellByWeight && (data?.publicPriceLists?.length ?? 0) > 0 ? (
+                                <PublicPriceBlock
+                                  basePrice={Number(p.price)}
+                                  publicPriceLists={data?.publicPriceLists}
+                                  priceEntries={p.priceEntries}
+                                  dark={data?.tenant?.menuTheme !== 'LIGHT'}
+                                  priceClassName="text-base font-extrabold text-gold tabular-nums"
+                                />
+                              ) : (
+                                <>
+                                  <span className="text-base font-extrabold text-gold tabular-nums">
+                                    {fmtARS(dp ? dp.displayPrice : p.price)}
+                                    {p.sellByWeight && (
+                                      <span className="text-[11px] font-semibold text-ivory/55 ml-1">
+                                        / {dp ? dp.unitLabel : (p.unit || 'kg')}
+                                      </span>
+                                    )}
                                   </span>
-                                )}
-                              </span>
-                              {dp?.isCustomDisplay && (
-                                <span className="block text-[10px] text-ivory/40 tabular-nums">
-                                  {fmtARS(p.price)} / {dp.baseUnitLabel}
-                                </span>
+                                  {dp?.isCustomDisplay && (
+                                    <span className="block text-[10px] text-ivory/40 tabular-nums">
+                                      {fmtARS(p.price)} / {dp.baseUnitLabel}
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </div>
                           );

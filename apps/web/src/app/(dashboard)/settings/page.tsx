@@ -21,6 +21,7 @@ import BankTransferModal from '@/components/billing/BankTransferModal';
 import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
 import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
 import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
+import TenantBackupCard from '@/components/settings/TenantBackupCard';
 import DeliveryConfigCard from '@/components/settings/DeliveryConfigCard';
 import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
 import LinkedDevicesCard from '@/components/settings/LinkedDevicesCard';
@@ -1491,6 +1492,7 @@ export default function SettingsPage() {
             </div>
           </div>
         )}
+        {user?.role === 'ADMIN' && <TenantBackupCard />}
       </div>
       )}
 

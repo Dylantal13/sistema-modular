@@ -8,6 +8,8 @@ import {
   SlidersHorizontal, Package, ShieldCheck, ArrowRight, Clock, ClipboardList, Award, LogOut,
 } from 'lucide-react';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
+import PublicPriceBlock from '@/components/public/PublicPriceBlock';
+import type { PublicPriceEntry, PublicPriceList } from '@/lib/public-price-lists';
 import { computeThemeAccentCssVars } from '@/lib/theme-accent';
 import { SITE_NAME, SITE_URL } from '@/lib/site-config';
 
@@ -23,6 +25,7 @@ interface StoreProduct {
   featured?: boolean;
   categoryId: string | null;
   category: { id: string; name: string } | null;
+  priceEntries?: PublicPriceEntry[];
 }
 
 interface StorePromotion {
@@ -76,6 +79,7 @@ interface StoreData {
   categories: Array<{ id: string; name: string }>;
   products: StoreProduct[];
   promotions: StorePromotion[];
+  publicPriceLists?: PublicPriceList[];
   canOrderOnline?: boolean;
 }
 
@@ -1002,7 +1006,13 @@ export default function OnlineStorePage() {
                               <span className="text-[11px] line-through opacity-45 tabular-nums">{fmtARS(promo.basePrice)}</span>
                             </div>
                           ) : (
-                            <span className="text-base font-extrabold tabular-nums">{fmtARS(p.price)}</span>
+                            <PublicPriceBlock
+                              basePrice={Number(p.price)}
+                              publicPriceLists={data?.publicPriceLists}
+                              priceEntries={p.priceEntries}
+                              dark={!isLight}
+                              priceClassName="text-base font-extrabold tabular-nums"
+                            />
                           )}
                           {!soldOut && p.stock <= 5 && (
                             <p className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 mt-0.5">

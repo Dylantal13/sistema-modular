@@ -44,6 +44,20 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `feat(public-prices/import/backup)` (10:02) — Listas de precios en webs públicas, Plantillas Excel actualizadas, Importar Clientes/Proveedores y Respaldo completo del local
+- **Listas de precios visibles en webs públicas (`/tienda/[slug]`, `/carta/[slug]`, `/reservas/[slug]`):**
+  - Migración idempotente `20261222110000_price_list_public_visibility`: campo `PriceList.publicVisibility` (`INTERNAL` | `PRIMARY` | `SECONDARY`).
+  - Selector de visibilidad por lista en `PriceListsModal.tsx` (*Solo POS*, *Web pública*, *Principal web*); `PublicPriceBlock.tsx` y `public-price-lists.ts` muestran el precio protagonista y todas las listas públicas habilitadas en Tienda Online, Carta Digital QR y Reservas.
+- **Plantillas Excel e importador inteligente de Inventario actualizados:**
+  - `smart-excel-import.ts`, `SmartExcelImportModal.tsx` y `POST /api/products/import` incorporan **Código de barras**, **Alícuota IVA (%)**, **Proveedor habitual** (matcheo automático por nombre) y **Variantes** (`Nombre:Stock | ...`).
+- **Importación Excel de Clientes y Proveedores con anti-duplicados:**
+  - Nuevos endpoints `POST /api/clients/import` y `POST /api/suppliers/import` con detección de duplicados (teléfono/DNI en clientes, CUIT/nombre en proveedores) y modo *Omitir* o *Actualizar*.
+  - Componente reutilizable minimalista `EntityExcelImportModal.tsx` con descarga de plantilla modelo conectado en `/clientes` y `/proveedores`.
+- **Respaldo completo de datos del local en Configuración (`/settings`):**
+  - Endpoint `GET /api/tenants/export-backup` (solo `ADMIN`, filtrado por `tenantId`, sin contraseñas/PINs/claves/tokens, con rate-limit y registro en `AuditLog`).
+  - Tarjeta `TenantBackupCard.tsx` en *Configuración → Comercio y Mi Cuenta* con **Descargar todo en Excel (`.xlsx` multi-hoja)** y **Respaldo técnico (`.json`)**.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261222110000_price_list_public_visibility/migration.sql`, `apps/api/src/routes/price-lists.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/public-booking.routes.ts`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/clients.routes.ts`, `apps/api/src/routes/suppliers.routes.ts`, `apps/api/src/routes/tenants.routes.ts`, `apps/web/src/lib/public-price-lists.ts`, `apps/web/src/lib/smart-excel-import.ts`, `apps/web/src/components/inventory/PriceListsModal.tsx`, `apps/web/src/components/public/PublicPriceBlock.tsx`, `apps/web/src/components/products/SmartExcelImportModal.tsx`, `apps/web/src/components/ui/EntityExcelImportModal.tsx`, `apps/web/src/components/settings/TenantBackupCard.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `apps/web/src/app/reservas/[slug]/page.tsx`, `apps/web/src/app/(dashboard)/clientes/page.tsx`, `apps/web/src/app/(dashboard)/proveedores/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(inventory/pos/billing/suppliers)` (09:38) — Modal Producto minimalista, Variantes, Listas de Precios, Vales/Gift Cards, Cta. Cte. Proveedores, Libro IVA Digital (.txt/Excel) y Alertas Proactivas
 - **Rediseño minimalista de Nuevo/Editar Producto y Servicio (`/inventory`):** extraído a `ProductFormModal.tsx` con switcher único (`Producto | Servicio | Insumo interno`), 3 pestañas limpias (*Básico*, *Precios y Reposición*, *Variantes*), grilla balanceada sin huecos, cálculo de margen `%` en vivo, código de barras, alícuota IVA, proveedor habitual y etiquetas sobrias con `×` solo en hover.
 - **Variantes reales (Talle/Color/Modelo) y Listas de Precios múltiples:**

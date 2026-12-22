@@ -143,7 +143,7 @@ router.get('/:slug', async (req: Request, res: Response) => {
 
     await ensureInventoryServicesSynced(tenant.id).catch(() => {});
 
-    const [services, professionals] = await Promise.all([
+    const [services, professionals, publicPriceLists] = await Promise.all([
       prisma.service.findMany({
         where: { tenantId: tenant.id, isActive: true },
         orderBy: { name: 'asc' },
@@ -153,6 +153,11 @@ router.get('/:slug', async (req: Request, res: Response) => {
         where: { tenantId: tenant.id, isActive: true, deletedAt: null },
         orderBy: { name: 'asc' },
         select: { id: true, name: true },
+      }),
+      prisma.priceList.findMany({
+        where: { tenantId: tenant.id, isActive: true, publicVisibility: { in: ['PRIMARY', 'SECONDARY'] } },
+        orderBy: [{ publicVisibility: 'asc' }, { name: 'asc' }],
+        select: { id: true, name: true, type: true, adjustmentPct: true, publicVisibility: true, autoPaymentMethod: true },
       }),
     ]);
 
@@ -182,6 +187,7 @@ router.get('/:slug', async (req: Request, res: Response) => {
       },
       services,
       professionals,
+      publicPriceLists,
     });
   } catch (err) {
     console.error('[PublicBooking GET]', err);

@@ -1,12 +1,13 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Truck, Plus, Pencil, Trash2, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp, Loader2, Wallet } from 'lucide-react';
+import { Truck, Plus, Pencil, Trash2, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp, Loader2, Wallet, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import SupplierAccountModal from '@/components/suppliers/SupplierAccountModal';
+import EntityExcelImportModal from '@/components/ui/EntityExcelImportModal';
 
 interface LastPurchase { id: string; total: number; createdAt: string; }
 interface YearPurchases { total: number; count: number; }
@@ -53,6 +54,7 @@ export default function ProveedoresPage() {
   const [deleting, setDeleting]     = useState(false);
   const [historyModal, setHistoryModal] = useState<string | null>(null);
   const [accountModalId, setAccountModalId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [historyData, setHistoryData]   = useState<{ supplier: Supplier; history: YearGroup[] } | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [expandedYear, setExpandedYear]    = useState<number | null>(null);
@@ -164,9 +166,14 @@ export default function ProveedoresPage() {
           </div>
         </div>
         {isAdmin && (
-          <button onClick={openCreate} className="flex items-center gap-2 bg-gold hover:bg-gold-light text-navy text-sm font-bold px-4 py-2 rounded-xl transition-colors shadow-lg shadow-gold/20">
-            <Plus className="w-4 h-4" /> Nuevo Proveedor
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setImportOpen(true)} className="flex items-center gap-1.5 bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 text-xs font-medium px-3 py-2 rounded-xl transition-colors">
+              <Upload className="w-3.5 h-3.5 text-gold" /> Importar Excel
+            </button>
+            <button onClick={openCreate} className="flex items-center gap-2 bg-gold hover:bg-gold-light text-navy text-sm font-bold px-4 py-2 rounded-xl transition-colors shadow-lg shadow-gold/20">
+              <Plus className="w-4 h-4" /> Nuevo Proveedor
+            </button>
+          </div>
         )}
       </div>
 
@@ -294,6 +301,14 @@ export default function ProveedoresPage() {
           supplierId={accountModalId}
           onClose={() => setAccountModalId(null)}
           onUpdated={() => load()}
+        />
+      )}
+
+      {importOpen && (
+        <EntityExcelImportModal
+          kind="suppliers"
+          onClose={() => setImportOpen(false)}
+          onImported={() => load()}
         />
       )}
 

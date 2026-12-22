@@ -7,6 +7,8 @@ import {
   Loader2, User, MessageCircle, AlertCircle, Check, ArrowRight, ArrowLeft,
 } from 'lucide-react';
 import { SITE_NAME, SITE_URL } from '@/lib/site-config';
+import PublicPriceBlock from '@/components/public/PublicPriceBlock';
+import type { PublicPriceList } from '@/lib/public-price-lists';
 
 type DayKey = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
 const DAY_KEYS: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -126,6 +128,7 @@ export default function PublicBookingPage() {
   const [tenant, setTenant] = useState<BookingTenant | null>(null);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [professionals, setProfessionals] = useState<ProfessionalItem[]>([]);
+  const [publicPriceLists, setPublicPriceLists] = useState<PublicPriceList[]>([]);
   const isLight = true;
 
   // Stepper state
@@ -170,6 +173,7 @@ export default function PublicBookingPage() {
         const svcs: ServiceItem[] = Array.isArray(json.services) ? json.services : [];
         setServices(svcs);
         setProfessionals(Array.isArray(json.professionals) ? json.professionals : []);
+        setPublicPriceLists(Array.isArray(json.publicPriceLists) ? json.publicPriceLists : []);
         const wantsServices = Boolean(json.tenant?.bookingConfig?.includeServices && svcs.length > 0);
         setStep(wantsServices ? 1 : 2);
       })
@@ -716,13 +720,22 @@ export default function PublicBookingPage() {
                                   {active && <Check className="w-3 h-3" />}
                                 </span>
                               </div>
-                              <div className="flex items-center justify-between text-[11px]">
-                                <span className="inline-flex items-center gap-1 opacity-65">
+                              <div className="flex items-start justify-between gap-2 text-[11px]">
+                                <span className="inline-flex items-center gap-1 opacity-65 pt-0.5">
                                   <Clock className="w-3 h-3" /> {svc.duration} min
                                 </span>
-                                <span className="font-extrabold tabular-nums" style={{ color: accentTextColor }}>
-                                  {fmtARS(svc.price)}
-                                </span>
+                                {publicPriceLists.length > 0 ? (
+                                  <PublicPriceBlock
+                                    basePrice={Number(svc.price)}
+                                    publicPriceLists={publicPriceLists}
+                                    align="right"
+                                    priceClassName="text-xs font-extrabold tabular-nums text-slate-900"
+                                  />
+                                ) : (
+                                  <span className="font-extrabold tabular-nums" style={{ color: accentTextColor }}>
+                                    {fmtARS(svc.price)}
+                                  </span>
+                                )}
                               </div>
                             </button>
                           );

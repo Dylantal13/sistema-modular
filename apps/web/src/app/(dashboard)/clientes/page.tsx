@@ -3,11 +3,12 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
-import { UserRound, Search, Plus, X, Mail, Phone, FileText, CreditCard, ChevronLeft, ChevronRight, Pencil, Trash2, Loader2, Award, Gift, History } from 'lucide-react';
+import { UserRound, Search, Plus, X, Mail, Phone, FileText, CreditCard, ChevronLeft, ChevronRight, Pencil, Trash2, Loader2, Award, Gift, History, Upload } from 'lucide-react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { toast } from 'sonner';
 import { useUndoRedo } from '@/context/UndoRedoContext';
+import EntityExcelImportModal from '@/components/ui/EntityExcelImportModal';
 
 const ClientHistoryDrawer = dynamic(() => import('@/components/clients/ClientHistoryDrawer'), { ssr: false });
 
@@ -39,6 +40,7 @@ export default function ClientsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [historyClientId, setHistoryClientId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [loyaltyMeta, setLoyaltyMeta] = useState<{ isEnabled: boolean; pointsLabel: string; minRewardCost: number | null }>({
     isEnabled: false,
     pointsLabel: 'Puntos',
@@ -132,6 +134,13 @@ export default function ClientsPage() {
             <Award className="w-3.5 h-3.5 text-gold" />
             Configurar {loyaltyMeta.pointsLabel}
           </Link>
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75 hover:text-ivory transition-colors"
+          >
+            <Upload className="w-3.5 h-3.5 text-gold" /> Importar Excel
+          </button>
           <button onClick={() => { setEditing(null); setShowForm(true); }}
             className="flex items-center gap-2 px-4 py-2 bg-gold/90 hover:bg-gold text-navy font-semibold text-sm rounded-xl transition-colors">
             <Plus className="w-4 h-4" /> Nuevo cliente
@@ -353,6 +362,13 @@ export default function ClientsPage() {
           clientId={historyClientId}
           onClose={() => setHistoryClientId(null)}
           onPointsChanged={fetchClients}
+        />
+      )}
+      {importOpen && (
+        <EntityExcelImportModal
+          kind="clients"
+          onClose={() => setImportOpen(false)}
+          onImported={() => fetchClients()}
         />
       )}
     </motion.div>

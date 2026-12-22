@@ -153,6 +153,93 @@ router.get('/:id/account', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/suppliers/import — Importación masiva desde Excel/CSV con detección de duplicados
+router.post('/import', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const rowSchema = z.object({
+      name:    z.string().trim().min(1).max(120),
+      cuit:    z.string().trim().max(20).optional(),
+      contact: z.string().trim().max(120).optional(),
+      email:   z.string().trim().max(120).optional(),
+      phone:   z.string().trim().max(40).optional(),
+      address: z.string().trim().max(240).optional(),
+      notes:   z.string().trim().max(400).optional(),
+    });
+    const { rows, duplicateMode } = z.object({
+      rows: z.array(rowSchema).min(1).max(500),
+      duplicateMode: z.enum(['skip', 'update']).optional().default('skip'),
+    }).parse(req.body);
+
+    const existing = await prisma.supplier.findMany({
+      where: { tenantId, deletedAt: null },
+      select: { id: true, name: true, cuit: true },
+    });
+    const byName = new Map(existing.map((s) => [s.name.trim().toLowerCase(), s.id]));
+    const byCuit = new Map(
+      existing.filter((s) => s.cuit).map((s) => [s.cuit!.replace(/\D/g, ''), s.id]),
+    );
+
+    let created = 0;
+    let updated = 0;
+    let skipped = 0;
+
+    for (const r of rows) {
+      const cleanCuit = r.cuit ? r.cuit.replace(/\D/g, '') : '';
+      const matchedId =
+        (cleanCuit.length >= 10 ? byCuit.get(cleanCuit) : undefined) ??
+        byName.get(r.name.toLowerCase());
+
+      if (matchedId) {
+        if (duplicateMode === 'update') {
+          await prisma.supplier.update({
+            where: { id: matchedId },
+            data: {
+              name: r.name,
+              ...(r.cuit ? { cuit: r.cuit } : {}),
+              ...(r.contact ? { contact: r.contact } : {}),
+              ...(r.email ? { email: r.email } : {}),
+              ...(r.phone ? { phone: r.phone } : {}),
+              ...(r.address ? { address: r.address } : {}),
+              ...(r.notes ? { notes: r.notes } : {}),
+              isActive: true,
+            },
+          });
+          updated++;
+        } else {
+          skipped++;
+        }
+        continue;
+      }
+
+      const createdSup = await prisma.supplier.create({
+        data: {
+          tenantId,
+          name: r.name,
+          cuit: r.cuit || null,
+          contact: r.contact || null,
+          email: r.email || null,
+          phone: r.phone || null,
+          address: r.address || null,
+          notes: r.notes || null,
+        },
+      });
+      byName.set(r.name.toLowerCase(), createdSup.id);
+      if (cleanCuit.length >= 10) byCuit.set(cleanCuit, createdSup.id);
+      created++;
+    }
+
+    await prisma.auditLog.create({
+      data: { tenantId, userId, action: 'CREATE', entity: 'Supplier', entityId: tenantId, newValues: { bulk_import: true, created, updated, skipped } as object },
+    });
+    res.json({ created, updated, skipped });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }
+    console.error('[Suppliers import]', err);
+    res.status(500).json({ error: 'Error al importar proveedores' });
+  }
+});
+
 // POST /api/suppliers/:id/payments — Registrar pago parcial o total a proveedor
 router.post('/:id/payments', requireAdmin, async (req: Request, res: Response) => {
   try {

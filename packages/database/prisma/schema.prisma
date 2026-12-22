@@ -2223,6 +2223,8 @@ model PriceList {
   adjustmentPct     Decimal  @default(0) @db.Decimal(6, 2)
   /// Opcional: sugiere/aplica automáticamente al elegir medio de pago (CASH | TRANSFER | CARD)
   autoPaymentMethod String?
+  /// Visibilidad en webs públicas (Tienda, Carta QR, Turnos): INTERNAL | PRIMARY | SECONDARY
+  publicVisibility  String   @default("INTERNAL")
   isDefault         Boolean  @default(false)
   isActive          Boolean  @default(true)
   createdAt         DateTime @default(now())

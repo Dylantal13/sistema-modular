@@ -228,12 +228,16 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
       name:         z.string().min(1),
       categoryName: z.string().min(1),
       sku:          z.string().optional(),
+      barcode:      z.string().max(60).optional(),
       price:        z.number().nonnegative(),
       currency:     z.enum(['ARS', 'USD', 'EUR']).optional(),
       foreignPrice: z.number().nonnegative().nullable().optional(),
       costPrice:    z.number().nonnegative().optional(),
       stock:        z.number().int().min(0).optional(),
       minStock:     z.number().int().min(0).optional(),
+      ivaRate:      z.enum(['IVA_21', 'IVA_105', 'IVA_27', 'IVA_0']).optional(),
+      supplierName: z.string().max(120).optional(),
+      variants:     z.array(z.object({ name: z.string().min(1).max(120), stock: z.number().int().min(0).default(0) })).max(100).optional(),
       description:  z.string().optional(),
     });
     const { rows } = z.object({ rows: z.array(rowSchema).min(1).max(500) }).parse(req.body);
@@ -261,8 +265,12 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
         }),
       ),
     );
-    const cats = await prisma.category.findMany({ where: { tenantId, scope: 'INVENTORY', name: { in: catNames } } });
+    const [cats, existingSuppliers] = await Promise.all([
+      prisma.category.findMany({ where: { tenantId, scope: 'INVENTORY', name: { in: catNames } } }),
+      prisma.supplier.findMany({ where: { tenantId, isActive: true, deletedAt: null }, select: { id: true, name: true } }),
+    ]);
     const catMap = new Map(cats.map((c) => [c.name, c.id]));
+    const supplierMap = new Map(existingSuppliers.map((s) => [s.name.trim().toLowerCase(), s.id]));
 
     let created = 0; let updated = 0;
     for (const row of rows) {
@@ -277,16 +285,28 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
         rowCurrency !== 'ARS' && rowForeign !== null
           ? (convertForeignToArs(rowForeign, rowCurrency, usdRate, eurRate, tenant?.currencyRoundTo ?? 100) ?? row.price)
           : row.price;
+      const resolvedSupplierId = row.supplierName
+        ? (supplierMap.get(row.supplierName.trim().toLowerCase()) ?? null)
+        : undefined;
+      const hasRowVariants = Boolean(row.variants && row.variants.length > 0);
+      const effectiveStock = hasRowVariants
+        ? row.variants!.reduce((a, v) => a + v.stock, 0)
+        : row.stock;
+
       if (existing) {
         await prisma.product.update({
           where: { id: existing.id },
           data: {
             name: row.name,
+            ...(row.barcode !== undefined ? { barcode: row.barcode } : {}),
+            ...(row.ivaRate !== undefined ? { ivaRate: row.ivaRate } : {}),
+            ...(resolvedSupplierId !== undefined ? { defaultSupplierId: resolvedSupplierId } : {}),
+            ...(hasRowVariants ? { hasVariants: true } : {}),
             price: convertedPrice,
             currency: rowCurrency,
             foreignPrice: rowForeign,
             costPrice: row.costPrice,
-            stock: row.stock,
+            stock: effectiveStock,
             minStock: row.minStock,
             description: row.description,
             categoryId,
@@ -294,26 +314,47 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
             ...(isGastro ? { isInternalSupply: true, showInMenu: false } : {}),
           },
         });
+        if (hasRowVariants && row.variants) {
+          for (const v of row.variants) {
+            const existVar = await prisma.productVariant.findFirst({
+              where: { tenantId, productId: existing.id, name: { equals: v.name, mode: 'insensitive' } },
+            });
+            if (existVar) {
+              await prisma.productVariant.update({ where: { id: existVar.id }, data: { stock: v.stock, isActive: true } });
+            } else {
+              await prisma.productVariant.create({ data: { tenantId, productId: existing.id, name: v.name, stock: v.stock } });
+            }
+          }
+        }
         updated++;
       } else {
-        await prisma.product.create({
+        const createdProd = await prisma.product.create({
           data: {
             tenantId,
             scope: 'INVENTORY',
             categoryId,
             name: row.name,
             sku: row.sku,
+            barcode: row.barcode || null,
+            ivaRate: row.ivaRate || null,
+            defaultSupplierId: resolvedSupplierId ?? null,
+            hasVariants: hasRowVariants,
             price: convertedPrice,
             currency: rowCurrency,
             foreignPrice: rowForeign,
             costPrice: row.costPrice,
-            stock: row.stock ?? 0,
+            stock: effectiveStock ?? 0,
             minStock: row.minStock ?? 0,
             description: row.description,
             isInternalSupply: isGastro,
             showInMenu: false,
           },
         });
+        if (hasRowVariants && row.variants) {
+          await prisma.productVariant.createMany({
+            data: row.variants.map((v) => ({ tenantId, productId: createdProd.id, name: v.name, stock: v.stock })),
+          });
+        }
         created++;
       }
     }

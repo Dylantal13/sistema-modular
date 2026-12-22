@@ -12,6 +12,7 @@ const priceListSchema = z.object({
   type:              z.enum(['PERCENTAGE', 'FIXED']).optional().default('PERCENTAGE'),
   adjustmentPct:     z.number().min(-99).max(500).optional().default(0),
   autoPaymentMethod: z.enum(['CASH', 'TRANSFER', 'CARD']).nullable().optional(),
+  publicVisibility:  z.enum(['INTERNAL', 'PRIMARY', 'SECONDARY']).optional().default('INTERNAL'),
   isDefault:         z.boolean().optional().default(false),
   isActive:          z.boolean().optional().default(true),
 });
@@ -43,6 +44,12 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
       if (data.isDefault) {
         await tx.priceList.updateMany({ where: { tenantId, isDefault: true }, data: { isDefault: false } });
       }
+      if (data.publicVisibility === 'PRIMARY') {
+        await tx.priceList.updateMany({
+          where: { tenantId, publicVisibility: 'PRIMARY' },
+          data: { publicVisibility: 'SECONDARY' },
+        });
+      }
       return tx.priceList.create({
         data: {
           tenantId,
@@ -50,6 +57,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
           type: data.type,
           adjustmentPct: data.adjustmentPct,
           autoPaymentMethod: data.autoPaymentMethod ?? null,
+          publicVisibility: data.publicVisibility,
           isDefault: data.isDefault,
           isActive: data.isActive,
         },
@@ -90,6 +98,12 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
           data: { isDefault: false },
         });
       }
+      if (data.publicVisibility === 'PRIMARY') {
+        await tx.priceList.updateMany({
+          where: { tenantId, publicVisibility: 'PRIMARY', id: { not: existing.id } },
+          data: { publicVisibility: 'SECONDARY' },
+        });
+      }
       return tx.priceList.update({
         where: { id: existing.id },
         data: {
@@ -97,6 +111,7 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
           ...(data.type !== undefined ? { type: data.type } : {}),
           ...(data.adjustmentPct !== undefined ? { adjustmentPct: data.adjustmentPct } : {}),
           ...(data.autoPaymentMethod !== undefined ? { autoPaymentMethod: data.autoPaymentMethod } : {}),
+          ...(data.publicVisibility !== undefined ? { publicVisibility: data.publicVisibility } : {}),
           ...(data.isDefault !== undefined ? { isDefault: data.isDefault } : {}),
           ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
         },

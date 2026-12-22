@@ -11,6 +11,7 @@ export interface PriceListItem {
   type: 'PERCENTAGE' | 'FIXED';
   adjustmentPct: string | number;
   autoPaymentMethod?: 'CASH' | 'TRANSFER' | 'CARD' | null;
+  publicVisibility?: 'INTERNAL' | 'PRIMARY' | 'SECONDARY';
   isDefault: boolean;
   isActive: boolean;
   _count?: { productPrices: number; clients: number };
@@ -35,6 +36,7 @@ export default function PriceListsModal({ onClose, onChanged }: Props) {
   const [name, setName] = useState('');
   const [adjustmentPct, setAdjustmentPct] = useState('0');
   const [autoPaymentMethod, setAutoPaymentMethod] = useState<'' | 'CASH' | 'TRANSFER' | 'CARD'>('');
+  const [publicVisibility, setPublicVisibility] = useState<'INTERNAL' | 'PRIMARY' | 'SECONDARY'>('INTERNAL');
 
   const load = async () => {
     setLoading(true);
@@ -63,10 +65,12 @@ export default function PriceListsModal({ onClose, onChanged }: Props) {
         type: 'PERCENTAGE',
         adjustmentPct: parseFloat(adjustmentPct) || 0,
         autoPaymentMethod: autoPaymentMethod || null,
+        publicVisibility,
       });
       setName('');
       setAdjustmentPct('0');
       setAutoPaymentMethod('');
+      setPublicVisibility('INTERNAL');
       toast.success(`Lista "${clean}" creada`);
       await load();
     } catch (err: any) {
@@ -82,6 +86,15 @@ export default function PriceListsModal({ onClose, onChanged }: Props) {
       await load();
     } catch {
       toast.error('No se pudo actualizar la lista');
+    }
+  };
+
+  const handleChangeVisibility = async (item: PriceListItem, next: 'INTERNAL' | 'PRIMARY' | 'SECONDARY') => {
+    try {
+      await api.patch(`/price-lists/${item.id}`, { publicVisibility: next });
+      await load();
+    } catch {
+      toast.error('No se pudo actualizar la visibilidad');
     }
   };
 
@@ -146,10 +159,17 @@ export default function PriceListsModal({ onClose, onChanged }: Props) {
               <option value="CARD">Auto: Tarjeta</option>
             </select>
           </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-ivory/40">
-              Usá negativo para descuento (ej. <code className="text-emerald-400">-10</code>) o positivo para recargo (<code className="text-amber-300">+15</code>).
-            </span>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <select
+              value={publicVisibility}
+              onChange={(e) => setPublicVisibility(e.target.value as any)}
+              title="Visibilidad en Tienda Online, Carta Pública y Turnos"
+              className="bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-[11px] text-ivory outline-none"
+            >
+              <option value="INTERNAL">Solo interno (POS)</option>
+              <option value="SECONDARY">Visible en web pública</option>
+              <option value="PRIMARY">Precio principal en web</option>
+            </select>
             <button
               type="submit"
               disabled={saving || !name.trim()}
@@ -197,7 +217,17 @@ export default function PriceListsModal({ onClose, onChanged }: Props) {
                       {l._count?.productPrices ?? 0} precios puntuales · {l._count?.clients ?? 0} clientes asignados
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                    <select
+                      value={l.publicVisibility || 'INTERNAL'}
+                      onChange={(e) => handleChangeVisibility(l, e.target.value as any)}
+                      title="Visibilidad en Tienda, Carta QR y Turnos"
+                      className="bg-navy-light border border-ivory/15 rounded-lg px-2 py-1 text-[11px] text-ivory/80 outline-none focus:border-gold/50"
+                    >
+                      <option value="INTERNAL">Solo POS</option>
+                      <option value="SECONDARY">Web pública</option>
+                      <option value="PRIMARY">Principal web</option>
+                    </select>
                     <button
                       type="button"
                       onClick={() => handleSetDefault(l)}

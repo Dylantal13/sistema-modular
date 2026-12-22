@@ -20,6 +20,93 @@ const clientSchema = z.object({
   tags: z.string().optional().nullable(),
 });
 
+// POST /api/clients/import — Importación masiva desde Excel/CSV con detección de duplicados
+router.post('/import', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const rowSchema = z.object({
+      name:     z.string().trim().min(1).max(120),
+      phone:    z.string().trim().max(40).optional(),
+      document: z.string().trim().max(30).optional(),
+      email:    z.string().trim().max(120).optional(),
+      address:  z.string().trim().max(240).optional(),
+      notes:    z.string().trim().max(400).optional(),
+    });
+    const { rows, duplicateMode } = z.object({
+      rows: z.array(rowSchema).min(1).max(500),
+      duplicateMode: z.enum(['skip', 'update']).optional().default('skip'),
+    }).parse(req.body);
+
+    const existing = await prisma.client.findMany({
+      where: { tenantId, deletedAt: null },
+      select: { id: true, phoneNormalized: true, document: true, name: true },
+    });
+    const byPhone = new Map(existing.filter((c) => c.phoneNormalized).map((c) => [c.phoneNormalized!, c.id]));
+    const byDoc = new Map(existing.filter((c) => c.document).map((c) => [c.document!.replace(/\D/g, ''), c.id]));
+
+    let created = 0;
+    let updated = 0;
+    let skipped = 0;
+
+    for (const r of rows) {
+      const pNorm = r.phone ? normalizePhone(r.phone) : null;
+      const cleanDoc = r.document ? r.document.replace(/\D/g, '') : '';
+      const matchedId =
+        (pNorm ? byPhone.get(pNorm) : undefined) ??
+        (cleanDoc.length >= 6 ? byDoc.get(cleanDoc) : undefined);
+
+      if (matchedId) {
+        if (duplicateMode === 'update') {
+          await prisma.client.update({
+            where: { id: matchedId },
+            data: {
+              name: r.name,
+              ...(r.phone ? { phone: r.phone, phoneNormalized: pNorm } : {}),
+              ...(r.document ? { document: r.document } : {}),
+              ...(r.email ? { email: r.email } : {}),
+              ...(r.address ? { address: r.address } : {}),
+              ...(r.notes ? { notes: r.notes } : {}),
+              isActive: true,
+            },
+          });
+          updated++;
+        } else {
+          skipped++;
+        }
+        continue;
+      }
+
+      const customerCode = await generateNextCustomerCodeTx(prisma, tenantId);
+      const createdCli = await prisma.client.create({
+        data: {
+          tenantId,
+          customerCode,
+          name: r.name,
+          phone: r.phone || null,
+          phoneNormalized: pNorm,
+          document: r.document || null,
+          email: r.email || null,
+          address: r.address || null,
+          notes: r.notes || null,
+          source: 'MANUAL',
+        },
+      });
+      if (pNorm) byPhone.set(pNorm, createdCli.id);
+      if (cleanDoc.length >= 6) byDoc.set(cleanDoc, createdCli.id);
+      created++;
+    }
+
+    await prisma.auditLog.create({
+      data: { tenantId, userId, action: 'CREATE', entity: 'Client', entityId: tenantId, newValues: { bulk_import: true, created, updated, skipped } as object },
+    });
+    res.json({ created, updated, skipped });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }
+    console.error('[Clients import]', err);
+    res.status(500).json({ error: 'Error al importar clientes' });
+  }
+});
+
 // GET /api/clients — listar clientes con búsqueda y paginación
 router.get('/', async (req: Request, res: Response) => {
   try {
