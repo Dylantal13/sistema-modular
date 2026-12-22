@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma';
+import { getWhatsAppStatus } from './whatsapp.service';
 
 export interface OperationalAlert {
   id: string;
@@ -47,14 +48,10 @@ export async function notifyCriticalError(key: string, summary: string, details?
 export async function getTenantOperationalAlerts(tenantId: string): Promise<OperationalAlert[]> {
   const alerts: OperationalAlert[] = [];
 
-  const [tenant, waSession, failedArcaCount, overduePurchasesCount] = await Promise.all([
+  const [tenant, failedArcaCount, overduePurchasesCount] = await Promise.all([
     prisma.tenant.findUnique({
       where: { id: tenantId },
       select: { whatsappEverConnected: true, orderNotifyWhatsappEnabled: true },
-    }),
-    prisma.whatsappSession.findUnique({
-      where: { tenantId },
-      select: { status: true },
     }),
     prisma.billingQueueItem.count({
       where: { tenantId, status: 'failed' },
@@ -69,10 +66,10 @@ export async function getTenantOperationalAlerts(tenantId: string): Promise<Oper
     }),
   ]);
 
+  const liveWa = getWhatsAppStatus(tenantId);
   if (
     (tenant?.whatsappEverConnected || tenant?.orderNotifyWhatsappEnabled) &&
-    waSession &&
-    waSession.status !== 'CONNECTED'
+    liveWa.status === 'disconnected'
   ) {
     alerts.push({
       id: 'wa-disconnected',
@@ -80,7 +77,7 @@ export async function getTenantOperationalAlerts(tenantId: string): Promise<Oper
       code: 'WHATSAPP_DISCONNECTED',
       title: 'WhatsApp desconectado',
       message: 'Tu sesión de WhatsApp se desconectó. Reconectala con el QR en 10 segundos para retomar los avisos.',
-      href: '/settings',
+      href: '/settings?section=integrations',
     });
   }
 

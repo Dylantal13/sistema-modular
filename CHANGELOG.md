@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `fix(alerts/whatsapp)` (10:06) — Corregir falso positivo de "WhatsApp desconectado" en el banner operativo
+- **Causa:** `health-alerts.service.ts` consultaba `whatsappSession.status !== 'CONNECTED'` (mayúsculas, tabla DB), mientras Baileys guarda el estado en vivo en minúsculas (`'connected'`) en `getWhatsAppStatus(tenantId)`.
+- **Solución:** `getTenantOperationalAlerts` ahora consulta el estado real en vivo vía `getWhatsAppStatus(tenantId)` (solo alerta si `status === 'disconnected'`) y el enlace del banner lleva directo a `/settings?section=integrations`.
+- **Archivos:** `apps/api/src/services/health-alerts.service.ts`, `CHANGELOG.md`.
+
 ### `feat(public-prices/import/backup)` (10:02) — Listas de precios en webs públicas, Plantillas Excel actualizadas, Importar Clientes/Proveedores y Respaldo completo del local
 - **Listas de precios visibles en webs públicas (`/tienda/[slug]`, `/carta/[slug]`, `/reservas/[slug]`):**
   - Migración idempotente `20261222110000_price_list_public_visibility`: campo `PriceList.publicVisibility` (`INTERNAL` | `PRIMARY` | `SECONDARY`).
