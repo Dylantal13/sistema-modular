@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `style(pedidos/ui)` (08:56) — Notificaciones en `bottom-right` con `×` + tarjetas KDS más limpias para cocina
+- **Notificaciones globales (`layout.tsx`):** `<Toaster />` movido a `bottom-right` con `closeButton` habilitado para cerrar cualquier notificación al instante sin tapar controles superiores. Corregido también el mensaje `(undefined ítems)` en `TableSessionDrawer.tsx`.
+- **Pedidos / KDS (`pedidos/page.tsx`):** En columnas `Pendientes` y `En preparación` se ocultan `Imprimir`, `PDF` y precios para priorizar la lectura rápida de platos, cantidades (destacadas) y notas de cocina; `Imprimir`, `PDF` y `Total` aparecen únicamente en `Listos para entregar`.
+- **Archivos:** `apps/web/src/app/layout.tsx`, `apps/web/src/components/tables/TableSessionDrawer.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(mesas/pos)` (08:42) — Panel de Mesas ultra minimalista (2 pestañas) conectado al POS y regreso automático al mapa
 - **Panel de Mesa (`TableSessionDrawer`) simplificado:** Reducido de 4 a **2 pestañas minimalistas** (*Comanda* y *Mesa*), eliminando el mini-POS y el cobro duplicado dentro del drawer. Desde el footer se accede en 1 clic a **"+ Agregar platos"** o **"Cobrar en POS"** (con todos los métodos de pago del POS, incluyendo Mercado Pago, Cliente/Puntos, ARCA y Ticket).
 - **Flujo POS → Mesas con KDS opcional:** Al llegar al POS desde `/mesas`, se detecta la mesa automáticamente incluso con Keep-Alive, `handleSendCartToTable` solo dispara al KDS si el módulo Pedidos (`mod:pedidos`) está activo (permitiendo operar con comanda en papel), y tanto al cargar platos como al cobrar la mesa devuelve automáticamente al mapa de **Mesas** (`/mesas`).

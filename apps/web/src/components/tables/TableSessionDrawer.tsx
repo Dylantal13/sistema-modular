@@ -132,8 +132,9 @@ export default function TableSessionDrawer({
     if (!session) return;
     setBusy(true);
     try {
-      const { data } = await api.post<{ sentCount: number }>(`/tables/sessions/${session.id}/send-kds`);
-      toast.success(`Comanda enviada a Cocina (${data.sentCount} ítems)`);
+      const { data } = await api.post<{ sentCount?: number; sent?: number }>(`/tables/sessions/${session.id}/send-kds`);
+      const count = data?.sentCount ?? data?.sent ?? draftItems.length;
+      toast.success(`Comanda enviada a Cocina (${count} ${count === 1 ? 'ítem' : 'ítems'})`);
       await onRefresh();
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'Error al enviar a cocina');

@@ -545,17 +545,22 @@ export default function MonitorPedidosPage() {
 
       <div className="space-y-1.5 border-y border-ivory/10 py-2.5">
         {order.items.map((item, idx) => (
-          <div key={idx} className="text-xs">
-            <div className="flex justify-between gap-2">
-              <span className="text-ivory font-medium">{item.quantity}× {item.name}</span>
-              <span className="text-ivory/60 tabular-nums">{fmtARS(item.subtotal)}</span>
+          <div key={idx} className={order.status === 'READY' ? 'text-xs' : 'text-[13px]'}>
+            <div className="flex justify-between items-baseline gap-2">
+              <span className="text-ivory font-semibold leading-snug">
+                <span className="text-gold font-extrabold mr-1.5 tabular-nums">{item.quantity}×</span>
+                {item.name}
+              </span>
+              {order.status === 'READY' && (
+                <span className="text-ivory/60 tabular-nums shrink-0">{fmtARS(item.subtotal)}</span>
+              )}
             </div>
             {item.notes && (
-              <p className="text-[11px] text-amber-400 mt-0.5 pl-2">“{item.notes}”</p>
+              <p className="text-[11px] text-amber-300 mt-0.5 pl-5 font-medium">“{item.notes}”</p>
             )}
           </div>
         ))}
-        {Number(order.deliveryFee || 0) > 0 && (
+        {order.status === 'READY' && Number(order.deliveryFee || 0) > 0 && (
           <div className="flex justify-between gap-2 text-xs pt-1 border-t border-ivory/5 text-sky-300">
             <span>Envío a domicilio{order.deliveryZone ? ` (${order.deliveryZone})` : ''}</span>
             <span className="tabular-nums font-semibold">{fmtARS(order.deliveryFee!)}</span>
@@ -569,36 +574,39 @@ export default function MonitorPedidosPage() {
         </p>
       )}
 
-      <div className="flex items-center justify-between pt-0.5 gap-2">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => handlePrintOrderClick(order)}
-            title={
-              getOrderPrintCount(order) > 0
-                ? `Ya impreso ${getOrderPrintCount(order)} vez/veces · Clic para reimprimir`
-                : 'Imprimir ticket de este pedido en la impresora conectada'
-            }
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-[11px] font-semibold text-ivory/75 hover:text-gold transition-colors"
-          >
-            <Printer className="w-3 h-3" /> Imprimir
-          </button>
-          {!isOrderPdfSaved(order) && (
+      {/* Imprimir, PDF y Total solo en Listos para entregar (no molestan la lectura en cocina) */}
+      {order.status === 'READY' && (
+        <div className="flex items-center justify-between pt-0.5 gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => handleSaveOrderPdf(order)}
-              title="Guardar ticket en PDF"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-ivory transition-colors"
+              onClick={() => handlePrintOrderClick(order)}
+              title={
+                getOrderPrintCount(order) > 0
+                  ? `Ya impreso ${getOrderPrintCount(order)} vez/veces · Clic para reimprimir`
+                  : 'Imprimir ticket de este pedido en la impresora conectada'
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-[11px] font-semibold text-ivory/75 hover:text-gold transition-colors"
             >
-              <FileDown className="w-3 h-3 text-gold" /> PDF
+              <Printer className="w-3 h-3" /> Imprimir
             </button>
-          )}
+            {!isOrderPdfSaved(order) && (
+              <button
+                type="button"
+                onClick={() => handleSaveOrderPdf(order)}
+                title="Guardar ticket en PDF"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-ivory transition-colors"
+              >
+                <FileDown className="w-3 h-3 text-gold" /> PDF
+              </button>
+            )}
+          </div>
+          <div className="text-right">
+            <span className="text-[11px] text-ivory/45 mr-1.5">Total</span>
+            <span className="text-sm font-extrabold text-gold tabular-nums">{fmtARS(order.total)}</span>
+          </div>
         </div>
-        <div className="text-right">
-          <span className="text-[11px] text-ivory/45 mr-1.5">Total</span>
-          <span className="text-sm font-extrabold text-gold tabular-nums">{fmtARS(order.total)}</span>
-        </div>
-      </div>
+      )}
 
       <div className="flex flex-wrap gap-1.5 pt-1">
         {order.status === 'PENDING' && (

@@ -88,7 +88,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <ErrorBoundary>{children}</ErrorBoundary>
         </Providers>
         <Toaster
-          position="top-right"
+          position="bottom-right"
+          closeButton
           toastOptions={{
             style: {
               background: 'rgb(var(--color-navy-light))',
