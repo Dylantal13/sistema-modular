@@ -1068,20 +1068,6 @@ export default function BusinessSetupWizard({
                       </>
                     )}
 
-                    {canMpPoint && (
-                      <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-navy/60 border border-ivory/10 cursor-pointer">
-                        <span className="flex items-center gap-2 text-xs text-ivory">
-                          <QrCode className="w-3.5 h-3.5 text-gold shrink-0" /> Mercado Pago Point / QR dinámico
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={mpPointEnabled}
-                          onChange={(e) => setMpPointEnabled(e.target.checked)}
-                          className="w-3.5 h-3.5 accent-gold"
-                        />
-                      </label>
-                    )}
-
                     <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-navy/60 border border-ivory/10 cursor-pointer">
                       <span className="flex items-center gap-2 text-xs text-ivory">
                         <DollarSign className="w-3.5 h-3.5 text-gold shrink-0" /> Multimonedas (USD / EUR)

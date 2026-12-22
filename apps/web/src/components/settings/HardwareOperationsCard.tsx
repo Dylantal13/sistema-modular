@@ -528,27 +528,6 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                   : 'Tocá para configurar',
               },
               {
-                key: 'mp' as const,
-                title: 'QR dinámico / Mercado Pago',
-                desc: 'Generá el QR exacto desde el POS y el Visor Cliente con confirmación automática.',
-                icon: QrCode,
-                iconCls: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
-                active: canMpPoint && mpPointEnabled,
-                lockedLabel: !canMpPoint ? 'Plan Pro' : null,
-                statusLabel: !canMpPoint
-                  ? 'Plan Pro'
-                  : mpStatus?.connected
-                    ? 'Conectado'
-                    : mpPointEnabled
-                      ? 'Modo prueba'
-                      : 'Inactivo',
-                meta: mpStatus?.connected
-                  ? mpStatus.mpAccountEmail || `Caja ${mpStatus.mpPosId || 'auto'}`
-                  : mpPointEnabled
-                    ? 'Vinculá tu cuenta en 1 clic'
-                    : 'Tocá para conectar',
-              },
-              {
                 key: 'sectors' as const,
                 title: 'Sectores de comanda',
                 desc: 'Separá comandas e impresión por sector (Cocina, Barra, Parrilla, Cafetería).',

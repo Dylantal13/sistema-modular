@@ -250,6 +250,7 @@ model Tenant {
   supplierPayments     SupplierPayment[]
   storeVouchers        StoreVoucher[]
   voucherRedemptions   VoucherRedemption[]
+  walletAccounts       WalletAccount[]
 
   @@index([franchiseId])
   @@map("tenants")
@@ -2331,4 +2332,37 @@ model VoucherRedemption {
   @@index([tenantId, voucherId])
   @@index([tenantId, saleId])
   @@map("voucher_redemptions")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WALLET ACCOUNTS — Módulo centralizado de billeteras y medios de pago digitales
+// Varias cuentas por proveedor, una sola activa por proveedor (isActive = true)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model WalletAccount {
+  id                String    @id @default(cuid())
+  tenantId          String
+  /// MERCADO_PAGO | NAVE_MODO | UALA_BIS | GETNET | PAYWAY | BANK_TRANSFER
+  provider          String
+  /// Etiqueta elegida por el comercio (ej: "Cuenta Principal", "Caja 1", "Sucursal Centro")
+  label             String
+  /// Solo una cuenta por (tenantId, provider) puede estar activa a la vez
+  isActive          Boolean   @default(false)
+  /// CONNECTED | PENDING | DISCONNECTED
+  status            String    @default("PENDING")
+  /// Identificador visible (email, alias, merchantId, último 4 dígitos) — nunca secretos
+  accountIdentifier String?
+  /// Credenciales/tokens cifrados con AES-256-GCM en servidor (nunca se devuelven al cliente)
+  credentialsEnc    String?   @db.Text
+  /// Configuración operativa: { posEnabled, onlineEnabled, pointEnabled, alias, cbu, holderName, ... }
+  config            Json?
+  lastConnectedAt   DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, provider])
+  @@index([tenantId, provider, isActive])
+  @@map("wallet_accounts")
 }

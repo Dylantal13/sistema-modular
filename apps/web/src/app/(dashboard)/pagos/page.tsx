@@ -1,92 +1,446 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { DollarSign, Link, History } from 'lucide-react';
-import api from '@/lib/api';
+import { useEffect, useState, useCallback } from 'react';
+import {
+  CreditCard, Plus, ExternalLink, Trash2, Check, X, Loader2, Landmark, Power,
+} from 'lucide-react';
 import { toast } from 'sonner';
+import api from '@/lib/api';
 
-const formatCurrency = (v: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0 }).format(v);
+interface WalletProviderMeta {
+  key: string;
+  name: string;
+  subtitle: string;
+  supportsOAuth: boolean;
+  oauthReady: boolean;
+}
 
-export default function PaymentsPage() {
-  const [transactions, setTransactions] = useState<any[]>([]);
-  const [total, setTotal] = useState(0);
+interface WalletAccountItem {
+  id: string;
+  provider: string;
+  label: string;
+  isActive: boolean;
+  status: 'CONNECTED' | 'PENDING' | 'DISCONNECTED' | string;
+  accountIdentifier?: string | null;
+  hasCredentials: boolean;
+  config?: {
+    posEnabled?: boolean;
+    onlineEnabled?: boolean;
+    pointEnabled?: boolean;
+    alias?: string;
+    cbu?: string;
+    holderName?: string;
+  } | null;
+}
+
+export default function WalletsPage() {
+  const [providers, setProviders] = useState<WalletProviderMeta[]>([]);
+  const [accounts, setAccounts] = useState<WalletAccountItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [amount, setAmount] = useState('');
-  const [description, setDescription] = useState('');
-  const [link, setLink] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.get('/payments/transactions').then(({ data }) => { setTransactions(data.transactions); setTotal(data.total); })
-      .catch(() => toast.error('Error al cargar'))
-      .finally(() => setLoading(false));
+  // Modal agregar cuenta
+  const [addProvider, setAddProvider] = useState<WalletProviderMeta | null>(null);
+  const [label, setLabel] = useState('');
+  const [identifier, setIdentifier] = useState('');
+  const [accessToken, setAccessToken] = useState('');
+  const [alias, setAlias] = useState('');
+  const [cbu, setCbu] = useState('');
+  const [holderName, setHolderName] = useState('');
+  const [posEnabled, setPosEnabled] = useState(true);
+  const [onlineEnabled, setOnlineEnabled] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data } = await api.get<{ providers: WalletProviderMeta[]; accounts: WalletAccountItem[] }>('/wallets');
+      setProviders(data.providers ?? []);
+      setAccounts(data.accounts ?? []);
+    } catch {
+      toast.error('No se pudieron cargar las billeteras');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const createLink = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!amount) return;
+  useEffect(() => { load(); }, [load]);
+
+  const openAddModal = (p: WalletProviderMeta) => {
+    setAddProvider(p);
+    setLabel('');
+    setIdentifier('');
+    setAccessToken('');
+    setAlias('');
+    setCbu('');
+    setHolderName('');
+    setPosEnabled(true);
+    setOnlineEnabled(true);
+  };
+
+  const handleOAuthLogin = async (p: WalletProviderMeta) => {
+    setBusyId(`oauth:${p.key}`);
     try {
-      const { data } = await api.post('/payments/create-preference', { amount: Number(amount), description });
-      setLink(data.paymentLink);
-      setTransactions(prev => [data.transaction, ...prev]);
-      toast.success('Link de pago generado');
-    } catch (err: any) { toast.error(err?.response?.data?.error || 'Error'); }
+      const { data } = await api.post<{ ready: boolean; url?: string; message?: string }>(`/wallets/${p.key}/connect-link`);
+      if (data.ready && data.url) {
+        window.open(data.url, '_blank', 'noopener,noreferrer');
+      } else {
+        toast.info(data.message || `Cargá una cuenta manual de ${p.name} mientras se habilita el inicio de sesión automático.`);
+        openAddModal(p);
+      }
+    } catch {
+      toast.error('No se pudo abrir el inicio de sesión de la billetera');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addProvider || !label.trim()) return;
+    setSaving(true);
+    try {
+      const isBank = addProvider.key === 'BANK_TRANSFER';
+      await api.post('/wallets', {
+        provider: addProvider.key,
+        label: label.trim(),
+        accountIdentifier: isBank ? (alias.trim() || cbu.trim() || undefined) : (identifier.trim() || undefined),
+        accessToken: !isBank && accessToken.trim() ? accessToken.trim() : undefined,
+        activateNow: true,
+        config: {
+          posEnabled,
+          onlineEnabled,
+          ...(isBank ? { alias: alias.trim() || undefined, cbu: cbu.trim() || undefined, holderName: holderName.trim() || undefined } : {}),
+        },
+      });
+      toast.success(`Cuenta agregada en ${addProvider.name}`);
+      setAddProvider(null);
+      await load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Error al guardar la cuenta');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleActive = async (acc: WalletAccountItem) => {
+    setBusyId(acc.id);
+    try {
+      await api.patch(`/wallets/${acc.id}/${acc.isActive ? 'deactivate' : 'activate'}`);
+      toast.success(acc.isActive ? `"${acc.label}" pausada` : `"${acc.label}" activada`);
+      await load();
+    } catch {
+      toast.error('No se pudo cambiar el estado');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleChannel = async (acc: WalletAccountItem, field: 'posEnabled' | 'onlineEnabled') => {
+    const nextVal = !(acc.config?.[field] ?? true);
+    try {
+      await api.patch(`/wallets/${acc.id}`, { config: { [field]: nextVal } });
+      await load();
+    } catch {
+      toast.error('No se pudo actualizar el canal');
+    }
+  };
+
+  const handleDelete = async (acc: WalletAccountItem) => {
+    if (!confirm(`¿Eliminar la cuenta "${acc.label}"?`)) return;
+    setBusyId(acc.id);
+    try {
+      await api.delete(`/wallets/${acc.id}`);
+      toast.success('Cuenta eliminada');
+      await load();
+    } catch {
+      toast.error('No se pudo eliminar');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <h1 className="text-xl font-bold text-ivory">Cobranzas</h1>
-        <a
-          href="/abonos"
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors self-start sm:self-auto"
-        >
-          <DollarSign className="w-3.5 h-3.5" />
-          Ir a Abonos y Cuotas Mensuales →
-        </a>
+    <div className="space-y-5 max-w-5xl animate-fade-in">
+      <div>
+        <h2 className="text-base font-semibold text-ivory flex items-center gap-2">
+          <CreditCard className="w-4 h-4 text-gold" /> Billeteras y Medios de Pago
+        </h2>
+        <p className="text-xs text-ivory/45 mt-0.5">
+          Centralizá todas tus billeteras digitales. Podés cargar varias cuentas por proveedor y mantener una activa.
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-navy-light border border-gold/10 rounded-xl p-5">
-          <h2 className="text-sm font-semibold text-ivory/80 mb-3 flex items-center gap-2"><Link className="w-4 h-4 text-gold" /> Generar link de pago (MercadoPago)</h2>
-          <form onSubmit={createLink} className="space-y-3">
-            <input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Monto" required
-              className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-lg text-sm text-ivory" />
-            <input value={description} onChange={e => setDescription(e.target.value)} placeholder="Descripción (opcional)"
-              className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-lg text-sm text-ivory" />
-            <button type="submit" className="w-full px-4 py-2 bg-gold/90 text-navy font-semibold text-sm rounded-lg">Generar link</button>
-          </form>
-          {link && (
-            <div className="mt-3 p-3 bg-navy rounded-lg border border-gold/15">
-              <p className="text-xs text-ivory/40 mb-1">Link de pago:</p>
-              <p className="text-xs text-gold break-all">{link}</p>
-            </div>
-          )}
+      {loading ? (
+        <div className="py-16 flex items-center justify-center gap-2 text-xs text-ivory/40">
+          <Loader2 className="w-4 h-4 animate-spin" /> Cargando billeteras...
         </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {providers.map((p) => {
+            const list = accounts.filter((a) => a.provider === p.key);
+            const activeAcc = list.find((a) => a.isActive);
+            const isBank = p.key === 'BANK_TRANSFER';
 
-        <div className="bg-navy-light border border-gold/10 rounded-xl p-5">
-          <h2 className="text-sm font-semibold text-ivory/80 mb-3 flex items-center gap-2"><History className="w-4 h-4 text-gold" /> Últimas transacciones</h2>
-          {loading ? (
-            <div className="flex justify-center py-8"><div className="w-6 h-6 border-2 border-gold border-t-transparent rounded-full animate-spin" /></div>
-          ) : transactions.length === 0 ? (
-            <p className="text-ivory/30 text-sm text-center py-8">Sin transacciones</p>
-          ) : (
-            <div className="space-y-2">
-              {transactions.slice(0, 10).map(t => (
-                <div key={t.id} className="flex justify-between items-center bg-navy rounded-lg p-3">
-                  <div>
-                    <p className="text-sm text-ivory/60">{formatCurrency(Number(t.amount))}</p>
-                    <p className="text-xs text-ivory/30">{t.gateway} · {new Date(t.createdAt).toLocaleDateString('es-AR')}</p>
+            return (
+              <div
+                key={p.key}
+                className="rounded-2xl bg-navy-light border border-ivory/10 p-4 flex flex-col justify-between gap-3.5"
+              >
+                {/* Header tarjeta */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      {isBank ? (
+                        <Landmark className="w-4 h-4 text-gold shrink-0" />
+                      ) : (
+                        <CreditCard className="w-4 h-4 text-gold shrink-0" />
+                      )}
+                      <h3 className="text-sm font-semibold text-ivory truncate">{p.name}</h3>
+                    </div>
+                    <p className="text-[11px] text-ivory/45 mt-0.5 leading-snug">{p.subtitle}</p>
                   </div>
-                  <span className={`px-2 py-0.5 text-xs rounded border ${t.status === 'approved' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : t.status === 'pending' ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-slate-500/20 text-slate-400'}`}>
-                    {t.status}
+                  <span
+                    className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      activeAcc
+                        ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                        : 'bg-white/5 border-ivory/10 text-ivory/45'
+                    }`}
+                  >
+                    {activeAcc ? 'Activa' : list.length > 0 ? 'Pausada' : 'Sin cuentas'}
                   </span>
                 </div>
-              ))}
-            </div>
-          )}
+
+                {/* Cuentas cargadas para este proveedor */}
+                {list.length > 0 ? (
+                  <div className="divide-y divide-ivory/10 rounded-xl border border-ivory/10 bg-navy/40">
+                    {list.map((acc) => {
+                      const posOn = acc.config?.posEnabled !== false;
+                      const webOn = acc.config?.onlineEnabled !== false;
+                      return (
+                        <div key={acc.id} className="px-3 py-2.5 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-medium text-ivory truncate">{acc.label}</span>
+                              {acc.isActive && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" title="Cuenta activa" />
+                              )}
+                            </div>
+                            <p className="text-[11px] text-ivory/40 truncate">
+                              {acc.accountIdentifier || (acc.hasCredentials ? 'Credenciales vinculadas' : 'Pendiente de conexión')}
+                            </p>
+                            {acc.isActive && (
+                              <div className="flex items-center gap-1.5 mt-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleChannel(acc, 'posEnabled')}
+                                  className={`px-2 py-0.5 rounded text-[10px] font-medium border transition-colors ${
+                                    posOn
+                                      ? 'bg-gold/15 border-gold/35 text-gold'
+                                      : 'bg-white/5 border-ivory/10 text-ivory/40'
+                                  }`}
+                                >
+                                  POS {posOn ? '✓' : '—'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleChannel(acc, 'onlineEnabled')}
+                                  className={`px-2 py-0.5 rounded text-[10px] font-medium border transition-colors ${
+                                    webOn
+                                      ? 'bg-gold/15 border-gold/35 text-gold'
+                                      : 'bg-white/5 border-ivory/10 text-ivory/40'
+                                  }`}
+                                >
+                                  Web / Tienda {webOn ? '✓' : '—'}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={busyId === acc.id}
+                              onClick={() => handleToggleActive(acc)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
+                                acc.isActive
+                                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25'
+                                  : 'bg-white/5 border-ivory/15 text-ivory/65 hover:text-ivory'
+                              }`}
+                              title={acc.isActive ? 'Pausar esta cuenta' : 'Activar esta cuenta (desactiva las demás del proveedor)'}
+                            >
+                              {acc.isActive ? <Check className="w-3 h-3" /> : <Power className="w-3 h-3" />}
+                              {acc.isActive ? 'Activa' : 'Activar'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === acc.id}
+                              onClick={() => handleDelete(acc)}
+                              className="p-1.5 text-ivory/35 hover:text-red-400 rounded-lg hover:bg-red-500/10"
+                              title="Eliminar cuenta"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-ivory/35 py-2 border-t border-ivory/10">
+                    Todavía no vinculaste ninguna cuenta de {p.name}.
+                  </p>
+                )}
+
+                {/* Acciones */}
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  {p.supportsOAuth ? (
+                    <button
+                      type="button"
+                      disabled={busyId === `oauth:${p.key}`}
+                      onClick={() => handleOAuthLogin(p)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold text-navy text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                    >
+                      {busyId === `oauth:${p.key}` ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      )}
+                      Iniciar sesión en {p.name}
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-ivory/40">Sin comisión bancaria</span>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => openAddModal(p)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-medium text-ivory/80"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Agregar cuenta
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
-      </div>
-    </motion.div>
+      )}
+
+      {/* Modal minimalista para agregar cuenta */}
+      {addProvider && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <form
+            onSubmit={handleCreateAccount}
+            className="bg-navy border border-ivory/15 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-ivory/10 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-ivory">Agregar cuenta · {addProvider.name}</h3>
+                <p className="text-[11px] text-ivory/45 mt-0.5">
+                  Podés cargar varias cuentas y alternar cuál está activa en 1 clic.
+                </p>
+              </div>
+              <button type="button" onClick={() => setAddProvider(null)} className="p-1.5 text-ivory/40 hover:text-ivory rounded-lg">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3">
+              <div>
+                <label className="block text-[11px] text-ivory/55 mb-1">Nombre de la cuenta *</label>
+                <input
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  required
+                  placeholder="Ej: Cuenta Titular / Caja 1 / Sucursal Centro"
+                  className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                />
+              </div>
+
+              {addProvider.key === 'BANK_TRANSFER' ? (
+                <>
+                  <div>
+                    <label className="block text-[11px] text-ivory/55 mb-1">Alias</label>
+                    <input
+                      value={alias}
+                      onChange={(e) => setAlias(e.target.value)}
+                      placeholder="mi.comercio.mp"
+                      className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs font-mono text-ivory outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] text-ivory/55 mb-1">CBU / CVU (opc.)</label>
+                      <input
+                        value={cbu}
+                        onChange={(e) => setCbu(e.target.value)}
+                        placeholder="22 dígitos"
+                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs font-mono text-ivory outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-ivory/55 mb-1">Titular (opc.)</label>
+                      <input
+                        value={holderName}
+                        onChange={(e) => setHolderName(e.target.value)}
+                        placeholder="Razón social / Nombre"
+                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                      />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-[11px] text-ivory/55 mb-1">Email o ID de comercio (opc.)</label>
+                    <input
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      placeholder="cuenta@comercio.com"
+                      className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-ivory/55 mb-1">Access Token / API Key (opc. · se guarda cifrado)</label>
+                    <input
+                      type="password"
+                      value={accessToken}
+                      onChange={(e) => setAccessToken(e.target.value)}
+                      placeholder="Pegá el token si ya lo tenés"
+                      className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs font-mono text-ivory outline-none"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="flex items-center gap-4 pt-1 text-xs text-ivory/75">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={posEnabled} onChange={(e) => setPosEnabled(e.target.checked)} className="accent-gold" />
+                  Habilitar en POS
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={onlineEnabled} onChange={(e) => setOnlineEnabled(e.target.checked)} className="accent-gold" />
+                  Habilitar en Tienda / Web
+                </label>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-ivory/10 flex justify-end gap-2">
+              <button type="button" onClick={() => setAddProvider(null)} className="px-4 py-2 text-xs text-ivory/55 hover:text-ivory">
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={saving || !label.trim()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold text-navy text-xs font-semibold hover:opacity-90 disabled:opacity-40"
+              >
+                {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Guardar y activar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
   );
 }

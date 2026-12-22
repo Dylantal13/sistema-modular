@@ -105,6 +105,7 @@ const NAV_ITEMS: NavItem[] = [
 
   // Facturación y Finanzas
   { href: '/billing',          label: 'Facturación ARCA', icon: FileText,      flag: 'hasBilling',          group: 'finanzas' },
+  { href: '/pagos',            label: 'Billeteras',       icon: CreditCard,    flag: null,                  adminOnly: true, group: 'finanzas' },
   { href: '/clientes',         label: 'Clientes',         icon: UserRound,     flag: 'hasCRM',              group: 'finanzas' },
   { href: '/abonos',           label: 'Abonos / Cuotas',  icon: CalendarCheck, flag: 'hasCRM',              moduleKey: 'mod:abonos', group: 'finanzas' },
   { href: '/cuenta-corriente', label: 'Cta. Corriente',   icon: CreditCard,    flag: 'hasCreditAccount',    adminOnly: true, group: 'finanzas' },

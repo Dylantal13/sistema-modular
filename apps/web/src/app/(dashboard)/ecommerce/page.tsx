@@ -444,7 +444,7 @@ export default function EcommercePage() {
         {/* Pestañas */}
         <div className="px-4 pt-2.5 border-b border-ivory/10 flex items-center gap-1.5 overflow-x-auto">
           {([
-            { id: 'delivery' as const, label: 'Envíos y Pagos', icon: Truck },
+            { id: 'delivery' as const, label: 'Envíos y Retiro', icon: Truck },
             { id: 'design' as const, label: 'Diseño', icon: Palette },
             { id: 'integrations' as const, label: `Integraciones${configs.length > 0 ? ` (${configs.length})` : ''}`, icon: Globe },
           ]).map((t) => {
@@ -923,32 +923,6 @@ export default function EcommercePage() {
                     )}
                   </div>
 
-                  {/* Pago QR Mercado Pago como tarjeta toggle clara */}
-                  <button
-                    type="button"
-                    onClick={() => setAllowMpOnline((v) => !v)}
-                    className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-2.5 ${
-                      allowMpOnline
-                        ? 'bg-sky-500/10 border-sky-500/45 text-ivory'
-                        : 'bg-navy/40 border-ivory/10 text-ivory/55 hover:border-ivory/25'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <QrCode className={`w-4 h-4 flex-shrink-0 ${allowMpOnline ? 'text-sky-400' : 'text-ivory/40'}`} />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold">Pago con QR Mercado Pago</p>
-                        <p className="text-[10px] opacity-65 truncate">Habilitar cobro online en el checkout</p>
-                      </div>
-                    </div>
-                    <span
-                      className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 border ${
-                        allowMpOnline ? 'bg-sky-400 border-sky-400 text-navy' : 'border-ivory/25'
-                      }`}
-                    >
-                      {allowMpOnline && <Check className="w-3 h-3 stroke-[3]" />}
-                    </span>
-                  </button>
-
                   <button
                     type="button"
                     onClick={handleSaveDelivery}
@@ -1254,7 +1228,7 @@ export default function EcommercePage() {
 
               <div className="rounded-xl bg-navy/50 border border-ivory/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-ivory/60">
                 <span>
-                  <strong className="text-ivory">Correos automatizados (Zippin / Envíopack):</strong> configuralos directamente desde la pestaña <strong>Envíos y Pagos</strong>.
+                  <strong className="text-ivory">Correos automatizados (Zippin / Envíopack):</strong> configuralos directamente desde la pestaña <strong>Envíos y Retiro</strong>.
                 </span>
               </div>
             </div>

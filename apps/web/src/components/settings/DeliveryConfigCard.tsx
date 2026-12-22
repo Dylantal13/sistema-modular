@@ -272,19 +272,8 @@ export default function DeliveryConfigCard() {
         )}
       </div>
 
-      {/* Pago QR Mercado Pago en tienda online + botón Guardar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-ivory/10">
-        <label className="flex items-center gap-2 text-xs text-ivory/80 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={allowMpOnline}
-            onChange={(e) => setAllowMpOnline(e.target.checked)}
-            className="w-4 h-4 rounded accent-gold cursor-pointer"
-          />
-          <QrCode className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
-          <span>Ofrecer pago con <strong>QR Mercado Pago</strong> en la tienda online (si tu cuenta MP está conectada)</span>
-        </label>
-
+      {/* Botón Guardar envíos (medios de pago se administran desde Billeteras) */}
+      <div className="flex items-center justify-end gap-3 pt-2 border-t border-ivory/10">
         <button
           type="button"
           onClick={handleSave}

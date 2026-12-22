@@ -53,6 +53,7 @@ import loyaltyRoutes from './routes/loyalty.routes';
 import shippingRoutes from './routes/shipping.routes';
 import priceListsRoutes from './routes/price-lists.routes';
 import vouchersRoutes from './routes/vouchers.routes';
+import walletsRoutes from './routes/wallets.routes';
 import { prisma } from './lib/prisma';
 import { authenticate } from './middleware/auth';
 import { gzipCompression } from './middleware/compression';
@@ -211,6 +212,7 @@ app.use('/api/loyalty',      loyaltyRoutes);
 app.use('/api/shipping',     shippingRoutes);
 app.use('/api/price-lists',  priceListsRoutes);
 app.use('/api/vouchers',     vouchersRoutes);
+app.use('/api/wallets',      walletsRoutes);
 
 // ── 404 handler ────────────────────────────────────────────────────────────
 app.use((_req, res) => {
