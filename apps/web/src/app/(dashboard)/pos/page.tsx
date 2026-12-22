@@ -7,7 +7,7 @@ import {
   Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import api from '@/lib/api';
@@ -155,6 +155,7 @@ const fmt = (n: number) =>
 
 export default function POSPage() {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, subscription, tenant } = useAuth();
   const appointmentsEnabled = Boolean(
     subscription?.hasAppointments && !(tenant?.disabledModules ?? []).includes('hasAppointments'),
@@ -373,6 +374,7 @@ export default function POSPage() {
   const [selectedCashRegisterId, setSelectedCashRegisterId] = useState<string | null>(null);
   const [tables, setTables] = useState<PosTableDTO[]>([]);
   const [selectedTableId, setSelectedTableId] = useState<string>('');
+  const [returnToTables, setReturnToTables] = useState(false);
   const [sendingToTable, setSendingToTable] = useState(false);
 
   // ── Integración POS → Pedidos y Facturación ARCA ───────────────────────
@@ -459,14 +461,20 @@ export default function POSPage() {
   }, [tablesEnabled]);
 
   useEffect(() => {
-    if (!tablesEnabled) return;
+    if (!tablesEnabled || pathname !== '/pos') return;
     loadTables();
     try {
       const sp = new URLSearchParams(window.location.search);
       const tid = sp.get('tableId');
-      if (tid) setSelectedTableId(tid);
+      const fromMesas = sp.get('from') === 'mesas';
+      if (tid) {
+        setSelectedTableId(tid);
+        setReturnToTables(fromMesas);
+      } else if (!fromMesas) {
+        setReturnToTables(false);
+      }
     } catch {}
-  }, [tablesEnabled, loadTables]);
+  }, [tablesEnabled, loadTables, pathname]);
 
   useRealtime(['table:updated', 'session:updated', 'kds:updated', 'sale:created'], () => {
     loadTables();
@@ -1116,11 +1124,15 @@ export default function POSPage() {
     }
   };
 
-  /** Envía los ítems del carrito a la mesa seleccionada y los manda al Monitor KDS (sin cobrar todavía) */
+  /** Envía los ítems del carrito a la mesa seleccionada y (si KDS está activo) los manda al Monitor Cocina */
   const handleSendCartToTable = async () => {
     if (!selectedTable || cart.length === 0) return;
     setSendingToTable(true);
     setSubmitError(null);
+    const kdsActive = Boolean(
+      subscription?.hasOnlineOrders &&
+      !(tenant?.disabledModules ?? []).includes('mod:pedidos'),
+    );
     try {
       let sessionId = selectedTable.activeSession?.id;
       if (!sessionId) {
@@ -1136,11 +1148,20 @@ export default function POSPage() {
           notes: notes.trim() || undefined,
         })),
       });
-      await api.post(`/tables/sessions/${sessionId}/send-kds`);
-      toast.success(`Pedido enviado a Mesa ${selectedTable.number} y Cocina (KDS)`);
+      if (kdsActive) {
+        await api.post(`/tables/sessions/${sessionId}/send-kds`);
+        toast.success(`Pedido enviado a Mesa ${selectedTable.number} y Cocina (KDS)`);
+      } else {
+        toast.success(`Pedido cargado en Mesa ${selectedTable.number}`);
+      }
       setCart([]);
       setNotes('');
       await loadTables();
+      if (returnToTables) {
+        setReturnToTables(false);
+        setSelectedTableId('');
+        router.push('/mesas');
+      }
     } catch (err: any) {
       const msg = err?.response?.data?.error ?? 'Error al enviar el pedido a la mesa';
       setSubmitError(msg);
@@ -1192,6 +1213,10 @@ export default function POSPage() {
       setCashReceived('');
       setSelectedTableId('');
       await Promise.all([loadTables(), loadCatalog()]);
+      if (returnToTables) {
+        setReturnToTables(false);
+        router.push('/mesas');
+      }
     } catch (err: any) {
       const msg = err?.response?.data?.error ?? 'Error al cobrar la mesa';
       setSubmitError(msg);

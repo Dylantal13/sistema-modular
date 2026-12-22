@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `feat(mesas/pos)` (08:42) — Panel de Mesas ultra minimalista (2 pestañas) conectado al POS y regreso automático al mapa
+- **Panel de Mesa (`TableSessionDrawer`) simplificado:** Reducido de 4 a **2 pestañas minimalistas** (*Comanda* y *Mesa*), eliminando el mini-POS y el cobro duplicado dentro del drawer. Desde el footer se accede en 1 clic a **"+ Agregar platos"** o **"Cobrar en POS"** (con todos los métodos de pago del POS, incluyendo Mercado Pago, Cliente/Puntos, ARCA y Ticket).
+- **Flujo POS → Mesas con KDS opcional:** Al llegar al POS desde `/mesas`, se detecta la mesa automáticamente incluso con Keep-Alive, `handleSendCartToTable` solo dispara al KDS si el módulo Pedidos (`mod:pedidos`) está activo (permitiendo operar con comanda en papel), y tanto al cargar platos como al cobrar la mesa devuelve automáticamente al mapa de **Mesas** (`/mesas`).
+- **Archivos:** `apps/web/src/components/tables/TableSessionDrawer.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(reposicion/employees)` (08:32) — Reposición funcional con stock mínimo, proveedores y WhatsApp + Empleados minimalista
 - **Reposición de Stock (`/pedidos-auto`) e Inventario:**
   - Migración `20261222083000_product_default_supplier`: campo opcional `Product.defaultSupplierId` vinculado a `Supplier`.
