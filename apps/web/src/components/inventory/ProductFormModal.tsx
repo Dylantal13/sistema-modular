@@ -1,0 +1,834 @@
+'use client';
+
+import { useState } from 'react';
+import dynamic from 'next/dynamic';
+import {
+  Package, Upload, Crop, Trash2, X, Plus, Loader2, Link2, Layers,
+} from 'lucide-react';
+import { isProtectedSystemTag } from '@/lib/product-tags';
+import { TagIcon } from '@/components/ui/ProductTagBadge';
+import { ACTION_BTN } from '@/lib/color-system';
+import {
+  computeDisplayPrice,
+  getCompatibleDisplayUnits,
+  getDefaultDisplayUnitForBase,
+  type DisplayWeightUnit,
+} from '@/lib/weight-display';
+import type { PriceListItem } from '@/components/inventory/PriceListsModal';
+import type { VariantDraft } from '@/components/inventory/ProductVariantsEditor';
+
+const ProductVariantsEditor = dynamic(
+  () => import('@/components/inventory/ProductVariantsEditor'),
+  { ssr: false },
+);
+
+export interface ProductFormState {
+  name: string;
+  sku: string;
+  barcode: string;
+  description: string;
+  imageUrl: string;
+  price: string;
+  costPrice: string;
+  stock: string;
+  minStock: string;
+  defaultSupplierId: string;
+  ivaRate: string;
+  categoryId: string;
+  extraCategoryIds: string[];
+  menuTags: string[];
+  isPromo: boolean;
+  isService: boolean;
+  isInternalSupply: boolean;
+  showInMenu: boolean;
+  durationMin: string;
+  hasVariants: boolean;
+  variants: VariantDraft[];
+  priceOverrides: Record<string, string>;
+  sellByWeight: boolean;
+  unit: string;
+  scalePlu: string;
+  priceDisplayQty: string;
+  priceDisplayUnit: DisplayWeightUnit;
+  currency: 'ARS' | 'USD' | 'EUR';
+}
+
+interface Props {
+  editMode: boolean;
+  singularLabel: string;
+  isGastroSuppliesOnly: boolean;
+  isAdmin: boolean;
+  tenant: any;
+  form: ProductFormState;
+  setForm: React.Dispatch<React.SetStateAction<ProductFormState>>;
+  categories: Array<{ id: string; name: string }>;
+  suppliers: Array<{ id: string; name: string }>;
+  priceLists: PriceListItem[];
+  availableTags: string[];
+  newTagInput: string;
+  setNewTagInput: (v: string) => void;
+  savingTags: boolean;
+  onAddCustomTag: () => void;
+  onRemoveCustomTag: (tag: string) => void;
+  onPhotoUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onOpenCrop: (src: string) => void;
+  onOpenCategories: () => void;
+  onOpenPriceLists: () => void;
+  onDelete?: () => void;
+  onSave: () => void;
+  onClose: () => void;
+  saving: boolean;
+  formError: string | null;
+}
+
+const fmt = (n: number) =>
+  new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
+
+export default function ProductFormModal({
+  editMode,
+  singularLabel,
+  isGastroSuppliesOnly,
+  isAdmin,
+  tenant,
+  form,
+  setForm,
+  categories,
+  suppliers,
+  priceLists,
+  availableTags,
+  newTagInput,
+  setNewTagInput,
+  savingTags,
+  onAddCustomTag,
+  onRemoveCustomTag,
+  onPhotoUpload,
+  onOpenCrop,
+  onOpenCategories,
+  onOpenPriceLists,
+  onDelete,
+  onSave,
+  onClose,
+  saving,
+  formError,
+}: Props) {
+  const [tab, setTab] = useState<'basic' | 'pricing' | 'variants'>('basic');
+  const [showUrlField, setShowUrlField] = useState(
+    Boolean(form.imageUrl && !form.imageUrl.startsWith('data:')),
+  );
+
+  // Modo unificado: 'PRODUCT' | 'SERVICE' | 'INTERNAL'
+  const itemMode: 'PRODUCT' | 'SERVICE' | 'INTERNAL' = isGastroSuppliesOnly || form.isInternalSupply
+    ? 'INTERNAL'
+    : form.isService
+      ? 'SERVICE'
+      : 'PRODUCT';
+
+  const setItemMode = (mode: 'PRODUCT' | 'SERVICE' | 'INTERNAL') => {
+    if (mode === 'PRODUCT') {
+      setForm((f) => ({ ...f, isService: false, isInternalSupply: false }));
+    } else if (mode === 'SERVICE') {
+      setForm((f) => ({ ...f, isService: true, isInternalSupply: false, hasVariants: false }));
+      if (tab === 'variants') setTab('basic');
+    } else {
+      setForm((f) => ({ ...f, isService: false, isInternalSupply: true, showInMenu: false }));
+    }
+  };
+
+  const priceNum = parseFloat(form.price);
+  const costNum = parseFloat(form.costPrice);
+  const marginPct =
+    Number.isFinite(priceNum) && priceNum > 0 && Number.isFinite(costNum) && costNum > 0
+      ? Math.round(((priceNum - costNum) / costNum) * 100)
+      : null;
+
+  const variantStockSum = form.hasVariants && form.variants.length > 0
+    ? form.variants.reduce((acc, v) => acc + (parseInt(v.stock) || 0), 0)
+    : null;
+
+  const titleLabel = itemMode === 'SERVICE'
+    ? (editMode ? 'Editar servicio' : 'Nuevo servicio')
+    : itemMode === 'INTERNAL'
+      ? (editMode ? 'Editar insumo' : 'Nuevo insumo')
+      : (editMode ? `Editar ${singularLabel.toLowerCase()}` : `Nuevo ${singularLabel.toLowerCase()}`);
+
+  const modeHint = itemMode === 'INTERNAL'
+    ? 'Uso interno (compras y recetas). No se muestra en POS ni Tienda.'
+    : itemMode === 'SERVICE'
+      ? 'Sin stock físico. Se sincroniza automáticamente con Turnos y Reservas.'
+      : 'Visible en POS y Tienda Online mientras tenga stock.';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+      <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={onClose} />
+
+      <div className="relative w-full max-w-2xl max-h-[92vh] flex flex-col bg-navy border border-ivory/15 rounded-2xl shadow-2xl shadow-black/60 overflow-hidden">
+        {/* Header limpio */}
+        <div className="px-5 pt-4 pb-3 border-b border-ivory/10 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-base font-semibold text-ivory leading-tight">{titleLabel}</h3>
+              <p className="text-[11px] text-ivory/45 mt-0.5">{modeHint}</p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 text-ivory/40 hover:text-ivory hover:bg-white/5 rounded-lg transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Switcher único de tipo + Pestañas minimalistas en una fila ordenada */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {!isGastroSuppliesOnly && (
+              <div className="inline-flex rounded-xl bg-white/[0.04] border border-ivory/10 p-0.5">
+                {([
+                  { key: 'PRODUCT',  label: 'Producto' },
+                  { key: 'SERVICE',  label: 'Servicio' },
+                  { key: 'INTERNAL', label: 'Insumo interno' },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setItemMode(opt.key)}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                      itemMode === opt.key
+                        ? 'bg-gold text-navy font-semibold'
+                        : 'text-ivory/55 hover:text-ivory'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center gap-4 border-b border-transparent">
+              {([
+                { key: 'basic' as const,    label: 'Básico', show: true },
+                { key: 'pricing' as const,  label: 'Precios y Reposición', show: true },
+                {
+                  key: 'variants' as const,
+                  label: `Variantes${form.hasVariants && form.variants.length > 0 ? ` (${form.variants.length})` : ''}`,
+                  show: itemMode !== 'SERVICE',
+                },
+              ]).filter((t) => t.show).map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTab(t.key)}
+                  className={`pb-1 text-xs font-medium border-b-2 transition-colors ${
+                    tab === t.key
+                      ? 'border-gold text-ivory'
+                      : 'border-transparent text-ivory/45 hover:text-ivory/80'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Body scrolleable limpio */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          {tab === 'basic' && (
+            <>
+              {/* Fila 1: Foto compacta + Nombre + SKU / Cód. barras */}
+              <div className="flex flex-col sm:flex-row gap-3.5 items-start">
+                <div className="flex sm:flex-col items-center gap-2 shrink-0">
+                  <div className="w-20 h-20 rounded-xl bg-navy-light border border-ivory/15 overflow-hidden flex items-center justify-center relative group">
+                    {form.imageUrl ? (
+                      <>
+                        <img src={form.imageUrl} alt="Foto" className="w-full h-full object-cover" />
+                        <div className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenCrop(form.imageUrl)}
+                            className="p-1 rounded-md bg-white/15 text-white hover:bg-white/25"
+                            title="Recortar"
+                          >
+                            <Crop className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setForm((f) => ({ ...f, imageUrl: '' }))}
+                            className="p-1 rounded-md bg-red-500/70 text-white hover:bg-red-500"
+                            title="Quitar foto"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <Package className="w-6 h-6 text-ivory/25" />
+                    )}
+                  </div>
+                  <div className="flex sm:flex-col items-center gap-1">
+                    <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-medium text-ivory/80 cursor-pointer transition-colors">
+                      <Upload className="w-3 h-3 text-gold" /> Subir
+                      <input type="file" accept="image/*" onChange={onPhotoUpload} className="hidden" />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowUrlField((v) => !v)}
+                      className="inline-flex items-center gap-1 text-[10px] text-ivory/40 hover:text-ivory/75"
+                    >
+                      <Link2 className="w-2.5 h-2.5" /> {showUrlField ? 'Ocultar URL' : 'Pegar URL'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex-1 w-full space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-ivory/55 mb-1">Nombre *</label>
+                    <input
+                      value={form.name}
+                      onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                      placeholder={itemMode === 'SERVICE' ? 'Ej: Corte + Lavado / Service técnico' : 'Ej: Amoladora Angular 115mm'}
+                      className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 outline-none transition-colors"
+                    />
+                  </div>
+                  {itemMode !== 'SERVICE' && (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-medium text-ivory/55 mb-1">SKU <span className="text-ivory/30">(opc.)</span></label>
+                        <input
+                          value={form.sku}
+                          onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))}
+                          placeholder="PROD-001"
+                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-xs rounded-xl px-3 py-2 outline-none transition-colors"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-ivory/55 mb-1">Código de barras <span className="text-ivory/30">(opc.)</span></label>
+                        <input
+                          value={form.barcode}
+                          onChange={(e) => setForm((f) => ({ ...f, barcode: e.target.value }))}
+                          placeholder="EAN-13 / UPC"
+                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-xs font-mono rounded-xl px-3 py-2 outline-none transition-colors"
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {showUrlField && (
+                    <input
+                      value={form.imageUrl.startsWith('data:') ? '' : form.imageUrl}
+                      onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))}
+                      placeholder="https://... (URL de imagen)"
+                      className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-xs rounded-xl px-3 py-1.5 outline-none"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Fila 2: Grilla balanceada de Precio · Costo · Stock · Stock mínimo (sin huecos) */}
+              <div className={`grid grid-cols-2 ${itemMode === 'SERVICE' ? 'sm:grid-cols-3' : itemMode === 'INTERNAL' ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-2.5`}>
+                {itemMode !== 'INTERNAL' && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-medium text-ivory/55">
+                        {form.sellByWeight ? `Precio / ${form.unit}` : 'Precio *'}
+                      </label>
+                      {tenant?.multiCurrencyEnabled && (
+                        <div className="inline-flex rounded bg-white/5 p-0.5">
+                          {(['ARS', 'USD', 'EUR'] as const).map((cur) => (
+                            <button
+                              key={cur}
+                              type="button"
+                              onClick={() => setForm((f) => ({ ...f, currency: cur }))}
+                              className={`px-1 rounded text-[9px] font-bold ${
+                                form.currency === cur ? 'bg-gold text-navy' : 'text-ivory/45'
+                              }`}
+                            >
+                              {cur}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/35 text-xs">
+                        {form.currency === 'EUR' ? '€' : '$'}
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={form.price}
+                        onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+                        placeholder="0"
+                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-7 pr-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-medium text-ivory/55">Costo</label>
+                    {marginPct !== null && itemMode !== 'INTERNAL' && (
+                      <span className={`text-[10px] font-semibold tabular-nums ${marginPct >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                        {marginPct >= 0 ? `+${marginPct}%` : `${marginPct}%`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/35 text-xs">$</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={form.costPrice}
+                      onChange={(e) => setForm((f) => ({ ...f, costPrice: e.target.value }))}
+                      placeholder="Opc."
+                      className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-7 pr-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                  </div>
+                </div>
+
+                {itemMode === 'SERVICE' ? (
+                  <div>
+                    <label className="block text-[11px] font-medium text-ivory/55 mb-1">Duración (min)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={form.durationMin}
+                      onChange={(e) => setForm((f) => ({ ...f, durationMin: e.target.value }))}
+                      placeholder="Ej: 45"
+                      className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-[11px] font-medium text-ivory/55 mb-1">
+                        {variantStockSum !== null ? 'Stock (variantes)' : 'Stock'}
+                      </label>
+                      {variantStockSum !== null ? (
+                        <button
+                          type="button"
+                          onClick={() => setTab('variants')}
+                          className="w-full text-left bg-white/[0.04] border border-ivory/15 hover:border-gold/40 text-ivory/80 text-sm tabular-nums rounded-xl px-3 py-2 transition-colors"
+                          title="Editá el stock desde la pestaña Variantes"
+                        >
+                          {variantStockSum} u.
+                        </button>
+                      ) : (
+                        <input
+                          type="number"
+                          min={0}
+                          value={form.stock}
+                          onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
+                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-sm tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-ivory/55 mb-1" title="Avisa cuando el stock cae por debajo">
+                        Stock mínimo
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={form.minStock}
+                        onChange={(e) => setForm((f) => ({ ...f, minStock: e.target.value }))}
+                        placeholder="0"
+                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Fila 3: Categorías */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-[11px] font-medium text-ivory/55">Categorías</label>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={onOpenCategories}
+                      className="text-[11px] font-medium text-gold hover:underline"
+                    >
+                      + Nueva
+                    </button>
+                  )}
+                </div>
+                {categories.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={onOpenCategories}
+                    className="w-full py-2 px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-dashed border-ivory/20 text-ivory/60 text-xs flex items-center justify-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-gold" /> Crear primera categoría
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {categories.map((c) => {
+                      const isPrimary = form.categoryId === c.id;
+                      const isExtra = form.extraCategoryIds.includes(c.id);
+                      const selected = isPrimary || isExtra;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setForm((f) => {
+                              if (selected) {
+                                if (isPrimary) {
+                                  const [nextPrimary, ...rest] = f.extraCategoryIds;
+                                  return { ...f, categoryId: nextPrimary ?? '', extraCategoryIds: rest };
+                                }
+                                return { ...f, extraCategoryIds: f.extraCategoryIds.filter((id) => id !== c.id) };
+                              }
+                              if (!f.categoryId) return { ...f, categoryId: c.id };
+                              return { ...f, extraCategoryIds: [...f.extraCategoryIds, c.id] };
+                            });
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                            selected
+                              ? 'bg-gold text-navy border-gold font-semibold'
+                              : 'bg-white/[0.03] text-ivory/65 border-ivory/15 hover:border-ivory/35'
+                          }`}
+                        >
+                          {c.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Fila 4: Etiquetas sobrias (la X solo en hover para no confundir selección) */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="text-[11px] font-medium text-ivory/55">Etiquetas</label>
+                  <div className="flex items-center gap-1">
+                    <input
+                      value={newTagInput}
+                      onChange={(e) => setNewTagInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          onAddCustomTag();
+                        }
+                      }}
+                      maxLength={30}
+                      placeholder="Nueva etiqueta..."
+                      className="w-32 bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-2 py-1 text-[11px] text-ivory placeholder-ivory/30 outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingTags || !newTagInput.trim()}
+                      onClick={onAddCustomTag}
+                      className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-medium text-ivory/75 disabled:opacity-35"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {availableTags.map((tag) => {
+                    const active = form.menuTags.includes(tag);
+                    const isProtected = isProtectedSystemTag(tag);
+                    return (
+                      <span
+                        key={tag}
+                        className={`group inline-flex items-center gap-1 py-1 px-2.5 rounded-full text-xs border transition-colors ${
+                          active
+                            ? 'bg-gold/15 text-gold border-gold/50 font-semibold'
+                            : 'bg-white/[0.03] text-ivory/60 border-ivory/15 hover:border-ivory/30'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm((f) => ({
+                              ...f,
+                              menuTags: active ? f.menuTags.filter((t) => t !== tag) : [...f.menuTags, tag],
+                            }))
+                          }
+                          className="inline-flex items-center gap-1"
+                        >
+                          <TagIcon tag={tag} className="w-3 h-3 shrink-0" />
+                          {tag}
+                        </button>
+                        {!isProtected && (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveCustomTag(tag)}
+                            title={`Eliminar etiqueta "${tag}"`}
+                            className="hidden group-hover:inline-flex p-0.5 rounded-full hover:bg-black/25 opacity-70 hover:opacity-100"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Fila 5: Descripción + Destacar */}
+              <div className="space-y-2">
+                <textarea
+                  value={form.description}
+                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                  rows={2}
+                  placeholder="Descripción opcional (visible en Tienda Online / Carta)..."
+                  className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-xs rounded-xl px-3 py-2 outline-none resize-none"
+                />
+                {itemMode !== 'INTERNAL' && (
+                  <label className="inline-flex items-center gap-2 text-xs text-ivory/70 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={form.isPromo}
+                      onChange={(e) => setForm((f) => ({ ...f, isPromo: e.target.checked }))}
+                      className="accent-gold rounded"
+                    />
+                    Destacar en promociones / Tienda Online
+                  </label>
+                )}
+              </div>
+            </>
+          )}
+
+          {tab === 'pricing' && (
+            <div className="space-y-4">
+              {/* IVA y Proveedor habitual */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-ivory/55 mb-1">Alícuota IVA</label>
+                  <select
+                    value={form.ivaRate}
+                    onChange={(e) => setForm((f) => ({ ...f, ivaRate: e.target.value }))}
+                    className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2 outline-none"
+                  >
+                    <option value="IVA_21">21% (General)</option>
+                    <option value="IVA_105">10,5% (Reducida)</option>
+                    <option value="IVA_27">27% (Servicios públicos)</option>
+                    <option value="IVA_0">0% (Exento / No gravado)</option>
+                  </select>
+                </div>
+                {itemMode !== 'SERVICE' && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-ivory/55 mb-1">Proveedor habitual</label>
+                    <select
+                      value={form.defaultSupplierId}
+                      onChange={(e) => setForm((f) => ({ ...f, defaultSupplierId: e.target.value }))}
+                      className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2 outline-none"
+                    >
+                      <option value="">Sin proveedor asignado</option>
+                      {suppliers.map((s) => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {/* Listas de precios */}
+              {itemMode !== 'INTERNAL' && (
+                <div className="rounded-xl border border-ivory/10 p-3.5 space-y-2.5 bg-white/[0.02]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-ivory">Listas de precios</p>
+                      <p className="text-[11px] text-ivory/45">
+                        Si dejás vacío, se calcula automáticamente con el % de la lista.
+                      </p>
+                    </div>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={onOpenPriceLists}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-gold hover:underline shrink-0"
+                      >
+                        <Layers className="w-3 h-3" /> Administrar listas
+                      </button>
+                    )}
+                  </div>
+
+                  {priceLists.length === 0 ? (
+                    <p className="text-[11px] text-ivory/40 py-2">
+                      Todavía no tenés listas creadas (ej: Efectivo -10%, Mayorista). Podés crearlas desde “Administrar listas”.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-ivory/10">
+                      {priceLists.map((pl) => {
+                        const pct = Number(pl.adjustmentPct || 0);
+                        const autoPrice = Number.isFinite(priceNum) && priceNum > 0
+                          ? Math.round(priceNum * (1 + pct / 100) * 100) / 100
+                          : null;
+                        return (
+                          <div key={pl.id} className="py-2 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <span className="text-xs font-medium text-ivory">{pl.name}</span>
+                              <span className="ml-2 text-[11px] text-ivory/45 tabular-nums">
+                                ({pct > 0 ? `+${pct}%` : pct < 0 ? `${pct}%` : 'base'}
+                                {autoPrice !== null ? ` · auto ${fmt(autoPrice)}` : ''})
+                              </span>
+                            </div>
+                            <div className="relative w-28 shrink-0">
+                              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-ivory/35">$</span>
+                              <input
+                                type="number"
+                                min={0}
+                                step="any"
+                                value={form.priceOverrides[pl.id] ?? ''}
+                                onChange={(e) =>
+                                  setForm((f) => ({
+                                    ...f,
+                                    priceOverrides: { ...f.priceOverrides, [pl.id]: e.target.value },
+                                  }))
+                                }
+                                placeholder={autoPrice !== null ? String(autoPrice) : 'Auto'}
+                                className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg pl-6 pr-2 py-1 text-xs tabular-nums text-ivory placeholder-ivory/30 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Venta por peso / balanza (solo si está habilitada en el comercio) */}
+              {tenant?.weighingScaleEnabled && itemMode === 'PRODUCT' && (
+                <div className="rounded-xl border border-ivory/10 p-3.5 space-y-2.5 bg-white/[0.02]">
+                  <label className="flex items-center justify-between gap-2 text-xs font-medium text-ivory cursor-pointer">
+                    <span>Venta por peso / fracción (balanza)</span>
+                    <input
+                      type="checkbox"
+                      checked={form.sellByWeight}
+                      onChange={(e) =>
+                        setForm((f) => ({
+                          ...f,
+                          sellByWeight: e.target.checked,
+                          unit: e.target.checked && f.unit === 'u' ? 'kg' : f.unit,
+                        }))
+                      }
+                      className="w-4 h-4 accent-gold cursor-pointer"
+                    />
+                  </label>
+                  {form.sellByWeight && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-ivory/10">
+                      <div>
+                        <label className="block text-[10px] text-ivory/50 mb-1">Unidad base</label>
+                        <select
+                          value={form.unit}
+                          onChange={(e) => {
+                            const nextUnit = e.target.value;
+                            const compat = getCompatibleDisplayUnits(nextUnit);
+                            setForm((f) => ({
+                              ...f,
+                              unit: nextUnit,
+                              priceDisplayUnit: compat.some((c) => c.value === f.priceDisplayUnit)
+                                ? f.priceDisplayUnit
+                                : getDefaultDisplayUnitForBase(nextUnit),
+                            }));
+                          }}
+                          className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                        >
+                          <option value="kg">kg</option>
+                          <option value="g">g</option>
+                          <option value="lt">lt</option>
+                          <option value="m">m</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-ivory/50 mb-1">PLU (5 díg.)</label>
+                        <input
+                          value={form.scalePlu}
+                          onChange={(e) => setForm((f) => ({ ...f, scalePlu: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
+                          placeholder="00123"
+                          className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs font-mono text-ivory outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-ivory/50 mb-1">Mostrar por</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={form.priceDisplayQty}
+                          onChange={(e) => setForm((f) => ({ ...f, priceDisplayQty: e.target.value }))}
+                          placeholder="100"
+                          className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-ivory/50 mb-1">Unidad vista</label>
+                        <select
+                          value={form.priceDisplayUnit}
+                          onChange={(e) => setForm((f) => ({ ...f, priceDisplayUnit: e.target.value as DisplayWeightUnit }))}
+                          className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                        >
+                          {getCompatibleDisplayUnits(form.unit).map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      {Number.isFinite(priceNum) && priceNum > 0 && form.priceDisplayQty && (
+                        <div className="col-span-full text-[11px] text-gold tabular-nums">
+                          Vista en carta: {fmt(computeDisplayPrice(priceNum, form.unit, form.priceDisplayQty, form.priceDisplayUnit).displayPrice)} / {computeDisplayPrice(priceNum, form.unit, form.priceDisplayQty, form.priceDisplayUnit).unitLabel}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'variants' && itemMode !== 'SERVICE' && (
+            <ProductVariantsEditor
+              enabled={form.hasVariants}
+              variants={form.variants}
+              basePrice={form.price}
+              onChange={(enabled, variants) => setForm((f) => ({ ...f, hasVariants: enabled, variants }))}
+            />
+          )}
+
+          {formError && (
+            <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{formError}</p>
+          )}
+        </div>
+
+        {/* Footer limpio */}
+        <div className="px-5 py-3.5 border-t border-ivory/10 flex items-center justify-between gap-2.5 bg-white/[0.01]">
+          <div>
+            {editMode && onDelete && (
+              <button
+                type="button"
+                onClick={onDelete}
+                className="px-3 py-2 text-xs font-medium text-red-400 hover:bg-red-500/10 rounded-xl transition-colors inline-flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Eliminar
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-xs font-medium text-ivory/65 hover:text-ivory bg-white/5 hover:bg-white/10 border border-ivory/15 rounded-xl transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={onSave}
+              disabled={saving}
+              className={`flex items-center justify-center gap-1.5 px-5 py-2 text-xs font-semibold disabled:opacity-50 rounded-xl transition-colors ${ACTION_BTN.primary}`}
+            >
+              {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {saving ? 'Guardando...' : editMode ? 'Guardar cambios' : 'Crear'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

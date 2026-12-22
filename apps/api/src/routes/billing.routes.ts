@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
+import { buildIvaDigitalExport } from '../services/iva-digital.service';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
@@ -851,6 +852,24 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('[FiscalSummary GET]', err);
     res.status(500).json({ error: 'Error al calcular posición fiscal' });
+  }
+});
+
+// GET /api/billing/iva-digital?month=YYYY-MM&type=ventas|compras
+router.get('/iva-digital', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const now = new Date();
+    const fallbackMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month ?? ''))
+      ? String(req.query.month)
+      : fallbackMonth;
+    const type = String(req.query.type ?? 'ventas').toLowerCase() === 'compras' ? 'compras' : 'ventas';
+    const result = await buildIvaDigitalExport(tenantId, month, type);
+    res.json(result);
+  } catch (err) {
+    console.error('[IvaDigital GET]', err);
+    res.status(500).json({ error: 'Error al generar el Libro IVA Digital' });
   }
 });
 

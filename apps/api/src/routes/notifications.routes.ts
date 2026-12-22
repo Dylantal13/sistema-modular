@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
+import { getTenantOperationalAlerts } from '../services/health-alerts.service';
 
 const router = Router();
 router.use(authenticate);
@@ -17,6 +18,18 @@ export const NOTIFICATION_EVENTS = [
   'cash_drawer_open',
   'daily_summary',
 ] as const;
+
+// GET /api/notifications/health-alerts — Alertas operativas proactivas (WhatsApp, ARCA, Proveedores)
+router.get('/health-alerts', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const alerts = await getTenantOperationalAlerts(tenantId);
+    res.json(alerts);
+  } catch (err) {
+    console.error('[HealthAlerts GET]', err);
+    res.status(500).json({ error: 'Error al consultar alertas operativas' });
+  }
+});
 
 // GET /api/notifications/rules
 router.get('/rules', async (req: Request, res: Response) => {

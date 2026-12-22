@@ -12,6 +12,7 @@ import { clsx } from 'clsx';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import FiscalPositionPanel from '@/components/billing/FiscalPositionPanel';
+import IvaDigitalExportModal from '@/components/billing/IvaDigitalExportModal';
 import {
   resolveTicketSettings,
   saveInvoicePdfToFolder,
@@ -367,6 +368,7 @@ function printDoc(sale: Sale, doc: SaleDocument, tenantName: string) {
 export default function BillingPage() {
   const { subscription, tenant } = useAuth();
   const [billingTab, setBillingTab] = useState<'docs' | 'fiscal' | 'config'>('docs');
+  const [ivaExportOpen, setIvaExportOpen] = useState(false);
 
   // ── Remote data ───────────────────────────────────────────────────────
   const [result,    setResult]    = useState<SalesResponse | null>(null);
@@ -615,15 +617,24 @@ export default function BillingPage() {
             Comprobantes ARCA/AFIP, posición mensual de IVA, Ingresos Brutos y Libro IVA
           </p>
         </div>
-        {billingTab === 'docs' && (
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => load(page)}
-            className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors"
-            title="Actualizar"
+            type="button"
+            onClick={() => setIvaExportOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-medium text-ivory/80 hover:text-ivory transition-colors"
           >
-            <RefreshCw className="w-4 h-4" />
+            <FileDown className="w-3.5 h-3.5 text-gold" /> Libro IVA Digital (.txt / Excel)
           </button>
-        )}
+          {billingTab === 'docs' && (
+            <button
+              onClick={() => load(page)}
+              className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors"
+              title="Actualizar"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* ── 3 Pestañas unificadas ──────────────────────────────── */}
@@ -1089,6 +1100,9 @@ export default function BillingPage() {
         </div>
       )}
       </>)}
+      {ivaExportOpen && (
+        <IvaDigitalExportModal onClose={() => setIvaExportOpen(false)} />
+      )}
     </div>
   );
 }

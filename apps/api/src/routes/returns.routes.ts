@@ -5,21 +5,25 @@ import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { requirePermission } from '../lib/permissions';
 import { restoreProductStockTx } from '../lib/menu-stock';
+import { generateVoucherCode } from './vouchers.routes';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
 
 const itemSchema = z.object({
   productId: z.string().cuid(),
+  variantId: z.string().cuid().optional().nullable(),
   quantity:  z.number().int().positive(),
   unitPrice: z.number().positive(),
 });
 
 const createSchema = z.object({
-  saleId:  z.string().cuid().optional(),
-  reason:  z.enum(['DEFECTIVE', 'WRONG_ITEM', 'CUSTOMER_CHANGE', 'OTHER']).default('OTHER'),
-  notes:   z.string().optional(),
-  items:   z.array(itemSchema).min(1),
+  saleId:             z.string().cuid().optional(),
+  reason:             z.enum(['DEFECTIVE', 'WRONG_ITEM', 'CUSTOMER_CHANGE', 'OTHER']).default('OTHER'),
+  refundDestination:  z.enum(['CASH', 'VOUCHER']).optional().default('CASH'),
+  voucherExpiresDays: z.number().int().positive().max(3650).optional(),
+  notes:              z.string().optional(),
+  items:              z.array(itemSchema).min(1),
 });
 
 // GET /api/returns
@@ -111,25 +115,62 @@ router.post('/', requirePermission('void_item'), async (req: Request, res: Respo
     const resolvedItems = data.items.map((item) => {
       const serverPrice = saleItemMap.get(item.productId)?.unitPrice ?? prodPriceMap.get(item.productId)!;
       const subtotal = Math.round(serverPrice * item.quantity * 100) / 100;
-      return { productId: item.productId, quantity: item.quantity, unitPrice: serverPrice, subtotal };
+      return {
+        productId: item.productId,
+        ...(item.variantId ? { variantId: item.variantId } : {}),
+        quantity: item.quantity,
+        unitPrice: serverPrice,
+        subtotal,
+      };
     });
     const refundAmount = resolvedItems.reduce((a, b) => a + b.subtotal, 0);
 
-    const returnRecord = await prisma.$transaction(async (tx) => {
+    const { created: returnRecord, emittedVoucher } = await prisma.$transaction(async (tx) => {
+      for (const ri of resolvedItems) {
+        if (ri.variantId) {
+          await tx.productVariant.updateMany({
+            where: { id: ri.variantId, tenantId, productId: ri.productId },
+            data: { stock: { increment: ri.quantity } },
+          });
+        }
+      }
       await restoreProductStockTx(
         tx,
         tenantId,
         resolvedItems.map((i) => ({ productId: i.productId, quantity: i.quantity })),
       );
 
+      let emittedVoucher: { id: string; code: string; balance: number } | null = null;
+      if (data.refundDestination === 'VOUCHER' && refundAmount > 0) {
+        const code = generateVoucherCode('RETURN_CREDIT');
+        const expiresAt = data.voucherExpiresDays
+          ? new Date(Date.now() + data.voucherExpiresDays * 86_400_000)
+          : null;
+        const v = await tx.storeVoucher.create({
+          data: {
+            tenantId,
+            code,
+            type: 'RETURN_CREDIT',
+            initialAmount: refundAmount,
+            balance: refundAmount,
+            notes: data.notes ? `Devolución: ${data.notes}` : 'Crédito por devolución',
+            expiresAt,
+            createdById: userId,
+          },
+        });
+        emittedVoucher = { id: v.id, code: v.code, balance: Number(v.balance) };
+      }
+
       const created = await tx.return.create({
         data: {
           tenantId,
           userId,
-          saleId:       data.saleId || null,
-          reason:       data.reason,
+          saleId:            data.saleId || null,
+          reason:            data.reason,
           refundAmount,
-          notes:        data.notes,
+          refundDestination: data.refundDestination,
+          voucherId:         emittedVoucher?.id ?? null,
+          notes:             data.notes,
           items: {
             create: resolvedItems,
           },
@@ -140,7 +181,14 @@ router.post('/', requirePermission('void_item'), async (req: Request, res: Respo
         },
       });
 
-      if (salePaymentMethod === 'CASH' && refundAmount > 0) {
+      if (emittedVoucher) {
+        await tx.storeVoucher.update({
+          where: { id: emittedVoucher.id },
+          data: { originReturnId: created.id },
+        });
+      }
+
+      if (data.refundDestination === 'CASH' && salePaymentMethod === 'CASH' && refundAmount > 0) {
         const openReg = await tx.cashRegister.findFirst({
           where: { tenantId, status: 'OPEN' },
           orderBy: { openedAt: 'desc' },
@@ -158,7 +206,7 @@ router.post('/', requirePermission('void_item'), async (req: Request, res: Respo
         }
       }
 
-      return created;
+      return { created, emittedVoucher };
     });
 
     await prisma.auditLog.create({
@@ -168,12 +216,19 @@ router.post('/', requirePermission('void_item'), async (req: Request, res: Respo
         action: 'CREATE',
         entity: 'Return',
         entityId: returnRecord.id,
-        newValues: { saleId: data.saleId ?? null, refundAmount, itemCount: resolvedItems.length, reason: data.reason },
+        newValues: {
+          saleId: data.saleId ?? null,
+          refundAmount,
+          refundDestination: data.refundDestination,
+          voucherCode: emittedVoucher?.code ?? null,
+          itemCount: resolvedItems.length,
+          reason: data.reason,
+        },
         ipAddress: req.ip,
       },
     });
 
-    res.status(201).json(returnRecord);
+    res.status(201).json({ ...returnRecord, emittedVoucher });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }
     if (err instanceof Error) { res.status(400).json({ error: err.message }); return; }

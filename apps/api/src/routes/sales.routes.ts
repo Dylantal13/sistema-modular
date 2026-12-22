@@ -44,6 +44,7 @@ router.use(authenticate, tenantGuard);
 
 const saleItemSchema = z.object({
   productId: z.string().cuid(),
+  variantId: z.string().cuid().optional().nullable(),
   quantity: z.number().int().positive(),
   weightQuantity: z.number().positive().optional(),
   selectedModifiers: z.array(z.object({
@@ -66,6 +67,8 @@ const createSaleSchema = z.object({
   sendToOrders: z.boolean().optional(),
   clientId: z.string().optional().nullable(),
   redeemRewardId: z.string().optional().nullable(),
+  priceListId: z.string().cuid().optional().nullable(),
+  voucherCode: z.string().trim().max(40).optional().nullable(),
 });
 
 const saleWhereClause = (tenantId: string) => ({
@@ -169,6 +172,10 @@ router.post('/', async (req: Request, res: Response) => {
     const productIds = Array.from(new Set(body.items.map((i) => i.productId)));
     const products = await prisma.product.findMany({
       where: { id: { in: productIds }, tenantId, isActive: true, deletedAt: null },
+      include: {
+        variants: { where: { isActive: true } },
+        priceEntries: body.priceListId ? { where: { priceListId: body.priceListId } } : false,
+      },
     });
 
     if (products.length !== productIds.length) {
@@ -176,18 +183,42 @@ router.post('/', async (req: Request, res: Response) => {
       return;
     }
 
+    const activePriceList = body.priceListId
+      ? await prisma.priceList.findFirst({ where: { id: body.priceListId, tenantId, isActive: true } })
+      : null;
+
     let subtotalSum = 0;
     const itemsData = body.items.map((item) => {
       const product = products.find((p) => p.id === item.productId)!;
+      const variant = item.variantId
+        ? product.variants.find((v) => v.id === item.variantId)
+        : undefined;
+      if (item.variantId && !variant) {
+        throw new StockValidationError(`Variante no encontrada para "${product.name}"`);
+      }
       const modDelta = resolvePosModifierDelta((product as any).modifierGroups, item.selectedModifiers);
+      let resolvedBasePrice = variant?.price !== null && variant?.price !== undefined
+        ? Number(variant.price)
+        : Number(product.price);
+      if (activePriceList) {
+        const override = Array.isArray((product as any).priceEntries)
+          ? (product as any).priceEntries.find((pe: any) => pe.priceListId === activePriceList.id)
+          : null;
+        if (override && !variant?.price) {
+          resolvedBasePrice = Number(override.price);
+        } else if (activePriceList.type === 'PERCENTAGE') {
+          resolvedBasePrice = Math.max(0, Math.round(resolvedBasePrice * (1 + Number(activePriceList.adjustmentPct) / 100) * 100) / 100);
+        }
+      }
       const baseUnit = item.customPrice !== undefined
         ? Math.max(0, item.customPrice)
-        : Math.max(0, Number(product.price) + modDelta);
+        : Math.max(0, resolvedBasePrice + modDelta);
       const effectiveQty = item.weightQuantity !== undefined ? item.weightQuantity : item.quantity;
       const subtotal = Math.round(baseUnit * effectiveQty * 100) / 100;
       subtotalSum += subtotal;
       return {
         productId: item.productId,
+        ...(variant ? { variantId: variant.id, variantName: variant.name } : {}),
         quantity: item.quantity,
         ...(item.weightQuantity !== undefined ? { weightQuantity: item.weightQuantity } : {}),
         ...(item.selectedModifiers && item.selectedModifiers.length > 0
@@ -223,7 +254,18 @@ router.post('/', async (req: Request, res: Response) => {
     }
 
     const { sale, createdOrderId, createdOrderNumber, loyalty } = await prisma.$transaction(async (tx) => {
-      // Descuento atómico de stock (INVENTORY físico y MENU con trackMenuStock)
+      // Descuento atómico de stock por variante (si corresponde) y producto
+      const variantItems = body.items.filter((i) => i.variantId);
+      for (const vi of variantItems) {
+        const resVar = await tx.productVariant.updateMany({
+          where: { id: vi.variantId!, tenantId, productId: vi.productId, isActive: true, stock: { gte: vi.quantity } },
+          data: { stock: { decrement: vi.quantity } },
+        });
+        if (resVar.count === 0) {
+          const vObj = await tx.productVariant.findFirst({ where: { id: vi.variantId!, tenantId }, select: { name: true, stock: true } });
+          throw new StockValidationError(`Stock insuficiente en variante "${vObj?.name ?? ''}" (disponible: ${vObj?.stock ?? 0})`);
+        }
+      }
       await deductProductStockTx(
         tx,
         tenantId,
@@ -294,6 +336,8 @@ router.post('/', async (req: Request, res: Response) => {
           clientId: body.clientId || null,
           paymentMethod: body.paymentMethod,
           discount: body.discount,
+          priceListId: activePriceList?.id ?? null,
+          priceListName: activePriceList?.name ?? null,
           notes: sanitizedNotes,
           total,
           idempotencyKey: body.idempotencyKey || null,
@@ -353,6 +397,50 @@ router.post('/', async (req: Request, res: Response) => {
             pointsRedeemed: loyaltyResult.pointsRedeemed,
             rewardAppliedName: loyaltyResult.rewardAppliedName,
             rewardDiscount: loyaltyResult.rewardDiscount,
+          },
+          include: { items: true },
+        });
+      }
+
+      // Redención atómica de Vale / Gift Card (si se envió voucherCode)
+      if (body.voucherCode && finalTotal > 0) {
+        const cleanCode = body.voucherCode.trim().toUpperCase();
+        const voucher = await tx.storeVoucher.findFirst({
+          where: { tenantId, code: cleanCode, status: 'ACTIVE' },
+        });
+        if (!voucher) {
+          throw new StockValidationError(`Vale o Gift Card "${cleanCode}" no válido o ya utilizado`);
+        }
+        if (voucher.expiresAt && voucher.expiresAt < new Date()) {
+          await tx.storeVoucher.update({ where: { id: voucher.id }, data: { status: 'EXPIRED' } });
+          throw new StockValidationError(`El vale "${cleanCode}" se encuentra vencido`);
+        }
+        const availBalance = Number(voucher.balance);
+        if (availBalance <= 0) {
+          throw new StockValidationError(`El vale "${cleanCode}" no tiene saldo disponible`);
+        }
+        const appliedVoucher = Math.min(availBalance, finalTotal);
+        const nextBalance = Math.max(0, Math.round((availBalance - appliedVoucher) * 100) / 100);
+        const updatedVoucher = await tx.storeVoucher.updateMany({
+          where: { id: voucher.id, tenantId, status: 'ACTIVE', balance: { gte: appliedVoucher } },
+          data: {
+            balance: nextBalance,
+            ...(nextBalance <= 0 ? { status: 'USED' } : {}),
+          },
+        });
+        if (updatedVoucher.count === 0) {
+          throw new StockValidationError(`No se pudo aplicar el vale "${cleanCode}" (saldo modificado)`);
+        }
+        await tx.voucherRedemption.create({
+          data: { tenantId, voucherId: voucher.id, saleId: createdSale.id, amount: appliedVoucher },
+        });
+        finalTotal = Math.max(0, Math.round((finalTotal - appliedVoucher) * 100) / 100);
+        finalSale = await tx.sale.update({
+          where: { id: createdSale.id },
+          data: {
+            voucherCode: cleanCode,
+            voucherDiscount: appliedVoucher,
+            total: finalTotal,
           },
           include: { items: true },
         });
@@ -500,9 +588,27 @@ router.delete('/:id', requirePermission('void_item'), async (req: Request, res: 
 
       const saleItemsToRestore = await tx.saleItem.findMany({
         where: { saleId: req.params.id },
-        select: { productId: true, quantity: true },
+        select: { productId: true, variantId: true, quantity: true },
       });
+      for (const si of saleItemsToRestore) {
+        if (si.variantId) {
+          await tx.productVariant.updateMany({
+            where: { id: si.variantId, tenantId },
+            data: { stock: { increment: si.quantity } },
+          });
+        }
+      }
       await restoreProductStockTx(tx, tenantId, saleItemsToRestore);
+      // Reintegrar saldo de vales redimidos en esta venta
+      const redemptions = await tx.voucherRedemption.findMany({
+        where: { tenantId, saleId: req.params.id },
+      });
+      for (const red of redemptions) {
+        await tx.storeVoucher.updateMany({
+          where: { id: red.voucherId, tenantId },
+          data: { balance: { increment: red.amount }, status: 'ACTIVE' },
+        });
+      }
       await reverseLoyaltyForSaleTx(tx, { tenantId, saleId: req.params.id, createdById: userId });
       return true;
     });

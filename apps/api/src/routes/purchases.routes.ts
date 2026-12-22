@@ -20,6 +20,13 @@ const purchaseSchema = z.object({
   notes:           z.string().optional(),
   items:           z.array(itemSchema).min(1),
   updateCostPrice: z.boolean().default(true),
+  invoiceNumber:   z.string().trim().max(40).optional(),
+  invoiceType:     z.enum(['FA', 'FB', 'FC', 'TICKET', 'REMITO']).optional(),
+  netAmount:       z.number().nonnegative().optional(),
+  ivaAmount:       z.number().nonnegative().optional(),
+  paymentStatus:   z.enum(['PAID', 'PARTIAL', 'UNPAID']).optional().default('PAID'),
+  paidAmount:      z.number().nonnegative().optional(),
+  dueDate:         z.string().optional(),
 });
 
 // GET /api/purchases — Lista de órdenes de compra
@@ -67,7 +74,11 @@ router.get('/:id', async (req: Request, res: Response) => {
 router.post('/', async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
-    const { supplierId, notes, items, updateCostPrice } = purchaseSchema.parse(req.body);
+    const {
+      supplierId, notes, items, updateCostPrice,
+      invoiceNumber, invoiceType, netAmount, ivaAmount,
+      paymentStatus, paidAmount, dueDate,
+    } = purchaseSchema.parse(req.body);
 
     // Verify supplier belongs to tenant
     const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, tenantId } });
@@ -81,6 +92,12 @@ router.post('/', async (req: Request, res: Response) => {
     }
 
     const total = items.reduce((sum, i) => sum + i.quantity * i.unitCost, 0);
+    const resolvedPaid = paymentStatus === 'PAID'
+      ? total
+      : paymentStatus === 'UNPAID'
+        ? 0
+        : Math.min(total, Math.max(0, paidAmount ?? 0));
+    const resolvedStatus = resolvedPaid >= total - 0.01 ? 'PAID' : resolvedPaid > 0 ? 'PARTIAL' : 'UNPAID';
 
     // Transaction: create purchase + update stock (and optionally costPrice)
     const purchase = await prisma.$transaction(async (tx) => {
@@ -90,6 +107,13 @@ router.post('/', async (req: Request, res: Response) => {
           supplierId,
           userId,
           total,
+          invoiceNumber: invoiceNumber || null,
+          invoiceType:   invoiceType || null,
+          netAmount:     netAmount ?? null,
+          ivaAmount:     ivaAmount ?? null,
+          paymentStatus: resolvedStatus,
+          paidAmount:    resolvedPaid,
+          dueDate:       dueDate ? new Date(dueDate) : null,
           notes,
           items: {
             create: items.map((i) => ({

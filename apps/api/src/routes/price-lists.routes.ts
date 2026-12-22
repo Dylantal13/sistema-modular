@@ -1,0 +1,139 @@
+import { Router, Request, Response } from 'express';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma';
+import { authenticate, requireAdmin } from '../middleware/auth';
+import { tenantGuard } from '../middleware/tenant.middleware';
+
+const router = Router();
+router.use(authenticate, tenantGuard);
+
+const priceListSchema = z.object({
+  name:              z.string().trim().min(1).max(60),
+  type:              z.enum(['PERCENTAGE', 'FIXED']).optional().default('PERCENTAGE'),
+  adjustmentPct:     z.number().min(-99).max(500).optional().default(0),
+  autoPaymentMethod: z.enum(['CASH', 'TRANSFER', 'CARD']).nullable().optional(),
+  isDefault:         z.boolean().optional().default(false),
+  isActive:          z.boolean().optional().default(true),
+});
+
+// GET /api/price-lists — Listar listas de precios activas del comercio
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const includeInactive = String(req.query.includeInactive ?? '') === 'true';
+    const lists = await prisma.priceList.findMany({
+      where: { tenantId, ...(includeInactive ? {} : { isActive: true }) },
+      include: { _count: { select: { productPrices: true, clients: true } } },
+      orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
+    });
+    res.json(lists);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al cargar listas de precios' });
+  }
+});
+
+// POST /api/price-lists — Crear lista de precios
+router.post('/', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const data = priceListSchema.parse(req.body);
+
+    const created = await prisma.$transaction(async (tx) => {
+      if (data.isDefault) {
+        await tx.priceList.updateMany({ where: { tenantId, isDefault: true }, data: { isDefault: false } });
+      }
+      return tx.priceList.create({
+        data: {
+          tenantId,
+          name: data.name,
+          type: data.type,
+          adjustmentPct: data.adjustmentPct,
+          autoPaymentMethod: data.autoPaymentMethod ?? null,
+          isDefault: data.isDefault,
+          isActive: data.isActive,
+        },
+        include: { _count: { select: { productPrices: true, clients: true } } },
+      });
+    });
+
+    res.status(201).json(created);
+  } catch (err: any) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: 'Datos inválidos', details: err.errors });
+      return;
+    }
+    if (err?.code === 'P2002') {
+      res.status(409).json({ error: 'Ya existe una lista de precios con ese nombre' });
+      return;
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Error al crear la lista de precios' });
+  }
+});
+
+// PATCH /api/price-lists/:id — Editar lista de precios
+router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const existing = await prisma.priceList.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!existing) {
+      res.status(404).json({ error: 'Lista de precios no encontrada' });
+      return;
+    }
+    const data = priceListSchema.partial().parse(req.body);
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (data.isDefault) {
+        await tx.priceList.updateMany({
+          where: { tenantId, isDefault: true, id: { not: existing.id } },
+          data: { isDefault: false },
+        });
+      }
+      return tx.priceList.update({
+        where: { id: existing.id },
+        data: {
+          ...(data.name !== undefined ? { name: data.name } : {}),
+          ...(data.type !== undefined ? { type: data.type } : {}),
+          ...(data.adjustmentPct !== undefined ? { adjustmentPct: data.adjustmentPct } : {}),
+          ...(data.autoPaymentMethod !== undefined ? { autoPaymentMethod: data.autoPaymentMethod } : {}),
+          ...(data.isDefault !== undefined ? { isDefault: data.isDefault } : {}),
+          ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+        },
+        include: { _count: { select: { productPrices: true, clients: true } } },
+      });
+    });
+
+    res.json(updated);
+  } catch (err: any) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: 'Datos inválidos', details: err.errors });
+      return;
+    }
+    if (err?.code === 'P2002') {
+      res.status(409).json({ error: 'Ya existe una lista de precios con ese nombre' });
+      return;
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Error al actualizar la lista de precios' });
+  }
+});
+
+// DELETE /api/price-lists/:id — Eliminar lista de precios
+router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const existing = await prisma.priceList.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!existing) {
+      res.status(404).json({ error: 'Lista de precios no encontrada' });
+      return;
+    }
+    await prisma.priceList.delete({ where: { id: existing.id } });
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al eliminar la lista de precios' });
+  }
+});
+
+export default router;

@@ -37,6 +37,11 @@ export default function ComprasPage() {
   const [notes,        setNotes]        = useState('');
   const [items,        setItems]        = useState<PurchaseItemInput[]>([]);
   const [updateCost,   setUpdateCost]   = useState(true);
+  const [invoiceType, setInvoiceType]     = useState<'FA' | 'FB' | 'FC' | 'REMITO'>('FA');
+  const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [paymentStatus, setPaymentStatus] = useState<'PAID' | 'PARTIAL' | 'UNPAID'>('PAID');
+  const [paidAmount, setPaidAmount]       = useState('');
+  const [dueDate, setDueDate]             = useState('');
   const [saving,       setSaving]       = useState(false);
   const [formError,    setFormError]    = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState('');
@@ -60,6 +65,7 @@ export default function ComprasPage() {
   const openModal = () => {
     setSupplierId(suppliers[0]?.id ?? '');
     setNotes(''); setItems([]); setFormError(null); setProductSearch('');
+    setInvoiceNumber(''); setPaymentStatus('PAID'); setPaidAmount(''); setDueDate('');
     setModal(true);
   };
 
@@ -93,6 +99,11 @@ export default function ComprasPage() {
         notes: notes || undefined,
         items: items.map((i) => ({ productId: i.productId, quantity: i.quantity, unitCost: i.unitCost })),
         updateCostPrice: updateCost,
+        invoiceType,
+        invoiceNumber: invoiceNumber.trim() || undefined,
+        paymentStatus,
+        paidAmount: paymentStatus === 'PARTIAL' ? (parseFloat(paidAmount) || 0) : undefined,
+        dueDate: paymentStatus !== 'PAID' && dueDate ? dueDate : undefined,
       });
       setModal(false);
       toast.success('Compra registrada correctamente');
@@ -318,6 +329,71 @@ export default function ComprasPage() {
                 </table>
               </div>
             )}
+
+            {/* Condición de pago y comprobante (para Cta. Cte. y Libro IVA Compras) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+              <div>
+                <label className="block text-[11px] text-ivory/50 mb-1">Condición de pago</label>
+                <select
+                  value={paymentStatus}
+                  onChange={(e) => setPaymentStatus(e.target.value as any)}
+                  className="w-full bg-navy-light border border-ivory/15 rounded-xl px-2.5 py-2 text-xs text-ivory outline-none focus:border-gold/50"
+                >
+                  <option value="PAID">Pagada ahora</option>
+                  <option value="UNPAID">Cuenta corriente (pendiente)</option>
+                  <option value="PARTIAL">Pago parcial / Seña</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] text-ivory/50 mb-1">Comprobante (opc.)</label>
+                <div className="flex gap-1">
+                  <select
+                    value={invoiceType}
+                    onChange={(e) => setInvoiceType(e.target.value as any)}
+                    className="w-16 bg-navy-light border border-ivory/15 rounded-xl px-1.5 py-2 text-xs text-ivory outline-none"
+                  >
+                    <option value="FA">FA</option>
+                    <option value="FB">FB</option>
+                    <option value="FC">FC</option>
+                    <option value="REMITO">Rem</option>
+                  </select>
+                  <input
+                    value={invoiceNumber}
+                    onChange={(e) => setInvoiceNumber(e.target.value)}
+                    placeholder="0001-000123"
+                    className="flex-1 min-w-0 bg-navy-light border border-ivory/15 rounded-xl px-2.5 py-2 text-xs font-mono text-ivory placeholder-ivory/25 outline-none focus:border-gold/50"
+                  />
+                </div>
+              </div>
+              {paymentStatus === 'PARTIAL' ? (
+                <div>
+                  <label className="block text-[11px] text-ivory/50 mb-1">Monto abonado ($)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={paidAmount}
+                    onChange={(e) => setPaidAmount(e.target.value)}
+                    placeholder="0"
+                    className="w-full bg-navy-light border border-ivory/15 rounded-xl px-2.5 py-2 text-xs text-ivory tabular-nums outline-none focus:border-gold/50"
+                  />
+                </div>
+              ) : paymentStatus === 'UNPAID' ? (
+                <div>
+                  <label className="block text-[11px] text-ivory/50 mb-1">Vencimiento (opc.)</label>
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="w-full bg-navy-light border border-ivory/15 rounded-xl px-2.5 py-2 text-xs text-ivory outline-none focus:border-gold/50"
+                  />
+                </div>
+              ) : (
+                <div className="flex items-end pb-2 text-[11px] text-ivory/40">
+                  Queda registrada como saldada.
+                </div>
+              )}
+            </div>
 
             {/* Update cost price toggle */}
             <label className="flex items-center gap-3 cursor-pointer select-none">

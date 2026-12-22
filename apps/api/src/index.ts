@@ -51,6 +51,8 @@ import posTurnsRoutes from './routes/pos-turns.routes';
 import devicesRoutes from './routes/devices.routes';
 import loyaltyRoutes from './routes/loyalty.routes';
 import shippingRoutes from './routes/shipping.routes';
+import priceListsRoutes from './routes/price-lists.routes';
+import vouchersRoutes from './routes/vouchers.routes';
 import { prisma } from './lib/prisma';
 import { authenticate } from './middleware/auth';
 import { gzipCompression } from './middleware/compression';
@@ -60,6 +62,7 @@ import { processBillingQueue } from './services/billing-queue.service';
 import { runExpiryCheck } from './services/expiry-cron';
 import { runAutoCashCheck } from './services/auto-cash-cron';
 import { runHourlyCurrencySync } from './lib/currency-rates';
+import { notifyCriticalError } from './services/health-alerts.service';
 
 // ── Global error handlers (prevent silent crashes in production) ─────────────
 process.on('uncaughtException', (err) => {
@@ -206,6 +209,8 @@ app.use('/api/pos-turns',    posTurnsRoutes);
 app.use('/api/devices',      devicesRoutes);
 app.use('/api/loyalty',      loyaltyRoutes);
 app.use('/api/shipping',     shippingRoutes);
+app.use('/api/price-lists',  priceListsRoutes);
+app.use('/api/vouchers',     vouchersRoutes);
 
 // ── 404 handler ────────────────────────────────────────────────────────────
 app.use((_req, res) => {
@@ -227,6 +232,11 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
     return;
   }
   console.error('[Unhandled Error]', err);
+  void notifyCriticalError(
+    `http500:${err?.name || 'Error'}:${String(err?.message || '').slice(0, 60)}`,
+    `Error 500 no controlado: ${err?.message || 'Error interno'}`,
+    err?.stack,
+  );
   res.status(500).json({
     error: 'Error interno del servidor',
     ...(process.env.NODE_ENV !== 'production' ? { details: err?.message } : {}),

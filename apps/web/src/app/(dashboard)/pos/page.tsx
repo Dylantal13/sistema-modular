@@ -39,6 +39,7 @@ import {
 import { parseScaleBarcode } from '@/lib/scale-parser';
 import { publishCustomerDisplay } from '@/lib/customer-display';
 import { PosWeightModal, PosModifierPickerModal, PosMpQrModal, type SelectedModifier } from '@/components/pos/PosAdvancedModals';
+import VariantPickerModal, { type PosVariantOption } from '@/components/pos/VariantPickerModal';
 import type { ModifierGroup } from '@/components/products/RecipeModifiersEditor';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
 import PosClientLoyaltyBox, {
@@ -73,6 +74,9 @@ interface Product {
   unit?: string;
   scalePlu?: string | null;
   modifierGroups?: ModifierGroup[] | null;
+  hasVariants?: boolean;
+  variants?: PosVariantOption[];
+  priceEntries?: Array<{ priceListId: string; price: string }>;
   isActive: boolean;
   category: { id: string; name: string } | null;
 }
@@ -110,6 +114,8 @@ interface ActivePromotion {
 
 interface CartItem {
   productId: string;
+  variantId?: string;
+  variantName?: string;
   name: string;
   price: number;
   qty: number;
@@ -331,6 +337,73 @@ export default function POSPage() {
   const [selectedRewardId, setSelectedRewardId] = useState<string | null>(null);
   const [loyaltyPreview, setLoyaltyPreview] = useState<PosLoyaltyPreview | null>(null);
 
+  // ── Variantes, Listas de Precios y Vales / Gift Cards ────────────────
+  const [variantModalProduct, setVariantModalProduct] = useState<Product | null>(null);
+  const [priceLists, setPriceLists] = useState<Array<{ id: string; name: string; type: string; adjustmentPct: string | number; isDefault: boolean; autoPaymentMethod?: string | null }>>([]);
+  const [selectedPriceListId, setSelectedPriceListId] = useState<string>('');
+  const [voucherInput, setVoucherInput] = useState('');
+  const [voucherChecking, setVoucherChecking] = useState(false);
+  const [appliedVoucher, setAppliedVoucher] = useState<{ code: string; balance: number; type: string } | null>(null);
+
+  useEffect(() => {
+    api.get('/price-lists').then(({ data }) => {
+      if (Array.isArray(data)) {
+        setPriceLists(data);
+        const def = data.find((l: any) => l.isDefault);
+        if (def) setSelectedPriceListId(def.id);
+      }
+    }).catch(() => {});
+  }, []);
+
+  const activePriceList = useMemo(
+    () => priceLists.find((l) => l.id === selectedPriceListId) ?? null,
+    [priceLists, selectedPriceListId],
+  );
+
+  const resolvePriceWithList = useCallback((product: Product, rawPrice: number, hasVariantPrice = false) => {
+    if (!activePriceList) return rawPrice;
+    if (!hasVariantPrice && product.priceEntries) {
+      const ov = product.priceEntries.find((pe) => pe.priceListId === activePriceList.id);
+      if (ov) return Number(ov.price);
+    }
+    if (activePriceList.type === 'PERCENTAGE') {
+      const pct = Number(activePriceList.adjustmentPct || 0);
+      return Math.max(0, Math.round(rawPrice * (1 + pct / 100) * 100) / 100);
+    }
+    return rawPrice;
+  }, [activePriceList]);
+
+  // Recalcular precios del carrito al cambiar de lista de precios
+  useEffect(() => {
+    setCart((prev) => prev.map((item) => {
+      const prod = products.find((p) => p.id === item.productId);
+      if (!prod || item.weightQuantity) return item;
+      const variant = item.variantId ? prod.variants?.find((v) => v.id === item.variantId) : undefined;
+      const hasVarPrice = variant?.price !== null && variant?.price !== undefined;
+      const rawBase = hasVarPrice ? Number(variant!.price) : parseFloat(prod.price);
+      const modDelta = (item.selectedModifiers ?? []).reduce((s, m) => s + Number(m.priceDelta || 0), 0);
+      const nextPrice = resolvePriceWithList(prod, rawBase, hasVarPrice) + modDelta;
+      return nextPrice !== item.price ? { ...item, price: nextPrice } : item;
+    }));
+  }, [selectedPriceListId, products, resolvePriceWithList]);
+
+  const handleValidateVoucher = async () => {
+    const code = voucherInput.trim().toUpperCase();
+    if (!code) return;
+    setVoucherChecking(true);
+    try {
+      const { data } = await api.get<{ code: string; balance: number; type: string }>(`/vouchers/validate/${encodeURIComponent(code)}`);
+      setAppliedVoucher(data);
+      setVoucherInput('');
+      setTabletDrawer(null);
+      toast.success(`Vale ${data.code} aplicado (saldo ${fmt(data.balance)})`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Código de vale no válido');
+    } finally {
+      setVoucherChecking(false);
+    }
+  };
+
   // ── Submit state ──────────────────────────────────────────────────────
   const [isProcessing, setIsProcessing] = useState(false);
   const [saleResult,   setSaleResult]   = useState<{
@@ -366,7 +439,7 @@ export default function POSPage() {
 
   // ── Cash change calculator ────────────────────────────────────────────
   const [cashReceived, setCashReceived] = useState('');
-  const [tabletDrawer, setTabletDrawer] = useState<null | 'promo' | 'discount' | 'notes'>(null);
+  const [tabletDrawer, setTabletDrawer] = useState<null | 'promo' | 'discount' | 'notes' | 'voucher'>(null);
   const [tabletNumpadOpen, setTabletNumpadOpen] = useState(false);
   const [tabletNumpadOffset, setTabletNumpadOffset] = useState({ x: 0, y: 0 });
   const tabletNumpadDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
@@ -643,7 +716,7 @@ export default function POSPage() {
     if (maxStock === 0) return;
 
     const modDelta = (opts?.selectedModifiers ?? []).reduce((s, m) => s + Number(m.priceDelta || 0), 0);
-    const unitPrice = parseFloat(product.price) + modDelta;
+    const unitPrice = resolvePriceWithList(product, parseFloat(product.price), false) + modDelta;
     const modSuffix = opts?.selectedModifiers && opts.selectedModifiers.length > 0
       ? ` (${opts.selectedModifiers.map((m) => m.optionName).join(', ')})`
       : '';
@@ -666,7 +739,7 @@ export default function POSPage() {
           stock: maxStock,
         }];
       }
-      const existing = prev.find((i) => i.productId === product.id && !i.weightQuantity && !i.selectedModifiers?.length);
+      const existing = prev.find((i) => i.productId === product.id && !i.variantId && !i.weightQuantity && !i.selectedModifiers?.length);
       if (existing) {
         if (existing.qty >= maxStock) return prev;
         return prev.map((i) => i === existing ? { ...i, qty: i.qty + 1 } : i);
@@ -679,10 +752,37 @@ export default function POSPage() {
         stock:     maxStock,
       }];
     });
-  }, [isProductOutOfStock]);
+  }, [isProductOutOfStock, resolvePriceWithList]);
+
+  const pushVariantToCart = useCallback((product: Product, variant: PosVariantOption) => {
+    if (variant.stock <= 0) return;
+    const hasVarPrice = variant.price !== null && variant.price !== undefined;
+    const rawPrice = hasVarPrice ? Number(variant.price) : parseFloat(product.price);
+    const unitPrice = resolvePriceWithList(product, rawPrice, hasVarPrice);
+    setCart((prev) => {
+      const existing = prev.find((i) => i.productId === product.id && i.variantId === variant.id);
+      if (existing) {
+        if (existing.qty >= variant.stock) return prev;
+        return prev.map((i) => i === existing ? { ...i, qty: i.qty + 1 } : i);
+      }
+      return [...prev, {
+        productId: product.id,
+        variantId: variant.id,
+        variantName: variant.name,
+        name: `${product.name} · ${variant.name}`,
+        price: unitPrice,
+        qty: 1,
+        stock: variant.stock,
+      }];
+    });
+  }, [resolvePriceWithList]);
 
   const addToCart = useCallback((product: Product) => {
     if (isProductOutOfStock(product)) return;
+    if (product.hasVariants && Array.isArray(product.variants) && product.variants.length > 0) {
+      setVariantModalProduct(product);
+      return;
+    }
     if (tenant?.weighingScaleEnabled && product.sellByWeight) {
       setWeightModalProduct({ product });
       return;
@@ -757,7 +857,9 @@ export default function POSPage() {
   const manualDiscount = Math.max(parseFloat(discount) || 0, 0);
   const discountAmount = Math.min(promosDiscountTotal + manualDiscount, subtotal);
   const loyaltyRewardDiscount = Math.min(loyaltyPreview?.selectedRewardDiscount ?? 0, Math.max(0, subtotal - discountAmount));
-  const total          = Math.max(0, subtotal - discountAmount - loyaltyRewardDiscount);
+  const preVoucherTotal = Math.max(0, subtotal - discountAmount - loyaltyRewardDiscount);
+  const voucherDiscountAmount = appliedVoucher ? Math.min(appliedVoucher.balance, preVoucherTotal) : 0;
+  const total          = Math.max(0, preVoucherTotal - voucherDiscountAmount);
   const cashNum        = parseFloat(cashReceived) || 0;
   const change         = cashNum > 0 ? cashNum - total : null;
 
@@ -898,6 +1000,7 @@ export default function POSPage() {
         notes:     finalNotes,
         items:     cart.map((i) => ({
           productId: i.productId,
+          ...(i.variantId ? { variantId: i.variantId } : {}),
           quantity: i.qty,
           ...(i.weightQuantity ? { weightQuantity: i.weightQuantity } : {}),
           ...(i.selectedModifiers && i.selectedModifiers.length > 0 ? { selectedModifiers: i.selectedModifiers } : {}),
@@ -908,6 +1011,8 @@ export default function POSPage() {
         sendToOrders: pedidosEnabled && !selectedTable,
         clientId: selectedClient?.id ?? null,
         redeemRewardId: selectedRewardId ?? null,
+        priceListId: selectedPriceListId || null,
+        voucherCode: appliedVoucher?.code ?? null,
       });
       const nextSaleResult = {
         id: data.id,
@@ -1006,6 +1111,8 @@ export default function POSPage() {
           pendingIdempotencyKeyRef.current = null;
           setCart([]);
           setDiscount('');
+      setAppliedVoucher(null);
+      setVoucherInput('');
           setCashReceived('');
           setNotes('');
           toast.warning(`Sin respuesta del servidor: venta guardada offline (${provisionalNumber}). Se sincronizará automáticamente.`);
@@ -1209,6 +1316,8 @@ export default function POSPage() {
       toast.success(`Mesa ${selectedTable.number} cobrada y liberada · ${fmt(Number(data.sale.total))}`);
       setCart([]);
       setDiscount('');
+      setAppliedVoucher(null);
+      setVoucherInput('');
       setNotes('');
       setCashReceived('');
       setSelectedTableId('');
@@ -2534,6 +2643,31 @@ export default function POSPage() {
                     <StickyNote className="w-3 h-3" />
                     {notes.trim() ? 'Nota ✓' : '+ Nota'}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setTabletDrawer((d) => (d === 'voucher' ? null : 'voucher'))}
+                    className={clsx(
+                      'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors',
+                      tabletDrawer === 'voucher' || appliedVoucher
+                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                        : 'bg-white/5 border-ivory/10 text-ivory/55 hover:text-ivory',
+                    )}
+                  >
+                    {appliedVoucher ? `Vale -${fmt(voucherDiscountAmount)}` : '+ Vale'}
+                  </button>
+                  {priceLists.length > 0 && (
+                    <select
+                      value={selectedPriceListId}
+                      onChange={(e) => setSelectedPriceListId(e.target.value)}
+                      title="Lista de precios activa"
+                      className="py-1 px-2 rounded-lg text-[11px] font-semibold bg-navy border border-ivory/15 text-ivory/80 outline-none focus:border-gold/50"
+                    >
+                      <option value="">Precio base</option>
+                      {priceLists.map((pl) => (
+                        <option key={pl.id} value={pl.id}>{pl.name}</option>
+                      ))}
+                    </select>
+                  )}
                   {subscription?.hasCashRegister && openRegisters.length > 1 && (
                     <div className="ml-auto min-w-[120px]">
                       <CustomSelect
@@ -2600,6 +2734,43 @@ export default function POSPage() {
                     <button type="button" onClick={() => setTabletDrawer(null)} className="text-ivory/40 hover:text-ivory">
                       <X className="w-3.5 h-3.5" />
                     </button>
+                  </div>
+                )}
+                {tabletDrawer === 'voucher' && (
+                  <div className="flex items-center gap-2 rounded-xl bg-white/5 border border-gold/15 px-3 py-1.5">
+                    {appliedVoucher ? (
+                      <>
+                        <span className="flex-1 text-xs text-emerald-300 font-medium tabular-nums">
+                          {appliedVoucher.code} · -{fmt(voucherDiscountAmount)} (saldo {fmt(appliedVoucher.balance)})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setAppliedVoucher(null)}
+                          className="text-[11px] text-red-400 hover:underline"
+                        >
+                          Quitar
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <input
+                          value={voucherInput}
+                          onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
+                          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleValidateVoucher(); } }}
+                          placeholder="Código de vale o gift card (ej: VALE-8F3A2C)"
+                          autoFocus
+                          className="flex-1 bg-transparent text-xs font-mono text-ivory placeholder-ivory/30 outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={voucherChecking || !voucherInput.trim()}
+                          onClick={handleValidateVoucher}
+                          className="px-2.5 py-1 rounded-lg bg-gold text-navy text-[11px] font-bold disabled:opacity-40"
+                        >
+                          {voucherChecking ? '...' : 'Aplicar'}
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
 
@@ -3104,6 +3275,55 @@ export default function POSPage() {
                             className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-xs rounded-xl pl-7 pr-3 py-1.5 outline-none text-right tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                           />
                         </div>
+                      </div>
+                    </div>
+
+                    {/* Lista de precios (si hay) + Vale / Gift Card */}
+                    <div className="grid grid-cols-1 gap-2 pt-1.5 border-t border-ivory/10">
+                      {priceLists.length > 0 && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-ivory/55 shrink-0">Lista de precios</span>
+                          <select
+                            value={selectedPriceListId}
+                            onChange={(e) => setSelectedPriceListId(e.target.value)}
+                            className="flex-1 bg-white/5 border border-ivory/15 focus:border-gold/40 text-ivory text-xs rounded-lg px-2.5 py-1 outline-none"
+                          >
+                            <option value="">Precio base</option>
+                            {priceLists.map((pl) => (
+                              <option key={pl.id} value={pl.id}>{pl.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      <div className="flex items-center gap-1.5">
+                        {appliedVoucher ? (
+                          <div className="flex-1 flex items-center justify-between gap-2 rounded-lg bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 text-[11px] text-emerald-300">
+                            <span className="font-mono font-semibold truncate">
+                              {appliedVoucher.code} (-{fmt(voucherDiscountAmount)})
+                            </span>
+                            <button type="button" onClick={() => setAppliedVoucher(null)} className="text-red-400 hover:underline shrink-0">
+                              Quitar
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <input
+                              value={voucherInput}
+                              onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
+                              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleValidateVoucher(); } }}
+                              placeholder="Vale / Gift Card (VALE-...)"
+                              className="flex-1 bg-white/5 border border-ivory/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-xs font-mono rounded-lg px-2.5 py-1 outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={voucherChecking || !voucherInput.trim()}
+                              onClick={handleValidateVoucher}
+                              className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-gold hover:text-navy text-ivory text-[11px] font-semibold transition-colors disabled:opacity-35"
+                            >
+                              {voucherChecking ? '...' : 'Aplicar'}
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -3628,6 +3848,20 @@ export default function POSPage() {
             pushProductToCart(weightModalProduct.product, { weightQuantity: wQty });
             setWeightModalProduct(null);
           }}
+        />
+      )}
+
+      {variantModalProduct && (
+        <VariantPickerModal
+          productName={variantModalProduct.name}
+          basePrice={parseFloat(variantModalProduct.price) || 0}
+          variants={variantModalProduct.variants ?? []}
+          resolvePrice={(raw) => resolvePriceWithList(variantModalProduct, raw, true)}
+          onSelect={(v) => {
+            pushVariantToCart(variantModalProduct, v);
+            setVariantModalProduct(null);
+          }}
+          onClose={() => setVariantModalProduct(null)}
         />
       )}
 

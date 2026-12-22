@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Truck, Plus, Pencil, Trash2, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { Truck, Plus, Pencil, Trash2, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp, Loader2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
+import SupplierAccountModal from '@/components/suppliers/SupplierAccountModal';
 
 interface LastPurchase { id: string; total: number; createdAt: string; }
 interface YearPurchases { total: number; count: number; }
@@ -13,6 +14,7 @@ interface YearPurchases { total: number; count: number; }
 interface Supplier {
   id: string;
   name: string;
+  cuit?: string | null;
   contact: string | null;
   email: string | null;
   phone: string | null;
@@ -20,6 +22,7 @@ interface Supplier {
   notes: string | null;
   isActive: boolean;
   createdAt: string;
+  balanceOwed?: number;
   lastPurchase: LastPurchase | null;
   yearPurchases: YearPurchases;
 }
@@ -31,9 +34,9 @@ interface YearGroup {
   purchases: { id: string; total: string; createdAt: string; notes: string | null; user: { name: string }; items: { product: { name: string }; quantity: number; unitCost: string }[] }[];
 }
 
-interface SupplierForm { name: string; contact: string; email: string; phone: string; address: string; notes: string; }
+interface SupplierForm { name: string; cuit: string; contact: string; email: string; phone: string; address: string; notes: string; }
 
-const EMPTY: SupplierForm = { name: '', contact: '', email: '', phone: '', address: '', notes: '' };
+const EMPTY: SupplierForm = { name: '', cuit: '', contact: '', email: '', phone: '', address: '', notes: '' };
 
 export default function ProveedoresPage() {
   const { subscription, user } = useAuth();
@@ -49,6 +52,7 @@ export default function ProveedoresPage() {
   const [deleteTarget, setDeleteTarget] = useState<Supplier | null>(null);
   const [deleting, setDeleting]     = useState(false);
   const [historyModal, setHistoryModal] = useState<string | null>(null);
+  const [accountModalId, setAccountModalId] = useState<string | null>(null);
   const [historyData, setHistoryData]   = useState<{ supplier: Supplier; history: YearGroup[] } | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [expandedYear, setExpandedYear]    = useState<number | null>(null);
@@ -80,14 +84,14 @@ export default function ProveedoresPage() {
 
   const openCreate = () => { setForm(EMPTY); setFormError(null); setModal('create'); };
   const openEdit   = (s: Supplier) => {
-    const f: SupplierForm = { name: s.name, contact: s.contact ?? '', email: s.email ?? '', phone: s.phone ?? '', address: s.address ?? '', notes: s.notes ?? '' };
+    const f: SupplierForm = { name: s.name, cuit: s.cuit ?? '', contact: s.contact ?? '', email: s.email ?? '', phone: s.phone ?? '', address: s.address ?? '', notes: s.notes ?? '' };
     setForm(f);
     setFormError(null); setModal({ id: s.id });
   };
 
   const handleSubmit = async () => {
     setSaving(true); setFormError(null);
-    const payload = { name: form.name, contact: form.contact || undefined, email: form.email || undefined, phone: form.phone || undefined, address: form.address || undefined, notes: form.notes || undefined };
+    const payload = { name: form.name, cuit: form.cuit || undefined, contact: form.contact || undefined, email: form.email || undefined, phone: form.phone || undefined, address: form.address || undefined, notes: form.notes || undefined };
     try {
       if (modal === 'create') {
         await api.post('/suppliers', payload);
@@ -216,8 +220,14 @@ export default function ProveedoresPage() {
                     <Truck className="w-4 h-4 text-gold/70" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <p className="font-semibold text-ivory">{s.name}</p>
+                      {s.cuit && <span className="text-[11px] font-mono text-ivory/40">CUIT {s.cuit}</span>}
+                      {(s.balanceOwed ?? 0) > 0 && (
+                        <span className="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                          Saldo: ${Number(s.balanceOwed).toLocaleString('es-AR', { maximumFractionDigits: 0 })}
+                        </span>
+                      )}
                       {!s.isActive && <span className="text-xs text-ivory/30 bg-white/5 px-1.5 py-0.5 rounded">Inactivo</span>}
                     </div>
                     {s.contact && <p className="text-xs text-ivory/50 mt-0.5">{s.contact}</p>}
@@ -249,6 +259,11 @@ export default function ProveedoresPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button onClick={() => setAccountModalId(s.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 rounded-lg transition-colors"
+                    title="Cuenta corriente y pagos">
+                    <Wallet className="w-3.5 h-3.5" /> Cta. Cte.
+                  </button>
                   <button onClick={() => openHistory(s.id)}
                     className="p-2 text-ivory/50 hover:text-gold bg-white/5 hover:bg-gold/10 rounded-lg transition-colors" title="Historial de compras">
                     <History className="w-3.5 h-3.5" />
@@ -273,6 +288,14 @@ export default function ProveedoresPage() {
           </div>
         )}
       </div>
+
+      {accountModalId && (
+        <SupplierAccountModal
+          supplierId={accountModalId}
+          onClose={() => setAccountModalId(null)}
+          onUpdated={() => load()}
+        />
+      )}
 
       {/* ── History modal ── */}
       {historyModal && (
@@ -362,6 +385,7 @@ export default function ProveedoresPage() {
             <div className="space-y-3">
               {[
                 { key: 'name',    label: 'Nombre *',         placeholder: 'Distribuidora XYZ' },
+                { key: 'cuit',    label: 'CUIT (opc.)',      placeholder: '30-12345678-9' },
                 { key: 'contact', label: 'Contacto',         placeholder: 'Nombre del responsable' },
                 { key: 'email',   label: 'Email',            placeholder: 'proveedor@ejemplo.com' },
                 { key: 'phone',   label: 'Teléfono',         placeholder: '+54 9 11 1234-5678' },

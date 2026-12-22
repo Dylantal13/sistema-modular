@@ -12,17 +12,39 @@ const router = Router();
 
 router.use(authenticate, tenantGuard);
 
+const variantInputSchema = z.object({
+  id:         z.string().cuid().optional(),
+  name:       z.string().trim().min(1).max(120),
+  attributes: z.record(z.string()).nullable().optional(),
+  sku:        z.string().trim().max(60).nullable().optional(),
+  barcode:    z.string().trim().max(60).nullable().optional(),
+  price:      z.number().nonnegative().nullable().optional(),
+  costPrice:  z.number().nonnegative().nullable().optional(),
+  stock:      z.number().int().min(0).default(0),
+  minStock:   z.number().int().min(0).optional().default(0),
+});
+
+const priceOverrideInputSchema = z.object({
+  priceListId: z.string().cuid(),
+  price:       z.number().nonnegative(),
+});
+
 const productSchema = z.object({
   categoryId:       z.string().cuid().nullable().optional(),
   extraCategoryIds: z.array(z.string()).max(12).optional(),
   name:             z.string().min(1),
   description:      z.string().optional(),
   sku:              z.string().optional(),
+  barcode:          z.string().trim().max(60).nullable().optional(),
+  ivaRate:          z.enum(['IVA_21', 'IVA_105', 'IVA_27', 'IVA_0']).nullable().optional(),
   price:            z.number().nonnegative(),
   costPrice:        z.number().nonnegative().optional(),
   stock:            z.number().int().min(0).optional(),
   minStock:         z.number().int().min(0).optional(),
   defaultSupplierId: z.string().cuid().nullable().optional(),
+  hasVariants:      z.boolean().optional(),
+  variants:         z.array(variantInputSchema).max(150).optional(),
+  priceOverrides:   z.array(priceOverrideInputSchema).max(30).optional(),
   isService:        z.boolean().optional(),
   isInternalSupply: z.boolean().optional(),
   showInMenu:       z.boolean().optional(),
@@ -117,13 +139,27 @@ router.get('/', async (req: Request, res: Response) => {
       }
     }
 
+    const andFilters: Record<string, unknown>[] = [];
+    if (search) {
+      andFilters.push({
+        OR: [
+          { name: { contains: search, mode: 'insensitive' as const } },
+          { sku: { contains: search, mode: 'insensitive' as const } },
+          { barcode: { contains: search, mode: 'insensitive' as const } },
+          { variants: { some: { isActive: true, OR: [{ barcode: { contains: search, mode: 'insensitive' as const } }, { sku: { contains: search, mode: 'insensitive' as const } }] } } },
+        ],
+      });
+    }
+    if (category) {
+      andFilters.push({ OR: [{ categoryId: category }, { extraCategoryIds: { has: category } }] });
+    }
+
     const where: Record<string, unknown> = {
       tenantId,
       isActive: true,
       deletedAt: null,
       ...scopeFilter,
-      ...(search   ? { name: { contains: search, mode: 'insensitive' as const } } : {}),
-      ...(category ? { OR: [{ categoryId: category }, { extraCategoryIds: { has: category } }] } : {}),
+      ...(andFilters.length > 0 ? { AND: andFilters } : {}),
       ...(typeFilter === 'SERVICE' ? { isService: true } : typeFilter === 'PRODUCT' ? { isService: false } : {}),
       // En Gastronomía, Inventario es exclusivamente para Insumos / Materias Primas (sin Productos de Venta)
       ...(!forSale && isGastroTenant
@@ -135,9 +171,15 @@ router.get('/', async (req: Request, res: Response) => {
             : {}),
     };
 
+    const productInclude = {
+      category: true,
+      variants: { where: { isActive: true }, orderBy: { createdAt: 'asc' as const } },
+      priceEntries: { select: { priceListId: true, price: true } },
+    };
+
     if (!limit) {
       // Legacy: return array (backward compatible for dashboard preview)
-      const products = await prisma.product.findMany({ where, include: { category: true }, orderBy: { [orderBy]: 'asc' } });
+      const products = await prisma.product.findMany({ where, include: productInclude, orderBy: { [orderBy]: 'asc' } });
       res.json(products); return;
     }
 
@@ -145,7 +187,7 @@ router.get('/', async (req: Request, res: Response) => {
       prisma.product.count({ where }),
       prisma.product.findMany({
         where,
-        include:  { category: true },
+        include:  productInclude,
         orderBy:  { [orderBy]: orderBy === 'updatedAt' ? 'desc' : 'asc' },
         skip:     (page - 1) * limit,
         take:     limit,
@@ -164,7 +206,11 @@ router.get('/:id', async (req: Request, res: Response) => {
     const { tenantId } = req.user!;
     const product = await prisma.product.findFirst({
       where: { id: req.params.id, tenantId },
-      include: { category: true },
+      include: {
+        category: true,
+        variants: { where: { isActive: true }, orderBy: { createdAt: 'asc' } },
+        priceEntries: { select: { priceListId: true, price: true } },
+      },
     });
     if (!product) { res.status(404).json({ error: 'Producto no encontrado' }); return; }
     res.json(product);
@@ -305,20 +351,74 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
       const ars = convertForeignToArs(resolvedForeignPrice, nextCurrency, usdRate, eurRate, tenant?.currencyRoundTo ?? 100);
       if (ars !== null) resolvedPrice = ars;
     }
-    const product = await prisma.product.create({
-      data: {
-        ...data,
-        extraCategoryIds: Array.from(new Set((data.extraCategoryIds ?? []).filter((id) => id && id !== data.categoryId))),
-        tenantId,
-        scope: 'INVENTORY',
-        isInternalSupply: isGastro ? true : Boolean(data.isInternalSupply),
-        showInMenu: isGastro ? false : Boolean(data.showInMenu),
-        price: resolvedPrice,
-        currency: nextCurrency,
-        foreignPrice: resolvedForeignPrice,
-        stock: data.isService ? 0 : (data.stock ?? 0),
-        minStock: data.isService ? 0 : (data.minStock ?? 0),
-      } as any,
+    const { variants: rawVariants, priceOverrides: rawPriceOverrides, ...productFields } = data;
+    const useVariants = Boolean(!data.isService && data.hasVariants && rawVariants && rawVariants.length > 0);
+    const totalVariantStock = useVariants
+      ? rawVariants!.reduce((acc, v) => acc + Math.max(0, v.stock ?? 0), 0)
+      : (data.isService ? 0 : (data.stock ?? 0));
+
+    const product = await prisma.$transaction(async (tx) => {
+      const created = await tx.product.create({
+        data: {
+          ...productFields,
+          extraCategoryIds: Array.from(new Set((data.extraCategoryIds ?? []).filter((id) => id && id !== data.categoryId))),
+          tenantId,
+          scope: 'INVENTORY',
+          isInternalSupply: isGastro ? true : Boolean(data.isInternalSupply),
+          showInMenu: isGastro ? false : Boolean(data.showInMenu),
+          hasVariants: useVariants,
+          price: resolvedPrice,
+          currency: nextCurrency,
+          foreignPrice: resolvedForeignPrice,
+          stock: totalVariantStock,
+          minStock: data.isService ? 0 : (data.minStock ?? 0),
+        } as any,
+      });
+
+      if (useVariants && rawVariants) {
+        await tx.productVariant.createMany({
+          data: rawVariants.map((v) => ({
+            tenantId,
+            productId: created.id,
+            name: v.name,
+            attributes: (v.attributes ?? undefined) as any,
+            sku: v.sku || null,
+            barcode: v.barcode || null,
+            price: v.price ?? null,
+            costPrice: v.costPrice ?? null,
+            stock: Math.max(0, v.stock ?? 0),
+            minStock: Math.max(0, v.minStock ?? 0),
+          })),
+        });
+      }
+
+      if (rawPriceOverrides && rawPriceOverrides.length > 0) {
+        const validLists = await tx.priceList.findMany({
+          where: { tenantId, id: { in: rawPriceOverrides.map((o) => o.priceListId) } },
+          select: { id: true },
+        });
+        const validSet = new Set(validLists.map((l) => l.id));
+        const rows = rawPriceOverrides.filter((o) => validSet.has(o.priceListId));
+        if (rows.length > 0) {
+          await tx.productPrice.createMany({
+            data: rows.map((o) => ({
+              tenantId,
+              productId: created.id,
+              priceListId: o.priceListId,
+              price: o.price,
+            })),
+          });
+        }
+      }
+
+      return tx.product.findUniqueOrThrow({
+        where: { id: created.id },
+        include: {
+          category: true,
+          variants: { where: { isActive: true }, orderBy: { createdAt: 'asc' } },
+          priceEntries: { select: { priceListId: true, price: true } },
+        },
+      });
     });
     if (product.isService) {
       await syncInventoryProductToService(tenantId, product).catch(() => {});
@@ -511,15 +611,113 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
         };
       }
     }
+    const { variants: rawVariants, priceOverrides: rawPriceOverrides, ...productFields } = data;
+    const nextIsService = data.isService ?? existing.isService;
+    const nextHasVariants = nextIsService
+      ? false
+      : (data.hasVariants !== undefined ? data.hasVariants : existing.hasVariants);
+    const totalVariantStock =
+      nextHasVariants && rawVariants !== undefined
+        ? rawVariants.reduce((acc, v) => acc + Math.max(0, v.stock ?? 0), 0)
+        : undefined;
+
     const cleanData = {
-      ...data,
+      ...productFields,
       ...computedPricePatch,
+      ...(data.hasVariants !== undefined || nextIsService ? { hasVariants: nextHasVariants } : {}),
+      ...(totalVariantStock !== undefined ? { stock: totalVariantStock } : {}),
       ...(isGastroInventory ? { isInternalSupply: true, showInMenu: false } : {}),
       ...(data.extraCategoryIds !== undefined
         ? { extraCategoryIds: Array.from(new Set(data.extraCategoryIds.filter((id) => id && id !== nextCatId))) }
         : {}),
     };
-    const updated = await prisma.product.update({ where: { id: req.params.id }, data: cleanData });
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.product.update({ where: { id: req.params.id }, data: cleanData });
+
+      if (rawVariants !== undefined) {
+        if (!nextHasVariants) {
+          await tx.productVariant.updateMany({
+            where: { tenantId, productId: req.params.id },
+            data: { isActive: false },
+          });
+        } else {
+          const keepIds = rawVariants.map((v) => v.id).filter((id): id is string => Boolean(id));
+          await tx.productVariant.updateMany({
+            where: {
+              tenantId,
+              productId: req.params.id,
+              ...(keepIds.length > 0 ? { id: { notIn: keepIds } } : {}),
+            },
+            data: { isActive: false },
+          });
+          for (const v of rawVariants) {
+            if (v.id) {
+              await tx.productVariant.updateMany({
+                where: { id: v.id, tenantId, productId: req.params.id },
+                data: {
+                  name: v.name,
+                  attributes: (v.attributes ?? undefined) as any,
+                  sku: v.sku || null,
+                  barcode: v.barcode || null,
+                  price: v.price ?? null,
+                  costPrice: v.costPrice ?? null,
+                  stock: Math.max(0, v.stock ?? 0),
+                  minStock: Math.max(0, v.minStock ?? 0),
+                  isActive: true,
+                },
+              });
+            } else {
+              await tx.productVariant.create({
+                data: {
+                  tenantId,
+                  productId: req.params.id,
+                  name: v.name,
+                  attributes: (v.attributes ?? undefined) as any,
+                  sku: v.sku || null,
+                  barcode: v.barcode || null,
+                  price: v.price ?? null,
+                  costPrice: v.costPrice ?? null,
+                  stock: Math.max(0, v.stock ?? 0),
+                  minStock: Math.max(0, v.minStock ?? 0),
+                },
+              });
+            }
+          }
+        }
+      }
+
+      if (rawPriceOverrides !== undefined) {
+        await tx.productPrice.deleteMany({ where: { tenantId, productId: req.params.id } });
+        if (rawPriceOverrides.length > 0) {
+          const validLists = await tx.priceList.findMany({
+            where: { tenantId, id: { in: rawPriceOverrides.map((o) => o.priceListId) } },
+            select: { id: true },
+          });
+          const validSet = new Set(validLists.map((l) => l.id));
+          const rows = rawPriceOverrides.filter((o) => validSet.has(o.priceListId));
+          if (rows.length > 0) {
+            await tx.productPrice.createMany({
+              data: rows.map((o) => ({
+                tenantId,
+                productId: req.params.id,
+                priceListId: o.priceListId,
+                price: o.price,
+              })),
+            });
+          }
+        }
+      }
+
+      return tx.product.findUniqueOrThrow({
+        where: { id: req.params.id },
+        include: {
+          category: true,
+          variants: { where: { isActive: true }, orderBy: { createdAt: 'asc' } },
+          priceEntries: { select: { priceListId: true, price: true } },
+        },
+      });
+    });
     if (updated.isService || existing.isService) {
       await syncInventoryProductToService(tenantId, updated, existing.name).catch(() => {});
     }

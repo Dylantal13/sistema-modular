@@ -14,6 +14,7 @@ import Topbar from './Topbar';
 import BillingGraceBanner from '@/components/billing/BillingGraceBanner';
 import OfflineBanner from '@/components/pwa/OfflineBanner';
 import ActingBranchBanner from './ActingBranchBanner';
+import OperationalHealthBanner from './OperationalHealthBanner';
 import { applyThemeAccentColor, getSavedThemeAccent, TENANT_THEME_ROOT_ID } from '@/lib/theme-accent';
 import { applyPerfModeClass, isLowPerfActive } from '@/lib/perf-mode';
 import { KEEP_ALIVE_MODULES, preloadModulesIdle, warmupActiveModuleData } from '@/lib/keep-alive-registry';
@@ -300,6 +301,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
         <ActingBranchBanner />
         <BillingGraceBanner />
         <OfflineBanner />
+        <OperationalHealthBanner />
         <div className="flex-1 min-h-0">
           <SimplifiedShell>
             {persistentWorkspace}
@@ -321,6 +323,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
         <ActingBranchBanner />
         <BillingGraceBanner />
         <OfflineBanner />
+        <OperationalHealthBanner />
 
         <main
           className={clsx(
