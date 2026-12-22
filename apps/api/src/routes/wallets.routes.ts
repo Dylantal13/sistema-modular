@@ -331,7 +331,7 @@ router.post('/:provider/connect-link', requireAdmin, async (req: Request, res: R
     const clientId = process.env[meta.envClientId]?.trim() || '';
     const redirectUri =
       process.env[meta.envRedirect]?.trim() ||
-      `${(process.env.WEB_URL || 'https://pos.crmprisma.com.ar').replace(/\/$/, '')}/pagos?oauth=${providerKey}`;
+      `${(process.env.WEB_URL || 'https://pos.crmprisma.com.ar').replace(/\/$/, '')}/settings?section=wallets&oauth=${providerKey}`;
 
     if (!clientId) {
       res.json({

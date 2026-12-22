@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `refactor(wallets/settings)` (10:39) — Mover módulo Billeteras dentro de Configuración (sin tocar el menú lateral ni los planes)
+- **Ubicación unificada:** `Billeteras y Medios de Pago` pasó a ser una sección propia dentro de **Configuración → Plan e Integraciones** (`/settings?section=wallets`, `WalletsCard.tsx`), disponible automáticamente para los planes Inicial, Plus, Pro y Personalizado (oculto únicamente en `MENU_ONLY`, que no tiene pagos), removiendo la entrada del menú lateral.
+- **Archivos:** `apps/web/src/components/settings/WalletsCard.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/(dashboard)/pagos/page.tsx`, `apps/web/src/components/layout/Sidebar.tsx`, `apps/api/src/routes/wallets.routes.ts`, `CHANGELOG.md`.
+
 ### `feat(wallets)` (10:33) — Módulo centralizado de Billeteras multi-cuenta y limpieza de toggles de pago dispersos
 - **Módulo Billeteras (`/pagos` en el menú lateral):**
   - Migración idempotente `20261222120000_wallet_accounts_module`: modelo `WalletAccount` con soporte multi-cuenta por proveedor y regla de **una sola cuenta activa por billetera** (`PATCH /api/wallets/:id/activate`), credenciales cifradas AES-256-GCM (`encryptSecret`) y sincronización automática con POS/Tienda para Mercado Pago.

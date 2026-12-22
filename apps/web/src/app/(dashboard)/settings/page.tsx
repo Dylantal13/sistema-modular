@@ -22,6 +22,7 @@ import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
 import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
 import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
 import TenantBackupCard from '@/components/settings/TenantBackupCard';
+import WalletsCard from '@/components/settings/WalletsCard';
 import DeliveryConfigCard from '@/components/settings/DeliveryConfigCard';
 import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
 import LinkedDevicesCard from '@/components/settings/LinkedDevicesCard';
@@ -139,7 +140,7 @@ export default function SettingsPage() {
   const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
   const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
   const [activeSection, setActiveSection] = useState<
-    null | 'account' | 'business' | 'hours' | 'colors' | 'modules' | 'pos_features' | 'hardware' | 'plan' | 'devices' | 'integrations'
+    null | 'account' | 'business' | 'hours' | 'colors' | 'modules' | 'pos_features' | 'hardware' | 'plan' | 'devices' | 'integrations' | 'wallets'
   >(null);
   const [showSetupWizard, setShowSetupWizard] = useState(false);
   const [wizardInitialStep, setWizardInitialStep] = useState<WizardStepId | undefined>(undefined);
@@ -159,6 +160,7 @@ export default function SettingsPage() {
       else if (target === 'impresion' || target === 'hardware') setActiveSection('hardware');
       else if (target === 'modulos' || target === 'modules') setActiveSection('modules');
       else if (target === 'integraciones' || target === 'integrations') setActiveSection('integrations');
+      else if (target === 'billeteras' || target === 'wallets' || target === 'pagos') setActiveSection('wallets');
       else if (target === 'mi-cuenta' || target === 'account') {
         setAccountTab(tabOverride ?? 'profile');
         setActiveSection('account');
@@ -954,6 +956,15 @@ export default function SettingsPage() {
       icon: CreditCard,
       badge: `Plan ${planLabel}`,
       visible: true,
+    },
+    {
+      id: 'wallets' as const,
+      group: 'plan' as SettingsGroupKey,
+      title: 'Billeteras y Medios de Pago',
+      desc: 'Mercado Pago, Nave / MODO, Ualá Bis, Getnet, Payway y Transferencia Bancaria.',
+      icon: CreditCard,
+      badge: 'Multi-cuenta',
+      visible: user?.role === 'ADMIN' && subscription?.plan !== 'MENU_ONLY',
     },
     {
       id: 'integrations' as const,
@@ -2098,6 +2109,10 @@ export default function SettingsPage() {
             />
           )}
         </div>
+      )}
+
+      {activeSection === 'wallets' && user?.role === 'ADMIN' && subscription?.plan !== 'MENU_ONLY' && (
+        <WalletsCard />
       )}
 
       {/* ── WhatsApp Config & Bot de Pedidos (admin only) ───────────────── */}
