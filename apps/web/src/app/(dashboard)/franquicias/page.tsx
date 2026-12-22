@@ -2,8 +2,10 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Building2, Plus, RefreshCw, Percent, Lock, Unlock, Store,
-  DollarSign, TrendingUp, Users, Layers, CheckCircle2, X, Loader2,
+  Building2, RefreshCw, Percent, Lock, Unlock, Store,
+  DollarSign, TrendingUp, Layers, X, Loader2, Copy, Check,
+  Link2, Unlink, KeyRound, ExternalLink, ShieldCheck,
+  LogIn, ArrowLeftRight, Send, CheckCircle2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -14,6 +16,8 @@ interface FranchiseDTO {
   id: string;
   name: string;
   slug: string;
+  mode: 'MULTI_BRANCH' | 'FRANCHISE';
+  inviteCode: string | null;
   royaltyPercent: string;
   allowBranchPriceOverride: boolean;
   allowBranchStockOverride: boolean;
@@ -27,6 +31,8 @@ interface BranchMetricDTO {
   isHeadquarters: boolean;
   address: string | null;
   isActive: boolean;
+  subscriptionPlan: string | null;
+  subscriptionActive: boolean;
   revenue: number;
   salesCount: number;
   expenses: number;
@@ -47,54 +53,126 @@ interface FranchiseTotalsDTO {
   openRegisters: number;
 }
 
+interface RoyaltyRowDTO {
+  branchTenantId: string;
+  branchName: string;
+  branchCode: string | null;
+  period: string;
+  salesCount: number;
+  revenue: number;
+  liveRevenue: number;
+  royaltyPercent: number;
+  amount: number;
+  status: 'PENDING' | 'PAID';
+  paidAt: string | null;
+  notes: string | null;
+}
+
+interface TransferProductDTO {
+  id: string;
+  name: string;
+  sku: string | null;
+  stock: number;
+  unit: string | null;
+}
+
+interface StockTransferDTO {
+  id: string;
+  fromTenantId: string;
+  toTenantId: string;
+  fromTenantName: string;
+  toTenantName: string;
+  productName: string;
+  sku: string | null;
+  quantity: number;
+  notes: string | null;
+  createdByName: string;
+  createdAt: string;
+}
+
 const fmtARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
 export default function FranquiciasPage() {
-  const { subscription } = useAuth();
+  const { tenant, subscription, refreshSession } = useAuth();
   const [franchise, setFranchise] = useState<FranchiseDTO | null>(null);
+  const [isHeadquarters, setIsHeadquarters] = useState(false);
+  const [hqName, setHqName] = useState<string | null>(null);
+  const [myBranchCode, setMyBranchCode] = useState<string | null>(null);
   const [branches, setBranches] = useState<BranchMetricDTO[]>([]);
   const [totals, setTotals] = useState<FranchiseTotalsDTO | null>(null);
   const [days, setDays] = useState(30);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [activeTab, setActiveTab] = useState<'branches' | 'royalties' | 'transfers' | 'policies'>('branches');
+  const [switchingId, setSwitchingId] = useState<string | null>(null);
+
+  // Fase 2: Liquidación mensual de regalías
+  const [royaltyPeriod, setRoyaltyPeriod] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [royaltyRows, setRoyaltyRows] = useState<RoyaltyRowDTO[]>([]);
+  const [loadingRoyalties, setLoadingRoyalties] = useState(false);
+  const [settlingId, setSettlingId] = useState<string | null>(null);
+
+  // Fase 3: Transferencias de stock
+  const [transferProducts, setTransferProducts] = useState<TransferProductDTO[]>([]);
+  const [transfers, setTransfers] = useState<StockTransferDTO[]>([]);
+  const [loadingTransfers, setLoadingTransfers] = useState(false);
+  const [sendingTransfer, setSendingTransfer] = useState(false);
+  const [transferForm, setTransferForm] = useState({
+    toTenantId: '',
+    productId: '',
+    quantity: '1',
+    notes: '',
+  });
 
   // Setup HQ form
   const [hqForm, setHqForm] = useState({
-    name: '',
-    slug: '',
+    name: tenant?.name ?? '',
+    mode: 'MULTI_BRANCH' as 'MULTI_BRANCH' | 'FRANCHISE',
     royaltyPercent: '5',
     allowBranchPriceOverride: false,
-    allowBranchStockOverride: true,
   });
+  const [creatingHq, setCreatingHq] = useState(false);
 
-  // New branch modal
-  const [branchModal, setBranchModal] = useState(false);
-  const [savingBranch, setSavingBranch] = useState(false);
-  const [branchForm, setBranchForm] = useState({
-    name: '',
-    slug: '',
-    branchCode: 'SUC-02',
-    address: '',
-    phone: '',
-    adminName: '',
-    adminEmail: '',
-    adminPassword: '',
-  });
+  // Join existing HQ form
+  const [joinCode, setJoinCode] = useState('');
+  const [joinBranchCode, setJoinBranchCode] = useState('');
+  const [joining, setJoining] = useState(false);
+
+  // Invite modal & copy
+  const [inviteModal, setInviteModal] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+
+  // Policies edit
+  const [royaltyDraft, setRoyaltyDraft] = useState('5');
+  const [savingPolicy, setSavingPolicy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const { data } = await api.get<{
         franchise: FranchiseDTO | null;
+        isHeadquarters: boolean;
+        hqName?: string | null;
+        branchCode?: string | null;
         branches: BranchMetricDTO[];
         totals: FranchiseTotalsDTO | null;
       }>('/franchise/overview', { params: { days } });
       setFranchise(data.franchise);
+      setIsHeadquarters(Boolean(data.isHeadquarters));
+      setHqName(data.hqName ?? null);
+      setMyBranchCode(data.branchCode ?? null);
       setBranches(data.branches ?? []);
       setTotals(data.totals ?? null);
+      if (data.franchise) {
+        setRoyaltyDraft(String(Number(data.franchise.royaltyPercent ?? 0)));
+      }
     } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'Error al cargar panel de franquicias');
+      toast.error(err?.response?.data?.error ?? 'Error al cargar panel multi-sucursal');
     } finally {
       setLoading(false);
     }
@@ -104,30 +182,175 @@ export default function FranquiciasPage() {
     load();
   }, [load]);
 
-  const handleCreateHQ = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const loadRoyalties = useCallback(async (period: string) => {
+    setLoadingRoyalties(true);
     try {
-      await api.post('/franchise/create', {
-        name: hqForm.name.trim(),
-        slug: hqForm.slug.trim().toLowerCase(),
-        royaltyPercent: Number(hqForm.royaltyPercent) || 0,
-        allowBranchPriceOverride: hqForm.allowBranchPriceOverride,
-        allowBranchStockOverride: hqForm.allowBranchStockOverride,
-      });
-      toast.success('Casa Matriz (HQ) creada correctamente');
-      load();
+      const { data } = await api.get<{ items: RoyaltyRowDTO[] }>('/franchise/royalties', { params: { period } });
+      setRoyaltyRows(data.items ?? []);
+    } catch {
+      toast.error('Error al cargar liquidaciones de regalías');
+    } finally {
+      setLoadingRoyalties(false);
+    }
+  }, []);
+
+  const loadTransfers = useCallback(async () => {
+    setLoadingTransfers(true);
+    try {
+      const { data } = await api.get<{ products: TransferProductDTO[]; transfers: StockTransferDTO[] }>('/franchise/transfers');
+      setTransferProducts(data.products ?? []);
+      setTransfers(data.transfers ?? []);
+    } catch {
+      toast.error('Error al cargar transferencias de stock');
+    } finally {
+      setLoadingTransfers(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!franchise || !isHeadquarters) return;
+    if (activeTab === 'royalties') loadRoyalties(royaltyPeriod);
+    if (activeTab === 'transfers') loadTransfers();
+  }, [activeTab, royaltyPeriod, franchise, isHeadquarters, loadRoyalties, loadTransfers]);
+
+  const handleSwitchBranch = async (branchId: string) => {
+    setSwitchingId(branchId);
+    try {
+      await api.post('/franchise/switch-branch', { branchId });
+      try { sessionStorage.removeItem('sm_session_snapshot_v1'); } catch {}
+      window.location.href = '/dashboard';
     } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'Error al crear Casa Matriz');
+      toast.error(err?.response?.data?.error ?? 'No se pudo ingresar a la sucursal');
+      setSwitchingId(null);
     }
   };
 
-  const handleTogglePolicy = async (field: 'allowBranchPriceOverride' | 'allowBranchStockOverride', value: boolean) => {
+  const handleToggleRoyaltyStatus = async (row: RoyaltyRowDTO) => {
+    const nextStatus = row.status === 'PAID' ? 'PENDING' : 'PAID';
+    setSettlingId(row.branchTenantId);
     try {
-      const { data } = await api.patch<FranchiseDTO>('/franchise/settings', { [field]: value });
-      setFranchise(data);
-      toast.success('Política corporativa actualizada');
+      await api.post('/franchise/royalties/settle', {
+        branchTenantId: row.branchTenantId,
+        period: row.period,
+        revenue: row.liveRevenue,
+        amount: row.amount,
+        status: nextStatus,
+      });
+      toast.success(nextStatus === 'PAID' ? `Regalía de ${row.branchName} marcada como pagada` : 'Regalía marcada como pendiente');
+      loadRoyalties(royaltyPeriod);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo actualizar la liquidación');
+    } finally {
+      setSettlingId(null);
+    }
+  };
+
+  const handleCreateTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tenant?.id || !transferForm.toTenantId || !transferForm.productId) return;
+    const qty = Math.floor(Number(transferForm.quantity) || 0);
+    if (qty <= 0) {
+      toast.error('Ingresá una cantidad mayor a 0');
+      return;
+    }
+    setSendingTransfer(true);
+    try {
+      await api.post('/franchise/transfers', {
+        fromTenantId: tenant.id,
+        toTenantId: transferForm.toTenantId,
+        productId: transferForm.productId,
+        quantity: qty,
+        notes: transferForm.notes.trim() || undefined,
+      });
+      toast.success('Transferencia de stock registrada');
+      setTransferForm((f) => ({ ...f, quantity: '1', notes: '' }));
+      loadTransfers();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo transferir el stock');
+    } finally {
+      setSendingTransfer(false);
+    }
+  };
+
+  const handleCreateHQ = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (hqForm.name.trim().length < 2) return;
+    setCreatingHq(true);
+    try {
+      await api.post('/franchise/create', {
+        name: hqForm.name.trim(),
+        mode: hqForm.mode,
+        royaltyPercent: hqForm.mode === 'FRANCHISE' ? Number(hqForm.royaltyPercent) || 0 : 0,
+        allowBranchPriceOverride: hqForm.allowBranchPriceOverride,
+        allowBranchStockOverride: true,
+      });
+      toast.success('Casa Matriz activada correctamente');
+      await refreshSession().catch(() => {});
+      load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al activar Casa Matriz');
+    } finally {
+      setCreatingHq(false);
+    }
+  };
+
+  const handleJoinHQ = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!joinCode.trim()) return;
+    setJoining(true);
+    try {
+      const { data } = await api.post<{ franchiseName: string; branchCode: string }>('/franchise/join', {
+        inviteCode: joinCode.trim().toUpperCase(),
+        branchCode: joinBranchCode.trim() || undefined,
+      });
+      toast.success(`Local vinculado a "${data.franchiseName}" como ${data.branchCode}`);
+      setJoinCode('');
+      setJoinBranchCode('');
+      await refreshSession().catch(() => {});
+      load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo vincular con ese código');
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const handleCopyInvite = async () => {
+    if (!franchise?.inviteCode) return;
+    try {
+      await navigator.clipboard.writeText(franchise.inviteCode);
+      setCopiedCode(true);
+      toast.success('Código copiado');
+      setTimeout(() => setCopiedCode(false), 2000);
     } catch {
-      toast.error('No se pudo actualizar la política');
+      toast.error('No se pudo copiar');
+    }
+  };
+
+  const handleRegenerateCode = async () => {
+    setRegenerating(true);
+    try {
+      const { data } = await api.post<{ inviteCode: string }>('/franchise/invite-code/regenerate');
+      setFranchise((prev) => (prev ? { ...prev, inviteCode: data.inviteCode } : prev));
+      toast.success('Nuevo código generado');
+    } catch {
+      toast.error('No se pudo regenerar el código');
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
+  const handleUpdateSettings = async (patch: Record<string, unknown>) => {
+    setSavingPolicy(true);
+    try {
+      const { data } = await api.patch<FranchiseDTO>('/franchise/settings', patch);
+      setFranchise(data);
+      toast.success('Política actualizada');
+      load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo actualizar');
+    } finally {
+      setSavingPolicy(false);
     }
   };
 
@@ -135,7 +358,11 @@ export default function FranquiciasPage() {
     setSyncing(true);
     try {
       const { data } = await api.post<{ branchesUpdated: number; syncedProducts: number }>('/franchise/catalog/sync');
-      toast.success(`Catálogo sincronizado: ${data.syncedProducts} ítems en ${data.branchesUpdated} sucursales`);
+      if (data.branchesUpdated === 0) {
+        toast.info('Todavía no hay sucursales vinculadas para sincronizar');
+      } else {
+        toast.success(`Catálogo sincronizado: ${data.syncedProducts} ítems en ${data.branchesUpdated} sucursal(es)`);
+      }
       load();
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'Error al sincronizar catálogo');
@@ -144,51 +371,47 @@ export default function FranquiciasPage() {
     }
   };
 
-  const handleCreateBranch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingBranch(true);
+  const handleUnlinkBranch = async (branchId: string, branchName: string) => {
+    if (!confirm(`¿Desvincular "${branchName}" de la red? Sus datos y ventas se conservan intactos.`)) return;
     try {
-      await api.post('/franchise/branches', branchForm);
-      toast.success(`Sucursal "${branchForm.name}" creada con aislamiento propio`);
-      setBranchModal(false);
-      setBranchForm({ name: '', slug: '', branchCode: `SUC-0${branches.length + 1}`, address: '', phone: '', adminName: '', adminEmail: '', adminPassword: '' });
+      await api.delete(`/franchise/branches/${branchId}`);
+      toast.success(`"${branchName}" desvinculada`);
+      await refreshSession().catch(() => {});
       load();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'Error al crear sucursal');
-    } finally {
-      setSavingBranch(false);
+      toast.error(err?.response?.data?.error ?? 'No se pudo desvincular');
     }
   };
 
-  if (subscription && subscription.hasFranchise === false) {
-    return (
-      <div className="max-w-xl mx-auto py-16 text-center space-y-3">
-        <Building2 className="w-10 h-10 text-gold mx-auto" />
-        <h2 className="text-xl font-bold text-ivory">Panel de Franquicias / Multi-Sucursal (Plan Pro)</h2>
-        <p className="text-sm text-ivory/55">Actualizá al Plan Pro para consolidar múltiples sucursales, sincronizar catálogo centralizado y calcular regalías.</p>
-      </div>
-    );
-  }
+  const canCreateHq = Boolean(subscription?.hasFranchise);
+  const isFranchiseMode = franchise?.mode === 'FRANCHISE';
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="max-w-6xl mx-auto space-y-5">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-ivory flex items-center gap-2">
             <Building2 className="w-5 h-5 text-gold" />
-            {franchise ? `${franchise.name} — Panel Corporativo HQ` : 'Multi-Sucursal y Franquicias'}
+            {franchise
+              ? isHeadquarters
+                ? `${franchise.name} — ${isFranchiseMode ? 'Casa Matriz' : 'Mis Sucursales'}`
+                : `${franchise.name} — Sucursal vinculada`
+              : 'Multi-Sucursal y Franquicias'}
           </h2>
           <p className="text-xs text-ivory/55 mt-0.5">
-            Jerarquía Marca (HQ) → Sucursales → Cajas y Mesas, con catálogo centralizado y cálculo de regalías.
+            {franchise && isHeadquarters
+              ? 'Cada sucursal opera con su propia suscripción independiente y reporta en tiempo real a Casa Matriz.'
+              : 'Administrá varias sucursales propias o una red de franquicias con catálogo sincronizado y reportes consolidados.'}
           </p>
         </div>
 
-        {franchise && (
+        {franchise && isHeadquarters && (
           <div className="flex items-center gap-2 flex-wrap">
             <CustomSelect
               value={String(days)}
               onChange={(v) => setDays(Number(v))}
-              className="w-40"
+              className="w-36"
               buttonClassName="py-2 text-xs bg-navy-light border-ivory/15"
               options={[
                 { value: '7', label: 'Últimos 7 días' },
@@ -200,19 +423,24 @@ export default function FranquiciasPage() {
               type="button"
               disabled={syncing}
               onClick={handleSyncCatalog}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-gold/30 text-xs font-bold text-gold disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory disabled:opacity-50 transition-colors"
             >
-              {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Layers className="w-3.5 h-3.5" />}
-              Sincronizar Catálogo a Sucursales
+              {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin text-gold" /> : <Layers className="w-3.5 h-3.5 text-gold" />}
+              Sincronizar catálogo
             </button>
             <button
               type="button"
-              onClick={() => setBranchModal(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-xs shadow-lg shadow-gold/20"
+              onClick={() => setInviteModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs transition-colors"
             >
-              <Plus className="w-4 h-4" /> Nueva Sucursal
+              <Link2 className="w-3.5 h-3.5" /> Vincular sucursal
             </button>
-            <button onClick={load} className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70">
+            <button
+              type="button"
+              onClick={load}
+              title="Actualizar"
+              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70"
+            >
               <RefreshCw className="w-4 h-4" />
             </button>
           </div>
@@ -220,206 +448,778 @@ export default function FranquiciasPage() {
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-20"><Loader2 className="w-7 h-7 animate-spin text-gold" /></div>
+        <div className="flex justify-center py-20">
+          <Loader2 className="w-7 h-7 animate-spin text-gold" />
+        </div>
       ) : !franchise ? (
-        <form onSubmit={handleCreateHQ} className="max-w-xl rounded-3xl bg-navy-light border border-gold/20 p-6 space-y-4">
-          <h3 className="text-base font-bold text-ivory">Configurar Casa Matriz (HQ)</h3>
-          <p className="text-xs text-ivory/55">
-            Convertí este comercio en la Casa Matriz de tu marca para dar de alta sucursales independientes con reportes consolidados y catálogo centralizado.
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs text-ivory/60 mb-1">Nombre de la Marca / Franquicia *</label>
-              <input
-                required
-                value={hqForm.name}
-                onChange={(e) => setHqForm({ ...hqForm, name: e.target.value, slug: e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') })}
-                placeholder="Ej: Café Central"
-                className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2.5 text-sm text-ivory outline-none focus:border-gold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-ivory/60 mb-1">Slug corporativo *</label>
-              <input
-                required
-                value={hqForm.slug}
-                onChange={(e) => setHqForm({ ...hqForm, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })}
-                placeholder="cafe-central"
-                className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2.5 text-sm text-ivory font-mono outline-none focus:border-gold"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs text-ivory/60 mb-1">Porcentaje de regalías / royalties sobre facturación (%)</label>
-            <input
-              type="number"
-              step="0.5"
-              min={0}
-              max={50}
-              value={hqForm.royaltyPercent}
-              onChange={(e) => setHqForm({ ...hqForm, royaltyPercent: e.target.value })}
-              className="w-40 bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-sm text-ivory outline-none focus:border-gold"
-            />
-          </div>
-          <label className="flex items-center gap-2 text-xs text-ivory/80 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={hqForm.allowBranchPriceOverride}
-              onChange={(e) => setHqForm({ ...hqForm, allowBranchPriceOverride: e.target.checked })}
-              className="accent-gold"
-            />
-            Permitir que cada sucursal ajuste precios localmente (si está desmarcado, HQ bloquea los precios)
-          </label>
-          <button
-            type="submit"
-            className="px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm shadow-lg shadow-gold/20"
-          >
-            Activar Casa Matriz (HQ)
-          </button>
-        </form>
-      ) : (
-        <>
-          {/* KPIs consolidados */}
-          {totals && (
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-              <div className="rounded-2xl bg-navy-light border border-ivory/10 p-4">
-                <p className="text-xs text-ivory/50">Sucursales activas</p>
-                <p className="text-2xl font-extrabold text-ivory mt-1 tabular-nums">{totals.branchCount}</p>
+        /* ── ONBOARDING DUAL: Activar Casa Matriz (solo Pro) o Unirse con Código (todos los planes) ── */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Izquierda: Activar Casa Matriz (solo si tiene Plan Pro / hasFranchise) */}
+          {canCreateHq ? (
+            <form
+              onSubmit={handleCreateHQ}
+              className="lg:col-span-7 rounded-2xl bg-navy-light border border-ivory/10 p-5 space-y-4"
+            >
+              <div>
+                <h3 className="text-sm font-bold text-ivory">Activar este local como Casa Matriz (HQ)</h3>
+                <p className="text-xs text-ivory/50 mt-0.5">
+                  Vinculá locales ilimitados con su propia suscripción y controlá toda tu red desde acá.
+                </p>
               </div>
-              <div className="rounded-2xl bg-navy-light border border-gold/20 p-4">
-                <p className="text-xs text-ivory/50">Facturación consolidada</p>
-                <p className="text-2xl font-extrabold text-gold mt-1 tabular-nums">{fmtARS(totals.revenue)}</p>
-                <p className="text-[11px] text-ivory/45">{totals.salesCount} ventas</p>
+
+              {/* Selector de modo */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {([
+                  {
+                    id: 'MULTI_BRANCH' as const,
+                    title: 'Sucursales propias',
+                    desc: 'Mismo dueño, varios locales. Sin regalías.',
+                  },
+                  {
+                    id: 'FRANCHISE' as const,
+                    title: 'Red de Franquicias',
+                    desc: 'Franquiciados independientes con cálculo de regalías.',
+                  },
+                ]).map((m) => {
+                  const active = hqForm.mode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setHqForm((f) => ({ ...f, mode: m.id }))}
+                      className={`text-left p-3.5 rounded-xl border transition-all ${
+                        active
+                          ? 'bg-gold/10 border-gold text-ivory'
+                          : 'bg-navy/50 border-ivory/10 text-ivory/65 hover:border-ivory/25'
+                      }`}
+                    >
+                      <p className="text-xs font-bold">{m.title}</p>
+                      <p className="text-[11px] opacity-65 mt-0.5">{m.desc}</p>
+                    </button>
+                  );
+                })}
               </div>
-              <div className="rounded-2xl bg-navy-light border border-ivory/10 p-4">
-                <p className="text-xs text-ivory/50">Resultado neto</p>
-                <p className="text-2xl font-extrabold text-emerald-400 mt-1 tabular-nums">{fmtARS(totals.netResult)}</p>
+
+              <div className={`grid grid-cols-1 ${hqForm.mode === 'FRANCHISE' ? 'sm:grid-cols-3' : ''} gap-3`}>
+                <div className={hqForm.mode === 'FRANCHISE' ? 'sm:col-span-2' : ''}>
+                  <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Nombre de la Marca *</label>
+                  <input
+                    required
+                    value={hqForm.name}
+                    onChange={(e) => setHqForm((f) => ({ ...f, name: e.target.value }))}
+                    placeholder="Ej: Café Central"
+                    className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2 text-sm text-ivory outline-none"
+                  />
+                </div>
+                {hqForm.mode === 'FRANCHISE' && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Regalías (%)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="50"
+                      step="0.5"
+                      value={hqForm.royaltyPercent}
+                      onChange={(e) => setHqForm((f) => ({ ...f, royaltyPercent: e.target.value }))}
+                      className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-sm text-ivory outline-none tabular-nums"
+                    />
+                  </div>
+                )}
               </div>
-              <div className="rounded-2xl bg-navy-light border border-purple-500/25 p-4">
-                <p className="text-xs text-ivory/50 flex items-center gap-1"><Percent className="w-3 h-3 text-purple-300" /> Regalías ({Number(franchise.royaltyPercent)}%)</p>
-                <p className="text-2xl font-extrabold text-purple-300 mt-1 tabular-nums">{fmtARS(totals.totalRoyalties)}</p>
+
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-navy/50 border border-ivory/10 cursor-pointer">
+                <div>
+                  <p className="text-xs font-semibold text-ivory">Bloquear precios en sucursales</p>
+                  <p className="text-[11px] text-ivory/50">
+                    Si está activo, solo Casa Matriz puede cambiar los precios del catálogo sincronizado.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={!hqForm.allowBranchPriceOverride}
+                  onChange={(e) => setHqForm((f) => ({ ...f, allowBranchPriceOverride: !e.target.checked }))}
+                  className="w-4 h-4 accent-gold cursor-pointer shrink-0"
+                />
+              </label>
+
+              <button
+                type="submit"
+                disabled={creatingHq}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-50 transition-colors"
+              >
+                {creatingHq ? <Loader2 className="w-4 h-4 animate-spin" /> : <Building2 className="w-4 h-4" />}
+                Activar Casa Matriz
+              </button>
+            </form>
+          ) : (
+            <div className="lg:col-span-7 rounded-2xl bg-navy-light border border-ivory/10 p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-gold" />
+                  Activar este local como Casa Matriz (HQ)
+                </h3>
+                <span className="px-2 py-0.5 rounded-md bg-gold/15 text-gold text-[10px] font-bold uppercase tracking-wider">
+                  Plan Pro
+                </span>
               </div>
-              <div className="rounded-2xl bg-navy-light border border-ivory/10 p-4">
-                <p className="text-xs text-ivory/50">Cajas abiertas ahora</p>
-                <p className="text-2xl font-extrabold text-ivory mt-1 tabular-nums">{totals.openRegisters}</p>
-              </div>
+              <p className="text-xs text-ivory/55 leading-relaxed">
+                Para crear una Casa Matriz, consolidar ventas de múltiples locales, sincronizar catálogo, transferir stock y liquidar regalías necesitás el <strong>Plan Pro</strong> (o el módulo Multi-Sucursal en Plan Personalizado).
+              </p>
+              <p className="text-xs text-ivory/50">
+                Si este local es una <strong>sucursal</strong> de una Casa Matriz que ya tiene Plan Pro, podés vincularlo directamente con el código de invitación desde el panel de la derecha sin cambiar tu plan actual.
+              </p>
+              <a
+                href="/settings?tab=plan"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs transition-colors"
+              >
+                Ver Plan Pro <ExternalLink className="w-3.5 h-3.5" />
+              </a>
             </div>
           )}
 
-          {/* Políticas de catálogo */}
-          <div className="rounded-2xl bg-navy-light border border-ivory/10 p-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-4 text-xs">
-              <button
-                type="button"
-                onClick={() => handleTogglePolicy('allowBranchPriceOverride', !franchise.allowBranchPriceOverride)}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-ivory/15 text-ivory/80 hover:border-gold/40"
-              >
-                {franchise.allowBranchPriceOverride ? <Unlock className="w-3.5 h-3.5 text-emerald-400" /> : <Lock className="w-3.5 h-3.5 text-gold" />}
-                Precios: <strong>{franchise.allowBranchPriceOverride ? 'Editables por sucursal' : 'Bloqueados por HQ'}</strong>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTogglePolicy('allowBranchStockOverride', !franchise.allowBranchStockOverride)}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-ivory/15 text-ivory/80 hover:border-gold/40"
-              >
-                <Store className="w-3.5 h-3.5 text-gold" />
-                Stock: <strong>{franchise.allowBranchStockOverride ? 'Independiente por local' : 'Centralizado'}</strong>
-              </button>
+          {/* Derecha: Vincular este comercio a una Casa Matriz existente */}
+          <form
+            onSubmit={handleJoinHQ}
+            className="lg:col-span-5 rounded-2xl bg-navy-light border border-ivory/10 p-5 space-y-4"
+          >
+            <div>
+              <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-gold" />
+                Unirme a una Casa Matriz
+              </h3>
+              <p className="text-xs text-ivory/50 mt-0.5">
+                Si este local es una sucursal, pegá el código de invitación que te dio Casa Matriz.
+              </p>
             </div>
-            <span className="text-[11px] text-ivory/45 flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Aislamiento estricto por sucursal activo
-            </span>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Código de invitación *</label>
+                <input
+                  required
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                  placeholder="Ej: HQ-7K9P2A"
+                  className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2 text-sm text-ivory font-mono uppercase outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-ivory/65 mb-1">
+                  Código de sucursal <span className="text-ivory/35">(opcional)</span>
+                </label>
+                <input
+                  value={joinBranchCode}
+                  onChange={(e) => setJoinBranchCode(e.target.value.toUpperCase())}
+                  placeholder="Ej: SUC-02, PALERMO"
+                  className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2 text-sm text-ivory font-mono uppercase outline-none"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={joining || !joinCode.trim()}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory font-semibold text-xs disabled:opacity-40 transition-colors"
+            >
+              {joining ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4 text-gold" />}
+              Vincular este local
+            </button>
+
+            <p className="text-[11px] text-ivory/40 leading-relaxed">
+              Tu local mantiene su propia suscripción, usuarios, caja y facturación ARCA independientes.
+            </p>
+          </form>
+        </div>
+      ) : !isHeadquarters ? (
+        /* ── VISTA PARA SUCURSAL VINCULADA (no HQ) ── */
+        <div className="max-w-xl rounded-2xl bg-navy-light border border-ivory/10 p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold">
+                <ShieldCheck className="w-3.5 h-3.5" /> Vinculada a Casa Matriz
+              </span>
+              <h3 className="text-base font-bold text-ivory mt-2">{franchise.name}</h3>
+              <p className="text-xs text-ivory/55 mt-0.5">
+                Casa Matriz: <strong className="text-ivory">{hqName}</strong>
+                {myBranchCode && (
+                  <>
+                    {' · '}Código: <span className="font-mono text-gold">{myBranchCode}</span>
+                  </>
+                )}
+              </p>
+            </div>
           </div>
 
-          {/* Tabla comparativa de sucursales */}
-          <div className="rounded-2xl bg-navy-light border border-ivory/10 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-ivory/10 text-ivory/50 uppercase text-[10px]">
-                <tr>
-                  <th className="px-4 py-3">Sucursal</th>
-                  <th className="px-4 py-3 text-right">Facturación</th>
-                  <th className="px-4 py-3 text-right">Gastos</th>
-                  <th className="px-4 py-3 text-right">Neto</th>
-                  <th className="px-4 py-3 text-right">Regalías</th>
-                  <th className="px-4 py-3 text-center">Cajas</th>
-                  <th className="px-4 py-3 text-center">Equipo</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ivory/5">
-                {branches.map((b) => (
-                  <tr key={b.id} className="hover:bg-white/3">
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-ivory">{b.name}</span>
-                        {b.branchCode && <span className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-[10px] text-ivory/70">{b.branchCode}</span>}
-                        {b.isHeadquarters && <span className="px-1.5 py-0.5 rounded bg-gold/20 text-gold text-[10px] font-bold">HQ</span>}
+          <div className="rounded-xl bg-navy/60 border border-ivory/10 divide-y divide-ivory/10 text-xs">
+            <div className="px-3.5 py-2.5 flex items-center justify-between">
+              <span className="text-ivory/55">Edición de precios sincronizados</span>
+              <span className="font-semibold text-ivory inline-flex items-center gap-1.5">
+                {franchise.allowBranchPriceOverride ? (
+                  <>
+                    <Unlock className="w-3.5 h-3.5 text-emerald-400" /> Permitida
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-3.5 h-3.5 text-amber-400" /> Bloqueada por Casa Matriz
+                  </>
+                )}
+              </span>
+            </div>
+            {franchise.mode === 'FRANCHISE' && (
+              <div className="px-3.5 py-2.5 flex items-center justify-between">
+                <span className="text-ivory/55">Regalías configuradas</span>
+                <span className="font-bold text-gold">{Number(franchise.royaltyPercent)}% sobre ventas</span>
+              </div>
+            )}
+          </div>
+
+          <div className="pt-1 flex justify-end">
+            <button
+              type="button"
+              onClick={() => tenant?.id && handleUnlinkBranch(tenant.id, tenant.name)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-semibold transition-colors"
+            >
+              <Unlink className="w-3.5 h-3.5" /> Desvincular este local
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* ── PANEL CORPORATIVO CASA MATRIZ (HQ) ── */
+        <>
+          {/* KPIs consolidados */}
+          {totals && (
+            <div className={`grid grid-cols-2 ${isFranchiseMode ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-3`}>
+              <div className="rounded-2xl bg-navy-light border border-ivory/10 p-4">
+                <p className="text-[11px] text-ivory/50 flex items-center gap-1.5">
+                  <Store className="w-3.5 h-3.5 text-gold" /> Locales en red
+                </p>
+                <p className="text-2xl font-extrabold text-ivory mt-1 tabular-nums">{totals.branchCount}</p>
+                <p className="text-[11px] text-emerald-400 mt-0.5">{totals.openRegisters} caja(s) abierta(s) hoy</p>
+              </div>
+              <div className="rounded-2xl bg-navy-light border border-ivory/10 p-4">
+                <p className="text-[11px] text-ivory/50 flex items-center gap-1.5">
+                  <DollarSign className="w-3.5 h-3.5 text-gold" /> Facturación ({days}d)
+                </p>
+                <p className="text-2xl font-extrabold text-ivory mt-1 tabular-nums">{fmtARS(totals.revenue)}</p>
+                <p className="text-[11px] text-ivory/45 mt-0.5">{totals.salesCount} tickets</p>
+              </div>
+              <div className="rounded-2xl bg-navy-light border border-ivory/10 p-4">
+                <p className="text-[11px] text-ivory/50 flex items-center gap-1.5">
+                  <TrendingUp className="w-3.5 h-3.5 text-emerald-400" /> Resultado neto
+                </p>
+                <p className={`text-2xl font-extrabold mt-1 tabular-nums ${totals.netResult >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {fmtARS(totals.netResult)}
+                </p>
+                <p className="text-[11px] text-ivory/45 mt-0.5">Gastos: {fmtARS(totals.expenses)}</p>
+              </div>
+              <div className="rounded-2xl bg-navy-light border border-ivory/10 p-4">
+                <p className="text-[11px] text-ivory/50 flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-gold" /> Código de invitación
+                </p>
+                <div className="flex items-center gap-2 mt-1.5">
+                  <span className="text-base font-extrabold font-mono text-gold tracking-wide">
+                    {franchise.inviteCode ?? '—'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyInvite}
+                    title="Copiar código"
+                    className="p-1 rounded-md bg-white/5 hover:bg-white/10 text-ivory/70 hover:text-ivory"
+                  >
+                    {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+                <p className="text-[11px] text-ivory/45 mt-0.5">Para vincular locales</p>
+              </div>
+              {isFranchiseMode && (
+                <div className="rounded-2xl bg-navy-light border border-gold/25 p-4">
+                  <p className="text-[11px] text-ivory/50 flex items-center gap-1.5">
+                    <Percent className="w-3.5 h-3.5 text-gold" /> Regalías ({Number(franchise.royaltyPercent)}%)
+                  </p>
+                  <p className="text-2xl font-extrabold text-gold mt-1 tabular-nums">{fmtARS(totals.totalRoyalties)}</p>
+                  <p className="text-[11px] text-ivory/45 mt-0.5">Últimos {days} días</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Contenedor con pestañas */}
+          <div className="rounded-2xl bg-navy-light border border-ivory/10 overflow-hidden">
+            <div className="px-4 pt-2 border-b border-ivory/10 flex items-center gap-5 overflow-x-auto">
+              {([
+                { id: 'branches' as const, label: `Sucursales (${branches.length})`, show: true },
+                { id: 'transfers' as const, label: 'Transferencias de Stock', show: true },
+                { id: 'royalties' as const, label: 'Liquidación de Regalías', show: isFranchiseMode },
+                { id: 'policies' as const, label: 'Políticas y Código', show: true },
+              ].filter((t) => t.show)).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`pb-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
+                    activeTab === t.id
+                      ? 'border-gold text-gold'
+                      : 'border-transparent text-ivory/50 hover:text-ivory'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {activeTab === 'branches' && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-ivory/10 text-ivory/45 text-left">
+                      <th className="px-4 py-3 font-semibold">Sucursal</th>
+                      <th className="px-3 py-3 font-semibold">Suscripción</th>
+                      <th className="px-3 py-3 font-semibold text-center">Cajas</th>
+                      <th className="px-3 py-3 font-semibold text-right">Ventas ({days}d)</th>
+                      <th className="px-3 py-3 font-semibold text-right">Resultado</th>
+                      {isFranchiseMode && <th className="px-3 py-3 font-semibold text-right">Regalías</th>}
+                      <th className="px-4 py-3 font-semibold text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-ivory/8">
+                    {branches.map((b) => (
+                      <tr key={b.id} className="hover:bg-white/[0.02]">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-ivory">{b.name}</span>
+                            {b.isHeadquarters ? (
+                              <span className="px-1.5 py-0.5 rounded bg-gold/15 text-gold text-[10px] font-bold">HQ</span>
+                            ) : b.branchCode ? (
+                              <span className="px-1.5 py-0.5 rounded bg-white/5 text-ivory/60 font-mono text-[10px]">
+                                {b.branchCode}
+                              </span>
+                            ) : null}
+                          </div>
+                          {b.address && <p className="text-[11px] text-ivory/40 truncate max-w-xs">{b.address}</p>}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              b.subscriptionActive
+                                ? 'bg-emerald-500/15 text-emerald-400'
+                                : 'bg-rose-500/15 text-rose-400'
+                            }`}
+                          >
+                            {b.subscriptionActive ? b.subscriptionPlan || 'Activa' : 'Inactiva'}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-center">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              b.openRegisters > 0 ? 'bg-emerald-500/15 text-emerald-400' : 'bg-white/5 text-ivory/40'
+                            }`}
+                          >
+                            {b.openRegisters > 0 ? `${b.openRegisters} abierta` : 'Cerrada'}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-right font-bold text-ivory tabular-nums">
+                          {fmtARS(b.revenue)}
+                          <span className="block text-[10px] font-normal text-ivory/40">{b.salesCount} tkt</span>
+                        </td>
+                        <td className={`px-3 py-3 text-right font-semibold tabular-nums ${b.netResult >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {fmtARS(b.netResult)}
+                        </td>
+                        {isFranchiseMode && (
+                          <td className="px-3 py-3 text-right font-bold text-gold tabular-nums">
+                            {b.isHeadquarters ? '—' : fmtARS(b.royaltyDue)}
+                          </td>
+                        )}
+                        <td className="px-4 py-3 text-right">
+                          {!b.isHeadquarters && (
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                disabled={switchingId === b.id}
+                                onClick={() => handleSwitchBranch(b.id)}
+                                title="Entrar a operar esta sucursal en 1 clic"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-[11px] font-bold transition-colors disabled:opacity-50"
+                              >
+                                {switchingId === b.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <LogIn className="w-3 h-3" />}
+                                Entrar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUnlinkBranch(b.id, b.name)}
+                                title="Desvincular sucursal"
+                                className="p-1.5 rounded-lg bg-white/5 hover:bg-rose-500/15 text-ivory/50 hover:text-rose-300 transition-colors"
+                              >
+                                <Unlink className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {activeTab === 'royalties' && isFranchiseMode && (
+              <div className="p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-ivory">Liquidación mensual de regalías ({Number(franchise.royaltyPercent)}%)</p>
+                    <p className="text-[11px] text-ivory/50">Controlá qué sucursales ya abonaron las regalías del mes seleccionado.</p>
+                  </div>
+                  <input
+                    type="month"
+                    value={royaltyPeriod}
+                    onChange={(e) => setRoyaltyPeriod(e.target.value)}
+                    className="bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                  />
+                </div>
+
+                {loadingRoyalties ? (
+                  <div className="flex justify-center py-10">
+                    <Loader2 className="w-5 h-5 animate-spin text-gold" />
+                  </div>
+                ) : royaltyRows.length === 0 ? (
+                  <p className="text-xs text-ivory/45 text-center py-8">
+                    Todavía no hay sucursales vinculadas para liquidar regalías.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-ivory/10">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-ivory/10 bg-navy/50 text-ivory/45 text-left">
+                          <th className="px-3.5 py-2.5 font-semibold">Sucursal</th>
+                          <th className="px-3 py-2.5 font-semibold text-right">Ventas del mes</th>
+                          <th className="px-3 py-2.5 font-semibold text-right">Regalía</th>
+                          <th className="px-3 py-2.5 font-semibold text-center">Estado</th>
+                          <th className="px-3.5 py-2.5 font-semibold text-right">Acción</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-ivory/8">
+                        {royaltyRows.map((r) => (
+                          <tr key={r.branchTenantId} className="hover:bg-white/[0.02]">
+                            <td className="px-3.5 py-2.5 font-bold text-ivory">
+                              {r.branchName}
+                              {r.branchCode && (
+                                <span className="ml-2 px-1.5 py-0.5 rounded bg-white/5 text-ivory/55 font-mono text-[10px]">
+                                  {r.branchCode}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-right tabular-nums text-ivory/80">
+                              {fmtARS(r.liveRevenue)}
+                              <span className="block text-[10px] text-ivory/40">{r.salesCount} ventas</span>
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-extrabold text-gold tabular-nums">
+                              {fmtARS(r.amount)}
+                            </td>
+                            <td className="px-3 py-2.5 text-center">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  r.status === 'PAID'
+                                    ? 'bg-emerald-500/15 text-emerald-400'
+                                    : 'bg-amber-500/15 text-amber-300'
+                                }`}
+                              >
+                                {r.status === 'PAID' ? 'Pagada' : 'Pendiente'}
+                              </span>
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right">
+                              <button
+                                type="button"
+                                disabled={settlingId === r.branchTenantId}
+                                onClick={() => handleToggleRoyaltyStatus(r)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors disabled:opacity-50 ${
+                                  r.status === 'PAID'
+                                    ? 'bg-white/5 hover:bg-white/10 text-ivory/70 border border-ivory/15'
+                                    : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30'
+                                }`}
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                {r.status === 'PAID' ? 'Pasar a pendiente' : 'Marcar pagada'}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'transfers' && (
+              <div className="p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                {/* Formulario de envío de stock */}
+                <form
+                  onSubmit={handleCreateTransfer}
+                  className="lg:col-span-5 rounded-xl bg-navy/50 border border-ivory/10 p-4 space-y-3"
+                >
+                  <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
+                    <ArrowLeftRight className="w-3.5 h-3.5 text-gold" /> Enviar mercadería desde Casa Matriz
+                  </p>
+                  {branches.filter((b) => !b.isHeadquarters).length === 0 ? (
+                    <p className="text-xs text-ivory/45 py-4">
+                      Vinculá al menos una sucursal para transferir stock entre locales.
+                    </p>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block text-[11px] text-ivory/55 mb-1">Sucursal destino *</label>
+                        <CustomSelect
+                          value={transferForm.toTenantId}
+                          onChange={(v) => setTransferForm((f) => ({ ...f, toTenantId: v }))}
+                          placeholder="Elegir sucursal..."
+                          buttonClassName="py-2 text-xs bg-navy border-ivory/15"
+                          options={branches
+                            .filter((b) => !b.isHeadquarters)
+                            .map((b) => ({
+                              value: b.id,
+                              label: `${b.name}${b.branchCode ? ` (${b.branchCode})` : ''}`,
+                            }))}
+                        />
                       </div>
-                      <p className="text-[11px] text-ivory/40 font-mono">/{b.slug}{b.address ? ` · ${b.address}` : ''}</p>
-                    </td>
-                    <td className="px-4 py-3.5 text-right font-bold text-gold tabular-nums">
-                      {fmtARS(b.revenue)}
-                      <span className="block text-[10px] text-ivory/40 font-normal">{b.salesCount} tickets</span>
-                    </td>
-                    <td className="px-4 py-3.5 text-right text-ivory/70 tabular-nums">{fmtARS(b.expenses)}</td>
-                    <td className="px-4 py-3.5 text-right font-bold text-emerald-400 tabular-nums">{fmtARS(b.netResult)}</td>
-                    <td className="px-4 py-3.5 text-right font-bold text-purple-300 tabular-nums">
-                      {b.isHeadquarters ? '—' : fmtARS(b.royaltyDue)}
-                    </td>
-                    <td className="px-4 py-3.5 text-center text-ivory/80">{b.openRegisters}</td>
-                    <td className="px-4 py-3.5 text-center text-ivory/80 inline-flex items-center justify-center gap-1 w-full">
-                      <Users className="w-3 h-3 text-ivory/40" /> {b.activeUsers}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      <div>
+                        <label className="block text-[11px] text-ivory/55 mb-1">Producto en Casa Matriz *</label>
+                        <CustomSelect
+                          value={transferForm.productId}
+                          onChange={(v) => setTransferForm((f) => ({ ...f, productId: v }))}
+                          placeholder="Elegir producto..."
+                          buttonClassName="py-2 text-xs bg-navy border-ivory/15"
+                          options={transferProducts.map((p) => ({
+                            value: p.id,
+                            label: `${p.name} (Stock: ${p.stock})`,
+                          }))}
+                        />
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="block text-[11px] text-ivory/55 mb-1">Cantidad *</label>
+                          <input
+                            type="number"
+                            min="1"
+                            required
+                            value={transferForm.quantity}
+                            onChange={(e) => setTransferForm((f) => ({ ...f, quantity: e.target.value }))}
+                            className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-1.5 text-xs text-ivory tabular-nums outline-none"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <label className="block text-[11px] text-ivory/55 mb-1">Nota / Remito (opcional)</label>
+                          <input
+                            type="text"
+                            value={transferForm.notes}
+                            onChange={(e) => setTransferForm((f) => ({ ...f, notes: e.target.value }))}
+                            placeholder="Ej: Reposición semanal"
+                            className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={sendingTransfer || !transferForm.toTenantId || !transferForm.productId}
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-45 transition-colors"
+                      >
+                        {sendingTransfer ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                        Transferir stock
+                      </button>
+                    </>
+                  )}
+                </form>
+
+                {/* Historial de remitos internos */}
+                <div className="lg:col-span-7 space-y-2">
+                  <p className="text-xs font-bold text-ivory">Historial de transferencias recientes</p>
+                  {loadingTransfers ? (
+                    <div className="flex justify-center py-10">
+                      <Loader2 className="w-5 h-5 animate-spin text-gold" />
+                    </div>
+                  ) : transfers.length === 0 ? (
+                    <div className="rounded-xl bg-navy/40 border border-ivory/10 p-6 text-center text-xs text-ivory/45">
+                      Todavía no registraste transferencias de mercadería entre sucursales.
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-ivory/10 divide-y divide-ivory/8 max-h-[300px] overflow-y-auto">
+                      {transfers.map((t) => (
+                        <div key={t.id} className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
+                          <div className="min-w-0">
+                            <p className="font-bold text-ivory truncate">
+                              {t.productName}{' '}
+                              <span className="text-gold font-extrabold">×{t.quantity}</span>
+                            </p>
+                            <p className="text-[11px] text-ivory/50 truncate">
+                              {t.fromTenantName} → {t.toTenantName}
+                              {t.notes ? ` · ${t.notes}` : ''}
+                            </p>
+                          </div>
+                          <span className="text-[10px] text-ivory/40 shrink-0 tabular-nums">
+                            {new Date(t.createdAt).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'policies' && (
+              <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Modo operativo y regalías */}
+                <div className="space-y-3 p-4 rounded-xl bg-navy/50 border border-ivory/10">
+                  <p className="text-xs font-bold text-ivory">Modo de la red</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      { id: 'MULTI_BRANCH' as const, label: 'Sucursales propias' },
+                      { id: 'FRANCHISE' as const, label: 'Red de Franquicias' },
+                    ]).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        disabled={savingPolicy}
+                        onClick={() => handleUpdateSettings({ mode: m.id })}
+                        className={`py-2 px-3 rounded-lg border text-xs font-semibold transition-colors ${
+                          franchise.mode === m.id
+                            ? 'bg-gold/15 border-gold text-gold'
+                            : 'bg-navy border-ivory/15 text-ivory/60 hover:text-ivory'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {isFranchiseMode && (
+                    <div className="pt-2 flex items-end gap-2">
+                      <div className="flex-1">
+                        <label className="block text-[11px] text-ivory/55 mb-1">Regalías sobre facturación (%)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="50"
+                          step="0.5"
+                          value={royaltyDraft}
+                          onChange={(e) => setRoyaltyDraft(e.target.value)}
+                          className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-3 py-1.5 text-xs text-ivory tabular-nums outline-none"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingPolicy}
+                        onClick={() => handleUpdateSettings({ royaltyPercent: Number(royaltyDraft) || 0 })}
+                        className="px-3.5 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy font-bold text-xs"
+                      >
+                        Guardar
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Control de precios y código */}
+                <div className="space-y-3 p-4 rounded-xl bg-navy/50 border border-ivory/10">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
+                        {franchise.allowBranchPriceOverride ? (
+                          <Unlock className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Lock className="w-3.5 h-3.5 text-gold" />
+                        )}
+                        Precios del catálogo sincronizado
+                      </p>
+                      <p className="text-[11px] text-ivory/50 mt-0.5">
+                        {franchise.allowBranchPriceOverride
+                          ? 'Las sucursales pueden ajustar sus precios localmente.'
+                          : 'Bloqueados: solo Casa Matriz puede modificar precios.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingPolicy}
+                      onClick={() => handleUpdateSettings({ allowBranchPriceOverride: !franchise.allowBranchPriceOverride })}
+                      className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory shrink-0"
+                    >
+                      {franchise.allowBranchPriceOverride ? 'Bloquear' : 'Permitir'}
+                    </button>
+                  </div>
+
+                  <div className="pt-3 border-t border-ivory/10 flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] text-ivory/50">Código de invitación actual</p>
+                      <p className="text-sm font-extrabold font-mono text-gold">{franchise.inviteCode}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleCopyInvite}
+                        className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] text-ivory"
+                      >
+                        Copiar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={regenerating}
+                        onClick={handleRegenerateCode}
+                        className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] text-ivory/75"
+                      >
+                        {regenerating ? 'Generando...' : 'Regenerar'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </>
       )}
 
-      {/* Modal nueva sucursal */}
-      {branchModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-          <form onSubmit={handleCreateBranch} className="w-full max-w-lg rounded-3xl bg-navy-light border border-gold/20 p-6 space-y-4 shadow-2xl">
+      {/* Modal: Vincular nueva sucursal con código */}
+      {inviteModal && franchise && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl bg-navy-light border border-ivory/15 p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-ivory">Nueva Sucursal</h3>
-              <button type="button" onClick={() => setBranchModal(false)} className="p-2 text-ivory/50 hover:text-ivory"><X className="w-4 h-4" /></button>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-ivory/60 mb-1">Nombre sucursal *</label>
-                <input required value={branchForm.name} onChange={(e) => setBranchForm({ ...branchForm, name: e.target.value, slug: e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') })} className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold" />
-              </div>
-              <div>
-                <label className="block text-xs text-ivory/60 mb-1">Código *</label>
-                <input required value={branchForm.branchCode} onChange={(e) => setBranchForm({ ...branchForm, branchCode: e.target.value })} className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory font-mono outline-none focus:border-gold" />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-ivory/60 mb-1">Slug de acceso *</label>
-                <input required value={branchForm.slug} onChange={(e) => setBranchForm({ ...branchForm, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory font-mono outline-none focus:border-gold" />
-              </div>
-              <div>
-                <label className="block text-xs text-ivory/60 mb-1">Dirección</label>
-                <input value={branchForm.address} onChange={(e) => setBranchForm({ ...branchForm, address: e.target.value })} className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold" />
-              </div>
-            </div>
-            <div className="border-t border-ivory/10 pt-3 space-y-3">
-              <p className="text-xs font-bold text-gold">Administrador inicial de la sucursal</p>
-              <div className="grid grid-cols-2 gap-3">
-                <input required placeholder="Nombre encargado *" value={branchForm.adminName} onChange={(e) => setBranchForm({ ...branchForm, adminName: e.target.value })} className="bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold" />
-                <input required type="email" placeholder="Email *" value={branchForm.adminEmail} onChange={(e) => setBranchForm({ ...branchForm, adminEmail: e.target.value })} className="bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold" />
-              </div>
-              <input required type="password" minLength={6} placeholder="Contraseña inicial (mín. 6 caracteres) *" value={branchForm.adminPassword} onChange={(e) => setBranchForm({ ...branchForm, adminPassword: e.target.value })} className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setBranchModal(false)} className="px-4 py-2 rounded-xl bg-white/5 text-ivory/70 text-xs">Cancelar</button>
-              <button type="submit" disabled={savingBranch} className="px-5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-xs disabled:opacity-50">
-                {savingBranch ? 'Creando...' : 'Crear Sucursal'}
+              <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
+                <Link2 className="w-4 h-4 text-gold" /> Vincular una sucursal
+              </h3>
+              <button
+                type="button"
+                onClick={() => setInviteModal(false)}
+                className="p-1 rounded-lg text-ivory/50 hover:text-ivory"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
-          </form>
+
+            <p className="text-xs text-ivory/60 leading-relaxed">
+              Podés sumar locales ilimitados. Cada sucursal opera con su propia suscripción activa en Prisma POS y se vincula ingresando este código en su sección <strong>Franquicias</strong>:
+            </p>
+
+            <div className="rounded-xl bg-navy border border-gold/30 p-4 flex items-center justify-between gap-3">
+              <span className="text-xl font-extrabold font-mono text-gold tracking-widest">
+                {franchise.inviteCode}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyInvite}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy font-bold text-xs"
+              >
+                {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedCode ? 'Copiado' : 'Copiar'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-ivory/10 text-xs">
+              <span className="text-ivory/50">¿El local todavía no tiene cuenta?</span>
+              <a
+                href="/#planes"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-gold hover:underline"
+              >
+                Contratar plan <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          </div>
         </div>
       )}
     </div>

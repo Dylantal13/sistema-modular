@@ -419,11 +419,10 @@ export default function LandingPage() {
               <div className="px-4 py-4 flex flex-col gap-2 text-sm">
                 <a href="#modulos" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Módulos</a>
                 <a href="#planes" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Planes</a>
-                <Link href="/pos-por-rubro" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Rubros</Link>
-                <a href="#faq" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">FAQ</a>
+                <a href="#faq" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Preguntas</a>
                 <div className="grid grid-cols-2 gap-2 pt-3 mt-1 border-t border-ivory/10">
-                  <a href="#planes" onClick={() => setMobileMenu(false)} className="text-center py-2.5 rounded-xl bg-ivory/5 text-ivory font-medium">Ver planes</a>
-                  <Link href="/login" className="text-center py-2.5 rounded-xl bg-gold text-navy font-semibold">Probar demo</Link>
+                  <a href="#planes" onClick={() => setMobileMenu(false)} className="text-center py-2.5 rounded-lg bg-ivory/5 text-ivory font-medium text-xs">Ver planes</a>
+                  <Link href="/login" className="text-center py-2.5 rounded-lg bg-gold text-navy font-bold text-xs">Ingresar</Link>
                 </div>
               </div>
             </motion.div>
@@ -433,7 +432,7 @@ export default function LandingPage() {
 
       {/* ═══ HERO ═══ */}
       <section
-        className="relative pt-16 pb-20 sm:pt-24 sm:pb-28 border-b border-white/10"
+        className="relative pt-10 pb-14 sm:pt-20 sm:pb-24 border-b border-white/10"
         style={{
           backgroundImage:
             'linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px)',
@@ -446,7 +445,7 @@ export default function LandingPage() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4 }}
-              className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-[-0.03em] text-ivory leading-[1.06]"
+              className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-[-0.03em] text-ivory leading-[1.08]"
             >
               El sistema modular que se adapta a{' '}
               <span className="text-gold">tu negocio</span>
@@ -456,7 +455,7 @@ export default function LandingPage() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.08 }}
-              className="mt-5 text-base sm:text-lg text-ivory/55 max-w-2xl mx-auto leading-relaxed"
+              className="mt-3.5 sm:mt-5 text-sm sm:text-lg text-ivory/55 max-w-2xl mx-auto leading-relaxed"
             >
               Vendé, facturá en ARCA, controlá stock, caja y clientes desde cualquier dispositivo.
               Activá solo los módulos que usás y escalá sin cambiar de software.
@@ -466,18 +465,18 @@ export default function LandingPage() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.14 }}
-              className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3"
+              className="mt-6 sm:mt-8 grid grid-cols-2 sm:flex sm:flex-row items-center justify-center gap-2.5 sm:gap-3 max-w-sm sm:max-w-none mx-auto"
             >
               <Link
                 href="/login"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-gold hover:bg-gold-light text-navy font-bold text-sm transition-colors"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-lg bg-gold hover:bg-gold-light text-navy font-bold text-xs sm:text-sm transition-colors"
               >
                 Probar demo
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </Link>
               <a
                 href="#planes"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] border border-white/10 text-ivory font-medium text-sm transition-colors"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] border border-white/10 text-ivory font-medium text-xs sm:text-sm transition-colors"
               >
                 Ver planes
               </a>

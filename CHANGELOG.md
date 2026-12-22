@@ -44,6 +44,18 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `feat(franchise/landing)` (08:15) — Rediseño completo de Franquicias / Multi-Sucursal (3 fases) + mejoras mobile en Landing
+- **Franquicias / Multi-Sucursal (Base + Vinculación + Bloqueo real de precios):**
+  - Migración `20261222010000_franchise_v2_complete`: `Franchise.mode` (`MULTI_BRANCH` | `FRANCHISE`), `Franchise.inviteCode`, `RoyaltySettlement` y `StockTransfer`.
+  - **Suscripción propia por sucursal (locales ilimitados):** eliminado el alta gratuita de cuentas PRO; Casa Matriz (Plan Pro / `hasFranchise`) genera código `HQ-XXXXXX` y cualquier local con plan Inicial, Plus o Pro activo puede vincularse desde `/franquicias` (`POST /api/franchise/join`) o desvincularse sin perder datos.
+  - **Bloqueo real de precios:** `PATCH /api/products/:id` y `PATCH /api/products/bulk-price` devuelven `403` si Casa Matriz bloquea precios de productos sincronizados. `POST /api/franchise/catalog/sync` sincroniza Inventario y Carta Digital QR y notifica por SSE.
+- **Franquicias — Context Switcher, Regalías y Transferencias de Stock:**
+  - Cambio rápido de sucursal en 1 clic desde Casa Matriz (`POST /api/franchise/switch-branch` + `ActingBranchBanner` para volver a HQ sin cerrar sesión).
+  - Liquidación mensual de regalías (`GET /api/franchise/royalties`, `POST /api/franchise/royalties/settle`) en modo Franquicia.
+  - Transferencias de stock entre sucursales (`GET/POST /api/franchise/transfers`) con descuento en origen, ingreso en destino e historial de remitos internos.
+- **Landing mobile:** Hero más compacto con CTAs lado a lado (`grid-cols-2`), menú mobile limpiado y `ScreenshotsShowcase` con barra horizontal de 1 sola fila, marco sobrio sin semáforo macOS y miniaturas ocultas en mobile.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261222010000_franchise_v2_complete/migration.sql`, `apps/api/src/middleware/auth.ts`, `apps/api/src/middleware/tenant.middleware.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/franchise.routes.ts`, `apps/api/src/routes/products.routes.ts`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/components/layout/ActingBranchBanner.tsx`, `apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/app/(dashboard)/franquicias/page.tsx`, `apps/web/src/app/page.tsx`, `apps/web/src/components/landing/ScreenshotsShowcase.tsx`, `CHANGELOG.md`.
+
 ### `perf(navigation/api)` (06:40) — Navegación instantánea SWR, Prefetch JS+Datos, Code Splitting e Índices Compuestos
 - **Caché SWR e invalidación selectiva (`apps/web/src/lib/api.ts`):** estrategia Stale-While-Revalidate (30 s fresco + 5 min SWR con revalidación silenciosa en segundo plano) e invalidación por dominio (`invalidateApiCacheForMutation`) para evitar borrar la caché de módulos no relacionados tras cada operación.
 - **Prefetch JS + datos y Keep-Alive ampliado (`keep-alive-registry.ts`, `Sidebar.tsx`, `DashboardShell.tsx`):** `preloadModuleRoute` precarga chunk JS + endpoints principales al pasar el mouse/foco por el menú lateral; pool Keep-Alive ampliado a 10 módulos incorporando `/reportes`, `/financiero` y `/devoluciones`.

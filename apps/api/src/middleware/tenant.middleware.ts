@@ -11,6 +11,7 @@ const BLOCKED_ALLOWED_PATHS = [
   '/api/auth/submit-payment-proof',
   '/api/auth/transfer-proofs',
   '/api/plans/billing-config',
+  '/api/franchise/switch-branch',
 ];
 
 /**

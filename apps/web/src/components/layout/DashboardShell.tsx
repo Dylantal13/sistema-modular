@@ -13,6 +13,7 @@ import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import BillingGraceBanner from '@/components/billing/BillingGraceBanner';
 import OfflineBanner from '@/components/pwa/OfflineBanner';
+import ActingBranchBanner from './ActingBranchBanner';
 import { applyThemeAccentColor, getSavedThemeAccent, TENANT_THEME_ROOT_ID } from '@/lib/theme-accent';
 import { applyPerfModeClass, isLowPerfActive } from '@/lib/perf-mode';
 import { KEEP_ALIVE_MODULES, preloadModulesIdle, warmupActiveModuleData } from '@/lib/keep-alive-registry';
@@ -296,6 +297,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   if (isSimplifiedMode) {
     return (
       <div id={TENANT_THEME_ROOT_ID} className="min-h-screen flex flex-col bg-navy">
+        <ActingBranchBanner />
         <BillingGraceBanner />
         <OfflineBanner />
         <div className="flex-1 min-h-0">
@@ -316,6 +318,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Topbar onMenuToggle={() => setSidebarOpen((o) => !o)} />
+        <ActingBranchBanner />
         <BillingGraceBanner />
         <OfflineBanner />
 

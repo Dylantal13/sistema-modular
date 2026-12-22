@@ -305,10 +305,22 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
         .catch(() => {});
     }
 
+    let actingFromHq: { hqTenantId: string; hqName: string } | null = null;
+    if (req.user?.homeTenantId && req.user.homeTenantId !== tenant.id) {
+      const hq = await prisma.tenant.findUnique({
+        where: { id: req.user.homeTenantId },
+        select: { id: true, name: true },
+      });
+      if (hq) {
+        actingFromHq = { hqTenantId: hq.id, hqName: hq.name };
+      }
+    }
+
     res.json({
       user,
       tenant: { ...tenant, whatsappEverConnected: Boolean(tenant.whatsappEverConnected || unlockedNow) },
       subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), hasCRM: Boolean(subscription.hasCRM || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName, billingStatus } : null,
+      actingFromHq,
     });
   } catch (err: unknown) {
     console.error(err);

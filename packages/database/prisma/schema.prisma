@@ -1673,6 +1673,10 @@ model Franchise {
   id                       String   @id @default(cuid())
   name                     String
   slug                     String   @unique
+  /// Modo operativo: MULTI_BRANCH (sucursales propias sin regalías) o FRANCHISE (red de franquicias con regalías)
+  mode                     String   @default("MULTI_BRANCH")
+  /// Código corto de invitación (ej: "HQ-7K9P2A") para vincular locales con suscripción propia
+  inviteCode               String?  @unique
   /// Porcentaje de regalías/royalties sobre facturación bruta de sucursales
   royaltyPercent           Decimal  @default(0) @db.Decimal(5, 2)
   /// Si false, las sucursales no pueden modificar precios de productos sincronizados desde HQ
@@ -1683,10 +1687,54 @@ model Franchise {
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 
-  branches Tenant[]
-  admins   User[]
+  branches           Tenant[]
+  admins             User[]
+  royaltySettlements RoyaltySettlement[]
+  stockTransfers     StockTransfer[]
 
   @@map("franchises")
+}
+
+model RoyaltySettlement {
+  id             String    @id @default(cuid())
+  franchiseId    String
+  branchTenantId String
+  /// Período YYYY-MM (ej: "2026-12")
+  period         String
+  revenue        Decimal   @db.Decimal(14, 2)
+  royaltyPercent Decimal   @db.Decimal(5, 2)
+  amount         Decimal   @db.Decimal(14, 2)
+  /// PENDING | PAID
+  status         String    @default("PENDING")
+  paidAt         DateTime?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  franchise Franchise @relation(fields: [franchiseId], references: [id], onDelete: Cascade)
+
+  @@unique([franchiseId, branchTenantId, period])
+  @@index([franchiseId, period])
+  @@map("royalty_settlements")
+}
+
+model StockTransfer {
+  id              String   @id @default(cuid())
+  franchiseId     String
+  fromTenantId    String
+  toTenantId      String
+  productName     String
+  masterProductId String?
+  sku             String?
+  quantity        Int
+  notes           String?
+  createdByName   String
+  createdAt       DateTime @default(now())
+
+  franchise Franchise @relation(fields: [franchiseId], references: [id], onDelete: Cascade)
+
+  @@index([franchiseId, createdAt])
+  @@map("stock_transfers")
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

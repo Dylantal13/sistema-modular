@@ -357,7 +357,23 @@ router.patch('/bulk-price', requireAdmin, async (req: Request, res: Response) =>
     });
     const { categoryId, scope, percentage, operation, field, roundTo } = schema.parse(req.body);
 
+    const tenantFranchise = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        isHeadquarters: true,
+        franchise: { select: { allowBranchPriceOverride: true } },
+      },
+    });
+    const branchPricesLocked = Boolean(
+      tenantFranchise?.franchise &&
+      !tenantFranchise.isHeadquarters &&
+      !tenantFranchise.franchise.allowBranchPriceOverride,
+    );
+
     const whereClause: Record<string, unknown> = { tenantId, isActive: true };
+    if (branchPricesLocked) {
+      whereClause.priceLockedByHq = false;
+    }
     if (categoryId && categoryId !== 'ALL') {
       whereClause.categoryId = categoryId;
     }
@@ -372,7 +388,11 @@ router.patch('/bulk-price', requireAdmin, async (req: Request, res: Response) =>
       select: { id: true, price: true, costPrice: true },
     });
     if (products.length === 0) {
-      res.status(404).json({ error: 'No hay productos activos para actualizar con ese filtro' });
+      res.status(branchPricesLocked ? 403 : 404).json({
+        error: branchPricesLocked
+          ? 'Los precios del catálogo están bloqueados por Casa Matriz'
+          : 'No hay productos activos para actualizar con ese filtro',
+      });
       return;
     }
 
@@ -442,8 +462,31 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
     const data = productSchema.partial().parse(req.body);
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { businessProfile: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true },
+      select: {
+        businessProfile: true,
+        usdRateValue: true,
+        eurRateValue: true,
+        currencyRoundTo: true,
+        isHeadquarters: true,
+        franchise: { select: { allowBranchPriceOverride: true } },
+      },
     });
+    const branchPriceLocked = Boolean(
+      existing.priceLockedByHq &&
+      tenant?.franchise &&
+      !tenant.isHeadquarters &&
+      !tenant.franchise.allowBranchPriceOverride,
+    );
+    if (
+      branchPriceLocked &&
+      data.price !== undefined &&
+      Number(data.price) !== Number(existing.price)
+    ) {
+      res.status(403).json({
+        error: 'El precio de este producto está bloqueado por Casa Matriz',
+      });
+      return;
+    }
     const isGastroInventory = tenant?.businessProfile === 'GASTRONOMY' && existing.scope === 'INVENTORY';
     const nextCatId = data.categoryId ?? existing.categoryId;
     const nextCurrency = (data.currency ?? existing.currency ?? 'ARS') as SupportedCurrency;

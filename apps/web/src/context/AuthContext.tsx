@@ -164,6 +164,7 @@ interface AuthState {
   user: AuthUser | null;
   tenant: AuthTenant | null;
   subscription: AuthSubscription | null;
+  actingFromHq: { hqTenantId: string; hqName: string } | null;
   isLoading: boolean;
   isAuthenticated: boolean;
 }
@@ -270,6 +271,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user: null,
     tenant: null,
     subscription: null,
+    actingFromHq: null,
     isLoading: true,
     isAuthenticated: false,
   });
@@ -277,13 +279,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Restaura sesión desde /api/auth/me usando la cookie HttpOnly `sm_session` */
   const restoreSession = useCallback(async () => {
     try {
-      const { data } = await api.get<{ user: AuthUser; tenant: AuthTenant; subscription: AuthSubscription }>('/auth/me');
+      const { data } = await api.get<{
+        user: AuthUser;
+        tenant: AuthTenant;
+        subscription: AuthSubscription;
+        actingFromHq?: { hqTenantId: string; hqName: string } | null;
+      }>('/auth/me');
       setLoggedInIndicator(true);
       writeSessionSnapshot(data);
-      setState({ user: data.user, tenant: data.tenant, subscription: data.subscription, isLoading: false, isAuthenticated: true });
+      setState({
+        user: data.user,
+        tenant: data.tenant,
+        subscription: data.subscription,
+        actingFromHq: data.actingFromHq ?? null,
+        isLoading: false,
+        isAuthenticated: true,
+      });
     } catch {
       clearClientAuthState();
-      setState({ user: null, tenant: null, subscription: null, isLoading: false, isAuthenticated: false });
+      setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isLoading: false, isAuthenticated: false });
     }
   }, []);
 
@@ -297,6 +311,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           user: snap.user,
           tenant: snap.tenant,
           subscription: snap.subscription,
+          actingFromHq: null,
           isLoading: false,
           isAuthenticated: true,
         });
@@ -333,6 +348,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: data.user,
       tenant: data.tenant,
       subscription: data.subscription,
+      actingFromHq: null,
       isLoading: false,
       isAuthenticated: true,
     });
@@ -343,7 +359,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     invalidateApiCache();
     clearClientAuthState();
     api.post('/auth/logout').catch(() => {});
-    setState({ user: null, tenant: null, subscription: null, isLoading: false, isAuthenticated: false });
+    setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isLoading: false, isAuthenticated: false });
     window.location.href = '/login';
   };
 
@@ -363,6 +379,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: data.user,
       tenant: data.tenant,
       subscription: data.subscription,
+      actingFromHq: null,
       isLoading: false,
       isAuthenticated: true,
     });
@@ -384,6 +401,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: data.user,
       tenant: data.tenant,
       subscription: data.subscription,
+      actingFromHq: null,
       isLoading: false,
       isAuthenticated: true,
     });

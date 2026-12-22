@@ -144,75 +144,97 @@ export default function ScreenshotsShowcase() {
   };
 
   return (
-    <div className="mt-12 max-w-5xl mx-auto">
-      {/* Selector de pantallas */}
-      <div className="flex flex-wrap items-center justify-center gap-1.5 mb-5">
-        {SHOWCASE_ITEMS.map((item, idx) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setActiveIdx(idx)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all ${
-              idx === activeIdx
-                ? 'bg-gold text-navy border-gold shadow-md shadow-gold/20'
-                : 'bg-navy-light/80 text-ivory/65 border-ivory/10 hover:text-ivory hover:border-gold/30'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+    <div className="mt-8 sm:mt-12 max-w-5xl mx-auto">
+      {/* Selector de pantallas: barra horizontal de 1 sola fila con scroll táctil en mobile */}
+      <div className="flex items-center sm:justify-center gap-5 overflow-x-auto border-b border-white/10 mb-4 no-scrollbar px-1">
+        {SHOWCASE_ITEMS.map((item, idx) => {
+          const active = idx === activeIdx;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveIdx(idx)}
+              className={`relative pb-2.5 text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
+                active ? 'text-ivory' : 'text-ivory/45 hover:text-ivory/80'
+              }`}
+            >
+              {item.label}
+              {active && <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-gold" />}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Marco del navegador con captura real */}
+      {/* Marco sobrio con captura real (sin semáforo macOS) */}
       <motion.div
-        initial={{ opacity: 0, y: 24 }}
+        initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="rounded-2xl border border-gold/20 bg-navy-light/90 backdrop-blur-xl shadow-2xl overflow-hidden"
+        transition={{ duration: 0.4 }}
+        className="rounded-xl sm:rounded-2xl border border-white/10 bg-[#0e1422] shadow-2xl overflow-hidden"
       >
-        {/* Browser chrome bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-ivory/10 bg-navy/70">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500/75" />
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400/75" />
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/75" />
+        {/* Barra superior minimalista */}
+        <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-white/10 bg-[#0a0f1a]">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-[11px] font-medium text-ivory/80 truncate sm:hidden">
+              {current.label}
+            </span>
+            <span className="hidden sm:inline text-[11px] font-mono text-ivory/50 truncate">
+              {SITE_DOMAIN} · {current.title}
+            </span>
           </div>
-          <span className="text-[11px] font-mono text-ivory/50 truncate px-3">
-            {SITE_DOMAIN} · {current.title}
-          </span>
-          <button
-            type="button"
-            onClick={() => openLightbox(activeIdx)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-[11px] font-semibold transition-colors flex-shrink-0"
-          >
-            <Maximize2 className="w-3 h-3" /> Ampliar
-          </button>
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <div className="flex sm:hidden items-center gap-1">
+              <button
+                type="button"
+                onClick={goPrev}
+                aria-label="Anterior"
+                className="p-1 rounded-md bg-white/[0.04] border border-white/10 text-ivory/70"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={goNext}
+                aria-label="Siguiente"
+                className="p-1 rounded-md bg-white/[0.04] border border-white/10 text-ivory/70"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => openLightbox(activeIdx)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-ivory/80 hover:text-ivory text-[11px] font-medium transition-colors"
+            >
+              <Maximize2 className="w-3 h-3" /> Ampliar
+            </button>
+          </div>
         </div>
 
         {/* Clickable real screenshot */}
         <div
           onClick={() => openLightbox(activeIdx)}
-          className="relative group cursor-zoom-in bg-navy overflow-hidden aspect-[16/10]"
+          className="relative group cursor-zoom-in bg-[#080c14] overflow-hidden aspect-[16/10]"
         >
           <img
             src={current.src}
             alt={current.title}
             className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.015]"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-navy/85 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-between p-5">
+          <div className="hidden sm:flex absolute inset-0 bg-gradient-to-t from-navy/85 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity items-end justify-between p-5">
             <div className="text-left">
               <p className="text-sm font-bold text-ivory">{current.title}</p>
               <p className="text-xs text-ivory/75">{current.description}</p>
             </div>
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold text-navy text-xs font-bold shadow-lg flex-shrink-0">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gold text-navy text-xs font-bold shadow-lg flex-shrink-0">
               <ZoomIn className="w-3.5 h-3.5" /> Abrir con zoom
             </span>
           </div>
         </div>
       </motion.div>
 
-      {/* Miniaturas rápidas */}
-      <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+      {/* Miniaturas rápidas (solo en tablet/desktop para no inflar mobile) */}
+      <div className="hidden sm:grid mt-4 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
         {SHOWCASE_ITEMS.map((item, idx) => (
           <button
             key={item.id}
