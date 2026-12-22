@@ -1,6 +1,6 @@
 'use client';
 
-import { Plus, Trash2, Sparkles } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -140,7 +140,7 @@ export default function ProductVariantsEditor({ enabled, variants, basePrice, on
                 onClick={handleGenerate}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-[11px] font-semibold text-gold transition-colors"
               >
-                <Sparkles className="w-3 h-3" /> Generar combinaciones
+                <Plus className="w-3 h-3" /> Generar combinaciones
               </button>
             </div>
           </div>

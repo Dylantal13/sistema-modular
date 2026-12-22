@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense } from 'react';
 import {
-  Store, ArrowLeft, ArrowRight, Check, Loader2, Eye, EyeOff, Info, Sparkles, UtensilsCrossed, Wrench, Scissors,
+  Store, ArrowLeft, ArrowRight, Check, Loader2, Eye, EyeOff, Info, UtensilsCrossed, Wrench, Scissors,
 } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
 import { type BusinessPresetKey } from '@/lib/business-profiles';
@@ -168,7 +168,7 @@ function SignupPage() {
               Volver a mis datos
             </button>
             <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gold/10 border border-gold/25 text-xs text-gold font-semibold">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Check className="w-3.5 h-3.5" />
               Paso 2 de 2 · Elegí tu plan para activar <strong>{storeName}</strong>
             </span>
           </div>

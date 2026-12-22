@@ -8,7 +8,6 @@ import {
   HeartPulse,
   Flame,
   AlertTriangle,
-  Sparkles,
   Tag,
 } from 'lucide-react';
 import { getTagBadgeClasses } from '@/lib/color-system';
@@ -22,7 +21,7 @@ export function TagIcon({ tag, className = 'w-3 h-3 shrink-0' }: { tag: string; 
   if (norm === 'sin azúcar' || norm === 'sin azucar') return <HeartPulse className={className} />;
   if (norm === 'picante') return <Flame className={className} />;
   if (norm === 'con alérgenos' || norm === 'con alergenos') return <AlertTriangle className={className} />;
-  if (norm === 'destacado') return <Sparkles className={className} />;
+  if (norm === 'destacado') return <Tag className={className} />;
   return <Tag className={className} />;
 }
 

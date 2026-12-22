@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search, ShoppingBag, Plus, Minus, X, CheckCircle2,
   MapPin, Phone, UtensilsCrossed, Percent, Send, Loader2,
-  MessageCircle, Sparkles, Flame, Leaf, WheatOff, ChefHat, Trash2,
+  MessageCircle, Tag, Flame, Leaf, WheatOff, ChefHat, Trash2,
   Clock, Bell, Truck, PackageCheck, XCircle, Sun, Moon, QrCode,
 } from 'lucide-react';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
@@ -212,7 +212,7 @@ const QUICK_REQUESTS = [
 ];
 
 const TAG_STYLE: Record<string, { cls: string; icon?: React.ComponentType<{ className?: string }> }> = {
-  Destacado:   { cls: 'bg-gold/20 text-gold border-gold/35', icon: Sparkles },
+  Destacado:   { cls: 'bg-gold/20 text-gold border-gold/35', icon: Tag },
   Veggie:      { cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30', icon: Leaf },
   'Sin TACC':  { cls: 'bg-sky-500/15 text-sky-400 border-sky-500/30', icon: WheatOff },
   Picante:     { cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30', icon: Flame },

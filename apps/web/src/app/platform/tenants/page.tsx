@@ -13,7 +13,7 @@ import {
   Plus,
   Loader2,
   Save,
-  Sparkles,
+  Layers,
   Trash2,
   CalendarClock,
   AlertTriangle,
@@ -333,7 +333,7 @@ export default function PlatformTenantsPage() {
             disabled={seedingDemos}
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-navy-light hover:bg-white/5 border border-gold/30 text-gold text-sm font-semibold rounded-xl transition-colors disabled:opacity-40"
           >
-            {seedingDemos ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+            {seedingDemos ? <Loader2 className="w-4 h-4 animate-spin" /> : <Layers className="w-4 h-4" />}
             {seedingDemos ? 'Generando demos…' : 'Cargar 12 Demos por Rubro'}
           </button>
           <button

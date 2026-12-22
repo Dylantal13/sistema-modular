@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion';
-import { Sparkles, Zap, TrendingUp } from 'lucide-react';
+import { Layers, Zap, TrendingUp } from 'lucide-react';
 
 const WORDS = ['verdulerías', 'kioscos', 'ferreterías', 'casas de pesca', 'almacenes', 'carnicerías', 'panaderías', 'librerías'];
 
@@ -77,7 +77,7 @@ export default function HeroTypewriter() {
         animate={{ opacity: 1, scale: 1 }}
         transition={{ delay: 0.5, duration: 0.5 }}
       >
-        <Sparkles className="w-8 h-8" />
+        <Layers className="w-8 h-8" />
       </motion.div>
       <motion.div
         className="absolute top-40 right-16 text-gold/20 animate-float"

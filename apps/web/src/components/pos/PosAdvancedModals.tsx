@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, Scale, QrCode, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
+import { X, Scale, QrCode, CheckCircle2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { isWebSerialSupported, readScaleWeightWebSerial } from '@/lib/scale-parser';
@@ -392,7 +392,7 @@ export function PosMpQrModal({ amount, onQrGenerated, onCancel, onApproved }: Mp
                 onClick={handleSimulate}
                 className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold disabled:opacity-50"
               >
-                {simulating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                {simulating ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                 Simular pago aprobado (prueba local)
               </button>
             )}

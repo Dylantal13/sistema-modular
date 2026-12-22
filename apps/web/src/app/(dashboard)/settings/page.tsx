@@ -8,7 +8,7 @@ import {
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
   ChevronDown, ChevronUp, ChevronRight, ArrowLeft, AlertTriangle, CheckCircle2, Trash2,
   MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio, Camera,
-  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer, Clock, MonitorSmartphone, Sparkles, Award,
+  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer, Clock, MonitorSmartphone, Award,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';

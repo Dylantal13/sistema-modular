@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import {
   X, Copy, Check, Upload, FileText, ArrowRight, ArrowLeft,
-  Loader2, Landmark, ShieldCheck, CheckCircle2, Sparkles,
+  Loader2, Landmark, ShieldCheck, CheckCircle2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -302,7 +302,7 @@ export default function BankTransferModal({
                 }}
                 className="w-full py-3 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm inline-flex items-center justify-center gap-2"
               >
-                <Sparkles className="w-4 h-4" />
+                <CheckCircle2 className="w-4 h-4" />
                 {mode === 'signup' ? 'Entrar a mi panel ahora' : 'Continuar en el sistema'}
               </button>
             </div>

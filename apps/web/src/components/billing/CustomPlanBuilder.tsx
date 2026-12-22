@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Sliders, Check, Info, MessageCircle, Sparkles, ArrowRight } from 'lucide-react';
+import { Sliders, Check, Info, MessageCircle, ArrowRight } from 'lucide-react';
 import {
   CUSTOM_MODULE_OPTIONS,
   DEFAULT_PRICING,
@@ -126,7 +126,7 @@ export default function CustomPlanBuilder({
 
         {betterPlanHint && (
           <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-400/35 text-xs text-amber-200">
-            <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+            <Sliders className="w-4 h-4 text-amber-400 shrink-0" />
             <span>
               <strong>Tip de ahorro:</strong> por {fmtARS(betterPlanHint.price)}/mes te conviene el{' '}
               <strong>Plan {betterPlanHint.name}</strong> y te llevás todo incluido.

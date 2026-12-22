@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { ArrowRight, Store, ShoppingBag, Truck, Receipt, Scale, BookOpen, Scissors, Fish, Pill, Shirt, Sparkles, Anchor } from 'lucide-react';
+import { ArrowRight, Store, ShoppingBag, Truck, Receipt, Scale, BookOpen, Scissors, Fish, Pill, Shirt, Droplets, Anchor } from 'lucide-react';
 import { RUBRO_LIST } from '@/app/data/rubros';
 
 const RUBRO_ICONS: Record<string, React.ComponentType<any>> = {
@@ -16,7 +16,7 @@ const RUBRO_ICONS: Record<string, React.ComponentType<any>> = {
   libreria: BookOpen,
   farmacia: Pill,
   'tienda-ropa': Shirt,
-  perfumeria: Sparkles,
+  perfumeria: Droplets,
   'casa-pesca': Anchor,
 };
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ShoppingBag, CheckCircle2, QrCode, CreditCard, Banknote, ArrowLeftRight, Sparkles } from 'lucide-react';
+import { ShoppingBag, CheckCircle2, QrCode, CreditCard, Banknote, ArrowLeftRight } from 'lucide-react';
 import {
   readCustomerDisplayState,
   subscribeCustomerDisplay,
@@ -23,7 +23,7 @@ export default function VisorClientePage() {
     return (
       <div className="min-h-screen bg-navy text-ivory flex flex-col items-center justify-center p-8 text-center">
         <div className="w-20 h-20 rounded-3xl bg-gold/15 border border-gold/30 flex items-center justify-center mb-6">
-          <Sparkles className="w-10 h-10 text-gold" />
+          <ShoppingBag className="w-10 h-10 text-gold" />
         </div>
         <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-ivory">
           {state?.tenantName || '¡Bienvenido!'}

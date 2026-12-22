@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `style(ui)` (10:18) — Eliminación completa del ícono de estrellitas (`Sparkles`) en todo el frontend
+- **Limpieza visual "anti-IA":** Removidas las 14 apariciones del ícono `Sparkles` en todo `apps/web/src` (etiqueta *Destacado* en Inventario y Carta QR, generador de variantes, registro, visor cliente, modales de pago/planes, configuración, landing y platform), reemplazándolas por íconos sobrios (`Tag`, `Plus`, `SlidersHorizontal`, `CheckCircle2`, `Layers`, `Droplets`).
+- **Archivos:** `apps/web/src/components/ui/ProductTagBadge.tsx`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `apps/web/src/app/platform/tenants/page.tsx`, `apps/web/src/app/signup/page.tsx`, `apps/web/src/app/visor-cliente/page.tsx`, `apps/web/src/components/billing/BankTransferModal.tsx`, `apps/web/src/components/billing/CustomPlanBuilder.tsx`, `apps/web/src/components/inventory/ProductVariantsEditor.tsx`, `apps/web/src/components/landing/HeroTypewriter.tsx`, `apps/web/src/components/landing/PosByRubro.tsx`, `apps/web/src/components/pos/PosAdvancedModals.tsx`, `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `CHANGELOG.md`.
+
 ### `fix(alerts/whatsapp)` (10:06) — Corregir falso positivo de "WhatsApp desconectado" en el banner operativo
 - **Causa:** `health-alerts.service.ts` consultaba `whatsappSession.status !== 'CONNECTED'` (mayúsculas, tabla DB), mientras Baileys guarda el estado en vivo en minúsculas (`'connected'`) en `getWhatsAppStatus(tenantId)`.
 - **Solución:** `getTenantOperationalAlerts` ahora consulta el estado real en vivo vía `getWhatsAppStatus(tenantId)` (solo alerta si `status === 'disconnected'`) y el enlace del banner lleva directo a `/settings?section=integrations`.

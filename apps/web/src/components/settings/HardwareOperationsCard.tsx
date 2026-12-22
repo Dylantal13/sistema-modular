@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import {
   Wallet, Monitor, Scale, Plus, ChefHat, QrCode, Printer,
-  Save, Loader2, ExternalLink, Trash2, CheckCircle2, Info, Sparkles, DollarSign, RefreshCw, Globe, Gauge, X, ChevronRight, SlidersHorizontal, Users,
+  Save, Loader2, ExternalLink, Trash2, CheckCircle2, Info, DollarSign, RefreshCw, Globe, Gauge, X, ChevronRight, SlidersHorizontal, Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -329,7 +329,7 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
               onClick={onOpenWizard}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-bold text-gold transition-colors"
             >
-              <Sparkles className="w-3.5 h-3.5" /> Abrir en Asistente
+              <SlidersHorizontal className="w-3.5 h-3.5" /> Abrir en Asistente
             </button>
           )}
         </div>

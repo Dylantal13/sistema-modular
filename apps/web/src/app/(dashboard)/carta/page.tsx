@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   UtensilsCrossed, QrCode, RefreshCw, CheckCircle2, ChefHat,
   Bell, DollarSign, ExternalLink, Copy, Download, XCircle, Loader2,
-  Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Sparkles, Clock, X, Info, Settings, ArrowRight, ArrowLeft,
+  Plus, Pencil, Trash2, Upload, Maximize2, Minimize2, Clock, X, Info, Settings, ArrowRight, ArrowLeft,
   Palette, MapPin, Phone, Image as ImageIcon, Save, Crop, Search, ArrowUpDown, GripVertical, Percent, Tag, LayoutGrid, List,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -1470,7 +1470,7 @@ export default function CartaAdminPage() {
                       )}
                       {item.featured && (
                         <span className="px-2.5 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold inline-flex items-center gap-1 shadow">
-                          <Sparkles className="w-3 h-3" /> Destacado
+                          Destacado
                         </span>
                       )}
                     </div>
