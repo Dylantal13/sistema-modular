@@ -331,17 +331,17 @@ export default function PublicBookingPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-indigo-600 animate-spin" />
+      <div className="min-h-screen bg-[#eceff4] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-slate-600 animate-spin" />
       </div>
     );
   }
 
   if (notFound || !tenant) {
     return (
-      <div className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-6">
-        <div className="max-w-md text-center space-y-3 bg-white border border-slate-200 rounded-3xl p-8 shadow-sm">
-          <CalendarCheck className="w-10 h-10 text-indigo-600 mx-auto" />
+      <div className="min-h-screen bg-[#eceff4] text-slate-900 flex items-center justify-center p-6">
+        <div className="max-w-md text-center space-y-3 bg-white border border-slate-300/80 rounded-3xl p-8 shadow-lg shadow-slate-900/5">
+          <CalendarCheck className="w-10 h-10 text-slate-700 mx-auto" />
           <h1 className="text-xl font-bold">Agenda no encontrada</h1>
           <p className="text-sm text-slate-500">Verificá el enlace con el comercio para reservar tu turno.</p>
         </div>
@@ -383,7 +383,7 @@ export default function PublicBookingPage() {
                 ? 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed line-through'
                 : 'bg-white/[0.02] border-white/5 text-white/20 cursor-not-allowed line-through'
               : isLight
-                ? 'bg-white border-slate-200 text-slate-800 hover:border-slate-400 hover:bg-slate-50'
+                ? 'bg-[#eef2f6] border-slate-300/80 text-slate-800 hover:border-slate-400 hover:bg-slate-200/80'
                 : 'bg-white/[0.04] border-white/10 text-white hover:border-white/30 hover:bg-white/[0.08]'
         }`}
       >
@@ -393,7 +393,7 @@ export default function PublicBookingPage() {
   };
 
   return (
-    <div className="public-light-surface min-h-screen flex flex-col justify-between bg-slate-50 text-slate-900">
+    <div className="public-light-surface min-h-screen flex flex-col justify-between bg-[#eceff4] text-slate-900">
       {/* Contenido central: solo el rectángulo protagonista en 1 viewport */}
       <main className="flex-1 flex items-center justify-center px-4 py-6">
         {confirmed ? (
@@ -494,13 +494,11 @@ export default function PublicBookingPage() {
           </div>
         ) : (
           <div
-            className="w-full max-w-5xl rounded-3xl border border-slate-200/90 bg-white text-slate-900 shadow-lg shadow-slate-200/60 overflow-hidden grid grid-cols-1 lg:grid-cols-12"
+            className="w-full max-w-5xl rounded-3xl border border-slate-300/80 bg-[#fcfcfd] text-slate-900 shadow-xl shadow-slate-900/10 overflow-hidden grid grid-cols-1 lg:grid-cols-12"
           >
             {/* ── Columna Izquierda: Identidad + Resumen en vivo ── */}
             <aside
-              className={`lg:col-span-4 flex flex-col justify-between border-b lg:border-b-0 lg:border-r ${
-                isLight ? 'bg-slate-50/70 border-slate-200/80' : 'bg-white/[0.02] border-white/10'
-              }`}
+              className="lg:col-span-4 flex flex-col justify-between border-b lg:border-b-0 lg:border-r bg-[#f3f5f8] border-slate-200"
             >
               <div>
                 {tenant.menuBannerUrl && (
@@ -528,25 +526,24 @@ export default function PublicBookingPage() {
                         </div>
                       )}
                       <span
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
-                        style={{ backgroundColor: accentSoftBg, color: accentTextColor }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-slate-200/90 text-slate-600"
                       >
-                        <CalendarCheck className="w-3.5 h-3.5" /> Reserva online
+                        <CalendarCheck className="w-3.5 h-3.5 text-slate-500" /> Reserva online
                       </span>
                     </div>
-                    <h1 className="text-xl font-extrabold tracking-tight leading-snug">{tenant.name}</h1>
+                    <h1 className="text-xl font-extrabold tracking-tight leading-snug text-slate-900">{tenant.name}</h1>
                     {tenant.menuSubtitle && (
-                      <p className={`text-xs leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                      <p className="text-xs leading-relaxed text-slate-600">
                         {tenant.menuSubtitle}
                       </p>
                     )}
                   </div>
 
                   {/* Datos del comercio */}
-                  <div className={`space-y-1.5 text-xs ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                  <div className="space-y-1.5 text-xs text-slate-600">
                     {tenant.address && (
                       <p className="flex items-start gap-2">
-                        <MapPin className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" style={{ color: accentTextColor }} />
+                        <MapPin className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-slate-400" />
                         <span>{tenant.address}</span>
                       </p>
                     )}
@@ -555,25 +552,21 @@ export default function PublicBookingPage() {
                         href={`https://wa.me/${tenant.phone.replace(/\D/g, '')}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold hover:underline"
+                        className="inline-flex items-center gap-2 text-emerald-700 font-semibold hover:underline"
                       >
                         <Phone className="w-3.5 h-3.5 flex-shrink-0" />
                         {tenant.phone}
                       </a>
                     )}
                     <p className="flex items-center gap-2">
-                      <Clock className="w-3.5 h-3.5 flex-shrink-0" style={{ color: accentTextColor }} />
-                      <span>Duración estimada: <strong>{totalDuration} min</strong></span>
+                      <Clock className="w-3.5 h-3.5 flex-shrink-0 text-slate-400" />
+                      <span>Duración estimada: <strong className="text-slate-800">{totalDuration} min</strong></span>
                     </p>
                   </div>
 
                   {/* Resumen en vivo de la selección */}
-                  <div
-                    className={`rounded-2xl p-3.5 border space-y-2 text-xs ${
-                      isLight ? 'bg-white border-slate-200/80' : 'bg-[#090d16]/60 border-white/10'
-                    }`}
-                  >
-                    <p className={`text-[10px] font-bold uppercase tracking-wider ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
+                  <div className="rounded-2xl p-3.5 border space-y-2 text-xs bg-white border-slate-200/90 shadow-xs">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Resumen de tu turno
                     </p>
                     {showServicesStep && (
@@ -869,12 +862,12 @@ export default function PublicBookingPage() {
                                     ? 'shadow-md'
                                     : cell.disabled
                                       ? isLight
-                                        ? 'border-transparent text-slate-300 cursor-not-allowed'
+                                        ? 'border-transparent text-slate-400/60 cursor-not-allowed'
                                         : 'border-transparent text-slate-700 cursor-not-allowed'
                                       : isToday
                                         ? ''
                                         : isLight
-                                          ? 'bg-slate-50/80 border-slate-200/80 text-slate-800 hover:border-slate-400 hover:bg-white'
+                                          ? 'bg-[#eef2f6] border-slate-300/80 text-slate-800 hover:border-slate-400 hover:bg-slate-200/80'
                                           : 'bg-white/[0.04] border-white/10 text-slate-100 hover:border-white/30 hover:bg-white/10'
                                 }`}
                               >

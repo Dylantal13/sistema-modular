@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `style(reservas)` (00:25) — Capas mate suaves y mejor contraste visual en `/reservas/[slug]`
+- **Qué se cambió:** En la página pública de turnos (`/reservas/[slug]`), se bajó el brillo del blanco puro usando un fondo gris mate descansado (`#eceff4`), tarjeta central `#fcfcfd` con sombra limpia, columna lateral diferenciada (`#f3f5f8`), días y horarios disponibles en `#eef2f6` con borde definido, y uso más sobrio del color del comercio (íconos secundarios y badge en gris pizarra).
+- **Archivos:** `apps/web/src/app/reservas/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `style(ecommerce)` (00:20) — Separación en pestañas de Retiro en local y Envío a domicilio
 - **Qué se cambió:** En Tienda Online (`/ecommerce`), se separó la configuración de **Retiro en local** y **Envío a domicilio** en 2 subpestañas independientes con indicador `Activo / Inactivo` y switch propio en cada una, evitando que se mezclen las indicaciones de retiro con las tarifas, cobertura y zonas de envío.
 - **Archivos:** `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `CHANGELOG.md`.
