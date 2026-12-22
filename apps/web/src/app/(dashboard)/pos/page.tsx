@@ -40,6 +40,7 @@ import { parseScaleBarcode } from '@/lib/scale-parser';
 import { publishCustomerDisplay } from '@/lib/customer-display';
 import { PosWeightModal, PosModifierPickerModal, PosMpQrModal, type SelectedModifier } from '@/components/pos/PosAdvancedModals';
 import VariantPickerModal, { type PosVariantOption } from '@/components/pos/VariantPickerModal';
+import WalletQrPickerModal, { type ActivePosWallet } from '@/components/pos/WalletQrPickerModal';
 import type { ModifierGroup } from '@/components/products/RecipeModifiersEditor';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
 import PosClientLoyaltyBox, {
@@ -344,6 +345,51 @@ export default function POSPage() {
   const [voucherInput, setVoucherInput] = useState('');
   const [voucherChecking, setVoucherChecking] = useState(false);
   const [appliedVoucher, setAppliedVoucher] = useState<{ code: string; balance: number; type: string } | null>(null);
+  const [activePosWallets, setActivePosWallets] = useState<ActivePosWallet[]>([]);
+  const [walletPickerOpen, setWalletPickerOpen] = useState(false);
+
+  useEffect(() => {
+    api.get<{ providers: Array<{ key: string; name: string }>; accounts: Array<any> }>('/wallets')
+      .then(({ data }) => {
+        const provMap = new Map((data.providers ?? []).map((p) => [p.key, p.name]));
+        const actives: ActivePosWallet[] = (data.accounts ?? [])
+          .filter((a) => a.isActive && a.config?.posEnabled !== false)
+          .map((a) => ({
+            id: a.id,
+            provider: a.provider,
+            providerName: provMap.get(a.provider) || a.provider,
+            label: a.label,
+            accountIdentifier: a.accountIdentifier,
+            config: a.config,
+          }));
+        setActivePosWallets(actives);
+      })
+      .catch(() => {});
+  }, []);
+
+  const hasPosQr = activePosWallets.length > 0 || Boolean(tenant?.mpPointEnabled);
+  const posQrLabel = activePosWallets.length >= 2
+    ? 'QR'
+    : activePosWallets.length === 1
+      ? (activePosWallets[0].provider === 'MERCADO_PAGO' ? 'QR MP' : activePosWallets[0].providerName.split(' ')[0])
+      : 'QR MP';
+
+  const openPosQrFlow = () => {
+    if (activePosWallets.length >= 2) {
+      setWalletPickerOpen(true);
+      return;
+    }
+    if (activePosWallets.length === 1 && activePosWallets[0].provider !== 'MERCADO_PAGO') {
+      setWalletPickerOpen(true);
+      return;
+    }
+    if (!isOnline) {
+      toast.error('El cobro con QR de Mercado Pago requiere conexión a internet.');
+      return;
+    }
+    setPaymentMethod('TRANSFER');
+    setMpQrOpen(true);
+  };
 
   useEffect(() => {
     api.get('/price-lists').then(({ data }) => {
@@ -1696,11 +1742,11 @@ export default function POSPage() {
                 <span className="hidden lg:inline">Visor</span>
               </button>
             )}
-            {tenant?.mpPointEnabled && cart.length > 0 && (
+            {hasPosQr && cart.length > 0 && (
               <button
                 type="button"
-                onClick={() => setMpQrOpen(true)}
-                title="Cobrar total con QR dinámico / Mercado Pago Point"
+                onClick={openPosQrFlow}
+                title={activePosWallets.length >= 2 ? 'Elegir billetera para cobrar con QR' : 'Cobrar total con QR / Billetera'}
                 className="flex-shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/35 text-xs font-bold transition-all whitespace-nowrap"
               >
                 <QrCode className="w-4 h-4" />
@@ -2805,23 +2851,16 @@ export default function POSPage() {
                       {label}
                     </button>
                   ))}
-                  {tenant?.mpPointEnabled && (
+                  {hasPosQr && (
                     <button
                       type="button"
                       disabled={cart.length === 0 || isProcessing}
-                      onClick={() => {
-                        if (!isOnline) {
-                          toast.error('El cobro con QR de Mercado Pago requiere conexión a internet.');
-                          return;
-                        }
-                        setPaymentMethod('TRANSFER');
-                        setMpQrOpen(true);
-                      }}
-                      title="Generar QR dinámico de Mercado Pago por el total"
+                      onClick={openPosQrFlow}
+                      title={activePosWallets.length >= 2 ? 'Elegir billetera para generar QR' : 'Cobrar con QR / Billetera'}
                       className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all border bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-300 disabled:opacity-40"
                     >
                       <QrCode className="w-3.5 h-3.5" />
-                      QR MP
+                      {posQrLabel}
                     </button>
                   )}
                 </div>
@@ -3553,23 +3592,16 @@ export default function POSPage() {
                       <span className="truncate">{label}</span>
                     </button>
                   ))}
-                  {tenant?.mpPointEnabled && (
+                  {hasPosQr && (
                     <button
                       type="button"
                       disabled={cart.length === 0 || isProcessing}
-                      onClick={() => {
-                        if (!isOnline) {
-                          toast.error('El cobro con QR de Mercado Pago requiere conexión a internet.');
-                          return;
-                        }
-                        setPaymentMethod('TRANSFER');
-                        setMpQrOpen(true);
-                      }}
-                      title="Generar QR dinámico de Mercado Pago por el total"
+                      onClick={openPosQrFlow}
+                      title={activePosWallets.length >= 2 ? 'Elegir billetera para generar QR' : 'Cobrar con QR / Billetera'}
                       className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all border bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-300 disabled:opacity-40"
                     >
                       <QrCode className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span className="truncate">QR MP</span>
+                      <span className="truncate">{posQrLabel}</span>
                     </button>
                   )}
                 </div>
@@ -3875,6 +3907,32 @@ export default function POSPage() {
             pushProductToCart(modifierModalProduct, { selectedModifiers: selected });
             setModifierModalProduct(null);
           }}
+        />
+      )}
+
+      {walletPickerOpen && (
+        <WalletQrPickerModal
+          amount={total}
+          wallets={activePosWallets}
+          initialWallet={activePosWallets.length === 1 ? activePosWallets[0] : null}
+          onSelectMercadoPago={() => {
+            setWalletPickerOpen(false);
+            if (!isOnline) {
+              toast.error('El cobro con QR de Mercado Pago requiere conexión a internet.');
+              return;
+            }
+            setPaymentMethod('TRANSFER');
+            setMpQrOpen(true);
+          }}
+          onConfirmWalletPayment={(w) => {
+            setWalletPickerOpen(false);
+            setPaymentMethod('TRANSFER');
+            void handleProcessSale(true, {
+              paymentMethodOverride: 'TRANSFER',
+              paymentMethodLabel: `${w.providerName} (${w.label})`,
+            });
+          }}
+          onCancel={() => setWalletPickerOpen(false)}
         />
       )}
 

@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `feat(pos/wallets)` (11:05) — Selector multi-billetera en POS cuando hay 2 o más wallets activas
+- **POS adaptado a múltiples billeteras (`pos/page.tsx`, `WalletQrPickerModal.tsx`):** el POS consulta `/api/wallets` y si hay 2 o más billeteras activas habilitadas en POS cambia el botón `QR MP` a **`QR`** abriendo un selector minimalista para elegir con qué billetera cobrar (Mercado Pago abre el QR dinámico real; Transferencia Bancaria muestra Alias/CBU copiable; las demás muestran la cuenta activa y confirmación de cobro).
+- **Archivos:** `apps/web/src/components/pos/WalletQrPickerModal.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(wallets/mp)` (10:57) — Conectar módulo Billeteras al flujo OAuth real de Mercado Pago (`/api/payments/mp/oauth/callback`)
 - **Integración real:** `POST /api/wallets/MERCADO_PAGO/connect-link` ahora delega en `buildMpAuthorizeUrl` (HMAC firmado), y `/api/payments/mp/oauth/callback` registra/activa automáticamente la cuenta en `WalletAccount` y redirige a `/settings?section=wallets&mp_connected=1`.
 - **Archivos:** `apps/api/src/routes/wallets.routes.ts`, `apps/api/src/routes/payments.routes.ts`, `CHANGELOG.md`.
