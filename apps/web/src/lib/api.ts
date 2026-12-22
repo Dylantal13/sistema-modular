@@ -8,37 +8,39 @@ const api = axios.create({
   withCredentials: true,
 });
 
-// ── Caché inteligente en RAM + deduplicación de peticiones GET en vuelo ──────
-// Hace que volver a cualquier módulo resuelva en 0 ms sin spinners redundantes,
-// invalidándose automáticamente ante cualquier mutación (POST/PUT/PATCH/DELETE),
-// evento SSE en tiempo real o cierre de sesión.
+// ── Caché Stale-While-Revalidate (SWR) en RAM + deduplicación de GET en vuelo ──
+// Al cambiar entre módulos o volver a uno ya visitado, entrega datos en 0 ms
+// sin spinners bloqueantes y revalida silenciosamente en segundo plano.
 interface CacheEntry {
   response: AxiosResponse;
-  expiresAt: number;
+  freshUntil: number;
+  staleUntil: number;
 }
 
-const GET_CACHE_TTL_MS = 15_000;
-const MAX_CACHE_ENTRIES = 120;
+const GET_CACHE_FRESH_MS = 30_000;       // 30 s fresco sin revalidar
+const GET_CACHE_STALE_MS = 5 * 60_000;   // hasta 5 min devuelve caché al instante y revalida en background
+const MAX_CACHE_ENTRIES = 160;
 const getCache = new Map<string, CacheEntry>();
 const inFlightGets = new Map<string, Promise<AxiosResponse>>();
 
 function setCacheEntry(key: string, response: AxiosResponse): void {
   const now = Date.now();
-  // Purgar entradas vencidas si el caché está creciendo
   if (getCache.size >= MAX_CACHE_ENTRIES) {
     for (const [k, entry] of getCache.entries()) {
-      if (entry.expiresAt <= now) getCache.delete(k);
+      if (entry.staleUntil <= now) getCache.delete(k);
     }
   }
-  // Evicción LRU: si aún supera el límite, eliminar la entrada más antigua
   while (getCache.size >= MAX_CACHE_ENTRIES) {
     const oldestKey = getCache.keys().next().value;
     if (!oldestKey) break;
     getCache.delete(oldestKey);
   }
-  // Re-insertar al final para mantener orden LRU
   getCache.delete(key);
-  getCache.set(key, { response, expiresAt: now + GET_CACHE_TTL_MS });
+  getCache.set(key, {
+    response,
+    freshUntil: now + GET_CACHE_FRESH_MS,
+    staleUntil: now + GET_CACHE_STALE_MS,
+  });
 }
 
 function getAuthToken(): string | null {
@@ -88,14 +90,48 @@ export function invalidateApiCache(urlPrefix?: string): void {
   }
 }
 
+/** Invalida selectivamente solo los prefijos afectados por una mutación (evita borrar toda la caché) */
+function invalidateApiCacheForMutation(url?: string): void {
+  if (!url) { invalidateApiCache(); return; }
+  const clean = url.split('?')[0];
+  if (clean.startsWith('/sales') || clean.startsWith('/returns') || clean.startsWith('/sync')) {
+    ['/sales', '/products', '/caja', '/stats', '/financial', '/billing', '/menu', '/clients', '/returns', '/loyalty'].forEach(invalidateApiCache);
+    return;
+  }
+  if (clean.startsWith('/caja')) {
+    ['/caja', '/stats', '/financial'].forEach(invalidateApiCache);
+    return;
+  }
+  if (clean.startsWith('/products') || clean.startsWith('/categories')) {
+    ['/products', '/categories', '/menu', '/stats', '/financial'].forEach(invalidateApiCache);
+    return;
+  }
+  if (clean.startsWith('/clients') || clean.startsWith('/credit-accounts') || clean.startsWith('/loyalty')) {
+    ['/clients', '/credit-accounts', '/loyalty'].forEach(invalidateApiCache);
+    return;
+  }
+  if (clean.startsWith('/billing') || clean.startsWith('/afip')) {
+    ['/billing', '/sales', '/afip'].forEach(invalidateApiCache);
+    return;
+  }
+  if (clean.startsWith('/menu') || clean.startsWith('/tables')) {
+    ['/menu', '/tables', '/products', '/sales', '/caja'].forEach(invalidateApiCache);
+    return;
+  }
+  // Fallback seguro para otras mutaciones
+  const rootPrefix = '/' + (clean.split('/').filter(Boolean)[0] ?? '');
+  if (rootPrefix.length > 1) invalidateApiCache(rootPrefix);
+  else invalidateApiCache();
+}
+
 const defaultAdapter = axios.getAdapter(api.defaults.adapter);
 
 api.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
   const method = (config.method ?? 'get').toLowerCase();
 
-  // Cualquier escritura invalida inmediatamente la caché GET para garantizar consistencia 100%
+  // Invalida selectivamente los prefijos afectados por la escritura
   if (method !== 'get' && method !== 'head' && method !== 'options') {
-    invalidateApiCache();
+    invalidateApiCacheForMutation(config.url);
     return defaultAdapter(config);
   }
 
@@ -106,12 +142,32 @@ api.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<Axios
   const key = buildCacheKey(config);
   const now = Date.now();
   const cached = getCache.get(key);
-  if (cached && cached.expiresAt > now) {
-    // Promover como usada recientemente (LRU)
+
+  if (cached && cached.freshUntil > now) {
     getCache.delete(key);
     getCache.set(key, cached);
     return cached.response;
   }
+
+  // Stale-While-Revalidate: devolver caché inmediatamente y refrescar en segundo plano
+  if (cached && cached.staleUntil > now) {
+    getCache.delete(key);
+    getCache.set(key, cached);
+    if (!inFlightGets.has(key)) {
+      const bgPromise = defaultAdapter(config)
+        .then((res) => {
+          if (res.status >= 200 && res.status < 300) setCacheEntry(key, res);
+          return res;
+        })
+        .catch(() => cached.response)
+        .finally(() => {
+          inFlightGets.delete(key);
+        });
+      inFlightGets.set(key, bgPromise);
+    }
+    return cached.response;
+  }
+
   if (cached) {
     getCache.delete(key);
   }

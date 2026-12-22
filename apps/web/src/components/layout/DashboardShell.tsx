@@ -3,6 +3,7 @@
 import { useState, useEffect, ReactNode } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { clsx } from 'clsx';
 import { Lock } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -10,16 +11,18 @@ import { useUiMode } from '@/context/UiModeContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
-import ProductTour from '@/components/onboarding/ProductTour';
-import SimplifiedShell from '@/components/simplified/SimplifiedShell';
 import BillingGraceBanner from '@/components/billing/BillingGraceBanner';
 import OfflineBanner from '@/components/pwa/OfflineBanner';
-import AccountSuspendedScreen from '@/components/billing/AccountSuspendedScreen';
-import BusinessSetupWizard from '@/components/onboarding/BusinessSetupWizard';
-import VirtualKeyboard from '@/components/ui/VirtualKeyboard';
 import { applyThemeAccentColor, getSavedThemeAccent, TENANT_THEME_ROOT_ID } from '@/lib/theme-accent';
 import { applyPerfModeClass, isLowPerfActive } from '@/lib/perf-mode';
 import { KEEP_ALIVE_MODULES, preloadModulesIdle, warmupActiveModuleData } from '@/lib/keep-alive-registry';
+
+// Code splitting real: modales/overlays pesados cargados bajo demanda (no inflan el bundle inicial)
+const ProductTour = dynamic(() => import('@/components/onboarding/ProductTour'), { ssr: false });
+const SimplifiedShell = dynamic(() => import('@/components/simplified/SimplifiedShell'), { ssr: false });
+const AccountSuspendedScreen = dynamic(() => import('@/components/billing/AccountSuspendedScreen'), { ssr: false });
+const BusinessSetupWizard = dynamic(() => import('@/components/onboarding/BusinessSetupWizard'), { ssr: false });
+const VirtualKeyboard = dynamic(() => import('@/components/ui/VirtualKeyboard'), { ssr: false });
 
 const DEFAULT_EMPLOYEE_MODULES = ['hasPOS', 'mod:inventory', 'hasMenu'];
 
@@ -104,7 +107,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     setSidebarOpen(false);
     if (!pathname || !(pathname in KEEP_ALIVE_MODULES)) return;
     setMountedRoutes((prev) => {
-      const maxPool = lowPerf ? 2 : 6;
+      const maxPool = lowPerf ? 2 : 10;
       const withoutCurrent = prev.filter((r) => r !== pathname);
 
       // En modo normal pre-montar el par POS <-> Pedidos para alternancia instantánea

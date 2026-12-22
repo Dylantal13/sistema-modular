@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   TrendingUp, Users, Package, AlertTriangle,
   Medal, RefreshCw,
@@ -26,8 +26,9 @@ export default function ReportesPage() {
   const [days,      setDays]      = useState(30);
   const [isLoading, setIsLoading] = useState(true);
 
+  const hasLoadedRef = useRef(false);
   const load = useCallback(async () => {
-    setIsLoading(true);
+    if (!hasLoadedRef.current) setIsLoading(true);
     try {
       const [rRes, zRes, lRes] = await Promise.all([
         api.get<EmployeeRank[]>(`/stats/employee-ranking`).catch(() => ({ data: [] })),
@@ -37,6 +38,7 @@ export default function ReportesPage() {
       setRanking(rRes.data);
       setZeroProd(zRes.data.products ?? []);
       setLowStock(lRes.data);
+      hasLoadedRef.current = true;
     } finally {
       setIsLoading(false);
     }

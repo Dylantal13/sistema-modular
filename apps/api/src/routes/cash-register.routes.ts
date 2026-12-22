@@ -193,22 +193,24 @@ router.get('/current', async (req: Request, res: Response) => {
     const registerId = typeof req.query.registerId === 'string' ? req.query.registerId : undefined;
     const terminalId = typeof req.query.terminalId === 'string' ? req.query.terminalId : undefined;
 
-    const openCount = await prisma.cashRegister.count({ where: { tenantId, status: 'OPEN' } });
-    const register = await prisma.cashRegister.findFirst({
-      where: {
-        tenantId,
-        status: 'OPEN',
-        ...(registerId ? { id: registerId } : {}),
-        ...(terminalId ? { terminalId } : {}),
-      },
-      include: {
-        terminal: { select: { id: true, name: true, code: true } },
-        openedBy: { select: { name: true } },
-        closedBy: { select: { name: true } },
-        movements: { orderBy: { createdAt: 'desc' } },
-      },
-      orderBy: { openedAt: 'asc' },
-    });
+    const [openCount, register] = await Promise.all([
+      prisma.cashRegister.count({ where: { tenantId, status: 'OPEN' } }),
+      prisma.cashRegister.findFirst({
+        where: {
+          tenantId,
+          status: 'OPEN',
+          ...(registerId ? { id: registerId } : {}),
+          ...(terminalId ? { terminalId } : {}),
+        },
+        include: {
+          terminal: { select: { id: true, name: true, code: true } },
+          openedBy: { select: { name: true } },
+          closedBy: { select: { name: true } },
+          movements: { orderBy: { createdAt: 'desc' } },
+        },
+        orderBy: { openedAt: 'asc' },
+      }),
+    ]);
 
     if (!register) { res.json(null); return; }
     const enriched = await enrichRegister(tenantId, register, openCount);

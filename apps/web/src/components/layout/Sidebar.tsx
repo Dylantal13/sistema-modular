@@ -51,7 +51,7 @@ import { PwaInstallButton } from '@/components/pwa/PwaInstallButton';
 import { getPlanTierMeta, getRequiredPlanNameForFeature } from '@/lib/plan-catalog';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
 import { resolveDomainLabels } from '@/lib/business-profiles';
-import { preloadModuleChunk } from '@/lib/keep-alive-registry';
+import { preloadModuleRoute } from '@/lib/keep-alive-registry';
 import { useRealtime } from '@/context/RealtimeContext';
 import api from '@/lib/api';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -506,8 +506,8 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                         <Link
                           href={item.href}
                           onClick={onClose}
-                          onMouseEnter={() => preloadModuleChunk(item.href)}
-                          onFocus={() => preloadModuleChunk(item.href)}
+                          onMouseEnter={() => preloadModuleRoute(item.href)}
+                          onFocus={() => preloadModuleRoute(item.href)}
                           draggable={false}
                           title={collapsed ? item.label : undefined}
                           data-tour={item.href === '/settings' ? 'nav-settings' : undefined}

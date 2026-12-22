@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Wallet, Plus, Minus, Lock, Unlock, ClipboardList, X, Check, CreditCard, Banknote, ArrowLeftRight, RefreshCw, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -117,8 +117,9 @@ export default function CajaPage() {
     }
   };
 
+  const hasLoadedRef = useRef(false);
   const load = useCallback(async () => {
-    setIsLoading(true);
+    if (!hasLoadedRef.current) setIsLoading(true);
     try {
       const [openRes, termRes, histRes] = await Promise.all([
         api.get<{ registers: CashRegister[]; consolidated: ConsolidatedCash }>('/caja/open-list').catch(() => ({ data: { registers: [], consolidated: null } })),
@@ -131,6 +132,7 @@ export default function CajaPage() {
       setTerminals(termRes.data ?? []);
       setHistory(histRes.data ?? []);
       setSelectedRegisterId((prev) => (prev && regs.some((r) => r.id === prev) ? prev : regs[0]?.id ?? null));
+      hasLoadedRef.current = true;
     } finally {
       setIsLoading(false);
     }

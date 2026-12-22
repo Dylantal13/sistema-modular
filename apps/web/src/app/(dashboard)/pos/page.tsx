@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, useDeferredValue } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
@@ -573,23 +573,24 @@ export default function POSPage() {
     loadTurnQueue();
   });
 
+  const initialCatalogLoadedRef = useRef(false);
   useEffect(() => {
     if (pathname === '/pos') {
-      loadCatalog(true);
+      loadCatalog(initialCatalogLoadedRef.current);
+      initialCatalogLoadedRef.current = true;
     }
   }, [pathname, loadCatalog]);
 
-  useEffect(() => { loadCatalog(); }, [loadCatalog]);
-
-  // ── Derived: filtered product list ────────────────────────────────────
+  // ── Derived: filtered product list (deferred para <100ms al tipear/escanear) ──
+  const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
-    const q = search.toLowerCase();
+    const q = deferredSearch.toLowerCase();
     return products.filter((p) => {
       const matchSearch = p.name.toLowerCase().includes(q) || (p.sku?.toLowerCase().includes(q) ?? false);
       const matchCat    = activeCategoryId === 'all' || p.category?.id === activeCategoryId;
       return matchSearch && matchCat && p.isActive;
     });
-  }, [products, search, activeCategoryId]);
+  }, [products, deferredSearch, activeCategoryId]);
 
   // ── Cart operations ───────────────────────────────────────────────────
   const isProductOutOfStock = useCallback((product: Product) => {

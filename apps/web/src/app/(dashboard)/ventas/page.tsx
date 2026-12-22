@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, useDeferredValue, useMemo } from 'react';
 import { Receipt, Search, X, Printer, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -202,26 +202,31 @@ export default function VentasPage() {
   const [page,      setPage]      = useState(1);
   const [ticket,    setTicket]    = useState<Sale | null>(null);
 
+  const hasLoadedRef = useRef(false);
   const load = useCallback(async (p = 1) => {
-    setIsLoading(true);
+    if (!hasLoadedRef.current) setIsLoading(true);
     try {
       const res = await api.get<SalesResponse>(`/sales?page=${p}&limit=20`);
       setSales(res.data.data);
       setMeta({ total: res.data.meta.total, page: res.data.meta.page, pages: res.data.meta.pages });
+      hasLoadedRef.current = true;
     } finally { setIsLoading(false); }
   }, []);
 
   useEffect(() => { load(page); }, [load, page]);
 
-  const q = search.toLowerCase();
-  const filtered = search
-    ? sales.filter((s) =>
-        s.id.toLowerCase().includes(q) ||
-        s.user.name.toLowerCase().includes(q) ||
-        PM_LABEL[s.paymentMethod].toLowerCase().includes(q) ||
-        s.items.some((i) => i.product.name.toLowerCase().includes(q)),
-      )
-    : sales;
+  const deferredSearch = useDeferredValue(search);
+  const filtered = useMemo(() => {
+    const q = deferredSearch.toLowerCase();
+    return q
+      ? sales.filter((s) =>
+          s.id.toLowerCase().includes(q) ||
+          s.user.name.toLowerCase().includes(q) ||
+          PM_LABEL[s.paymentMethod].toLowerCase().includes(q) ||
+          s.items.some((i) => i.product.name.toLowerCase().includes(q)),
+        )
+      : sales;
+  }, [sales, deferredSearch]);
 
   return (
     <div className="h-full flex flex-col p-6 gap-4">

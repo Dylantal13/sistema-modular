@@ -2,17 +2,18 @@
 
 import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check, Crop } from 'lucide-react';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import * as XLSX from 'xlsx';
+import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { resolveDomainLabels } from '@/lib/business-profiles';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import ImageCropModal from '@/components/ui/ImageCropModal';
-import BulkPriceModal from '@/components/products/BulkPriceModal';
-import SmartExcelImportModal from '@/components/products/SmartExcelImportModal';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
+
+const ImageCropModal = dynamic(() => import('@/components/ui/ImageCropModal'), { ssr: false });
+const BulkPriceModal = dynamic(() => import('@/components/products/BulkPriceModal'), { ssr: false });
+const SmartExcelImportModal = dynamic(() => import('@/components/products/SmartExcelImportModal'), { ssr: false });
 import { getTenantProductTags, isProtectedSystemTag } from '@/lib/product-tags';
 import { TagIcon } from '@/components/ui/ProductTagBadge';
 import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
@@ -441,7 +442,7 @@ export default function InventoryPage() {
     if (!file) return;
     setImporting(true); setImportResult(null);
     try {
-      const buf    = await file.arrayBuffer();
+      const [buf, XLSX] = await Promise.all([file.arrayBuffer(), import('xlsx')]);
       const wb     = XLSX.read(buf);
       const ws     = wb.Sheets[wb.SheetNames[0]];
       const rawRows = XLSX.utils.sheet_to_json<Record<string, string | number>>(ws);

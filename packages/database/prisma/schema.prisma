@@ -514,6 +514,7 @@ model Product {
   /// SKU único dentro del mismo tenant (puede ser null si no se asigna)
   @@unique([tenantId, sku])
   @@index([tenantId, isActive])
+  @@index([tenantId, scope, isActive, deletedAt])
   @@index([tenantId, barcode])
   @@map("products")
 }
@@ -606,6 +607,7 @@ model CashMovement {
   // Relations
   cashRegister CashRegister @relation(fields: [cashRegisterId], references: [id], onDelete: Cascade)
 
+  @@index([cashRegisterId])
   @@map("cash_movements")
 }
 
@@ -1015,6 +1017,7 @@ model Client {
 
   @@index([tenantId, name])
   @@index([tenantId, isActive])
+  @@index([tenantId, isActive, deletedAt, name])
   @@index([tenantId, phoneNormalized])
   @@index([tenantId, customerCode])
   @@map("clients")

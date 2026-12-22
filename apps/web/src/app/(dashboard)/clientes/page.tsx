@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
 import { UserRound, Search, Plus, X, Mail, Phone, FileText, CreditCard, ChevronLeft, ChevronRight, Pencil, Trash2, Loader2, Award, Gift, History } from 'lucide-react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { toast } from 'sonner';
 import { useUndoRedo } from '@/context/UndoRedoContext';
-import ClientHistoryDrawer from '@/components/clients/ClientHistoryDrawer';
+
+const ClientHistoryDrawer = dynamic(() => import('@/components/clients/ClientHistoryDrawer'), { ssr: false });
 
 interface Client {
   id: string;
@@ -29,7 +31,9 @@ export default function ClientsPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const hasLoadedRef = useRef(false);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Client | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
@@ -42,18 +46,24 @@ export default function ClientsPage() {
   });
   const [form, setForm] = useState({ name: '', email: '', phone: '', document: '', notes: '', tags: '' });
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 150);
+    return () => clearTimeout(t);
+  }, [search]);
+
   const fetchClients = useCallback(async () => {
-    setLoading(true);
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const params = new URLSearchParams({ page: String(page), limit: '20' });
-      if (search) params.set('search', search);
+      if (debouncedSearch) params.set('search', debouncedSearch);
       const { data } = await api.get(`/clients?${params}`);
       setClients(data.clients);
       setTotal(data.total);
       if (data.loyalty) setLoyaltyMeta(data.loyalty);
+      hasLoadedRef.current = true;
     } catch { toast.error('Error al cargar clientes'); }
     finally { setLoading(false); }
-  }, [page, search]);
+  }, [page, debouncedSearch]);
 
   useEffect(() => { fetchClients(); }, [fetchClients]);
 

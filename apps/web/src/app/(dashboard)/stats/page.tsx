@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer,
@@ -77,12 +77,14 @@ export default function StatsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error,     setError]     = useState<string | null>(null);
 
+  const hasLoadedRef = useRef(false);
   const load = useCallback(async () => {
-    setIsLoading(true);
+    if (!hasLoadedRef.current) setIsLoading(true);
     setError(null);
     try {
       const { data: overview } = await api.get<StatsOverview>('/stats/overview');
       setData(overview);
+      hasLoadedRef.current = true;
     } catch {
       setError('No se pudo cargar las estadísticas. Verificá la conexión con la API.');
     } finally {

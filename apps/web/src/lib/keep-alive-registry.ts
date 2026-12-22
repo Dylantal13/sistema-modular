@@ -7,21 +7,40 @@ import api from '@/lib/api';
 type ModuleLoader = () => Promise<{ default: ComponentType }>;
 
 const MODULE_LOADERS: Record<string, ModuleLoader> = {
-  '/pos':         () => import('@/app/(dashboard)/pos/page'),
-  '/pedidos':     () => import('@/app/(dashboard)/pedidos/page'),
-  '/mesas':       () => import('@/app/(dashboard)/mesas/page'),
-  '/carta':       () => import('@/app/(dashboard)/carta/page'),
-  '/caja':        () => import('@/app/(dashboard)/caja/page'),
-  '/ventas':      () => import('@/app/(dashboard)/ventas/page'),
-  '/inventory':   () => import('@/app/(dashboard)/inventory/page'),
-  '/clientes':    () => import('@/app/(dashboard)/clientes/page'),
-  '/promociones': () => import('@/app/(dashboard)/promociones/page'),
-  '/categories':  () => import('@/app/(dashboard)/categories/page'),
-  '/billing':     () => import('@/app/(dashboard)/billing/page'),
-  '/stats':       () => import('@/app/(dashboard)/stats/page'),
-  '/employees':   () => import('@/app/(dashboard)/employees/page'),
-  '/live':        () => import('@/app/(dashboard)/live/page'),
-  '/settings':    () => import('@/app/(dashboard)/settings/page'),
+  '/pos':          () => import('@/app/(dashboard)/pos/page'),
+  '/pedidos':      () => import('@/app/(dashboard)/pedidos/page'),
+  '/mesas':        () => import('@/app/(dashboard)/mesas/page'),
+  '/carta':        () => import('@/app/(dashboard)/carta/page'),
+  '/caja':         () => import('@/app/(dashboard)/caja/page'),
+  '/ventas':       () => import('@/app/(dashboard)/ventas/page'),
+  '/inventory':    () => import('@/app/(dashboard)/inventory/page'),
+  '/clientes':     () => import('@/app/(dashboard)/clientes/page'),
+  '/promociones':  () => import('@/app/(dashboard)/promociones/page'),
+  '/categories':   () => import('@/app/(dashboard)/categories/page'),
+  '/billing':      () => import('@/app/(dashboard)/billing/page'),
+  '/stats':        () => import('@/app/(dashboard)/stats/page'),
+  '/reportes':     () => import('@/app/(dashboard)/reportes/page'),
+  '/financiero':   () => import('@/app/(dashboard)/financiero/page'),
+  '/devoluciones': () => import('@/app/(dashboard)/devoluciones/page'),
+  '/employees':    () => import('@/app/(dashboard)/employees/page'),
+  '/live':         () => import('@/app/(dashboard)/live/page'),
+  '/settings':     () => import('@/app/(dashboard)/settings/page'),
+};
+
+const ROUTE_WARMUP_ENDPOINTS: Record<string, string[]> = {
+  '/pos':          ['/products?forSale=true', '/categories', '/promotions/active', '/caja/current'],
+  '/caja':         ['/caja/open-list', '/caja/terminals', '/caja/history'],
+  '/ventas':       ['/sales?page=1&limit=20'],
+  '/inventory':    ['/products?scope=INVENTORY&page=1&limit=25', '/categories'],
+  '/clientes':     ['/clients?page=1&limit=20'],
+  '/billing':      ['/billing/sales?page=1&limit=20'],
+  '/stats':        ['/stats/overview'],
+  '/reportes':     ['/stats/employee-ranking', '/stats/low-stock'],
+  '/financiero':   ['/financial/pnl?months=6'],
+  '/carta':        ['/menu/items'],
+  '/pedidos':      ['/menu/orders'],
+  '/mesas':        ['/tables'],
+  '/devoluciones': ['/returns'],
 };
 
 function ModuleLoadingFallback() {
@@ -43,6 +62,7 @@ export const KEEP_ALIVE_MODULES: Record<string, ComponentType> = Object.fromEntr
 );
 
 const preloadedChunks = new Set<string>();
+const warmedRoutes = new Map<string, number>();
 
 /** Pre-descarga el chunk JS de un módulo una sola vez (ideal para hover/idle). */
 export function preloadModuleChunk(route: string): void {
@@ -52,6 +72,19 @@ export function preloadModuleChunk(route: string): void {
   loader().catch(() => {
     preloadedChunks.delete(route);
   });
+}
+
+/** Pre-descarga chunk JS + pre-calienta los GET principales al pasar el mouse por el menú */
+export function preloadModuleRoute(route: string): void {
+  preloadModuleChunk(route);
+  const endpoints = ROUTE_WARMUP_ENDPOINTS[route];
+  if (!endpoints || endpoints.length === 0) return;
+  const lastWarmed = warmedRoutes.get(route) ?? 0;
+  if (Date.now() - lastWarmed < 20_000) return;
+  warmedRoutes.set(route, Date.now());
+  for (const url of endpoints) {
+    api.get(url).catch(() => {});
+  }
 }
 
 /** Programa la pre-descarga escalonada de chunks JS cuando el navegador está libre. */

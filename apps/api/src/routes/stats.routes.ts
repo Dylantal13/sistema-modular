@@ -59,38 +59,41 @@ router.get('/overview', async (req: Request, res: Response) => {
     const sevenDaysAgo  = new Date(today);
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
 
-    // ── 1. Ventas de hoy ─────────────────────────────────────────────────
-    const todayAgg = await prisma.sale.aggregate({
-      where: { tenantId, deletedAt: null, createdAt: { gte: today, lt: tomorrow } },
-      _count: { id: true },
-      _sum:   { total: true },
-    });
+    // ── 1-4. Consultas principales en paralelo (elimina waterfall secuencial de 4 queries) ──
+    const [todayAgg, monthAgg, monthItems, recentSales] = await Promise.all([
+      prisma.sale.aggregate({
+        where: { tenantId, deletedAt: null, createdAt: { gte: today, lt: tomorrow } },
+        _count: { id: true },
+        _sum:   { total: true },
+      }),
+      prisma.sale.aggregate({
+        where: { tenantId, deletedAt: null, createdAt: { gte: firstOfMonth } },
+        _count: { id: true },
+        _sum:   { total: true },
+      }),
+      prisma.saleItem.findMany({
+        where: { deletedAt: null, sale: { tenantId, deletedAt: null, createdAt: { gte: firstOfMonth } } },
+        select: {
+          productId: true,
+          quantity:  true,
+          subtotal:  true,
+          product:   { select: { name: true } },
+        },
+      }),
+      prisma.sale.findMany({
+        where: { tenantId, deletedAt: null, createdAt: { gte: sevenDaysAgo } },
+        select: { createdAt: true, total: true },
+      }),
+    ]);
+
     const todaySales = {
       count: todayAgg._count.id,
       total: Number(todayAgg._sum.total ?? 0),
     };
-
-    // ── 2. Ventas del mes ────────────────────────────────────────────────
-    const monthAgg = await prisma.sale.aggregate({
-      where: { tenantId, deletedAt: null, createdAt: { gte: firstOfMonth } },
-      _count: { id: true },
-      _sum:   { total: true },
-    });
     const monthSales = {
       count: monthAgg._count.id,
       total: Number(monthAgg._sum.total ?? 0),
     };
-
-    // ── 3. Producto más vendido del mes ───────────────────────────────────
-    const monthItems = await prisma.saleItem.findMany({
-      where: { deletedAt: null, sale: { tenantId, deletedAt: null, createdAt: { gte: firstOfMonth } } },
-      select: {
-        productId: true,
-        quantity:  true,
-        subtotal:  true,
-        product:   { select: { name: true } },
-      },
-    });
 
     const productMap = new Map<string, { name: string; qty: number; revenue: number }>();
     for (const item of monthItems) {
@@ -103,12 +106,6 @@ router.get('/overview', async (req: Request, res: Response) => {
     }
     const bestSellerMonth =
       Array.from(productMap.values()).sort((a, b) => b.qty - a.qty)[0] ?? null;
-
-    // ── 4. Últimos 7 días (con ceros para días sin ventas) ────────────────
-    const recentSales = await prisma.sale.findMany({
-      where: { tenantId, deletedAt: null, createdAt: { gte: sevenDaysAgo } },
-      select: { createdAt: true, total: true },
-    });
 
     const dayMap = new Map<string, { count: number; total: number }>();
     for (let i = 6; i >= 0; i--) {

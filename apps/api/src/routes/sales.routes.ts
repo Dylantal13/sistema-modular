@@ -88,8 +88,12 @@ router.get('/', async (req: Request, res: Response) => {
       prisma.sale.findMany({
         where,
         include: {
-          items: { include: { product: true } },
-          user: { select: { name: true } },
+          items: {
+            include: {
+              product: { select: { id: true, name: true, sku: true, unit: true, ivaRate: true } },
+            },
+          },
+          user: { select: { name: true, email: true } },
           billingQueueItems: {
             orderBy: { createdAt: 'desc' },
             take: 1,
