@@ -78,25 +78,62 @@ router.get('/mp/oauth/callback', async (req: Request, res: Response) => {
       ? new Date(Date.now() + tokenRes.expires_in * 1000)
       : new Date(Date.now() + 180 * 24 * 60 * 60 * 1000);
 
-    await prisma.tenant.update({
-      where: { id: tenant.id },
-      data: {
-        mpPointEnabled: true,
-        mpUserId,
-        mpAccessTokenEnc: encryptSecret(tokenRes.access_token),
-        ...(tokenRes.refresh_token ? { mpRefreshTokenEnc: encryptSecret(tokenRes.refresh_token) } : {}),
-        mpTokenExpiresAt: expiresAt,
-        mpConnectedAt: new Date(),
-        mpAccountEmail: userInfo.email || userInfo.nickname || null,
-        mpStoreId: externalStoreId,
-        mpPosId: externalPosId,
-      },
+    const encToken = encryptSecret(tokenRes.access_token);
+    const mpLabel = userInfo.email || userInfo.nickname || `MP #${mpUserId}`;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.tenant.update({
+        where: { id: tenant.id },
+        data: {
+          mpPointEnabled: true,
+          mpUserId,
+          mpAccessTokenEnc: encToken,
+          ...(tokenRes.refresh_token ? { mpRefreshTokenEnc: encryptSecret(tokenRes.refresh_token) } : {}),
+          mpTokenExpiresAt: expiresAt,
+          mpConnectedAt: new Date(),
+          mpAccountEmail: userInfo.email || userInfo.nickname || null,
+          mpStoreId: externalStoreId,
+          mpPosId: externalPosId,
+        },
+      });
+      await tx.walletAccount.updateMany({
+        where: { tenantId: tenant.id, provider: 'MERCADO_PAGO', isActive: true },
+        data: { isActive: false },
+      });
+      const existingAcc = await tx.walletAccount.findFirst({
+        where: { tenantId: tenant.id, provider: 'MERCADO_PAGO', accountIdentifier: mpLabel },
+      });
+      if (existingAcc) {
+        await tx.walletAccount.update({
+          where: { id: existingAcc.id },
+          data: {
+            isActive: true,
+            status: 'CONNECTED',
+            credentialsEnc: encToken,
+            lastConnectedAt: new Date(),
+          },
+        });
+      } else {
+        await tx.walletAccount.create({
+          data: {
+            tenantId: tenant.id,
+            provider: 'MERCADO_PAGO',
+            label: mpLabel,
+            isActive: true,
+            status: 'CONNECTED',
+            accountIdentifier: mpLabel,
+            credentialsEnc: encToken,
+            config: { posEnabled: true, onlineEnabled: true, pointEnabled: true },
+            lastConnectedAt: new Date(),
+          },
+        });
+      }
     });
 
-    res.redirect(getWebSettingsUrl('?mp_connected=1'));
+    res.redirect(getWebSettingsUrl('?section=wallets&mp_connected=1'));
   } catch (err) {
     console.error('[MP OAuth callback]', err);
-    res.redirect(getWebSettingsUrl('?mp_error=oauth_failed'));
+    res.redirect(getWebSettingsUrl('?section=wallets&mp_error=oauth_failed'));
   }
 });
 

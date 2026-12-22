@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { encryptSecret } from '../lib/crypto';
+import { buildMpAuthorizeUrl, isMpOAuthConfigured } from '../lib/mercadopago';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 
@@ -320,11 +321,26 @@ router.patch('/:id/deactivate', requireAdmin, async (req: Request, res: Response
 // POST /api/wallets/:provider/connect-link — Generar link de inicio de sesión OAuth para la billetera
 router.post('/:provider/connect-link', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
+    const { tenantId, userId } = req.user!;
     const providerKey = String(req.params.provider || '').toUpperCase();
     const meta = WALLET_PROVIDERS.find((p) => p.key === providerKey);
     if (!meta || !meta.supportsOAuth) {
       res.status(400).json({ error: 'Esta billetera no requiere inicio de sesión externo' });
+      return;
+    }
+
+    // Mercado Pago usa el flujo OAuth firmado (HMAC) y callback ya implementado en /api/payments/mp/oauth/callback
+    if (providerKey === 'MERCADO_PAGO') {
+      if (!isMpOAuthConfigured()) {
+        res.json({
+          ready: false,
+          provider: meta.key,
+          message: 'Faltan configurar MP_CLIENT_ID y MP_CLIENT_SECRET en el servidor. Mientras tanto podés cargar una cuenta manual.',
+        });
+        return;
+      }
+      const url = buildMpAuthorizeUrl(tenantId, userId);
+      res.json({ ready: true, provider: meta.key, url });
       return;
     }
 
