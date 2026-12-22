@@ -831,133 +831,109 @@ export default function BusinessSetupWizard({
                     </div>
                   )}
 
-                  {/* Grilla compacta de 7 días en 2 columnas */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {/* Tabla minimalista de 7 días en 1 columna alineada (turnos en la misma línea) */}
+                  <div className="rounded-xl bg-navy/50 border border-ivory/10 divide-y divide-ivory/10 overflow-hidden">
                     {DAYS.map((d) => {
                       const cfg = hours[d.key];
                       return (
                         <div
                           key={d.key}
-                          className="rounded-xl bg-navy/60 border border-ivory/10 px-2.5 py-2 flex flex-col gap-1.5"
+                          className="px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 min-h-[38px]"
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <label className="inline-flex items-center gap-2 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={cfg.enabled}
-                                onChange={(e) =>
-                                  setHours((prev) => ({
-                                    ...prev,
-                                    [d.key]: { ...prev[d.key], enabled: e.target.checked },
-                                  }))
-                                }
-                                className="w-3.5 h-3.5 accent-gold"
-                              />
-                              <span className={`text-xs font-bold w-8 ${cfg.enabled ? 'text-ivory' : 'text-ivory/35'}`}>
-                                {d.label}
-                              </span>
-                            </label>
+                          <label className="inline-flex items-center gap-2.5 cursor-pointer shrink-0 w-16">
+                            <input
+                              type="checkbox"
+                              checked={cfg.enabled}
+                              onChange={(e) =>
+                                setHours((prev) => ({
+                                  ...prev,
+                                  [d.key]: { ...prev[d.key], enabled: e.target.checked },
+                                }))
+                              }
+                              className="w-3.5 h-3.5 accent-gold cursor-pointer"
+                            />
+                            <span className={`text-xs font-bold ${cfg.enabled ? 'text-ivory' : 'text-ivory/35'}`}>
+                              {d.label}
+                            </span>
+                          </label>
 
-                            {cfg.enabled ? (
-                              <div className="flex items-center gap-1 flex-1 justify-end">
-                                <input
-                                  type="time"
-                                  value={cfg.shifts[0]?.open ?? '09:00'}
-                                  onChange={(e) =>
-                                    setHours((prev) => ({
-                                      ...prev,
-                                      [d.key]: {
-                                        ...prev[d.key],
-                                        shifts: prev[d.key].shifts.map((s, i) => (i === 0 ? { ...s, open: e.target.value } : s)),
-                                      },
-                                    }))
-                                  }
-                                  className="bg-navy border border-ivory/15 rounded-md px-1.5 py-0.5 text-[11px] text-ivory outline-none focus:border-gold"
-                                />
-                                <span className="text-[10px] text-ivory/40">a</span>
-                                <input
-                                  type="time"
-                                  value={cfg.shifts[0]?.close ?? '21:00'}
-                                  onChange={(e) =>
-                                    setHours((prev) => ({
-                                      ...prev,
-                                      [d.key]: {
-                                        ...prev[d.key],
-                                        shifts: prev[d.key].shifts.map((s, i) => (i === 0 ? { ...s, close: e.target.value } : s)),
-                                      },
-                                    }))
-                                  }
-                                  className="bg-navy border border-ivory/15 rounded-md px-1.5 py-0.5 text-[11px] text-ivory outline-none focus:border-gold"
-                                />
-                                {cfg.shifts.length < 2 && (
-                                  <button
-                                    type="button"
-                                    title="Agregar segundo turno"
-                                    onClick={() =>
+                          {cfg.enabled ? (
+                            <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
+                              {cfg.shifts.map((shift, sIdx) => (
+                                <div key={sIdx} className="inline-flex items-center gap-1">
+                                  {sIdx > 0 && <span className="text-ivory/25 text-xs mr-0.5">·</span>}
+                                  <input
+                                    type="time"
+                                    value={shift.open}
+                                    onChange={(e) =>
                                       setHours((prev) => ({
                                         ...prev,
                                         [d.key]: {
                                           ...prev[d.key],
-                                          shifts: [...prev[d.key].shifts, { open: '17:00', close: '21:00' }],
+                                          shifts: prev[d.key].shifts.map((s, i) =>
+                                            i === sIdx ? { ...s, open: e.target.value } : s,
+                                          ),
                                         },
                                       }))
                                     }
-                                    className="p-1 rounded bg-white/5 hover:bg-white/10 text-ivory/60 hover:text-ivory"
-                                  >
-                                    <Plus className="w-3 h-3" />
-                                  </button>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-[11px] text-ivory/35">Cerrado</span>
-                            )}
-                          </div>
+                                    className="bg-navy border border-ivory/15 rounded-md px-1.5 py-0.5 text-[11px] text-ivory outline-none focus:border-gold tabular-nums"
+                                  />
+                                  <span className="text-[10px] text-ivory/40">a</span>
+                                  <input
+                                    type="time"
+                                    value={shift.close}
+                                    onChange={(e) =>
+                                      setHours((prev) => ({
+                                        ...prev,
+                                        [d.key]: {
+                                          ...prev[d.key],
+                                          shifts: prev[d.key].shifts.map((s, i) =>
+                                            i === sIdx ? { ...s, close: e.target.value } : s,
+                                          ),
+                                        },
+                                      }))
+                                    }
+                                    className="bg-navy border border-ivory/15 rounded-md px-1.5 py-0.5 text-[11px] text-ivory outline-none focus:border-gold tabular-nums"
+                                  />
+                                  {sIdx > 0 && (
+                                    <button
+                                      type="button"
+                                      title="Quitar segundo turno"
+                                      onClick={() =>
+                                        setHours((prev) => ({
+                                          ...prev,
+                                          [d.key]: { ...prev[d.key], shifts: prev[d.key].shifts.slice(0, 1) },
+                                        }))
+                                      }
+                                      className="p-1 rounded hover:bg-rose-500/20 text-ivory/45 hover:text-rose-300 transition-colors"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
 
-                          {cfg.enabled && cfg.shifts.length > 1 && (
-                            <div className="flex items-center justify-end gap-1 pl-10">
-                              <input
-                                type="time"
-                                value={cfg.shifts[1].open}
-                                onChange={(e) =>
-                                  setHours((prev) => ({
-                                    ...prev,
-                                    [d.key]: {
-                                      ...prev[d.key],
-                                      shifts: prev[d.key].shifts.map((s, i) => (i === 1 ? { ...s, open: e.target.value } : s)),
-                                    },
-                                  }))
-                                }
-                                className="bg-navy border border-ivory/15 rounded-md px-1.5 py-0.5 text-[11px] text-ivory outline-none focus:border-gold"
-                              />
-                              <span className="text-[10px] text-ivory/40">a</span>
-                              <input
-                                type="time"
-                                value={cfg.shifts[1].close}
-                                onChange={(e) =>
-                                  setHours((prev) => ({
-                                    ...prev,
-                                    [d.key]: {
-                                      ...prev[d.key],
-                                      shifts: prev[d.key].shifts.map((s, i) => (i === 1 ? { ...s, close: e.target.value } : s)),
-                                    },
-                                  }))
-                                }
-                                className="bg-navy border border-ivory/15 rounded-md px-1.5 py-0.5 text-[11px] text-ivory outline-none focus:border-gold"
-                              />
-                              <button
-                                type="button"
-                                title="Quitar turno"
-                                onClick={() =>
-                                  setHours((prev) => ({
-                                    ...prev,
-                                    [d.key]: { ...prev[d.key], shifts: prev[d.key].shifts.slice(0, 1) },
-                                  }))
-                                }
-                                className="p-1 rounded bg-white/5 hover:bg-rose-500/20 text-ivory/50 hover:text-rose-300"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
+                              {cfg.shifts.length < 2 && (
+                                <button
+                                  type="button"
+                                  title="Agregar segundo turno (horario cortado)"
+                                  onClick={() =>
+                                    setHours((prev) => ({
+                                      ...prev,
+                                      [d.key]: {
+                                        ...prev[d.key],
+                                        shifts: [...prev[d.key].shifts, { open: '17:00', close: '21:00' }],
+                                      },
+                                    }))
+                                  }
+                                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 border border-ivory/10 text-[10px] font-medium text-ivory/60 hover:text-ivory transition-colors"
+                                >
+                                  <Plus className="w-2.5 h-2.5" /> 2° turno
+                                </button>
+                              )}
                             </div>
+                          ) : (
+                            <span className="text-[11px] text-ivory/35">Cerrado</span>
                           )}
                         </div>
                       );

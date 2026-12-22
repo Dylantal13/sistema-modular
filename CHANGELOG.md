@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `style(wizard)` (23:51) — Tabla de horarios del asistente alineada en 1 columna
+- **Qué se cambió:** En el paso de Horarios de `BusinessSetupWizard`, se reemplazó la grilla irregular de 2 columnas (que estiraba días vecinos con horario cortado y dejaba Domingo colgado) por una tabla limpia de 1 columna con divisores finos donde 1° y 2° turno conviven en la misma fila horizontal, manteniendo todo dentro de 1 viewport.
+- **Archivos:** `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `CHANGELOG.md`.
+
 ### `feat(landing/wizard)` (23:39) — Paquete de mejoras: Landing compacto, FAQ por categorías, marca Prisma POS, Inicio limpio y Asistente rediseñado
 - **Landing — Planes en 1 viewport y WhatsApp circular:** Compactada la sección `#planes` (encabezado en una sola fila con toggle Mensual/Anual, tarjetas más ajustadas y barra de Plan Personalizado en una línea) y reemplazado el botón flotante largo por una bolita circular verde de WhatsApp (`#25D366`).
 - **Landing — FAQ por categorías y aclaración Inicial vs Plus:** Implementadas 12 preguntas frecuentes reales divididas en 4 pestañas (*Contratación · Facturación ARCA · Equipos y Offline · Soporte y Datos*) y aclarado en `plan-catalog.ts` que Plan Inicial incluye Carta Digital QR, Pedidos Online y Monitor de Cocina (KDS), eliminando la duplicación en Plus.
