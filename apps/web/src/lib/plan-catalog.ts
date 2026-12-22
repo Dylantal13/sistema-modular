@@ -173,7 +173,7 @@ export function buildPlanTiers(pricing: PlatformPricingData = DEFAULT_PRICING): 
         'Venta por peso fraccionado (kg/g/lt/m) y lectura de balanzas EAN-13 / USB',
         'Tickets térmicos/A4 + guardado automático PDF en carpetas DD-MM-YYYY',
         'Inventario, Categorías, Promociones, Devoluciones y Control de Caja',
-        'Clientes (CRM) con Programa de Puntos + Carta Digital QR y Pedidos',
+        'Clientes (CRM) con Programa de Puntos + Carta Digital QR, Pedidos Online y Monitor de Cocina (KDS)',
       ],
     },
     {
@@ -191,7 +191,7 @@ export function buildPlanTiers(pricing: PlatformPricingData = DEFAULT_PRICING): 
         'Recetas / Escandallos (costo real, margen y descuento automático de insumos)',
         'Modificadores/adicionales con precio + Pantalla Cliente (/visor-cliente) + Comandas por sector',
         'Facturación Electrónica ARCA / AFIP integrada en el POS (CAE + QR)',
-        'Gestión de Mesas, Multi-Caja, Pedidos Online (KDS), Abonos, Turnos y Proveedores',
+        'Gestión de Mesas, Multi-Caja, Abonos, Turnos y Proveedores',
       ],
     },
     {

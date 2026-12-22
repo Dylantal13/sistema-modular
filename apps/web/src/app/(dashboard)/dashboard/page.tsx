@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { useAuth, type AuthSubscription } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import api from '@/lib/api';
@@ -9,12 +8,11 @@ import {
   Package, ShoppingCart, TrendingUp, Users,
   ArrowRight, AlertTriangle, Percent, FileText,
   UtensilsCrossed, Armchair, Wallet, CalendarCheck,
-  UserRound, Receipt, BarChart3, Sparkles, SlidersHorizontal, X,
+  UserRound, Receipt, BarChart3,
 } from 'lucide-react';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
 import { resolveDomainLabels } from '@/lib/business-profiles';
 import { preloadModuleChunk } from '@/lib/keep-alive-registry';
-import BusinessSetupWizard, { type StepId as WizardStepId } from '@/components/onboarding/BusinessSetupWizard';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import {
@@ -39,11 +37,6 @@ export default function DashboardPage() {
   const { user, tenant, subscription } = useAuth();
   const { theme } = useTheme();
   const isLight = theme === 'light';
-  const [wizardStep, setWizardStep] = useState<WizardStepId | null>(null);
-  const [hideSetupBar, setHideSetupBar] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    try { return localStorage.getItem('sm_hide_dash_setup_bar_v1') === '1'; } catch { return false; }
-  });
 
   const disabledSet = new Set(tenant?.disabledModules ?? []);
   const isMenuOnly = Boolean(subscription?.hasMenu && !subscription?.hasPOS);
@@ -142,52 +135,6 @@ export default function DashboardPage() {
           </Link>
         )}
       </div>
-
-      {/* Acceso discreto al Asistente de Configuración / Hardware (solo admins) */}
-      {user?.role === 'ADMIN' && !hideSetupBar && (
-        <div className="rounded-2xl bg-navy-light border border-gold/25 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4 text-gold" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs sm:text-sm font-bold text-ivory">
-                Asistente de configuración del negocio
-              </p>
-              <p className="text-[11px] text-ivory/55">
-                Activá solo lo que usás: cajón de dinero, balanzas, visor cliente, modificadores o recetas/escandallos.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setWizardStep('hardware')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" /> Hardware y Operativa
-            </button>
-            <button
-              type="button"
-              onClick={() => setWizardStep('store')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 transition-colors"
-            >
-              Asistente completo
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setHideSetupBar(true);
-                try { localStorage.setItem('sm_hide_dash_setup_bar_v1', '1'); } catch {}
-              }}
-              title="Ocultar aviso"
-              className="p-1.5 rounded-lg text-ivory/40 hover:text-ivory hover:bg-white/5"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* KPI cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -340,13 +287,6 @@ export default function DashboardPage() {
           </table>
           </div>
         </div>
-      )}
-      {wizardStep && (
-        <BusinessSetupWizard
-          isManualReplay
-          initialStep={wizardStep}
-          onClose={() => setWizardStep(null)}
-        />
       )}
     </div>
   );

@@ -44,6 +44,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-21
 
+### `feat(landing/wizard)` (23:39) — Paquete de mejoras: Landing compacto, FAQ por categorías, marca Prisma POS, Inicio limpio y Asistente rediseñado
+- **Landing — Planes en 1 viewport y WhatsApp circular:** Compactada la sección `#planes` (encabezado en una sola fila con toggle Mensual/Anual, tarjetas más ajustadas y barra de Plan Personalizado en una línea) y reemplazado el botón flotante largo por una bolita circular verde de WhatsApp (`#25D366`).
+- **Landing — FAQ por categorías y aclaración Inicial vs Plus:** Implementadas 12 preguntas frecuentes reales divididas en 4 pestañas (*Contratación · Facturación ARCA · Equipos y Offline · Soporte y Datos*) y aclarado en `plan-catalog.ts` que Plan Inicial incluye Carta Digital QR, Pedidos Online y Monitor de Cocina (KDS), eliminando la duplicación en Plus.
+- **Marca Prisma POS e Inicio limpio:** Actualizado `BrandLogo` y `<title>` por defecto de `Sistema Modular` a **Prisma POS**, y eliminado el banner redundante del asistente de configuración en Inicio (`/dashboard`).
+- **Asistente de configuración (`BusinessSetupWizard`) rediseñado:** Simplificado a 7 pasos minimalistas en 1 viewport cada uno, unificado a 2 perfiles (**Restaurante / Gastronomía** y **Comercio y Servicios**) con pasos de Operativa, Horarios y Módulos/Hardware adaptados al rubro (sin menciones a Carta Pública en Comercio/Servicios), paleta de color estilizada única sin pills predefinidos, selector de tema Claro/Oscuro y botón **"Guardar y comenzar"** respetando el color de acento elegido (`bg-gold text-navy`).
+- **Archivos:** `apps/web/src/app/page.tsx`, `apps/web/src/lib/plan-catalog.ts`, `apps/web/src/components/ui/BrandLogo.tsx`, `apps/web/src/app/layout.tsx`, `apps/web/src/app/(dashboard)/dashboard/page.tsx`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `CHANGELOG.md`.
+
 ### `feat(mesas)` (19:11) — Arrastre rápido de mesas manteniendo `Ctrl` sin entrar a modo edición
 - **Qué se cambió:** En el mapa de mesas de Gastronomía (`FloorMapCanvas`), ahora se puede mover cualquier mesa de lugar directamente manteniendo `Ctrl` (o `Cmd` en Mac) y arrastrando, sin necesidad de activar *"Editar mapa"*.
 - **Comodidad y prevención de errores:** Mientras se mantiene `Ctrl`, el cursor cambia a `grab` con un borde sutil en las mesas; al soltar tras arrastrar no se abre accidentalmente la comanda, y si se suelta `Ctrl` a mitad del movimiento el arrastre continúa normalmente hasta soltar el botón del mouse. Se agregó un aviso discreto en el pie del mapa.

@@ -25,14 +25,14 @@ export default function BrandLogo({
     <div className={clsx('inline-flex items-center gap-2.5 select-none', className)}>
       <img
         src="/brand-logo.png"
-        alt="Sistema Modular"
+        alt="Prisma POS"
         className={clsx(s.img, 'object-contain flex-shrink-0')}
       />
 
       {showText && (
         <div className="min-w-0 leading-tight">
           <span className={clsx(s.title, 'font-bold tracking-tight text-ivory block truncate')}>
-            Sistema <span className="text-gold">Modular</span>
+            Prisma <span className="text-gold">POS</span>
           </span>
           {subtitle && (
             <span className="text-[11px] text-ivory/60 block truncate">{subtitle}</span>

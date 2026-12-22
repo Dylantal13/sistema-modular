@@ -230,24 +230,83 @@ const RUBROS = [
   { name: 'Pet Shops y Dietéticas', desc: 'Control de lotes, clientes y reposición', href: '/pos/petshop' },
 ];
 
-const FAQS = [
-  {
-    q: '¿Funciona en celular, tablet y computadora?',
-    a: 'Sí. Es una aplicación web progresiva (PWA) pensada para todos los dispositivos. Podés usarla en el navegador o instalarla en la pantalla de inicio de tu Android, iPhone, tablet o PC sin pasar por tiendas.',
-  },
-  {
-    q: '¿Cómo funciona la facturación electrónica ARCA / AFIP?',
-    a: 'Cargás tu CUIT, Punto de Venta y certificado desde Configuración. Emitís Facturas A, B y C con CAE real y Notas de Crédito. Si ARCA se cae momentáneamente, el sistema reintenta solo.',
-  },
-  {
-    q: '¿Puedo empezar con pocos módulos y sumar después?',
-    a: 'Exactamente esa es la idea. Pagás solo por el plan o los módulos que tu comercio necesita hoy, y podés activar o desactivar herramientas en cualquier momento sin perder tus datos.',
-  },
-  {
-    q: '¿Puedo tener varios empleados usando el sistema a la vez?',
-    a: 'Sí. Cada empleado tiene su propio usuario o PIN de 4 dígitos para mostrador, con permisos controlados y registro de auditoría de cada venta o movimiento.',
-  },
-];
+interface FaqCategory {
+  label: string;
+  items: { q: string; a: string }[];
+}
+
+function buildFaqCategories(arcaModulePrice: number): FaqCategory[] {
+  return [
+    {
+      label: 'Contratación',
+      items: [
+        {
+          q: '¿La demo es gratis? ¿Hay prueba con datos propios?',
+          a: 'La demo pública es gratuita y te permite recorrer el sistema sin registrarte en sesiones de hasta 10 minutos, con datos de ejemplo (sin carga de datos propios).',
+        },
+        {
+          q: '¿Hay costo de instalación, permanencia mínima o cargo por baja?',
+          a: 'No. No cobramos costo de instalación ni exigimos permanencia mínima. Pagás el mes, lo usás completo y podés darte de baja cuando quieras sin cargos extra.',
+        },
+        {
+          q: '¿Puedo cambiar de plan o sumar módulos después? ¿Qué pasa si me atraso?',
+          a: 'Podés cambiar de plan o sumar módulos cuando lo necesites pagando solo la diferencia proporcional, sin perder tus datos. Ante un atraso en el pago tenés 3 días de gracia antes de pausar el acceso, y tus datos se conservan resguardados por 14 días.',
+        },
+      ],
+    },
+    {
+      label: 'Facturación ARCA',
+      items: [
+        {
+          q: '¿Qué necesito para facturar con ARCA / AFIP? ¿Ayudan a configurarlo?',
+          a: 'Necesitás tu CUIT, un Punto de Venta habilitado para Web Services en ARCA y tu certificado digital (.crt y .key). Si lo necesitás, te guiamos y ayudamos nosotros a dejarlo funcionando.',
+        },
+        {
+          q: '¿Emite Facturas A, B y C, y Notas de Crédito?',
+          a: 'Sí. Emite Facturas A, B y C con CAE real y código QR oficial, además de Notas de Crédito. Sirve tanto para Monotributistas como para Responsables Inscriptos.',
+        },
+        {
+          q: '¿Puedo sumar Facturación ARCA al Plan Inicial?',
+          a: `Sí. Podés armar un Plan Personalizado combinando la base + POS + el módulo de Facturación ARCA (${fmtARS(arcaModulePrice)}/mes), o elegir directamente el Plan Plus que ya lo incluye.`,
+        },
+      ],
+    },
+    {
+      label: 'Equipos y Offline',
+      items: [
+        {
+          q: '¿Funciona sin internet? Si se corta, ¿qué puedo seguir haciendo?',
+          a: 'Sí, de forma parcial. Como es una PWA con base local, si se corta internet podés seguir cobrando en el POS con tu catálogo ya cargado y las ventas se sincronizan solas al volver la conexión (recomendado desde un solo equipo). Emitir CAE en ARCA, cobrar con Mercado Pago, enviar avisos por WhatsApp y sincronizar cocina o varias cajas en vivo sí requieren conexión.',
+        },
+        {
+          q: '¿Qué impresoras, lectores, cajones y balanzas son compatibles?',
+          a: 'Funciona con impresoras térmicas (58mm/80mm) y A4 desde el navegador o directo por USB (WebUSB ESC/POS), cajones de dinero conectados a la impresora, lectores de código de barras USB/Bluetooth y balanzas (etiquetas EAN-13 de peso o conexión Web Serial en Chrome/Edge), sin instalar programas extra.',
+        },
+        {
+          q: '¿Funciona en celular, tablet y PC? ¿Puedo tener varios empleados?',
+          a: 'Sí. Se usa desde el navegador o instalada como app (PWA) en Android, iPhone, tablet o computadora. Además, cada empleado puede ingresar con su usuario o PIN de 4 dígitos, con permisos por módulo y auditoría de movimientos.',
+        },
+      ],
+    },
+    {
+      label: 'Soporte y Datos',
+      items: [
+        {
+          q: '¿Puedo importar mis productos desde Excel o desde otro sistema?',
+          a: 'Sí. Podés importar y actualizar tu catálogo e inventario masivamente desde planillas Excel (.xlsx o .csv), y también exportar ventas, stock y Libros IVA cuando quieras.',
+        },
+        {
+          q: '¿Incluyen capacitación y soporte? ¿Por qué canal atienden?',
+          a: 'Sí. Coordinamos la puesta en marcha y el soporte por WhatsApp, videollamada o el canal que te resulte más cómodo, con amplia disponibilidad todos los días.',
+        },
+        {
+          q: '¿Mis datos están respaldados? ¿Puedo exportarlos si me voy?',
+          a: 'Sí. Tu información se guarda en servidores con respaldos periódicos y siempre te pertenece: podés exportar tu catálogo, historial de ventas y reportes a Excel en cualquier momento.',
+        },
+      ],
+    },
+  ];
+}
 
 const fmtARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
@@ -286,6 +345,7 @@ export default function LandingPage() {
   const [selectedPlanForPay, setSelectedPlanForPay] = useState<PlanTierUI | null>(null);
   const [selectedCustomModules, setSelectedCustomModules] = useState<string[] | undefined>(undefined);
   const [showCustomBuilder, setShowCustomBuilder] = useState(false);
+  const [activeFaqTab, setActiveFaqTab] = useState<number>(0);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [mobileMenu, setMobileMenu] = useState(false);
 
@@ -486,24 +546,27 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ═══ PLANES DINÁMICOS ═══ */}
-      <section id="planes" className="py-20 scroll-mt-20">
+      {/* ═══ PLANES DINÁMICOS (COMPACTO EN 1 VIEWPORT) ═══ */}
+      <section id="planes" className="py-12 scroll-mt-14 border-t border-white/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="text-center max-w-2xl mx-auto mb-10">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-ivory tracking-tight">
-              Elegí tu plan y escalá cuando quieras
-            </h2>
-            <p className="mt-3 text-sm sm:text-base text-ivory/55">
-              Precios en pesos argentinos, sin comisiones por venta. Podés sumar módulos individuales a medida.
-            </p>
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory tracking-[-0.02em]">
+                Elegí tu plan y escalá cuando quieras
+              </h2>
+              <p className="mt-1 text-xs sm:text-sm text-ivory/55">
+                Precios en pesos argentinos, sin comisiones por venta. Podés sumar módulos a medida.
+              </p>
+            </div>
 
             {/* Billing toggle */}
-            <div className="mt-6 inline-flex items-center p-1 rounded-full bg-navy-light border border-ivory/10">
+            <div className="inline-flex items-center p-1 rounded-lg bg-[#0e1422] border border-white/10 self-start md:self-auto shrink-0">
               {(['monthly', 'annual'] as const).map((period) => (
                 <button
                   key={period}
+                  type="button"
                   onClick={() => setBilling(period)}
-                  className={`relative px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                  className={`relative px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                     billing === period ? 'text-navy' : 'text-ivory/60 hover:text-ivory'
                   }`}
                 >
@@ -511,13 +574,13 @@ export default function LandingPage() {
                     <motion.span
                       layoutId="billingPill"
                       transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                      className="absolute inset-0 bg-gold rounded-full"
+                      className="absolute inset-0 bg-gold rounded-md"
                     />
                   )}
                   <span className="relative z-10 flex items-center gap-1.5">
                     {period === 'monthly' ? 'Mensual' : 'Anual'}
                     {period === 'annual' && (
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${billing === 'annual' ? 'bg-navy/20 text-navy' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${billing === 'annual' ? 'bg-navy/15 text-navy' : 'bg-emerald-500/15 text-emerald-400'}`}>
                         -20%
                       </span>
                     )}
@@ -528,7 +591,7 @@ export default function LandingPage() {
           </div>
 
           {/* 4 Planes fijos perfectamente balanceados */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
             {fixedTiers.map((plan, idx) => {
               const featured = Boolean(plan.recommended);
               const price = billing === 'monthly' ? plan.monthlyPrice : plan.annualPrice;
@@ -539,15 +602,15 @@ export default function LandingPage() {
                   initial="hidden"
                   whileInView="visible"
                   viewport={{ once: true }}
-                  transition={{ duration: 0.4, delay: idx * 0.06 }}
-                  className={`relative rounded-xl p-5 flex flex-col justify-between transition-colors ${
+                  transition={{ duration: 0.35, delay: idx * 0.05 }}
+                  className={`relative rounded-xl p-4 flex flex-col justify-between transition-colors ${
                     featured
                       ? 'bg-[#101829] border border-gold/70'
                       : 'bg-[#0e1422] border border-white/10 hover:border-white/20'
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center justify-between gap-2 mb-1">
                       <h3 className="text-sm font-bold text-ivory">Plan {plan.name}</h3>
                       {featured && (
                         <span className="text-[10px] font-bold uppercase tracking-wider text-gold">
@@ -555,22 +618,22 @@ export default function LandingPage() {
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-ivory/50 min-h-[36px]">{plan.description}</p>
+                    <p className="text-[11px] leading-snug text-ivory/50 min-h-[30px]">{plan.description}</p>
 
-                    <div className="my-4 pb-4 border-b border-ivory/10">
-                      <span className="text-2xl sm:text-3xl font-extrabold text-ivory tabular-nums">{fmtARS(price)}</span>
-                      <span className="text-xs text-ivory/45"> / mes</span>
+                    <div className="my-3 pb-3 border-b border-white/10">
+                      <span className="text-2xl font-extrabold text-ivory tabular-nums">{fmtARS(price)}</span>
+                      <span className="text-[11px] text-ivory/45"> / mes</span>
                       {billing === 'annual' && (
-                        <p className="text-[11px] text-emerald-400 mt-1">
+                        <p className="text-[10px] text-emerald-400 mt-0.5">
                           Facturado anual ({fmtARS(price * 12)}/año)
                         </p>
                       )}
                     </div>
 
-                    <ul className="space-y-2 mb-6">
+                    <ul className="space-y-1.5 mb-4">
                       {plan.features.map((f) => (
-                        <li key={f} className="flex items-start gap-2 text-xs text-ivory/75">
-                          <Check className="w-3.5 h-3.5 text-gold flex-shrink-0 mt-0.5" />
+                        <li key={f} className="flex items-start gap-1.5 text-[11px] leading-snug text-ivory/75">
+                          <Check className="w-3 h-3 text-gold flex-shrink-0 mt-0.5" />
                           <span>{f}</span>
                         </li>
                       ))}
@@ -583,7 +646,7 @@ export default function LandingPage() {
                       setSelectedCustomModules(undefined);
                       setSelectedPlanForPay(plan);
                     }}
-                    className={`w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-xs font-bold transition-colors ${
+                    className={`w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors ${
                       featured
                         ? 'bg-gold hover:bg-gold-light text-navy'
                         : 'bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-ivory'
@@ -597,23 +660,24 @@ export default function LandingPage() {
             })}
           </div>
 
-          {/* 5to Plan: Personalizado sobrio sin degradado amarillo */}
-          <div className="mt-5 rounded-xl bg-[#0e1422] border border-white/10 p-6 flex flex-col md:flex-row items-center justify-between gap-5">
-            <div className="text-center md:text-left max-w-2xl">
-              <div className="inline-flex items-center gap-2.5 mb-1">
-                <h3 className="text-base font-bold text-ivory">Plan Personalizado</h3>
+          {/* 5to Plan: Personalizado compacto en una franja */}
+          <div className="mt-3.5 rounded-xl bg-[#0e1422] border border-white/10 px-4 py-3 flex flex-col md:flex-row items-center justify-between gap-3">
+            <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-3 text-center md:text-left">
+              <div className="inline-flex items-center justify-center md:justify-start gap-2 shrink-0">
+                <h3 className="text-sm font-bold text-ivory">Plan Personalizado</h3>
                 <span className="text-xs font-semibold text-gold tabular-nums">
                   Desde {fmtARS(customBasePrice)}/mes
                 </span>
               </div>
+              <span className="hidden md:inline text-white/15">·</span>
               <p className="text-xs text-ivory/55">
-                Elegí módulo por módulo (POS, Pedidos Online, Facturación ARCA, Vendedores, Mesas, WhatsApp y más) y pagá solo por lo que usás.
+                Elegí módulo por módulo (POS, Pedidos, ARCA, Mesas, WhatsApp y más) y pagá solo lo que usás.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowCustomBuilder((v) => !v)}
-              className="px-4 py-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-ivory font-semibold text-xs inline-flex items-center gap-2 shrink-0 transition-colors"
+              className="px-3.5 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-ivory font-semibold text-xs inline-flex items-center gap-1.5 shrink-0 transition-colors"
             >
               {showCustomBuilder ? 'Ocultar configurador' : 'Armar plan a medida'}
               <ArrowRight className="w-3.5 h-3.5 text-gold" />
@@ -621,7 +685,7 @@ export default function LandingPage() {
           </div>
 
           {showCustomBuilder && (
-            <div className="mt-5">
+            <div className="mt-4">
               <CustomPlanBuilder
                 pricing={livePricing}
                 billingCycle={billing === 'annual' ? 'ANNUAL' : 'MONTHLY'}
@@ -644,7 +708,7 @@ export default function LandingPage() {
             </div>
           )}
 
-          <p className="text-center text-xs text-ivory/45 mt-6">
+          <p className="text-center text-[11px] text-ivory/40 mt-3">
             Pagás por transferencia bancaria, subís el comprobante y tu cuenta queda creada y activa al instante.
           </p>
         </div>
@@ -660,42 +724,88 @@ export default function LandingPage() {
         />
       )}
 
-      {/* ═══ FAQ (LISTA EDITORIAL CON LÍNEAS FINAS) ═══ */}
-      <section id="faq" className="py-20 border-t border-white/10">
+      {/* ═══ FAQ POR CATEGORÍAS (COMPACTO EN 1 VIEWPORT) ═══ */}
+      <section id="faq" className="py-14 scroll-mt-14 border-t border-white/10">
         <div className="max-w-3xl mx-auto px-4 sm:px-6">
-          <div className="mb-8">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory tracking-[-0.02em]">Preguntas frecuentes</h2>
+          <div className="mb-6">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory tracking-[-0.02em]">
+              Preguntas frecuentes
+            </h2>
+            <p className="mt-1 text-xs sm:text-sm text-ivory/55">
+              Respuestas directas sobre contratación, facturación ARCA, equipos y soporte.
+            </p>
           </div>
 
-          <div className="divide-y divide-white/10 border-y border-white/10">
-            {FAQS.map((item, idx) => {
-              const isOpen = openFaq === idx;
-              return (
-                <div key={item.q}>
-                  <button
-                    onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="w-full py-4 flex items-center justify-between text-left gap-4 group"
-                  >
-                    <span className="text-sm font-semibold text-ivory group-hover:text-gold transition-colors">{item.q}</span>
-                    <ChevronDown className={`w-4 h-4 text-ivory/45 flex-shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-gold' : ''}`} />
-                  </button>
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.2 }}
-                        className="overflow-hidden"
+          {(() => {
+            const faqCategories = buildFaqCategories(livePricing.modules.hasBilling ?? 8000);
+            const activeCategory = faqCategories[activeFaqTab] ?? faqCategories[0];
+            return (
+              <>
+                <div className="flex items-center gap-6 overflow-x-auto border-b border-white/10 mb-2">
+                  {faqCategories.map((cat, i) => {
+                    const active = activeFaqTab === i;
+                    return (
+                      <button
+                        key={cat.label}
+                        type="button"
+                        onClick={() => {
+                          setActiveFaqTab(i);
+                          setOpenFaq(0);
+                        }}
+                        className={`relative pb-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                          active ? 'text-ivory' : 'text-ivory/45 hover:text-ivory/80'
+                        }`}
                       >
-                        <p className="pb-4 text-xs sm:text-sm text-ivory/55 leading-relaxed">{item.a}</p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                        {cat.label}
+                        {active && (
+                          <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-gold" />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
+
+                <div className="divide-y divide-white/10 border-b border-white/10">
+                  {activeCategory.items.map((item, idx) => {
+                    const isOpen = openFaq === idx;
+                    return (
+                      <div key={item.q}>
+                        <button
+                          type="button"
+                          onClick={() => setOpenFaq(isOpen ? null : idx)}
+                          className="w-full py-4 flex items-center justify-between text-left gap-4 group"
+                        >
+                          <span className="text-sm font-semibold text-ivory group-hover:text-gold transition-colors">
+                            {item.q}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 text-ivory/45 flex-shrink-0 transition-transform duration-200 ${
+                              isOpen ? 'rotate-180 text-gold' : ''
+                            }`}
+                          />
+                        </button>
+                        <AnimatePresence initial={false}>
+                          {isOpen && (
+                            <motion.div
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: 'auto', opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.2 }}
+                              className="overflow-hidden"
+                            >
+                              <p className="pb-4 text-xs sm:text-sm text-ivory/60 leading-relaxed">
+                                {item.a}
+                              </p>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })()}
         </div>
       </section>
 
@@ -786,10 +896,11 @@ export default function LandingPage() {
         href={SALES_WA}
         target="_blank"
         rel="noopener noreferrer"
-        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-navy-light/95 hover:bg-navy-light border border-ivory/15 text-xs font-semibold text-ivory shadow-xl shadow-black/40 backdrop-blur-md transition-all hover:border-emerald-500/40"
+        title="Contactanos por WhatsApp"
+        aria-label="Contactanos por WhatsApp"
+        className="fixed bottom-5 right-5 z-40 w-12 h-12 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white flex items-center justify-center shadow-lg shadow-black/40 transition-transform hover:scale-105 active:scale-95"
       >
-        <MessageCircle className="w-4 h-4 text-emerald-400" />
-        <span>Contactanos por WhatsApp</span>
+        <MessageCircle className="w-6 h-6" strokeWidth={2.2} />
       </a>
     </div>
   );

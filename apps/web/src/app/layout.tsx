@@ -10,7 +10,7 @@ const inter = Inter({ subsets: ['latin'] });
 export const metadata: Metadata = {
   applicationName: 'Prisma POS',
   title: {
-    default: 'Prisma POS — Sistema Modular',
+    default: 'Prisma POS',
     template: '%s | Prisma POS',
   },
   description: 'Plataforma SaaS multitenant de gestión y punto de venta para comercios argentinos',
