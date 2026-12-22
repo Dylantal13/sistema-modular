@@ -488,7 +488,9 @@ model Product {
   /// Stock disponible en unidades
   stock       Int      @default(0)
   /// Stock mínimo — dispara alerta cuando stock cae por debajo
-  minStock    Int      @default(0)
+  minStock          Int      @default(0)
+  /// Proveedor habitual para reposición automática (opcional)
+  defaultSupplierId String?
   /// IVA por defecto: IVA_21, IVA_105, IVA_27, IVA_0 (null = IVA_21 = 21%)
   ivaRate     String?
   /// Producto maestro de casa matriz (franquicia) para sincronización centralizada
@@ -501,8 +503,9 @@ model Product {
   updatedAt   DateTime @updatedAt
 
   // Relations
-  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  category      Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category        Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  defaultSupplier Supplier?      @relation(fields: [defaultSupplierId], references: [id], onDelete: SetNull)
   saleItems     SaleItem[]
   purchaseItems PurchaseItem[]
   quoteItems    QuoteItem[]
@@ -538,9 +541,10 @@ model Supplier {
   updatedAt DateTime  @updatedAt
 
   // Relations
-  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  purchases Purchase[]
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  purchases       Purchase[]
   scannedInvoices ScannedInvoice[]
+  defaultProducts Product[]
 
   @@map("suppliers")
 }

@@ -35,7 +35,7 @@ interface ProductsResponse {
 interface Category { id: string; name: string; _count?: { products: number }; }
 interface Product {
   id: string; name: string; sku: string | null; description: string | null; imageUrl?: string | null;
-  price: string; costPrice?: string | null; stock: number; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean; durationMin?: number | null;
+  price: string; costPrice?: string | null; stock: number; minStock?: number; defaultSupplierId?: string | null; isActive: boolean; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean; durationMin?: number | null;
   extraCategoryIds?: string[]; menuTags?: string[]; isPromo?: boolean;
   sellByWeight?: boolean; unit?: string; scalePlu?: string | null;
   priceDisplayQty?: string | number | null; priceDisplayUnit?: string | null;
@@ -44,7 +44,7 @@ interface Product {
 }
 
 const EMPTY_FORM = {
-  name: '', sku: '', description: '', imageUrl: '', price: '', costPrice: '', stock: '0',
+  name: '', sku: '', description: '', imageUrl: '', price: '', costPrice: '', stock: '0', minStock: '0', defaultSupplierId: '',
   categoryId: '', extraCategoryIds: [] as string[], menuTags: [] as string[], isPromo: false,
   isService: false, isInternalSupply: false, showInMenu: false, durationMin: '',
   sellByWeight: false, unit: 'u', scalePlu: '',
@@ -293,7 +293,7 @@ export default function InventoryPage() {
         p.currency && p.currency !== 'ARS' && p.foreignPrice !== null && p.foreignPrice !== undefined
           ? String(Number(p.foreignPrice))
           : String(parseFloat(p.price)),
-      costPrice: p.costPrice ? String(parseFloat(p.costPrice)) : '', stock: String(p.stock), categoryId: p.category?.id ?? '',
+      costPrice: p.costPrice ? String(parseFloat(p.costPrice)) : '', stock: String(p.stock), minStock: String(p.minStock ?? 0), defaultSupplierId: p.defaultSupplierId ?? '', categoryId: p.category?.id ?? '',
       extraCategoryIds: p.extraCategoryIds ?? [],
       menuTags: p.menuTags ?? [],
       isPromo: Boolean(p.isPromo),
@@ -356,6 +356,8 @@ export default function InventoryPage() {
         foreignPrice:     tenant?.multiCurrencyEnabled && form.currency !== 'ARS' && form.price ? parseFloat(form.price) : null,
         ...(form.costPrice !== '' ? { costPrice: parseFloat(form.costPrice) } : {}),
         stock:            form.isService ? 0 : (parseInt(form.stock) || 0),
+        minStock:         form.isService ? 0 : Math.max(0, parseInt(form.minStock) || 0),
+        defaultSupplierId: form.isService ? null : (form.defaultSupplierId || null),
         categoryId:       form.categoryId || null,
         extraCategoryIds: form.extraCategoryIds,
         menuTags:         form.menuTags,
@@ -1002,15 +1004,29 @@ export default function InventoryPage() {
                       />
                     </div>
                   ) : (
-                    <div>
-                      <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">Stock</label>
-                      <input
-                        type="number" min={0}
-                        value={form.stock}
-                        onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
-                        className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2 outline-none focus:border-gold/50 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                      />
-                    </div>
+                    <>
+                      <div>
+                        <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide">Stock</label>
+                        <input
+                          type="number" min={0}
+                          value={form.stock}
+                          onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
+                          className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3.5 py-2 outline-none focus:border-gold/50 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-ivory/60 mb-1 uppercase tracking-wide" title="Avisa cuando el stock baja de este valor y sugiere reposición">
+                          Stock mínimo
+                        </label>
+                        <input
+                          type="number" min={0}
+                          value={form.minStock}
+                          onChange={(e) => setForm((f) => ({ ...f, minStock: e.target.value }))}
+                          placeholder="0 = sin alerta"
+                          className="w-full bg-navy-light border border-gold/20 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 outline-none focus:border-gold/50 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                      </div>
+                    </>
                   )}
                 </div>
 

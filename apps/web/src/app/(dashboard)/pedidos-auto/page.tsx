@@ -1,113 +1,449 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { ShoppingBag, AlertTriangle, Send } from 'lucide-react';
+import { useEffect, useState, useCallback } from 'react';
+import Link from 'next/link';
+import {
+  ShoppingBag, AlertTriangle, Send, MessageCircle,
+  RefreshCw, Loader2, SlidersHorizontal, CheckCircle2,
+  ExternalLink,
+} from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface Suggestion {
-  productId: string; name: string; sku: string | null; category: string;
-  stock: number; minStock: number; dailyAvg: number; suggestedQuantity: number;
-  lastCost: number; estimatedCost: number;
+  productId: string;
+  name: string;
+  sku: string | null;
+  category: string;
+  stock: number;
+  minStock: number;
+  dailyAvg: number;
+  suggestedQuantity: number;
+  lastCost: number;
+  estimatedCost: number;
+  defaultSupplierId: string | null;
+  defaultSupplierName: string | null;
+  defaultSupplierPhone: string | null;
 }
 
-const formatCurrency = (v: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0 }).format(v);
+interface SupplierItem {
+  id: string;
+  name: string;
+  phone: string | null;
+  contact: string | null;
+}
+
+const formatCurrency = (v: number) =>
+  new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(v);
 
 export default function AutoPurchasePage() {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierItem[]>([]);
+  const [unconfiguredCount, setUnconfiguredCount] = useState(0);
+  const [trackedCount, setTrackedCount] = useState(0);
   const [loading, setLoading] = useState(true);
+
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [qtyMap, setQtyMap] = useState<Record<string, number>>({});
+  const [costMap, setCostMap] = useState<Record<string, number>>({});
+  const [supplierId, setSupplierId] = useState('');
+  const [filterSupplierId, setFilterSupplierId] = useState('ALL');
   const [generating, setGenerating] = useState(false);
 
+  // Umbral global rápido para productos sin stock mínimo configurado
+  const [defaultThreshold, setDefaultThreshold] = useState('5');
+  const [applyingThreshold, setApplyingThreshold] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data } = await api.get<{
+        suggestions: Suggestion[];
+        unconfiguredCount: number;
+        trackedCount: number;
+        suppliers: SupplierItem[];
+      }>('/auto-purchases/overview');
+
+      const list = data.suggestions ?? [];
+      setSuggestions(list);
+      setSuppliers(data.suppliers ?? []);
+      setUnconfiguredCount(data.unconfiguredCount ?? 0);
+      setTrackedCount(data.trackedCount ?? 0);
+
+      const qInit: Record<string, number> = {};
+      const cInit: Record<string, number> = {};
+      for (const s of list) {
+        qInit[s.productId] = s.suggestedQuantity;
+        cInit[s.productId] = s.lastCost;
+      }
+      setQtyMap(qInit);
+      setCostMap(cInit);
+
+      if (!supplierId && (data.suppliers?.length ?? 0) > 0) {
+        setSupplierId(data.suppliers[0].id);
+      }
+    } catch {
+      toast.error('Error al cargar reposición');
+    } finally {
+      setLoading(false);
+    }
+  }, [supplierId]);
+
   useEffect(() => {
-    api.get('/auto-purchases/suggestions')
-      .then(({ data }) => setSuggestions(data))
-      .catch(() => toast.error('Error al cargar sugerencias'))
-      .finally(() => setLoading(false));
-  }, []);
+    load();
+  }, [load]);
+
+  const visibleSuggestions =
+    filterSupplierId === 'ALL'
+      ? suggestions
+      : filterSupplierId === 'NONE'
+        ? suggestions.filter((s) => !s.defaultSupplierId)
+        : suggestions.filter((s) => s.defaultSupplierId === filterSupplierId);
 
   const toggle = (id: string) => {
-    const next = new Set(selected);
-    next.has(id) ? next.delete(id) : next.add(id);
-    setSelected(next);
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
   const toggleAll = () => {
-    if (selected.size === suggestions.length) setSelected(new Set());
-    else setSelected(new Set(suggestions.map(s => s.productId)));
+    if (selected.size === visibleSuggestions.length && visibleSuggestions.length > 0) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(visibleSuggestions.map((s) => s.productId)));
+    }
   };
 
-  const generateOrder = async () => {
-    const selectedItems = suggestions.filter(s => selected.has(s.productId));
-    if (selectedItems.length === 0) { toast.error('Seleccioná al menos un producto'); return; }
+  const selectedItems = visibleSuggestions.filter((s) => selected.has(s.productId));
+  const selectedTotal = selectedItems.reduce(
+    (sum, s) => sum + (qtyMap[s.productId] ?? s.suggestedQuantity) * (costMap[s.productId] ?? s.lastCost),
+    0,
+  );
+  const activeSupplier = suppliers.find((s) => s.id === supplierId) ?? null;
+
+  const applyDefaultMinStock = async () => {
+    const val = Math.max(1, Math.floor(Number(defaultThreshold) || 0));
+    setApplyingThreshold(true);
+    try {
+      const { data } = await api.patch<{ updatedCount: number }>('/auto-purchases/min-stock', {
+        applyToUnconfigured: true,
+        minStock: val,
+      });
+      toast.success(`Stock mínimo fijado en ${val} u. para ${data.updatedCount} producto(s)`);
+      load();
+    } catch {
+      toast.error('No se pudo aplicar el stock mínimo');
+    } finally {
+      setApplyingThreshold(false);
+    }
+  };
+
+  const handleSendWhatsApp = () => {
+    if (selectedItems.length === 0) {
+      toast.error('Seleccioná al menos un producto');
+      return;
+    }
+    const phoneDigits = activeSupplier?.phone?.replace(/\D/g, '') ?? '';
+    const lines = [
+      `Hola${activeSupplier ? ` ${activeSupplier.name}` : ''}! Te paso pedido de reposición:`,
+      ...selectedItems.map((s) => {
+        const qty = qtyMap[s.productId] ?? s.suggestedQuantity;
+        return `• ${s.name}${s.sku ? ` (${s.sku})` : ''}: ${qty} u.`;
+      }),
+    ];
+    const url = phoneDigits
+      ? `https://wa.me/${phoneDigits}?text=${encodeURIComponent(lines.join('\n'))}`
+      : `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleGenerateOrder = async () => {
+    if (selectedItems.length === 0) {
+      toast.error('Seleccioná al menos un producto');
+      return;
+    }
+    if (!supplierId) {
+      toast.error('Elegí un proveedor antes de generar la orden');
+      return;
+    }
     setGenerating(true);
     try {
       await api.post('/auto-purchases/generate', {
-        supplierId: 'placeholder',
-        items: selectedItems.map(s => ({ productId: s.productId, quantity: s.suggestedQuantity, unitCost: s.lastCost || 0 })),
+        supplierId,
+        items: selectedItems.map((s) => ({
+          productId: s.productId,
+          quantity: Math.max(1, qtyMap[s.productId] ?? s.suggestedQuantity),
+          unitCost: Math.max(0, costMap[s.productId] ?? s.lastCost),
+        })),
       });
-      toast.success('Orden generada');
-      setSuggestions(prev => prev.filter(s => !selected.has(s.productId)));
+      toast.success(`Orden de reposición registrada para ${activeSupplier?.name ?? 'el proveedor'} y stock actualizado`);
       setSelected(new Set());
+      load();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || 'Necesitás seleccionar un proveedor válido');
-      toast('Nota: Seleccioná un proveedor desde /proveedores y luego generá la orden desde /compras', { duration: 5000 });
-    } finally { setGenerating(false); }
+      toast.error(err?.response?.data?.error || 'Error al generar la orden');
+    } finally {
+      setGenerating(false);
+    }
   };
 
-  if (loading) return <div className="flex justify-center py-20"><div className="w-8 h-8 border-2 border-gold border-t-transparent rounded-full animate-spin" /></div>;
+  if (loading) {
+    return (
+      <div className="flex justify-center py-20">
+        <Loader2 className="w-7 h-7 text-gold animate-spin" />
+      </div>
+    );
+  }
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="max-w-6xl mx-auto space-y-5">
+      {/* Header limpio */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-ivory">Pedidos Automáticos</h1>
-          <p className="text-sm text-ivory/40">{suggestions.length} productos bajo stock mínimo</p>
+          <h1 className="text-xl font-bold text-ivory flex items-center gap-2">
+            <ShoppingBag className="w-5 h-5 text-gold" />
+            Reposición de Stock
+          </h1>
+          <p className="text-xs text-ivory/50 mt-0.5">
+            {suggestions.length} producto(s) bajo stock mínimo · {trackedCount} con mínimo configurado
+          </p>
         </div>
-        {suggestions.length > 0 && (
-          <button onClick={generateOrder} disabled={selected.size === 0 || generating}
-            className="flex items-center gap-2 px-4 py-2 bg-gold/90 hover:bg-gold text-navy font-semibold text-sm rounded-xl transition-colors disabled:opacity-40">
-            <Send className="w-4 h-4" /> {generating ? 'Generando...' : `Generar pedido (${selected.size})`}
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link
+            href="/proveedores"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 transition-colors"
+          >
+            Proveedores <ExternalLink className="w-3 h-3" />
+          </Link>
+          <Link
+            href="/compras"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 transition-colors"
+          >
+            Ver Compras <ExternalLink className="w-3 h-3" />
+          </Link>
+          <button
+            type="button"
+            onClick={load}
+            title="Actualizar"
+            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70"
+          >
+            <RefreshCw className="w-4 h-4" />
           </button>
-        )}
+        </div>
       </div>
 
-      {suggestions.length === 0 ? (
-        <div className="bg-navy-light border border-gold/10 rounded-xl p-8 text-center">
-          <AlertTriangle className="w-8 h-8 text-emerald-400 mx-auto mb-2" />
-          <p className="text-ivory/50 text-sm">Todo en orden. No hay productos bajo stock mínimo.</p>
-        </div>
-      ) : (
-        <div className="bg-navy-light border border-gold/10 rounded-xl overflow-hidden">
-          <table className="w-full text-sm">
-            <thead><tr className="border-b border-gold/5">
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">
-                <input type="checkbox" checked={selected.size === suggestions.length} onChange={toggleAll} className="accent-gold" />
-              </th>
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">Producto</th>
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">Stock</th>
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">Mínimo</th>
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">Venta diaria</th>
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">Sugerido</th>
-              <th className="text-left px-5 py-3 text-ivory/40 text-xs">Costo est.</th>
-            </tr></thead>
-            <tbody>
-              {suggestions.map(s => (
-                <tr key={s.productId} className={`border-b border-gold/5 cursor-pointer ${selected.has(s.productId) ? 'bg-gold/5' : ''}`} onClick={() => toggle(s.productId)}>
-                  <td className="px-5 py-2"><input type="checkbox" checked={selected.has(s.productId)} readOnly className="accent-gold" /></td>
-                  <td className="px-5 py-2"><p className="font-medium text-ivory/80 text-xs">{s.name}</p><p className="text-ivory/30 text-xs">{s.category}</p></td>
-                  <td className="px-5 py-2"><span className="text-red-400 font-semibold text-xs">{s.stock}</span></td>
-                  <td className="px-5 py-2 text-ivory/40 text-xs">{s.minStock}</td>
-                  <td className="px-5 py-2 text-ivory/40 text-xs">{s.dailyAvg} u/día</td>
-                  <td className="px-5 py-2 text-gold font-semibold text-xs">{s.suggestedQuantity} u.</td>
-                  <td className="px-5 py-2 text-ivory/40 text-xs">{formatCurrency(s.estimatedCost)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {/* Aviso discreto si hay productos sin stock mínimo configurado */}
+      {unconfiguredCount > 0 && (
+        <div className="rounded-xl bg-navy-light border border-ivory/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <SlidersHorizontal className="w-4 h-4 text-gold shrink-0" />
+            <p className="text-xs text-ivory/75">
+              Tenés <strong className="text-ivory">{unconfiguredCount}</strong> producto(s) sin stock mínimo configurado (en <span className="font-mono">0</span>). También podés definirlo individualmente desde Inventario.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-[11px] text-ivory/50">Fijar mínimo en:</span>
+            <input
+              type="number"
+              min="1"
+              max="1000"
+              value={defaultThreshold}
+              onChange={(e) => setDefaultThreshold(e.target.value)}
+              className="w-16 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2 py-1 text-xs text-ivory text-center tabular-nums outline-none"
+            />
+            <button
+              type="button"
+              disabled={applyingThreshold}
+              onClick={applyDefaultMinStock}
+              className="px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-50 transition-colors"
+            >
+              {applyingThreshold ? 'Aplicando...' : 'Aplicar'}
+            </button>
+          </div>
         </div>
       )}
-    </motion.div>
+
+      {/* Barra de proveedor + acciones de pedido */}
+      {suggestions.length > 0 && (
+        <div className="rounded-xl bg-navy-light border border-ivory/10 p-3.5 flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-wrap items-end gap-3 flex-1 min-w-[260px]">
+            <div className="w-56">
+              <label className="block text-[11px] text-ivory/50 mb-1">Proveedor para esta orden *</label>
+              {suppliers.length > 0 ? (
+                <CustomSelect
+                  value={supplierId}
+                  onChange={setSupplierId}
+                  placeholder="Elegir proveedor..."
+                  buttonClassName="py-2 text-xs bg-navy border-ivory/15"
+                  options={suppliers.map((sup) => ({
+                    value: sup.id,
+                    label: sup.name,
+                  }))}
+                />
+              ) : (
+                <Link
+                  href="/proveedores"
+                  className="block py-2 px-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold"
+                >
+                  + Cargar primer proveedor
+                </Link>
+              )}
+            </div>
+
+            {suppliers.length > 0 && (
+              <div className="w-48">
+                <label className="block text-[11px] text-ivory/50 mb-1">Filtrar por proveedor habitual</label>
+                <CustomSelect
+                  value={filterSupplierId}
+                  onChange={(v) => {
+                    setFilterSupplierId(v);
+                    setSelected(new Set());
+                  }}
+                  buttonClassName="py-2 text-xs bg-navy border-ivory/15"
+                  options={[
+                    { value: 'ALL', label: 'Todos los productos' },
+                    { value: 'NONE', label: 'Sin proveedor asignado' },
+                    ...suppliers.map((sup) => ({ value: sup.id, label: sup.name })),
+                  ]}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {selectedItems.length > 0 && (
+              <span className="text-xs text-ivory/60 mr-1 tabular-nums">
+                Est.: <strong className="text-ivory">{formatCurrency(selectedTotal)}</strong>
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={selectedItems.length === 0}
+              onClick={handleSendWhatsApp}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/35 text-emerald-300 font-bold text-xs disabled:opacity-40 transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              Pedir por WhatsApp
+            </button>
+            <button
+              type="button"
+              disabled={selectedItems.length === 0 || !supplierId || generating}
+              onClick={handleGenerateOrder}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-40 transition-colors"
+            >
+              {generating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              {generating ? 'Registrando...' : `Registrar compra (${selectedItems.length})`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Tabla de productos bajo stock mínimo */}
+      {visibleSuggestions.length === 0 ? (
+        <div className="bg-navy-light border border-ivory/10 rounded-2xl p-10 text-center space-y-2">
+          <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+          <p className="text-sm font-semibold text-ivory">Todo en orden</p>
+          <p className="text-xs text-ivory/50">
+            {trackedCount === 0
+              ? 'Todavía no tenés productos con stock mínimo configurado. Usá el control de arriba o editalos en Inventario.'
+              : 'No hay productos por debajo de su stock mínimo con el filtro actual.'}
+          </p>
+        </div>
+      ) : (
+        <div className="bg-navy-light border border-ivory/10 rounded-2xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-ivory/10 text-ivory/45 text-left">
+                  <th className="px-4 py-3 w-10">
+                    <input
+                      type="checkbox"
+                      checked={selected.size === visibleSuggestions.length && visibleSuggestions.length > 0}
+                      onChange={toggleAll}
+                      className="accent-gold cursor-pointer"
+                    />
+                  </th>
+                  <th className="px-3 py-3 font-semibold">Producto</th>
+                  <th className="px-3 py-3 font-semibold text-center">Stock / Mín.</th>
+                  <th className="px-3 py-3 font-semibold text-right">Venta diaria</th>
+                  <th className="px-3 py-3 font-semibold text-center">Pedir (u.)</th>
+                  <th className="px-3 py-3 font-semibold text-right">Costo unit. ($)</th>
+                  <th className="px-4 py-3 font-semibold text-right">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ivory/8">
+                {visibleSuggestions.map((s) => {
+                  const isChecked = selected.has(s.productId);
+                  const qty = qtyMap[s.productId] ?? s.suggestedQuantity;
+                  const unitCost = costMap[s.productId] ?? s.lastCost;
+                  return (
+                    <tr
+                      key={s.productId}
+                      className={`transition-colors ${isChecked ? 'bg-gold/5' : 'hover:bg-white/[0.02]'}`}
+                    >
+                      <td className="px-4 py-2.5">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggle(s.productId)}
+                          className="accent-gold cursor-pointer"
+                        />
+                      </td>
+                      <td className="px-3 py-2.5 cursor-pointer" onClick={() => toggle(s.productId)}>
+                        <p className="font-bold text-ivory">{s.name}</p>
+                        <p className="text-[11px] text-ivory/40">
+                          {s.category}
+                          {s.defaultSupplierName && (
+                            <> · <span className="text-gold/80">{s.defaultSupplierName}</span></>
+                          )}
+                        </p>
+                      </td>
+                      <td className="px-3 py-2.5 text-center tabular-nums">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 font-bold">
+                          <AlertTriangle className="w-3 h-3" /> {s.stock}
+                        </span>
+                        <span className="text-ivory/40 ml-1">/ {s.minStock}</span>
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-ivory/55 tabular-nums">
+                        {s.dailyAvg} u/día
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <input
+                          type="number"
+                          min="1"
+                          value={qty}
+                          onChange={(e) =>
+                            setQtyMap((m) => ({ ...m, [s.productId]: Math.max(1, parseInt(e.target.value) || 1) }))
+                          }
+                          className="w-16 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2 py-1 text-xs text-ivory text-center font-bold tabular-nums outline-none"
+                        />
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        <input
+                          type="number"
+                          min="0"
+                          value={unitCost}
+                          onChange={(e) =>
+                            setCostMap((m) => ({ ...m, [s.productId]: Math.max(0, Number(e.target.value) || 0) }))
+                          }
+                          className="w-24 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2 py-1 text-xs text-ivory text-right tabular-nums outline-none"
+                        />
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-bold text-ivory tabular-nums">
+                        {formatCurrency(qty * unitCost)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

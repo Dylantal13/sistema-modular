@@ -22,6 +22,7 @@ const productSchema = z.object({
   costPrice:        z.number().nonnegative().optional(),
   stock:            z.number().int().min(0).optional(),
   minStock:         z.number().int().min(0).optional(),
+  defaultSupplierId: z.string().cuid().nullable().optional(),
   isService:        z.boolean().optional(),
   isInternalSupply: z.boolean().optional(),
   showInMenu:       z.boolean().optional(),

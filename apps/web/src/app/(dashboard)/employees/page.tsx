@@ -357,110 +357,95 @@ export default function EmployeesPage() {
   const generalEmpPct = generalTaxRules.filter((r) => r.kind === 'EMPLOYER_CONTRIBUTION').reduce((s, r) => s + Number(r.ratePercent), 0);
 
   return (
-    <div className="h-full flex flex-col p-4 sm:p-6 gap-5">
-      {/* ── Header ── */}
+    <div className="max-w-6xl mx-auto h-full flex flex-col p-4 sm:p-6 gap-5">
+      {/* ── Header minimalista ── */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-gold/10 border border-gold/20 rounded-2xl flex items-center justify-center">
+        <div>
+          <h2 className="text-xl font-bold text-ivory flex items-center gap-2">
             <Users className="w-5 h-5 text-gold" />
-          </div>
-          <div>
-            <h2 className="text-lg font-bold text-ivory">Equipo y Nómina</h2>
-            <p className="text-xs text-ivory/45">
-              Personal, salarios, aportes (generales o particulares), fichajes y liquidación
-            </p>
-          </div>
+            Equipo y Nómina
+          </h2>
+          <p className="text-xs text-ivory/50 mt-0.5">
+            Personal, salarios, aportes, fichajes y liquidación
+          </p>
         </div>
         <button
           onClick={openCreate}
-          className="flex items-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark text-navy text-sm font-bold px-4 py-2 rounded-xl transition-colors shadow-lg shadow-gold/20"
+          className="inline-flex items-center gap-1.5 bg-gold hover:bg-gold-light text-navy text-xs font-bold px-4 py-2 rounded-xl transition-colors"
         >
           <Plus className="w-4 h-4" />
           Nuevo Empleado
         </button>
       </div>
 
-      {/* ── Pestañas unificadas (chao bloque partido abajo) ── */}
+      {/* ── Pestañas minimalistas con línea inferior ── */}
       {hasHR && (
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5">
+        <div className="flex items-center gap-6 overflow-x-auto border-b border-ivory/10">
           {([
             { id: 'team',       label: 'Equipo y Sueldos',       icon: Users },
             { id: 'attendance', label: 'Asistencia y Fichajes',  icon: Clock },
             { id: 'payroll',    label: 'Liquidación y Aportes',  icon: Calculator },
-          ] as const).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all whitespace-nowrap shrink-0 ${
-                activeTab === t.id
-                  ? 'bg-gold text-navy border-gold shadow-sm'
-                  : 'bg-navy-light text-ivory/70 border-ivory/15 hover:text-ivory hover:border-gold/35'
-              }`}
-            >
-              <t.icon className="w-4 h-4" />
-              {t.label}
-            </button>
-          ))}
+          ] as const).map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTab(t.id)}
+                className={`relative inline-flex items-center gap-1.5 pb-2.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  active ? 'text-ivory' : 'text-ivory/45 hover:text-ivory/80'
+                }`}
+              >
+                <t.icon className={`w-3.5 h-3.5 ${active ? 'text-gold' : 'text-ivory/40'}`} />
+                {t.label}
+                {active && <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-gold" />}
+              </button>
+            );
+          })}
         </div>
       )}
 
       {/* ══ TAB 1: EQUIPO Y SUELDOS ══════════════════════════════════════════ */}
       {activeTab === 'team' && (
         <div className="space-y-4">
-          {/* KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="bg-navy-light border border-indigo-500/30 rounded-2xl p-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center">
-                <Users className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-2xl font-extrabold text-ivory tabular-nums leading-none">{staffList.length}</p>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-400 mt-1">Empleados</p>
-              </div>
+          {/* Franja única de métricas sin bordes de colores ni cajas de íconos */}
+          <div className="rounded-2xl bg-navy-light border border-ivory/10 grid grid-cols-3 divide-x divide-ivory/10">
+            <div className="px-4 py-3">
+              <p className="text-[11px] text-ivory/45">Empleados</p>
+              <p className="text-xl font-extrabold text-ivory tabular-nums mt-0.5">{staffList.length}</p>
             </div>
-            <div className="bg-navy-light border border-emerald-500/30 rounded-2xl p-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
-                <Power className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-2xl font-extrabold text-ivory tabular-nums leading-none">{activos}</p>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-400 mt-1">Activos</p>
-              </div>
+            <div className="px-4 py-3">
+              <p className="text-[11px] text-ivory/45">Activos</p>
+              <p className="text-xl font-extrabold text-emerald-400 tabular-nums mt-0.5">{activos}</p>
             </div>
-            <div className="bg-navy-light border border-violet-500/30 rounded-2xl p-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-500/30 text-violet-400 flex items-center justify-center">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-2xl font-extrabold text-ivory tabular-nums leading-none">{admins}</p>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-violet-400 mt-1">Admins</p>
-              </div>
+            <div className="px-4 py-3">
+              <p className="text-[11px] text-ivory/45">Administradores</p>
+              <p className="text-xl font-extrabold text-ivory tabular-nums mt-0.5">{admins}</p>
             </div>
           </div>
 
-          {/* Titular */}
+          {/* Titular sobrio (sin corona ni badge dorado chillón) */}
           {ownerUser && (
-            <div className="bg-gold/5 border border-gold/25 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+            <div className="bg-navy-light border border-ivory/10 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-gold/20 border border-gold/40 flex items-center justify-center text-gold font-bold text-sm shrink-0">
+                <div className="w-9 h-9 rounded-full bg-white/5 border border-ivory/15 flex items-center justify-center text-ivory font-bold text-sm shrink-0">
                   {ownerUser.name.charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-bold text-ivory truncate">{ownerUser.name}</span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold text-navy text-[10px] font-extrabold uppercase tracking-wider">
-                      <Crown className="w-3 h-3" /> Titular / Administrador Principal
+                    <span className="px-2 py-0.5 rounded-md bg-white/5 border border-ivory/10 text-ivory/65 text-[10px] font-semibold uppercase tracking-wider">
+                      Titular
                     </span>
                   </div>
-                  <p className="text-xs text-ivory/50 truncate">{ownerUser.email}</p>
+                  <p className="text-xs text-ivory/45 truncate">{ownerUser.email}</p>
                 </div>
               </div>
               {hasHR && (
                 <button
                   type="button"
                   onClick={() => openEdit(ownerUser)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/75 hover:text-gold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10 text-xs font-medium text-ivory/75 hover:text-ivory transition-colors"
                 >
                   <Pencil className="w-3.5 h-3.5" /> Configurar perfil
                 </button>

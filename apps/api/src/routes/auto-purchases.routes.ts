@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
-import { checkFeature } from '../middleware/feature.middleware';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
@@ -19,64 +18,162 @@ const generateSchema = z.object({
   items: z.array(generateItemSchema).min(1).max(200),
   notes: z.string().max(500).optional(),
   updateCostPrice: z.boolean().default(true),
+  assignDefaultSupplier: z.boolean().default(true),
 });
 
+async function computeSuggestions(tenantId: string) {
+  const products = await prisma.product.findMany({
+    where: {
+      tenantId,
+      isActive: true,
+      deletedAt: null,
+      isService: false,
+      stock: { lte: prisma.product.fields.minStock },
+      minStock: { gt: 0 },
+    },
+    include: {
+      category: { select: { name: true } },
+      defaultSupplier: { select: { id: true, name: true, phone: true } },
+    },
+    orderBy: [{ stock: 'asc' }, { name: 'asc' }],
+  });
+
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+  return Promise.all(
+    products.map(async (p) => {
+      const sales = await prisma.saleItem.aggregate({
+        where: { productId: p.id, sale: { tenantId, createdAt: { gte: thirtyDaysAgo } } },
+        _sum: { quantity: true },
+      });
+      const monthlyAvg = (sales._sum.quantity || 0) / 30;
+      const suggestedQuantity = Math.max(
+        1,
+        p.minStock - p.stock,
+        Math.ceil(monthlyAvg * 7),
+      );
+
+      return {
+        productId: p.id,
+        name: p.name,
+        sku: p.sku,
+        category: p.category?.name ?? 'Sin categoría',
+        stock: p.stock,
+        minStock: p.minStock,
+        dailyAvg: Math.round(monthlyAvg * 100) / 100,
+        suggestedQuantity,
+        lastCost: Number(p.costPrice || 0),
+        estimatedCost: suggestedQuantity * Number(p.costPrice || 0),
+        defaultSupplierId: p.defaultSupplier?.id ?? null,
+        defaultSupplierName: p.defaultSupplier?.name ?? null,
+        defaultSupplierPhone: p.defaultSupplier?.phone ?? null,
+      };
+    }),
+  );
+}
+
+// GET /api/auto-purchases/suggestions — compatibilidad
 router.get('/suggestions', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
-
     const sub = await prisma.subscription.findUnique({ where: { tenantId } });
     if (!sub?.hasAutoPurchases) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
-    const products = await prisma.product.findMany({
-      where: {
-        tenantId,
-        isActive: true,
-        deletedAt: null,
-        stock: { lte: prisma.product.fields.minStock },
-        minStock: { gt: 0 },
-      },
-      include: { category: { select: { name: true } } },
-    });
-
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-    const suggestions = await Promise.all(
-      products.map(async (p) => {
-        const sales = await prisma.saleItem.aggregate({
-          where: { productId: p.id, sale: { tenantId, createdAt: { gte: thirtyDaysAgo } } },
-          _sum: { quantity: true },
-        });
-        const monthlyAvg = (sales._sum.quantity || 0) / 30;
-        const suggestedQuantity = Math.max(
-          p.minStock - p.stock,
-          Math.ceil(monthlyAvg * 7)
-        );
-
-        return {
-          productId: p.id,
-          name: p.name,
-          sku: p.sku,
-          category: p.category?.name,
-          stock: p.stock,
-          minStock: p.minStock,
-          dailyAvg: Math.round(monthlyAvg * 100) / 100,
-          suggestedQuantity,
-          lastCost: Number(p.costPrice || 0),
-          estimatedCost: suggestedQuantity * Number(p.costPrice || 0),
-        };
-      })
-    );
-
+    const suggestions = await computeSuggestions(tenantId!);
     res.json(suggestions);
-  } catch (err) { console.error(err); res.status(500).json({ error: 'Error interno' }); }
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno' });
+  }
 });
 
+// GET /api/auto-purchases/overview — sugerencias + proveedores + productos sin stock mínimo configurado
+router.get('/overview', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
+    if (!sub?.hasAutoPurchases) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
+
+    const [suggestions, unconfiguredCount, trackedCount, suppliers] = await Promise.all([
+      computeSuggestions(tenantId!),
+      prisma.product.count({
+        where: { tenantId, isActive: true, deletedAt: null, isService: false, minStock: 0 },
+      }),
+      prisma.product.count({
+        where: { tenantId, isActive: true, deletedAt: null, isService: false, minStock: { gt: 0 } },
+      }),
+      prisma.supplier.findMany({
+        where: { tenantId, isActive: true, deletedAt: null },
+        select: { id: true, name: true, phone: true, contact: true },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
+
+    res.json({
+      suggestions,
+      unconfiguredCount,
+      trackedCount,
+      suppliers,
+    });
+  } catch (err) {
+    console.error('[AutoPurchases overview GET]', err);
+    res.status(500).json({ error: 'Error al cargar reposición' });
+  }
+});
+
+// PATCH /api/auto-purchases/min-stock — configurar stock mínimo por producto o umbral global para los que están en 0
+router.patch('/min-stock', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
+    if (!sub?.hasAutoPurchases) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
+
+    const body = z.object({
+      productId: z.string().cuid().optional(),
+      applyToUnconfigured: z.boolean().optional(),
+      minStock: z.number().int().min(0).max(100000),
+      defaultSupplierId: z.string().cuid().nullable().optional(),
+    }).parse(req.body);
+
+    if (body.applyToUnconfigured) {
+      const result = await prisma.product.updateMany({
+        where: { tenantId, isActive: true, deletedAt: null, isService: false, minStock: 0 },
+        data: { minStock: body.minStock },
+      });
+      res.json({ ok: true, updatedCount: result.count });
+      return;
+    }
+
+    if (!body.productId) {
+      res.status(400).json({ error: 'Indicá un producto o applyToUnconfigured' });
+      return;
+    }
+
+    const updated = await prisma.product.updateMany({
+      where: { id: body.productId, tenantId, deletedAt: null },
+      data: {
+        minStock: body.minStock,
+        ...(body.defaultSupplierId !== undefined ? { defaultSupplierId: body.defaultSupplierId } : {}),
+      },
+    });
+    if (updated.count === 0) {
+      res.status(404).json({ error: 'Producto no encontrado' });
+      return;
+    }
+
+    res.json({ ok: true, updatedCount: 1 });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
+    console.error('[AutoPurchases min-stock PATCH]', err);
+    res.status(500).json({ error: 'Error al actualizar stock mínimo' });
+  }
+});
+
+// POST /api/auto-purchases/generate — genera compra real vinculada a proveedor y suma stock
 router.post('/generate', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
-
     const sub = await prisma.subscription.findUnique({ where: { tenantId } });
     if (!sub?.hasAutoPurchases) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
@@ -86,10 +183,10 @@ router.post('/generate', requireAdmin, async (req: Request, res: Response) => {
       return;
     }
 
-    const { supplierId, items, notes, updateCostPrice } = parsed.data;
+    const { supplierId, items, notes, updateCostPrice, assignDefaultSupplier } = parsed.data;
 
     const supplier = await prisma.supplier.findFirst({
-      where: { id: supplierId, tenantId },
+      where: { id: supplierId, tenantId, deletedAt: null },
     });
     if (!supplier) { res.status(404).json({ error: 'Proveedor no encontrado' }); return; }
 
@@ -102,22 +199,24 @@ router.post('/generate', requireAdmin, async (req: Request, res: Response) => {
 
     const products = await prisma.product.findMany({
       where: { id: { in: productIds }, tenantId, deletedAt: null },
+      select: { id: true, defaultSupplierId: true },
     });
     if (products.length !== uniqueIds.size) {
       res.status(400).json({ error: 'Uno o más productos no pertenecen a este comercio' });
       return;
     }
 
+    const prodMap = new Map(products.map((p) => [p.id, p]));
     const total = items.reduce((sum, i) => sum + i.quantity * i.unitCost, 0);
 
     const purchase = await prisma.$transaction(async (tx) => {
       const p = await tx.purchase.create({
         data: {
-          tenantId,
+          tenantId: tenantId!,
           supplierId,
-          userId,
+          userId: userId!,
           total,
-          notes: notes ?? null,
+          notes: notes ?? 'Reposición automática por stock bajo',
           items: {
             create: items.map((i) => ({
               productId: i.productId,
@@ -131,15 +230,17 @@ router.post('/generate', requireAdmin, async (req: Request, res: Response) => {
       });
 
       await Promise.all(
-        items.map((i) =>
-          tx.product.update({
+        items.map((i) => {
+          const existing = prodMap.get(i.productId);
+          return tx.product.update({
             where: { id: i.productId },
             data: {
               stock: { increment: i.quantity },
-              ...(updateCostPrice ? { costPrice: i.unitCost } : {}),
+              ...(updateCostPrice && i.unitCost > 0 ? { costPrice: i.unitCost } : {}),
+              ...(assignDefaultSupplier && !existing?.defaultSupplierId ? { defaultSupplierId: supplierId } : {}),
             },
-          }),
-        ),
+          });
+        }),
       );
 
       return p;
@@ -147,15 +248,19 @@ router.post('/generate', requireAdmin, async (req: Request, res: Response) => {
 
     await prisma.auditLog.create({
       data: {
-        tenantId, userId, action: 'CREATE', entity: 'Purchase', entityId: purchase.id,
-        newValues: { supplierId, total, itemCount: items.length, autoGenerated: true } as object,
+        tenantId: tenantId!,
+        userId: userId!,
+        action: 'CREATE',
+        entity: 'Purchase',
+        entityId: purchase.id,
+        newValues: { supplierId, supplierName: supplier.name, total, itemCount: items.length },
       },
     });
 
     res.status(201).json(purchase);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Error interno' });
+    console.error('[AutoPurchases generate POST]', err);
+    res.status(500).json({ error: 'Error al generar orden de reposición' });
   }
 });
 

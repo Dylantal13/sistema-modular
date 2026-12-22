@@ -44,6 +44,17 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `feat(reposicion/employees)` (08:32) — Reposición funcional con stock mínimo, proveedores y WhatsApp + Empleados minimalista
+- **Reposición de Stock (`/pedidos-auto`) e Inventario:**
+  - Migración `20261222083000_product_default_supplier`: campo opcional `Product.defaultSupplierId` vinculado a `Supplier`.
+  - Campo **Stock mínimo** expuesto directamente en el modal de crear/editar producto en `/inventory`.
+  - Nuevos endpoints `GET /api/auto-purchases/overview` y `PATCH /api/auto-purchases/min-stock` (permite fijar umbral global rápido para productos sin mínimo configurado) y generación real de órdenes de compra (`POST /api/auto-purchases/generate`) vinculadas al proveedor seleccionado (eliminado el `supplierId: 'placeholder'`).
+  - Rediseño completo de `/pedidos-auto` con selector real de proveedor, filtro por proveedor habitual, edición en línea de cantidades/costos, botón **"Pedir por WhatsApp"** con lista armada y registro directo de compra en `/compras`.
+- **Equipo y Nómina (`/employees`) minimalista:**
+  - Eliminada la corona (`Crown`) y la pill dorada del administrador principal (reemplazada por fila sobria con badge neutro `Titular`).
+  - Pestañas cambiadas a barra minimalista con línea inferior dorada, KPIs compactados en una franja única con divisores finos (sin bordes de colores ni cajas de íconos) y header más limpio.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261222083000_product_default_supplier/migration.sql`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/auto-purchases.routes.ts`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/pedidos-auto/page.tsx`, `apps/web/src/app/(dashboard)/employees/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(franchise/landing)` (08:15) — Rediseño completo de Franquicias / Multi-Sucursal (3 fases) + mejoras mobile en Landing
 - **Franquicias / Multi-Sucursal (Base + Vinculación + Bloqueo real de precios):**
   - Migración `20261222010000_franchise_v2_complete`: `Franchise.mode` (`MULTI_BRANCH` | `FRANCHISE`), `Franchise.inviteCode`, `RoyaltySettlement` y `StockTransfer`.
