@@ -403,32 +403,34 @@ export default function BusinessHoursCard() {
           {showMenuHoursSwitch && (
             <div
               className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors ${
-                menuHoursEnabled
-                  ? 'bg-gold/10 border-gold/40'
+                !menuHoursEnabled
+                  ? 'bg-emerald-500/10 border-emerald-500/35'
                   : 'bg-navy/60 border-ivory/10'
               }`}
             >
               <div className="flex items-start gap-2 min-w-0">
-                <QrCode className={`w-4 h-4 mt-0.5 shrink-0 ${menuHoursEnabled ? 'text-gold' : 'text-ivory/45'}`} />
+                <QrCode className={`w-4 h-4 mt-0.5 shrink-0 ${!menuHoursEnabled ? 'text-emerald-400' : 'text-ivory/45'}`} />
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-ivory leading-tight">Limitar pedidos en Carta Pública</p>
-                  <p className="text-[11px] text-ivory/50 mt-0.5 line-clamp-1">
-                    Solo acepta pedidos online dentro del horario y lo muestra al cliente.
+                  <p className="text-xs font-bold text-ivory leading-tight">Recibir pedidos fuera de horario</p>
+                  <p className="text-[11px] text-ivory/55 mt-0.5 leading-snug">
+                    {!menuHoursEnabled
+                      ? 'Activo: el cliente puede pedir con el local cerrado y ve un aviso de que se tratará al abrir.'
+                      : 'Desactivado: la Carta Pública bloquea pedidos fuera del horario de atención.'}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={menuHoursEnabled}
+                aria-checked={!menuHoursEnabled}
                 onClick={() => setMenuHoursEnabled((v) => !v)}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                  menuHoursEnabled ? 'bg-gold' : 'bg-white/20'
+                  !menuHoursEnabled ? 'bg-emerald-500' : 'bg-white/20'
                 }`}
               >
                 <span
                   className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                    menuHoursEnabled ? 'translate-x-[18px]' : 'translate-x-1'
+                    !menuHoursEnabled ? 'translate-x-[18px]' : 'translate-x-1'
                   }`}
                 />
               </button>

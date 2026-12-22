@@ -482,6 +482,9 @@ export default function PublicCartaPage() {
   const schedule = data?.schedule;
   const canOrderOnline = data?.canOrderOnline !== false;
   const ordersBlocked = !canOrderOnline || Boolean(schedule?.enforced && !schedule.acceptingOrders);
+  const isClosedAcceptingOrders = Boolean(
+    canOrderOnline && schedule?.hasSchedule && !schedule.enforced && !schedule.isOpen,
+  );
   const availableDeliveryModes = useMemo(() => {
     const raw =
       data?.tenant.deliveryModes && data.tenant.deliveryModes.length > 0
@@ -1043,6 +1046,29 @@ export default function PublicCartaPage() {
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-8">
         {/* ── AVISO DE HORARIO DE FUNCIONAMIENTO / CORTE DE PEDIDOS ── */}
+        {isClosedAcceptingOrders && schedule && (
+          <div className="rounded-2xl bg-amber-500/10 border border-amber-400/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Clock className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-semibold text-amber-200">
+                  El local está cerrado en este momento
+                </p>
+                <p className="text-xs text-ivory/70 mt-0.5">
+                  Podés dejar tu pedido ahora y será tratado cuando abramos
+                  {schedule.nextOpenLabel ? ` (${schedule.nextOpenLabel})` : ''}.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setHoursModalOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/30 text-xs font-semibold text-amber-200 transition-colors shrink-0"
+            >
+              Ver horarios
+            </button>
+          </div>
+        )}
         {canOrderOnline && ordersBlocked && schedule && (
           <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
@@ -1830,6 +1856,13 @@ export default function PublicCartaPage() {
                   {activeOrder.status === 'CANCELLED' && 'Pedido cancelado'}
                 </h2>
 
+                {activeOrder.status === 'PENDING' && isClosedAcceptingOrders && (
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3.5 py-2.5 text-xs text-amber-200 leading-snug">
+                    El local está cerrado en este momento. Tu pedido quedó registrado y <strong>será tratado cuando abramos</strong>
+                    {schedule?.nextOpenLabel ? ` (${schedule.nextOpenLabel})` : ''}.
+                  </div>
+                )}
+
                 <p className="text-sm text-ivory/65">
                   Pedido <b className="text-gold">#{activeOrder.orderNumber}</b> ·{' '}
                   {activeOrder.orderType === 'TABLE' && activeOrder.tableNumber
@@ -2218,6 +2251,16 @@ export default function PublicCartaPage() {
                       <span className="text-xl font-extrabold text-gold tabular-nums">{fmtARS(finalCheckoutTotal)}</span>
                     </div>
                   </div>
+
+                  {isClosedAcceptingOrders && (
+                    <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2.5 flex items-start gap-2 text-xs text-amber-200">
+                      <Clock className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
+                      <span>
+                        El local está cerrado ahora. Tu pedido será tratado cuando abramos
+                        {schedule?.nextOpenLabel ? ` (${schedule.nextOpenLabel})` : ''}.
+                      </span>
+                    </div>
+                  )}
 
                   <button
                     type="submit"

@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `feat(carta/horarios)` (14:35) — Clarificar switch "Recibir pedidos fuera de horario" en Horarios y Caja + aviso al cliente en Carta Pública
+- **Horarios y Caja (`BusinessHoursCard.tsx`):** renombrado el switch de Carta Pública a **"Recibir pedidos fuera de horario"** (en lugar de *"Limitar pedidos en Carta Pública"*), con descripción explícita de ambos estados y manteniendo el corte anticipado cuando está desactivado.
+- **Carta Pública (`/carta/[slug]`):** cuando el local está fuera de horario pero tiene habilitado recibir pedidos, muestra un aviso limpio en la carta, antes de confirmar el carrito y en la pantalla de **¡Pedido recibido!** indicando que el pedido será tratado cuando el local abra (incluyendo próxima apertura).
+- **Archivos:** `apps/web/src/components/settings/BusinessHoursCard.tsx`, `apps/web/src/app/carta/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(pos/wallets)` (11:05) — Selector multi-billetera en POS cuando hay 2 o más wallets activas
 - **POS adaptado a múltiples billeteras (`pos/page.tsx`, `WalletQrPickerModal.tsx`):** el POS consulta `/api/wallets` y si hay 2 o más billeteras activas habilitadas en POS cambia el botón `QR MP` a **`QR`** abriendo un selector minimalista para elegir con qué billetera cobrar (Mercado Pago abre el QR dinámico real; Transferencia Bancaria muestra Alias/CBU copiable; las demás muestran la cuenta activa y confirmación de cobro).
 - **Archivos:** `apps/web/src/components/pos/WalletQrPickerModal.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
