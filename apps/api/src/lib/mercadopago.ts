@@ -528,7 +528,14 @@ export function verifyMpWebhookSignature(params: {
   dataId?: string;
 }): boolean {
   const secret = process.env.MP_WEBHOOK_SECRET?.trim();
-  if (!secret) return true; // Si no hay secret configurado, permitimos verificación posterior vía API de MP
+  if (!secret) {
+    // En producción fail-closed: exige MP_WEBHOOK_SECRET para aceptar webhooks
+    if (process.env.NODE_ENV === 'production') {
+      console.error('[MP Webhook] MP_WEBHOOK_SECRET no configurado en producción — rechazando webhook.');
+      return false;
+    }
+    return true;
+  }
   if (!params.xSignature || !params.dataId) return false;
 
   const parts = Object.fromEntries(
@@ -555,6 +562,7 @@ export async function fetchMpPaymentById(paymentId: string, accessToken: string)
 } | null> {
   const res = await fetch(`${MP_API_BASE}/v1/payments/${encodeURIComponent(paymentId)}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(12_000),
   });
   if (!res.ok) return null;
   const data = (await res.json().catch(() => null)) as {

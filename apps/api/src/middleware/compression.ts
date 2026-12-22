@@ -30,17 +30,24 @@ export function gzipCompression(req: Request, res: Response, next: NextFunction)
     const buf = Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8');
     if (buf.length < MIN_COMPRESS_BYTES) return false;
 
-    const compressed = zlib.gzipSync(buf, { level: 6 });
-    if (compressed.length >= buf.length) return false;
-    perfMonitor.recordCompression(buf.length, compressed.length);
-
-    if (contentType && !res.getHeader('Content-Type')) {
-      res.setHeader('Content-Type', contentType);
-    }
-    res.setHeader('Content-Encoding', 'gzip');
-    res.setHeader('Vary', 'Accept-Encoding');
-    res.setHeader('Content-Length', String(compressed.length));
-    originalSend(compressed);
+    zlib.gzip(buf, { level: 6 }, (err, compressed) => {
+      if (res.headersSent || res.writableEnded) return;
+      if (err || !compressed || compressed.length >= buf.length) {
+        if (contentType && !res.getHeader('Content-Type')) {
+          res.setHeader('Content-Type', contentType);
+        }
+        originalSend(buf);
+        return;
+      }
+      perfMonitor.recordCompression(buf.length, compressed.length);
+      if (contentType && !res.getHeader('Content-Type')) {
+        res.setHeader('Content-Type', contentType);
+      }
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', String(compressed.length));
+      originalSend(compressed);
+    });
     return true;
   };
 

@@ -17,12 +17,12 @@ router.get('/dashboard', async (req: Request, res: Response) => {
 
     const [salesAgg, userCount, productCount] = await Promise.all([
       prisma.sale.aggregate({
-        where: { tenantId, createdAt: { gte: today, lt: tomorrow } },
+        where: { tenantId, deletedAt: null, createdAt: { gte: today, lt: tomorrow } },
         _count: { id: true },
         _sum:   { total: true },
       }),
-      prisma.user.count({ where: { tenantId, isActive: true } }),
-      prisma.product.count({ where: { tenantId, isActive: true } }),
+      prisma.user.count({ where: { tenantId, isActive: true, deletedAt: null } }),
+      prisma.product.count({ where: { tenantId, isActive: true, deletedAt: null } }),
     ]);
 
     res.json({
@@ -61,7 +61,7 @@ router.get('/overview', async (req: Request, res: Response) => {
 
     // ── 1. Ventas de hoy ─────────────────────────────────────────────────
     const todayAgg = await prisma.sale.aggregate({
-      where: { tenantId, createdAt: { gte: today, lt: tomorrow } },
+      where: { tenantId, deletedAt: null, createdAt: { gte: today, lt: tomorrow } },
       _count: { id: true },
       _sum:   { total: true },
     });
@@ -72,7 +72,7 @@ router.get('/overview', async (req: Request, res: Response) => {
 
     // ── 2. Ventas del mes ────────────────────────────────────────────────
     const monthAgg = await prisma.sale.aggregate({
-      where: { tenantId, createdAt: { gte: firstOfMonth } },
+      where: { tenantId, deletedAt: null, createdAt: { gte: firstOfMonth } },
       _count: { id: true },
       _sum:   { total: true },
     });
@@ -83,7 +83,7 @@ router.get('/overview', async (req: Request, res: Response) => {
 
     // ── 3. Producto más vendido del mes ───────────────────────────────────
     const monthItems = await prisma.saleItem.findMany({
-      where: { sale: { tenantId, createdAt: { gte: firstOfMonth } } },
+      where: { deletedAt: null, sale: { tenantId, deletedAt: null, createdAt: { gte: firstOfMonth } } },
       select: {
         productId: true,
         quantity:  true,
@@ -106,7 +106,7 @@ router.get('/overview', async (req: Request, res: Response) => {
 
     // ── 4. Últimos 7 días (con ceros para días sin ventas) ────────────────
     const recentSales = await prisma.sale.findMany({
-      where: { tenantId, createdAt: { gte: sevenDaysAgo } },
+      where: { tenantId, deletedAt: null, createdAt: { gte: sevenDaysAgo } },
       select: { createdAt: true, total: true },
     });
 
@@ -148,7 +148,7 @@ router.get('/employee-ranking', async (req: Request, res: Response) => {
     const to   = req.query.to   ? new Date(req.query.to   as string) : new Date();
 
     const sales = await prisma.sale.findMany({
-      where: { tenantId, createdAt: { gte: from, lte: to } },
+      where: { tenantId, deletedAt: null, createdAt: { gte: from, lte: to } },
       select: { userId: true, total: true, user: { select: { name: true } } },
     });
 
@@ -189,11 +189,14 @@ router.get('/zero-sales', async (req: Request, res: Response) => {
       JOIN   categories c ON c.id = p."categoryId"
       WHERE  p."tenantId" = ${tenantId}
         AND  p."isActive"  = true
+        AND  p."deletedAt" IS NULL
         AND  p.id NOT IN (
           SELECT DISTINCT si."productId"
           FROM   sale_items si
           JOIN   sales s ON s.id = si."saleId"
           WHERE  s."tenantId"  = ${tenantId}
+            AND  s."deletedAt" IS NULL
+            AND  si."deletedAt" IS NULL
             AND  s."createdAt" >= ${since}
         )
       ORDER BY p.name`;
@@ -237,6 +240,7 @@ router.get('/trends', async (req: Request, res: Response) => {
                COALESCE(SUM(total), 0)              AS total
         FROM   sales
         WHERE  "tenantId" = ${tenantId}
+          AND  "deletedAt" IS NULL
           AND  "createdAt" >= ${since}
         GROUP  BY yr, mo
         ORDER  BY yr, mo`,
@@ -246,6 +250,7 @@ router.get('/trends', async (req: Request, res: Response) => {
                COALESCE(SUM(total), 0)              AS total
         FROM   purchases
         WHERE  "tenantId" = ${tenantId}
+          AND  "deletedAt" IS NULL
           AND  "createdAt" >= ${since}
         GROUP  BY yr, mo
         ORDER  BY yr, mo`,

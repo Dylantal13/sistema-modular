@@ -11,9 +11,9 @@ export default function SobreNosotrosPage() {
       </nav>
       <div className="max-w-3xl mx-auto px-6 py-16">
         <h1 className="text-3xl font-extrabold text-ivory mb-6">Sobre Nosotros</h1>
-        <div className="space-y-6 text-sm text-ivory/50 leading-relaxed">
+        <div className="space-y-6 text-sm text-ivory/75 leading-relaxed">
           <p>
-            <span className="text-gold font-semibold">Sistema Modular</span> nació de una necesidad real: los comercios argentinos merecen herramientas de gestión profesionales, accesibles y fáciles de usar, sin pagar fortunas en licencias ni depender de sistemas complicados.
+            <span className="text-gold font-semibold">Prisma POS</span> nació de una necesidad real: los comercios argentinos merecen herramientas de gestión profesionales, accesibles y fáciles de usar, sin pagar fortunas en licencias ni depender de sistemas complicados.
           </p>
           <p>
             Somos un equipo de desarrolladores y emprendedores argentinos que entendemos los desafíos del comercio minorista: márgenes ajustados, competencia feroz, regulaciones impositivas complejas y la necesidad de tomar decisiones rápidas basadas en datos.
@@ -22,14 +22,14 @@ export default function SobreNosotrosPage() {
           <h2 className="text-xl font-bold text-ivory mt-10 mb-4">Nuestra misión</h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[
-              { i: Store, t: 'Accesible', d: 'Planes desde $15.000/mes. Sin costos ocultos ni contratos forzosos.' },
+              { i: Store, t: 'Accesible', d: 'Planes desde $8.000/mes en ARS. Sin comisiones por venta ni contratos forzosos.' },
               { i: Shield, t: 'Seguro', d: 'Tus datos están encriptados y aislados. Cumplimos con los más altos estándares de seguridad.' },
               { i: Zap, t: 'Rápido', d: 'Te registrás en 2 minutos. Interfaz intuitiva que no requiere capacitación.' },
             ].map(v => (
               <div key={v.t} className="bg-navy-light border border-gold/10 rounded-xl p-5 text-center">
                 <v.i className="w-6 h-6 text-gold mx-auto mb-3" />
                 <h3 className="text-sm font-semibold text-ivory mb-1">{v.t}</h3>
-                <p className="text-xs text-ivory/40">{v.d}</p>
+                <p className="text-xs text-ivory/65">{v.d}</p>
               </div>
             ))}
           </div>

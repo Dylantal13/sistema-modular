@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
@@ -29,6 +29,41 @@ interface DeliveryConfigShape {
 }
 
 const router = Router();
+
+const publicClaimLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Demasiadas consultas. Intentá de nuevo en un momento.' },
+});
+
+function resolveServerModifierDelta(
+  modifierGroups: unknown,
+  selectedModifiers?: Array<{ groupName?: string; optionName?: string; priceDelta?: number }>
+): number {
+  if (!selectedModifiers || selectedModifiers.length === 0) return 0;
+  const groups = Array.isArray(modifierGroups) ? modifierGroups : [];
+  let delta = 0;
+  for (const sel of selectedModifiers) {
+    const optName = String(sel.optionName || '').trim().toLowerCase();
+    if (!optName) continue;
+    let matchedPrice = 0;
+    for (const g of groups as Array<{ name?: string; options?: Array<{ name?: string; priceDelta?: number; price?: number }> }>) {
+      if (sel.groupName && g.name && g.name.trim().toLowerCase() !== sel.groupName.trim().toLowerCase()) continue;
+      const opt = Array.isArray(g.options)
+        ? g.options.find((o) => String(o.name || '').trim().toLowerCase() === optName)
+        : undefined;
+      if (opt) {
+        const raw = Number(opt.priceDelta ?? opt.price ?? 0);
+        matchedPrice = Number.isFinite(raw) ? Math.max(0, raw) : 0;
+        break;
+      }
+    }
+    delta += matchedPrice;
+  }
+  return delta;
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // RUTAS PÚBLICAS — Carta Digital / Menú QR (sin login)
@@ -438,7 +473,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       select: {
         id: true, name: true, price: true, scope: true, isService: true, stock: true, categoryId: true,
         isAvailable: true, trackMenuStock: true, menuStock: true, allowNegativeMenuStock: true,
-        sellByWeight: true, unit: true,
+        sellByWeight: true, unit: true, modifierGroups: true,
       },
     });
     const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
@@ -500,8 +535,8 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       const basePrice = Number(prod.price);
       const pct = getBestPctForProduct(prod);
       const promoUnitPrice = pct > 0 ? Math.round(basePrice * (1 - pct / 100)) : basePrice;
-      const modDelta = (item.selectedModifiers ?? []).reduce((s, m) => s + Number(m.priceDelta || 0), 0);
-      const unitPrice = promoUnitPrice + modDelta;
+      const modDelta = resolveServerModifierDelta(prod.modifierGroups, item.selectedModifiers);
+      const unitPrice = Math.max(0, promoUnitPrice + modDelta);
       const wQty = prod.sellByWeight && item.weightQuantity ? item.weightQuantity : null;
       const subtotal = wQty ? Math.round(unitPrice * wQty * item.quantity) : unitPrice * item.quantity;
       const modNote = item.selectedModifiers && item.selectedModifiers.length > 0
@@ -532,13 +567,13 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       }
       if (dCfg.freeAbove && dCfg.freeAbove > 0 && subtotalBeforeDelivery >= dCfg.freeAbove) {
         deliveryFee = 0;
-      } else if (body.shippingCarrier && body.shippingQuotePrice != null && body.shippingQuotePrice >= 0) {
-        deliveryFee = Math.round(Number(body.shippingQuotePrice));
       } else if (body.deliveryZone && Array.isArray(dCfg.zones) && dCfg.zones.length > 0) {
         const matchedZone = dCfg.zones.find((z) => z.name.toLowerCase() === body.deliveryZone!.trim().toLowerCase());
-        deliveryFee = matchedZone ? Number(matchedZone.fee || 0) : (dCfg.feeMode === 'FIXED' ? Number(dCfg.fixedFee || 0) : 0);
+        deliveryFee = matchedZone ? Math.max(0, Number(matchedZone.fee || 0)) : (dCfg.feeMode === 'FIXED' ? Math.max(0, Number(dCfg.fixedFee || 0)) : 0);
       } else if (dCfg.feeMode === 'FIXED') {
-        deliveryFee = Number(dCfg.fixedFee || 0);
+        deliveryFee = Math.max(0, Number(dCfg.fixedFee || 0));
+      } else if (body.shippingCarrier && body.shippingQuotePrice != null && body.shippingQuotePrice > 0) {
+        deliveryFee = Math.round(Number(body.shippingQuotePrice));
       }
     }
     total = subtotalBeforeDelivery + deliveryFee;
@@ -550,7 +585,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       where: { tenantId: tenant.id, createdAt: { gte: today } },
     });
 
-    const claimToken = randomUUID().replace(/-/g, '').slice(0, 16);
+    const claimToken = randomBytes(32).toString('hex');
 
     // Si el pedido QR corresponde a una mesa registrada en Gestión de Mesas, la vinculamos automáticamente
     let matchedTableId: string | null = null;
@@ -827,7 +862,7 @@ router.get('/public/:slug/orders/:orderId/mp-status', async (req: Request, res: 
 // ═══════════════════════════════════════════════════════════════════════════
 
 // GET /api/menu/public/track/:token — Seguimiento en vivo del pedido para el cliente
-router.get('/public/track/:token', async (req: Request, res: Response) => {
+router.get('/public/track/:token', publicClaimLimiter, async (req: Request, res: Response) => {
   try {
     const order = await prisma.menuOrder.findUnique({
       where: { claimToken: req.params.token },
@@ -859,7 +894,7 @@ router.get('/public/track/:token', async (req: Request, res: Response) => {
 });
 
 // GET /api/menu/public/claim/:token — Ver estado y detalle del pedido
-router.get('/public/claim/:token', async (req: Request, res: Response) => {
+router.get('/public/claim/:token', publicClaimLimiter, async (req: Request, res: Response) => {
   try {
     const order = await prisma.menuOrder.findUnique({
       where: { claimToken: req.params.token },
@@ -893,7 +928,7 @@ router.get('/public/claim/:token', async (req: Request, res: Response) => {
 });
 
 // POST /api/menu/public/claim/:token — Tomar pedido atómicamente y avisar al resto por WhatsApp
-router.post('/public/claim/:token', async (req: Request, res: Response) => {
+router.post('/public/claim/:token', publicClaimLimiter, async (req: Request, res: Response) => {
   try {
     const { employeeName } = z.object({
       employeeName: z.string().trim().min(2, 'Ingresá tu nombre para tomar el pedido').max(60),

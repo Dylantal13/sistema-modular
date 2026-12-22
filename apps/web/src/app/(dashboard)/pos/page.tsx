@@ -769,6 +769,7 @@ export default function POSPage() {
   };
 
   // ── Process sale ──────────────────────────────────────────────────────
+  const pendingIdempotencyKeyRef = useRef<string | null>(null);
   const handleProcessSale = async (
     bypassCashCheck = false,
     opts?: { paymentMethodOverride?: PaymentMethod; paymentMethodLabel?: string },
@@ -783,7 +784,11 @@ export default function POSPage() {
     setIsProcessing(true);
     setSubmitError(null);
 
-    const idempotencyKey = `ik_${crypto.randomUUID()}`;
+    // Reutilizar la misma idempotencyKey en reintentos del mismo carrito para evitar doble cobro
+    if (!pendingIdempotencyKeyRef.current) {
+      pendingIdempotencyKeyRef.current = `ik_${crypto.randomUUID()}`;
+    }
+    const idempotencyKey = pendingIdempotencyKeyRef.current;
 
     if (!navigator.onLine) {
       if (!offlinePermission.canSellOffline) {
@@ -802,8 +807,9 @@ export default function POSPage() {
         const provisionalNumber = `OFF-${Date.now().toString(36).toUpperCase().slice(-6)}`;
 
         await syncManager.saveSaleOffline({
+          tenantId: tenant?.id,
           idempotencyKey,
-          paymentMethod,
+          paymentMethod: effectivePaymentMethod,
           discount: discountAmount,
           notes: notes || '',
           cashRegisterId: selectedCashRegisterId || null,
@@ -812,6 +818,7 @@ export default function POSPage() {
           total,
           createdAt: new Date().toISOString(),
         });
+        pendingIdempotencyKeyRef.current = null;
 
         for (const item of cart) {
           const product = await db.products.get(item.productId);
@@ -953,9 +960,15 @@ export default function POSPage() {
           })
           .catch(() => {});
       }
-      // Si el cajero tildó "Facturar en ARCA al cobrar", emitir automáticamente Factura C Consumidor Final
+      // Venta confirmada: limpiar idempotencyKey para el próximo carrito
+      pendingIdempotencyKeyRef.current = null;
+      // Derivar tipo de comprobante ARCA según condición ante IVA del comercio (RI -> B, Monotributo -> C)
       if (billingEnabled && autoInvoiceArca) {
-        emitArcaForSale(nextSaleResult, { invoiceType: 'AFIP_C' });
+        const defaultInvoiceType =
+          (tenant as { taxCondition?: string } | null)?.taxCondition === 'RESPONSABLE_INSCRIPTO'
+            ? 'AFIP_B'
+            : 'AFIP_C';
+        emitArcaForSale(nextSaleResult, { invoiceType: defaultInvoiceType });
       }
       toast.success(
         data.turnNumber
@@ -964,8 +977,35 @@ export default function POSPage() {
       );
       if (posTurnEnabled) loadTurnQueue();
     } catch (err: unknown) {
-      const errData = (err as { response?: { data?: { error?: string } } })?.response?.data;
-      const msg = errData?.error ?? 'Error al procesar la venta. Intentá de nuevo.';
+      const axiosErr = err as { response?: { data?: { error?: string } }; code?: string };
+      // Si hubo microcorte de red (sin respuesta del servidor) y el equipo puede vender offline, ofrecer/encolar conservando idempotencyKey
+      if (!axiosErr?.response && offlinePermission.canSellOffline) {
+        try {
+          const provisionalNumber = `OFF-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+          await syncManager.saveSaleOffline({
+            tenantId: tenant?.id,
+            idempotencyKey,
+            paymentMethod: effectivePaymentMethod,
+            discount: discountAmount,
+            notes: notes || '',
+            cashRegisterId: selectedCashRegisterId || null,
+            provisionalNumber,
+            items: cart.map((i) => ({ productId: i.productId, quantity: i.qty, unitPrice: i.price })),
+            total,
+            createdAt: new Date().toISOString(),
+          });
+          pendingIdempotencyKeyRef.current = null;
+          setCart([]);
+          setDiscount('');
+          setCashReceived('');
+          setNotes('');
+          toast.warning(`Sin respuesta del servidor: venta guardada offline (${provisionalNumber}). Se sincronizará automáticamente.`);
+          return;
+        } catch {
+          // Si falla guardar offline, mostrar el error normal
+        }
+      }
+      const msg = axiosErr?.response?.data?.error ?? 'Error al procesar la venta. Intentá de nuevo.';
       setSubmitError(msg);
     } finally {
       setIsProcessing(false);
@@ -1469,6 +1509,17 @@ export default function POSPage() {
                   if (e.key === 'Escape') {
                     setSearch('');
                     e.currentTarget.blur();
+                  } else if (e.key === 'Enter') {
+                    const q = search.trim().toLowerCase();
+                    if (!q) return;
+                    // Lector de código de barras EAN-13 / SKU: coincidencia exacta o único resultado
+                    const exact = products.find((p) => (p.sku ?? '').trim().toLowerCase() === q);
+                    const match = exact ?? (filtered.length === 1 ? filtered[0] : null);
+                    if (match) {
+                      e.preventDefault();
+                      addToCart(match);
+                      setSearch('');
+                    }
                   }
                 }}
                 placeholder="Buscar por nombre o SKU... (atajo: /)"

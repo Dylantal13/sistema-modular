@@ -55,7 +55,7 @@ router.get('/export', async (req: Request, res: Response) => {
       p.sku ?? '',
       p.name,
       p.description ?? '',
-      p.category.name,
+      p.category?.name ?? 'Sin categoría',
       Number(p.price).toFixed(2),
       p.costPrice ? Number(p.costPrice).toFixed(2) : '',
       p.stock,

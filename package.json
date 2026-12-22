@@ -14,13 +14,12 @@
     "db:seed": "npm run db:seed --workspace=packages/database",
     "db:studio": "npm run db:studio --workspace=packages/database",
     "db:reset": "npm run db:reset --workspace=packages/database",
-    "build": "npm run build --workspace=apps/api && npm run build --workspace=apps/web"
+    "build": "npm run build --workspace=apps/api && npm run build --workspace=apps/web",
+    "test": "npm test --workspace=apps/api",
+    "test:integration": "npm run test:integration --workspace=apps/api"
   },
   "devDependencies": {
     "concurrently": "^8.2.2",
     "puppeteer": "^25.1.0"
-  },
-  "dependencies": {
-    "firebase": "^12.14.0"
   }
 }

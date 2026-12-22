@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
+import { encryptSecret } from '../lib/crypto';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
@@ -17,7 +18,7 @@ router.get('/configs', async (req: Request, res: Response) => {
       where: { tenantId },
       include: { syncLogs: { take: 5, orderBy: { createdAt: 'desc' } } },
     });
-    res.json(configs);
+    res.json(configs.map(({ apiKey, ...rest }) => ({ ...rest, hasApiKey: Boolean(apiKey) })));
   } catch (err) { console.error(err); res.status(500).json({ error: 'Error interno' }); }
 });
 
@@ -33,17 +34,19 @@ router.post('/configs', requireAdmin, async (req: Request, res: Response) => {
     const { tenantId } = req.user!;
     const data = configSchema.parse(req.body);
 
+    const encryptedApiKey = encryptSecret(data.apiKey);
     const config = await prisma.ecommerceConfig.upsert({
       where: { tenantId_platform: { tenantId, platform: data.platform } },
-      update: { apiKey: data.apiKey, storeId: data.storeId, isActive: true } as any,
-      create: { tenantId, ...data } as any,
+      update: { apiKey: encryptedApiKey, storeId: data.storeId, isActive: true } as any,
+      create: { tenantId, platform: data.platform, apiKey: encryptedApiKey, storeId: data.storeId } as any,
     });
 
     await prisma.syncLog.create({
       data: { tenantId, configId: config.id, action: 'config_created', status: 'success', details: 'Configuración guardada' } as any,
     });
 
-    res.status(201).json(config);
+    const { apiKey: _hidden, ...safeConfig } = config as any;
+    res.status(201).json({ ...safeConfig, hasApiKey: true });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
     console.error(err); res.status(500).json({ error: 'Error interno' });

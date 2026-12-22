@@ -2,12 +2,25 @@ import crypto from 'crypto';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16;
-const AUTH_TAG_LENGTH = 16;
 const SEPARATOR = ':';
 
+let cachedSecret: string | null = null;
+let cachedKey: Buffer | null = null;
+
 function deriveKey(): Buffer {
-  const secret = process.env.API_SECRET_KEY || 'fallback-secret-not-for-production';
-  return crypto.pbkdf2Sync(secret, 'sistema-modular-salt', 100000, 32, 'sha512');
+  const secret = process.env.API_SECRET_KEY;
+  if (!secret || secret.length < 32) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('API_SECRET_KEY no configurada o demasiado corta para cifrado');
+    }
+  }
+  const effective = secret || 'dev-only-insecure-secret-key-min-32-chars!!';
+  if (cachedKey && cachedSecret === effective) {
+    return cachedKey;
+  }
+  cachedSecret = effective;
+  cachedKey = crypto.pbkdf2Sync(effective, 'sistema-modular-salt', 100000, 32, 'sha512');
+  return cachedKey;
 }
 
 export function encryptSecret(plaintext: string): string {

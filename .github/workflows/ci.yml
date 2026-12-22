@@ -1,0 +1,41 @@
+name: CI — Prisma POS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Generate Prisma Client
+        run: npm run db:generate
+
+      - name: Typecheck API
+        run: npx tsc --noEmit -p apps/api/tsconfig.json
+
+      - name: Typecheck Web
+        run: npx tsc --noEmit -p apps/web/tsconfig.json
+
+      - name: Build API
+        run: npm run build --workspace=apps/api
+
+      - name: Run API automated tests
+        run: npm test --workspace=apps/api
+
+      - name: Build Web (Next.js standalone)
+        env:
+          NEXT_PUBLIC_API_URL: https://api.example.com/api
+        run: npm run build --workspace=apps/web

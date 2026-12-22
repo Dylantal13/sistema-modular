@@ -505,6 +505,18 @@ router.post('/:id/movement', requirePermission('manage_cash'), async (req: Reque
       },
     });
 
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'CREATE',
+        entity: 'CashMovement',
+        entityId: movement.id,
+        newValues: { cashRegisterId: register.id, type: data.type, amount: data.amount, description: data.description },
+        ipAddress: req.ip,
+      },
+    });
+
     realtimeBus.publish(tenantId, 'cash:updated', { entityId: register.id, actorId: userId });
     res.status(201).json(movement);
   } catch (err: unknown) {

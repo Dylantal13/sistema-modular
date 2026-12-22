@@ -98,6 +98,28 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
     });
     if (!sale) { res.status(404).json({ error: 'Venta no encontrada' }); return; }
 
+    // Idempotencia fiscal: impedir doble emisión ARCA sobre una misma venta
+    const existingArcaDoc = await prisma.saleDocument.findFirst({
+      where: { tenantId, saleId: sale.id, docType: { in: ['AFIP_A', 'AFIP_B', 'AFIP_C'] } },
+      select: { id: true, cae: true, invoiceNumber: true },
+    });
+    if (sale.cae || sale.invoiceStatus === 'ISSUED' || existingArcaDoc) {
+      res.status(409).json({
+        error: 'Esta venta ya posee un comprobante ARCA/AFIP emitido. No se permite duplicar el CAE.',
+      });
+      return;
+    }
+    const pendingQueue = await prisma.billingQueueItem.findFirst({
+      where: { tenantId, saleId: sale.id, status: { in: ['pending', 'processing'] } },
+      select: { id: true },
+    });
+    if (pendingQueue) {
+      res.status(409).json({
+        error: 'Esta venta ya está en cola de facturación ARCA pendiente de procesamiento.',
+      });
+      return;
+    }
+
     // ── 4. Cargar config AFIP del tenant (si existe) ─────────────────────
     const afipCfg = await prisma.afipConfig.findUnique({ where: { tenantId } });
     const config = afipCfg?.isActive
@@ -116,10 +138,17 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
     }));
     const ivaBreakdown = calculateIvaBreakdown(saleItems);
 
-    // Factura A requiere CUIT receptor
-    if (invoiceType === 'AFIP_A' && !recipientDoc) {
-      res.status(400).json({ error: 'La Factura A requiere CUIT del receptor' });
-      return;
+    // Factura A requiere CUIT receptor válido (11 dígitos + dígito verificador Módulo 11)
+    if (invoiceType === 'AFIP_A') {
+      if (!recipientDoc) {
+        res.status(400).json({ error: 'La Factura A requiere CUIT del receptor' });
+        return;
+      }
+      const { isValidArgentineCuit } = await import('../services/afip.service');
+      if (!isValidArgentineCuit(recipientDoc)) {
+        res.status(400).json({ error: 'El CUIT ingresado no es válido (verificá los 11 dígitos)' });
+        return;
+      }
     }
 
     // ── Emitir comprobante ───────────────────────────────────────

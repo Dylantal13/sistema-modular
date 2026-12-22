@@ -4,8 +4,15 @@ import { validateFeatureAccess } from '../services/plan.service';
 export function checkFeature(feature: string) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const tenantId = req.user?.tenantId || req.body?.tenantId;
-      if (!tenantId) { next(); return; }
+      if (req.user?.isSuperAdmin) {
+        next();
+        return;
+      }
+      const tenantId = req.user?.tenantId;
+      if (!tenantId) {
+        res.status(401).json({ error: 'No autenticado' });
+        return;
+      }
 
       const hasAccess = await validateFeatureAccess(tenantId, feature);
       if (!hasAccess) {
@@ -13,6 +20,9 @@ export function checkFeature(feature: string) {
         return;
       }
       next();
-    } catch { next(); }
+    } catch (err) {
+      console.error('[checkFeature]', err);
+      res.status(503).json({ error: 'No se pudo verificar los permisos del plan' });
+    }
   };
 }

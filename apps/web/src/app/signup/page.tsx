@@ -458,7 +458,8 @@ function SignupPage() {
                     placeholder="••••••••"
                     className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-sm rounded-xl px-3.5 py-2 pr-10 outline-none transition-colors" />
                   <button type="button" onClick={() => setShowPw(!showPw)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ivory/35 hover:text-ivory/70">
+                    aria-label={showPw ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ivory/50 hover:text-ivory/80">
                     {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
@@ -472,6 +473,25 @@ function SignupPage() {
                   className="w-4 h-4 rounded accent-gold cursor-pointer"
                 />
                 <span>Mantener sesión iniciada al crear mi cuenta</span>
+              </label>
+
+              <label className="flex items-start gap-2 text-xs text-ivory/75 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  required
+                  className="mt-0.5 w-4 h-4 rounded accent-gold cursor-pointer"
+                />
+                <span>
+                  Acepto los{' '}
+                  <a href="/terminos" target="_blank" rel="noopener noreferrer" className="text-gold underline hover:text-gold-light">
+                    Términos y Condiciones
+                  </a>{' '}
+                  y la{' '}
+                  <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-gold underline hover:text-gold-light">
+                    Política de Privacidad
+                  </a>
+                  .
+                </span>
               </label>
             </div>
 

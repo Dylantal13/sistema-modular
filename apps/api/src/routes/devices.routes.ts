@@ -2,10 +2,11 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
+import { tenantGuard } from '../middleware/tenant.middleware';
 import { realtimeBus } from '../lib/realtime';
 
 const router = Router();
-router.use(authenticate);
+router.use(authenticate, tenantGuard);
 
 // GET /api/devices — Lista los dispositivos vinculados al comercio
 router.get('/', async (req: Request, res: Response) => {

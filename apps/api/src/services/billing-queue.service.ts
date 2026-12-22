@@ -16,6 +16,13 @@ export async function enqueueBilling(
   data: QueueInvoiceData,
   options?: { immediate?: boolean },
 ): Promise<void> {
+  // Evitar duplicar ítems pendientes para la misma venta
+  const existing = await prisma.billingQueueItem.findFirst({
+    where: { tenantId, saleId: data.saleId, status: { in: ['pending', 'processing'] } },
+    select: { id: true },
+  });
+  if (existing) return;
+
   await prisma.billingQueueItem.create({
     data: {
       tenantId,
@@ -34,6 +41,17 @@ export async function processBillingQueue(tenantId?: string): Promise<{
   succeeded: number;
   failed: number;
 }> {
+  // Recuperar ítems colgados en 'processing' tras reinicios/caídas (> 10 min)
+  const staleCutoff = new Date(Date.now() - 10 * 60 * 1000);
+  await prisma.billingQueueItem.updateMany({
+    where: {
+      status: 'processing',
+      updatedAt: { lt: staleCutoff },
+      ...(tenantId ? { tenantId } : {}),
+    },
+    data: { status: 'pending', nextRetryAt: new Date() },
+  });
+
   const where: any = {
     status: 'pending',
     nextRetryAt: { lte: new Date() },
@@ -50,11 +68,27 @@ export async function processBillingQueue(tenantId?: string): Promise<{
   let failed = 0;
 
   for (const item of items) {
+    // Claim atómico para evitar que dos corridas concurrentes emitan doble CAE
+    const claimed = await prisma.billingQueueItem.updateMany({
+      where: { id: item.id, status: 'pending' },
+      data: { status: 'processing', updatedAt: new Date() },
+    });
+    if (claimed.count === 0) continue;
+
     try {
-      await prisma.billingQueueItem.update({
-        where: { id: item.id },
-        data: { status: 'processing' },
+      // Verificar idempotencia: si la venta ya tiene CAE emitido, completar sin re-emitir
+      const existingSale = await prisma.sale.findFirst({
+        where: { id: item.saleId, tenantId: item.tenantId },
+        select: { cae: true, invoiceStatus: true },
       });
+      if (existingSale?.cae || existingSale?.invoiceStatus === 'ISSUED') {
+        await prisma.billingQueueItem.update({
+          where: { id: item.id },
+          data: { status: 'completed', lastError: null },
+        });
+        succeeded++;
+        continue;
+      }
 
       const afipCfg = await prisma.afipConfig.findUnique({
         where: { tenantId: item.tenantId },

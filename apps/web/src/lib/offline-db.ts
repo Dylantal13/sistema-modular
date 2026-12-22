@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie';
 
 interface OfflineProduct {
   id: string;
+  tenantId?: string;
   name: string;
   sku: string;
   price: number;
@@ -21,6 +22,7 @@ interface OfflineProduct {
 
 interface OfflineCategory {
   id: string;
+  tenantId?: string;
   name: string;
   productCount: number;
   cachedAt: number;
@@ -41,6 +43,7 @@ interface OfflineBillingIntent {
 
 interface PendingSale {
   localId?: number;
+  tenantId?: string;
   idempotencyKey: string;
   paymentMethod: string;
   discount: number;
@@ -65,6 +68,12 @@ db.version(1).stores({
   products: 'id, categoryId, name, sku',
   categories: 'id, name',
   pendingSales: '++localId, idempotencyKey, syncStatus, createdAt',
+});
+
+db.version(2).stores({
+  products: 'id, tenantId, categoryId, name, sku',
+  categories: 'id, tenantId, name',
+  pendingSales: '++localId, tenantId, idempotencyKey, syncStatus, createdAt',
 });
 
 export { db };

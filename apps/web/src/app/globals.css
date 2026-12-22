@@ -764,3 +764,15 @@ html.low-perf .shadow-lg {
     padding-right: env(safe-area-inset-right, 0px);
   }
 }
+
+/* ── Accesibilidad: respetar preferencia de movimiento reducido (WCAG 2.3.3) ── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

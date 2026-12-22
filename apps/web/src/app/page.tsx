@@ -250,7 +250,7 @@ function buildFaqCategories(arcaModulePrice: number): FaqCategory[] {
         },
         {
           q: '¿Puedo cambiar de plan o sumar módulos después? ¿Qué pasa si me atraso?',
-          a: 'Podés cambiar de plan o sumar módulos cuando lo necesites pagando solo la diferencia proporcional, sin perder tus datos. Ante un atraso en el pago tenés 3 días de gracia antes de pausar el acceso, y tus datos se conservan resguardados por 14 días.',
+          a: 'Podés cambiar de plan o sumar módulos cuando lo necesites pagando solo la diferencia proporcional, sin perder tus datos. Ante un atraso en el pago tenés 3 días de gracia antes de pausar el acceso, y tus datos se conservan resguardados por 90 días corridos.',
         },
       ],
     },
@@ -417,7 +417,6 @@ export default function LandingPage() {
               className="md:hidden border-t border-ivory/10 bg-navy-light overflow-hidden"
             >
               <div className="px-4 py-4 flex flex-col gap-2 text-sm">
-                <a href="#dispositivos" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Dispositivos</a>
                 <a href="#modulos" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Módulos</a>
                 <a href="#planes" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Planes</a>
                 <Link href="/pos-por-rubro" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Rubros</Link>
@@ -846,10 +845,19 @@ export default function LandingPage() {
             <Link href="/" className="text-base font-bold tracking-tight text-ivory hover:opacity-90 transition-opacity">
               Prisma POS
             </Link>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-ivory/55">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-ivory/65">
               <a href="#modulos" className="hover:text-ivory transition-colors">Módulos</a>
               <a href="#planes" className="hover:text-ivory transition-colors">Planes</a>
               <a href="#faq" className="hover:text-ivory transition-colors">FAQ</a>
+              <Link href="/privacidad" className="hover:text-ivory transition-colors">Privacidad</Link>
+              <Link href="/terminos" className="hover:text-ivory transition-colors">Términos</Link>
+              <Link href="/terminos#arrepentimiento" className="hover:text-gold transition-colors">Botón de Arrepentimiento</Link>
+              <a
+                href="mailto:consultas@helmdevs.com.ar?subject=Solicitud%20de%20Baja%20-%20Prisma%20POS"
+                className="hover:text-ivory transition-colors"
+              >
+                Botón de Baja
+              </a>
               <a
                 href={SALES_WA}
                 target="_blank"

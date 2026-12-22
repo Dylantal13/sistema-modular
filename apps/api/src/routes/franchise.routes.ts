@@ -4,10 +4,11 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireFranchiseAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { checkFeature } from '../middleware/feature.middleware';
 import { PLAN_CATALOG } from '../lib/plan-catalog';
 
 const router = Router();
-router.use(authenticate, tenantGuard, requireFranchiseAdmin);
+router.use(authenticate, tenantGuard, checkFeature('hasFranchise'), requireFranchiseAdmin);
 
 // Helper: obtiene la franquicia asociada al tenant o al usuario corporativo
 async function resolveFranchise(tenantId: string, userFranchiseId?: string) {
@@ -215,8 +216,8 @@ router.post('/branches', async (req: Request, res: Response) => {
           tenantId: created.id,
           plan: PLAN_CATALOG.PRO.enumValue,
           ...proFeatures,
-          isActive: true,
-          paymentStatus: 'paid',
+          isActive: false,
+          paymentStatus: 'pending_review',
         },
       });
       await tx.user.create({

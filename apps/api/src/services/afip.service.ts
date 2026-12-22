@@ -60,12 +60,36 @@ function parseAfipDate(dateStr: string): Date {
   return new Date(year, month, day);
 }
 
-function todayAfipInt(): number {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return parseInt(`${y}${m}${dd}`, 10);
+function getArgentinaDateParts(date: Date = new Date()): { y: string; m: string; d: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const y = parts.find((p) => p.type === 'year')?.value ?? String(date.getUTCFullYear());
+  const m = parts.find((p) => p.type === 'month')?.value ?? String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = parts.find((p) => p.type === 'day')?.value ?? String(date.getUTCDate()).padStart(2, '0');
+  return { y, m, d };
+}
+
+export function todayAfipInt(date: Date = new Date()): number {
+  const { y, m, d } = getArgentinaDateParts(date);
+  return parseInt(`${y}${m}${d}`, 10);
+}
+
+/** Valida formato y dígito verificador Módulo 11 de CUIT/CUIL argentino */
+export function isValidArgentineCuit(raw: string): boolean {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length !== 11) return false;
+  const weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  let sum = 0;
+  for (let i = 0; i < 10; i++) {
+    sum += Number(digits[i]) * weights[i];
+  }
+  const mod = 11 - (sum % 11);
+  const expected = mod === 11 ? 0 : mod === 10 ? 9 : mod;
+  return Number(digits[10]) === expected;
 }
 
 export function cbteTypeForInvoice(type: AfipInvoiceType): number {
@@ -107,9 +131,7 @@ export function buildAfipQrUrl(params: {
   recipientDocType?: number;
   recipientDoc?:     string | null;
 }): string {
-  const y = params.date.getFullYear();
-  const m = String(params.date.getMonth() + 1).padStart(2, '0');
-  const d = String(params.date.getDate()).padStart(2, '0');
+  const { y, m, d } = getArgentinaDateParts(params.date);
 
   const payload: Record<string, unknown> = {
     ver:      1,
@@ -301,15 +323,12 @@ async function realEmissionWithRetry(
       return await realEmission(params);
     } catch (err: any) {
       lastError = err;
+      // Solo reintentar errores previos a la autorización (evita emitir doble CAE ante ETIMEDOUT/socket hang up)
       const isRetryable =
         err?.message?.includes('ECONNREFUSED') ||
-        err?.message?.includes('ETIMEDOUT') ||
         err?.message?.includes('ENOTFOUND') ||
-        err?.message?.includes('500') ||
         err?.message?.includes('502') ||
-        err?.message?.includes('503') ||
-        err?.message?.includes('timeout') ||
-        err?.message?.includes('socket hang up');
+        err?.message?.includes('503');
 
       if (!isRetryable || attempt === maxRetries) throw lastError;
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { ReactNode } from 'react';
+import { ReactNode, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
@@ -11,18 +11,21 @@ import { UiModeProvider } from '@/context/UiModeContext';
 import { PwaProvider } from '@/context/PwaContext';
 import { IosInstallGuideModal } from '@/components/pwa/PwaInstallButton';
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime:        60 * 1000,      // 1 min — no re-fetch if data is fresh
-      gcTime:           5 * 60 * 1000, // 5 min — cache kept in memory
-      retry:            1,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
-
 export default function Providers({ children }: { children: ReactNode }) {
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime:        60 * 1000,
+            gcTime:           5 * 60 * 1000,
+            retry:            1,
+            refetchOnWindowFocus: false,
+          },
+        },
+      }),
+  );
+
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>

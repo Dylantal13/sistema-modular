@@ -149,9 +149,15 @@ app.use(rateLimit({
   message: { error: 'Demasiadas solicitudes. Intentá de nuevo en un momento.' },
 }));
 
-// ── Health check ───────────────────────────────────────────────────────────
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+// ── Health check (verifica conexión real a PostgreSQL) ────────────────────
+app.get('/health', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ status: 'ok', db: 'connected', timestamp: new Date().toISOString() });
+  } catch (err) {
+    console.error('[Health] DB check failed:', err);
+    res.status(503).json({ status: 'degraded', db: 'disconnected', timestamp: new Date().toISOString() });
+  }
 });
 
 // ── Routes ─────────────────────────────────────────────────────────────────
@@ -187,7 +193,7 @@ app.use('/api/live',           authenticate, requireEmployeeModule('__ADMIN_ONLY
 app.use('/api/whatsapp',       whatsappRoutes);
 app.use('/api/sync',           syncRoutes);
 app.use('/api/expiry',         authenticate, requireEmployeeModule('hasExpiry'),      expiryRoutes);
-app.use('/api/ocr',            ocrRoutes);
+app.use('/api/ocr',            authenticate, requireEmployeeModule('__ADMIN_ONLY__'), ocrRoutes);
 app.use('/api/plans',          plansRoutes);
 app.use('/api/promotions',     promotionRoutes);
 app.use('/api/menu',           menuRoutes);
@@ -206,11 +212,34 @@ app.use((_req, res) => {
   res.status(404).json({ error: 'Ruta no encontrada' });
 });
 
-// ── Start ───────────────────────────────────────────────────────────────────
+// ── Global JSON Error Handler (evita HTML/stack traces en producción) ─────
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (err?.message?.startsWith('Origen no permitido por CORS')) {
+    res.status(403).json({ error: 'Origen no permitido por CORS' });
+    return;
+  }
+  if (err?.type === 'entity.too.large') {
+    res.status(413).json({ error: 'El archivo o payload excede el tamaño máximo permitido' });
+    return;
+  }
+  if (err instanceof SyntaxError && 'body' in err) {
+    res.status(400).json({ error: 'JSON malformado en la solicitud' });
+    return;
+  }
+  console.error('[Unhandled Error]', err);
+  res.status(500).json({
+    error: 'Error interno del servidor',
+    ...(process.env.NODE_ENV !== 'production' ? { details: err?.message } : {}),
+  });
+});
+
+// ── Start + Graceful Shutdown ──────────────────────────────────────────────
+const intervals: NodeJS.Timeout[] = [];
+
 async function start() {
   try {
     await prisma.$connect();
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
       console.log(`🚀 API corriendo en http://localhost:${PORT}`);
       console.log(`   Health → http://localhost:${PORT}/health`);
 
@@ -233,38 +262,58 @@ async function start() {
       }, 2000);
 
       // ── Background jobs (cola de facturación ARCA + alertas de vencimiento) ──
-      setInterval(() => {
+      intervals.push(setInterval(() => {
         processBillingQueue().catch((err) => console.error('[BillingQueue] Error:', err));
-      }, 5 * 60 * 1000);
+      }, 5 * 60 * 1000));
 
       // Chequeo inicial de vencimientos a los 30s y luego cada 12 horas
       setTimeout(() => {
         runExpiryCheck().catch((err) => console.error('[ExpiryCron] Error:', err));
       }, 30 * 1000);
-      setInterval(() => {
+      intervals.push(setInterval(() => {
         runExpiryCheck().catch((err) => console.error('[ExpiryCron] Error:', err));
-      }, 12 * 60 * 60 * 1000);
+      }, 12 * 60 * 60 * 1000));
 
       // Apertura / cierre automático de caja según horarios del comercio (cada 60s)
       setTimeout(() => {
         runAutoCashCheck().catch((err) => console.error('[AutoCashCron] Error:', err));
       }, 15 * 1000);
-      setInterval(() => {
+      intervals.push(setInterval(() => {
         runAutoCashCheck().catch((err) => console.error('[AutoCashCron] Error:', err));
-      }, 60 * 1000);
+      }, 60 * 1000));
 
       // Sincronización automática de cotizaciones USD / Euro Blue cada 1 hora
       setTimeout(() => {
         runHourlyCurrencySync().catch((err) => console.error('[CurrencyCron] Error:', err));
       }, 20 * 1000);
-      setInterval(() => {
+      intervals.push(setInterval(() => {
         runHourlyCurrencySync().catch((err) => console.error('[CurrencyCron] Error:', err));
-      }, 60 * 60 * 1000);
+      }, 60 * 60 * 1000));
     });
+
+    const shutdown = async (signal: string) => {
+      console.log(`🛑 [${signal}] Cerrando API de forma segura...`);
+      for (const timer of intervals) clearInterval(timer);
+      server.close(async () => {
+        try {
+          await prisma.$disconnect();
+        } catch (err) {
+          console.error('[Shutdown] Error desconectando Prisma:', err);
+        }
+        process.exit(0);
+      });
+      setTimeout(() => process.exit(1), 10_000).unref();
+    };
+    process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
+    process.on('SIGINT', () => { void shutdown('SIGINT'); });
   } catch (err) {
     console.error('❌ Error al conectar a la base de datos:', err);
     process.exit(1);
   }
 }
 
-start();
+export { app };
+
+if (require.main === module) {
+  start();
+}

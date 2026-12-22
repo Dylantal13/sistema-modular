@@ -1,8 +1,28 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, Check } from 'lucide-react';
 import { RUBROS } from '@/app/data/rubros';
 import FaqAccordion from '@/components/landing/FaqAccordion';
+
+export function generateStaticParams() {
+  return Object.keys(RUBROS).map((rubro) => ({ rubro }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ rubro: string }> }): Promise<Metadata> {
+  const { rubro: rubroSlug } = await params;
+  const rubro = RUBROS[rubroSlug];
+  if (!rubro) return { title: 'Rubro no encontrado' };
+  return {
+    title: rubro.title,
+    description: rubro.heroDesc,
+    alternates: { canonical: `/pos/${rubroSlug}` },
+    openGraph: {
+      title: `${rubro.title} | Prisma POS`,
+      description: rubro.heroDesc,
+    },
+  };
+}
 
 const ICON_MAP: Record<string, React.ComponentType<any>> = {
   Clock: require('lucide-react').Clock,
@@ -40,19 +60,19 @@ export default async function RubroPage({ params }: { params: Promise<{ rubro: s
         <h1 className="text-3xl sm:text-5xl font-extrabold text-ivory leading-tight mb-4">
           {rubro.title}
         </h1>
-        <p className="text-base text-ivory/40 max-w-xl mx-auto mb-8">{rubro.heroDesc}</p>
+        <p className="text-base text-ivory/70 max-w-xl mx-auto mb-8">{rubro.heroDesc}</p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <Link
-            href="/signup"
+            href="/#planes"
             className="flex items-center gap-2 px-8 py-3 bg-gold hover:bg-gold-light text-navy font-bold rounded-xl transition-colors shadow-xl shadow-gold/20 text-sm"
           >
-            Comenzar gratis <ArrowRight className="w-4 h-4" />
+            Ver planes y empezar <ArrowRight className="w-4 h-4" />
           </Link>
           <Link
-            href="/pos-por-rubro"
+            href="/login"
             className="flex items-center gap-2 px-8 py-3 bg-white/5 hover:bg-white/10 border border-gold/15 text-ivory font-medium rounded-xl transition-colors text-sm"
           >
-            Ver otros rubros
+            Probar demo en vivo
           </Link>
         </div>
       </section>

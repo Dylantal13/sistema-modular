@@ -1,5 +1,54 @@
 'use client';
 
+import QRCode from 'qrcode';
+
+/**
+ * Genera un SVG inline local del Código QR oficial de ARCA/AFIP (RG 4892)
+ * sin enviar datos fiscales (CUIT, importe, CAE) a servicios de terceros.
+ */
+export function renderAfipQrSvg(url: string, sizePx = 96): string {
+  try {
+    const qr = QRCode.create(url, { errorCorrectionLevel: 'M' });
+    const count = qr.modules.size;
+    const quiet = 2;
+    const total = count + quiet * 2;
+    const rects: string[] = [];
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (qr.modules.get(r, c)) {
+          rects.push(`<rect x="${c + quiet}" y="${r + quiet}" width="1" height="1" fill="#000"/>`);
+        }
+      }
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${sizePx}" height="${sizePx}" shape-rendering="crispEdges" role="img" aria-label="QR ARCA"><rect width="${total}" height="${total}" fill="#fff"/>${rects.join('')}</svg>`;
+  } catch {
+    return '';
+  }
+}
+
+function buildAfipQrPdfOps(url: string, originX: number, originY: number, sizePt: number): string[] {
+  try {
+    const qr = QRCode.create(url, { errorCorrectionLevel: 'M' });
+    const count = qr.modules.size;
+    const cell = sizePt / count;
+    const ops: string[] = ['q', '0 0 0 rg'];
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (qr.modules.get(r, c)) {
+          const x = (originX + c * cell).toFixed(2);
+          const y = (originY + (count - 1 - r) * cell).toFixed(2);
+          const w = (cell + 0.05).toFixed(2);
+          ops.push(`${x} ${y} ${w} ${w} re f`);
+        }
+      }
+    }
+    ops.push('Q');
+    return ops;
+  } catch {
+    return [];
+  }
+}
+
 export type TicketPaperSize = '58mm' | '80mm' | 'A4';
 
 export interface TicketPrintSettings {
@@ -1281,8 +1330,11 @@ function getInvoiceLetterAndMeta(type: string): { letter: string; code: string; 
     case 'AFIP_A':        return { letter: 'A', code: 'Cod. 01', title: 'FACTURA A', isCreditNote: false };
     case 'AFIP_B':        return { letter: 'B', code: 'Cod. 06', title: 'FACTURA B', isCreditNote: false };
     case 'AFIP_C':        return { letter: 'C', code: 'Cod. 11', title: 'FACTURA C', isCreditNote: false };
+    case 'NC_A':
     case 'CREDIT_NOTE_A': return { letter: 'A', code: 'Cod. 03', title: 'NOTA DE CREDITO A', isCreditNote: true };
+    case 'NC_B':
     case 'CREDIT_NOTE_B': return { letter: 'B', code: 'Cod. 08', title: 'NOTA DE CREDITO B', isCreditNote: true };
+    case 'NC_C':
     case 'CREDIT_NOTE_C': return { letter: 'C', code: 'Cod. 13', title: 'NOTA DE CREDITO C', isCreditNote: true };
     default:              return { letter: 'C', code: 'Cod. 11', title: 'FACTURA ELECTRONICA', isCreditNote: false };
   }
@@ -1366,8 +1418,12 @@ export function buildInvoicePdfBlob(inv: PrintableInvoiceData, settings: TicketP
   }
   push(centerLine('Comprobante Autorizado ARCA / AFIP', maxChars), 'F2');
 
+  const hasQr = Boolean(inv.afipQrUrl);
+  const qrSizePt = settings.paperSize === '58mm' ? 76 : settings.paperSize === 'A4' ? 96 : 86;
+  const qrSpacePt = hasQr ? qrSizePt + 16 : 0;
+
   const totalTextHeight = lines.reduce((acc, l) => acc + Math.round((l.size ?? fontSize) * 1.45), 0);
-  const contentHeight = totalTextHeight + margin * 2 + 14;
+  const contentHeight = totalTextHeight + qrSpacePt + margin * 2 + 14;
   const pageHeight = settings.paperSize === 'A4' ? Math.max(842, contentHeight) : Math.max(240, contentHeight);
 
   const streamOps: string[] = ['BT'];
@@ -1380,6 +1436,11 @@ export function buildInvoicePdfBlob(inv: PrintableInvoiceData, settings: TicketP
     streamOps.push(`1 0 0 1 ${margin} ${y} Tm (${pdfSafeText(line.text)}) Tj`);
   }
   streamOps.push('ET');
+  if (hasQr && inv.afipQrUrl) {
+    const qrX = Math.max(margin, Math.round((pageWidth - qrSizePt) / 2));
+    const qrY = Math.max(margin, y - qrSizePt - 10);
+    streamOps.push(...buildAfipQrPdfOps(inv.afipQrUrl, qrX, qrY, qrSizePt));
+  }
   const streamContent = streamOps.join('\n');
 
   const objects: string[] = [
@@ -1494,7 +1555,7 @@ export function openBrowserPrintInvoice(inv: PrintableInvoiceData, settings = ge
   const fontSizeCss = settings.paperSize === '58mm' ? '10px' : settings.paperSize === 'A4' ? '13px' : '12px';
 
   const qrImgHtml = inv.afipQrUrl
-    ? `<div class="c" style="margin:8px 0;"><img src="https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(inv.afipQrUrl)}" width="96" height="96" alt="QR ARCA" /></div>`
+    ? `<div class="c" style="margin:8px 0;">${renderAfipQrSvg(inv.afipQrUrl, 96)}</div>`
     : '';
 
   const rowsHtml = inv.items

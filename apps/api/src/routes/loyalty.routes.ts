@@ -453,13 +453,30 @@ router.post('/clients/:id/adjust', requireAdmin, async (req: Request, res: Respo
       });
       if (!client) return null;
 
-      const newBalance = Math.max(0, client.pointsBalance + pointsDelta);
-      const actualDelta = newBalance - client.pointsBalance;
+      let updatedClient;
+      if (pointsDelta >= 0) {
+        updatedClient = await tx.client.update({
+          where: { id: client.id },
+          data: { pointsBalance: { increment: pointsDelta } },
+          select: { pointsBalance: true },
+        });
+      } else {
+        const deduct = Math.min(client.pointsBalance, Math.abs(pointsDelta));
+        const res = await tx.client.updateMany({
+          where: { id: client.id, tenantId, pointsBalance: { gte: deduct } },
+          data: { pointsBalance: { decrement: deduct } },
+        });
+        if (res.count === 0) {
+          throw new Error('El saldo de puntos cambió concurrentemente. Reintentá el ajuste.');
+        }
+        updatedClient = await tx.client.findUniqueOrThrow({
+          where: { id: client.id },
+          select: { pointsBalance: true },
+        });
+      }
 
-      await tx.client.update({
-        where: { id: client.id },
-        data: { pointsBalance: newBalance },
-      });
+      const newBalance = updatedClient.pointsBalance;
+      const actualDelta = newBalance - client.pointsBalance;
 
       const entry = await tx.pointLedger.create({
         data: {

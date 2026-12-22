@@ -7,13 +7,32 @@ import { Toaster } from 'sonner';
 
 const inter = Inter({ subsets: ['latin'] });
 
+const SITE_URL = (process.env.NEXT_PUBLIC_WEB_URL || 'https://pos.crmprisma.com.ar').replace(/\/$/, '');
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   applicationName: 'Prisma POS',
   title: {
-    default: 'Prisma POS',
+    default: 'Prisma POS — Sistema de Punto de Venta y Facturación ARCA para Comercios',
     template: '%s | Prisma POS',
   },
-  description: 'Plataforma SaaS multitenant de gestión y punto de venta para comercios argentinos',
+  description: 'Plataforma SaaS multitenant de gestión, punto de venta, control de caja, stock y facturación electrónica ARCA/AFIP para comercios argentinos.',
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'es_AR',
+    url: SITE_URL,
+    siteName: 'Prisma POS',
+    title: 'Prisma POS — Punto de Venta y Facturación Electrónica ARCA',
+    description: 'Vendé más rápido con control de caja, stock, carta QR y facturación electrónica ARCA/AFIP sin comisiones por venta.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Prisma POS — Punto de Venta y Facturación Electrónica ARCA',
+    description: 'Sistema de gestión y POS modular para comercios argentinos.',
+  },
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,

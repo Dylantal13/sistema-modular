@@ -16,6 +16,7 @@ import {
   resolveTicketSettings,
   saveInvoicePdfToFolder,
   openBrowserPrintInvoice,
+  renderAfipQrSvg,
   type PrintableInvoiceData,
 } from '@/lib/ticket-printer';
 
@@ -142,13 +143,22 @@ function printArcaDoc(
   const receptIVA  = info.isA ? 'IVA Responsable Inscripto' : 'Consumidor Final';
   const condVenta  = PAYMENT_LABEL[sale.paymentMethod] ?? 'Contado';
 
-  // QR ARCA oficial (RG AFIP 4892)
+  // QR ARCA oficial (RG AFIP 4892) — generado 100% localmente en SVG con fecha de Argentina
+  const escHtml = (s: string) =>
+    String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   let qrHtml = `<div style="width:92px;height:92px;border:1px dashed #bbb;display:flex;align-items:center;justify-content:center;font-size:8px;color:#888;text-align:center">QR ARCA<br>(SIMULACIÓN)</div>`;
   if (rawCuit && doc.cae && meta?.puntoVenta) {
     const cleanRecDoc = doc.recipientDoc ? parseInt(doc.recipientDoc.replace(/\D/g, ''), 10) : 0;
+    const arDateParts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(doc.createdAt || sale.createdAt));
+    const arFecha = `${arDateParts.find((p) => p.type === 'year')?.value}-${arDateParts.find((p) => p.type === 'month')?.value}-${arDateParts.find((p) => p.type === 'day')?.value}`;
     const qrPayload: Record<string, unknown> = {
       ver: 1,
-      fecha: new Date(doc.createdAt || sale.createdAt).toISOString().slice(0, 10),
+      fecha: arFecha,
       cuit: parseInt(rawCuit, 10),
       ptoVta: meta.puntoVenta,
       tipoCmp: info.tipoCmp,
@@ -164,14 +174,13 @@ function printArcaDoc(
       qrPayload.nroDocRec  = cleanRecDoc;
     }
     const arcaUrl  = `https://www.afip.gob.ar/fe/qr/?p=${btoa(JSON.stringify(qrPayload))}`;
-    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=96x96&data=${encodeURIComponent(arcaUrl)}`;
-    qrHtml = `<img src="${qrApiUrl}" width="92" height="92" alt="QR ARCA" style="display:block" />`;
+    qrHtml = renderAfipQrSvg(arcaUrl, 92);
   }
 
   const rows = sale.items.map((it, idx) => `
     <tr>
-      <td style="text-align:center;padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px">${(it as {product:{sku?:string}}).product?.sku ?? String(1001 + idx)}</td>
-      <td style="padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px">${it.product.name}</td>
+      <td style="text-align:center;padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px">${escHtml((it as {product:{sku?:string}}).product?.sku ?? String(1001 + idx))}</td>
+      <td style="padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px">${escHtml(it.product.name)}</td>
       <td style="text-align:right;padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px">${it.quantity}</td>
       <td style="text-align:right;padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px">${fmtNum(it.unitPrice)}</td>
       <td style="text-align:right;padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px;font-weight:600">${fmtNum(it.subtotal)}</td>

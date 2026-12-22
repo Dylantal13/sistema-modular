@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
+import { tenantGuard } from '../middleware/tenant.middleware';
 import { realtimeBus } from '../lib/realtime';
 import {
   type ShippingProviderConfig,
@@ -72,7 +73,7 @@ router.get('/public/:slug/quote', async (req: Request, res: Response) => {
 });
 
 // ── GET /api/shipping/config — Configuración sanitizada del comercio ──
-router.get('/config', authenticate, async (req: Request, res: Response) => {
+router.get('/config', authenticate, tenantGuard, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const tenant = await prisma.tenant.findUnique({
@@ -87,7 +88,7 @@ router.get('/config', authenticate, async (req: Request, res: Response) => {
 });
 
 // ── PATCH /api/shipping/config — Guardar credenciales Zippin / Envíopack ──
-router.patch('/config', authenticate, requireAdmin, async (req: Request, res: Response) => {
+router.patch('/config', authenticate, tenantGuard, requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const parsed = shippingConfigSchema.safeParse(req.body);
@@ -128,7 +129,7 @@ router.patch('/config', authenticate, requireAdmin, async (req: Request, res: Re
 });
 
 // ── POST /api/shipping/test — Probar credenciales contra Zippin / Envíopack ──
-router.post('/test', authenticate, requireAdmin, async (req: Request, res: Response) => {
+router.post('/test', authenticate, tenantGuard, requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const parsed = shippingConfigSchema.safeParse(req.body);

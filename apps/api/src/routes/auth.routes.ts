@@ -6,7 +6,8 @@ import { randomUUID } from 'crypto';
 import rateLimit from 'express-rate-limit';
 import { getWhatsAppStatus, isStoreWhatsappUnlocked } from '../services/whatsapp.service';
 import { prisma } from '../lib/prisma';
-import { authenticate, requireAdmin } from '../middleware/auth';
+import { authenticate, requireAdmin, invalidateAuthCache } from '../middleware/auth';
+import { validateDataUrlUpload } from '../lib/upload-validation';
 import { resolvePlanTier, PLAN_CATALOG } from '../lib/plan-catalog';
 import { BUSINESS_PROFILES, BusinessProfileKey, resolveBusinessPreset } from '../lib/business-profiles';
 import { notifyTelegramEvent } from '../lib/telegram';
@@ -34,8 +35,19 @@ function setSessionCookie(res: Response, token: string, rememberMe = true) {
   });
 }
 
-// POST /api/auth/logout — Limpia la cookie HttpOnly de sesión
-router.post('/logout', (_req: Request, res: Response) => {
+// POST /api/auth/logout — Limpia la cookie HttpOnly de sesión e invalida el JWT previo
+router.post('/logout', (req: Request, res: Response) => {
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
+  const cookieHeader = req.headers.cookie ?? '';
+  const match = cookieHeader.match(/(?:^|;\s*)sm_session=([^;]+)/);
+  const token = bearerToken || (match ? decodeURIComponent(match[1]) : null);
+  if (token) {
+    try {
+      const payload = jwt.verify(token, process.env.API_SECRET_KEY as string, { algorithms: ['HS256'] }) as { userId?: string };
+      if (payload?.userId) invalidateAuthCache({ userId: payload.userId, markRevokedNow: true });
+    } catch { /* token ya expirado o inválido */ }
+  }
   const isProd = process.env.NODE_ENV === 'production';
   res.clearCookie('sm_session', {
     httpOnly: true,
@@ -198,9 +210,9 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
     if (!matched) { res.status(401).json({ error: 'PIN incorrecto' }); return; }
 
     const token = jwt.sign(
-      { userId: matched.id, tenantId: tenant.id, role: matched.role },
+      { userId: matched.id, tenantId: tenant.id, role: matched.role, franchiseId: matched.franchiseId ?? undefined },
       process.env.API_SECRET_KEY as string,
-      { expiresIn: '8h' },
+      { expiresIn: '8h', algorithm: 'HS256' },
     );
 
     const subscription = await prisma.subscription.findUnique({
@@ -209,7 +221,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
     });
     const planName2 = subscription ? resolvePlanTier(subscription.plan).name : null;
 
-    setSessionCookie(res, token, true);
+    setSessionCookie(res, token, false);
     res.json({
       token,
       user:   { id: matched.id, name: matched.name, email: matched.email, role: matched.role, hideOnboardingTour: matched.hideOnboardingTour, avatarUrl: matched.avatarUrl, permissions: matched.permissions, uiMode: matched.uiMode, franchiseId: matched.franchiseId },
@@ -240,6 +252,7 @@ router.post('/change-password', authenticate, sensitiveAuthLimiter, async (req: 
 
     const passwordHash = await bcrypt.hash(newPassword, 10);
     await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+    invalidateAuthCache({ userId, markRevokedNow: true });
     await prisma.auditLog.create({
       data: { tenantId, userId, action: 'UPDATE', entity: 'User', entityId: userId, newValues: { passwordChanged: true } },
     });
@@ -738,27 +751,13 @@ router.post('/forgot-password', forgotLimiter, async (req: Request, res: Respons
       const baseWeb = (process.env.WEB_URL ?? 'https://pos.crmprisma.com.ar').replace(/\/$/, '');
       resetUrl = `${baseWeb}/reset-password?token=${rawToken}&slug=${tenantSlug}`;
 
-      // Envío automático por email sin bloquear la respuesta
+      // Envío automático únicamente al email registrado del usuario (nunca a contactPhone del body)
       import('../services/email.service')
         .then(({ sendPasswordResetEmail }) => sendPasswordResetEmail(email, resetUrl!, tenant.name))
         .catch(() => {});
-
-      // Envío automático tipo "soporte humano" por WhatsApp tras breve pausa natural (12s)
-      const targetPhone = (contactPhone || tenant.phone || '').replace(/\D/g, '');
-      if (targetPhone.length >= 8) {
-        const waUserMsg =
-          `Hola ${user.name}! 👋 Recibimos tu solicitud en *Soporte Técnico* (Ticket ${ticketCode}) para *${tenant.name}*.\n\n` +
-          `Ya te habilitamos un enlace seguro para crear tu nueva contraseña (válido por 1 hora):\n${resetUrl}\n\n` +
-          `Si necesitás asistencia adicional, respondeme por acá.`;
-        setTimeout(() => {
-          import('../services/whatsapp.service')
-            .then(({ sendWhatsAppMessage }) => sendWhatsAppMessage(tenant.id, targetPhone, waUserMsg))
-            .catch(() => {});
-        }, 12000);
-      }
     }
 
-    // Registrar ticket en SuperAdmin (/platform/support) siempre
+    // Registrar ticket en SuperAdmin (/platform/support) SIN persistir el rawToken en texto plano
     await prisma.passwordResetRequest.create({
       data: {
         ticketCode,
@@ -770,7 +769,7 @@ router.post('/forgot-password', forgotLimiter, async (req: Request, res: Respons
         userName: user?.name ?? null,
         contactPhone: contactPhone?.trim() || tenant?.phone || null,
         status: resetUrl ? 'AUTO_SENT' : 'PENDING',
-        resetUrl,
+        resetUrl: null,
         notes: notes?.trim() || null,
       },
     });
@@ -904,7 +903,9 @@ router.post('/profile/request-email-code', authenticate, sensitiveAuthLimiter, a
       },
     });
 
-    console.log(`[PROFILE] Código de verificación para cambio de email (${newEmail}): ${code}`);
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`[PROFILE][DEV] Código de verificación para cambio de email (${newEmail}): ${code}`);
+    }
 
     res.json({
       ok: true,
@@ -963,7 +964,13 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
 
     const updateData: Record<string, unknown> = {};
     if (d.hideOnboardingTour !== undefined) updateData.hideOnboardingTour = d.hideOnboardingTour;
-    if (d.avatarUrl !== undefined) updateData.avatarUrl = d.avatarUrl;
+    if (d.avatarUrl !== undefined) {
+      if (d.avatarUrl) {
+        const v = validateDataUrlUpload(d.avatarUrl, 'image', 600 * 1024);
+        if (!v.ok) { res.status(400).json({ error: v.error }); return; }
+      }
+      updateData.avatarUrl = d.avatarUrl;
+    }
     if (d.uiMode !== undefined) updateData.uiMode = d.uiMode;
     if (d.name !== undefined) updateData.name = d.name;
 
@@ -975,20 +982,23 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
         res.status(409).json({ error: 'Ya existe otro usuario con ese email en este comercio' });
         return;
       }
-      if (user.emailChangeCode && user.emailChangePending === d.email) {
-        if (!d.emailVerificationCode) {
-          res.status(400).json({ error: 'Ingresá el código de verificación enviado al nuevo correo' });
-          return;
-        }
-        if (!user.emailChangeExpiry || user.emailChangeExpiry < new Date()) {
-          res.status(400).json({ error: 'El código de verificación expiró. Solicitá uno nuevo.' });
-          return;
-        }
-        const codeOk = await bcrypt.compare(d.emailVerificationCode, user.emailChangeCode);
-        if (!codeOk) {
-          res.status(400).json({ error: 'Código de verificación incorrecto' });
-          return;
-        }
+      // Obligar verificación por código para cualquier cambio de email (sin bypass)
+      if (!user.emailChangeCode || user.emailChangePending !== d.email) {
+        res.status(400).json({ error: 'Primero solicitá un código de verificación para el nuevo correo electrónico' });
+        return;
+      }
+      if (!d.emailVerificationCode) {
+        res.status(400).json({ error: 'Ingresá el código de verificación enviado al nuevo correo' });
+        return;
+      }
+      if (!user.emailChangeExpiry || user.emailChangeExpiry < new Date()) {
+        res.status(400).json({ error: 'El código de verificación expiró. Solicitá uno nuevo.' });
+        return;
+      }
+      const codeOk = await bcrypt.compare(d.emailVerificationCode, user.emailChangeCode);
+      if (!codeOk) {
+        res.status(400).json({ error: 'Código de verificación incorrecto' });
+        return;
       }
       updateData.email = d.email;
       updateData.emailChangeCode = null;
@@ -998,6 +1008,7 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
 
     if (d.newPassword) {
       updateData.passwordHash = await bcrypt.hash(d.newPassword, 10);
+      invalidateAuthCache({ userId, markRevokedNow: true });
     }
     if (d.pin !== undefined) {
       updateData.pin = d.pin ? await bcrypt.hash(d.pin, 10) : null;
@@ -1062,11 +1073,16 @@ router.post('/upgrade-plan', authenticate, requireAdmin, async (req: Request, re
       return;
     }
     const d = parsed.data;
+    const receiptCheck = validateDataUrlUpload(d.receiptDataUrl, 'image_or_pdf', 4 * 1024 * 1024);
+    if (!receiptCheck.ok) {
+      res.status(400).json({ error: receiptCheck.error });
+      return;
+    }
     const pricing = await getPlatformPricing();
     const resolvedMods = d.targetPlan === 'CUSTOM' ? resolveCustomModulesWithDeps(d.customModules) : [];
     const amount = calculatePlanPrice(pricing, d.targetPlan, d.billingCycle, resolvedMods);
-    const subFlags = buildSubscriptionFlagsForPlan(d.targetPlan, resolvedMods);
 
+    // No activar módulos pagos antes de aprobación del comprobante (evita auto-upgrade sin pago)
     const [proof, updatedSub] = await prisma.$transaction([
       prisma.subscriptionTransferProof.create({
         data: {
@@ -1085,10 +1101,7 @@ router.post('/upgrade-plan', authenticate, requireAdmin, async (req: Request, re
       prisma.subscription.update({
         where: { tenantId },
         data: {
-          price: amount,
           paymentStatus: 'pending_review',
-          isActive: true,
-          ...subFlags,
         },
       }),
     ]);
@@ -1129,7 +1142,7 @@ router.post('/upgrade-plan', authenticate, requireAdmin, async (req: Request, re
       ok: true,
       proofId: proof.id,
       subscription: { ...updatedSub, planName: planLabel, billingStatus: evaluateBillingStatus(updatedSub) },
-      message: `¡Plan actualizado a ${planLabel}! Recibimos tu comprobante y ya tenés todos los módulos habilitados.`,
+      message: `Recibimos tu comprobante para ${planLabel}. Lo revisaremos a la brevedad para habilitar tu nuevo plan.`,
     });
   } catch (err) {
     console.error('[Upgrade Plan POST]', err);
@@ -1164,7 +1177,7 @@ router.get('/transfer-proofs', authenticate, requireAdmin, async (req: Request, 
 });
 
 // ── POST /api/auth/submit-payment-proof — Subir comprobante de regularización/renovación (disponible en mora o bloqueado) ──
-router.post('/submit-payment-proof', authenticate, async (req: Request, res: Response) => {
+router.post('/submit-payment-proof', authenticate, requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     if (!tenantId) { res.status(400).json({ error: 'Comercio no identificado' }); return; }
@@ -1175,6 +1188,11 @@ router.post('/submit-payment-proof', authenticate, async (req: Request, res: Res
       return;
     }
     const d = parsed.data;
+    const receiptCheck = validateDataUrlUpload(d.receiptDataUrl, 'image_or_pdf', 4 * 1024 * 1024);
+    if (!receiptCheck.ok) {
+      res.status(400).json({ error: receiptCheck.error });
+      return;
+    }
     const tier = resolvePlanTier(d.targetPlan);
     const amount = d.billingCycle === 'ANNUAL' ? tier.annualPrice * 12 : tier.monthlyPrice;
 

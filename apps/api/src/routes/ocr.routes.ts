@@ -1,14 +1,15 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import crypto from 'crypto';
-import { authenticate } from '../middleware/auth';
+import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
 import { prisma } from '../lib/prisma';
 import { recognizeText, parseInvoiceOcr } from '../services/ocr.service';
+import { validateRawBase64Upload } from '../lib/upload-validation';
 
 const router = Router();
-router.use(authenticate, tenantGuard);
+router.use(authenticate, tenantGuard, requireAdmin);
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 
@@ -26,6 +27,11 @@ router.post('/scan', async (req: Request, res: Response) => {
 
     if (imageBase64.length > MAX_IMAGE_SIZE) {
       res.status(400).json({ error: 'Imagen demasiado grande. Máximo 10 MB.' });
+      return;
+    }
+    const imgCheck = validateRawBase64Upload(imageBase64, 'image', 8 * 1024 * 1024);
+    if (!imgCheck.ok) {
+      res.status(400).json({ error: imgCheck.error });
       return;
     }
 

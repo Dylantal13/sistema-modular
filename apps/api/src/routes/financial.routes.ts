@@ -24,9 +24,9 @@ router.get('/pnl', async (req: Request, res: Response) => {
     startDate.setMonth(startDate.getMonth() - months);
 
     const [sales, purchases, expenses] = await Promise.all([
-      prisma.sale.findMany({ where: { tenantId, createdAt: { gte: startDate } }, select: { total: true, createdAt: true } }),
-      prisma.purchase.findMany({ where: { tenantId, createdAt: { gte: startDate } }, select: { total: true, createdAt: true } }),
-      prisma.expense.findMany({ where: { tenantId, date: { gte: startDate } }, select: { amount: true, date: true, category: true } }),
+      prisma.sale.findMany({ where: { tenantId, deletedAt: null, createdAt: { gte: startDate } }, select: { total: true, createdAt: true } }),
+      prisma.purchase.findMany({ where: { tenantId, deletedAt: null, createdAt: { gte: startDate } }, select: { total: true, createdAt: true } }),
+      prisma.expense.findMany({ where: { tenantId, deletedAt: null, date: { gte: startDate } }, select: { amount: true, date: true, category: true } }),
     ]);
 
     const monthlyData: Record<string, { month: string; sales: number; purchases: number; expenses: number; profit: number }> = {};
@@ -69,7 +69,7 @@ router.get('/margins', async (req: Request, res: Response) => {
       where: { tenantId, isActive: true, deletedAt: null },
       include: {
         category: { select: { name: true } },
-        saleItems: { select: { quantity: true, subtotal: true } },
+        saleItems: { where: { deletedAt: null, sale: { deletedAt: null } }, select: { quantity: true, subtotal: true } },
       },
     });
 
@@ -137,9 +137,9 @@ router.get('/cashflow', async (req: Request, res: Response) => {
     startDate.setMonth(startDate.getMonth() - months);
 
     const [sales, purchases, expenses] = await Promise.all([
-      prisma.sale.findMany({ where: { tenantId, createdAt: { gte: startDate } }, select: { total: true, paymentMethod: true, createdAt: true } }),
-      prisma.purchase.findMany({ where: { tenantId, createdAt: { gte: startDate } }, select: { total: true, createdAt: true } }),
-      prisma.expense.findMany({ where: { tenantId, date: { gte: startDate } }, select: { amount: true, date: true } }),
+      prisma.sale.findMany({ where: { tenantId, deletedAt: null, createdAt: { gte: startDate } }, select: { total: true, paymentMethod: true, createdAt: true } }),
+      prisma.purchase.findMany({ where: { tenantId, deletedAt: null, createdAt: { gte: startDate } }, select: { total: true, createdAt: true } }),
+      prisma.expense.findMany({ where: { tenantId, deletedAt: null, date: { gte: startDate } }, select: { amount: true, date: true } }),
     ]);
 
     const cashflow: Record<string, { month: string; inflow: number; outflow: number; net: number }> = {};

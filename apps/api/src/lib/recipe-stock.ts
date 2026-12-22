@@ -70,16 +70,23 @@ export async function deductRecipeIngredientsTx(
     const decrementUnits = Math.max(1, Math.ceil(info.consume));
     const nextStock = info.currentStock - decrementUnits;
 
-    if (!allowNegative && nextStock < 0) {
-      throw new RecipeStockError(
-        `Insumo insuficiente para preparar el pedido: "${info.name}" (disponible: ${info.currentStock}, requerido: ${decrementUnits}).`,
-      );
+    if (!allowNegative) {
+      // Descuento atómico condicional para evitar TOCTOU en insumos
+      const res = await tx.product.updateMany({
+        where: { id: ingredientId, tenantId, stock: { gte: decrementUnits } },
+        data: { stock: { decrement: decrementUnits } },
+      });
+      if (res.count === 0) {
+        throw new RecipeStockError(
+          `Insumo insuficiente para preparar el pedido: "${info.name}" (disponible: ${info.currentStock}, requerido: ${decrementUnits}).`,
+        );
+      }
+    } else {
+      await tx.product.update({
+        where: { id: ingredientId },
+        data: { stock: { decrement: decrementUnits } },
+      });
     }
-
-    await tx.product.update({
-      where: { id: ingredientId },
-      data: { stock: { decrement: decrementUnits } },
-    });
     deductedCount++;
 
     if (nextStock <= Math.max(0, info.minStock)) {

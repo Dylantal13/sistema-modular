@@ -33,12 +33,18 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <Link href="/" className="text-lg font-extrabold tracking-tight text-ivory hover:opacity-90 transition-opacity">
-              Sistema Modular
+              Prisma POS
             </Link>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-ivory/55">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-ivory/65">
               <Link href="/#modulos" className="hover:text-ivory transition-colors">Módulos</Link>
               <Link href="/#planes" className="hover:text-ivory transition-colors">Planes</Link>
               <Link href="/#faq" className="hover:text-ivory transition-colors">FAQ</Link>
+              <Link href="/privacidad" className="hover:text-ivory transition-colors">Privacidad</Link>
+              <Link href="/terminos" className="hover:text-ivory transition-colors">Términos</Link>
+              <Link href="/terminos#arrepentimiento" className="hover:text-gold transition-colors">Botón de Arrepentimiento</Link>
+              <a href="mailto:consultas@helmdevs.com.ar?subject=Solicitud%20de%20Baja%20-%20Prisma%20POS" className="hover:text-ivory transition-colors">
+                Botón de Baja
+              </a>
               <a href={SALES_CTA} target="_blank" rel="noopener noreferrer" className="hover:text-ivory transition-colors">
                 WhatsApp
               </a>

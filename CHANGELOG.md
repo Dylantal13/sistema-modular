@@ -44,6 +44,26 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `security/audit` (05:40) — Auditoría Integral MODO A+B, Blindaje AppSec/AFIP/POS y Suite E2E contra PostgreSQL
+- **Security:**
+  - Cerrado **Account Takeover** en `POST /api/auth/forgot-password` (eliminado envío de link de reset a `contactPhone` del body y almacenamiento de `rawToken` en `passwordResetRequest.resetUrl`).
+  - Cerrado bypass de verificación de email en `PATCH /api/auth/profile` y eliminado log de OTP en claro; exigido `requireAdmin` en `/api/ocr/*` y `POST /api/auth/submit-payment-proof`; bloqueado auto-upgrade inmediato en `POST /api/auth/upgrade-plan`.
+  - Blindado `/api/franchise/*` con `checkFeature('hasFranchise')`, verificación de `isHeadquarters` en `requireFranchiseAdmin` y creación de sucursales en `pending_review`.
+  - Endurecidos `authenticate` (`algorithms: ['HS256']`, check `isActive` con caché TTL 15s + revocación inmediata en logout/cambio de clave), `tenantGuard` y `checkFeature` (**fail-closed**), `sm_platform_session` en cookie `HttpOnly` + `withCredentials`, eliminación de `req.query.token` en SSE, cifrado AES-256-GCM en `ecommerceConfig.apiKey`, clave derivada cacheada en `crypto.ts`, webhook Mercado Pago **fail-closed** en producción con validación de `transaction_amount`, y validación MIME + magic bytes anti-Stored XSS (`upload-validation.ts`).
+  - Escapado HTML en ventanas de impresión de facturas y tickets (`billing/page.tsx`, `ventas/page.tsx`).
+- **Fixed:**
+  - **POS y antifraude:** exigidos `apply_discount` y `void_item` en `sales.routes.ts` y `returns.routes.ts`; recálculo server-side de modificadores en POS y Carta QR (`menu.routes.ts`) bloqueando `priceDelta` negativos y totales < 0; bloqueo de anulación de ventas con CAE o caja cerrada; devoluciones validadas contra venta original con egreso `OUT` en caja abierta y `AuditLog`.
+  - **AFIP/ARCA:** idempotencia `409` anti-doble CAE en `billing.routes.ts`, validación Módulo 11 de CUIT, claim atómico + recuperación de ítems `processing` en `billing-queue.service.ts`, fecha fiscal en zona horaria `America/Argentina/Buenos_Aires`, auto-facturación POS según `taxCondition` (`AFIP_B` RI / `AFIP_C` Monotributo), generación **100% local** de Código QR oficial (RG AFIP 4892) en PDF vectorial y HTML (eliminado `api.qrserver.com`), y soporte `NC_A`/`NC_B`/`NC_C`.
+  - **Concurrencia y reportes:** `updateMany` condicional atómico en stock (`menu-stock.ts`, `recipe-stock.ts`), puntos (`loyalty.routes.ts`) y anulaciones (`sales.routes.ts`); agregado `deletedAt: null` en todos los KPIs, P&L, Márgenes y Cashflow (`stats.routes.ts`, `financial.routes.ts`); corregido crash `p.category?.name` en export CSV; corregida aprobación de Plan `CUSTOM` en `platform.routes.ts`.
+  - **Mostrador y Offline:** `idempotencyKey` persistente por carrito + fallback automático offline ante `ERR_NETWORK`, `tenantId` en Dexie v2 (`offline-db.ts`), y `Enter` en buscador POS para lectores EAN-13.
+- **Added:**
+  - Suite automatizada de **15 tests reales** (`apps/api/src/__tests__/critical.test.ts` + `integration.e2e.test.ts`) con runner autocontenido (`npm run test:integration`) sobre PostgreSQL 16 efímero validando seguridad, aislamiento multi-tenant, RBAC y los 5 flujos críticos de Perfil B.
+  - SEO técnico y cumplimiento legal argentino: `robots.ts`, `sitemap.ts`, `metadataBase`/OG, `noindex` en `/(dashboard)`, `generateStaticParams`/`generateMetadata` en `/pos/[rubro]`, textos conformes a **Ley 25.326 (AAIP/ARCO)** y **Ley 24.240 (Botón de Arrepentimiento y Baja)**, checkbox obligatorio de consentimiento en registro, y Error Boundaries `global-error.tsx` + `(dashboard)/error.tsx`.
+  - Pipeline CI `.github/workflows/ci.yml` y endpoint liviano `/api/health` en Next.js.
+- **Changed:**
+  - Compresión Gzip migrada a asíncrona (`zlib.gzip` en `compression.ts`), graceful shutdown (`SIGTERM`/`SIGINT`) + `SELECT 1` en `/health` + error handler JSON global en `index.ts`, `Dockerfile.api`/`Dockerfile.web` con `npm ci` + `USER node`, `QueryClient` instanciado con `useState`, removidas dependencias huérfanas (`firebase`, `react-hot-toast`), y accesibilidad (`role="dialog"`, `Escape`, `prefers-reduced-motion`).
+- **Archivos:** `apps/api/src/**`, `apps/web/src/**`, `Dockerfile.api`, `Dockerfile.web`, `docker-compose.prod.yml`, `.github/workflows/ci.yml`, `package.json`, `docs/AUDITORIA_ACTUAL.md`, `docs/ESTADO_PROYECTO.md`, `CHANGELOG.md`.
+
 ### `style(reservas)` (00:25) — Capas mate suaves y mejor contraste visual en `/reservas/[slug]`
 - **Qué se cambió:** En la página pública de turnos (`/reservas/[slug]`), se bajó el brillo del blanco puro usando un fondo gris mate descansado (`#eceff4`), tarjeta central `#fcfcfd` con sombra limpia, columna lateral diferenciada (`#f3f5f8`), días y horarios disponibles en `#eef2f6` con borde definido, y uso más sobrio del color del comercio (íconos secundarios y badge en gris pizarra).
 - **Archivos:** `apps/web/src/app/reservas/[slug]/page.tsx`, `CHANGELOG.md`.

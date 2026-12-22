@@ -9,6 +9,34 @@ import { realtimeBus } from '../lib/realtime';
 import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
 import { deductRecipeIngredientsTx, RecipeStockError } from '../lib/recipe-stock';
 import { applyLoyaltyForSaleTx, reverseLoyaltyForSaleTx } from '../services/loyalty.service';
+import { requirePermission } from '../lib/permissions';
+
+function resolvePosModifierDelta(
+  modifierGroups: unknown,
+  selectedModifiers?: Array<{ groupName?: string; optionName?: string; priceDelta?: number }>
+): number {
+  if (!selectedModifiers || selectedModifiers.length === 0) return 0;
+  const groups = Array.isArray(modifierGroups) ? modifierGroups : [];
+  let delta = 0;
+  for (const sel of selectedModifiers) {
+    const optName = String(sel.optionName || '').trim().toLowerCase();
+    if (!optName) continue;
+    let matchedPrice = 0;
+    for (const g of groups as Array<{ name?: string; options?: Array<{ name?: string; priceDelta?: number; price?: number }> }>) {
+      if (sel.groupName && g.name && g.name.trim().toLowerCase() !== sel.groupName.trim().toLowerCase()) continue;
+      const opt = Array.isArray(g.options)
+        ? g.options.find((o) => String(o.name || '').trim().toLowerCase() === optName)
+        : undefined;
+      if (opt) {
+        const raw = Number(opt.priceDelta ?? opt.price ?? 0);
+        matchedPrice = Number.isFinite(raw) ? Math.max(0, raw) : 0;
+        break;
+      }
+    }
+    delta += matchedPrice;
+  }
+  return delta;
+}
 
 const router = Router();
 
@@ -110,6 +138,19 @@ router.post('/', async (req: Request, res: Response) => {
 
     const body = createSaleSchema.parse(req.body);
 
+    // Control anti-robo hormiga: exigir permiso 'apply_discount' si un EMPLOYEE aplica descuento o precio manual
+    const hasCustomPrice = body.items.some((i) => i.customPrice !== undefined);
+    if ((body.discount > 0 || hasCustomPrice) && req.user?.role === 'EMPLOYEE') {
+      const dbUser = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { permissions: true, isActive: true },
+      });
+      if (!dbUser?.isActive || !dbUser.permissions.includes('apply_discount')) {
+        res.status(403).json({ error: 'No tenés permiso para aplicar descuentos o modificar precios manualmente.' });
+        return;
+      }
+    }
+
     if (body.idempotencyKey && validateIdempotencyKey(body.idempotencyKey)) {
       const existingSale = await prisma.sale.findFirst({
         where: { tenantId, idempotencyKey: body.idempotencyKey },
@@ -134,8 +175,10 @@ router.post('/', async (req: Request, res: Response) => {
     let subtotalSum = 0;
     const itemsData = body.items.map((item) => {
       const product = products.find((p) => p.id === item.productId)!;
-      const modDelta = (item.selectedModifiers ?? []).reduce((s, m) => s + Number(m.priceDelta || 0), 0);
-      const baseUnit = item.customPrice !== undefined ? item.customPrice : Number(product.price) + modDelta;
+      const modDelta = resolvePosModifierDelta((product as any).modifierGroups, item.selectedModifiers);
+      const baseUnit = item.customPrice !== undefined
+        ? Math.max(0, item.customPrice)
+        : Math.max(0, Number(product.price) + modDelta);
       const effectiveQty = item.weightQuantity !== undefined ? item.weightQuantity : item.quantity;
       const subtotal = Math.round(baseUnit * effectiveQty * 100) / 100;
       subtotalSum += subtotal;
@@ -151,7 +194,11 @@ router.post('/', async (req: Request, res: Response) => {
       };
     });
 
-    const total = subtotalSum - body.discount;
+    if (body.discount > subtotalSum + 0.01) {
+      res.status(400).json({ error: 'El descuento no puede superar el subtotal de la venta' });
+      return;
+    }
+    const total = Math.max(0, Math.round((subtotalSum - body.discount) * 100) / 100);
     const sanitizedNotes = sanitizeTextOrNull(body.notes ?? null);
 
     // Resolver caja activa para atribución Multi-Caja
@@ -387,26 +434,60 @@ router.post('/', async (req: Request, res: Response) => {
       res.status(422).json({ error: err.message });
       return;
     }
+    if ((err as any)?.code === 'P2002' && req.body?.idempotencyKey) {
+      const existingSale = await prisma.sale.findFirst({
+        where: { tenantId: req.user!.tenantId, idempotencyKey: String(req.body.idempotencyKey) },
+      });
+      if (existingSale) {
+        res.status(200).json(existingSale);
+        return;
+      }
+    }
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });
   }
 });
 
-// DELETE /api/sales/:id — Soft delete (anular venta)
-router.delete('/:id', async (req: Request, res: Response) => {
+// DELETE /api/sales/:id — Soft delete (anular venta, requiere permiso void_item)
+router.delete('/:id', requirePermission('void_item'), async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const sale = await prisma.sale.findFirst({
       where: { id: req.params.id, tenantId, deletedAt: null },
+      select: { id: true, cae: true, invoiceStatus: true, cashRegisterId: true },
     });
 
     if (!sale) { res.status(404).json({ error: 'Venta no encontrada' }); return; }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.sale.update({
-        where: { id: req.params.id },
+    // Bloquear anulación directa si ya tiene comprobante fiscal ARCA emitido
+    if (sale.cae || sale.invoiceStatus === 'ISSUED') {
+      res.status(409).json({
+        error: 'No se puede anular directamente una venta con factura ARCA emitida. Emití una Nota de Crédito desde Facturación.',
+      });
+      return;
+    }
+
+    // Bloquear anulación si pertenece a una caja ya cerrada (protege arqueos históricos)
+    if (sale.cashRegisterId) {
+      const reg = await prisma.cashRegister.findFirst({
+        where: { id: sale.cashRegisterId, tenantId },
+        select: { status: true },
+      });
+      if (reg?.status === 'CLOSED') {
+        res.status(409).json({
+          error: 'No se puede anular una venta perteneciente a una caja ya cerrada. Registrá una devolución.',
+        });
+        return;
+      }
+    }
+
+    const voided = await prisma.$transaction(async (tx) => {
+      // Soft-delete atómico condicional para evitar TOCTOU y reposición doble de stock
+      const updated = await tx.sale.updateMany({
+        where: { id: req.params.id, tenantId, deletedAt: null },
         data: { deletedAt: new Date() },
       });
+      if (updated.count === 0) return false;
 
       await tx.saleItem.updateMany({
         where: { saleId: req.params.id },
@@ -419,7 +500,13 @@ router.delete('/:id', async (req: Request, res: Response) => {
       });
       await restoreProductStockTx(tx, tenantId, saleItemsToRestore);
       await reverseLoyaltyForSaleTx(tx, { tenantId, saleId: req.params.id, createdById: userId });
+      return true;
     });
+
+    if (!voided) {
+      res.status(409).json({ error: 'La venta ya fue anulada previamente' });
+      return;
+    }
     realtimeBus.publish(tenantId, 'menu:updated', { entityId: req.params.id, actorId: userId });
 
     await prisma.auditLog.create({

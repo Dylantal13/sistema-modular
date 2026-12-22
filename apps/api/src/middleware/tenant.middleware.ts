@@ -62,6 +62,8 @@ export async function tenantGuard(req: Request, res: Response, next: NextFunctio
       }
     } catch (err) {
       console.error('[tenantGuard billing check]', err);
+      res.status(503).json({ error: 'No se pudo verificar el estado de suscripción. Reintentá en unos segundos.' });
+      return;
     }
   }
 

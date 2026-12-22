@@ -112,9 +112,12 @@ function printTicket(sale: Sale, tenantName: string) {
   const w = window.open('', '_blank', 'width=420,height=650');
   if (!w) { alert('Habilitá los popups para imprimir el ticket.'); return; }
 
+  const esc = (s: string) =>
+    String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
   const itemRows = sale.items.map((it) => `
     <tr>
-      <td style="padding:4px 0;border-bottom:1px dashed #ddd;">${it.product.name}${it.product.sku ? `<br><small style="color:#999">${it.product.sku}</small>` : ''}</td>
+      <td style="padding:4px 0;border-bottom:1px dashed #ddd;">${esc(it.product.name)}${it.product.sku ? `<br><small style="color:#999">${esc(it.product.sku)}</small>` : ''}</td>
       <td style="text-align:center;padding:4px 8px;border-bottom:1px dashed #ddd;">${it.quantity}</td>
       <td style="text-align:right;padding:4px 0;border-bottom:1px dashed #ddd;">${fmt(it.unitPrice)}</td>
       <td style="text-align:right;padding:4px 0;border-bottom:1px dashed #ddd;font-weight:600">${fmt(it.subtotal)}</td>
@@ -148,14 +151,14 @@ function printTicket(sale: Sale, tenantName: string) {
 </head>
 <body>
   <div class="center">
-    <h1>${tenantName.toUpperCase()}</h1>
+    <h1>${esc(tenantName.toUpperCase())}</h1>
     <p class="label">Ticket de Venta</p>
   </div>
   <hr class="divider-solid">
-  <p><span class="label">N°:</span> ${sale.id.slice(-8).toUpperCase()}</p>
-  <p><span class="label">Fecha:</span> ${fmtDate(sale.createdAt)}</p>
-  <p><span class="label">Cajero:</span> ${sale.user.name}</p>
-  <p><span class="label">Pago:</span> ${PM_LABEL[sale.paymentMethod]}</p>
+  <p><span class="label">N°:</span> ${esc(sale.id.slice(-8).toUpperCase())}</p>
+  <p><span class="label">Fecha:</span> ${esc(fmtDate(sale.createdAt))}</p>
+  <p><span class="label">Cajero:</span> ${esc(sale.user.name)}</p>
+  <p><span class="label">Pago:</span> ${esc(PM_LABEL[sale.paymentMethod])}</p>
   <hr class="divider">
   <table>
     <thead>

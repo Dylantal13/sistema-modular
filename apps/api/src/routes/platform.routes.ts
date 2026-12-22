@@ -11,7 +11,7 @@ import { FEATURE_FLAGS, applyPlanToTenant, syncAllTenantFeatures } from '../serv
 import { resolvePlanTier } from '../lib/plan-catalog';
 import { getTelegramConfigStatus, sendTelegramTestMessage } from '../lib/telegram';
 import { evaluateBillingStatus } from '../lib/billing-status';
-import { getPlatformPricing, mergePlatformPricing } from '../lib/pricing-config';
+import { getPlatformPricing, mergePlatformPricing, buildSubscriptionFlagsForPlan, resolveCustomModulesWithDeps } from '../lib/pricing-config';
 import { realtimeBus } from '../lib/realtime';
 import { perfMonitor } from '../lib/perf-monitor';
 
@@ -135,8 +135,17 @@ router.post('/login', platformLoginLimiter, async (req: Request, res: Response) 
     const token = jwt.sign(
       { userId: admin.id, isSuperAdmin: true },
       process.env.API_SECRET_KEY as string,
-      { expiresIn: '8h' },
+      { expiresIn: '8h', algorithm: 'HS256' },
     );
+
+    const isProd = process.env.NODE_ENV === 'production';
+    res.cookie('sm_platform_session', token, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
+      path: '/',
+      maxAge: 8 * 60 * 60 * 1000,
+    });
 
     res.json({
       token,
@@ -1334,6 +1343,10 @@ router.patch('/transfer-proofs/:id/review', authenticate, requireSuperAdmin, asy
     if (!proof) { res.status(404).json({ error: 'Comprobante no encontrado' }); return; }
 
     const tier = resolvePlanTier(proof.targetPlan);
+    const customMods = Array.isArray((proof as any).customModules) ? (proof as any).customModules : [];
+    const subFlags = proof.targetPlan === 'CUSTOM'
+      ? buildSubscriptionFlagsForPlan('CUSTOM', resolveCustomModulesWithDeps(customMods))
+      : { plan: tier.enumValue, ...tier.features };
     const now = new Date();
     const nextDue = new Date(now);
     nextDue.setDate(nextDue.getDate() + (proof.billingCycle === 'ANNUAL' ? 365 : 30));
@@ -1352,8 +1365,7 @@ router.patch('/transfer-proofs/:id/review', authenticate, requireSuperAdmin, asy
         await tx.subscription.upsert({
           where: { tenantId: proof.tenantId },
           update: {
-            plan: tier.enumValue,
-            ...tier.features,
+            ...subFlags,
             isActive: true,
             paymentStatus: 'paid',
             accountStatus: 'ACTIVE',
@@ -1364,8 +1376,7 @@ router.patch('/transfer-proofs/:id/review', authenticate, requireSuperAdmin, asy
           },
           create: {
             tenantId: proof.tenantId,
-            plan: tier.enumValue,
-            ...tier.features,
+            ...subFlags,
             isActive: true,
             paymentStatus: 'paid',
             accountStatus: 'ACTIVE',

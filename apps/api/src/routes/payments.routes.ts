@@ -139,6 +139,7 @@ router.post('/webhook', async (req: Request, res: Response) => {
     let externalRef: string | undefined;
     let approved = false;
     let mpPaymentId: string | undefined;
+    let paidAmount: number | undefined;
 
     if (topic === 'payment') {
       const payment = await fetchMpPaymentById(dataId, accessToken);
@@ -146,6 +147,7 @@ router.post('/webhook', async (req: Request, res: Response) => {
         externalRef = payment.external_reference;
         approved = payment.status === 'approved';
         mpPaymentId = payment.id;
+        paidAmount = typeof payment.transaction_amount === 'number' ? payment.transaction_amount : undefined;
       }
     } else if (topic === 'merchant_order') {
       const order = await fetchMpMerchantOrderById(dataId, accessToken);
@@ -154,22 +156,38 @@ router.post('/webhook', async (req: Request, res: Response) => {
         const paidPayment = order.payments?.find((p) => p.status === 'approved');
         approved = Boolean(order.order_status === 'paid' || paidPayment);
         mpPaymentId = paidPayment ? String(paidPayment.id) : undefined;
+        paidAmount = typeof (paidPayment as any)?.transaction_amount === 'number'
+          ? (paidPayment as any).transaction_amount
+          : undefined;
       }
     }
 
     if (approved && externalRef) {
-      await prisma.paymentTransaction.updateMany({
+      const existingTx = await prisma.paymentTransaction.findFirst({
         where: { tenantId: tenant.id, externalId: externalRef, status: 'pending' },
-        data: {
-          status: 'approved',
-          metadata: {
-            mpTopic: topic,
-            mpDataId: dataId,
-            mpPaymentId: mpPaymentId || null,
-            approvedAt: new Date().toISOString(),
-          } as any,
-        } as any,
+        select: { id: true, amount: true },
       });
+      if (existingTx) {
+        const expectedAmount = Number(existingTx.amount);
+        if (paidAmount !== undefined && paidAmount + 0.01 < expectedAmount) {
+          console.warn(`[MP Webhook] Monto pagado (${paidAmount}) menor al esperado (${expectedAmount}) para tx ${existingTx.id}`);
+          res.status(200).json({ ok: true, ignored: 'amount_mismatch' });
+          return;
+        }
+        await prisma.paymentTransaction.updateMany({
+          where: { id: existingTx.id, tenantId: tenant.id, status: 'pending' },
+          data: {
+            status: 'approved',
+            metadata: {
+              mpTopic: topic,
+              mpDataId: dataId,
+              mpPaymentId: mpPaymentId || null,
+              paidAmount: paidAmount ?? expectedAmount,
+              approvedAt: new Date().toISOString(),
+            } as any,
+          } as any,
+        });
+      }
     }
 
     res.status(200).json({ ok: true });
@@ -398,8 +416,8 @@ router.get('/:id/status', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/payments/:id/simulate-approve — Aprobación de prueba (solo para transacciones sandbox)
-router.post('/:id/simulate-approve', async (req: Request, res: Response) => {
+// POST /api/payments/:id/simulate-approve — Aprobación de prueba (solo admin y sandbox explícito)
+router.post('/:id/simulate-approve', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const existing = await prisma.paymentTransaction.findFirst({
@@ -407,7 +425,7 @@ router.post('/:id/simulate-approve', async (req: Request, res: Response) => {
     });
     if (!existing) { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
     const meta = (existing.metadata as Record<string, unknown> | null) || {};
-    if (meta.sandbox === false) {
+    if (meta.sandbox !== true) {
       res.status(400).json({ error: 'No se puede simular aprobación en un cobro real de Mercado Pago.' });
       return;
     }

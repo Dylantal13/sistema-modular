@@ -236,7 +236,13 @@ export default function BankTransferModal({
   const totalSteps = mode === 'signup' && !hasPreloadedSignup ? 3 : 2;
 
   return (
-    <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Contratación Plan ${plan.name}`}
+      onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
+    >
       <div className="w-full max-w-lg bg-navy border border-gold/30 rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col animate-scale-in">
         {/* Header */}
         <div className="px-6 py-4 bg-navy-light border-b border-ivory/10 flex items-center justify-between gap-3">
@@ -267,7 +273,8 @@ export default function BankTransferModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-ivory/40 hover:text-ivory hover:bg-white/5"
+            aria-label="Cerrar ventana"
+            className="p-1.5 rounded-lg text-ivory/60 hover:text-ivory hover:bg-white/5"
           >
             <X className="w-4 h-4" />
           </button>
@@ -574,17 +581,35 @@ export default function BankTransferModal({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-ivory/60 mb-1">Contraseña *</label>
+                      <label className="block text-xs text-ivory/70 mb-1">Contraseña *</label>
                       <input
                         type="password"
                         required
-                        minLength={6}
+                        minLength={8}
                         value={form.adminPassword}
                         onChange={(e) => setForm((f) => ({ ...f, adminPassword: e.target.value }))}
-                        placeholder="Mínimo 6 caracteres"
+                        placeholder="Mínimo 8 caracteres"
                         className="w-full px-3.5 py-2.5 rounded-xl bg-navy-light border border-gold/20 text-sm text-ivory outline-none focus:border-gold"
                       />
                     </div>
+                    <label className="flex items-start gap-2.5 text-xs text-ivory/75 cursor-pointer select-none pt-1">
+                      <input
+                        type="checkbox"
+                        required
+                        className="mt-0.5 w-4 h-4 rounded accent-gold cursor-pointer"
+                      />
+                      <span>
+                        Acepto los{' '}
+                        <a href="/terminos" target="_blank" rel="noopener noreferrer" className="text-gold underline hover:text-gold-light">
+                          Términos y Condiciones
+                        </a>{' '}
+                        y la{' '}
+                        <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-gold underline hover:text-gold-light">
+                          Política de Privacidad
+                        </a>{' '}
+                        (Ley 25.326).
+                      </span>
+                    </label>
                   </div>
 
                   {error && (

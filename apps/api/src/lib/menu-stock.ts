@@ -68,43 +68,60 @@ export async function deductProductStockTx(
       }
 
       if (product.trackMenuStock) {
-        const current = product.menuStock ?? 0;
-        if (!options?.allowNegativeForOffline && !product.allowNegativeMenuStock && current < quantity) {
-          throw new StockValidationError(
-            `Stock insuficiente de "${product.name}". Disponible: ${current}`,
-          );
-        }
-        const nextStock = current - quantity;
-        const shouldAutoPause = nextStock <= 0 && !product.allowNegativeMenuStock;
-
-        await tx.product.update({
-          where: { id: product.id },
-          data: {
-            menuStock: nextStock,
-            ...(shouldAutoPause ? { isAvailable: false } : {}),
-          },
-        });
-
-        if (nextStock < 0) {
-          discrepancies.push(`Stock de Carta en negativo para "${product.name}" (${nextStock})`);
+        if (!options?.allowNegativeForOffline && !product.allowNegativeMenuStock) {
+          // Descuento atómico condicional para evitar TOCTOU / sobreventa
+          const res = await tx.product.updateMany({
+            where: { id: product.id, tenantId, menuStock: { gte: quantity } },
+            data: { menuStock: { decrement: quantity } },
+          });
+          if (res.count === 0) {
+            throw new StockValidationError(
+              `Stock insuficiente de "${product.name}". Disponible: ${product.menuStock ?? 0}`,
+            );
+          }
+          await tx.product.updateMany({
+            where: { id: product.id, tenantId, menuStock: { lte: 0 } },
+            data: { isAvailable: false },
+          });
+        } else {
+          const updated = await tx.product.update({
+            where: { id: product.id },
+            data: { menuStock: { decrement: quantity } },
+            select: { menuStock: true },
+          });
+          const nextStock = updated.menuStock ?? 0;
+          if (nextStock <= 0 && !product.allowNegativeMenuStock) {
+            await tx.product.update({
+              where: { id: product.id },
+              data: { isAvailable: false },
+            });
+          }
+          if (nextStock < 0) {
+            discrepancies.push(`Stock de Carta en negativo para "${product.name}" (${nextStock})`);
+          }
         }
       }
     } else if (!product.isService) {
-      // INVENTORY físico
-      if (!options?.allowNegativeForOffline && product.stock < quantity) {
-        throw new StockValidationError(
-          `Stock insuficiente para "${product.name}". Disponible: ${product.stock}`,
-        );
-      }
-
-      const nextStock = product.stock - quantity;
-      await tx.product.update({
-        where: { id: product.id },
-        data: { stock: { decrement: quantity } },
-      });
-
-      if (nextStock < 0) {
-        discrepancies.push(`Stock en negativo para "${product.name}" (${nextStock})`);
+      // INVENTORY físico — descuento atómico condicional
+      if (!options?.allowNegativeForOffline) {
+        const res = await tx.product.updateMany({
+          where: { id: product.id, tenantId, stock: { gte: quantity } },
+          data: { stock: { decrement: quantity } },
+        });
+        if (res.count === 0) {
+          throw new StockValidationError(
+            `Stock insuficiente para "${product.name}". Disponible: ${product.stock}`,
+          );
+        }
+      } else {
+        const updated = await tx.product.update({
+          where: { id: product.id },
+          data: { stock: { decrement: quantity } },
+          select: { stock: true },
+        });
+        if (updated.stock < 0) {
+          discrepancies.push(`Stock en negativo para "${product.name}" (${updated.stock})`);
+        }
       }
     }
   }
