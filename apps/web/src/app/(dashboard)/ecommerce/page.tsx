@@ -45,6 +45,7 @@ function isHexDark(hex: string): boolean {
 export default function EcommercePage() {
   const { tenant, refreshSession } = useAuth();
   const [activeTab, setActiveTab] = useState<StoreTab>('delivery');
+  const [deliverySubTab, setDeliverySubTab] = useState<'pickup' | 'delivery'>('delivery');
   const [copied, setCopied] = useState(false);
 
   // Envíos y pagos (100% configurable)
@@ -472,248 +473,322 @@ export default function EcommercePage() {
           {activeTab === 'delivery' && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-                {/* ── Columna Izquierda (7 cols): Retiro, Tarifas locales y Zonas ── */}
-                <div className="xl:col-span-7 space-y-3.5">
-                  {/* Modalidades habilitadas con estado Activo/Inactivo inequívoco */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {/* ── Columna Izquierda (7 cols): Retiro en local / Envío a domicilio en 2 pestañas claras ── */}
+                <div className="xl:col-span-7 rounded-xl bg-navy/40 border border-ivory/10 overflow-hidden">
+                  {/* Selector de pestaña Retiro vs Envío */}
+                  <div className="grid grid-cols-2 border-b border-ivory/10 bg-navy/60">
                     <button
                       type="button"
-                      onClick={() => setPickupEnabled((v) => !v)}
-                      className={`text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-2.5 ${
-                        pickupEnabled
-                          ? 'bg-gold/12 border-gold text-ivory'
-                          : 'bg-navy/40 border-ivory/10 text-ivory/50 hover:border-ivory/25'
+                      onClick={() => setDeliverySubTab('pickup')}
+                      className={`px-3.5 py-2.5 text-left transition-colors flex items-center justify-between gap-2 border-b-2 ${
+                        deliverySubTab === 'pickup'
+                          ? 'border-gold bg-gold/10 text-ivory'
+                          : 'border-transparent text-ivory/55 hover:text-ivory'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold flex items-center gap-1.5">
-                          <Store className={`w-3.5 h-3.5 ${pickupEnabled ? 'text-gold' : 'text-ivory/40'}`} />
-                          Retiro en local
-                        </p>
-                        <p className="text-[11px] opacity-65 mt-0.5 truncate">Sin costo de envío</p>
-                      </div>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold truncate">
+                        <Store className={`w-3.5 h-3.5 shrink-0 ${deliverySubTab === 'pickup' ? 'text-gold' : 'text-ivory/40'}`} />
+                        Retiro en local
+                      </span>
                       <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 border ${
-                          pickupEnabled ? 'bg-gold border-gold text-navy' : 'border-ivory/25'
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                          pickupEnabled
+                            ? 'bg-emerald-500/15 text-emerald-400'
+                            : 'bg-white/5 text-ivory/40'
                         }`}
                       >
-                        {pickupEnabled && <Check className="w-3 h-3 stroke-[3]" />}
+                        {pickupEnabled ? 'Activo' : 'Inactivo'}
                       </span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => setDeliveryEnabled((v) => !v)}
-                      className={`text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-2.5 ${
-                        deliveryEnabled
-                          ? 'bg-gold/12 border-gold text-ivory'
-                          : 'bg-navy/40 border-ivory/10 text-ivory/50 hover:border-ivory/25'
+                      onClick={() => setDeliverySubTab('delivery')}
+                      className={`px-3.5 py-2.5 text-left transition-colors flex items-center justify-between gap-2 border-b-2 border-l border-l-ivory/10 ${
+                        deliverySubTab === 'delivery'
+                          ? 'border-gold bg-gold/10 text-ivory'
+                          : 'border-transparent text-ivory/55 hover:text-ivory'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold flex items-center gap-1.5">
-                          <Truck className={`w-3.5 h-3.5 ${deliveryEnabled ? 'text-gold' : 'text-ivory/40'}`} />
-                          Envío a domicilio
-                        </p>
-                        <p className="text-[11px] opacity-65 mt-0.5 truncate">Local, por zonas o correo</p>
-                      </div>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold truncate">
+                        <Truck className={`w-3.5 h-3.5 shrink-0 ${deliverySubTab === 'delivery' ? 'text-gold' : 'text-ivory/40'}`} />
+                        Envío a domicilio
+                      </span>
                       <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 border ${
-                          deliveryEnabled ? 'bg-gold border-gold text-navy' : 'border-ivory/25'
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                          deliveryEnabled
+                            ? 'bg-emerald-500/15 text-emerald-400'
+                            : 'bg-white/5 text-ivory/40'
                         }`}
                       >
-                        {deliveryEnabled && <Check className="w-3 h-3 stroke-[3]" />}
+                        {deliveryEnabled ? 'Activo' : 'Inactivo'}
                       </span>
                     </button>
                   </div>
 
-                  {pickupEnabled && (
-                    <div>
-                      <label className="block text-[11px] text-ivory/55 mb-1">Indicaciones de retiro en local (opcional)</label>
-                      <input
-                        type="text"
-                        value={pickupInstructions}
-                        onChange={(e) => setPickupInstructions(e.target.value)}
-                        placeholder="Ej: Lun a Sáb de 9 a 19 hs · Presentar N° de pedido"
-                        className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
-                      />
+                  {/* Contenido pestaña: Retiro en local */}
+                  {deliverySubTab === 'pickup' && (
+                    <div className="p-3.5 space-y-3">
+                      <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-navy/60 border border-ivory/10 cursor-pointer">
+                        <div>
+                          <p className="text-xs font-bold text-ivory">Habilitar retiro en local</p>
+                          <p className="text-[11px] text-ivory/50">Los clientes pueden retirar su compra sin costo de envío.</p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={pickupEnabled}
+                          onClick={() => setPickupEnabled((v) => !v)}
+                          className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${
+                            pickupEnabled ? 'bg-gold' : 'bg-white/15'
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-navy transition-transform ${
+                              pickupEnabled ? 'translate-x-5' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </label>
+
+                      {pickupEnabled ? (
+                        <div className="space-y-3">
+                          <div>
+                            <label className="block text-[11px] text-ivory/55 mb-1">
+                              Indicaciones de retiro en local <span className="text-ivory/35">(opcional)</span>
+                            </label>
+                            <input
+                              type="text"
+                              value={pickupInstructions}
+                              onChange={(e) => setPickupInstructions(e.target.value)}
+                              placeholder="Ej: Lun a Sáb de 9 a 19 hs · Presentar N° de pedido"
+                              className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-ivory/55 mb-1">WhatsApp de pedidos</label>
+                            <input
+                              type="text"
+                              value={whatsappNumber}
+                              onChange={(e) => setWhatsappNumber(e.target.value)}
+                              placeholder="+54 9 11 1234-5678"
+                              className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-ivory/45 py-4 text-center">
+                          El retiro en local está desactivado en tu Tienda Online.
+                        </p>
+                      )}
                     </div>
                   )}
 
-                  {deliveryEnabled && (
-                    <div className="space-y-3 pt-2 border-t border-ivory/10">
-                      {/* Selector de tarifa con radio visual inequívoco */}
-                      <div className="grid grid-cols-3 gap-2">
-                        {([
-                          { id: 'FREE', label: 'Envío gratis', desc: 'Sin cargo' },
-                          { id: 'FIXED', label: 'Precio fijo', desc: 'Tarifa única' },
-                          { id: 'COORDINATE', label: 'A coordinar', desc: 'Por WhatsApp' },
-                        ] as const).map((opt) => {
-                          const active = feeMode === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setFeeMode(opt.id)}
-                              className={`text-left px-3 py-2 rounded-xl border transition-all flex items-start justify-between gap-2 ${
-                                active
-                                  ? 'bg-gold/15 border-gold text-ivory'
-                                  : 'bg-navy/40 border-ivory/10 text-ivory/55 hover:border-ivory/25'
-                              }`}
-                            >
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold leading-tight">{opt.label}</p>
-                                <p className="text-[10px] opacity-65 mt-0.5 truncate">{opt.desc}</p>
-                              </div>
-                              <span
-                                className={`w-4 h-4 mt-0.5 rounded-full flex items-center justify-center flex-shrink-0 border ${
-                                  active ? 'bg-gold border-gold text-navy' : 'border-ivory/25'
-                                }`}
-                              >
-                                {active && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Campos inteligentes (oculta "Envío gratis desde" si ya es Envío gratis) */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        {feeMode === 'FIXED' && (
-                          <div>
-                            <label className="block text-[10px] text-ivory/55 mb-1">Costo envío ($)</label>
-                            <input
-                              type="number"
-                              data-vk-inline="true"
-                              min="0"
-                              value={fixedFee}
-                              onChange={(e) => setFixedFee(e.target.value)}
-                              placeholder="2500"
-                              className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none tabular-nums"
-                            />
-                          </div>
-                        )}
-                        {(feeMode !== 'FREE' || zones.length > 0) && (
-                          <div>
-                            <label className="block text-[10px] text-ivory/55 mb-1">Gratis desde ($)</label>
-                            <input
-                              type="number"
-                              data-vk-inline="true"
-                              min="0"
-                              value={freeAbove}
-                              onChange={(e) => setFreeAbove(e.target.value)}
-                              placeholder="Opcional"
-                              className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none tabular-nums"
-                            />
-                          </div>
-                        )}
+                  {/* Contenido pestaña: Envío a domicilio */}
+                  {deliverySubTab === 'delivery' && (
+                    <div className="p-3.5 space-y-3">
+                      <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-navy/60 border border-ivory/10 cursor-pointer">
                         <div>
-                          <label className="block text-[10px] text-ivory/55 mb-1">Pedido mínimo ($)</label>
-                          <input
-                            type="number"
-                            data-vk-inline="true"
-                            min="0"
-                            value={minOrder}
-                            onChange={(e) => setMinOrder(e.target.value)}
-                            placeholder="Opcional"
-                            className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none tabular-nums"
-                          />
+                          <p className="text-xs font-bold text-ivory">Habilitar envío a domicilio</p>
+                          <p className="text-[11px] text-ivory/50">Envío local, tarifa por zonas o correo integrado.</p>
                         </div>
-                        <div>
-                          <label className="block text-[10px] text-ivory/55 mb-1">Demora estimada</label>
-                          <input
-                            type="text"
-                            value={estimatedTime}
-                            onChange={(e) => setEstimatedTime(e.target.value)}
-                            placeholder="24 a 48 hs"
-                            className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none"
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={deliveryEnabled}
+                          onClick={() => setDeliveryEnabled((v) => !v)}
+                          className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${
+                            deliveryEnabled ? 'bg-gold' : 'bg-white/15'
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-navy transition-transform ${
+                              deliveryEnabled ? 'translate-x-5' : 'translate-x-0'
+                            }`}
                           />
-                        </div>
-                        <div className={feeMode === 'FIXED' ? 'col-span-2 sm:col-span-4' : feeMode === 'FREE' && zones.length === 0 ? 'col-span-2' : ''}>
-                          <label className="block text-[10px] text-ivory/55 mb-1">WhatsApp de pedidos</label>
-                          <input
-                            type="text"
-                            value={whatsappNumber}
-                            onChange={(e) => setWhatsappNumber(e.target.value)}
-                            placeholder="+54 9 11 1234-5678"
-                            className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none"
-                          />
-                        </div>
-                      </div>
+                        </button>
+                      </label>
 
-                      {/* Cobertura / ciudad o zonas específicas donde el local realiza envíos */}
-                      <div>
-                        <label className="block text-[10px] text-ivory/55 mb-1">
-                          Zona o ciudad de cobertura <span className="text-ivory/35">(se muestra en la tienda y checkout)</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={coverageArea}
-                          onChange={(e) => setCoverageArea(e.target.value)}
-                          placeholder="Ej: Solo Rosario y alrededores · CABA y Zona Norte"
-                          className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
-                        />
-                      </div>
+                      {deliveryEnabled ? (
+                        <div className="space-y-3">
+                          {/* Selector de tarifa con radio visual inequívoco */}
+                          <div className="grid grid-cols-3 gap-2">
+                            {([
+                              { id: 'FREE', label: 'Envío gratis', desc: 'Sin cargo' },
+                              { id: 'FIXED', label: 'Precio fijo', desc: 'Tarifa única' },
+                              { id: 'COORDINATE', label: 'A coordinar', desc: 'Por WhatsApp' },
+                            ] as const).map((opt) => {
+                              const active = feeMode === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => setFeeMode(opt.id)}
+                                  className={`text-left px-3 py-2 rounded-xl border transition-all flex items-start justify-between gap-2 ${
+                                    active
+                                      ? 'bg-gold/15 border-gold text-ivory'
+                                      : 'bg-navy/40 border-ivory/10 text-ivory/55 hover:border-ivory/25'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-bold leading-tight">{opt.label}</p>
+                                    <p className="text-[10px] opacity-65 mt-0.5 truncate">{opt.desc}</p>
+                                  </div>
+                                  <span
+                                    className={`w-4 h-4 mt-0.5 rounded-full flex items-center justify-center flex-shrink-0 border ${
+                                      active ? 'bg-gold border-gold text-navy' : 'border-ivory/25'
+                                    }`}
+                                  >
+                                    {active && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
 
-                      {/* Zonas configurables */}
-                      <div className="space-y-2 pt-2 border-t border-ivory/10">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold text-ivory/70">
-                            Zonas con tarifa propia <span className="text-ivory/35 font-normal">(opcional)</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setZones((prev) => [
-                                ...prev,
-                                { id: `z-${Date.now().toString(36)}`, name: '', fee: 0, estimatedTime: '' },
-                              ])
-                            }
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/10 text-[11px] font-semibold text-gold transition-colors"
-                          >
-                            <Plus className="w-3 h-3" /> Agregar zona
-                          </button>
-                        </div>
-                        {zones.length > 0 && (
-                          <div className="space-y-1.5 max-h-[120px] overflow-y-auto pr-0.5">
-                            {zones.map((z) => (
-                              <div key={z.id} className="flex items-center gap-1.5 bg-navy/60 border border-ivory/10 rounded-xl p-1.5">
-                                <input
-                                  type="text"
-                                  value={z.name}
-                                  onChange={(e) => setZones((prev) => prev.map((it) => (it.id === z.id ? { ...it, name: e.target.value } : it)))}
-                                  placeholder="Zona (ej: Centro)"
-                                  className="flex-1 min-w-0 bg-transparent text-xs text-ivory px-2 py-0.5 outline-none"
-                                />
-                                <input
-                                  type="text"
-                                  value={z.estimatedTime ?? ''}
-                                  onChange={(e) => setZones((prev) => prev.map((it) => (it.id === z.id ? { ...it, estimatedTime: e.target.value } : it)))}
-                                  placeholder="Demora"
-                                  className="w-20 bg-navy border border-ivory/10 rounded-lg px-2 py-0.5 text-[11px] text-ivory/80 outline-none"
-                                />
-                                <span className="text-[11px] text-ivory/40">$</span>
+                          {/* Campos inteligentes */}
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {feeMode === 'FIXED' && (
+                              <div>
+                                <label className="block text-[10px] text-ivory/55 mb-1">Costo envío ($)</label>
                                 <input
                                   type="number"
                                   data-vk-inline="true"
                                   min="0"
-                                  value={z.fee}
-                                  onChange={(e) => setZones((prev) => prev.map((it) => (it.id === z.id ? { ...it, fee: Number(e.target.value) || 0 } : it)))}
-                                  className="w-18 bg-navy border border-ivory/10 rounded-lg px-2 py-0.5 text-xs text-ivory tabular-nums outline-none"
+                                  value={fixedFee}
+                                  onChange={(e) => setFixedFee(e.target.value)}
+                                  placeholder="2500"
+                                  className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none tabular-nums"
                                 />
-                                <button
-                                  type="button"
-                                  onClick={() => setZones((prev) => prev.filter((it) => it.id !== z.id))}
-                                  className="p-1 text-ivory/40 hover:text-red-400"
-                                  title="Quitar zona"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
                               </div>
-                            ))}
+                            )}
+                            {(feeMode !== 'FREE' || zones.length > 0) && (
+                              <div>
+                                <label className="block text-[10px] text-ivory/55 mb-1">Gratis desde ($)</label>
+                                <input
+                                  type="number"
+                                  data-vk-inline="true"
+                                  min="0"
+                                  value={freeAbove}
+                                  onChange={(e) => setFreeAbove(e.target.value)}
+                                  placeholder="Opcional"
+                                  className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none tabular-nums"
+                                />
+                              </div>
+                            )}
+                            <div>
+                              <label className="block text-[10px] text-ivory/55 mb-1">Pedido mínimo ($)</label>
+                              <input
+                                type="number"
+                                data-vk-inline="true"
+                                min="0"
+                                value={minOrder}
+                                onChange={(e) => setMinOrder(e.target.value)}
+                                placeholder="Opcional"
+                                className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] text-ivory/55 mb-1">Demora estimada</label>
+                              <input
+                                type="text"
+                                value={estimatedTime}
+                                onChange={(e) => setEstimatedTime(e.target.value)}
+                                placeholder="24 a 48 hs"
+                                className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none"
+                              />
+                            </div>
+                            <div className={feeMode === 'FIXED' ? 'col-span-2 sm:col-span-4' : feeMode === 'FREE' && zones.length === 0 ? 'col-span-2' : ''}>
+                              <label className="block text-[10px] text-ivory/55 mb-1">WhatsApp de pedidos</label>
+                              <input
+                                type="text"
+                                value={whatsappNumber}
+                                onChange={(e) => setWhatsappNumber(e.target.value)}
+                                placeholder="+54 9 11 1234-5678"
+                                className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none"
+                              />
+                            </div>
                           </div>
-                        )}
-                      </div>
+
+                          {/* Cobertura / ciudad o zonas específicas */}
+                          <div>
+                            <label className="block text-[10px] text-ivory/55 mb-1">
+                              Zona o ciudad de cobertura <span className="text-ivory/35">(se muestra en la tienda y checkout)</span>
+                            </label>
+                            <input
+                              type="text"
+                              value={coverageArea}
+                              onChange={(e) => setCoverageArea(e.target.value)}
+                              placeholder="Ej: Solo Rosario y alrededores · CABA y Zona Norte"
+                              className="w-full bg-navy/60 border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                            />
+                          </div>
+
+                          {/* Zonas configurables */}
+                          <div className="space-y-2 pt-2 border-t border-ivory/10">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-ivory/70">
+                                Zonas con tarifa propia <span className="text-ivory/35 font-normal">(opcional)</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setZones((prev) => [
+                                    ...prev,
+                                    { id: `z-${Date.now().toString(36)}`, name: '', fee: 0, estimatedTime: '' },
+                                  ])
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/10 text-[11px] font-semibold text-gold transition-colors"
+                              >
+                                <Plus className="w-3 h-3" /> Agregar zona
+                              </button>
+                            </div>
+                            {zones.length > 0 && (
+                              <div className="space-y-1.5 max-h-[120px] overflow-y-auto pr-0.5">
+                                {zones.map((z) => (
+                                  <div key={z.id} className="flex items-center gap-1.5 bg-navy/60 border border-ivory/10 rounded-xl p-1.5">
+                                    <input
+                                      type="text"
+                                      value={z.name}
+                                      onChange={(e) => setZones((prev) => prev.map((it) => (it.id === z.id ? { ...it, name: e.target.value } : it)))}
+                                      placeholder="Zona (ej: Centro)"
+                                      className="flex-1 min-w-0 bg-transparent text-xs text-ivory px-2 py-0.5 outline-none"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={z.estimatedTime ?? ''}
+                                      onChange={(e) => setZones((prev) => prev.map((it) => (it.id === z.id ? { ...it, estimatedTime: e.target.value } : it)))}
+                                      placeholder="Demora"
+                                      className="w-20 bg-navy border border-ivory/10 rounded-lg px-2 py-0.5 text-[11px] text-ivory/80 outline-none"
+                                    />
+                                    <span className="text-[11px] text-ivory/40">$</span>
+                                    <input
+                                      type="number"
+                                      data-vk-inline="true"
+                                      min="0"
+                                      value={z.fee}
+                                      onChange={(e) => setZones((prev) => prev.map((it) => (it.id === z.id ? { ...it, fee: Number(e.target.value) || 0 } : it)))}
+                                      className="w-18 bg-navy border border-ivory/10 rounded-lg px-2 py-0.5 text-xs text-ivory tabular-nums outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => setZones((prev) => prev.filter((it) => it.id !== z.id))}
+                                      className="p-1 text-ivory/40 hover:text-red-400"
+                                      title="Quitar zona"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-ivory/45 py-4 text-center">
+                          El envío a domicilio está desactivado en tu Tienda Online.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>

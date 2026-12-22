@@ -42,6 +42,14 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2026-12-22
+
+### `style(ecommerce)` (00:20) — Separación en pestañas de Retiro en local y Envío a domicilio
+- **Qué se cambió:** En Tienda Online (`/ecommerce`), se separó la configuración de **Retiro en local** y **Envío a domicilio** en 2 subpestañas independientes con indicador `Activo / Inactivo` y switch propio en cada una, evitando que se mezclen las indicaciones de retiro con las tarifas, cobertura y zonas de envío.
+- **Archivos:** `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `CHANGELOG.md`.
+
+---
+
 ## 2026-12-21
 
 ### `style(wizard)` (23:51) — Tabla de horarios del asistente alineada en 1 columna
