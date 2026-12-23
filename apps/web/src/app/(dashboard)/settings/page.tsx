@@ -787,7 +787,7 @@ export default function SettingsPage() {
         ...(isGastroOrHybridMods
           ? [{ key: 'hasTables', label: 'Mesas', desc: 'Mapa visual de salón, comandas, marchas a Pedidos y división de cuentas.', icon: UtensilsCrossed, active: subscription?.hasTables }]
           : [
-              { key: 'hasEcommerce', label: 'Tienda Online', desc: 'Web pública de venta de productos con carrito, envíos y QR Mercado Pago.', icon: Store, active: subscription?.hasEcommerce },
+              { key: 'hasEcommerce', label: 'Tienda Online', desc: 'Web pública de venta de productos con carrito, retiro y envíos a domicilio.', icon: Store, active: subscription?.hasEcommerce },
               { key: 'hasAppointments', label: 'Turnos y Agenda', desc: 'Calendario mensual y web pública de reservas online por servicio.', icon: CalendarCheck, active: subscription?.hasAppointments },
             ]),
         { key: 'mod:promociones', label: 'Descuentos',              desc: 'Reglas de descuento por producto, categoría o medio de pago.', icon: Percent,      active: true },
@@ -821,7 +821,7 @@ export default function SettingsPage() {
       title: 'Finanzas y Facturación',
       items: [
         { key: 'hasBilling',          label: 'Facturación ARCA / AFIP', desc: 'Emisión de comprobantes electrónicos y remitos.',         icon: CreditCard,    active: subscription?.hasBilling },
-        { key: 'hasPaymentGateway',   label: 'Cobranzas / MercadoPago', desc: 'Links de pago y seguimiento de cobros online.',           icon: DollarSign,    active: subscription?.hasPaymentGateway },
+        { key: 'hasPaymentGateway',   label: 'Billeteras y Cobros Digitales', desc: 'Cobros con QR, links de pago y seguimiento de transacciones.', icon: DollarSign, active: subscription?.hasPaymentGateway },
         { key: 'hasCreditAccount',    label: 'Cuenta Corriente',        desc: 'Ventas a crédito, saldos y pagos de clientes.',           icon: CreditCard,    active: subscription?.hasCreditAccount },
         { key: 'hasQuotes',           label: 'Presupuestos',            desc: 'Cotizaciones formales convertibles en venta.',            icon: ClipboardList, active: subscription?.hasQuotes },
         { key: 'hasExpenses',         label: 'Gastos Operativos',       desc: 'Registro de egresos por categoría (alquiler, insumos).',  icon: DollarSign,    active: subscription?.hasExpenses },
@@ -844,11 +844,8 @@ export default function SettingsPage() {
         { key: 'hasNotifications', label: 'Alertas y Notificaciones',desc: 'Reglas automáticas de stock bajo y vencimientos.',        icon: Shield,        active: subscription?.hasNotifications },
         { key: 'mod:employees',    label: 'Personal y Usuarios',     desc: 'Alta de empleados, roles, PIN operativo y permisos por módulo.', icon: UserRound,     active: true },
         { key: 'hasHR',            label: 'Nómina y Asistencia (RRHH)', desc: 'Fichajes, horas extras, liquidación de sueldos e impuestos.', icon: UserRound, active: subscription?.hasHR },
-        { key: 'hasFranchise',     label: 'Franquicias / Multi-Sucursal', desc: 'Panel HQ comparativo, catálogo centralizado y regalías.', icon: Store,         active: subscription?.hasFranchise },
-        ...(isGastroOrHybridMods
-          ? [{ key: 'hasEcommerce', label: 'E-commerce', desc: 'Integración con tienda online y sincronización.', icon: Store, active: subscription?.hasEcommerce }]
-          : []),
-        { key: 'mod:audit',        label: 'Auditoría',               desc: 'Registro histórico de acciones críticas del sistema.',    icon: Shield,        active: true },
+        { key: 'mod:franquicias',    label: 'Franquicias / Multi-Sucursal', desc: 'Panel HQ comparativo (Plan Pro) o vinculación de sucursal a Casa Matriz.', icon: Store, active: subscription?.plan !== 'MENU_ONLY' },
+        { key: 'mod:audit',          label: 'Auditoría',                    desc: 'Registro histórico de acciones críticas del sistema.',    icon: Shield,        active: true },
       ],
     },
   ];

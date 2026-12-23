@@ -116,7 +116,7 @@ const NAV_ITEMS: NavItem[] = [
 
   // Administración
   { href: '/employees',      label: 'Personal',          icon: Users,       flag: 'hasHR',            moduleKey: 'mod:employees', adminOnly: true, group: 'sistema' },
-  { href: '/franquicias',    label: 'Franquicias',       icon: Building2,   flag: null,               adminOnly: true, group: 'sistema' },
+  { href: '/franquicias',    label: 'Franquicias',       icon: Building2,   flag: null,               moduleKey: 'mod:franquicias', adminOnly: true, group: 'sistema' },
   { href: '/notificaciones', label: 'Alertas',           icon: Bell,        flag: 'hasNotifications', adminOnly: true, group: 'sistema' },
   { href: '/audit',          label: 'Auditoría',      icon: ShieldCheck, flag: null,               moduleKey: 'mod:audit', adminOnly: true, group: 'sistema' },
   { href: '/settings',       label: 'Configuración',  icon: Settings,    flag: null,               adminOnly: true, group: 'sistema' },
@@ -282,7 +282,8 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   const roleFiltered = dynamicNavItems.filter((item) => {
     if (item.adminOnly && user?.role !== 'ADMIN') return false;
-    if (isMenuOnly && (item.href === '/inventory' || item.href === '/categories')) return false;
+    if (isMenuOnly && (item.href === '/inventory' || item.href === '/categories' || item.href === '/franquicias')) return false;
+    if (item.href === '/franquicias' && disabledSet.has('hasFranchise')) return false;
     if (item.href === '/mesas' && tenant?.operatesWithTables === false) return false;
     if (item.href === '/turnos' && tenant?.businessProfile === 'GASTRONOMY') return false;
     if (item.href === '/ecommerce' && tenant?.businessProfile === 'GASTRONOMY') return false;

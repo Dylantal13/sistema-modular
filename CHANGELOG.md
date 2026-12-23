@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-22
 
+### `fix(settings/modules)` (22:16) — Habilitar activar/desactivar Franquicias en Configuración → Módulos y alinear todos los módulos del Sidebar
+- **Franquicias configurable en todos los planes (`Sidebar.tsx`, `settings/page.tsx`):** agregado `moduleKey: 'mod:franquicias'` en el Sidebar (oculto en `MENU_ONLY` y con retrocompatibilidad con `hasFranchise`) y habilitado el toggle en *Configuración → Módulos de tu plan* para que cualquier comercio pueda mostrar u ocultar `/franquicias` al instante.
+- **Limpieza del catálogo de módulos:** removida la entrada duplicada de E-commerce en Gastronomía y actualizada la etiqueta de `hasPaymentGateway` a *Billeteras y Cobros Digitales*.
+- **Archivos:** `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(carta/horarios)` (14:35) — Clarificar switch "Recibir pedidos fuera de horario" en Horarios y Caja + aviso al cliente en Carta Pública
 - **Horarios y Caja (`BusinessHoursCard.tsx`):** renombrado el switch de Carta Pública a **"Recibir pedidos fuera de horario"** (en lugar de *"Limitar pedidos en Carta Pública"*), con descripción explícita de ambos estados y manteniendo el corte anticipado cuando está desactivado.
 - **Carta Pública (`/carta/[slug]`):** cuando el local está fuera de horario pero tiene habilitado recibir pedidos, muestra un aviso limpio en la carta, antes de confirmar el carrito y en la pantalla de **¡Pedido recibido!** indicando que el pedido será tratado cuando el local abra (incluyendo próxima apertura).
