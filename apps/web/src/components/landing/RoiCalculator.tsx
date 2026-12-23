@@ -53,7 +53,7 @@ export default function RoiCalculator() {
           ¿Cuánto tiempo perdés por mes?
         </h2>
         <p className="text-sm text-ivory/40 max-w-lg mx-auto">
-          Mové los sliders para ver cuántas horas podrías recuperar con Sistema Modular.
+          Mové los sliders para ver cuántas horas podrías recuperar con Prisma POS.
         </p>
       </div>
 

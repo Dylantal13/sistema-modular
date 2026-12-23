@@ -35,7 +35,7 @@ const ACTION_CFG = {
   CREATE: { label: 'Crear',    cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40 font-bold' },
   UPDATE: { label: 'Editar',   cls: 'bg-sky-500/15     text-sky-400     border-sky-500/40 font-bold'     },
   DELETE: { label: 'Eliminar', cls: 'bg-rose-500/15    text-rose-400    border-rose-500/40 font-bold'    },
-  LOGIN:  { label: 'Login',    cls: 'bg-violet-500/15  text-violet-400  border-violet-500/40 font-bold'  },
+  LOGIN:  { label: 'Inicio de sesión', cls: 'bg-violet-500/15  text-violet-400  border-violet-500/40 font-bold'  },
 } as const;
 
 const ENTITY_LABELS: Record<string, string> = {

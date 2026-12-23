@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { requireEmployeeModule } from '../middleware/employee-module.middleware';
+import { encryptSecret, decryptSecret } from '../lib/crypto';
 import { realtimeBus } from '../lib/realtime';
 import {
   type ShippingProviderConfig,
@@ -25,6 +27,28 @@ const shippingConfigSchema = z.object({
   defaultWidthCm: z.number().int().min(1).max(300).optional(),
   defaultHeightCm: z.number().int().min(1).max(300).optional(),
 });
+
+function safeDecryptSecret(value?: string): string | undefined {
+  if (!value) return undefined;
+  const parts = value.split(':');
+  if (parts.length === 3 && parts.every((p) => /^[0-9a-f]+$/i.test(p))) {
+    try {
+      return decryptSecret(value);
+    } catch {
+      return value;
+    }
+  }
+  return value;
+}
+
+function resolveShippingConfig(raw: ShippingProviderConfig | null | undefined): ShippingProviderConfig | null {
+  if (!raw) return null;
+  return {
+    ...raw,
+    apiKey: safeDecryptSecret(raw.apiKey),
+    apiSecret: safeDecryptSecret(raw.apiSecret),
+  };
+}
 
 function sanitizeConfig(raw: ShippingProviderConfig | null | undefined) {
   return {
@@ -58,7 +82,7 @@ router.get('/public/:slug/quote', async (req: Request, res: Response) => {
       where: { slug, isActive: true },
       select: { shippingProviderConfig: true },
     });
-    const cfg = (tenant?.shippingProviderConfig ?? null) as unknown as ShippingProviderConfig | null;
+    const cfg = resolveShippingConfig((tenant?.shippingProviderConfig ?? null) as unknown as ShippingProviderConfig | null);
     if (!cfg || cfg.provider === 'NONE') {
       res.json({ provider: 'NONE', quotes: [] });
       return;
@@ -105,8 +129,8 @@ router.patch('/config', authenticate, tenantGuard, requireAdmin, async (req: Req
 
     const nextCfg: ShippingProviderConfig = {
       provider: d.provider,
-      apiKey: d.apiKey ? d.apiKey : (prev.provider === d.provider ? prev.apiKey : undefined),
-      apiSecret: d.apiSecret ? d.apiSecret : (prev.provider === d.provider ? prev.apiSecret : undefined),
+      apiKey: d.apiKey ? encryptSecret(d.apiKey) : (prev.provider === d.provider ? prev.apiKey : undefined),
+      apiSecret: d.apiSecret ? encryptSecret(d.apiSecret) : (prev.provider === d.provider ? prev.apiSecret : undefined),
       accountId: d.accountId ?? prev.accountId ?? '',
       originId: d.originId ?? prev.originId ?? '',
       originPostalCode: d.originPostalCode ?? prev.originPostalCode ?? '',
@@ -137,7 +161,8 @@ router.post('/test', authenticate, tenantGuard, requireAdmin, async (req: Reques
       where: { id: tenantId },
       select: { shippingProviderConfig: true },
     });
-    const prev = ((existing?.shippingProviderConfig ?? {}) as unknown as Partial<ShippingProviderConfig>);
+    const prev: Partial<ShippingProviderConfig> =
+      resolveShippingConfig((existing?.shippingProviderConfig ?? null) as unknown as ShippingProviderConfig | null) ?? {};
     const d = parsed.success ? parsed.data : prev;
 
     const testCfg: ShippingProviderConfig = {
@@ -158,7 +183,7 @@ router.post('/test', authenticate, tenantGuard, requireAdmin, async (req: Reques
 });
 
 // ── POST /api/shipping/orders/:id/create-shipment — Generar envío y etiqueta PDF ──
-router.post('/orders/:id/create-shipment', authenticate, async (req: Request, res: Response) => {
+router.post('/orders/:id/create-shipment', authenticate, tenantGuard, requireEmployeeModule('mod:pedidos'), async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const [tenant, order] = await Promise.all([
@@ -170,7 +195,7 @@ router.post('/orders/:id/create-shipment', authenticate, async (req: Request, re
       res.status(404).json({ error: 'Pedido no encontrado' });
       return;
     }
-    const cfg = (tenant?.shippingProviderConfig ?? null) as unknown as ShippingProviderConfig | null;
+    const cfg = resolveShippingConfig((tenant?.shippingProviderConfig ?? null) as unknown as ShippingProviderConfig | null);
     if (!cfg || cfg.provider === 'NONE') {
       res.status(400).json({ error: 'Conectá Zippin o Envíopack en Tienda Online → Envíos y Pagos.' });
       return;

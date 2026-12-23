@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
+import { toast } from 'sonner';
 import {
   Search, ShoppingBag, Plus, Minus, X, CheckCircle2,
   MapPin, Phone, UtensilsCrossed, Percent, Send, Loader2,
@@ -568,14 +569,14 @@ export default function PublicCartaPage() {
     const isWeighted = Boolean(selectedDish.sellByWeight);
     const weightNum = isWeighted ? parseFloat(dishWeight.replace(',', '.')) : undefined;
     if (isWeighted && (!weightNum || Number.isNaN(weightNum) || weightNum <= 0)) {
-      alert(`Ingresá una cantidad válida en ${selectedDish.unit || 'kg'}`);
+      toast.warning(`Ingresá una cantidad válida en ${selectedDish.unit || 'kg'}`);
       return;
     }
 
     const groups = Array.isArray(selectedDish.modifierGroups) ? selectedDish.modifierGroups : [];
     const missingRequired = groups.some((g) => g.required && (dishModifiers[g.id]?.length ?? 0) === 0);
     if (missingRequired) {
-      alert('Completá las opciones obligatorias antes de agregar');
+      toast.warning('Completá las opciones obligatorias antes de agregar');
       return;
     }
 
@@ -592,7 +593,7 @@ export default function PublicCartaPage() {
     const maxQty = getMaxOrderableQty(selectedDish);
     const currentInCart = cart.filter((c) => c.productId === selectedDish.id).reduce((s, c) => s + c.qty, 0);
     if (!isWeighted && maxQty !== null && currentInCart + dishQty > maxQty) {
-      alert(`Solo quedan ${Math.max(0, maxQty - currentInCart)} unidad(es) disponibles de "${selectedDish.name}".`);
+      toast.warning(`Solo quedan ${Math.max(0, maxQty - currentInCart)} unidad(es) disponibles de "${selectedDish.name}".`);
       return;
     }
     const cleanNotes = dishNotes.trim() || undefined;
@@ -710,20 +711,20 @@ export default function PublicCartaPage() {
     e.preventDefault();
     if (cart.length === 0) return;
     if (ordersBlocked) {
-      alert('En este momento el local no está aceptando pedidos online.');
+      toast.warning('En este momento el local no está aceptando pedidos online.');
       return;
     }
     if (customerName.trim().length < 2) {
-      alert('Ingresá tu nombre para enviar el pedido');
+      toast.warning('Ingresá tu nombre para enviar el pedido');
       return;
     }
     if (orderType === 'TABLE' && !tableNumber.trim()) {
-      alert('Indicá tu número de mesa');
+      toast.warning('Indicá tu número de mesa');
       return;
     }
     const phoneDigits = customerPhone.replace(/\D/g, '');
     if ((orderType === 'TAKEAWAY' || orderType === 'DELIVERY') && (phoneDigits.length < selectedCountry.minDigits || phoneDigits.length > selectedCountry.maxDigits)) {
-      alert(
+      toast.warning(
         selectedCountry.dial === '54'
           ? 'Ingresá tu celular de 10 dígitos sin 0 ni 15 (ej: 11 5544-3322) para avisarte por WhatsApp cuando esté listo.'
           : `Ingresá un número de WhatsApp válido (${selectedCountry.minDigits} dígitos) para avisarte cuando esté listo.`,
@@ -731,15 +732,15 @@ export default function PublicCartaPage() {
       return;
     }
     if (orderType === 'DELIVERY' && !deliveryAddress.trim()) {
-      alert('Indicá la calle y altura de entrega para el envío a domicilio');
+      toast.warning('Indicá la calle y altura de entrega para el envío a domicilio');
       return;
     }
     if (orderType === 'DELIVERY' && deliveryZones.length > 0 && !deliveryZone.trim()) {
-      alert('Elegí tu zona o barrio de entrega');
+      toast.warning('Elegí tu zona o barrio de entrega');
       return;
     }
     if (belowMinDeliveryOrder && deliveryCfg?.minOrder) {
-      alert(`El monto mínimo para envío a domicilio es ${fmtARS(deliveryCfg.minOrder)}`);
+      toast.warning(`El monto mínimo para envío a domicilio es ${fmtARS(deliveryCfg.minOrder)}`);
       return;
     }
 
@@ -804,7 +805,7 @@ export default function PublicCartaPage() {
         setTrackerOpen(true);
       }
     } catch (err: any) {
-      alert(err?.message || 'No se pudo enviar el pedido');
+      toast.error(err?.message || 'No se pudo enviar el pedido');
     } finally {
       setSubmitting(false);
     }

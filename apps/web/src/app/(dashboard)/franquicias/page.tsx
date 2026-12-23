@@ -8,6 +8,7 @@ import {
   LogIn, ArrowLeftRight, Send, CheckCircle2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
@@ -372,7 +373,7 @@ export default function FranquiciasPage() {
   };
 
   const handleUnlinkBranch = async (branchId: string, branchName: string) => {
-    if (!confirm(`¿Desvincular "${branchName}" de la red? Sus datos y ventas se conservan intactos.`)) return;
+    if (!(await confirmDialog({ title: 'Desvincular sucursal', message: `¿Desvincular "${branchName}" de la red? Sus datos y ventas se conservan intactos.`, confirmLabel: 'Desvincular' }))) return;
     try {
       await api.delete(`/franchise/branches/${branchId}`);
       toast.success(`"${branchName}" desvinculada`);

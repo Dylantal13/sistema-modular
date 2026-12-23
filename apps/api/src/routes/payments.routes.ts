@@ -537,4 +537,85 @@ router.get('/transactions', async (req: Request, res: Response) => {
   } catch (err) { console.error(err); res.status(500).json({ error: 'Error interno' }); }
 });
 
+// POST /api/payments/saas/subscribe — Suscripción recurrente SaaS vía Mercado Pago Preapproval
+const saasSubscribeSchema = z.object({
+  planKey: z.enum(['MENU_ONLY', 'BASIC', 'PLUS', 'PRO', 'CUSTOM']),
+  billingCycle: z.enum(['MONTHLY', 'ANNUAL']).optional().default('MONTHLY'),
+  amount: z.number().positive(),
+  planName: z.string().trim().min(1).max(80).optional(),
+});
+
+router.post('/saas/subscribe', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const data = saasSubscribeSchema.parse(req.body);
+    const mpToken = (process.env.MP_SAAS_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN || '').trim();
+    if (!mpToken) {
+      res.status(503).json({
+        error: 'El débito automático con Mercado Pago aún no está habilitado por la plataforma. Podés abonar por transferencia bancaria.',
+      });
+      return;
+    }
+
+    const [tenant, adminUser] = await Promise.all([
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { id: true, name: true, email: true } }),
+      prisma.user.findFirst({ where: { tenantId, role: 'ADMIN', isActive: true }, select: { email: true } }),
+    ]);
+    const payerEmail = adminUser?.email || tenant?.email || '';
+    const webUrl = (process.env.WEB_URL || 'https://pos.crmprisma.com.ar').replace(/\/+$/, '');
+    const frequency = data.billingCycle === 'ANNUAL' ? 12 : 1;
+
+    const mpRes = await fetch('https://api.mercadopago.com/preapproval', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${mpToken}`,
+      },
+      body: JSON.stringify({
+        reason: `Prisma POS · Plan ${data.planName || data.planKey} (${data.billingCycle === 'ANNUAL' ? 'Anual' : 'Mensual'})`,
+        external_reference: `saas:${tenantId}:${data.planKey}:${data.billingCycle}`,
+        payer_email: payerEmail,
+        auto_recurring: {
+          frequency,
+          frequency_type: 'months',
+          transaction_amount: Math.round(data.amount * 100) / 100,
+          currency_id: 'ARS',
+        },
+        back_url: `${webUrl}/settings?section=plan&mp_sub=ok`,
+        status: 'pending',
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    const mpJson = (await mpRes.json().catch(() => ({}))) as {
+      id?: string;
+      init_point?: string;
+      sandbox_init_point?: string;
+      message?: string;
+    };
+    if (!mpRes.ok || !mpJson.id) {
+      res.status(502).json({ error: mpJson.message || 'Mercado Pago no pudo crear la suscripción recurrente' });
+      return;
+    }
+
+    await prisma.subscription.updateMany({
+      where: { tenantId },
+      data: {
+        mpPreapprovalId: mpJson.id,
+        mpPreapprovalStatus: 'pending',
+      },
+    });
+
+    res.json({
+      ok: true,
+      preapprovalId: mpJson.id,
+      initPoint: mpJson.init_point || mpJson.sandbox_init_point,
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos de suscripción inválidos' }); return; }
+    console.error('[SaaS Subscribe POST]', err);
+    res.status(500).json({ error: 'No se pudo iniciar la suscripción automática' });
+  }
+});
+
 export default router;

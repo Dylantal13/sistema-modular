@@ -312,4 +312,70 @@ router.post('/:id/restore', requireAdmin, async (req: Request, res: Response) =>
   } catch (err) { console.error(err); res.status(500).json({ error: 'Error interno' }); }
 });
 
+// ── Ficha técnica / historial de notas del cliente (Clínica, Estética, Rutina, Fórmula) ──
+const clientNoteSchema = z.object({
+  category: z.enum(['GENERAL', 'TECHNICAL', 'CLINICAL', 'ROUTINE', 'FORMULA']).optional().default('GENERAL'),
+  title:    z.string().trim().min(1).max(120),
+  content:  z.string().trim().min(1).max(4000),
+  attachmentUrl: z.string().max(1_500_000).optional().nullable(),
+});
+
+router.get('/:id/notes', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const client = await prisma.client.findFirst({ where: { id: req.params.id, tenantId, deletedAt: null }, select: { id: true } });
+    if (!client) { res.status(404).json({ error: 'Cliente no encontrado' }); return; }
+
+    const notes = await prisma.clientNote.findMany({
+      where: { tenantId, clientId: client.id },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    res.json({ notes });
+  } catch (err) {
+    console.error('[ClientNotes GET]', err);
+    res.status(500).json({ error: 'Error al cargar ficha del cliente' });
+  }
+});
+
+router.post('/:id/notes', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const client = await prisma.client.findFirst({ where: { id: req.params.id, tenantId, deletedAt: null }, select: { id: true } });
+    if (!client) { res.status(404).json({ error: 'Cliente no encontrado' }); return; }
+
+    const data = clientNoteSchema.parse(req.body);
+    const created = await prisma.clientNote.create({
+      data: {
+        tenantId,
+        clientId: client.id,
+        userId,
+        category: data.category,
+        title: data.title,
+        content: data.content,
+        attachmentUrl: data.attachmentUrl || null,
+      },
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' }); return; }
+    console.error('[ClientNotes POST]', err);
+    res.status(500).json({ error: 'Error al guardar nota en la ficha' });
+  }
+});
+
+router.delete('/:id/notes/:noteId', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const deleted = await prisma.clientNote.deleteMany({
+      where: { id: req.params.noteId, clientId: req.params.id, tenantId },
+    });
+    if (deleted.count === 0) { res.status(404).json({ error: 'Nota no encontrada' }); return; }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[ClientNotes DELETE]', err);
+    res.status(500).json({ error: 'Error al eliminar nota' });
+  }
+});
+
 export default router;

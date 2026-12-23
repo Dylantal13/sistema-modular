@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -730,7 +731,7 @@ export default function CartaAdminPage() {
   };
 
   const deleteDish = async (item: MenuItem) => {
-    if (!confirm(`¿Eliminar "${item.name}" de la Carta?`)) return;
+    if (!(await confirmDialog({ title: 'Eliminar de la Carta', message: `¿Eliminar "${item.name}" de la Carta?`, confirmLabel: 'Eliminar' }))) return;
     try {
       await api.delete(`/menu/items/${item.id}`);
       toast.success('Plato eliminado');

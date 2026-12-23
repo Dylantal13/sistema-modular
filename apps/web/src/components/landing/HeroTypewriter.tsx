@@ -139,7 +139,7 @@ export default function HeroTypewriter() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.2 }}
         >
-          Más de 500 comercios en Argentina ya confían en Sistema Modular para gestionar su negocio.
+          Más de 500 comercios en Argentina ya confían en Prisma POS para gestionar su negocio.
         </motion.p>
       </motion.div>
     </section>

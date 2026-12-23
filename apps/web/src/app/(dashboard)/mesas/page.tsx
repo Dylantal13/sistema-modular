@@ -7,6 +7,7 @@ import {
   Trash2, Radio, X, Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -175,7 +176,7 @@ export default function MesasPage() {
   };
 
   const handleDeleteTable = async (t: RestaurantTableDTO) => {
-    if (!confirm(`¿Eliminar Mesa ${t.number}?`)) return;
+    if (!(await confirmDialog({ title: 'Eliminar mesa', message: `¿Eliminar Mesa ${t.number}?`, confirmLabel: 'Eliminar' }))) return;
     try {
       await api.delete(`/tables/${t.id}`);
       toast.success('Mesa eliminada');
@@ -231,7 +232,7 @@ export default function MesasPage() {
             </span>
           </h2>
           <p className="text-xs text-ivory/55 mt-0.5">
-            Mapa visual por salón, comandas con marchas al KDS, división de cuentas y cobro conectado al POS y Caja.
+            Mapa visual por salón, comandas con marchas a Cocina, división de cuentas y cobro conectado al POS y Caja.
           </p>
         </div>
 
@@ -240,7 +241,7 @@ export default function MesasPage() {
             href="/pedidos"
             className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.orders}`}
           >
-            <ChefHat className="w-4 h-4" /> KDS / Cocina
+            <ChefHat className="w-4 h-4" /> Monitor de Cocina
           </Link>
           <Link
             href="/pos"

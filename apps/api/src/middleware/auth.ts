@@ -127,7 +127,7 @@ export function extractCookieValue(cookieHeader: string | undefined, name: strin
 export async function authenticate(req: Request, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
-  const isPlatformPath = req.originalUrl.startsWith('/api/platform');
+  const isPlatformPath = req.originalUrl.startsWith('/api/platform') || req.originalUrl.startsWith('/api/admin');
   const cookieToken = isPlatformPath
     ? (extractCookieValue(req.headers.cookie, 'sm_platform_session') || extractCookieValue(req.headers.cookie, 'sm_session'))
     : extractCookieValue(req.headers.cookie, 'sm_session');

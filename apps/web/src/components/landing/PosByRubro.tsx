@@ -38,7 +38,7 @@ export default function PosByRubro() {
           Sistema POS adaptado a tu tipo de negocio
         </h2>
         <p className="text-sm text-ivory/40">
-          Cada rubro tiene sus desafíos. Sistema Modular se adapta a los tuyos.
+          Cada rubro tiene sus desafíos. Prisma POS se adapta a los tuyos.
         </p>
       </div>
 

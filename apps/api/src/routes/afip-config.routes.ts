@@ -5,6 +5,7 @@ import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { encryptSecret, decryptSecret } from '../lib/crypto';
 import { validateAfipCredentials } from '../services/afip.service';
+import { inspectAfipCertExpiry } from '../services/health-alerts.service';
 
 const router = Router();
 router.use(authenticate, tenantGuard, requireAdmin);
@@ -27,14 +28,17 @@ router.get('/config', async (req: Request, res: Response) => {
     const cfg = await prisma.afipConfig.findUnique({ where: { tenantId } });
     if (!cfg) { res.json({ configured: false }); return; }
 
+    const certExpiry = inspectAfipCertExpiry(cfg.certContent);
     res.json({
-      configured:  true,
-      cuit:        cfg.cuit,
-      puntoVenta:  cfg.puntoVenta,
-      production:  cfg.production,
-      isActive:    cfg.isActive,
-      updatedAt:   cfg.updatedAt,
-      certPreview: `${cfg.certContent.slice(0, 60)}…`,
+      configured:    true,
+      cuit:          cfg.cuit,
+      puntoVenta:    cfg.puntoVenta,
+      production:    cfg.production,
+      isActive:      cfg.isActive,
+      updatedAt:     cfg.updatedAt,
+      certPreview:   `${cfg.certContent.slice(0, 60)}…`,
+      certExpiresAt: certExpiry.expiresAt,
+      certDaysLeft:  certExpiry.daysLeft,
     });
   } catch (err) {
     console.error(err);

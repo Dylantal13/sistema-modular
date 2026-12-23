@@ -3,9 +3,11 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { checkFeature } from '../middleware/feature.middleware';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
+router.use(checkFeature('hasQuotes'));
 
 const itemSchema = z.object({
   productId: z.string().cuid(),
@@ -31,8 +33,6 @@ const updateStatusSchema = z.object({
 router.get('/', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
-    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
-    if (!sub?.hasQuotes) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const quotes = await prisma.quote.findMany({
       where: { tenantId, deletedAt: null },
@@ -51,8 +51,6 @@ router.get('/', async (req: Request, res: Response) => {
 router.post('/', async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
-    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
-    if (!sub?.hasQuotes) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const data = createSchema.parse(req.body);
 

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface ClientOption {
@@ -274,7 +275,7 @@ export default function AbonosPage() {
   };
 
   const handleDeletePlan = async (p: SubscriptionPlanItem) => {
-    if (!confirm(`¿Eliminar el plan "${p.name}" del catálogo? Los abonos ya asignados no se borrarán.`)) return;
+    if (!(await confirmDialog({ title: 'Eliminar plan', message: `¿Eliminar el plan "${p.name}" del catálogo? Los abonos ya asignados no se borrarán.`, confirmLabel: 'Eliminar' }))) return;
     try {
       await api.delete(`/abonos/plans/${p.id}`);
       toast.success('Plan eliminado del catálogo');
@@ -408,7 +409,7 @@ export default function AbonosPage() {
   };
 
   const handleDelete = async (s: ClientSub) => {
-    if (!confirm(`¿Eliminar el abono "${s.name}" de ${s.client.name}?`)) return;
+    if (!(await confirmDialog({ title: 'Eliminar abono', message: `¿Eliminar el abono "${s.name}" de ${s.client.name}?`, confirmLabel: 'Eliminar' }))) return;
     try {
       await api.delete(`/abonos/${s.id}`);
       toast.success('Abono eliminado');

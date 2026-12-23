@@ -1,5 +1,7 @@
 'use client';
 
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
+
 import { useState, useEffect, useCallback } from 'react';
 import {
   Shield, Clock, Calculator, CheckCircle2, Plus, Trash2,
@@ -296,7 +298,12 @@ export default function HrPayrollPanel({ forcedTab, onRulesChanged }: HrPayrollP
   };
 
   const handlePayPayroll = async (id: string) => {
-    if (!confirm('¿Confirmar pago y registrar el costo laboral total en Gastos Operativos (Sueldos)?')) return;
+    if (!(await confirmDialog({
+      title: 'Confirmar pago de nómina',
+      message: '¿Confirmar pago y registrar el costo laboral total en Gastos Operativos (Sueldos)?',
+      confirmLabel: 'Confirmar pago',
+      variant: 'default',
+    }))) return;
     try {
       await api.post(`/hr/payroll/${id}/pay`);
       toast.success('Nómina pagada y registrada en Gastos Operativos y Reportes Financieros');

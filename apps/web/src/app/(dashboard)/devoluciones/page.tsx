@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { RotateCcw, Plus, Package, Gift, Copy, Check, Ban, Search } from 'lucide-react';
 import { toast } from 'sonner';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
@@ -169,7 +170,7 @@ export default function DevolucionesPage() {
   };
 
   const handleCancelVoucher = async (v: VoucherRecord) => {
-    if (!confirm(`¿Anular el vale ${v.code}?`)) return;
+    if (!(await confirmDialog({ title: 'Anular vale', message: `¿Anular el vale ${v.code}?`, confirmLabel: 'Anular' }))) return;
     try {
       await api.patch(`/vouchers/${v.id}/cancel`);
       toast.success('Vale anulado');

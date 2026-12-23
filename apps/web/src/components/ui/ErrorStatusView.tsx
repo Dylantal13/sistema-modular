@@ -92,7 +92,7 @@ export default function ErrorStatusView({
             </div>
             <div>
               <p className="text-xs font-bold text-white leading-tight">Prisma POS</p>
-              <p className="text-[11px] text-slate-400 leading-tight">Sistema Modular</p>
+              <p className="text-[11px] text-slate-400 leading-tight">Prisma POS</p>
             </div>
           </div>
 

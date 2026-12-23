@@ -99,10 +99,30 @@ export function evaluateBillingStatus(sub: {
   };
 }
 
+const BILLING_CACHE_TTL_MS = 20_000;
+const billingStatusCache = new Map<string, { value: EvaluatedBillingStatus; expiresAt: number }>();
+
+export function invalidateBillingStatusCache(tenantId?: string): void {
+  if (tenantId) {
+    billingStatusCache.delete(tenantId);
+  } else {
+    billingStatusCache.clear();
+  }
+}
+
 /**
  * Evalúa y persiste el cambio a BLOCKED / GRACE en DB si corresponde (sin eliminar datos).
+ * Cachea el resultado en memoria durante 20 s (salvo en NODE_ENV=test) para evitar 1 query por request.
  */
 export async function syncAndGetTenantBillingStatus(tenantId: string): Promise<EvaluatedBillingStatus> {
+  const now = Date.now();
+  if (process.env.NODE_ENV !== 'test') {
+    const cached = billingStatusCache.get(tenantId);
+    if (cached && cached.expiresAt > now) {
+      return cached.value;
+    }
+  }
+
   const sub = await prisma.subscription.findUnique({
     where: { tenantId },
     select: { id: true, paymentDueDate: true, isBlocked: true, accountStatus: true },
@@ -118,6 +138,10 @@ export async function syncAndGetTenantBillingStatus(tenantId: string): Promise<E
         ...(evaluated.isBlocked ? { paymentStatus: 'overdue' } : {}),
       },
     }).catch(() => {});
+  }
+
+  if (process.env.NODE_ENV !== 'test') {
+    billingStatusCache.set(tenantId, { value: evaluated, expiresAt: now + BILLING_CACHE_TTL_MS });
   }
 
   return evaluated;

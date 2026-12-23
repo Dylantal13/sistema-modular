@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Tag, Plus, Pencil, Trash2, X, Check, Package } from 'lucide-react';
+import { toast } from 'sonner';
 import api from '@/lib/api';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAuth } from '@/context/AuthContext';
 import { getEntityColor } from '@/lib/color-system';
 
@@ -74,7 +76,7 @@ export default function CategoriesPage() {
       load();
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
-      alert(msg ?? 'Error al guardar.');
+      toast.error(msg ?? 'Error al guardar.');
     } finally {
       setSaving(false);
     }
@@ -82,13 +84,13 @@ export default function CategoriesPage() {
 
   // ── Delete ─────────────────────────────────────────────────────────────────
   const handleDelete = async (cat: Category) => {
-    if (!confirm(`¿Eliminar la categoría "${cat.name}"?`)) return;
+    if (!(await confirmDialog({ title: 'Eliminar categoría', message: `¿Eliminar la categoría "${cat.name}"?`, confirmLabel: 'Eliminar' }))) return;
     try {
       await api.delete(`/categories/${cat.id}`);
       load();
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
-      alert(msg ?? 'Error al eliminar.');
+      toast.error(msg ?? 'Error al eliminar.');
     }
   };
 

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, useDeferredValue, useMemo } from 'react';
 import { Receipt, Search, X, Printer, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
+import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 
@@ -110,7 +111,7 @@ const fmtDate = (d: string) =>
 
 function printTicket(sale: Sale, tenantName: string) {
   const w = window.open('', '_blank', 'width=420,height=650');
-  if (!w) { alert('Habilitá los popups para imprimir el ticket.'); return; }
+  if (!w) { toast.error('Habilitá las ventanas emergentes para imprimir el ticket.'); return; }
 
   const esc = (s: string) =>
     String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -183,7 +184,7 @@ function printTicket(sale: Sale, tenantName: string) {
   <hr class="divider-solid">
   <div class="footer">
     <p>¡Gracias por su compra!</p>
-    <p style="margin-top:4px">Sistema Modular</p>
+    <p style="margin-top:4px">Prisma POS</p>
   </div>
   <script>window.onload = function(){ window.print(); };</script>
 </body>
@@ -229,26 +230,30 @@ export default function VentasPage() {
   }, [sales, deferredSearch]);
 
   return (
-    <div className="h-full flex flex-col p-6 gap-4">
+    <div className="h-full flex flex-col p-3 sm:p-6 gap-3 sm:gap-4">
 
       {/* ── Header ── */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-gold/10 border border-gold/20 rounded-2xl flex items-center justify-center">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 bg-gold/10 border border-gold/20 rounded-2xl flex items-center justify-center flex-shrink-0">
             <Receipt className="w-5 h-5 text-gold" />
           </div>
-          <div>
-            <h2 className="text-lg font-bold text-ivory">Historial de Ventas</h2>
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-ivory truncate">Historial de Ventas</h2>
             <p className="text-xs text-ivory/40">{meta.total} ventas registradas</p>
           </div>
         </div>
-        <button onClick={() => load(page)} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors">
+        <button
+          onClick={() => load(page)}
+          aria-label="Actualizar ventas"
+          className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors flex-shrink-0"
+        >
           <RefreshCw className="w-4 h-4" />
         </button>
       </div>
 
       {/* ── Search ── */}
-      <div className="relative max-w-xs">
+      <div className="relative w-full sm:max-w-xs">
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ivory/30 pointer-events-none" />
         <input value={search} onChange={(e) => setSearch(e.target.value)}
           placeholder="Buscar por cajero, método o producto..."
@@ -381,7 +386,8 @@ export default function VentasPage() {
                   {ticket.items.length} producto{ticket.items.length !== 1 ? 's' : ''}
                 </p>
               </div>
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[360px]">
                 <thead>
                   <tr className="border-b border-gold/5">
                     <th className="text-left px-4 py-2 text-xs text-ivory/30">Producto</th>
@@ -404,6 +410,7 @@ export default function VentasPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
 
             {/* Totals */}

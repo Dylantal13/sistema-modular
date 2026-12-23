@@ -107,6 +107,7 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
         ...subFlags,
       };
 
+      const acceptedAt = new Date();
       const tenant = await tx.tenant.create({
         data: {
           name:     data.storeName,
@@ -115,6 +116,8 @@ router.post('/signup', signupLimiter, async (req: Request, res: Response) => {
           phone:    data.storePhone,
           address:  data.storeAddress,
           isActive: true,
+          acceptedTermsAt:   acceptedAt,
+          acceptedPrivacyAt: acceptedAt,
           planId:   dbPlan?.id || null,
           ...(planKey === 'MENU_ONLY' ? {
             businessProfile: 'GASTRONOMY',

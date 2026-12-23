@@ -1,5 +1,7 @@
 'use client';
 
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
+
 import { useState, useEffect, useCallback } from 'react';
 import {
   Landmark, Save, Loader2, CheckCircle2, XCircle, Eye,
@@ -156,7 +158,12 @@ export default function PlatformBillingPage() {
       const reason = prompt('Motivo del rechazo (opcional):', 'Comprobante inválido o monto incorrecto');
       if (reason === null) return;
       notes = reason || undefined;
-      suspendTenant = confirm('¿También querés suspender el acceso de este comercio hasta que regularice el pago?');
+      suspendTenant = await confirmDialog({
+        title: 'Suspender acceso del comercio',
+        message: '¿También querés suspender el acceso de este comercio hasta que regularice el pago?',
+        confirmLabel: 'Sí, suspender',
+        cancelLabel: 'No, mantener activo',
+      });
     }
     setReviewingId(proof.id);
     try {

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { DollarSign, Plus, Trash2, TrendingDown, Calendar, Filter } from 'lucide-react';
 import { toast } from 'sonner';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import api from '@/lib/api';
 
 const CATEGORIES = [
@@ -73,7 +74,7 @@ export default function GastosPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('¿Eliminar este gasto?')) return;
+    if (!(await confirmDialog({ title: 'Eliminar gasto', message: '¿Eliminar este gasto?', confirmLabel: 'Eliminar' }))) return;
     try {
       await api.delete(`/expenses/${id}`);
       toast.success('Gasto eliminado');

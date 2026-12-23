@@ -3,9 +3,11 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { checkFeature } from '../middleware/feature.middleware';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
+router.use(checkFeature('hasAutoPurchases'));
 
 const generateItemSchema = z.object({
   productId: z.string().cuid(),
@@ -86,8 +88,6 @@ async function computeSuggestions(tenantId: string) {
 router.get('/suggestions', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
-    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
-    if (!sub?.hasAutoPurchases) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const suggestions = await computeSuggestions(tenantId!);
     res.json(suggestions);
@@ -101,8 +101,6 @@ router.get('/suggestions', async (req: Request, res: Response) => {
 router.get('/overview', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
-    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
-    if (!sub?.hasAutoPurchases) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const [suggestions, unconfiguredCount, trackedCount, suppliers] = await Promise.all([
       computeSuggestions(tenantId!),
@@ -135,8 +133,6 @@ router.get('/overview', async (req: Request, res: Response) => {
 router.patch('/min-stock', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
-    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
-    if (!sub?.hasAutoPurchases) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const body = z.object({
       productId: z.string().cuid().optional(),
@@ -195,8 +191,6 @@ router.patch('/min-stock', requireAdmin, async (req: Request, res: Response) => 
 router.post('/generate', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
-    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
-    if (!sub?.hasAutoPurchases) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const parsed = generateSchema.safeParse(req.body);
     if (!parsed.success) {

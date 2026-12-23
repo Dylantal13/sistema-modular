@@ -340,7 +340,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             <BrandLogo size="sm" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-ivory truncate leading-tight">
-                {tenant?.name ?? 'Sistema Modular'}
+                {tenant?.name ?? 'Prisma POS'}
               </p>
               <Link
                 href="/settings?section=plan"

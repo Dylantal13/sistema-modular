@@ -21,6 +21,15 @@ services:
       - pgdata:/var/lib/postgresql/data
     networks:
       - default
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-sistema_modular}"]
       interval: 10s
@@ -38,7 +47,7 @@ services:
       - default
       - dokploy-network
     environment:
-      DATABASE_URL: "postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sistema_modular}?schema=public"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sistema_modular}?schema=public&connection_limit=20&pool_timeout=20"
       API_SECRET_KEY: "${API_SECRET_KEY:?Definir API_SECRET_KEY}"
       API_PORT: "4000"
       NODE_ENV: production
@@ -50,17 +59,33 @@ services:
       SMTP_SECURE: "${SMTP_SECURE:-false}"
       SMTP_USER: "${SMTP_USER:-}"
       SMTP_PASS: "${SMTP_PASS:-}"
-      SMTP_FROM_NAME: "${SMTP_FROM_NAME:-Sistema Modular POS}"
+      SMTP_FROM_NAME: "${SMTP_FROM_NAME:-Prisma POS}"
       SMTP_FROM_EMAIL: "${SMTP_FROM_EMAIL:-consultas@helmdevs.com.ar}"
       SUPPORT_WHATSAPP_NUMBER: "${SUPPORT_WHATSAPP_NUMBER:-5491178149813}"
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
       TELEGRAM_CHAT_IDS: "${TELEGRAM_CHAT_IDS:-}"
+      ALERT_WEBHOOK_URL: "${ALERT_WEBHOOK_URL:-}"
       API_PUBLIC_URL: "${API_PUBLIC_URL:-https://api-pos.crmprisma.com.ar}"
       MP_CLIENT_ID: "${MP_CLIENT_ID:-}"
       MP_CLIENT_SECRET: "${MP_CLIENT_SECRET:-}"
       MP_WEBHOOK_SECRET: "${MP_WEBHOOK_SECRET:-}"
+      MP_SAAS_ACCESS_TOKEN: "${MP_SAAS_ACCESS_TOKEN:-}"
+      TN_CLIENT_ID: "${TN_CLIENT_ID:-}"
+      TN_CLIENT_SECRET: "${TN_CLIENT_SECRET:-}"
+      ML_CLIENT_ID: "${ML_CLIENT_ID:-}"
+      ML_CLIENT_SECRET: "${ML_CLIENT_SECRET:-}"
+      DELIVERY_HUB_WEBHOOK_SECRET: "${DELIVERY_HUB_WEBHOOK_SECRET:-}"
     volumes:
       - whatsapp_sessions:/app/apps/api/whatsapp_sessions
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
     depends_on:
       postgres:
         condition: service_healthy
@@ -90,6 +115,15 @@ services:
       HOSTNAME: "0.0.0.0"
       NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:?Definir NEXT_PUBLIC_API_URL}"
       ALLOWED_ORIGIN: "${ALLOWED_ORIGIN:-}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          memory: 768M
     depends_on:
       api:
         condition: service_healthy

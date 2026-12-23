@@ -3,9 +3,11 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { checkFeature } from '../middleware/feature.middleware';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
+router.use(checkFeature('hasExpenses'));
 
 const CATEGORY_LABELS: Record<string, string> = {
   RENT: 'Alquiler', UTILITIES: 'Servicios', SALARIES: 'Sueldos',
@@ -24,8 +26,6 @@ const createSchema = z.object({
 router.get('/', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
-    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
-    if (!sub?.hasExpenses) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const from = req.query.from ? new Date(req.query.from as string) : (() => { const d = new Date(); d.setDate(1); return d; })();
     const to   = req.query.to   ? new Date(req.query.to   as string) : new Date();
@@ -66,8 +66,6 @@ router.get('/', async (req: Request, res: Response) => {
 router.post('/', async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
-    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
-    if (!sub?.hasExpenses) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const data = createSchema.parse(req.body);
     const expense = await prisma.expense.create({

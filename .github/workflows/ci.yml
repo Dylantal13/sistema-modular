@@ -9,6 +9,20 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sistema_modular_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -32,8 +46,10 @@ jobs:
       - name: Build API
         run: npm run build --workspace=apps/api
 
-      - name: Run API automated tests
-        run: npm test --workspace=apps/api
+      - name: Run API unit & E2E integration tests
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/sistema_modular_test?schema=public
+        run: npm run test:integration
 
       - name: Build Web (Next.js standalone)
         env:

@@ -53,6 +53,40 @@ fi
 SIZE="$(du -h "$TARGET" | cut -f1)"
 echo "✅ Backup verificado: ${TARGET} (${SIZE})"
 
+# Respaldo opcional de sesiones de WhatsApp (si WHATSAPP_SESSIONS_DIR existe)
+WA_TARGET=""
+if [[ -n "${WHATSAPP_SESSIONS_DIR:-}" && -d "${WHATSAPP_SESSIONS_DIR}" ]]; then
+  WA_TARGET="${BACKUP_DIR}/whatsapp_sessions_${TIMESTAMP}.tar.gz"
+  if tar -czf "$WA_TARGET" -C "$(dirname "$WHATSAPP_SESSIONS_DIR")" "$(basename "$WHATSAPP_SESSIONS_DIR")"; then
+    echo "✅ Backup de sesiones WhatsApp: ${WA_TARGET}"
+  else
+    rm -f "$WA_TARGET"
+    WA_TARGET=""
+    echo "⚠️  No se pudo respaldar whatsapp_sessions." >&2
+  fi
+fi
+
+# Subida off-site opcional vía rclone (Cloudflare R2 / S3 / Backblaze B2)
+# Ejemplo: BACKUP_RCLONE_REMOTE="r2:prisma-pos-backups/postgres"
+if [[ -n "${BACKUP_RCLONE_REMOTE:-}" ]]; then
+  if command -v rclone >/dev/null 2>&1; then
+    echo "☁️  Subiendo backup off-site a ${BACKUP_RCLONE_REMOTE}..."
+    if ! rclone copy "$TARGET" "$BACKUP_RCLONE_REMOTE" --transfers 2 --checkers 4; then
+      echo "❌ Falló la subida off-site del backup." >&2
+      notify_webhook "🚨 [Prisma POS] Backup local OK (${SIZE}), pero FALLÓ la subida off-site a ${BACKUP_RCLONE_REMOTE}."
+      exit 1
+    fi
+    if [[ -n "$WA_TARGET" ]]; then
+      rclone copy "$WA_TARGET" "${BACKUP_RCLONE_REMOTE}" >/dev/null || true
+    fi
+    echo "✅ Backup replicado off-site."
+  else
+    echo "⚠️  BACKUP_RCLONE_REMOTE configurado pero rclone no está instalado." >&2
+    notify_webhook "⚠️ [Prisma POS] BACKUP_RCLONE_REMOTE configurado pero rclone no está instalado en el servidor."
+  fi
+fi
+
 # Limpieza de backups mayores a RETENTION_DAYS días
 find "$BACKUP_DIR" -name "prisma_pos_*.sql.gz" -type f -mtime +"${RETENTION_DAYS}" -delete
+find "$BACKUP_DIR" -name "whatsapp_sessions_*.tar.gz" -type f -mtime +"${RETENTION_DAYS}" -delete
 echo "🧹 Retención aplicada (${RETENTION_DAYS} días)."

@@ -1,0 +1,38 @@
+/**
+ * Fuente única de verdad para los títulos de navegación del panel de comercio
+ * (usada por Topbar y alineada con Sidebar en español argentino cotidiano).
+ */
+export const DASHBOARD_PAGE_TITLES: Record<string, string> = {
+  '/dashboard':        'Inicio',
+  '/pos':              'Punto de Venta',
+  '/ecommerce':        'Tienda Online',
+  '/mesas':            'Mesas',
+  '/franquicias':      'Franquicias',
+  '/carta':            'Carta Digital QR',
+  '/pedidos':          'Pedidos',
+  '/abonos':           'Abonos / Cuotas',
+  '/promociones':      'Descuentos',
+  '/ventas':           'Ventas',
+  '/inventory':        'Inventario',
+  '/categories':       'Categorías',
+  '/stats':            'Estadísticas',
+  '/billing':          'Facturación ARCA',
+  '/audit':            'Auditoría',
+  '/compras':          'Compras',
+  '/reportes':         'Reportes',
+  '/employees':        'Personal',
+  '/caja':             'Caja',
+  '/proveedores':      'Proveedores',
+  '/gastos':           'Gastos',
+  '/cotizaciones':     'Presupuestos',
+  '/devoluciones':     'Devoluciones',
+  '/clientes':         'Clientes',
+  '/cuenta-corriente': 'Cta. Corriente',
+  '/financiero':       'Finanzas',
+  '/pedidos-auto':     'Reposición',
+  '/notificaciones':   'Alertas',
+  '/turnos':           'Turnos',
+  '/live':             'Panel en Vivo',
+  '/settings':         'Configuración',
+  '/expiry':           'Vencimientos',
+};

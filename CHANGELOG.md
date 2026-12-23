@@ -44,6 +44,25 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-23
 
+### `feat/security(audit-v3)` (17:48) — Blindaje Multi-Tenant P0, Estándares UX/UI, Performance/Infra, WhatsApp Pedidos y Bloques 1–4 de Producto
+- **Seguridad y Multi-Tenant (0 hallazgos P0 abiertos):**
+  - Cerrado IDOR cross-tenant en `POST /api/credit-accounts` y `POST /:clientId/charge` (`credit-accounts.routes.ts`, con `checkFeature('hasCreditAccount')` y nuevo test E2E `SEC-IDOR` en `integration.e2e.test.ts`).
+  - Completado `tenantGuard` en `POST /api/shipping/orders/:id/create-shipment` (+ `requireEmployeeModule('mod:pedidos')`) y en `PATCH /api/auth/tenant` + `POST /api/auth/tenant/sync-currency`.
+  - Cifrado AES-256-GCM retrocompatible para credenciales Zippin/Envíopack en `shipping.routes.ts`; `publicClaimLimiter` en `PATCH /api/menu/public/claim/:token/status`; cookie `sm_platform_session` habilitada también en alias `/api/admin`; `checkFeature(...)` estandarizado en 7 routers (`quotes`, `expenses`, `returns`, `auto-purchases`, `purchases`, `suppliers`, `expiry`).
+  - Consentimiento legal en DB (`20261223163000_tenant_legal_consent`: `Tenant.acceptedTermsAt` y `acceptedPrivacyAt`).
+- **Interfaces UX/UI y Estándares (`helm-ops`):**
+  - Creada fuente única de navegación `apps/web/src/lib/navigation-meta.ts` (alinea Sidebar y Topbar: `/ecommerce` → *Tienda Online*, `/dashboard` → *Inicio*, fallback *Prisma POS*), eliminados anglicismos visibles (*Login*, *KDS*, *Dashboard*, *Logs*) y menciones residuales de *Sistema Modular*.
+  - Eliminado el 100% de `alert()` y `confirm()` nativos (0 ocurrencias en `apps/web/src`) mediante `ConfirmDialog.tsx` accesible (portaled en `#tenant-dashboard-root`) y `sonner` (incluyendo `/carta/[slug]`); endurecido `MotionModal.tsx` con `role="dialog"`, `aria-modal` y `Escape`.
+  - Blindado `/visor-cliente` en Modo Oscuro (`theme-scope.ts` + `layout.tsx`), corregido layout mobile en `ventas/page.tsx`, sumados 8 presets rápidos de rubro en `BusinessSetupWizard.tsx`, y redirigido `/pagos` → `/settings?section=wallets`.
+- **Performance, Infraestructura y Fix WhatsApp Pedidos:**
+  - Caché TTL 20 s con invalidación explícita en `billing-status.ts`, `plan.service.ts` y `employee-module.middleware.ts` (evita 2–3 queries por request), y catálogo `plan-catalog.ts` unificado con `pricing-config.ts`.
+  - Trazabilidad `X-Request-Id` y alertas críticas en `uncaughtException`/`unhandledRejection` (`index.ts`), rotación de logs + límites RAM + pool DB en `docker-compose.prod.yml`, backups off-site `rclone` + respaldo `whatsapp_sessions` en `scripts/backup-postgres.sh`, y CI con servicio `postgres:16-alpine` corriendo E2E completos (`.github/workflows/ci.yml`).
+  - Corregidos 4 bugs reales en notificaciones WhatsApp de pedidos (`whatsapp.service.ts`, `menu.routes.ts`): limpieza de `0` y `15` argentinos tras `+54`/`549`, espera de 5 s + reintento en reconexión de socket, inclusión de `businessProfile` en `/public/claim` y retorno de estado `whatsappNotification`.
+- **Nuevas Funcionalidades (Bloques 1–4, migración idempotente `20261223170000_blocks_1_2_3_core_features`):**
+  - **Precios, Cuotas y Pagos Mixtos:** centro unificado `PricingRulesCard.tsx` (`/settings?section=pricing-rules`, `/api/pricing-rules`) + `PosSplitPaymentModal.tsx` en `/pos` (Efectivo, Débito, Crédito en cuotas con recargo o sin interés, Transferencia, QR, Cuenta Corriente atómica y Propina digital fuera de lo fiscal).
+  - **Alerta vencimiento certificado ARCA X.509** (`health-alerts.service.ts`, `afip-config.routes.ts`), **Impresión masiva de etiquetas Code128 SVG** A4/Térmica (`barcode-svg.ts`, `BarcodeLabelsModal.tsx` en `/inventory`), **Stock en otras sucursales desde POS** (`GET /api/franchise/stock-lookup`, `BranchStockLookupModal.tsx`), **Control de Mermas** (`/api/shrinkage`, `ShrinkageModal.tsx`), **Recordatorios WhatsApp 24h de Turnos** (`appointment-reminder-cron.ts`), **Ficha Técnica Cliente** (`/api/clients/:id/notes`), **Hub Delivery** (`/api/menu/webhooks/delivery/:provider`) y **OAuth + Webhooks + Sync real de Tiendanube y Mercado Libre con envíos** (`ecommerce-channels.service.ts`, con botones deshabilitados como *Próximamente* en UI junto a wallets no-MP hasta activar credenciales).
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261223163000_tenant_legal_consent/migration.sql`, `packages/database/prisma/migrations/20261223170000_blocks_1_2_3_core_features/migration.sql`, `apps/api/src/**`, `apps/web/src/**`, `docker-compose.prod.yml`, `.env.example`, `.github/workflows/ci.yml`, `scripts/backup-postgres.sh`, `pdfs/Auditoria_y_Mapa_Funcionalidades_Prisma_POS.pdf`, `CHANGELOG.md`.
+
 ### `security/perf(audit-v2)` (09:05) — Auditoría y Blindaje de Módulos Nuevos (Vales, Franquicias V2, IVA Digital, Billeteras, Proveedores y Reposición)
 - **Security:**
   - Cerrada race condition de doble gasto en canje de vales/gift-cards (`sales.routes.ts`: optimistic concurrency + `{ decrement }` atómico).

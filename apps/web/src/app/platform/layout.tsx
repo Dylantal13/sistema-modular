@@ -22,14 +22,14 @@ import {
 import { PlatformAuthProvider, usePlatformAuth } from '@/context/PlatformAuthContext';
 
 const NAV_ITEMS = [
-  { href: '/platform/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/platform/dashboard', label: 'Panel General', icon: LayoutDashboard },
   { href: '/platform/tenants', label: 'Clientes', icon: Building2 },
   { href: '/platform/plans', label: 'Planes', icon: Package },
   { href: '/platform/pricing', label: 'Precios', icon: DollarSign },
   { href: '/platform/billing', label: 'Cobros y Alias', icon: Landmark },
   { href: '/platform/support', label: 'Soporte / Claves', icon: KeyRound },
   { href: '/platform/performance', label: 'Rendimiento', icon: Activity },
-  { href: '/platform/logs', label: 'Logs y Actividad', icon: ScrollText },
+  { href: '/platform/logs', label: 'Historial y Actividad', icon: ScrollText },
 ];
 
 export default function PlatformRootLayout({ children }: { children: ReactNode }) {
@@ -94,7 +94,7 @@ function PlatformLayoutInner({ children }: { children: ReactNode }) {
       >
         <div className="h-16 flex items-center justify-between px-5 border-b border-gold/10 flex-shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/brand-logo.png" alt="Sistema Modular" className="w-8 h-8 object-contain flex-shrink-0" />
+            <img src="/brand-logo.png" alt="Prisma POS" className="w-8 h-8 object-contain flex-shrink-0" />
             <div className="min-w-0">
               <p className="text-sm font-bold text-ivory truncate leading-tight">
                 Plataforma
@@ -171,7 +171,7 @@ function PlatformLayoutInner({ children }: { children: ReactNode }) {
               <Menu className="w-5 h-5" />
             </button>
             <span className="text-xs font-medium text-ivory/50 hidden sm:inline">
-              Centro de Control · Sistema Modular SaaS
+              Centro de Control · Prisma POS SaaS
             </span>
           </div>
           <div className="flex items-center gap-2">

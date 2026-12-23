@@ -14,40 +14,7 @@ import { useUndoRedo } from '@/context/UndoRedoContext';
 import { useTour } from '@/context/TourContext';
 import { getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
 import { ACTION_BTN } from '@/lib/color-system';
-
-const PAGE_TITLES: Record<string, string> = {
-  '/dashboard':        'Dashboard',
-  '/pos':              'Punto de Venta',
-  '/mesas':            'Mesas',
-  '/franquicias':      'Franquicias HQ',
-  '/carta':            'Carta Digital QR',
-  '/pedidos':          'Monitor de Pedidos / Cocina',
-  '/abonos':           'Abonos y Cuotas',
-  '/promociones':      'Descuentos',
-  '/ventas':           'Historial de Ventas',
-  '/inventory':        'Inventario',
-  '/categories':       'Categorías',
-  '/stats':            'Estadísticas',
-  '/billing':          'Facturación ARCA',
-  '/audit':            'Auditoría',
-  '/compras':          'Compras',
-  '/reportes':         'Reportes Avanzados',
-  '/employees':        'Empleados',
-  '/caja':             'Control de Caja',
-  '/proveedores':      'Proveedores',
-  '/gastos':           'Gastos Operativos',
-  '/cotizaciones':     'Cotizaciones',
-  '/devoluciones':     'Devoluciones',
-  '/clientes':         'Clientes (CRM)',
-  '/cuenta-corriente': 'Cuenta Corriente',
-  '/financiero':       'Reportes Financieros',
-  '/pedidos-auto':     'Pedidos Automáticos',
-  '/notificaciones':   'Notificaciones',
-  '/turnos':           'Turnos y Agenda',
-  '/live':             'Panel en Vivo',
-  '/settings':         'Configuración',
-  '/expiry':           'Vencimientos',
-};
+import { DASHBOARD_PAGE_TITLES } from '@/lib/navigation-meta';
 
 interface TopbarProps {
   onMenuToggle: () => void;
@@ -66,7 +33,7 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
   const title =
     pathname === '/pedidos'
       ? getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile)
-      : (PAGE_TITLES[pathname] ?? 'Sistema Modular');
+      : (DASHBOARD_PAGE_TITLES[pathname] ?? 'Prisma POS');
 
   return (
     <header
@@ -138,6 +105,7 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
         <button
           onClick={(e) => toggleTheme(e)}
           title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+          aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
           className="p-1.5 sm:p-2 text-ivory/50 hover:text-gold hover:bg-white/5 rounded-xl transition-all active:scale-90 flex-shrink-0"
         >
           {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -178,6 +146,7 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
           <button
             onClick={logout}
             title="Cerrar sesión"
+            aria-label="Cerrar sesión"
             className="p-1.5 text-ivory/35 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors flex-shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />

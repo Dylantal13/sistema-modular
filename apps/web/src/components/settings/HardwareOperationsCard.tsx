@@ -1,5 +1,7 @@
 'use client';
 
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
+
 import { useState, useEffect } from 'react';
 import {
   Wallet, Monitor, Scale, Plus, ChefHat, QrCode, Printer,
@@ -163,7 +165,7 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
   };
 
   const handleDisconnectMp = async () => {
-    if (!window.confirm('¿Desconectar la cuenta de Mercado Pago de este comercio?')) return;
+    if (!(await confirmDialog({ title: 'Desconectar Mercado Pago', message: '¿Desconectar la cuenta de Mercado Pago de este comercio?', confirmLabel: 'Desconectar' }))) return;
     setMpDisconnecting(true);
     try {
       await api.post('/payments/mp/disconnect');

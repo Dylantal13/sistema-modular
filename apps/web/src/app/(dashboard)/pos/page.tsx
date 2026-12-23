@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, useDeferredValue } f
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode, ChevronLeft, ChevronRight,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode, ChevronLeft, ChevronRight, Store,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -13,6 +13,7 @@ import { useRealtime } from '@/context/RealtimeContext';
 import api from '@/lib/api';
 import { clsx } from 'clsx';
 import { toast } from 'sonner';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { db } from '@/lib/offline-db';
 import { syncManager } from '@/lib/sync-manager';
 import { useConnectivityStatus } from '@/hooks/useConnectivityStatus';
@@ -41,6 +42,9 @@ import { publishCustomerDisplay } from '@/lib/customer-display';
 import { PosWeightModal, PosModifierPickerModal, PosMpQrModal, type SelectedModifier } from '@/components/pos/PosAdvancedModals';
 import VariantPickerModal, { type PosVariantOption } from '@/components/pos/VariantPickerModal';
 import WalletQrPickerModal, { type ActivePosWallet } from '@/components/pos/WalletQrPickerModal';
+import PosSplitPaymentModal, { type SplitCheckoutConfirmPayload } from '@/components/pos/PosSplitPaymentModal';
+import BranchStockLookupModal from '@/components/pos/BranchStockLookupModal';
+import type { PaymentMethodRuleDTO, InstallmentPlanDTO } from '@/components/settings/PricingRulesCard';
 import type { ModifierGroup } from '@/components/products/RecipeModifiersEditor';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
 import PosClientLoyaltyBox, {
@@ -331,6 +335,19 @@ export default function POSPage() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const chargeButtonRef = useRef<HTMLButtonElement>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
+  const [splitModalOpen, setSplitModalOpen] = useState(false);
+  const [branchStockOpen, setBranchStockOpen] = useState(false);
+  const [paymentRules, setPaymentRules] = useState<PaymentMethodRuleDTO[]>([]);
+  const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlanDTO[]>([]);
+
+  useEffect(() => {
+    api.get<{ paymentRules: PaymentMethodRuleDTO[]; installmentPlans: InstallmentPlanDTO[] }>('/pricing-rules')
+      .then(({ data }) => {
+        if (Array.isArray(data?.paymentRules)) setPaymentRules(data.paymentRules);
+        if (Array.isArray(data?.installmentPlans)) setInstallmentPlans(data.installmentPlans);
+      })
+      .catch(() => {});
+  }, []);
   const [notes,         setNotes]         = useState('');
 
   // ── Cliente & Puntos de fidelidad (opcional en ticket) ────────────────
@@ -929,7 +946,12 @@ export default function POSPage() {
   const pendingIdempotencyKeyRef = useRef<string | null>(null);
   const handleProcessSale = async (
     bypassCashCheck = false,
-    opts?: { paymentMethodOverride?: PaymentMethod; paymentMethodLabel?: string },
+    opts?: {
+      paymentMethodOverride?: PaymentMethod;
+      paymentMethodLabel?: string;
+      payments?: SplitCheckoutConfirmPayload['payments'];
+      tipAmount?: number;
+    },
   ) => {
     if (cart.length === 0 || isProcessing) return;
     if (!bypassCashCheck && subscription?.hasCashRegister && cashOpen === false && navigator.onLine) {
@@ -1059,6 +1081,8 @@ export default function POSPage() {
         redeemRewardId: selectedRewardId ?? null,
         priceListId: selectedPriceListId || null,
         voucherCode: appliedVoucher?.code ?? null,
+        ...(opts?.payments && opts.payments.length > 0 ? { payments: opts.payments } : {}),
+        ...(opts?.tipAmount && opts.tipAmount > 0 ? { tipAmount: opts.tipAmount } : {}),
       });
       const nextSaleResult = {
         id: data.id,
@@ -1625,10 +1649,13 @@ export default function POSPage() {
           {offlinePermission.mode === 'blocked' && (
             <button
               type="button"
-              onClick={() => {
-                const confirmed = window.confirm(
-                  `¿Confirmás que "${offlinePermission.primaryDeviceName || 'el equipo principal'}" está apagado o sin operar?\n\nActivar el Modo Emergencia te permite seguir vendiendo desde este dispositivo hasta que vuelva internet.`,
-                );
+              onClick={async () => {
+                const confirmed = await confirmDialog({
+                  title: 'Activar Modo Emergencia',
+                  message: `¿Confirmás que "${offlinePermission.primaryDeviceName || 'el equipo principal'}" está apagado o sin operar?\n\nActivar el Modo Emergencia te permite seguir vendiendo desde este dispositivo hasta que vuelva internet.`,
+                  confirmLabel: 'Activar Modo Emergencia',
+                  variant: 'default',
+                });
                 if (confirmed) {
                   enableOfflineEmergencyMode();
                   toast.warning('Modo Emergencia activado en este dispositivo');
@@ -1721,6 +1748,17 @@ export default function POSPage() {
                 <CalendarCheck className="w-4 h-4 text-gold" />
                 <span className="hidden sm:inline">Turnos</span>
               </Link>
+            )}
+            {tenant?.franchiseId && (
+              <button
+                type="button"
+                onClick={() => setBranchStockOpen(true)}
+                title="Consultar stock disponible en otras sucursales de la red"
+                className="flex-shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/35 text-xs font-bold transition-all whitespace-nowrap"
+              >
+                <Store className="w-4 h-4" />
+                <span className="hidden lg:inline">Stock red</span>
+              </button>
             )}
             {tenant?.cashDrawerEnabled && (
               <button
@@ -3000,26 +3038,69 @@ export default function POSPage() {
                         />
                       </label>
                     )}
-                    <button
-                      data-tour="pos-checkout"
-                      onClick={() => handleProcessSale(false)}
-                      disabled={isProcessing || cart.length === 0}
-                      className="w-full min-h-[46px] flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-extrabold py-2.5 rounded-xl transition-colors shadow-lg shadow-gold/20"
-                    >
-                      {isProcessing ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          Procesando...
-                        </>
-                      ) : (
-                        <>
-                          <Receipt className="w-4 h-4" />
-                          Cobrar {fmt(total)}
-                        </>
-                      )}
-                    </button>
+                    <div className="grid grid-cols-12 gap-2">
+                      <button
+                        data-tour="pos-checkout"
+                        onClick={() => handleProcessSale(false)}
+                        disabled={isProcessing || cart.length === 0}
+                        className="col-span-8 min-h-[46px] flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-extrabold py-2.5 rounded-xl transition-colors shadow-lg shadow-gold/20"
+                      >
+                        {isProcessing ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            Procesando...
+                          </>
+                        ) : (
+                          <>
+                            <Receipt className="w-4 h-4" />
+                            Cobrar {fmt(total)}
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSplitModalOpen(true)}
+                        disabled={isProcessing || cart.length === 0}
+                        title="Cobrar con múltiples medios, cuotas, cuenta corriente o propina"
+                        className="col-span-4 min-h-[46px] flex items-center justify-center gap-1 bg-navy-light hover:bg-white/10 border border-ivory/20 hover:border-gold/50 disabled:opacity-40 text-ivory text-xs font-bold px-2 py-2.5 rounded-xl transition-colors"
+                      >
+                        Mixto / Cuotas
+                      </button>
+                    </div>
                   </div>
                 )}
+
+                <BranchStockLookupModal
+                  open={branchStockOpen}
+                  initialQuery={search}
+                  onClose={() => setBranchStockOpen(false)}
+                />
+                <PosSplitPaymentModal
+                  open={splitModalOpen}
+                  baseTotal={total}
+                  clientName={selectedClient?.name ?? null}
+                  hasClient={Boolean(selectedClient)}
+                  hasCreditAccountModule={Boolean(subscription?.hasCreditAccount)}
+                  paymentRules={paymentRules}
+                  installmentPlans={installmentPlans}
+                  submitting={isProcessing}
+                  onClose={() => setSplitModalOpen(false)}
+                  onConfirm={async (payload) => {
+                    setSplitModalOpen(false);
+                    const isMixed = payload.payments.length > 1;
+                    await handleProcessSale(false, {
+                      payments: payload.payments,
+                      tipAmount: payload.tipAmount,
+                      paymentMethodLabel: isMixed
+                        ? 'Pago Mixto'
+                        : payload.payments[0]?.method === 'CREDIT_ACCOUNT'
+                          ? 'Cuenta Corriente'
+                          : payload.payments[0]?.installments > 1
+                            ? `Crédito ${payload.payments[0].installments} cuotas`
+                            : undefined,
+                    });
+                  }}
+                />
               </div>
             )}
 

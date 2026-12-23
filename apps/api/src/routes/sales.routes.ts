@@ -55,8 +55,21 @@ const saleItemSchema = z.object({
   customPrice: z.number().nonnegative().optional(),
 });
 
+const salePaymentInputSchema = z.object({
+  method: z.enum(['CASH', 'DEBIT', 'CREDIT', 'TRANSFER', 'QR', 'CREDIT_ACCOUNT', 'VOUCHER']),
+  amount: z.number().positive(),
+  installments: z.number().int().min(1).max(36).optional().default(1),
+  surchargePct: z.number().min(-99).max(300).optional().default(0),
+  surchargeAmount: z.number().min(-1000000).max(10000000).optional().default(0),
+  walletProvider: z.string().trim().max(40).optional().nullable(),
+  reference: z.string().trim().max(120).optional().nullable(),
+});
+
 const createSaleSchema = z.object({
   paymentMethod: z.enum(['CASH', 'CARD', 'TRANSFER']).default('CASH'),
+  payments: z.array(salePaymentInputSchema).min(1).max(8).optional(),
+  tipAmount: z.number().min(0).max(1000000).optional().default(0),
+  tipEmployeeId: z.string().cuid().optional().nullable(),
   discount: z.number().min(0).default(0),
   notes: z.string().max(500).optional(),
   items: z.array(saleItemSchema).min(1),
@@ -70,6 +83,12 @@ const createSaleSchema = z.object({
   priceListId: z.string().cuid().optional().nullable(),
   voucherCode: z.string().trim().max(40).optional().nullable(),
 });
+
+function mapToLegacyPaymentMethod(method: string): 'CASH' | 'CARD' | 'TRANSFER' {
+  if (method === 'CASH') return 'CASH';
+  if (method === 'DEBIT' || method === 'CREDIT' || method === 'CARD') return 'CARD';
+  return 'TRANSFER';
+}
 
 const saleWhereClause = (tenantId: string) => ({
   tenantId,
@@ -329,12 +348,21 @@ router.post('/', async (req: Request, res: Response) => {
         }
       }
 
+      const primaryMethod = body.payments && body.payments.length > 0
+        ? mapToLegacyPaymentMethod(
+            body.payments.reduce((best, cur) => (cur.amount > best.amount ? cur : best), body.payments[0]).method,
+          )
+        : body.paymentMethod;
+
       const createdSale = await tx.sale.create({
         data: {
           tenantId,
           userId,
           clientId: body.clientId || null,
-          paymentMethod: body.paymentMethod,
+          paymentMethod: primaryMethod,
+          isMixedPayment: Boolean(body.payments && body.payments.length > 1),
+          tipAmount: body.tipAmount ?? 0,
+          tipEmployeeId: body.tipEmployeeId || null,
           discount: body.discount,
           priceListId: activePriceList?.id ?? null,
           priceListName: activePriceList?.name ?? null,
@@ -445,6 +473,75 @@ router.post('/', async (req: Request, res: Response) => {
           },
           include: { items: true },
         });
+      }
+
+      // Registro de pagos mixtos / cuotas / cuenta corriente (SalePayment)
+      if (body.payments && body.payments.length > 0) {
+        const surchargeTotal = body.payments.reduce((acc, p) => acc + Number(p.surchargeAmount ?? 0), 0);
+        const expectedWithSurcharge = Math.max(0, Math.round((finalTotal + surchargeTotal) * 100) / 100);
+        const paidSum = Math.round(body.payments.reduce((acc, p) => acc + Number(p.amount), 0) * 100) / 100;
+
+        if (Math.abs(paidSum - expectedWithSurcharge) > 2) {
+          throw new StockValidationError(
+            `La suma de los pagos ($${paidSum.toFixed(2)}) no coincide con el total a cobrar ($${expectedWithSurcharge.toFixed(2)})`,
+          );
+        }
+
+        if (Math.abs(surchargeTotal) > 0.005) {
+          finalTotal = expectedWithSurcharge;
+          finalSale = await tx.sale.update({
+            where: { id: createdSale.id },
+            data: { total: finalTotal },
+            include: { items: true },
+          });
+        }
+
+        for (const pay of body.payments) {
+          if (pay.method === 'CREDIT_ACCOUNT') {
+            if (!body.clientId) {
+              throw new StockValidationError('Seleccioná un cliente para cobrar con Cuenta Corriente');
+            }
+            const creditAcc = await tx.creditAccount.findFirst({
+              where: { tenantId, clientId: body.clientId },
+            });
+            if (!creditAcc) {
+              throw new StockValidationError('El cliente seleccionado no tiene Cuenta Corriente habilitada');
+            }
+            const nextBal = Math.round((Number(creditAcc.balance) + Number(pay.amount)) * 100) / 100;
+            if (Number(creditAcc.limit) > 0 && nextBal > Number(creditAcc.limit)) {
+              throw new StockValidationError(
+                `El saldo ($${nextBal.toFixed(2)}) supera el límite de Cuenta Corriente ($${Number(creditAcc.limit).toFixed(2)})`,
+              );
+            }
+            await tx.creditAccount.update({
+              where: { id: creditAcc.id },
+              data: { balance: nextBal },
+            });
+            await tx.creditMovement.create({
+              data: {
+                creditAccountId: creditAcc.id,
+                type: 'CHARGE',
+                amount: pay.amount,
+                saleId: createdSale.id,
+                description: `Venta POS #${createdSale.id.slice(-6).toUpperCase()}`,
+              } as any,
+            });
+          }
+
+          await tx.salePayment.create({
+            data: {
+              tenantId,
+              saleId: createdSale.id,
+              method: pay.method,
+              amount: pay.amount,
+              installments: pay.installments ?? 1,
+              surchargePct: pay.surchargePct ?? 0,
+              surchargeAmount: pay.surchargeAmount ?? 0,
+              walletProvider: pay.walletProvider || null,
+              reference: pay.reference || null,
+            },
+          });
+        }
       }
 
       let orderId: string | null = null;

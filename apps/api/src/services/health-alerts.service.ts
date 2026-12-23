@@ -1,13 +1,39 @@
+import { X509Certificate } from 'crypto';
 import { prisma } from '../lib/prisma';
+import { decryptSecret } from '../lib/crypto';
 import { getWhatsAppStatus } from './whatsapp.service';
 
 export interface OperationalAlert {
   id: string;
   severity: 'warning' | 'error';
-  code: 'WHATSAPP_DISCONNECTED' | 'ARCA_QUEUE_FAILED' | 'SUPPLIER_OVERDUE';
+  code: 'WHATSAPP_DISCONNECTED' | 'ARCA_QUEUE_FAILED' | 'SUPPLIER_OVERDUE' | 'ARCA_CERT_EXPIRING';
   title: string;
   message: string;
   href: string;
+}
+
+export function inspectAfipCertExpiry(encryptedOrPem: string | null | undefined): {
+  expiresAt: string | null;
+  daysLeft: number | null;
+} {
+  if (!encryptedOrPem) return { expiresAt: null, daysLeft: null };
+  let pem = encryptedOrPem;
+  if (!pem.includes('BEGIN CERTIFICATE')) {
+    try {
+      pem = decryptSecret(encryptedOrPem);
+    } catch {
+      return { expiresAt: null, daysLeft: null };
+    }
+  }
+  try {
+    const cert = new X509Certificate(pem);
+    const exp = new Date(cert.validTo);
+    if (Number.isNaN(exp.getTime())) return { expiresAt: null, daysLeft: null };
+    const daysLeft = Math.ceil((exp.getTime() - Date.now()) / 86_400_000);
+    return { expiresAt: exp.toISOString(), daysLeft };
+  } catch {
+    return { expiresAt: null, daysLeft: null };
+  }
 }
 
 const lastWebhookSent = new Map<string, number>();
@@ -48,7 +74,7 @@ export async function notifyCriticalError(key: string, summary: string, details?
 export async function getTenantOperationalAlerts(tenantId: string): Promise<OperationalAlert[]> {
   const alerts: OperationalAlert[] = [];
 
-  const [tenant, failedArcaCount, overduePurchasesCount] = await Promise.all([
+  const [tenant, failedArcaCount, overduePurchasesCount, afipCfg] = await Promise.all([
     prisma.tenant.findUnique({
       where: { id: tenantId },
       select: { whatsappEverConnected: true, orderNotifyWhatsappEnabled: true },
@@ -63,6 +89,10 @@ export async function getTenantOperationalAlerts(tenantId: string): Promise<Oper
         paymentStatus: { in: ['UNPAID', 'PARTIAL'] },
         dueDate: { lt: new Date() },
       },
+    }),
+    prisma.afipConfig.findUnique({
+      where: { tenantId },
+      select: { isActive: true, certContent: true },
     }),
   ]);
 
@@ -101,6 +131,24 @@ export async function getTenantOperationalAlerts(tenantId: string): Promise<Oper
       message: 'Tenés compras en cuenta corriente con fecha de vencimiento superada.',
       href: '/proveedores',
     });
+  }
+
+  if (afipCfg?.isActive && afipCfg.certContent) {
+    const { daysLeft, expiresAt } = inspectAfipCertExpiry(afipCfg.certContent);
+    if (daysLeft !== null && daysLeft <= 30) {
+      alerts.push({
+        id: 'arca-cert-expiry',
+        severity: daysLeft <= 7 ? 'error' : 'warning',
+        code: 'ARCA_CERT_EXPIRING',
+        title: daysLeft <= 0
+          ? 'Certificado ARCA/AFIP vencido'
+          : `Certificado ARCA vence en ${daysLeft} día${daysLeft === 1 ? '' : 's'}`,
+        message: daysLeft <= 0
+          ? 'Tu certificado fiscal venció y no podrás emitir CAE. Renovalo desde Configuración → ARCA.'
+          : `Renovalo antes del ${expiresAt ? new Date(expiresAt).toLocaleDateString('es-AR') : ''} para no interrumpir la facturación.`,
+        href: '/settings?section=integrations',
+      });
+    }
   }
 
   return alerts;

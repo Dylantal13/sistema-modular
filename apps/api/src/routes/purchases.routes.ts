@@ -3,10 +3,12 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { checkFeature } from '../middleware/feature.middleware';
 import { recalculateRecipeCostsForIngredientsTx } from '../lib/recipe-stock';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
+router.use(checkFeature('hasSuppliers'));
 
 const itemSchema = z.object({
   productId:  z.string().cuid(),

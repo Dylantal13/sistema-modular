@@ -133,7 +133,14 @@ export default function EcommercePage() {
       })
       .catch(() => {});
     api.get('/ecommerce/configs')
-      .then((res) => setConfigs(Array.isArray(res.data) ? res.data : []))
+      .then((res) => {
+        if (Array.isArray(res.data)) {
+          setConfigs(res.data);
+        } else if (res.data && Array.isArray(res.data.configs)) {
+          setConfigs(res.data.configs);
+          if (res.data.oauthReady) setOauthReady(res.data.oauthReady);
+        }
+      })
       .catch(() => {})
       .finally(() => setLoadingExt(false));
     api.get('/shipping/config')
@@ -153,6 +160,28 @@ export default function EcommercePage() {
       })
       .catch(() => {});
   }, []);
+
+  const [oauthReady, setOauthReady] = useState<{ tiendanube: boolean; mercadolibre: boolean }>({
+    tiendanube: false,
+    mercadolibre: false,
+  });
+  const [connectingChannel, setConnectingChannel] = useState<string | null>(null);
+
+  const handleConnectOAuth = async (platform: 'tiendanube' | 'mercadolibre') => {
+    setConnectingChannel(platform);
+    try {
+      const { data } = await api.post<{ url: string }>(`/ecommerce/${platform}/connect-link`);
+      if (data?.url) {
+        window.location.href = data.url;
+      } else {
+        toast.error('No se recibió la URL de autorización');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo iniciar la vinculación');
+    } finally {
+      setConnectingChannel(null);
+    }
+  };
 
   const handleSaveShippingProvider = async () => {
     setSavingShip(true);
@@ -1158,6 +1187,41 @@ export default function EcommercePage() {
 
           {activeTab === 'integrations' && (
             <div className="space-y-4">
+              {/* Vinculación oficial OAuth 1-clic (catálogo, stock, pedidos y envíos) */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-xl bg-navy/60 border border-ivory/10 p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-ivory">Tiendanube</p>
+                    <p className="text-[11px] text-ivory/55 mt-0.5">
+                      Sincronizá stock, precios, pedidos pagados y envíos/tracking en 1 clic.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full px-3.5 py-2 rounded-xl bg-white/5 border border-ivory/10 text-ivory/35 text-xs font-semibold cursor-not-allowed"
+                  >
+                    Conectar con Tiendanube · Próximamente
+                  </button>
+                </div>
+
+                <div className="rounded-xl bg-navy/60 border border-ivory/10 p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-ivory">Mercado Libre + Mercado Envíos</p>
+                    <p className="text-[11px] text-ivory/55 mt-0.5">
+                      Actualizá publicaciones por SKU, recibí ventas y tracking de Mercado Envíos (Flex/Full/Colecta).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full px-3.5 py-2 rounded-xl bg-white/5 border border-ivory/10 text-ivory/35 text-xs font-semibold cursor-not-allowed"
+                  >
+                    Conectar con Mercado Libre · Próximamente
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <form onSubmit={saveExternalConfig} className="space-y-2.5">
                   <p className="text-xs font-semibold text-ivory/75">Conectar plataforma externa (opcional)</p>
@@ -1184,9 +1248,10 @@ export default function EcommercePage() {
                   />
                   <button
                     type="submit"
-                    className="w-full px-4 py-2 bg-gold hover:bg-gold-light text-navy font-bold text-xs rounded-xl flex items-center justify-center gap-1.5"
+                    disabled
+                    className="w-full px-4 py-2 bg-white/5 border border-ivory/10 text-ivory/35 font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-not-allowed"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Guardar integración
+                    <Plus className="w-3.5 h-3.5" /> Guardar integración · Próximamente
                   </button>
                 </form>
 

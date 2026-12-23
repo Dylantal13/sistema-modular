@@ -2,18 +2,17 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { checkFeature } from '../middleware/feature.middleware';
 import { prisma } from '../lib/prisma';
 import { generateExpiryAlerts, EXPIRY_WINDOWS } from '../services/expiry-cron';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
+router.use(checkFeature('hasExpiry'));
 
 router.get('/dashboard', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
-
-    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
-    if (!sub?.hasExpiry) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const today = new Date();
     const counts: Record<string, number> = {};

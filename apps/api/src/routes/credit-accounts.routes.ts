@@ -7,7 +7,7 @@ import { checkFeature } from '../middleware/feature.middleware';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
-router.use(checkFeature('hasCRM'));
+router.use(checkFeature('hasCreditAccount'));
 
 // GET /api/credit-accounts — listar cuentas corrientes con saldo
 router.get('/', async (req: Request, res: Response) => {
@@ -62,6 +62,12 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const { clientId, limit } = createAccountSchema.parse(req.body);
+    const client = await prisma.client.findFirst({
+      where: { id: clientId, tenantId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!client) { res.status(404).json({ error: 'Cliente no encontrado' }); return; }
+
     const existing = await prisma.creditAccount.findUnique({ where: { clientId } });
     if (existing) { res.status(400).json({ error: 'El cliente ya tiene cuenta corriente' }); return; }
 
@@ -89,6 +95,14 @@ router.post('/:clientId/charge', requireAdmin, async (req: Request, res: Respons
     const { amount, saleId, description } = chargeSchema.parse(req.body);
 
     const movement = await prisma.$transaction(async (tx) => {
+      const client = await tx.client.findFirst({ where: { id: clientId, tenantId, deletedAt: null }, select: { id: true } });
+      if (!client) throw new Error('CLIENTE_NO_ENCONTRADO');
+
+      if (saleId) {
+        const sale = await tx.sale.findFirst({ where: { id: saleId, tenantId, deletedAt: null }, select: { id: true } });
+        if (!sale) throw new Error('VENTA_NO_ENCONTRADA');
+      }
+
       const account = await tx.creditAccount.findFirst({ where: { clientId, tenantId } });
       if (!account) throw new Error('CUENTA_NO_ENCONTRADA');
 
@@ -107,6 +121,8 @@ router.post('/:clientId/charge', requireAdmin, async (req: Request, res: Respons
     res.status(201).json(movement);
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
+    if (err instanceof Error && err.message === 'CLIENTE_NO_ENCONTRADO') { res.status(404).json({ error: 'Cliente no encontrado' }); return; }
+    if (err instanceof Error && err.message === 'VENTA_NO_ENCONTRADA') { res.status(404).json({ error: 'Venta no encontrada' }); return; }
     if (err instanceof Error && err.message === 'CUENTA_NO_ENCONTRADA') { res.status(404).json({ error: 'Cuenta no encontrada' }); return; }
     if (err instanceof Error && err.message === 'EXCEDE_LIMITE') { res.status(400).json({ error: 'Excede el límite de crédito' }); return; }
     console.error(err); res.status(500).json({ error: 'Error interno' });

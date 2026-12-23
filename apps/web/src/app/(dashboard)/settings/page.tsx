@@ -11,6 +11,7 @@ import {
   Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer, Clock, MonitorSmartphone, Award,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useUiMode, type UiMode } from '@/context/UiModeContext';
@@ -23,6 +24,7 @@ import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
 import BusinessHoursCard from '@/components/settings/BusinessHoursCard';
 import TenantBackupCard from '@/components/settings/TenantBackupCard';
 import WalletsCard from '@/components/settings/WalletsCard';
+import PricingRulesCard from '@/components/settings/PricingRulesCard';
 import DeliveryConfigCard from '@/components/settings/DeliveryConfigCard';
 import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
 import LinkedDevicesCard from '@/components/settings/LinkedDevicesCard';
@@ -140,7 +142,7 @@ export default function SettingsPage() {
   const [accountTab, setAccountTab] = useState<'store' | 'profile'>('store');
   const [openModuleGroups, setOpenModuleGroups] = useState<Record<string, boolean>>({});
   const [activeSection, setActiveSection] = useState<
-    null | 'account' | 'business' | 'hours' | 'colors' | 'modules' | 'pos_features' | 'hardware' | 'plan' | 'devices' | 'integrations' | 'wallets'
+    null | 'account' | 'business' | 'hours' | 'colors' | 'modules' | 'pos_features' | 'hardware' | 'plan' | 'devices' | 'integrations' | 'wallets' | 'pricing-rules'
   >(null);
   const [showSetupWizard, setShowSetupWizard] = useState(false);
   const [wizardInitialStep, setWizardInitialStep] = useState<WizardStepId | undefined>(undefined);
@@ -161,6 +163,7 @@ export default function SettingsPage() {
       else if (target === 'modulos' || target === 'modules') setActiveSection('modules');
       else if (target === 'integraciones' || target === 'integrations') setActiveSection('integrations');
       else if (target === 'billeteras' || target === 'wallets' || target === 'pagos') setActiveSection('wallets');
+    else if (target === 'pricing-rules' || target === 'precios' || target === 'cuotas') setActiveSection('pricing-rules');
       else if (target === 'mi-cuenta' || target === 'account') {
         setAccountTab(tabOverride ?? 'profile');
         setActiveSection('account');
@@ -695,7 +698,7 @@ export default function SettingsPage() {
   };
 
   const handleDeleteAfip = async () => {
-    if (!confirm('\u00bfEliminás la configuración AFIP? Los comprobantes quedarán en modo simulación.')) return;
+    if (!(await confirmDialog({ title: 'Eliminar configuración AFIP', message: '¿Eliminás la configuración AFIP? Los comprobantes quedarán en modo simulación.', confirmLabel: 'Eliminar' }))) return;
     setAfipLoading(true);
     try {
       await api.delete('/afip/config');
@@ -961,6 +964,15 @@ export default function SettingsPage() {
       desc: 'Mercado Pago, Nave / MODO, Ualá Bis, Getnet, Payway y Transferencia Bancaria.',
       icon: CreditCard,
       badge: 'Multi-cuenta',
+      visible: user?.role === 'ADMIN' && subscription?.plan !== 'MENU_ONLY',
+    },
+    {
+      id: 'pricing-rules' as const,
+      group: 'plan' as SettingsGroupKey,
+      title: 'Precios, Cuotas y Recargos',
+      desc: 'Listas de precios, descuentos/recargos por medio de pago y planes de cuotas.',
+      icon: Percent,
+      badge: 'POS y Web',
       visible: user?.role === 'ADMIN' && subscription?.plan !== 'MENU_ONLY',
     },
     {
@@ -2110,6 +2122,10 @@ export default function SettingsPage() {
 
       {activeSection === 'wallets' && user?.role === 'ADMIN' && subscription?.plan !== 'MENU_ONLY' && (
         <WalletsCard />
+      )}
+
+      {activeSection === 'pricing-rules' && user?.role === 'ADMIN' && subscription?.plan !== 'MENU_ONLY' && (
+        <PricingRulesCard />
       )}
 
       {/* ── WhatsApp Config & Bot de Pedidos (admin only) ───────────────── */}

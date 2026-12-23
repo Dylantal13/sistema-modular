@@ -1,5 +1,7 @@
 'use client';
 
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
+
 import { useState, useMemo } from 'react';
 import {
   X, Plus, ChefHat, Receipt, ArrowLeftRight,
@@ -115,7 +117,7 @@ export default function TableSessionDrawer({
 
   const handleVoidItem = async (itemId: string, name: string) => {
     if (!session) return;
-    if (!confirm(`¿Anular "${name}" de la comanda?`)) return;
+    if (!(await confirmDialog({ title: 'Anular ítem de comanda', message: `¿Anular "${name}" de la comanda?`, confirmLabel: 'Anular' }))) return;
     setBusy(true);
     try {
       await api.patch(`/tables/sessions/${session.id}/items/${itemId}`, { voidItem: true });

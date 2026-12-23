@@ -1,5 +1,7 @@
 'use client';
 
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
+
 import { useEffect, useState, useCallback } from 'react';
 import {
   CreditCard, Plus, ExternalLink, Trash2, Check, X, Loader2, Landmark, Power,
@@ -147,7 +149,7 @@ export default function WalletsPage() {
   };
 
   const handleDelete = async (acc: WalletAccountItem) => {
-    if (!confirm(`¿Eliminar la cuenta "${acc.label}"?`)) return;
+    if (!(await confirmDialog({ title: 'Eliminar cuenta', message: `¿Eliminar la cuenta "${acc.label}"?`, confirmLabel: 'Eliminar' }))) return;
     setBusyId(acc.id);
     try {
       await api.delete(`/wallets/${acc.id}`);
@@ -293,33 +295,47 @@ export default function WalletsPage() {
                 )}
 
                 {/* Acciones */}
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  {p.supportsOAuth ? (
-                    <button
-                      type="button"
-                      disabled={busyId === `oauth:${p.key}`}
-                      onClick={() => handleOAuthLogin(p)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold text-navy text-xs font-semibold hover:opacity-90 disabled:opacity-50"
-                    >
-                      {busyId === `oauth:${p.key}` ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                {(() => {
+                  const isProviderEnabled = p.key === 'MERCADO_PAGO' || p.key === 'BANK_TRANSFER';
+                  return (
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      {p.supportsOAuth ? (
+                        <button
+                          type="button"
+                          disabled={!isProviderEnabled || busyId === `oauth:${p.key}`}
+                          onClick={() => isProviderEnabled && handleOAuthLogin(p)}
+                          className={
+                            isProviderEnabled
+                              ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold text-navy text-xs font-semibold hover:opacity-90 disabled:opacity-50'
+                              : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-ivory/10 text-ivory/35 text-xs font-medium cursor-not-allowed'
+                          }
+                        >
+                          {busyId === `oauth:${p.key}` ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          )}
+                          {isProviderEnabled ? `Iniciar sesión en ${p.name}` : 'Próximamente'}
+                        </button>
                       ) : (
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span className="text-[11px] text-ivory/40">Sin comisión bancaria</span>
                       )}
-                      Iniciar sesión en {p.name}
-                    </button>
-                  ) : (
-                    <span className="text-[11px] text-ivory/40">Sin comisión bancaria</span>
-                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => openAddModal(p)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-medium text-ivory/80"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Agregar cuenta
-                  </button>
-                </div>
+                      <button
+                        type="button"
+                        disabled={!isProviderEnabled}
+                        onClick={() => isProviderEnabled && openAddModal(p)}
+                        className={
+                          isProviderEnabled
+                            ? 'inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-medium text-ivory/80'
+                            : 'inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/[0.03] border border-ivory/10 text-xs font-medium text-ivory/30 cursor-not-allowed'
+                        }
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Agregar cuenta
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}

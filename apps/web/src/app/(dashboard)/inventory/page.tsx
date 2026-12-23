@@ -4,6 +4,9 @@ import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import BarcodeLabelsModal from '@/components/inventory/BarcodeLabelsModal';
+import ShrinkageModal from '@/components/inventory/ShrinkageModal';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { resolveDomainLabels } from '@/lib/business-profiles';
@@ -148,6 +151,8 @@ export default function InventoryPage() {
   // ── Modal state ───────────────────────────────────────────────────────
   const [modalOpen,  setModalOpen]  = useState(false);
   const [priceListsModalOpen, setPriceListsModalOpen] = useState(false);
+  const [labelsModalOpen, setLabelsModalOpen] = useState(false);
+  const [shrinkageModalOpen, setShrinkageModalOpen] = useState(false);
   const [priceLists, setPriceLists] = useState<PriceListItem[]>([]);
   const [suppliers,  setSuppliers]  = useState<SupplierOption[]>([]);
   const [editTarget, setEditTarget] = useState<Product | null>(null);
@@ -244,7 +249,7 @@ export default function InventoryPage() {
   };
 
   const handleDeleteCategory = async (c: Category) => {
-    if (!confirm(`¿Eliminar la categoría "${c.name}"?`)) return;
+    if (!(await confirmDialog({ title: 'Eliminar categoría', message: `¿Eliminar la categoría "${c.name}"?`, confirmLabel: 'Eliminar' }))) return;
     const prevCategories = categories;
     const prevCatFilter = catFilter;
     // Actualización optimista inmediata (0 ms)
@@ -603,6 +608,14 @@ export default function InventoryPage() {
                 className="flex items-center gap-1.5 text-xs font-medium text-ivory/60 hover:text-ivory bg-white/5 hover:bg-white/8 border border-gold/10 px-3 py-2 rounded-xl transition-colors">
                 <Upload className="w-3.5 h-3.5" />
                 Importar Excel
+              </button>
+              <button onClick={() => setLabelsModalOpen(true)}
+                className="flex items-center gap-1.5 text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/15 px-3 py-2 rounded-xl transition-colors">
+                <Tag className="w-3.5 h-3.5 text-gold" /> Etiquetas
+              </button>
+              <button onClick={() => setShrinkageModalOpen(true)}
+                className="flex items-center gap-1.5 text-xs font-medium text-amber-300/85 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/25 px-3 py-2 rounded-xl transition-colors">
+                <AlertTriangle className="w-3.5 h-3.5" /> Merma
               </button>
               <button onClick={() => setPriceListsModalOpen(true)}
                 className="flex items-center gap-1.5 text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/15 px-3 py-2 rounded-xl transition-colors">
@@ -1019,6 +1032,22 @@ export default function InventoryPage() {
             </div>
           </div>
         </div>
+      )}
+      {labelsModalOpen && (
+        <BarcodeLabelsModal
+          open={labelsModalOpen}
+          products={products}
+          tenantName={tenant?.name}
+          onClose={() => setLabelsModalOpen(false)}
+        />
+      )}
+      {shrinkageModalOpen && (
+        <ShrinkageModal
+          open={shrinkageModalOpen}
+          products={products}
+          onClose={() => setShrinkageModalOpen(false)}
+          onSaved={() => load(page, search, catFilter, supplyTab)}
+        />
       )}
       {importModalOpen && (
         <SmartExcelImportModal

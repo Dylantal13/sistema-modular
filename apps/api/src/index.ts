@@ -1,5 +1,6 @@
 import { config as dotenvConfig } from 'dotenv';
 import { resolve } from 'path';
+import { randomUUID } from 'crypto';
 dotenvConfig({ path: resolve(__dirname, '../../../.env') });
 import express from 'express';
 import cors from 'cors';
@@ -54,6 +55,8 @@ import shippingRoutes from './routes/shipping.routes';
 import priceListsRoutes from './routes/price-lists.routes';
 import vouchersRoutes from './routes/vouchers.routes';
 import walletsRoutes from './routes/wallets.routes';
+import pricingRulesRoutes from './routes/pricing-rules.routes';
+import shrinkageRoutes from './routes/shrinkage.routes';
 import { prisma } from './lib/prisma';
 import { authenticate } from './middleware/auth';
 import { gzipCompression } from './middleware/compression';
@@ -63,15 +66,20 @@ import { processBillingQueue } from './services/billing-queue.service';
 import { runExpiryCheck } from './services/expiry-cron';
 import { runAutoCashCheck } from './services/auto-cash-cron';
 import { runHourlyCurrencySync } from './lib/currency-rates';
+import { runAppointmentReminderCheck } from './services/appointment-reminder-cron';
 import { notifyCriticalError } from './services/health-alerts.service';
 
 // ── Global error handlers (prevent silent crashes in production) ─────────────
 process.on('uncaughtException', (err) => {
   console.error('💥 [UNCAUGHT EXCEPTION]', err);
-  process.exit(1);
+  void notifyCriticalError('process:uncaughtException', `Uncaught Exception: ${err.message}`, err.stack);
+  setTimeout(() => process.exit(1), 400).unref();
 });
 process.on('unhandledRejection', (reason) => {
   console.error('💥 [UNHANDLED REJECTION]', reason);
+  const msg = reason instanceof Error ? reason.message : String(reason);
+  const stack = reason instanceof Error ? reason.stack : undefined;
+  void notifyCriticalError('process:unhandledRejection', `Unhandled Rejection: ${msg}`, stack);
 });
 
 // ── Env validation ───────────────────────────────────────────────────────────────────────
@@ -106,7 +114,13 @@ app.use(helmet({
   frameguard: { action: 'deny' },
   noSniff: true,
 }));
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
+  const incomingId = req.headers['x-request-id'];
+  const requestId = typeof incomingId === 'string' && incomingId.trim().length > 0
+    ? incomingId.trim().slice(0, 64)
+    : randomUUID();
+  (req as any).requestId = requestId;
+  res.setHeader('X-Request-Id', requestId);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -212,7 +226,9 @@ app.use('/api/loyalty',      loyaltyRoutes);
 app.use('/api/shipping',     shippingRoutes);
 app.use('/api/price-lists',  priceListsRoutes);
 app.use('/api/vouchers',     vouchersRoutes);
-app.use('/api/wallets',      walletsRoutes);
+app.use('/api/wallets',       walletsRoutes);
+app.use('/api/pricing-rules', pricingRulesRoutes);
+app.use('/api/shrinkage',     shrinkageRoutes);
 
 // ── 404 handler ────────────────────────────────────────────────────────────
 app.use((_req, res) => {
@@ -220,27 +236,29 @@ app.use((_req, res) => {
 });
 
 // ── Global JSON Error Handler (evita HTML/stack traces en producción) ─────
-app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const requestId = (req as any).requestId as string | undefined;
   if (err?.message?.startsWith('Origen no permitido por CORS')) {
-    res.status(403).json({ error: 'Origen no permitido por CORS' });
+    res.status(403).json({ error: 'Origen no permitido por CORS', requestId });
     return;
   }
   if (err?.type === 'entity.too.large') {
-    res.status(413).json({ error: 'El archivo o payload excede el tamaño máximo permitido' });
+    res.status(413).json({ error: 'El archivo o payload excede el tamaño máximo permitido', requestId });
     return;
   }
   if (err instanceof SyntaxError && 'body' in err) {
-    res.status(400).json({ error: 'JSON malformado en la solicitud' });
+    res.status(400).json({ error: 'JSON malformado en la solicitud', requestId });
     return;
   }
-  console.error('[Unhandled Error]', err);
+  console.error(`[Unhandled Error] reqId=${requestId ?? '-'} tenant=${req.user?.tenantId ?? '-'}`, err);
   void notifyCriticalError(
     `http500:${err?.name || 'Error'}:${String(err?.message || '').slice(0, 60)}`,
-    `Error 500 no controlado: ${err?.message || 'Error interno'}`,
+    `Error 500 [${requestId ?? '-'}] (${req.method} ${req.originalUrl}): ${err?.message || 'Error interno'}`,
     err?.stack,
   );
   res.status(500).json({
     error: 'Error interno del servidor',
+    requestId,
     ...(process.env.NODE_ENV !== 'production' ? { details: err?.message } : {}),
   });
 });
@@ -301,6 +319,14 @@ async function start() {
       intervals.push(setInterval(() => {
         runHourlyCurrencySync().catch((err) => console.error('[CurrencyCron] Error:', err));
       }, 60 * 60 * 1000));
+
+      // Recordatorios automáticos de turnos 24h antes vía WhatsApp (cada 30 min)
+      setTimeout(() => {
+        runAppointmentReminderCheck().catch((err) => console.error('[ApptReminderCron] Error:', err));
+      }, 45 * 1000);
+      intervals.push(setInterval(() => {
+        runAppointmentReminderCheck().catch((err) => console.error('[ApptReminderCron] Error:', err));
+      }, 30 * 60 * 1000));
     });
 
     const shutdown = async (signal: string) => {

@@ -14,7 +14,7 @@ export interface TourStep {
 
 const WELCOME_TOUR: TourStep[] = [
   {
-    title: 'Bienvenido a Sistema Modular',
+    title: 'Bienvenido a Prisma POS',
     description:
       'La plataforma se adapta a tu rubro mediante plantillas (Presets): Gastronomía Carta-céntrica, Comercio/Retail, Servicios/Turnos o Híbrido, siempre editables sin perder datos.',
     tip: 'Podés volver a abrir esta guía o el tutorial específico de cualquier pantalla cuando quieras desde el botón ? en la barra superior.',

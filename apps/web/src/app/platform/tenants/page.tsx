@@ -1,5 +1,7 @@
 'use client';
 
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
+
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -212,7 +214,12 @@ export default function PlatformTenantsPage() {
   };
 
   const handleSeedDemos = async () => {
-    if (!confirm('¿Generar o re-sincronizar las 12 cuentas DEMO por rubro (Panadería, Ferretería, Almacén, Supermercado, Cotillón, Corralón, Resto-Bar, Gimnasio, Barbería, Kiosco, Pet Shop e Indumentaria)? Se actualizan sus planes y módulos recomendados.')) return;
+    if (!(await confirmDialog({
+      title: 'Sincronizar cuentas DEMO',
+      message: '¿Generar o re-sincronizar las 12 cuentas DEMO por rubro (Panadería, Ferretería, Almacén, Supermercado, Cotillón, Corralón, Resto-Bar, Gimnasio, Barbería, Kiosco, Pet Shop e Indumentaria)? Se actualizan sus planes y módulos recomendados.',
+      confirmLabel: 'Sincronizar',
+      variant: 'default',
+    }))) return;
     setSeedingDemos(true);
     try {
       const { data } = await platformApi.post('/platform/seed-demos');

@@ -301,7 +301,7 @@ function buildCarrierTrackUrl(carrier: string | null | undefined, code: string |
  * Envía un aviso automático por WhatsApp al cliente cuando cambia el estado de su pedido
  * (solo si el cliente dejó su WhatsApp y el comercio tiene el bot conectado).
  */
-function notifyCustomerOrderStatus(
+async function notifyCustomerOrderStatus(
   tenant: { id: string; name: string; address?: string | null; businessProfile?: string | null },
   order: {
     orderNumber: number;
@@ -313,9 +313,9 @@ function notifyCustomerOrderStatus(
     trackingNumber?: string | null;
   },
   nextStatus: string,
-) {
+): Promise<{ attempted: boolean; sent: boolean; error?: string }> {
   const digits = (order.customerPhone ?? '').replace(/\D/g, '');
-  if (digits.length < 8) return;
+  if (digits.length < 8) return { attempted: false, sent: false };
   const isStore = tenant.businessProfile && tenant.businessProfile !== 'GASTRONOMY';
 
   let msg = '';
@@ -355,16 +355,18 @@ function notifyCustomerOrderStatus(
     msg = `❌ *Tu pedido #${order.orderNumber} en ${tenant.name} fue cancelado.*\nSi tenés alguna duda, escribinos por este medio.`;
   }
 
-  if (!msg) return;
-  sendWhatsAppMessage(tenant.id, digits, msg)
-    .then((res) => {
-      if (!res.success) {
-        console.warn(`[Menu WA] No se pudo avisar al cliente ${digits} (pedido #${order.orderNumber}, estado ${nextStatus}): ${res.error}`);
-      }
-    })
-    .catch((err) => {
-      console.warn(`[Menu WA] Error enviando aviso a ${digits}:`, err);
-    });
+  if (!msg) return { attempted: false, sent: false };
+  try {
+    const res = await sendWhatsAppMessage(tenant.id, digits, msg);
+    if (!res.success) {
+      console.warn(`[Menu WA] No se pudo avisar al cliente ${digits} (pedido #${order.orderNumber}, estado ${nextStatus}): ${res.error}`);
+      return { attempted: true, sent: false, error: res.error };
+    }
+    return { attempted: true, sent: true };
+  } catch (err) {
+    console.warn(`[Menu WA] Error enviando aviso a ${digits}:`, err);
+    return { attempted: true, sent: false, error: err instanceof Error ? err.message : 'Error de envío' };
+  }
 }
 
 const publicOrderLimiter = rateLimit({
@@ -945,7 +947,7 @@ router.post('/public/claim/:token', publicClaimLimiter, async (req: Request, res
       where: { claimToken: req.params.token },
       include: {
         tenant: {
-          select: { id: true, name: true, address: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+          select: { id: true, name: true, address: true, businessProfile: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
         },
       },
     });
@@ -1008,7 +1010,7 @@ router.post('/public/claim/:token', publicClaimLimiter, async (req: Request, res
 });
 
 // PATCH /api/menu/public/claim/:token/status — Marcar Listo o Entregado desde el celular
-router.patch('/public/claim/:token/status', async (req: Request, res: Response) => {
+router.patch('/public/claim/:token/status', publicClaimLimiter, async (req: Request, res: Response) => {
   try {
     const { status } = z.object({
       status: z.enum(['READY', 'DELIVERED']),
@@ -1018,7 +1020,7 @@ router.patch('/public/claim/:token/status', async (req: Request, res: Response) 
       where: { claimToken: req.params.token },
       include: {
         tenant: {
-          select: { id: true, name: true, address: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
+          select: { id: true, name: true, address: true, businessProfile: true, orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true },
         },
       },
     });
@@ -1812,14 +1814,20 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
       return updatedRow;
     });
 
+    let whatsappNotification: { attempted: boolean; sent: boolean; error?: string } = { attempted: false, sent: false };
     if (existing.status !== status) {
-      notifyCustomerOrderStatus(existing.tenant, existing, status);
+      whatsappNotification = await Promise.race([
+        notifyCustomerOrderStatus(existing.tenant, existing, status),
+        new Promise<{ attempted: boolean; sent: boolean; error?: string }>((resolve) =>
+          setTimeout(() => resolve({ attempted: true, sent: false, error: 'Tiempo de espera agotado enviando WhatsApp' }), 6500),
+        ),
+      ]);
     }
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: updated.id });
     if (status === 'CANCELLED') {
       realtimeBus.publish(tenantId, 'menu:updated', { entityId: updated.id });
     }
-    res.json(updated);
+    res.json({ ...updated, whatsappNotification });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Estado inválido' }); return; }
     console.error('[Menu status PATCH]', err);
@@ -1964,6 +1972,83 @@ router.post('/orders/:id/convert-sale', async (req: Request, res: Response) => {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
     console.error('[Menu convert-sale]', err);
     res.status(500).json({ error: 'Error al cobrar el pedido' });
+  }
+});
+
+// ── POST /api/menu/webhooks/delivery/:provider — Hub Delivery (PedidosYa / Rappi) ──
+const deliveryWebhookSchema = z.object({
+  tenantSlug: z.string().trim().min(1),
+  externalOrderId: z.string().trim().min(1).max(80),
+  customerName: z.string().trim().min(1).max(100),
+  customerPhone: z.string().trim().max(40).optional(),
+  deliveryAddress: z.string().trim().max(240).optional(),
+  total: z.number().nonnegative(),
+  notes: z.string().trim().max(400).optional(),
+  items: z.array(z.object({
+    name: z.string().trim().min(1).max(120),
+    quantity: z.number().int().positive(),
+    unitPrice: z.number().nonnegative(),
+  })).min(1),
+});
+
+router.post('/webhooks/delivery/:provider', async (req: Request, res: Response) => {
+  try {
+    const provider = String(req.params.provider || '').toLowerCase();
+    if (provider !== 'pedidosya' && provider !== 'rappi') {
+      res.status(400).json({ error: 'Proveedor no soportado (pedidosya | rappi)' });
+      return;
+    }
+
+    const expectedSecret = (process.env.DELIVERY_HUB_WEBHOOK_SECRET || '').trim();
+    const receivedSecret = String(req.headers['x-delivery-secret'] || '').trim();
+    if (!expectedSecret || receivedSecret !== expectedSecret) {
+      res.status(401).json({ error: 'Firma o secreto de webhook inválido' });
+      return;
+    }
+
+    const data = deliveryWebhookSchema.parse(req.body);
+    const tenant = await prisma.tenant.findFirst({
+      where: { slug: data.tenantSlug, isActive: true },
+      select: { id: true },
+    });
+    if (!tenant) { res.status(404).json({ error: 'Comercio no encontrado' }); return; }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const lastOrder = await prisma.menuOrder.findFirst({
+      where: { tenantId: tenant.id, createdAt: { gte: today } },
+      orderBy: { orderNumber: 'desc' },
+      select: { orderNumber: true },
+    });
+    const orderNumber = (lastOrder?.orderNumber ?? 0) + 1;
+    const providerLabel = provider === 'pedidosya' ? 'PedidosYa' : 'Rappi';
+
+    const created = await prisma.menuOrder.create({
+      data: {
+        tenantId: tenant.id,
+        orderNumber,
+        orderType: 'DELIVERY',
+        customerName: data.customerName,
+        customerPhone: data.customerPhone || null,
+        deliveryAddress: data.deliveryAddress || null,
+        status: 'PENDING',
+        items: data.items.map((it) => ({
+          name: it.name,
+          quantity: it.quantity,
+          unitPrice: it.unitPrice,
+          subtotal: Math.round(it.quantity * it.unitPrice * 100) / 100,
+        })),
+        total: data.total,
+        notes: `[${providerLabel} #${data.externalOrderId}]${data.notes ? ` · ${data.notes}` : ''}`,
+      },
+    });
+
+    realtimeBus.publish(tenant.id, 'kds:updated', { entityId: created.id });
+    res.status(201).json({ ok: true, id: created.id, orderNumber });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Payload inválido' }); return; }
+    console.error('[DeliveryHub Webhook]', err);
+    res.status(500).json({ error: 'Error procesando pedido de delivery' });
   }
 });
 

@@ -221,33 +221,49 @@ export async function getOrCreateConnection(tenantId: string): Promise<{
 }
 
 /**
- * Normaliza un número de teléfono (con soporte especial para celulares de Argentina:
- * 1155551234, 011 15 5555-1234, 541155551234, +54 9 11 5555-1234, etc.)
+ * Normaliza un número de teléfono (con soporte completo para celulares de Argentina,
+ * incluso cuando el formulario antepone +54 / 549 y el cliente escribió 0 o 15:
+ * 1155551234, 011 15 5555-1234, 540111555551234, 5490341156123456, +54 9 11 5555-1234, etc.)
  * y resuelve el JID real en WhatsApp mediante `sock.onWhatsApp`.
  */
 async function resolveWhatsAppJid(sock: WASocket, rawPhone: string): Promise<string> {
   let digits = rawPhone.replace(/\D/g, '');
   if (digits.startsWith('00')) digits = digits.slice(2);
-  if (digits.startsWith('0') && digits.length >= 10 && digits.length <= 13) {
-    digits = digits.slice(1);
-  }
 
-  // Quitar "15" intermedio típico de Argentina (ej: 11 15 55551234 -> 1155551234)
-  if (!digits.startsWith('54') && digits.length === 12) {
-    if (digits.startsWith('1115')) digits = '11' + digits.slice(4);
-    else if (digits.slice(3, 5) === '15') digits = digits.slice(0, 3) + digits.slice(5);
-    else if (digits.slice(4, 6) === '15') digits = digits.slice(0, 4) + digits.slice(6);
+  // Detectar si viene con prefijo argentino 54 / 549 y limpiar 0 y 15 internos
+  const stripArLocal = (local: string): string => {
+    let s = local;
+    if (s.startsWith('0') && s.length >= 10) s = s.slice(1);
+    if (s.length === 12) {
+      if (s.startsWith('1115')) s = '11' + s.slice(4);
+      else if (s.slice(3, 5) === '15') s = s.slice(0, 3) + s.slice(5);
+      else if (s.slice(4, 6) === '15') s = s.slice(0, 4) + s.slice(6);
+    }
+    return s;
+  };
+
+  let isArgentina = false;
+  if (digits.startsWith('549') && digits.length >= 12) {
+    digits = stripArLocal(digits.slice(3));
+    isArgentina = true;
+  } else if (digits.startsWith('54') && digits.length >= 11) {
+    digits = stripArLocal(digits.slice(2));
+    isArgentina = true;
+  } else if (digits.length >= 10 && digits.length <= 13) {
+    const cleaned = stripArLocal(digits);
+    if (cleaned.length === 10) {
+      digits = cleaned;
+      isArgentina = true;
+    }
   }
 
   const candidates: string[] = [];
-  if (digits.length === 10) {
-    // Número argentino sin código de país (ej. 1155551234)
+  if (isArgentina && digits.length === 10) {
     candidates.push(`549${digits}`, `54${digits}`);
-  } else if (digits.startsWith('54') && !digits.startsWith('549') && digits.length === 12) {
-    // 54 + 10 dígitos sin el 9 móvil
-    candidates.push(`549${digits.slice(2)}`, digits);
   } else if (digits.startsWith('549') && digits.length === 13) {
     candidates.push(digits, `54${digits.slice(3)}`);
+  } else if (digits.startsWith('54') && !digits.startsWith('549') && digits.length === 12) {
+    candidates.push(`549${digits.slice(2)}`, digits);
   } else {
     candidates.push(digits);
   }
@@ -263,6 +279,17 @@ async function resolveWhatsAppJid(sock: WASocket, rawPhone: string): Promise<str
   return `${candidates[0]}@s.whatsapp.net`;
 }
 
+async function waitForConnectedSession(session: TenantSession, maxWaitMs = 5000): Promise<boolean> {
+  if (session.sock && session.status === 'connected') return true;
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 300));
+    if (session.sock && session.status === 'connected') return true;
+    if (session.status === 'disconnected' || session.status === 'qr_pending') return false;
+  }
+  return Boolean(session.sock && session.status === 'connected');
+}
+
 export async function sendWhatsAppMessage(
   tenantId: string,
   to: string,
@@ -271,20 +298,32 @@ export async function sendWhatsAppMessage(
   const session = getSession(tenantId);
 
   if (!session.sock || session.status !== 'connected') {
-    const result = await getOrCreateConnection(tenantId);
-    if (result.status !== 'connected') {
+    if (session.status === 'connecting') {
+      await waitForConnectedSession(session, 5000);
+    } else if (hasSavedWhatsAppCredentials(tenantId)) {
+      await getOrCreateConnection(tenantId);
+      await waitForConnectedSession(session, 5000);
+    }
+    if (!session.sock || session.status !== 'connected') {
       return { success: false, error: 'WhatsApp no está conectado. Escaneá el QR primero.' };
     }
   }
 
-  try {
-    const jid = await resolveWhatsAppJid(session.sock!, to);
-    await session.sock!.sendMessage(jid, { text: message });
-    return { success: true };
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : 'Error al enviar mensaje';
-    return { success: false, error: errorMsg };
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const jid = await resolveWhatsAppJid(session.sock!, to);
+      await session.sock!.sendMessage(jid, { text: message });
+      return { success: true };
+    } catch (err: unknown) {
+      if (attempt === 1) {
+        await new Promise((r) => setTimeout(r, 1200));
+        continue;
+      }
+      const errorMsg = err instanceof Error ? err.message : 'Error al enviar mensaje';
+      return { success: false, error: errorMsg };
+    }
   }
+  return { success: false, error: 'No se pudo enviar el mensaje' };
 }
 
 export async function sendWhatsAppPdf(

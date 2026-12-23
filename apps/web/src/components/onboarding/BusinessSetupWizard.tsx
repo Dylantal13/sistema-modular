@@ -64,7 +64,7 @@ const PROFILE_OPTIONS: {
     label: 'Restaurante / Gastronomía',
     tag: 'GASTRONOMÍA',
     desc: 'Restaurantes, bares, cafés, pizzerías, rotiserías o heladerías.',
-    bullets: ['Carta Digital QR y Pedidos Online', 'Mapa de Mesas y Monitor Cocina (KDS)', 'Recetas, escandallos y modificadores'],
+    bullets: ['Carta Digital QR y Pedidos Online', 'Mapa de Mesas y Monitor de Cocina', 'Recetas, escandallos y modificadores'],
   },
   {
     key: 'RETAIL',
@@ -86,20 +86,37 @@ const TOGGLEABLE_MODULES: ModuleDef[] = [
   { key: 'hasPOS', label: 'Punto de Venta (POS)', subFlag: 'hasPOS' },
   { key: 'mod:inventory', label: 'Inventario / Catálogo' },
   { key: 'hasMenu', label: 'Carta Digital QR', subFlag: 'hasMenu', onlyFor: 'GASTRONOMY' },
-  { key: 'mod:pedidos', label: 'Pedidos en Vivo (KDS)', subFlag: 'hasOnlineOrders', onlyFor: 'GASTRONOMY' },
+  { key: 'mod:pedidos', label: 'Monitor de Cocina y Pedidos', subFlag: 'hasOnlineOrders', onlyFor: 'GASTRONOMY' },
   { key: 'hasTables', label: 'Mesas y Salón', subFlag: 'hasTables', onlyFor: 'GASTRONOMY' },
   { key: 'hasEcommerce', label: 'Tienda Online', subFlag: 'hasEcommerce', onlyFor: 'RETAIL' },
   { key: 'hasAppointments', label: 'Turnos y Agenda', subFlag: 'hasAppointments', onlyFor: 'RETAIL' },
   { key: 'mod:pedidos', label: 'Pedidos de Tienda', subFlag: 'hasOnlineOrders', onlyFor: 'RETAIL' },
   { key: 'hasCashRegister', label: 'Control de Caja', subFlag: 'hasCashRegister' },
   { key: 'hasBilling', label: 'Facturación ARCA / AFIP', subFlag: 'hasBilling' },
-  { key: 'hasCRM', label: 'Clientes y Puntos (CRM)', subFlag: 'hasCRM' },
+  { key: 'hasCRM', label: 'Clientes y Puntos', subFlag: 'hasCRM' },
   { key: 'hasCreditAccount', label: 'Cuenta Corriente (Fiado)', subFlag: 'hasCreditAccount' },
   { key: 'hasSuppliers', label: 'Proveedores y Compras', subFlag: 'hasSuppliers' },
   { key: 'hasExpenses', label: 'Gastos Operativos', subFlag: 'hasExpenses' },
   { key: 'hasQuotes', label: 'Presupuestos', subFlag: 'hasQuotes', onlyFor: 'RETAIL' },
   { key: 'hasReturns', label: 'Devoluciones', subFlag: 'hasReturns' },
   { key: 'hasExpiry', label: 'Vencimientos y Lotes', subFlag: 'hasExpiry' },
+];
+
+const QUICK_RUBRO_PRESETS: Array<{
+  key: string;
+  label: string;
+  profile: WizardProfile;
+  tables?: boolean;
+  scale?: boolean;
+}> = [
+  { key: 'restaurante-bar', label: 'Restaurante / Bar', profile: 'GASTRONOMY', tables: true },
+  { key: 'panaderia-heladeria', label: 'Panadería / Heladería', profile: 'GASTRONOMY', tables: false, scale: true },
+  { key: 'almacen-kiosco', label: 'Almacén / Kiosco', profile: 'RETAIL', scale: true },
+  { key: 'ferreteria-corralon', label: 'Ferretería / Corralón', profile: 'RETAIL' },
+  { key: 'indumentaria-regaleria', label: 'Indumentaria / Regalería', profile: 'RETAIL' },
+  { key: 'peluqueria-estetica', label: 'Peluquería / Estética', profile: 'RETAIL' },
+  { key: 'gimnasio-deporte', label: 'Gimnasio / Deporte', profile: 'RETAIL' },
+  { key: 'veterinaria-petshop', label: 'Veterinaria / Pet Shop', profile: 'RETAIL' },
 ];
 
 export type StepId =
@@ -145,6 +162,7 @@ export default function BusinessSetupWizard({
       ? 'GASTRONOMY'
       : 'RETAIL';
   const [businessProfile, setBusinessProfile] = useState<WizardProfile>(initialProfile);
+  const [businessPreset, setBusinessPreset] = useState<string | null>(tenant?.businessPreset ?? null);
   const [posCatalogSource, setPosCatalogSource] = useState<'INVENTORY' | 'MENU' | 'BOTH'>(
     initialProfile === 'GASTRONOMY' ? 'MENU' : 'INVENTORY',
   );
@@ -378,6 +396,7 @@ export default function BusinessSetupWizard({
         payload.businessProfile = businessProfile;
         payload.businessPreset = null;
         payload.posCatalogSource = posCatalogSource;
+        payload.businessPreset = businessPreset;
         payload.operatesWithTables = isGastronomy ? operatesWithTables : false;
         payload.deliveryModes = isGastronomy ? deliveryModes : deliveryModes.filter((m) => m !== 'TABLE');
         payload.disabledModules = finalDisabled;
@@ -605,6 +624,38 @@ export default function BusinessSetupWizard({
                     </button>
                   );
                 })}
+              </div>
+
+              <div className="pt-2 border-t border-ivory/10 space-y-2">
+                <p className="text-[11px] font-semibold text-ivory/60">
+                  Rubro específico <span className="font-normal text-ivory/40">(opcional · preajusta tu configuración)</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_RUBRO_PRESETS.map((p) => {
+                    const selected = businessPreset === p.key;
+                    return (
+                      <button
+                        key={p.key}
+                        type="button"
+                        onClick={() => {
+                          setBusinessPreset(selected ? null : p.key);
+                          if (!selected) {
+                            applyProfileChoice(p.profile);
+                            if (p.tables !== undefined) setOperatesWithTables(p.tables);
+                            if (p.scale) setWeighingScaleEnabled(true);
+                          }
+                        }}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border transition-colors ${
+                          selected
+                            ? 'bg-gold/15 border-gold text-gold'
+                            : 'bg-navy/50 border-ivory/10 text-ivory/65 hover:border-ivory/25 hover:text-ivory'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}

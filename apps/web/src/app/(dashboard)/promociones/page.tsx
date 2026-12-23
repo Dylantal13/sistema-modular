@@ -6,6 +6,7 @@ import {
   CheckCircle2, PauseCircle, X, Search, Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -177,7 +178,7 @@ export default function PromocionesPage() {
   };
 
   const handleDelete = async (promo: Promotion) => {
-    if (!confirm(`¿Eliminar la promoción "${promo.name}"?`)) return;
+    if (!(await confirmDialog({ title: 'Eliminar promoción', message: `¿Eliminar la promoción "${promo.name}"?`, confirmLabel: 'Eliminar' }))) return;
     try {
       await api.delete(`/promotions/${promo.id}`);
       toast.success('Promoción eliminada');

@@ -927,4 +927,85 @@ router.post('/transfers', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/franchise/stock-lookup — Consulta de stock en otras sucursales de la red desde el POS
+router.get('/stock-lookup', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const q = String(req.query.q ?? '').trim();
+    if (q.length < 2) {
+      res.json({ branches: [] });
+      return;
+    }
+
+    const me = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { franchiseId: true },
+    });
+    if (!me?.franchiseId) {
+      res.json({ branches: [] });
+      return;
+    }
+
+    const siblings = await prisma.tenant.findMany({
+      where: { franchiseId: me.franchiseId, isActive: true, id: { not: tenantId } },
+      select: { id: true, name: true, phone: true, address: true },
+      orderBy: { name: 'asc' },
+    });
+    if (siblings.length === 0) {
+      res.json({ branches: [] });
+      return;
+    }
+
+    const siblingIds = siblings.map((s) => s.id);
+    const matchedProducts = await prisma.product.findMany({
+      where: {
+        tenantId: { in: siblingIds },
+        isActive: true,
+        deletedAt: null,
+        OR: [
+          { name: { contains: q, mode: 'insensitive' } },
+          { sku: { contains: q, mode: 'insensitive' } },
+          { barcode: { contains: q, mode: 'insensitive' } },
+        ],
+      },
+      select: {
+        id: true,
+        tenantId: true,
+        name: true,
+        sku: true,
+        stock: true,
+        variants: {
+          where: { isActive: true, stock: { gt: 0 } },
+          select: { id: true, name: true, stock: true },
+        },
+      },
+      take: 80,
+    });
+
+    const byTenant = new Map<string, typeof matchedProducts>();
+    for (const p of matchedProducts) {
+      const hasAvail = p.variants.length > 0 || p.stock > 0;
+      if (!hasAvail) continue;
+      const arr = byTenant.get(p.tenantId) ?? [];
+      arr.push(p);
+      byTenant.set(p.tenantId, arr);
+    }
+
+    const branches = siblings
+      .filter((s) => byTenant.has(s.id))
+      .map((s) => ({
+        branchId: s.id,
+        branchName: s.name,
+        branchPhone: s.phone,
+        branchAddress: s.address,
+        products: (byTenant.get(s.id) ?? []).map(({ tenantId: _tid, ...rest }) => rest),
+      }));
+
+    res.json({ branches });
+  } catch (err) {
+    console.error('[Franchise stock-lookup GET]', err);
+    res.status(500).json({ error: 'Error al consultar stock en otras sucursales' });
+  }
+});
+
 export default router;

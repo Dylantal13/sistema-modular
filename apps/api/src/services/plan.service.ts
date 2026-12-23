@@ -11,6 +11,17 @@ const FEATURE_FLAGS = [
 
 type FeatureFlag = typeof FEATURE_FLAGS[number];
 
+const FEATURE_CACHE_TTL_MS = 20_000;
+const tenantFeaturesCache = new Map<string, { features: Record<string, boolean>; expiresAt: number }>();
+
+export function invalidateFeatureAccessCache(tenantId?: string): void {
+  if (tenantId) {
+    tenantFeaturesCache.delete(tenantId);
+  } else {
+    tenantFeaturesCache.clear();
+  }
+}
+
 function inferPlanEnum(planName: string): 'BASIC' | 'PLUS' | 'PRO' | undefined {
   const upper = planName.toUpperCase();
   if (upper.includes('PRO') || upper.includes('PREMIUM') || upper.includes('ENTERPRISE') || upper.includes('EMPRESA')) return 'PRO';
@@ -59,6 +70,7 @@ export async function applyPlanToTenant(tenantId: string, planId: string): Promi
       },
     }),
   ]);
+  invalidateFeatureAccessCache(tenantId);
 }
 
 export async function syncAllTenantFeatures(planId: string): Promise<number> {
@@ -93,16 +105,38 @@ export async function syncAllTenantFeatures(planId: string): Promise<number> {
     count++;
   }
 
+  invalidateFeatureAccessCache();
   return count;
 }
 
 export async function validateFeatureAccess(tenantId: string, feature: string): Promise<boolean> {
+  const now = Date.now();
+  if (process.env.NODE_ENV !== 'test') {
+    const cached = tenantFeaturesCache.get(tenantId);
+    if (cached && cached.expiresAt > now) {
+      return cached.features[feature] === true;
+    }
+  }
+
   const sub = await prisma.subscription.findUnique({
     where: { tenantId },
-    select: { [feature]: true } as any,
   });
 
-  return (sub as any)?.[feature] === true;
+  if (!sub) return false;
+
+  const features: Record<string, boolean> = {};
+  for (const flag of FEATURE_FLAGS) {
+    features[flag] = (sub as any)[flag] === true;
+  }
+  if (typeof (sub as any)[feature] === 'boolean') {
+    features[feature] = (sub as any)[feature] === true;
+  }
+
+  if (process.env.NODE_ENV !== 'test') {
+    tenantFeaturesCache.set(tenantId, { features, expiresAt: now + FEATURE_CACHE_TTL_MS });
+  }
+
+  return features[feature] === true;
 }
 
 export async function getPlanNameForFeature(feature: string): Promise<string | null> {

@@ -683,3 +683,20 @@ test('FLUJO-05: Cierre/Arqueo de Caja + Bloqueo en caja cerrada + Pedido Públic
   assert.equal(Number(pubOrder.data.total), 5500);
   assert.equal(String(pubOrder.data.claimToken).length, 64); // 256 bits hex
 });
+
+test('SEC-IDOR: Cuentas Corrientes bloquea creación y cargos cross-tenant', async () => {
+  const clientB = await prisma.client.create({
+    data: { tenantId: ctx.tenantBId, name: 'Cliente Secreto Tenant B', phone: '1199887766' },
+  });
+
+  // Admin de Tenant A intenta crear cuenta corriente con clientId de Tenant B -> 404
+  const idorCreate = await req('POST', '/api/credit-accounts', {
+    token: ctx.adminAToken,
+    body: { clientId: clientB.id, limit: 50000 },
+  });
+  assert.equal(idorCreate.status, 404, `IDOR credit-accounts no bloqueado: ${JSON.stringify(idorCreate.data)}`);
+
+  // Verificar que no se creó ninguna cuenta en DB para ese cliente
+  const leaked = await prisma.creditAccount.findUnique({ where: { clientId: clientB.id } });
+  assert.equal(leaked, null);
+});

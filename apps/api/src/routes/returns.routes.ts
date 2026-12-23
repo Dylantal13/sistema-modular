@@ -3,12 +3,14 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { checkFeature } from '../middleware/feature.middleware';
 import { requirePermission } from '../lib/permissions';
 import { restoreProductStockTx } from '../lib/menu-stock';
 import { generateVoucherCode } from './vouchers.routes';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
+router.use(checkFeature('hasReturns'));
 
 const itemSchema = z.object({
   productId: z.string().cuid(),
@@ -30,8 +32,6 @@ const createSchema = z.object({
 router.get('/', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
-    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
-    if (!sub?.hasReturns) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const returns = await prisma.return.findMany({
       where: { tenantId, deletedAt: null },
@@ -50,8 +50,6 @@ router.get('/', async (req: Request, res: Response) => {
 router.post('/', requirePermission('void_item'), async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
-    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
-    if (!sub?.hasReturns) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const data = createSchema.parse(req.body);
 

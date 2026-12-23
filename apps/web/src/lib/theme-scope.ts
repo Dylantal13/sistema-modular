@@ -16,6 +16,7 @@ const DARK_ONLY_EXACT_PATHS = new Set([
   '/terminos',
   '/privacidad',
   '/offline',
+  '/visor-cliente',
   '/401',
   '/403',
 ]);

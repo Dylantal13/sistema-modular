@@ -1,5 +1,7 @@
 'use client';
 
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
+
 import { useEffect, useState } from 'react';
 import { Layers, Plus, Trash2, X, Loader2, Check } from 'lucide-react';
 import { toast } from 'sonner';
@@ -99,7 +101,7 @@ export default function PriceListsModal({ onClose, onChanged }: Props) {
   };
 
   const handleDelete = async (item: PriceListItem) => {
-    if (!confirm(`¿Eliminar la lista "${item.name}"?`)) return;
+    if (!(await confirmDialog({ title: 'Eliminar lista de precios', message: `¿Eliminar la lista "${item.name}"?`, confirmLabel: 'Eliminar' }))) return;
     try {
       await api.delete(`/price-lists/${item.id}`);
       toast.success('Lista eliminada');

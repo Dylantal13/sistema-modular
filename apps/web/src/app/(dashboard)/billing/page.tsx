@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import {
@@ -118,7 +119,7 @@ function printArcaDoc(
   meta: AfipMeta | null,
 ) {
   const w = window.open('', '_blank', 'width=860,height=1100');
-  if (!w) { alert('Habilitá los popups para imprimir.'); return; }
+  if (!w) { toast.error('Habilitá las ventanas emergentes para imprimir.'); return; }
 
   const docMap: Record<string, { letter: string; cod: string; title: string; tipoCmp: number; isC: boolean; isA: boolean; isB: boolean }> = {
     AFIP_A: { letter: 'A', cod: '01', title: 'FACTURA',         tipoCmp: 1,  isC: false, isA: true,  isB: false },
@@ -302,7 +303,7 @@ body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#000;background
 
 function buildDocWindow(sale: Sale, tenantName: string, docLabel: string, docNum: string, extraInfo?: string) {
   const w = window.open('', '_blank', 'width=680,height=900');
-  if (!w) { alert('Habilitá los popups para imprimir.'); return; }
+  if (!w) { toast.error('Habilitá las ventanas emergentes para imprimir.'); return; }
   const esc = (s: string) =>
     String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const rows = sale.items.map((it) => `
@@ -344,7 +345,7 @@ ${Number(sale.discount)>0?`<div style="text-align:right;color:#c00">Descuento: -
 <div style="text-align:right;font-size:16px;font-weight:800;margin-top:4px">TOTAL: ${fmt(sale.total)}</div>
 <div style="text-align:right;font-size:10px;color:#666">Método de pago: ${{ CASH:'Efectivo', CARD:'Tarjeta', TRANSFER:'Transferencia' }[sale.paymentMethod]}</div>
 <hr class="divider-thick">
-<div class="watermark">Documento interno — No válido como factura fiscal — Sistema Modular</div>
+<div class="watermark">Documento interno — No válido como factura fiscal — Prisma POS</div>
 <script>window.onload=function(){window.print();}<\/script></body></html>`);
   w.document.close();
 }
@@ -522,7 +523,7 @@ export default function BillingPage() {
   };
 
   const handleEmitCreditNote = async (sale: Sale, doc: SaleDocument) => {
-    if (!confirm(`¿Emitir Nota de Crédito para anular el comprobante #${String(doc.invoiceNumber ?? 0).padStart(6, '0')}?`)) return;
+    if (!(await confirmDialog({ title: 'Emitir Nota de Crédito', message: `¿Emitir Nota de Crédito para anular el comprobante #${String(doc.invoiceNumber ?? 0).padStart(6, '0')}?`, confirmLabel: 'Emitir NC' }))) return;
     try {
       const { data: updated } = await api.post<Sale & { newDocument: SaleDocument & { qrUrl?: string | null }; simulated?: boolean }>(
         `/billing/credit-note/${doc.id}`,

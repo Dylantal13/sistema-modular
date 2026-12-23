@@ -7,6 +7,8 @@ import rateLimit from 'express-rate-limit';
 import { getWhatsAppStatus, isStoreWhatsappUnlocked } from '../services/whatsapp.service';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin, invalidateAuthCache } from '../middleware/auth';
+import { tenantGuard } from '../middleware/tenant.middleware';
+import { invalidateEmployeeModulesCache } from '../middleware/employee-module.middleware';
 import { validateDataUrlUpload } from '../lib/upload-validation';
 import { resolvePlanTier, PLAN_CATALOG } from '../lib/plan-catalog';
 import { BUSINESS_PROFILES, BusinessProfileKey, resolveBusinessPreset } from '../lib/business-profiles';
@@ -455,7 +457,7 @@ const updateTenantSelfSchema = z.object({
   onboardingCompleted: z.boolean().optional(),
 });
 
-router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Response) => {
+router.patch('/tenant', authenticate, tenantGuard, requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const parsed = updateTenantSelfSchema.safeParse(req.body);
@@ -703,6 +705,9 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
     }
 
     res.json({ tenant: updated });
+    if (d.employeeAllowedModules !== undefined) {
+      invalidateEmployeeModulesCache(tenantId);
+    }
   } catch (err: unknown) {
     console.error(err);
     res.status(500).json({ error: 'Error al actualizar el comercio' });
@@ -710,7 +715,7 @@ router.patch('/tenant', authenticate, requireAdmin, async (req: Request, res: Re
 });
 
 // POST /api/auth/tenant/sync-currency — Sincroniza cotización Blue/Oficial/MEP + EUR y recalcula productos en USD/EUR
-router.post('/tenant/sync-currency', authenticate, requireAdmin, async (req: Request, res: Response) => {
+router.post('/tenant/sync-currency', authenticate, tenantGuard, requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const result = await syncTenantCurrencyRates(tenantId, {

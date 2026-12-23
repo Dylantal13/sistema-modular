@@ -10,6 +10,7 @@ import { RealtimeProvider } from '@/context/RealtimeContext';
 import { UiModeProvider } from '@/context/UiModeContext';
 import { PwaProvider } from '@/context/PwaContext';
 import { IosInstallGuideModal } from '@/components/pwa/PwaInstallButton';
+import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 
 export default function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -35,8 +36,10 @@ export default function Providers({ children }: { children: ReactNode }) {
               <UiModeProvider>
                 <UndoRedoProvider>
                   <TourProvider>
-                    {children}
-                    <IosInstallGuideModal />
+                    <ConfirmProvider>
+                      {children}
+                      <IosInstallGuideModal />
+                    </ConfirmProvider>
                   </TourProvider>
                 </UndoRedoProvider>
               </UiModeProvider>
