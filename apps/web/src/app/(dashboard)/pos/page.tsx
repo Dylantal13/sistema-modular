@@ -1402,6 +1402,8 @@ export default function POSPage() {
     setCart([]);
     setDiscount('');
     setAppliedPromoIds([]);
+    setAppliedVoucher(null);
+    setVoucherInput('');
     setNotes('');
     setPaymentMethod('CASH');
     setCashReceived('');
@@ -1410,7 +1412,7 @@ export default function POSPage() {
     setLoyaltyPreview(null);
     setSaleResult(null);
     setSubmitError(null);
-    loadCatalog();   // recarga stock actualizado
+    loadCatalog(true);   // recarga stock en segundo plano sin blanquear el POS
   };
 
   // Sincronizar ticket en vivo hacia el Visor Cliente (/visor-cliente) si está habilitado

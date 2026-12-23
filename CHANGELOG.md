@@ -42,6 +42,24 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2026-12-23
+
+### `security/perf(audit-v2)` (09:05) — Auditoría y Blindaje de Módulos Nuevos (Vales, Franquicias V2, IVA Digital, Billeteras, Proveedores y Reposición)
+- **Security:**
+  - Cerrada race condition de doble gasto en canje de vales/gift-cards (`sales.routes.ts`: optimistic concurrency + `{ decrement }` atómico).
+  - Protegido `POST /api/vouchers` con `requireAdmin` y validación multi-tenant de `clientId` (cierra emisión libre por empleados e IDOR cross-tenant).
+  - Cerrados IDORs cross-tenant en `defaultSupplierId` (`auto-purchases.routes.ts`) y `purchaseId` + race condition en imputación de pagos a proveedores (`suppliers.routes.ts`).
+  - Firmado parámetro OAuth `state` con HMAC-SHA256 en billeteras no-MP (`wallets.routes.ts`), agregado `tenantGuard` en `notifications.routes.ts` y `umask 077` en `scripts/backup-postgres.sh`.
+  - Cerrado XSS en `document.write` de `printArcaDoc` y `buildDocWindow` (`billing/page.tsx`).
+- **Fixed:**
+  - Corregido `switch-branch` de Franquicias V2 en `middleware/auth.ts` usando `homeTenantId ?? tenantId` (evita `401` tras 15 s y `403` que atrapaba al admin HQ) y lock atómico de stock en transferencias entre sucursales (`franchise.routes.ts`).
+  - Corregido Libro IVA Digital (`iva-digital.service.ts`) para excluir ventas anuladas (`deletedAt: null`) y prorratear alícuotas IVA en ventas con descuentos/vales.
+  - Corregido loop de refetch que borraba ediciones al cambiar proveedor en `pedidos-auto/page.tsx`, limpieza de `appliedVoucher` en `pos/page.tsx` (`startNewSale`) y manejo de errores (`catch`) en `compras/page.tsx`.
+  - Corregido contraste WCAG AA en `WalletQrPickerModal.tsx` y agregado guard de ruta `/franquicias` en `DashboardShell.tsx`.
+- **Perf & DB:**
+  - Eliminado N+1 en `auto-purchases.routes.ts` (`saleItem.groupBy`), lazy-loading (`next/dynamic`) de `FiscalPositionPanel` e `IvaDigitalExportModal` en `/billing` (evita cargar `xlsx` ~500 KB al entrar), `document.hidden` en `OperationalHealthBanner.tsx`, `loadCatalog(true)` silencioso en POS y 2 índices compuestos aditivos (`20261223090000_perf_supplier_ap_indexes`).
+- **Archivos:** `apps/api/src/middleware/auth.ts`, `apps/api/src/routes/sales.routes.ts`, `apps/api/src/routes/vouchers.routes.ts`, `apps/api/src/routes/franchise.routes.ts`, `apps/api/src/routes/auto-purchases.routes.ts`, `apps/api/src/routes/suppliers.routes.ts`, `apps/api/src/routes/wallets.routes.ts`, `apps/api/src/routes/notifications.routes.ts`, `apps/api/src/services/iva-digital.service.ts`, `apps/api/scripts/run-integration-tests.mjs`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `apps/web/src/app/(dashboard)/pedidos-auto/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/components/layout/OperationalHealthBanner.tsx`, `apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/components/pos/WalletQrPickerModal.tsx`, `scripts/backup-postgres.sh`, `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261223090000_perf_supplier_ap_indexes/migration.sql`, `docs/AUDITORIA_ACTUAL.md`, `docs/ESTADO_PROYECTO.md`, `CHANGELOG.md`.
+
 ## 2026-12-22
 
 ### `fix(settings/modules)` (22:16) — Habilitar activar/desactivar Franquicias en Configuración → Módulos y alinear todos los módulos del Sidebar

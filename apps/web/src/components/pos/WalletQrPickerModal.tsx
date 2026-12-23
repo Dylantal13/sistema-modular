@@ -160,7 +160,7 @@ export default function WalletQrPickerModal({
               <button
                 type="button"
                 onClick={() => onConfirmWalletPayment(selected)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-navy text-xs font-bold transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
               >
                 <CheckCircle2 className="w-4 h-4" /> Confirmar cobro
               </button>

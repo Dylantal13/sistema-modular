@@ -79,8 +79,9 @@ async function isUserAndTenantActive(payload: JwtPayload): Promise<boolean> {
   if (cachedUser && cachedUser.expiresAt > now && !cachedUser.revokedBefore) {
     userActive = cachedUser.active;
   } else {
+    const userTenantId = payload.homeTenantId ?? payload.tenantId;
     const user = await prisma.user.findFirst({
-      where: { id: payload.userId, ...(payload.tenantId ? { tenantId: payload.tenantId } : {}) },
+      where: { id: payload.userId, ...(userTenantId ? { tenantId: userTenantId } : {}) },
       select: { isActive: true },
     });
     userActive = Boolean(user?.isActive);
@@ -176,10 +177,11 @@ export async function requireFranchiseAdmin(req: Request, res: Response, next: N
     next();
     return;
   }
-  if (req.user?.role === 'ADMIN' && req.user?.tenantId) {
+  if (req.user?.role === 'ADMIN' && (req.user?.homeTenantId || req.user?.tenantId)) {
     try {
+      const originTenantId = req.user.homeTenantId ?? req.user.tenantId!;
       const tenant = await prisma.tenant.findUnique({
-        where: { id: req.user.tenantId },
+        where: { id: originTenantId },
         select: { isHeadquarters: true, franchiseId: true },
       });
       // Permitir si es Casa Matriz o aún no creó franquicia (para POST /create con hasFranchise)

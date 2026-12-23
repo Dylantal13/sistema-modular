@@ -278,6 +278,17 @@ router.post('/:id/payments', requireAdmin, async (req: Request, res: Response) =
         }
       }
 
+      // Validar pertenencia de purchaseId al tenant y proveedor (evita IDOR cross-tenant)
+      if (data.purchaseId) {
+        const linkedPurchase = await tx.purchase.findFirst({
+          where: { id: data.purchaseId, tenantId, supplierId: supplier.id, deletedAt: null },
+          select: { id: true },
+        });
+        if (!linkedPurchase) {
+          throw new Error('La compra indicada no pertenece a este proveedor/comercio');
+        }
+      }
+
       const created = await tx.supplierPayment.create({
         data: {
           tenantId,
@@ -293,7 +304,7 @@ router.post('/:id/payments', requireAdmin, async (req: Request, res: Response) =
         },
       });
 
-      // Imputar pago a la compra indicada o por FIFO a las compras impagas más antiguas
+      // Imputar pago a la compra indicada o por FIFO con optimistic concurrency (evita lost-update)
       let remainingToApply = data.amount;
       const targetPurchases = data.purchaseId
         ? await tx.purchase.findMany({ where: { id: data.purchaseId, tenantId, supplierId: supplier.id, deletedAt: null } })
@@ -309,10 +320,13 @@ router.post('/:id/payments', requireAdmin, async (req: Request, res: Response) =
         const apply = Math.min(owed, remainingToApply);
         const nextPaid = Math.round((Number(pur.paidAmount || 0) + apply) * 100) / 100;
         const nextStatus = nextPaid >= Number(pur.total) - 0.01 ? 'PAID' : 'PARTIAL';
-        await tx.purchase.update({
-          where: { id: pur.id },
+        const upd = await tx.purchase.updateMany({
+          where: { id: pur.id, tenantId, paidAmount: pur.paidAmount },
           data: { paidAmount: nextPaid, paymentStatus: nextStatus },
         });
+        if (upd.count === 0) {
+          throw new Error('El saldo de la compra fue modificado concurrentemente. Reintentá el pago.');
+        }
         remainingToApply = Math.max(0, Math.round((remainingToApply - apply) * 100) / 100);
       }
 

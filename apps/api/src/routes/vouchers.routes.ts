@@ -104,11 +104,24 @@ router.get('/validate/:code', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/vouchers — Emitir nueva Gift Card o Vale manual
-router.post('/', async (req: Request, res: Response) => {
+// POST /api/vouchers — Emitir nueva Gift Card o Vale manual (solo administradores)
+router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const data = createVoucherSchema.parse(req.body);
+
+    // Validar que clientId pertenezca al tenant (evita IDOR cross-tenant)
+    if (data.clientId) {
+      const validClient = await prisma.client.findFirst({
+        where: { id: data.clientId, tenantId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!validClient) {
+        res.status(404).json({ error: 'Cliente no encontrado en este comercio' });
+        return;
+      }
+    }
+
     const code = data.customCode ? data.customCode.toUpperCase() : generateVoucherCode(data.type);
 
     const created = await prisma.$transaction(async (tx) => {

@@ -358,7 +358,13 @@ router.post('/:provider/connect-link', requireAdmin, async (req: Request, res: R
       return;
     }
 
-    const state = Buffer.from(JSON.stringify({ tenantId, provider: meta.key, ts: Date.now() })).toString('base64url');
+    const payloadB64 = Buffer.from(JSON.stringify({ tenantId, provider: meta.key, ts: Date.now() })).toString('base64url');
+    const cryptoMod = await import('crypto');
+    const sig = cryptoMod
+      .createHmac('sha256', process.env.API_SECRET_KEY as string)
+      .update(payloadB64)
+      .digest('base64url');
+    const state = `${payloadB64}.${sig}`;
     const url = meta.buildOAuthUrl(clientId, redirectUri, state);
     res.json({ ready: true, provider: meta.key, url });
   } catch (err) {

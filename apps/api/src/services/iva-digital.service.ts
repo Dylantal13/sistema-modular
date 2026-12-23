@@ -100,6 +100,7 @@ export async function buildIvaDigitalExport(
         tenantId,
         createdAt: { gte: start, lt: end },
         docType: { in: ['AFIP_A', 'AFIP_B', 'AFIP_C', 'NC_A', 'NC_B', 'NC_C'] },
+        sale: { deletedAt: null },
       },
       include: {
         sale: {
@@ -126,10 +127,12 @@ export async function buildIvaDigitalExport(
       const buckets = new Map<string, { code: string; pct: number; net: number; iva: number }>();
 
       if (!isTypeC && doc.sale?.items?.length) {
+        const itemsSum = doc.sale.items.reduce((acc, it) => acc + Number(it.subtotal), 0);
+        const scaleFactor = itemsSum > 0 && total >= 0 ? total / itemsSum : 1;
         for (const it of doc.sale.items) {
           const rateKey = it.product?.ivaRate || 'IVA_21';
           const info = IVA_RATE_MAP[rateKey] ?? IVA_RATE_MAP.IVA_21;
-          const lineTotal = Number(it.subtotal);
+          const lineTotal = Number(it.subtotal) * scaleFactor;
           const net = info.pct > 0 ? lineTotal / (1 + info.pct / 100) : lineTotal;
           const iva = lineTotal - net;
           const prev = buckets.get(info.code) ?? { code: info.code, pct: info.pct, net: 0, iva: 0 };

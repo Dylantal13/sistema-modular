@@ -421,15 +421,16 @@ router.post('/', async (req: Request, res: Response) => {
         }
         const appliedVoucher = Math.min(availBalance, finalTotal);
         const nextBalance = Math.max(0, Math.round((availBalance - appliedVoucher) * 100) / 100);
+        // Optimistic concurrency + decrement atómico: impide doble gasto/lost-update en canjes concurrentes
         const updatedVoucher = await tx.storeVoucher.updateMany({
-          where: { id: voucher.id, tenantId, status: 'ACTIVE', balance: { gte: appliedVoucher } },
+          where: { id: voucher.id, tenantId, status: 'ACTIVE', balance: voucher.balance },
           data: {
-            balance: nextBalance,
-            ...(nextBalance <= 0 ? { status: 'USED' } : {}),
+            balance: { decrement: appliedVoucher },
+            ...(nextBalance <= 0.005 ? { status: 'USED' } : {}),
           },
         });
         if (updatedVoucher.count === 0) {
-          throw new StockValidationError(`No se pudo aplicar el vale "${cleanCode}" (saldo modificado)`);
+          throw new StockValidationError(`No se pudo aplicar el vale "${cleanCode}" (saldo modificado concurrentemente, reintentá)`);
         }
         await tx.voucherRedemption.create({
           data: { tenantId, voucherId: voucher.id, saleId: createdSale.id, amount: appliedVoucher },

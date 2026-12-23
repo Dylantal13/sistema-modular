@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
   ShoppingBag, AlertTriangle, Send, MessageCircle,
@@ -55,8 +55,9 @@ export default function AutoPurchasePage() {
   const [defaultThreshold, setDefaultThreshold] = useState('5');
   const [applyingThreshold, setApplyingThreshold] = useState(false);
 
+  const hasLoadedRef = useRef(false);
   const load = useCallback(async () => {
-    setLoading(true);
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const { data } = await api.get<{
         suggestions: Suggestion[];
@@ -80,15 +81,14 @@ export default function AutoPurchasePage() {
       setQtyMap(qInit);
       setCostMap(cInit);
 
-      if (!supplierId && (data.suppliers?.length ?? 0) > 0) {
-        setSupplierId(data.suppliers[0].id);
-      }
+      setSupplierId((prev) => prev || data.suppliers?.[0]?.id || '');
+      hasLoadedRef.current = true;
     } catch {
       toast.error('Error al cargar reposición');
     } finally {
       setLoading(false);
     }
-  }, [supplierId]);
+  }, []);
 
   useEffect(() => {
     load();

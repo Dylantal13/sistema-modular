@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import {
   FileText, CheckCircle2, Clock, AlertCircle, Loader2,
   RefreshCw, Receipt, ChevronLeft, ChevronRight,
@@ -11,8 +12,6 @@ import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
-import FiscalPositionPanel from '@/components/billing/FiscalPositionPanel';
-import IvaDigitalExportModal from '@/components/billing/IvaDigitalExportModal';
 import {
   resolveTicketSettings,
   saveInvoicePdfToFolder,
@@ -20,6 +19,9 @@ import {
   renderAfipQrSvg,
   type PrintableInvoiceData,
 } from '@/lib/ticket-printer';
+
+const FiscalPositionPanel = dynamic(() => import('@/components/billing/FiscalPositionPanel'), { ssr: false });
+const IvaDigitalExportModal = dynamic(() => import('@/components/billing/IvaDigitalExportModal'), { ssr: false });
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -230,28 +232,28 @@ body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#000;background
 <div class="outer">
   <div class="hdr">
     <div class="hl">
-      <div class="coname">${tenantName.toUpperCase()}</div>
-      ${tenantAddress ? `<div style="font-size:10px;margin-bottom:2px">${tenantAddress}</div>` : ''}
-      ${tenantPhone   ? `<div style="font-size:10px;margin-bottom:4px">${tenantPhone}</div>` : ''}
-      <div style="font-size:10px"><b>${emisorIVA}</b></div>
+      <div class="coname">${escHtml(tenantName.toUpperCase())}</div>
+      ${tenantAddress ? `<div style="font-size:10px;margin-bottom:2px">${escHtml(tenantAddress)}</div>` : ''}
+      ${tenantPhone   ? `<div style="font-size:10px;margin-bottom:4px">${escHtml(tenantPhone)}</div>` : ''}
+      <div style="font-size:10px"><b>${escHtml(emisorIVA)}</b></div>
     </div>
     <div class="hc">
-      <div class="ltrbox"><div class="bigL">${letter}</div><div class="codL">CÓD. ${codNum}</div></div>
+      <div class="ltrbox"><div class="bigL">${escHtml(letter)}</div><div class="codL">CÓD. ${escHtml(codNum)}</div></div>
       <div class="origL">ORIGINAL</div>
     </div>
     <div class="hr">
-      <div class="doctitle">${info.title}</div>
-      <div class="docnum">${numFmt}</div>
-      <div class="kv">Fecha de Emisión: <b>${fecha}</b></div>
-      ${cuitFmt ? `<div class="kv">CUIT: <b>${cuitFmt}</b></div>` : ''}
-      ${cuitFmt ? `<div class="kv">Ingresos Brutos: <b>${cuitFmt}</b></div>` : ''}
+      <div class="doctitle">${escHtml(info.title)}</div>
+      <div class="docnum">${escHtml(numFmt)}</div>
+      <div class="kv">Fecha de Emisión: <b>${escHtml(fecha)}</b></div>
+      ${cuitFmt ? `<div class="kv">CUIT: <b>${escHtml(cuitFmt)}</b></div>` : ''}
+      ${cuitFmt ? `<div class="kv">Ingresos Brutos: <b>${escHtml(cuitFmt)}</b></div>` : ''}
     </div>
   </div>
   <div class="client">
-    <div class="cf"><b>Razón Social / Nombre:</b> ${doc.recipientName ?? 'Consumidor Final'}</div>
-    <div class="cf"><b>CUIT / DNI:</b> ${doc.recipientDoc ?? '—'}</div>
-    <div class="cf"><b>Cond. frente al IVA:</b> ${receptIVA}</div>
-    <div class="cf"><b>Cond. de Venta:</b> ${condVenta}</div>
+    <div class="cf"><b>Razón Social / Nombre:</b> ${escHtml(doc.recipientName ?? 'Consumidor Final')}</div>
+    <div class="cf"><b>CUIT / DNI:</b> ${escHtml(doc.recipientDoc ?? '—')}</div>
+    <div class="cf"><b>Cond. frente al IVA:</b> ${escHtml(receptIVA)}</div>
+    <div class="cf"><b>Cond. de Venta:</b> ${escHtml(condVenta)}</div>
   </div>
   <div class="items">
     <table>
@@ -288,8 +290,8 @@ body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#000;background
       <div class="legal">Esta Administración Federal no se responsabiliza por los datos ingresados en el detalle de la operación</div>
     </div>
     <div class="caeblock">
-      <div>CAE N°: <span class="caenum">${doc.cae ?? '—'}</span></div>
-      <div>Fecha de Vto. de CAE: <b>${expiry}</b></div>
+      <div>CAE N°: <span class="caenum">${escHtml(doc.cae ?? '—')}</span></div>
+      <div>Fecha de Vto. de CAE: <b>${escHtml(expiry)}</b></div>
     </div>
   </div>
 </div>
@@ -301,14 +303,16 @@ body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#000;background
 function buildDocWindow(sale: Sale, tenantName: string, docLabel: string, docNum: string, extraInfo?: string) {
   const w = window.open('', '_blank', 'width=680,height=900');
   if (!w) { alert('Habilitá los popups para imprimir.'); return; }
+  const esc = (s: string) =>
+    String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const rows = sale.items.map((it) => `
     <tr>
-      <td style="padding:4px 0;border-bottom:1px dashed #ccc;">${it.product.name}</td>
+      <td style="padding:4px 0;border-bottom:1px dashed #ccc;">${esc(it.product.name)}</td>
       <td style="text-align:center;padding:4px 8px;border-bottom:1px dashed #ccc;">${it.quantity}</td>
       <td style="text-align:right;padding:4px 0;border-bottom:1px dashed #ccc;">${fmt(it.unitPrice)}</td>
       <td style="text-align:right;padding:4px 0;border-bottom:1px dashed #ccc;font-weight:600">${fmt(it.subtotal)}</td>
     </tr>`).join('');
-  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${docLabel} ${docNum}</title>
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${esc(docLabel)} ${esc(docNum)}</title>
 <style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:12px;color:#111;background:#fff;padding:32px;max-width:600px;margin:0 auto}
 h1{font-size:20px;font-weight:800}.label{color:#666;font-size:10px;text-transform:uppercase;letter-spacing:.5px}
 .divider{border:none;border-top:1px solid #ccc;margin:12px 0}.divider-thick{border-top:2px solid #111;margin:12px 0}
@@ -317,7 +321,7 @@ th:nth-child(2){text-align:center}th:nth-child(3),th:last-child{text-align:right
 .watermark{text-align:center;font-size:9px;color:#bbb;margin-top:20px}
 @media print{button{display:none!important}body{padding:16px}}</style></head><body>
 <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px">
-  <div><h1>${tenantName.toUpperCase()}</h1></div>
+  <div><h1>${esc(tenantName.toUpperCase())}</h1></div>
   <div style="text-align:right;border:2px solid #111;padding:8px 16px;min-width:120px">
     <div class="label">Tipo</div>
     <div style="font-size:22px;font-weight:900">${docLabel}</div>

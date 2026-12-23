@@ -44,6 +44,7 @@ const ROUTE_MODULE_GUARD: Record<string, string> = {
   '/billing':          'hasBilling',
   '/clientes':         'hasCRM',
   '/devoluciones':     'hasReturns',
+  '/franquicias':      'mod:franquicias',
 };
 
 const ADMIN_ONLY_ROUTES = new Set([

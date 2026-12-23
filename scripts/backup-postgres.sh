@@ -9,6 +9,7 @@
 #   gunzip -c /var/backups/prisma-pos/prisma_pos_YYYYMMDD_HHMMSS.sql.gz | psql "$DATABASE_URL"
 # ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
+umask 077
 
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/prisma-pos}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"

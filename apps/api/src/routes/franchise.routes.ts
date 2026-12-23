@@ -837,11 +837,14 @@ router.post('/transfers', async (req: Request, res: Response) => {
     const masterId = sourceProduct.masterProductId ?? sourceProduct.id;
 
     const transfer = await prisma.$transaction(async (tx) => {
-      // 1. Descontar stock en origen
-      await tx.product.update({
-        where: { id: sourceProduct.id },
+      // 1. Descontar stock en origen de forma atómica condicional (evita stock negativo concurrente)
+      const dec = await tx.product.updateMany({
+        where: { id: sourceProduct.id, tenantId: fromBranch.id, stock: { gte: data.quantity } },
         data: { stock: { decrement: data.quantity } },
       });
+      if (dec.count === 0) {
+        throw new Error(`Stock insuficiente en ${fromBranch.name} para transferir ${data.quantity} u.`);
+      }
 
       // 2. Buscar o crear producto equivalente en destino y sumar stock
       const destProduct = await tx.product.findFirst({

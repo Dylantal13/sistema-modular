@@ -1,7 +1,7 @@
 # Estado del Proyecto — Prisma POS (Memoria Viva)
 
 > Documento de contexto rápido (<150 líneas) para cualquier agente o desarrollador al abrir un nuevo chat.  
-> **Última actualización:** 2026-12-22 · **Auditoría base:** `docs/AUDITORIA_ACTUAL.md`
+> **Última actualización:** 2026-12-23 · **Auditoría base:** `docs/AUDITORIA_ACTUAL.md`
 
 ---
 
@@ -41,7 +41,7 @@
 ---
 
 ## 4. Estado Actual de Seguridad, Tests y Comandos
-- **Última auditoría (2026-12-22):** **0 CRÍTICOS abiertos** (12 `CORREGIDO`, 1 `PARCIAL` menor en columna DB `acceptedTermsAt`).
+- **Última auditoría (2026-12-23, post-Franquicias V2 / Vales / Billeteras / IVA Digital):** **0 CRÍTICOS abiertos** (**96% Demo / 87% Producción**). Canje de vales, stock en transferencias y pagos a proveedores usan concurrencia optimista/atómica; `switch-branch` soporta `homeTenantId`; Libro IVA Digital excluye anuladas y prorratea descuentos; OAuth `state` firmado con HMAC-SHA256.
 - **Tests automatizados:** **15/15 en verde** (6 unitarios en `apps/api/src/__tests__/critical.test.ts` + 9 E2E reales contra PostgreSQL 16 en `integration.e2e.test.ts` cubriendo auth, aislamiento multi-tenant, RBAC, inputs maliciosos y los 5 flujos de Perfil B).
 - **CI:** `.github/workflows/ci.yml` ejecuta `prisma generate`, `tsc` (API+Web), `build` (API+Web) y tests unitarios.
 

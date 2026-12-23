@@ -41,36 +41,45 @@ async function computeSuggestions(tenantId: string) {
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-  return Promise.all(
-    products.map(async (p) => {
-      const sales = await prisma.saleItem.aggregate({
-        where: { productId: p.id, sale: { tenantId, createdAt: { gte: thirtyDaysAgo } } },
+  // 1 sola query agregada (elimina N+1 y excluye ventas anuladas)
+  const productIds = products.map((p) => p.id);
+  const salesAgg = productIds.length > 0
+    ? await prisma.saleItem.groupBy({
+        by: ['productId'],
+        where: {
+          productId: { in: productIds },
+          deletedAt: null,
+          sale: { tenantId, deletedAt: null, createdAt: { gte: thirtyDaysAgo } },
+        },
         _sum: { quantity: true },
-      });
-      const monthlyAvg = (sales._sum.quantity || 0) / 30;
-      const suggestedQuantity = Math.max(
-        1,
-        p.minStock - p.stock,
-        Math.ceil(monthlyAvg * 7),
-      );
+      })
+    : [];
+  const soldByProduct = new Map(salesAgg.map((r) => [r.productId, r._sum.quantity || 0]));
 
-      return {
-        productId: p.id,
-        name: p.name,
-        sku: p.sku,
-        category: p.category?.name ?? 'Sin categoría',
-        stock: p.stock,
-        minStock: p.minStock,
-        dailyAvg: Math.round(monthlyAvg * 100) / 100,
-        suggestedQuantity,
-        lastCost: Number(p.costPrice || 0),
-        estimatedCost: suggestedQuantity * Number(p.costPrice || 0),
-        defaultSupplierId: p.defaultSupplier?.id ?? null,
-        defaultSupplierName: p.defaultSupplier?.name ?? null,
-        defaultSupplierPhone: p.defaultSupplier?.phone ?? null,
-      };
-    }),
-  );
+  return products.map((p) => {
+    const monthlyAvg = (soldByProduct.get(p.id) || 0) / 30;
+    const suggestedQuantity = Math.max(
+      1,
+      p.minStock - p.stock,
+      Math.ceil(monthlyAvg * 7),
+    );
+
+    return {
+      productId: p.id,
+      name: p.name,
+      sku: p.sku,
+      category: p.category?.name ?? 'Sin categoría',
+      stock: p.stock,
+      minStock: p.minStock,
+      dailyAvg: Math.round(monthlyAvg * 100) / 100,
+      suggestedQuantity,
+      lastCost: Number(p.costPrice || 0),
+      estimatedCost: suggestedQuantity * Number(p.costPrice || 0),
+      defaultSupplierId: p.defaultSupplier?.id ?? null,
+      defaultSupplierName: p.defaultSupplier?.name ?? null,
+      defaultSupplierPhone: p.defaultSupplier?.phone ?? null,
+    };
+  });
 }
 
 // GET /api/auto-purchases/suggestions — compatibilidad
@@ -148,6 +157,18 @@ router.patch('/min-stock', requireAdmin, async (req: Request, res: Response) => 
     if (!body.productId) {
       res.status(400).json({ error: 'Indicá un producto o applyToUnconfigured' });
       return;
+    }
+
+    // Evitar IDOR cross-tenant en defaultSupplierId
+    if (body.defaultSupplierId) {
+      const validSupplier = await prisma.supplier.findFirst({
+        where: { id: body.defaultSupplierId, tenantId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!validSupplier) {
+        res.status(404).json({ error: 'Proveedor no encontrado en este comercio' });
+        return;
+      }
     }
 
     const updated = await prisma.product.updateMany({

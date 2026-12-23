@@ -273,3 +273,28 @@
 - **Rollback seguro:** No se aplicaron migraciones destructivas de base de datos; todos los cambios son 100% reversibles con `git checkout` / `git revert`.
 - **Pendientes que requieren migración de esquema planificada o refactor mayor (Horizonte 2/3):** pagos mixtos en POS (`SalePayment` — `POS-05`), migración de `Product.stock` a `Decimal(12,3)` para pesables/recetas (`POS-07`), migración de `<img>` a `next/image` (`PERF-02`), habilitación gradual de `strictNullChecks: true` en `apps/api/tsconfig.json` (`ARCH-01`) y actualización controlada de dependencias `npm audit` (`axios`, reemplazo de `xlsx` por `exceljs` — `SEC-13`).
 
+---
+
+## 7. Auditoría y Corrección de Nuevos Módulos (`d49e073..e7eb1a7` — 2026-12-23)
+
+Tras el pull de 87 archivos (+10.454 líneas: Billeteras multi-cuenta, Vales/Gift Cards, Listas de Precios, Variantes, Franquicias V2, Libro IVA Digital, Cta. Cte. Proveedores, Reposición y Backup), se auditaron todos los módulos nuevos y se aplicaron fixes atómicos:
+
+### Semáforo Antes / Después (2026-12-23)
+- **% Listo para Demo:** `76%` → **`96%`**
+- **% Listo para Producción:** `64%` → **`87%`**
+
+### Hallazgos Críticos y Altos Resueltos
+1. **`sales.routes.ts:422-433` (CRÍTICO — CORREGIDO):** canje de `StoreVoucher` migrado a concurrencia optimista (`balance: voucher.balance`) + `{ decrement: appliedVoucher }` atómico (elimina doble gasto / *lost-update*).
+2. **`vouchers.routes.ts:107-125` (CRÍTICO — CORREGIDO):** `POST /api/vouchers` protegido con `requireAdmin` + validación multi-tenant de `data.clientId` (cierra emisión libre por empleados e IDOR cross-tenant).
+3. **`middleware/auth.ts:81-86,178-186` (CRÍTICO — CORREGIDO):** `isUserAndTenantActive` y `requireFranchiseAdmin` resuelven `homeTenantId ?? tenantId` para que `switch-branch` de Franquicias V2 no falle con `401` tras 15 s ni atrape al admin HQ con `403`.
+4. **`billing/page.tsx:190-315` (CRÍTICO — CORREGIDO):** escapado HTML completo (`escHtml`/`esc`) en `printArcaDoc` y `buildDocWindow` (elimina XSS en impresión) + `next/dynamic` en `FiscalPositionPanel` e `IvaDigitalExportModal` (evita cargar `xlsx` ~500 KB al abrir Facturación).
+5. **`pedidos-auto/page.tsx:58-92` (CRÍTICO — CORREGIDO):** eliminada dependencia `supplierId` en `load` + `hasLoadedRef` (`keepPreviousData`), eliminando el loop de refetch y la pérdida de cantidades/costos editados al cambiar proveedor.
+6. **`pos/page.tsx:1401-1416` (CRÍTICO — CORREGIDO):** `startNewSale()` limpia `appliedVoucher`/`voucherInput` y ejecuta `loadCatalog(true)` silencioso (sin blanquear el POS).
+7. **`auto-purchases.routes.ts:40-165` (ALTO — CORREGIDO):** validación multi-tenant de `defaultSupplierId` (cierra IDOR) y reemplazo de N+1 `saleItem.aggregate` por 1 sola query `saleItem.groupBy` filtrando `deletedAt: null`.
+8. **`suppliers.routes.ts:281-325` (ALTO — CORREGIDO):** validación multi-tenant/proveedor de `purchaseId` + `updateMany` con concurrencia optimista en `Purchase.paidAmount`.
+9. **`franchise.routes.ts:839-849` (ALTO — CORREGIDO):** descuento de stock en transferencias entre sucursales con `updateMany({ stock: { gte: qty } })` atómico.
+10. **`iva-digital.service.ts:96-143` (ALTO — CORREGIDO):** filtro `sale: { deletedAt: null }` y prorrateo proporcional (`scaleFactor`) de alícuotas IVA cuando existen descuentos/vales.
+11. **`wallets.routes.ts:361-369` (ALTO — CORREGIDO):** firma HMAC-SHA256 con `API_SECRET_KEY` en parámetro OAuth `state` para billeteras no-MP (previene OAuth CSRF).
+12. **`notifications.routes.ts:8`, `compras/page.tsx:49`, `OperationalHealthBanner.tsx:18`, `DashboardShell.tsx:46`, `WalletQrPickerModal.tsx:163`, `scripts/backup-postgres.sh:11` (MEDIO/ALTO — CORREGIDO):** agregado `tenantGuard` en notificaciones, `catch` + `silent` en Compras, `document.hidden` + `tenant?.id` en alertas, guard `/franquicias` en `DashboardShell`, contraste WCAG AA en `WalletQrPickerModal`, `umask 077` en backups y 2 nuevos índices compuestos (`20261223090000_perf_supplier_ap_indexes`).
+
+

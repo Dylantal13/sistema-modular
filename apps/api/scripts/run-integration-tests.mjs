@@ -71,7 +71,7 @@ const env = {
 let exitCode = 1;
 try {
   console.log('📦 Sincronizando esquema Prisma en base de datos de prueba...');
-  exitCode = run('npx', ['prisma', 'db', 'push', '--schema', 'packages/database/prisma/schema.prisma', '--skip-generate'], {
+  exitCode = run('npx', ['prisma', 'db', 'push', '--schema', 'packages/database/prisma/schema.prisma', '--skip-generate', '--accept-data-loss'], {
     cwd: repoRoot,
     env,
   });

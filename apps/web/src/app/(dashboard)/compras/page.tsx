@@ -46,8 +46,8 @@ export default function ComprasPage() {
   const [formError,    setFormError]    = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState('');
 
-  const load = useCallback(async () => {
-    setIsLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
     try {
       const [pRes, sRes, prRes] = await Promise.all([
         api.get<Purchase[]>('/purchases'),
@@ -57,6 +57,8 @@ export default function ComprasPage() {
       setPurchases(pRes.data);
       setSuppliers(sRes.data);
       setProducts(prRes.data);
+    } catch {
+      toast.error('No se pudieron cargar las compras');
     } finally { setIsLoading(false); }
   }, []);
 

@@ -16,14 +16,15 @@ interface OperationalAlert {
 }
 
 export default function OperationalHealthBanner() {
-  const { user } = useAuth();
+  const { user, tenant } = useAuth();
   const [alerts, setAlerts] = useState<OperationalAlert[]>([]);
   const [dismissed, setDismissed] = useState<string[]>([]);
 
   useEffect(() => {
-    if (user?.role !== 'ADMIN') return;
+    if (user?.role !== 'ADMIN' || !tenant?.id) return;
     let active = true;
     const fetchAlerts = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       api
         .get<OperationalAlert[]>('/notifications/health-alerts')
         .then(({ data }) => {
@@ -38,7 +39,7 @@ export default function OperationalHealthBanner() {
       clearTimeout(timer);
       clearInterval(interval);
     };
-  }, [user?.role]);
+  }, [user?.role, tenant?.id]);
 
   const visible = alerts.filter((a) => !dismissed.includes(a.id));
   if (visible.length === 0) return null;

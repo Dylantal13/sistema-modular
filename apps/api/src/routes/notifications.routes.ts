@@ -2,10 +2,11 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
+import { tenantGuard } from '../middleware/tenant.middleware';
 import { getTenantOperationalAlerts } from '../services/health-alerts.service';
 
 const router = Router();
-router.use(authenticate);
+router.use(authenticate, tenantGuard);
 
 export const NOTIFICATION_EVENTS = [
   'low_stock',
