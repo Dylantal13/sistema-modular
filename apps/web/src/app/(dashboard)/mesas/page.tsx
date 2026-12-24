@@ -295,40 +295,40 @@ export default function MesasPage() {
       </div>
 
       {/* Leyenda de estados + KPIs rápidos con codificación cromática de alto contraste */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-xl bg-emerald-500/15 border-2 border-emerald-500/50 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-2">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="rounded-xl bg-emerald-500/15 border-2 border-emerald-500/50 px-3 py-2.5 flex items-center justify-between gap-2 shadow-sm min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-            <span className="text-xs font-bold text-emerald-300">Libres</span>
+            <span className="text-xs font-bold text-emerald-300 truncate">Libres</span>
           </div>
-          <span className="px-2.5 py-0.5 rounded-lg bg-emerald-600 text-white text-sm font-extrabold tabular-nums">
+          <span className="px-2.5 py-0.5 rounded-lg bg-emerald-600 text-white text-sm font-extrabold tabular-nums shrink-0">
             {stats.free}
           </span>
         </div>
-        <div className="rounded-xl bg-indigo-500/15 border-2 border-indigo-500/55 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-2">
+        <div className="rounded-xl bg-indigo-500/15 border-2 border-indigo-500/55 px-3 py-2.5 flex items-center justify-between gap-2 shadow-sm min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0" />
-            <span className="text-xs font-bold text-indigo-300">Ocupadas</span>
+            <span className="text-xs font-bold text-indigo-300 truncate">Ocupadas</span>
           </div>
-          <span className="px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white text-sm font-extrabold tabular-nums">
+          <span className="px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white text-sm font-extrabold tabular-nums shrink-0">
             {stats.occupied}
           </span>
         </div>
-        <div className="rounded-xl bg-rose-500/15 border-2 border-rose-500/55 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-2">
+        <div className="rounded-xl bg-rose-500/15 border-2 border-rose-500/55 px-3 py-2.5 flex items-center justify-between gap-2 shadow-sm min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
-            <span className="text-xs font-bold text-rose-300">Esperando cuenta</span>
+            <span className="text-xs font-bold text-rose-300 truncate">Esperando cuenta</span>
           </div>
-          <span className="px-2.5 py-0.5 rounded-lg bg-rose-600 text-white text-sm font-extrabold tabular-nums">
+          <span className="px-2.5 py-0.5 rounded-lg bg-rose-600 text-white text-sm font-extrabold tabular-nums shrink-0">
             {stats.waiting}
           </span>
         </div>
-        <div className="rounded-xl bg-sky-500/15 border-2 border-sky-500/50 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-2">
+        <div className="rounded-xl bg-sky-500/15 border-2 border-sky-500/50 px-3 py-2.5 flex items-center justify-between gap-2 shadow-sm min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
-            <span className="text-xs font-bold text-sky-300">Reservadas</span>
+            <span className="text-xs font-bold text-sky-300 truncate">Reservadas</span>
           </div>
-          <span className="px-2.5 py-0.5 rounded-lg bg-sky-600 text-white text-sm font-extrabold tabular-nums">
+          <span className="px-2.5 py-0.5 rounded-lg bg-sky-600 text-white text-sm font-extrabold tabular-nums shrink-0">
             {stats.reserved}
           </span>
         </div>

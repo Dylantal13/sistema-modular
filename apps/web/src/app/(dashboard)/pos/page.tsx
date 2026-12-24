@@ -1754,13 +1754,13 @@ export default function POSPage() {
          ══════════════════════════════════════════════════════════════ */}
       <div className={clsx(
         'relative flex-col border-r border-gold/10 min-w-0 bg-navy',
-        showCart ? 'hidden md:flex' : 'flex flex-1',
+        showCart ? 'hidden lg:flex lg:flex-1' : 'flex flex-1',
       )}>
 
         {/* Search + Modo Tablet button + category tabs */}
         <div className="flex-shrink-0 px-4 sm:px-5 pt-4 sm:pt-5 pb-3 space-y-3 border-b border-gold/10">
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="relative flex-1 min-w-[160px]">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ivory/30 pointer-events-none" />
               <input
                 ref={searchInputRef}
@@ -1987,7 +1987,7 @@ export default function POSPage() {
             </div>
 
           ) : (
-            <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3">
               {filtered.map((product) => {
                 const inCart       = cart.find((i) => i.productId === product.id);
                 const isOutOfStock = isProductOutOfStock(product);
@@ -2126,18 +2126,21 @@ export default function POSPage() {
           )}
         </div>
 
-        {/* Mobile — botón flotante para ver el ticket */}
-        {cart.length > 0 && (
-          <div className="md:hidden absolute bottom-4 left-4 right-4 z-20">
+        {/* Mobile / Tablet — botón flotante para ver el ticket */}
+        {(cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
+          <div className="lg:hidden absolute bottom-4 left-4 right-4 z-20">
             <button
               onClick={() => setShowCart(true)}
               className="w-full flex items-center justify-between bg-gold hover:bg-gold-light active:bg-gold-dark text-navy font-bold px-5 py-3.5 rounded-2xl shadow-xl shadow-gold/30 transition-colors"
             >
               <div className="flex items-center gap-2">
                 <ShoppingCart className="w-5 h-5" />
-                <span>{cart.reduce((s, i) => s + i.qty, 0)} {cart.reduce((s, i) => s + i.qty, 0) === 1 ? 'ítem' : 'ítems'}</span>
+                <span>
+                  {selectedTable ? `Mesa ${selectedTable.number} · ` : ''}
+                  {cart.reduce((s, i) => s + i.qty, 0)} {cart.reduce((s, i) => s + i.qty, 0) === 1 ? 'ítem' : 'ítems'}
+                </span>
               </div>
-              <span>{fmt(total)}</span>
+              <span>{fmt(selectedTable ? (selectedTable.activeSession?.remainingAmount ?? 0) + total : total)}</span>
             </button>
           </div>
         )}
@@ -2148,13 +2151,13 @@ export default function POSPage() {
          ══════════════════════════════════════════════════════════════ */}
       <div className={clsx(
         'flex-col bg-navy-light',
-        showCart ? 'flex flex-1' : 'hidden md:flex md:w-[440px] lg:w-[480px] xl:w-[540px] md:flex-shrink-0',
+        showCart ? 'flex flex-1' : 'hidden lg:flex lg:w-[360px] xl:w-[420px] 2xl:w-[480px] lg:flex-shrink-0',
       )}>
 
-        {/* Mobile — back to catalog */}
+        {/* Mobile / Tablet — back to catalog */}
         <button
           onClick={() => setShowCart(false)}
-          className="md:hidden flex items-center gap-2 px-4 py-2.5 text-xs text-ivory/50 hover:text-ivory border-b border-gold/10 transition-colors"
+          className="lg:hidden flex items-center gap-2 px-4 py-2.5 text-xs text-ivory/50 hover:text-ivory border-b border-gold/10 transition-colors"
         >
           ← Volver al catálogo
         </button>

@@ -44,6 +44,16 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-24
 
+### `fix/responsive(carta-pos-mesas)` (16:58) — Corrección de responsividad en tablets y ventanas medianas en Carta Digital QR, POS y Mesas
+- **POS (`apps/web/src/app/(dashboard)/pos/page.tsx`):**
+  - Movido el breakpoint del split 2-columnas de `md:` (768 px) a `lg:` (1024 px) con anchos fluidos (`lg:w-[360px] xl:w-[420px] 2xl:w-[480px]`) para evitar que el panel de Ticket aplaste el catálogo a ~170 px en tablets (~850 px) con Sidebar abierto.
+  - Grilla de productos cambiada a `grid-cols-[repeat(auto-fill,minmax(168px,1fr))]` y barra superior con `flex-wrap`, evitando cards colapsadas y botones superpuestos sobre el Ticket; el botón flotante mobile/tablet de Ticket ahora también aparece cuando hay una mesa activa.
+- **Carta Digital QR (`apps/web/src/app/(dashboard)/carta/page.tsx`):**
+  - Agregado `flex-wrap` a los tabs y a la barra de filtros (`min-w-[200px]` en buscador y `whitespace-nowrap` en `Personalizado` / `Más barato → caro`), evitando que el buscador se achique a 40 px o se corte *Importar*.
+- **Mesas (`apps/web/src/app/(dashboard)/mesas/page.tsx`):**
+  - KPIs de estado (`Libres`, `Ocupadas`, `Esperando cuenta`, `Reservadas`) pasados a `grid-cols-2 xl:grid-cols-4` con `min-w-0`, `truncate` y `shrink-0` en el contador para evitar que los números se salgan del borde en tablets.
+- **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/(dashboard)/mesas/page.tsx`, `CHANGELOG.md`.
+
 ### `feat/fix(inventory-shrinkage-retail-orders)` (14:52) — Mermas con pestañas/historial, Inventario pulido, fix `/pedidos` en Comercio y WhatsApp automático de tracking
 - **Modal de Mermas renovado (`apps/web/src/components/inventory/ShrinkageModal.tsx`):**
   - Dividido en 2 pestañas: **Agregar merma** (usando `CustomSelect` con buscador para Producto/Insumo y `CustomSelect` para Motivo) e **Historial de mermas** (`GET /api/shrinkage` con filtro `7`/`30`/`90 días`, costo total perdido y detalle de cada registro).

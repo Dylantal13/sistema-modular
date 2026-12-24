@@ -936,8 +936,8 @@ export default function CartaAdminPage() {
         </div>
       </div>
 
-      {/* Tabs compactos (1 sola fila en mobile) */}
-      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5">
+      {/* Tabs compactos */}
+      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
         <button
           onClick={() => setTab('menu')}
           className={clsx(
@@ -1044,9 +1044,9 @@ export default function CartaAdminPage() {
         return (
         <div className="space-y-4">
           {/* Fila superior: buscador + selector de orden + agregar plato */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
-              <div className="relative flex-1 max-w-sm">
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+              <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
                 <Search className="w-4 h-4 text-ivory/40 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -1068,19 +1068,19 @@ export default function CartaAdminPage() {
               </div>
 
               {/* Selector de modo de orden: solo en desktop/tablet para no saturar mobile */}
-              <div className="hidden sm:inline-flex items-center p-1 rounded-xl bg-navy-light border border-ivory/15 self-start sm:self-auto">
+              <div className="hidden sm:inline-flex items-center p-1 rounded-xl bg-navy-light border border-ivory/15 shrink-0">
                 <button
                   type="button"
                   disabled={savingOrder}
                   onClick={() => handleChangeSortMode('CUSTOM')}
                   className={clsx(
-                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-50',
+                    'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-50 whitespace-nowrap',
                     sortMode === 'CUSTOM'
                       ? 'bg-gold text-navy shadow-sm'
                       : 'text-ivory/65 hover:text-ivory',
                   )}
                 >
-                  <GripVertical className="w-3.5 h-3.5" />
+                  <GripVertical className="w-3.5 h-3.5 shrink-0" />
                   Personalizado
                 </button>
                 <button
@@ -1088,13 +1088,13 @@ export default function CartaAdminPage() {
                   disabled={savingOrder}
                   onClick={() => handleChangeSortMode('PRICE_ASC')}
                   className={clsx(
-                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-50',
+                    'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-50 whitespace-nowrap',
                     sortMode === 'PRICE_ASC'
                       ? 'bg-gold text-navy shadow-sm'
                       : 'text-ivory/65 hover:text-ivory',
                   )}
                 >
-                  <ArrowUpDown className="w-3.5 h-3.5" />
+                  <ArrowUpDown className="w-3.5 h-3.5 shrink-0" />
                   Más barato → caro
                 </button>
               </div>
