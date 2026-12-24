@@ -12,6 +12,7 @@ import api from '@/lib/api';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { compressImageFile } from '@/lib/image-compress';
+import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
 
 type StoreTab = 'delivery' | 'design' | 'integrations';
 
@@ -431,7 +432,7 @@ export default function EcommercePage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-ivory flex items-center gap-2">
-            <Store className="w-5 h-5 text-gold" /> Tienda Online
+            {(() => { const StoreIcon = MODULE_ICONS.hasEcommerce; return <StoreIcon className="w-5 h-5 text-gold" />; })()} Tienda Online
           </h1>
           <p className="text-xs text-ivory/50 mt-0.5">
             Catálogo público conectado a tu Inventario con envíos, retiro, diseño propio y QR Mercado Pago.
@@ -439,12 +440,17 @@ export default function EcommercePage() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <Link
-            href="/pedidos"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/85 transition-colors"
-          >
-            <ShoppingBag className="w-3.5 h-3.5 text-gold" /> Ver pedidos
-          </Link>
+          {(() => {
+            const OrdersIcon = getModuleIcon('mod:pedidos', tenant?.orderMonitorIcon);
+            return (
+              <Link
+                href="/pedidos"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/85 transition-colors"
+              >
+                <OrdersIcon className="w-3.5 h-3.5 text-gold" /> Ver pedidos
+              </Link>
+            );
+          })()}
           {tenant?.slug && (
             <>
               <button

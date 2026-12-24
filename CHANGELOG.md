@@ -44,6 +44,14 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-24
 
+### `feat/ux(module-icons-wholesale-discount)` (10:58) — Banco centralizado de íconos de módulos en toda la app y columna de Descuento % en Precios Mayoristas
+- **Fuente única de verdad para íconos de módulos (`apps/web/src/lib/module-icons.ts`):**
+  - Creado `MODULE_ICONS` y `getModuleIcon(moduleKey, orderMonitorIcon)` para eliminar íconos hardcodeados o desfasados entre pantallas.
+  - Conectados al banco compartido: **Panel lateral** (`Sidebar.tsx`), **Configuración → Módulos y Empleados** (`settings/page.tsx`, corrigiendo los 10 desajustes: Mesas, POS, Pedidos dinámico, Vencimientos, ARCA, Alertas, Personal, RRHH, Franquicias y Auditoría), **Asistente de configuración inicial** (`BusinessSetupWizard.tsx`, con íconos en cada módulo + bullets y toggles actualizados), **Inicio** (`dashboard/page.tsx`), **Topbar** (`Topbar.tsx`), y accesos cruzados en **POS**, **Pedidos**, **Carta Digital**, **Mesas** y **Tienda Online**.
+- **Precios Mayoristas con Precio actual y cálculo de descuento en vivo (`PricingRulesCard.tsx`):**
+  - Renombrada la columna de referencia a **Precio actual** y agregada la columna **Descuento** al lado de **Precio mayorista ($)** que calcula el porcentaje de descuento en tiempo real mientras se escribe (badge verde `-X%`, aviso ámbar `+X%` si supera el precio actual, o `—` si está vacío).
+- **Archivos:** `apps/web/src/lib/module-icons.ts`, `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/components/layout/Topbar.tsx`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `apps/web/src/components/settings/PricingRulesCard.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/(dashboard)/dashboard/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/(dashboard)/mesas/page.tsx`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `CHANGELOG.md`.
+
 ### `feat/gastronomy(tables-divide-cash)` (00:40) — Caja con pagos mixtos/fiado, Pre-cuenta imprimible en Mesas y Dividir cuenta (solo Gastronomía)
 - **Arqueo de Caja real con pagos mixtos y fiado (`apps/api/src/routes/cash-register.routes.ts`):**
   - Agregado helper `aggregateRegisterPayments` que desglosa `SalePayment` en sus buckets reales (`CASH`, `CARD`, `TRANSFER`, `CREDIT_ACCOUNT`, `VOUCHER`) manteniendo 100% de compatibilidad con ventas legacy sin `SalePayment`.

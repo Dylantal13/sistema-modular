@@ -3,9 +3,11 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import {
-  LayoutGrid, Plus, Pencil, Check, RefreshCw, ChefHat, ShoppingCart,
+  LayoutGrid, Plus, Pencil, Check, RefreshCw,
   Trash2, Radio, X, Loader2,
 } from 'lucide-react';
+import { getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
+import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
 import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { clsx } from 'clsx';
@@ -36,7 +38,7 @@ interface ProductDTO {
 }
 
 export default function MesasPage() {
-  const { subscription } = useAuth();
+  const { tenant, subscription } = useAuth();
   const [zones, setZones] = useState<FloorZoneDTO[]>([]);
   const [tables, setTables] = useState<RestaurantTableDTO[]>([]);
   const [waiters, setWaiters] = useState<WaiterDTO[]>([]);
@@ -237,18 +239,27 @@ export default function MesasPage() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <Link
-            href="/pedidos"
-            className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.orders}`}
-          >
-            <ChefHat className="w-4 h-4" /> Monitor de Cocina
-          </Link>
-          <Link
-            href="/pos"
-            className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.pos}`}
-          >
-            <ShoppingCart className="w-4 h-4" /> POS
-          </Link>
+          {(() => {
+            const OrdersIcon = getModuleIcon('mod:pedidos', tenant?.orderMonitorIcon);
+            const PosIcon = MODULE_ICONS.hasPOS;
+            const ordersLabel = getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile);
+            return (
+              <>
+                <Link
+                  href="/pedidos"
+                  className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.orders}`}
+                >
+                  <OrdersIcon className="w-4 h-4" /> {ordersLabel}
+                </Link>
+                <Link
+                  href="/pos"
+                  className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.pos}`}
+                >
+                  <PosIcon className="w-4 h-4" /> POS
+                </Link>
+              </>
+            );
+          })()}
           <button
             type="button"
             onClick={() => setEditMode((v) => !v)}

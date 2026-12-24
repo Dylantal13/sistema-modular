@@ -12,6 +12,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
+import { MODULE_ICONS } from '@/lib/module-icons';
 import { ACTION_BTN } from '@/lib/color-system';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
 import {
@@ -704,14 +705,17 @@ export default function MonitorPedidosPage() {
               >
                 <Truck className="w-3.5 h-3.5 text-gold" /> Envíos
               </Link>
-              {posEnabled && (
-                <Link
-                  href="/pos"
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.pos}`}
-                >
-                  <ShoppingCart className="w-3.5 h-3.5" /> Ir al POS
-                </Link>
-              )}
+              {posEnabled && (() => {
+                const PosIcon = MODULE_ICONS.hasPOS;
+                return (
+                  <Link
+                    href="/pos"
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.pos}`}
+                  >
+                    <PosIcon className="w-3.5 h-3.5" /> Ir al POS
+                  </Link>
+                );
+              })()}
               <button
                 type="button"
                 onClick={() => loadOrders()}
@@ -1120,20 +1124,28 @@ export default function MonitorPedidosPage() {
               Disponibilidad ({menuItems.filter((m) => !m.isAvailable || (m.trackMenuStock && (m.menuStock ?? 0) <= 0 && !m.allowNegativeMenuStock)).length} agot.)
             </button>
           )}
-          <Link
-            href="/carta"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
-          >
-            <UtensilsCrossed className="w-3.5 h-3.5 text-gold" /> Editar Carta y QRs
-          </Link>
-          {posEnabled && (
-            <Link
-              href="/pos"
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.pos}`}
-            >
-              <ShoppingCart className="w-3.5 h-3.5" /> Ir al POS
-            </Link>
-          )}
+          {(() => {
+            const MenuIcon = MODULE_ICONS.hasMenu;
+            const PosIcon = MODULE_ICONS.hasPOS;
+            return (
+              <>
+                <Link
+                  href="/carta"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
+                >
+                  <MenuIcon className="w-3.5 h-3.5 text-gold" /> Editar Carta y QRs
+                </Link>
+                {posEnabled && (
+                  <Link
+                    href="/pos"
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.pos}`}
+                  >
+                    <PosIcon className="w-3.5 h-3.5" /> Ir al POS
+                  </Link>
+                )}
+              </>
+            );
+          })()}
           <button
             onClick={toggleFullscreen}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"

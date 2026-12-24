@@ -27,6 +27,7 @@ import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { getTenantProductTags, isProtectedSystemTag } from '@/lib/product-tags';
 import { ProductTagBadge, TagIcon } from '@/components/ui/ProductTagBadge';
 import { getCategoryBadgeClasses, getTagBadgeClasses, ACTION_BTN } from '@/lib/color-system';
+import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
 import {
   computeDisplayPrice,
   getCompatibleDisplayUnits,
@@ -878,7 +879,7 @@ export default function CartaAdminPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-ivory flex items-center gap-2">
-            <UtensilsCrossed className="w-5 h-5 text-gold" />
+            {(() => { const MenuIcon = MODULE_ICONS.hasMenu; return <MenuIcon className="w-5 h-5 text-gold" />; })()}
             Carta Digital QR
           </h2>
           <p className="text-sm text-ivory/60 mt-0.5">
@@ -887,19 +888,24 @@ export default function CartaAdminPage() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <Link
-            href="/pedidos"
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${ACTION_BTN.orders}`}
-          >
-            <ChefHat className="w-4 h-4" />
-            Pedidos
-            {pendingOrders.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-white text-orange-700 text-[10px] font-extrabold">
-                {pendingOrders.length}
-              </span>
-            )}
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          {(() => {
+            const OrdersIcon = getModuleIcon('mod:pedidos', tenant?.orderMonitorIcon);
+            return (
+              <Link
+                href="/pedidos"
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${ACTION_BTN.orders}`}
+              >
+                <OrdersIcon className="w-4 h-4" />
+                Pedidos
+                {pendingOrders.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-white text-orange-700 text-[10px] font-extrabold">
+                    {pendingOrders.length}
+                  </span>
+                )}
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            );
+          })()}
           {baseCartaUrl && (
             <a
               href={baseCartaUrl}

@@ -6,11 +6,10 @@ import api from '@/lib/api';
 import { useQuery } from '@tanstack/react-query';
 import {
   Package, ShoppingCart, TrendingUp, Users,
-  ArrowRight, AlertTriangle, Percent, FileText,
-  UtensilsCrossed, Armchair, Wallet, CalendarCheck,
-  UserRound, Receipt, BarChart3,
+  ArrowRight, AlertTriangle,
 } from 'lucide-react';
-import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
+import { getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
+import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
 import { resolveDomainLabels } from '@/lib/business-profiles';
 import { preloadModuleChunk } from '@/lib/keep-alive-registry';
 import { motion } from 'framer-motion';
@@ -66,7 +65,6 @@ export default function DashboardPage() {
 
   const posEnabled = isModuleActive({ flag: 'hasPOS', href: '/pos' });
   const inventoryEnabled = isModuleActive({ moduleKey: 'mod:inventory', href: '/inventory' });
-  const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon);
   const monitorLabel = getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile);
   const domainLabels = resolveDomainLabels(tenant?.businessPreset, tenant?.businessProfile);
 
@@ -95,18 +93,18 @@ export default function DashboardPage() {
   ];
 
   const quickActions = [
-    { label: 'Punto de Venta',             desc: 'Cobrar nueva venta',       href: '/pos',         icon: ShoppingCart,    iconCls: 'bg-indigo-600 text-white',  enabled: posEnabled },
-    { label: 'Carta Digital QR',           desc: 'Platos, precios y QR',     href: '/carta',       icon: UtensilsCrossed, iconCls: 'bg-amber-500 text-white',   enabled: isModuleActive({ flag: 'hasMenu', href: '/carta' }) },
-    { label: monitorLabel,                 desc: 'Pedidos en vivo',          href: '/pedidos',     icon: MonitorIcon,     iconCls: 'bg-orange-500 text-white',  enabled: isModuleActive({ flag: 'hasOnlineOrders', moduleKey: 'mod:pedidos', href: '/pedidos' }) },
-    { label: domainLabels.tablesLabel,     desc: 'Salón y comandas',         href: '/mesas',       icon: Armchair,        iconCls: 'bg-rose-600 text-white',    enabled: isModuleActive({ flag: 'hasTables', href: '/mesas' }) },
-    { label: domainLabels.inventoryLabel,  desc: 'Productos y stock',        href: '/inventory',   icon: Package,         iconCls: 'bg-sky-600 text-white',     enabled: inventoryEnabled },
-    { label: 'Caja',                       desc: 'Turnos y movimientos',     href: '/caja',        icon: Wallet,          iconCls: 'bg-teal-600 text-white',    enabled: isModuleActive({ flag: 'hasCashRegister', href: '/caja' }) },
-    { label: 'Descuentos',                 desc: 'Descuentos y ofertas',     href: '/promociones', icon: Percent,         iconCls: 'bg-orange-500 text-white',  enabled: isModuleActive({ moduleKey: 'mod:promociones', href: '/promociones' }) },
-    { label: 'Turnos',                     desc: 'Agenda y reservas',        href: '/turnos',      icon: CalendarCheck,   iconCls: 'bg-violet-600 text-white',  enabled: tenant?.businessProfile !== 'GASTRONOMY' && isModuleActive({ flag: 'hasAppointments', href: '/turnos' }) },
-    { label: 'Facturación ARCA',           desc: 'Facturas A, B, C y NC',    href: '/billing',     icon: FileText,        iconCls: 'bg-emerald-600 text-white', enabled: isModuleActive({ flag: 'hasBilling', href: '/billing' }) },
-    { label: domainLabels.clientsLabel,    desc: 'Clientes y fidelización',  href: '/clientes',    icon: UserRound,       iconCls: 'bg-blue-600 text-white',    enabled: isModuleActive({ flag: 'hasCRM', href: '/clientes' }) },
-    { label: 'Ventas',                     desc: 'Historial y comprobantes', href: '/ventas',      icon: Receipt,         iconCls: 'bg-slate-600 text-white',   enabled: isModuleActive({ flag: 'hasPOS', moduleKey: 'mod:ventas', href: '/ventas' }) },
-    { label: 'Estadísticas',               desc: 'Métricas del negocio',     href: '/stats',       icon: BarChart3,       iconCls: 'bg-violet-600 text-white',  enabled: isModuleActive({ flag: 'hasStats', href: '/stats' }) },
+    { label: 'Punto de Venta',             desc: 'Cobrar nueva venta',       href: '/pos',         icon: MODULE_ICONS.hasPOS,             iconCls: 'bg-indigo-600 text-white',  enabled: posEnabled },
+    { label: 'Carta Digital QR',           desc: 'Platos, precios y QR',     href: '/carta',       icon: MODULE_ICONS.hasMenu,            iconCls: 'bg-amber-500 text-white',   enabled: isModuleActive({ flag: 'hasMenu', href: '/carta' }) },
+    { label: monitorLabel,                 desc: 'Pedidos en vivo',          href: '/pedidos',     icon: getModuleIcon('mod:pedidos', tenant?.orderMonitorIcon), iconCls: 'bg-orange-500 text-white', enabled: isModuleActive({ flag: 'hasOnlineOrders', moduleKey: 'mod:pedidos', href: '/pedidos' }) },
+    { label: domainLabels.tablesLabel,     desc: 'Salón y comandas',         href: '/mesas',       icon: MODULE_ICONS.hasTables,          iconCls: 'bg-rose-600 text-white',    enabled: isModuleActive({ flag: 'hasTables', href: '/mesas' }) },
+    { label: domainLabels.inventoryLabel,  desc: 'Productos y stock',        href: '/inventory',   icon: MODULE_ICONS['mod:inventory'],   iconCls: 'bg-sky-600 text-white',     enabled: inventoryEnabled },
+    { label: 'Caja',                       desc: 'Turnos y movimientos',     href: '/caja',        icon: MODULE_ICONS.hasCashRegister,    iconCls: 'bg-teal-600 text-white',    enabled: isModuleActive({ flag: 'hasCashRegister', href: '/caja' }) },
+    { label: 'Descuentos',                 desc: 'Descuentos y ofertas',     href: '/promociones', icon: MODULE_ICONS['mod:promociones'], iconCls: 'bg-orange-500 text-white',  enabled: isModuleActive({ moduleKey: 'mod:promociones', href: '/promociones' }) },
+    { label: 'Turnos',                     desc: 'Agenda y reservas',        href: '/turnos',      icon: MODULE_ICONS.hasAppointments,    iconCls: 'bg-violet-600 text-white',  enabled: tenant?.businessProfile !== 'GASTRONOMY' && isModuleActive({ flag: 'hasAppointments', href: '/turnos' }) },
+    { label: 'Facturación ARCA',           desc: 'Facturas A, B, C y NC',    href: '/billing',     icon: MODULE_ICONS.hasBilling,         iconCls: 'bg-emerald-600 text-white', enabled: isModuleActive({ flag: 'hasBilling', href: '/billing' }) },
+    { label: domainLabels.clientsLabel,    desc: 'Clientes y fidelización',  href: '/clientes',    icon: MODULE_ICONS.hasCRM,             iconCls: 'bg-blue-600 text-white',    enabled: isModuleActive({ flag: 'hasCRM', href: '/clientes' }) },
+    { label: 'Ventas',                     desc: 'Historial y comprobantes', href: '/ventas',      icon: MODULE_ICONS['mod:ventas'],      iconCls: 'bg-slate-600 text-white',   enabled: isModuleActive({ flag: 'hasPOS', moduleKey: 'mod:ventas', href: '/ventas' }) },
+    { label: 'Estadísticas',               desc: 'Métricas del negocio',     href: '/stats',       icon: MODULE_ICONS.hasStats,           iconCls: 'bg-violet-600 text-white',  enabled: isModuleActive({ flag: 'hasStats', href: '/stats' }) },
   ]
     .filter((a) => a.enabled)
     .slice(0, 8);

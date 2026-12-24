@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { LogOut, Sun, Moon, Menu, ShoppingCart, Undo2, Redo2, HelpCircle, UsersRound, Clock } from 'lucide-react';
+import { LogOut, Sun, Moon, Menu, Undo2, Redo2, HelpCircle, UsersRound, Clock } from 'lucide-react';
+import { MODULE_ICONS } from '@/lib/module-icons';
 import NotificationsDropdown from './NotificationsDropdown';
 import ConnectivityIndicator from './ConnectivityIndicator';
 import PinSwitchModal from './PinSwitchModal';
@@ -92,15 +93,18 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
           <HelpCircle className="w-4 h-4" />
         </button>
 
-        {posEnabled && pathname !== '/pos' && (
-          <Link
-            href="/pos"
-            className={`hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap flex-shrink-0 transition-all active:scale-95 ${ACTION_BTN.pos}`}
-          >
-            <ShoppingCart className="w-3.5 h-3.5 flex-shrink-0" />
-            Abrir POS
-          </Link>
-        )}
+        {posEnabled && pathname !== '/pos' && (() => {
+          const PosIcon = MODULE_ICONS.hasPOS;
+          return (
+            <Link
+              href="/pos"
+              className={`hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap flex-shrink-0 transition-all active:scale-95 ${ACTION_BTN.pos}`}
+            >
+              <PosIcon className="w-3.5 h-3.5 flex-shrink-0" />
+              Abrir POS
+            </Link>
+          );
+        })()}
         {/* Theme toggle con transición circular expansiva */}
         <button
           onClick={(e) => toggleTheme(e)}

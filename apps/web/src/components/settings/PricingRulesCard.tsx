@@ -676,16 +676,17 @@ export default function PricingRulesCard() {
               <thead className="sticky top-0 bg-navy z-10 border-b border-ivory/10">
                 <tr>
                   <th className="text-left px-3 py-2.5 text-[11px] font-semibold text-ivory/55">Producto</th>
-                  <th className="text-right px-3 py-2.5 text-[11px] font-semibold text-ivory/55">Precio normal</th>
+                  <th className="text-right px-3 py-2.5 text-[11px] font-semibold text-ivory/55">Precio actual</th>
                   <th className="text-left px-3 py-2.5 text-[11px] font-semibold text-ivory/55">Mínimo</th>
                   <th className="text-left px-3 py-2.5 text-[11px] font-semibold text-ivory/55">Precio mayorista ($)</th>
+                  <th className="text-center px-3 py-2.5 text-[11px] font-semibold text-ivory/55">Descuento</th>
                   <th className="text-right px-3 py-2.5 text-[11px] font-semibold text-ivory/55"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ivory/5">
                 {filteredWholesale.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-ivory/45">
+                    <td colSpan={6} className="px-4 py-8 text-center text-ivory/45">
                       No se encontraron productos para esa búsqueda.
                     </td>
                   </tr>
@@ -693,6 +694,12 @@ export default function PricingRulesCard() {
                   filteredWholesale.slice(0, 80).map((p) => {
                     const d = drafts[p.id] ?? { minQty: '', price: '' };
                     const unitLabel = p.sellByWeight ? (p.unit || 'kg') : (p.unit || 'u');
+                    const normalPrice = Number(p.price);
+                    const draftPriceNum = d.price.trim() !== '' ? Number(d.price) : NaN;
+                    const discountPct =
+                      Number.isFinite(draftPriceNum) && draftPriceNum > 0 && normalPrice > 0
+                        ? ((normalPrice - draftPriceNum) / normalPrice) * 100
+                        : null;
                     const isDirty =
                       d.minQty !== (p.wholesaleMinQty != null ? String(Number(p.wholesaleMinQty)) : '') ||
                       d.price !== (p.wholesalePrice != null ? String(Number(p.wholesalePrice)) : '');
@@ -706,7 +713,7 @@ export default function PricingRulesCard() {
                           </p>
                         </td>
                         <td className="px-3 py-2 text-right font-semibold text-ivory/75 tabular-nums whitespace-nowrap">
-                          {fmtARS(Number(p.price))}
+                          {fmtARS(normalPrice)}
                           <span className="text-[10px] text-ivory/40">/{unitLabel}</span>
                         </td>
                         <td className="px-3 py-2">
@@ -737,6 +744,26 @@ export default function PricingRulesCard() {
                             }
                             className="w-28 bg-navy border border-ivory/15 rounded-lg px-2 py-1 text-xs text-ivory tabular-nums outline-none focus:border-gold/50"
                           />
+                        </td>
+                        <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap">
+                          {discountPct === null ? (
+                            <span className="text-ivory/30">—</span>
+                          ) : discountPct > 0.05 ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                              -{discountPct.toFixed(1).replace(/\.0$/, '')}%
+                            </span>
+                          ) : discountPct < -0.05 ? (
+                            <span
+                              title="El precio mayorista es mayor al precio actual"
+                              className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                            >
+                              +{Math.abs(discountPct).toFixed(1).replace(/\.0$/, '')}%
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/5 text-ivory/50">
+                              0%
+                            </span>
+                          )}
                         </td>
                         <td className="px-3 py-2 text-right">
                           <button

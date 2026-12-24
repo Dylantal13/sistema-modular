@@ -54,6 +54,7 @@ import PosClientLoyaltyBox, {
 } from '@/components/pos/PosClientLoyaltyBox';
 import { triggerVirtualKeyboard } from '@/components/ui/VirtualKeyboard';
 import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
+import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
 import { ProductTagBadge } from '@/components/ui/ProductTagBadge';
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -1788,16 +1789,19 @@ export default function POSPage() {
                 )}
               />
             </div>
-            {appointmentsEnabled && (
-              <Link
-                href="/turnos"
-                title="Agenda de Turnos y Reservas de Servicios"
-                className="flex-shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-xl bg-navy-light hover:bg-white/10 text-ivory/80 hover:text-gold border border-gold/20 hover:border-gold/45 text-xs font-semibold transition-all whitespace-nowrap"
-              >
-                <CalendarCheck className="w-4 h-4 text-gold" />
-                <span className="hidden sm:inline">Turnos</span>
-              </Link>
-            )}
+            {appointmentsEnabled && (() => {
+              const ApptIcon = MODULE_ICONS.hasAppointments;
+              return (
+                <Link
+                  href="/turnos"
+                  title="Agenda de Turnos y Reservas de Servicios"
+                  className="flex-shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-xl bg-navy-light hover:bg-white/10 text-ivory/80 hover:text-gold border border-gold/20 hover:border-gold/45 text-xs font-semibold transition-all whitespace-nowrap"
+                >
+                  <ApptIcon className="w-4 h-4 text-gold" />
+                  <span className="hidden sm:inline">Turnos</span>
+                </Link>
+              );
+            })()}
             {tenant?.franchiseId && (
               <button
                 type="button"
@@ -1842,29 +1846,35 @@ export default function POSPage() {
                 <span className="hidden sm:inline">Cobrar QR</span>
               </button>
             )}
-            {user?.role === 'ADMIN' && (
-              <Link
-                href="/settings#perfil-negocio"
-                title="Configuración del negocio y POS"
-                aria-label="Configuración del negocio y POS"
-                className="flex-shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-xl bg-navy-light hover:bg-white/10 text-ivory/75 hover:text-gold border border-gold/20 hover:border-gold/45 transition-all"
-              >
-                <Settings className="w-4 h-4" />
-              </Link>
-            )}
-            {pedidosEnabled && (
-              <Link
-                href="/pedidos"
-                title="Ir a Pedidos"
-                className={clsx(
-                  `flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl transition-all font-extrabold text-xs ${ACTION_BTN.orders}`,
-                  isFullscreen ? 'h-12 px-4' : 'h-10 px-3.5',
-                )}
-              >
-                <ChefHat className="w-4 h-4" />
-                <span className="hidden sm:inline">Pedidos</span>
-              </Link>
-            )}
+            {user?.role === 'ADMIN' && (() => {
+              const SettingsIcon = MODULE_ICONS['mod:settings'];
+              return (
+                <Link
+                  href="/settings#perfil-negocio"
+                  title="Configuración del negocio y POS"
+                  aria-label="Configuración del negocio y POS"
+                  className="flex-shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-xl bg-navy-light hover:bg-white/10 text-ivory/75 hover:text-gold border border-gold/20 hover:border-gold/45 transition-all"
+                >
+                  <SettingsIcon className="w-4 h-4" />
+                </Link>
+              );
+            })()}
+            {pedidosEnabled && (() => {
+              const OrdersIcon = getModuleIcon('mod:pedidos', tenant?.orderMonitorIcon);
+              return (
+                <Link
+                  href="/pedidos"
+                  title="Ir a Pedidos"
+                  className={clsx(
+                    `flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl transition-all font-extrabold text-xs ${ACTION_BTN.orders}`,
+                    isFullscreen ? 'h-12 px-4' : 'h-10 px-3.5',
+                  )}
+                >
+                  <OrdersIcon className="w-4 h-4" />
+                  <span className="hidden sm:inline">Pedidos</span>
+                </Link>
+              );
+            })()}
             {!isSimplifiedMode && (
               <button
                 type="button"

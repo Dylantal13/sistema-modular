@@ -17,6 +17,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useUiMode, type UiMode } from '@/context/UiModeContext';
 import { ORDER_MONITOR_ICONS, BUSINESS_PRESET_LIST, type OrderMonitorIconKey } from '@/lib/business-profiles';
 import { getOrderMonitorIcon } from '@/components/ui/OrderMonitorIcon';
+import { getModuleIcon } from '@/lib/module-icons';
 import AvatarCropModal from '@/components/ui/AvatarCropModal';
 import BankTransferModal from '@/components/billing/BankTransferModal';
 import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
@@ -787,69 +788,69 @@ export default function SettingsPage() {
     {
       title: 'Operación / Ventas',
       items: [
-        { key: 'hasPOS',          label: 'Punto de Venta (POS)',    desc: 'Cobro rápido en mostrador y celular.',                       icon: Package,         active: subscription?.hasPOS },
+        { key: 'hasPOS',          label: 'Punto de Venta (POS)',    desc: 'Cobro rápido en mostrador y celular.',                       icon: getModuleIcon('hasPOS'),         active: subscription?.hasPOS },
         ...(isGastroOrHybridMods
-          ? [{ key: 'hasTables', label: 'Mesas', desc: 'Mapa visual de salón, comandas, marchas a Pedidos y división de cuentas.', icon: UtensilsCrossed, active: subscription?.hasTables }]
+          ? [{ key: 'hasTables', label: 'Mesas', desc: 'Mapa visual de salón, comandas, marchas a Pedidos y división de cuentas.', icon: getModuleIcon('hasTables'), active: subscription?.hasTables }]
           : [
-              { key: 'hasEcommerce', label: 'Tienda Online', desc: 'Web pública de venta de productos con carrito, retiro y envíos a domicilio.', icon: Store, active: subscription?.hasEcommerce },
-              { key: 'hasAppointments', label: 'Turnos y Agenda', desc: 'Calendario mensual y web pública de reservas online por servicio.', icon: CalendarCheck, active: subscription?.hasAppointments },
+              { key: 'hasEcommerce', label: 'Tienda Online', desc: 'Web pública de venta de productos con carrito, retiro y envíos a domicilio.', icon: getModuleIcon('hasEcommerce'), active: subscription?.hasEcommerce },
+              { key: 'hasAppointments', label: 'Turnos y Agenda', desc: 'Calendario mensual y web pública de reservas online por servicio.', icon: getModuleIcon('hasAppointments'), active: subscription?.hasAppointments },
             ]),
-        { key: 'mod:promociones', label: 'Descuentos',              desc: 'Reglas de descuento por producto, categoría o medio de pago.', icon: Percent,      active: true },
-        { key: 'mod:ventas',      label: 'Historial de Ventas',     desc: 'Listado de tickets y comprobantes emitidos (requiere POS).', icon: Receipt,         active: subscription?.hasPOS },
+        { key: 'mod:promociones', label: 'Descuentos',              desc: 'Reglas de descuento por producto, categoría o medio de pago.', icon: getModuleIcon('mod:promociones'), active: true },
+        { key: 'mod:ventas',      label: 'Historial de Ventas',     desc: 'Listado de tickets y comprobantes emitidos (requiere POS).', icon: getModuleIcon('mod:ventas'),     active: subscription?.hasPOS },
         {
           key: 'mod:pedidos',
           label: 'Pedidos',
           desc: isGastroOrHybridMods
             ? 'Tablero de pedidos en tiempo real (requiere Carta Digital).'
             : 'Tablero de pedidos de tu Tienda Online (retiro y envíos a domicilio).',
-          icon: isGastroOrHybridMods ? ChefHat : ShoppingBag,
+          icon: getModuleIcon('mod:pedidos', tenant?.orderMonitorIcon),
           active: isGastroOrHybridMods ? subscription?.hasMenu : true,
         },
-        { key: 'hasCashRegister', label: 'Control de Caja',         desc: 'Apertura, cierre, arqueo y movimientos diarios.',            icon: Wallet,          active: subscription?.hasCashRegister },
-        { key: 'hasReturns',      label: 'Devoluciones',            desc: 'Reintegros y reposición automática de stock.',               icon: RotateCcw,       active: subscription?.hasReturns },
+        { key: 'hasCashRegister', label: 'Control de Caja',         desc: 'Apertura, cierre, arqueo y movimientos diarios.',            icon: getModuleIcon('hasCashRegister'), active: subscription?.hasCashRegister },
+        { key: 'hasReturns',      label: 'Devoluciones',            desc: 'Reintegros y reposición automática de stock.',               icon: getModuleIcon('hasReturns'),     active: subscription?.hasReturns },
       ],
     },
     {
       title: 'Catálogo y Stock',
       items: [
-        { key: 'mod:inventory',    label: 'Inventario y Categorías',desc: 'Stock de productos físicos, servicios, costos y categorías.',icon: Package,         active: true },
+        { key: 'mod:inventory',    label: 'Inventario y Categorías',desc: 'Stock de productos físicos, servicios, costos y categorías.',icon: getModuleIcon('mod:inventory'),    active: true },
         ...(isGastroOrHybridMods
-          ? [{ key: 'hasMenu', label: 'Carta Digital QR', desc: 'Catálogo público QR con fotos y códigos de mesa.', icon: UtensilsCrossed, active: subscription?.hasMenu }]
+          ? [{ key: 'hasMenu', label: 'Carta Digital QR', desc: 'Catálogo público QR con fotos y códigos de mesa.', icon: getModuleIcon('hasMenu'), active: subscription?.hasMenu }]
           : []),
-        { key: 'hasSuppliers',     label: 'Proveedores y Compras',  desc: 'Gestión de proveedores, órdenes de compra e historial.',     icon: Truck,           active: subscription?.hasSuppliers },
-        { key: 'hasAutoPurchases', label: 'Reposición Automática',  desc: 'Sugerencias de compra cuando cae el stock mínimo.',          icon: ShoppingBag,     active: subscription?.hasAutoPurchases },
-        { key: 'hasExpiry',        label: 'Vencimientos y Lotes',   desc: 'Alertas anticipadas de productos próximos a vencer.',        icon: AlertTriangle,   active: subscription?.hasExpiry },
+        { key: 'hasSuppliers',     label: 'Proveedores y Compras',  desc: 'Gestión de proveedores, órdenes de compra e historial.',     icon: getModuleIcon('hasSuppliers'),     active: subscription?.hasSuppliers },
+        { key: 'hasAutoPurchases', label: 'Reposición Automática',  desc: 'Sugerencias de compra cuando cae el stock mínimo.',          icon: getModuleIcon('hasAutoPurchases'), active: subscription?.hasAutoPurchases },
+        { key: 'hasExpiry',        label: 'Vencimientos y Lotes',   desc: 'Alertas anticipadas de productos próximos a vencer.',        icon: getModuleIcon('hasExpiry'),        active: subscription?.hasExpiry },
       ],
     },
     {
       title: 'Finanzas y Facturación',
       items: [
-        { key: 'hasBilling',          label: 'Facturación ARCA / AFIP', desc: 'Emisión de comprobantes electrónicos y remitos.',         icon: CreditCard,    active: subscription?.hasBilling },
-        { key: 'hasPaymentGateway',   label: 'Billeteras y Cobros Digitales', desc: 'Cobros con QR, links de pago y seguimiento de transacciones.', icon: DollarSign, active: subscription?.hasPaymentGateway },
-        { key: 'hasCreditAccount',    label: 'Cuenta Corriente',        desc: 'Ventas a crédito, saldos y pagos de clientes.',           icon: CreditCard,    active: subscription?.hasCreditAccount },
-        { key: 'hasQuotes',           label: 'Presupuestos',            desc: 'Cotizaciones formales convertibles en venta.',            icon: ClipboardList, active: subscription?.hasQuotes },
-        { key: 'hasExpenses',         label: 'Gastos Operativos',       desc: 'Registro de egresos por categoría (alquiler, insumos).',  icon: DollarSign,    active: subscription?.hasExpenses },
-        { key: 'hasFinancialReports', label: 'Reportes Financieros',    desc: 'P&L, márgenes y flujo de caja consolidado.',              icon: TrendingUp,    active: subscription?.hasFinancialReports },
+        { key: 'hasBilling',          label: 'Facturación ARCA / AFIP', desc: 'Emisión de comprobantes electrónicos y remitos.',         icon: getModuleIcon('hasBilling'),          active: subscription?.hasBilling },
+        { key: 'hasPaymentGateway',   label: 'Billeteras y Cobros Digitales', desc: 'Cobros con QR, links de pago y seguimiento de transacciones.', icon: getModuleIcon('hasPaymentGateway'), active: subscription?.hasPaymentGateway },
+        { key: 'hasCreditAccount',    label: 'Cuenta Corriente',        desc: 'Ventas a crédito, saldos y pagos de clientes.',           icon: getModuleIcon('hasCreditAccount'),    active: subscription?.hasCreditAccount },
+        { key: 'hasQuotes',           label: 'Presupuestos',            desc: 'Cotizaciones formales convertibles en venta.',            icon: getModuleIcon('hasQuotes'),           active: subscription?.hasQuotes },
+        { key: 'hasExpenses',         label: 'Gastos Operativos',       desc: 'Registro de egresos por categoría (alquiler, insumos).',  icon: getModuleIcon('hasExpenses'),         active: subscription?.hasExpenses },
+        { key: 'hasFinancialReports', label: 'Reportes Financieros',    desc: 'P&L, márgenes y flujo de caja consolidado.',              icon: getModuleIcon('hasFinancialReports'), active: subscription?.hasFinancialReports },
       ],
     },
     {
       title: 'Clientes',
       items: [
-        { key: 'hasCRM',          label: 'Clientes (CRM)',   desc: 'Base de clientes, historial de compras y etiquetas.',             icon: UserRound,     active: subscription?.hasCRM },
-        { key: 'mod:abonos',      label: 'Abonos y Cuotas',  desc: 'Planes mensuales, vencimientos y cobros (requiere CRM).',         icon: CalendarCheck, active: subscription?.hasCRM },
+        { key: 'hasCRM',          label: 'Clientes (CRM)',   desc: 'Base de clientes, historial de compras y etiquetas.',             icon: getModuleIcon('hasCRM'),     active: subscription?.hasCRM },
+        { key: 'mod:abonos',      label: 'Abonos y Cuotas',  desc: 'Planes mensuales, vencimientos y cobros (requiere CRM).',         icon: getModuleIcon('mod:abonos'), active: subscription?.hasCRM },
       ],
     },
     {
       title: 'Analítica y Comunicaciones',
       items: [
-        { key: 'hasStats',         label: 'Estadísticas',            desc: 'Métricas de ventas, productos top y tendencias.',         icon: BarChart3,     active: subscription?.hasStats },
-        { key: 'hasLiveDashboard', label: 'Panel en Vivo',           desc: 'KPIs y actividad operativa en tiempo real.',              icon: Radio,         active: subscription?.hasLiveDashboard },
-        { key: 'hasWhatsapp',      label: 'WhatsApp Notificaciones', desc: 'Bot de pedidos, envío de remitos y avisos por WhatsApp.', icon: MessageCircle, active: subscription?.hasWhatsapp },
-        { key: 'hasNotifications', label: 'Alertas y Notificaciones',desc: 'Reglas automáticas de stock bajo y vencimientos.',        icon: Shield,        active: subscription?.hasNotifications },
-        { key: 'mod:employees',    label: 'Personal y Usuarios',     desc: 'Alta de empleados, roles, PIN operativo y permisos por módulo.', icon: UserRound,     active: true },
-        { key: 'hasHR',            label: 'Nómina y Asistencia (RRHH)', desc: 'Fichajes, horas extras, liquidación de sueldos e impuestos.', icon: UserRound, active: subscription?.hasHR },
-        { key: 'mod:franquicias',    label: 'Franquicias / Multi-Sucursal', desc: 'Panel HQ comparativo (Plan Pro) o vinculación de sucursal a Casa Matriz.', icon: Store, active: subscription?.plan !== 'MENU_ONLY' },
-        { key: 'mod:audit',          label: 'Auditoría',                    desc: 'Registro histórico de acciones críticas del sistema.',    icon: Shield,        active: true },
+        { key: 'hasStats',         label: 'Estadísticas',            desc: 'Métricas de ventas, productos top y tendencias.',         icon: getModuleIcon('hasStats'),         active: subscription?.hasStats },
+        { key: 'hasLiveDashboard', label: 'Panel en Vivo',           desc: 'KPIs y actividad operativa en tiempo real.',              icon: getModuleIcon('hasLiveDashboard'), active: subscription?.hasLiveDashboard },
+        { key: 'hasWhatsapp',      label: 'WhatsApp Notificaciones', desc: 'Bot de pedidos, envío de remitos y avisos por WhatsApp.', icon: getModuleIcon('hasWhatsapp'),      active: subscription?.hasWhatsapp },
+        { key: 'hasNotifications', label: 'Alertas y Notificaciones',desc: 'Reglas automáticas de stock bajo y vencimientos.',        icon: getModuleIcon('hasNotifications'), active: subscription?.hasNotifications },
+        { key: 'mod:employees',    label: 'Personal y Usuarios',     desc: 'Alta de empleados, roles, PIN operativo y permisos por módulo.', icon: getModuleIcon('mod:employees'), active: true },
+        { key: 'hasHR',            label: 'Nómina y Asistencia (RRHH)', desc: 'Fichajes, horas extras, liquidación de sueldos e impuestos.', icon: getModuleIcon('hasHR'),        active: subscription?.hasHR },
+        { key: 'mod:franquicias',    label: 'Franquicias / Multi-Sucursal', desc: 'Panel HQ comparativo (Plan Pro) o vinculación de sucursal a Casa Matriz.', icon: getModuleIcon('mod:franquicias'), active: subscription?.plan !== 'MENU_ONLY' },
+        { key: 'mod:audit',          label: 'Auditoría',                    desc: 'Registro histórico de acciones críticas del sistema.',    icon: getModuleIcon('mod:audit'),        active: true },
       ],
     },
   ];

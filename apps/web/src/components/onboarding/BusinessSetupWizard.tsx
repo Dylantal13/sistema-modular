@@ -15,6 +15,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useUiMode, type UiMode } from '@/context/UiModeContext';
 import { useTheme } from '@/context/ThemeContext';
 import { BUSINESS_PROFILES, type BusinessProfileKey } from '@/lib/business-profiles';
+import { getModuleIcon } from '@/lib/module-icons';
 import { DEFAULT_THEME_ACCENT, applyThemeAccentColor } from '@/lib/theme-accent';
 import {
   saveTicketSettings,
@@ -64,14 +65,14 @@ const PROFILE_OPTIONS: {
     label: 'Restaurante / Gastronomía',
     tag: 'GASTRONOMÍA',
     desc: 'Restaurantes, bares, cafés, pizzerías, rotiserías o heladerías.',
-    bullets: ['Carta Digital QR y Pedidos Online', 'Mapa de Mesas y Monitor de Cocina', 'Recetas, escandallos y modificadores'],
+    bullets: ['Carta Digital QR y Pedidos Online', 'Mesas con pre-cuenta, dividir cuenta y Monitor de Cocina', 'Recetas, escandallos, modificadores y pagos mixtos'],
   },
   {
     key: 'RETAIL',
     label: 'Comercio y Servicios',
     tag: 'COMERCIO / SERVICIOS',
     desc: 'Locales de venta al público, showrooms, ferreterías, peluquerías, consultorios o talleres.',
-    bullets: ['POS con Inventario, stock, SKU y códigos de barra', 'Tienda Online propia con envíos y retiro', 'Agenda de Turnos, servicios, abonos y clientes'],
+    bullets: ['POS con precios mayoristas, pagos mixtos, cuotas y cuenta corriente', 'Tienda Online propia con envíos, retiro y stock sincronizado', 'Agenda de Turnos, servicios, abonos y clientes'],
   },
 ];
 
@@ -91,15 +92,18 @@ const TOGGLEABLE_MODULES: ModuleDef[] = [
   { key: 'hasEcommerce', label: 'Tienda Online', subFlag: 'hasEcommerce', onlyFor: 'RETAIL' },
   { key: 'hasAppointments', label: 'Turnos y Agenda', subFlag: 'hasAppointments', onlyFor: 'RETAIL' },
   { key: 'mod:pedidos', label: 'Pedidos de Tienda', subFlag: 'hasOnlineOrders', onlyFor: 'RETAIL' },
+  { key: 'mod:promociones', label: 'Descuentos y Promociones' },
   { key: 'hasCashRegister', label: 'Control de Caja', subFlag: 'hasCashRegister' },
   { key: 'hasBilling', label: 'Facturación ARCA / AFIP', subFlag: 'hasBilling' },
   { key: 'hasCRM', label: 'Clientes y Puntos', subFlag: 'hasCRM' },
+  { key: 'mod:abonos', label: 'Abonos y Cuotas', subFlag: 'hasCRM', onlyFor: 'RETAIL' },
   { key: 'hasCreditAccount', label: 'Cuenta Corriente (Fiado)', subFlag: 'hasCreditAccount' },
   { key: 'hasSuppliers', label: 'Proveedores y Compras', subFlag: 'hasSuppliers' },
   { key: 'hasExpenses', label: 'Gastos Operativos', subFlag: 'hasExpenses' },
   { key: 'hasQuotes', label: 'Presupuestos', subFlag: 'hasQuotes', onlyFor: 'RETAIL' },
   { key: 'hasReturns', label: 'Devoluciones', subFlag: 'hasReturns' },
   { key: 'hasExpiry', label: 'Vencimientos y Lotes', subFlag: 'hasExpiry' },
+  { key: 'hasStats', label: 'Estadísticas', subFlag: 'hasStats' },
 ];
 
 const QUICK_RUBRO_PRESETS: Array<{
@@ -1017,6 +1021,7 @@ export default function BusinessSetupWizard({
                   <div className="grid grid-cols-1 gap-1.5 max-h-[300px] overflow-y-auto pr-1">
                     {availableModules.map((m) => {
                       const active = isModuleEnabled(m.key);
+                      const ModIcon = getModuleIcon(m.key, tenant?.orderMonitorIcon);
                       return (
                         <button
                           key={m.key}
@@ -1028,7 +1033,10 @@ export default function BusinessSetupWizard({
                               : 'bg-navy/50 border-ivory/10 text-ivory/45 hover:text-ivory/75'
                           }`}
                         >
-                          <span className="text-xs font-medium truncate">{m.label}</span>
+                          <span className="flex items-center gap-2 min-w-0">
+                            <ModIcon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-gold' : 'text-ivory/35'}`} />
+                            <span className="text-xs font-medium truncate">{m.label}</span>
+                          </span>
                           <span className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
                             active ? 'bg-gold border-gold text-navy' : 'border-ivory/25'
                           }`}>
