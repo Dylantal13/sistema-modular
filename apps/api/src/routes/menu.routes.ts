@@ -77,6 +77,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       select: {
         id: true, name: true, slug: true, address: true, phone: true, logoUrl: true, isActive: true,
         businessProfile: true,
+        showWholesaleInStore: true,
         disabledModules: true,
         operatesWithTables: true, deliveryModes: true, deliveryConfig: true, menuBannerUrl: true, menuSubtitle: true,
         menuAccentColor: true, themeAccentColor: true, menuTheme: true, menuPromoTitle: true, customProductTags: true,
@@ -165,6 +166,8 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           scalePlu: true,
           priceDisplayQty: true,
           priceDisplayUnit: true,
+          wholesalePrice: true,
+          wholesaleMinQty: true,
           currency: true,
           foreignPrice: true,
           modifierGroups: true,
@@ -240,6 +243,11 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       tenant.businessProfile !== 'GASTRONOMY' &&
       !(_disabledMods ?? []).includes('hasAppointments'),
     );
+    const allowPublicWholesale = tenant.businessProfile !== 'GASTRONOMY' && Boolean(tenant.showWholesaleInStore);
+    const publicProducts = allowPublicWholesale
+      ? orderedProducts
+      : orderedProducts.map((p) => ({ ...p, wholesalePrice: null, wholesaleMinQty: null }));
+
     res.json({
       tenant: {
         ...publicTenant,
@@ -247,7 +255,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         hasBooking,
       },
       categories,
-      products: orderedProducts,
+      products: publicProducts,
       promotions,
       publicPriceLists,
       schedule,
@@ -398,6 +406,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
         menuOrderCutoffMinutes: true,
         businessHours: true,
         businessProfile: true,
+        showWholesaleInStore: true,
         subscription: { select: { plan: true, hasOnlineOrders: true } },
       },
     });
@@ -541,12 +550,23 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
         res.status(400).json({ error: `Sin stock suficiente de "${prod.name}"` });
         return;
       }
-      const basePrice = Number(prod.price);
+      const allowWholesale = tenant.businessProfile !== 'GASTRONOMY' && Boolean(tenant.showWholesaleInStore);
+      const wQty = prod.sellByWeight && item.weightQuantity ? item.weightQuantity : null;
+      const effectiveQty = wQty ? wQty * item.quantity : item.quantity;
+      const wPrice = (prod as any).wholesalePrice !== null && (prod as any).wholesalePrice !== undefined
+        ? Number((prod as any).wholesalePrice)
+        : null;
+      const wMin = (prod as any).wholesaleMinQty !== null && (prod as any).wholesaleMinQty !== undefined
+        ? Number((prod as any).wholesaleMinQty)
+        : null;
+      const basePrice =
+        allowWholesale && wPrice !== null && wMin !== null && wMin > 0 && effectiveQty >= wMin
+          ? wPrice
+          : Number(prod.price);
       const pct = getBestPctForProduct(prod);
       const promoUnitPrice = pct > 0 ? Math.round(basePrice * (1 - pct / 100)) : basePrice;
       const modDelta = resolveServerModifierDelta(prod.modifierGroups, item.selectedModifiers);
       const unitPrice = Math.max(0, promoUnitPrice + modDelta);
-      const wQty = prod.sellByWeight && item.weightQuantity ? item.weightQuantity : null;
       const subtotal = wQty ? Math.round(unitPrice * wQty * item.quantity) : unitPrice * item.quantity;
       const modNote = item.selectedModifiers && item.selectedModifiers.length > 0
         ? item.selectedModifiers.map((m) => m.optionName).join(', ')

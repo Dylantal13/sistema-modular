@@ -24,11 +24,24 @@ interface BillingQueueSummary {
   completedAt: string | null;
 }
 
+interface SalePaymentDetail {
+  id: string;
+  method: string;
+  amount: string;
+  installments: number;
+  surchargePct: string;
+  surchargeAmount: string;
+  walletProvider?: string | null;
+}
+
 interface Sale {
   id: string;
   total: string;
   discount: string;
   paymentMethod: 'CASH' | 'CARD' | 'TRANSFER';
+  isMixedPayment?: boolean;
+  tipAmount?: string;
+  payments?: SalePaymentDetail[];
   notes: string | null;
   cae?: string | null;
   invoiceNumber?: number | null;
@@ -93,12 +106,47 @@ interface SalesResponse {
   meta: { total: number; page: number; limit: number; pages: number };
 }
 
-const PM_LABEL: Record<string, string> = { CASH: 'Efectivo', CARD: 'Tarjeta', TRANSFER: 'Transferencia' };
-const PM_COLOR: Record<string, string> = {
-  CASH:     'bg-green-500/10 text-green-400 border-green-500/20',
-  CARD:     'bg-blue-500/10 text-blue-400 border-blue-500/20',
-  TRANSFER: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
+const PM_LABEL: Record<string, string> = {
+  CASH: 'Efectivo',
+  CARD: 'Tarjeta',
+  DEBIT: 'Débito',
+  CREDIT: 'Crédito',
+  TRANSFER: 'Transferencia',
+  QR: 'QR / Billetera',
+  CREDIT_ACCOUNT: 'Fiado / Cta. Cte.',
+  VOUCHER: 'Vale / Gift Card',
+  MIXED: 'Pago Mixto',
 };
+const PM_COLOR: Record<string, string> = {
+  CASH:           'bg-green-500/10 text-green-400 border-green-500/20',
+  CARD:           'bg-blue-500/10 text-blue-400 border-blue-500/20',
+  DEBIT:          'bg-blue-500/10 text-blue-400 border-blue-500/20',
+  CREDIT:         'bg-indigo-500/10 text-indigo-300 border-indigo-500/25',
+  TRANSFER:       'bg-purple-500/10 text-purple-400 border-purple-500/20',
+  QR:             'bg-cyan-500/10 text-cyan-300 border-cyan-500/25',
+  CREDIT_ACCOUNT: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+  VOUCHER:        'bg-emerald-500/10 text-emerald-300 border-emerald-500/25',
+  MIXED:          'bg-gold/15 text-gold border-gold/35',
+};
+
+function getSalePaymentBadge(s: Sale): { key: string; label: string; sub?: string } {
+  const pays = s.payments ?? [];
+  if (s.isMixedPayment || pays.length > 1) {
+    const sub = pays
+      .map((p) => `${PM_LABEL[p.method] ?? p.method}${p.installments > 1 ? ` ${p.installments}c` : ''}`)
+      .join(' + ');
+    return { key: 'MIXED', label: 'Pago Mixto', sub };
+  }
+  if (pays.length === 1) {
+    const p = pays[0];
+    const base = PM_LABEL[p.method] ?? PM_LABEL[s.paymentMethod] ?? p.method;
+    return {
+      key: p.method,
+      label: p.installments > 1 ? `${base} (${p.installments}c)` : base,
+    };
+  }
+  return { key: s.paymentMethod, label: PM_LABEL[s.paymentMethod] ?? s.paymentMethod };
+}
 
 const fmt = (n: string | number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2 }).format(Number(n));
@@ -293,9 +341,21 @@ export default function VentasPage() {
                       <td className="px-5 py-3.5 text-ivory/70 whitespace-nowrap text-xs">{fmtDate(s.createdAt)}</td>
                       {showCashier && <td className="px-5 py-3.5 text-ivory font-medium">{s.user.name}</td>}
                       <td className="px-5 py-3.5">
-                        <span className={`px-2 py-0.5 text-xs font-medium rounded-lg border ${PM_COLOR[s.paymentMethod]}`}>
-                          {PM_LABEL[s.paymentMethod]}
-                        </span>
+                        {(() => {
+                          const pm = getSalePaymentBadge(s);
+                          return (
+                            <div className="space-y-0.5">
+                              <span className={`inline-flex px-2 py-0.5 text-xs font-medium rounded-lg border whitespace-nowrap ${PM_COLOR[pm.key] ?? PM_COLOR.CASH}`}>
+                                {pm.label}
+                              </span>
+                              {pm.sub && (
+                                <p className="text-[10px] text-ivory/45 leading-tight max-w-[180px] truncate" title={pm.sub}>
+                                  {pm.sub}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="px-5 py-3.5">
                         {fiscal ? (
@@ -373,11 +433,43 @@ export default function VentasPage() {
               )}
               <div className="bg-white/5 rounded-xl px-4 py-3">
                 <p className="text-xs text-ivory/40 mb-0.5">Método de pago</p>
-                <span className={`inline-flex px-2 py-0.5 text-xs font-medium rounded-lg border ${PM_COLOR[ticket.paymentMethod]}`}>
-                  {PM_LABEL[ticket.paymentMethod]}
-                </span>
+                {(() => {
+                  const pm = getSalePaymentBadge(ticket);
+                  return (
+                    <span className={`inline-flex px-2 py-0.5 text-xs font-medium rounded-lg border ${PM_COLOR[pm.key] ?? PM_COLOR.CASH}`}>
+                      {pm.label}
+                    </span>
+                  );
+                })()}
               </div>
             </div>
+
+            {/* Desglose de pagos mixtos / cuotas / fiado */}
+            {ticket.payments && ticket.payments.length > 0 && (
+              <div className="bg-navy-light border border-gold/10 rounded-2xl px-4 py-3 space-y-1.5">
+                <p className="text-[11px] font-semibold text-ivory/50 uppercase tracking-wider">
+                  Desglose de cobro
+                </p>
+                {ticket.payments.map((p) => (
+                  <div key={p.id} className="flex items-center justify-between text-xs">
+                    <span className="text-ivory/80">
+                      {PM_LABEL[p.method] ?? p.method}
+                      {p.installments > 1 ? ` (${p.installments} cuotas)` : ''}
+                      {Number(p.surchargePct) !== 0
+                        ? ` · ${Number(p.surchargePct) > 0 ? `+${Number(p.surchargePct)}%` : `${Number(p.surchargePct)}%`}`
+                        : ''}
+                    </span>
+                    <span className="font-semibold text-ivory tabular-nums">{fmt(p.amount)}</span>
+                  </div>
+                ))}
+                {Number(ticket.tipAmount ?? 0) > 0 && (
+                  <div className="flex items-center justify-between text-xs pt-1 border-t border-ivory/10 text-emerald-300">
+                    <span>Propina (fuera de facturación)</span>
+                    <span className="font-semibold tabular-nums">{fmt(ticket.tipAmount!)}</span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Items */}
             <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">

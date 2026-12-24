@@ -115,6 +115,10 @@ router.get('/', async (req: Request, res: Response) => {
               product: { select: { id: true, name: true, sku: true, unit: true, ivaRate: true } },
             },
           },
+          payments: {
+            orderBy: { createdAt: 'asc' },
+            select: { id: true, method: true, amount: true, installments: true, surchargePct: true, surchargeAmount: true, walletProvider: true },
+          },
           user: { select: { name: true, email: true } },
           billingQueueItems: {
             orderBy: { createdAt: 'desc' },
@@ -229,10 +233,26 @@ router.post('/', async (req: Request, res: Response) => {
           resolvedBasePrice = Math.max(0, Math.round(resolvedBasePrice * (1 + Number(activePriceList.adjustmentPct) / 100) * 100) / 100);
         }
       }
+      const effectiveQty = item.weightQuantity !== undefined ? item.weightQuantity : item.quantity;
+      const wPrice = (product as any).wholesalePrice !== null && (product as any).wholesalePrice !== undefined
+        ? Number((product as any).wholesalePrice)
+        : null;
+      const wMin = (product as any).wholesaleMinQty !== null && (product as any).wholesaleMinQty !== undefined
+        ? Number((product as any).wholesaleMinQty)
+        : null;
+      if (
+        wPrice !== null &&
+        wMin !== null &&
+        wMin > 0 &&
+        effectiveQty >= wMin &&
+        !variant?.price &&
+        item.customPrice === undefined
+      ) {
+        resolvedBasePrice = wPrice;
+      }
       const baseUnit = item.customPrice !== undefined
         ? Math.max(0, item.customPrice)
         : Math.max(0, resolvedBasePrice + modDelta);
-      const effectiveQty = item.weightQuantity !== undefined ? item.weightQuantity : item.quantity;
       const subtotal = Math.round(baseUnit * effectiveQty * 100) / 100;
       subtotalSum += subtotal;
       return {

@@ -971,7 +971,9 @@ export default function SettingsPage() {
       id: 'pricing-rules' as const,
       group: 'plan' as SettingsGroupKey,
       title: 'Precios, Cuotas y Recargos',
-      desc: 'Listas de precios, descuentos/recargos por medio de pago y planes de cuotas.',
+      desc: tenant?.businessProfile === 'GASTRONOMY'
+        ? 'Descuentos/recargos por medio de pago y planes de cuotas.'
+        : 'Descuentos/recargos por medio de pago, planes de cuotas y Precios Mayoristas.',
       icon: Percent,
       badge: 'POS y Web',
       visible: user?.role === 'ADMIN' && subscription?.plan !== 'MENU_ONLY',

@@ -78,6 +78,8 @@ interface Product {
   sellByWeight?: boolean;
   unit?: string;
   scalePlu?: string | null;
+  wholesalePrice?: string | number | null;
+  wholesaleMinQty?: string | number | null;
   modifierGroups?: ModifierGroup[] | null;
   hasVariants?: boolean;
   variants?: PosVariantOption[];
@@ -123,11 +125,31 @@ interface CartItem {
   variantName?: string;
   name: string;
   price: number;
+  retailPrice?: number;
+  wholesalePrice?: number | null;
+  wholesaleMinQty?: number | null;
+  isWholesale?: boolean;
   qty: number;
   weightQuantity?: number;
   unit?: string;
   selectedModifiers?: SelectedModifier[];
   stock: number;           // límite máximo para el control +
+}
+
+function applyWholesaleToCartItem(item: CartItem): CartItem {
+  if (item.wholesalePrice == null || item.wholesaleMinQty == null || item.wholesaleMinQty <= 0) {
+    return item;
+  }
+  const effectiveQty = item.weightQuantity !== undefined ? item.weightQuantity * item.qty : item.qty;
+  const qualifies = effectiveQty >= item.wholesaleMinQty;
+  const retail = item.retailPrice ?? item.price;
+  const unit = qualifies ? item.wholesalePrice : retail;
+  return {
+    ...item,
+    retailPrice: retail,
+    price: item.weightQuantity !== undefined ? Math.round(unit * item.weightQuantity) : unit,
+    isWholesale: qualifies,
+  };
 }
 
 type PaymentMethod = 'CASH' | 'CARD' | 'TRANSFER';
@@ -788,32 +810,45 @@ export default function POSPage() {
       ? `${product.name} (${wQty} ${product.unit || 'kg'})${modSuffix}`
       : `${product.name}${modSuffix}`;
 
+    const wPriceNum = product.wholesalePrice != null ? Number(product.wholesalePrice) : null;
+    const wMinNum = product.wholesaleMinQty != null ? Number(product.wholesaleMinQty) : null;
+
     setCart((prev) => {
       // Productos por peso o con modificadores se agregan como línea propia
       if (wQty || (opts?.selectedModifiers && opts.selectedModifiers.length > 0)) {
-        return [...prev, {
+        const nextItem = applyWholesaleToCartItem({
           productId: product.id,
           name: displayName,
           price: wQty ? Math.round(unitPrice * wQty) : unitPrice,
+          retailPrice: unitPrice,
+          wholesalePrice: wPriceNum,
+          wholesaleMinQty: wMinNum,
           qty: 1,
           weightQuantity: wQty,
           unit: product.unit,
           selectedModifiers: opts?.selectedModifiers,
           stock: maxStock,
-        }];
+        });
+        return [...prev, nextItem];
       }
       const existing = prev.find((i) => i.productId === product.id && !i.variantId && !i.weightQuantity && !i.selectedModifiers?.length);
       if (existing) {
         if (existing.qty >= maxStock) return prev;
-        return prev.map((i) => i === existing ? { ...i, qty: i.qty + 1 } : i);
+        return prev.map((i) =>
+          i === existing ? applyWholesaleToCartItem({ ...i, qty: i.qty + 1 }) : i,
+        );
       }
-      return [...prev, {
+      const freshItem = applyWholesaleToCartItem({
         productId: product.id,
-        name:      product.name,
-        price:     unitPrice,
-        qty:       1,
-        stock:     maxStock,
-      }];
+        name: product.name,
+        price: unitPrice,
+        retailPrice: unitPrice,
+        wholesalePrice: wPriceNum,
+        wholesaleMinQty: wMinNum,
+        qty: 1,
+        stock: maxStock,
+      });
+      return [...prev, freshItem];
     });
   }, [isProductOutOfStock, resolvePriceWithList]);
 
@@ -871,7 +906,7 @@ export default function POSPage() {
   const updateQty = useCallback((productId: string, delta: number) => {
     setCart((prev) =>
       prev
-        .map((i)  => i.productId === productId ? { ...i, qty: i.qty + delta } : i)
+        .map((i) => (i.productId === productId ? applyWholesaleToCartItem({ ...i, qty: i.qty + delta }) : i))
         .filter((i) => i.qty > 0),
     );
   }, []);

@@ -25,6 +25,9 @@ interface StoreProduct {
   featured?: boolean;
   categoryId: string | null;
   category: { id: string; name: string } | null;
+  unit?: string;
+  wholesalePrice?: string | number | null;
+  wholesaleMinQty?: string | number | null;
   priceEntries?: PublicPriceEntry[];
 }
 
@@ -98,6 +101,10 @@ interface CartItem {
   name: string;
   imageUrl: string | null;
   price: number;
+  retailPrice?: number;
+  wholesalePrice?: number | null;
+  wholesaleMinQty?: number | null;
+  isWholesale?: boolean;
   qty: number;
   maxStock: number;
 }
@@ -355,24 +362,51 @@ export default function OnlineStorePage() {
     return map;
   }, [products]);
 
+  const applyStoreWholesale = (item: CartItem): CartItem => {
+    if (item.wholesalePrice == null || item.wholesaleMinQty == null || item.wholesaleMinQty <= 0) return item;
+    const qualifies = item.qty >= item.wholesaleMinQty;
+    const retail = item.retailPrice ?? item.price;
+    return {
+      ...item,
+      retailPrice: retail,
+      price: qualifies ? item.wholesalePrice : retail,
+      isWholesale: qualifies,
+    };
+  };
+
   const addToCart = (p: StoreProduct, qtyToAdd = 1) => {
     if (p.stock <= 0 || p.isAvailable === false) return;
     const price = getPromo(p, promotions)?.finalPrice ?? Number(p.price);
+    const wPrice = p.wholesalePrice != null ? Number(p.wholesalePrice) : null;
+    const wMin = p.wholesaleMinQty != null ? Number(p.wholesaleMinQty) : null;
     setCart((prev) => {
       const idx = prev.findIndex((i) => i.productId === p.id);
       if (idx >= 0) {
         const next = [...prev];
-        next[idx] = { ...next[idx], qty: Math.min(p.stock, next[idx].qty + qtyToAdd) };
+        next[idx] = applyStoreWholesale({ ...next[idx], qty: Math.min(p.stock, next[idx].qty + qtyToAdd) });
         return next;
       }
-      return [...prev, { productId: p.id, name: p.name, imageUrl: p.imageUrl, price, qty: Math.min(p.stock, qtyToAdd), maxStock: p.stock }];
+      return [
+        ...prev,
+        applyStoreWholesale({
+          productId: p.id,
+          name: p.name,
+          imageUrl: p.imageUrl,
+          price,
+          retailPrice: price,
+          wholesalePrice: wPrice,
+          wholesaleMinQty: wMin,
+          qty: Math.min(p.stock, qtyToAdd),
+          maxStock: p.stock,
+        }),
+      ];
     });
   };
 
   const updateCartQty = (productId: string, delta: number) => {
     setCart((prev) =>
       prev
-        .map((i) => (i.productId === productId ? { ...i, qty: Math.min(i.maxStock, i.qty + delta) } : i))
+        .map((i) => (i.productId === productId ? applyStoreWholesale({ ...i, qty: Math.min(i.maxStock, i.qty + delta) }) : i))
         .filter((i) => i.qty > 0),
     );
   };

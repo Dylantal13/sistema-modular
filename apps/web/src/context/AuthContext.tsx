@@ -106,6 +106,7 @@ export interface AuthTenant {
   orderNotifyWhatsappEnabled?: boolean;
   orderNotifyWhatsappPhones?: string[];
   whatsappEverConnected?: boolean;
+  showWholesaleInStore?: boolean;
   franchiseId?: string | null;
   branchCode?: string | null;
   isHeadquarters?: boolean;

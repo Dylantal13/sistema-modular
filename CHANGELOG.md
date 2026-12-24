@@ -42,6 +42,19 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2026-12-24
+
+### `feat/ux(wholesale-split-sales)` (00:18) — Precios Mayoristas por producto (cantidad/peso mínimo), Reglas sin signo menos y Desglose de Pagos Mixtos/Fiado en Ventas
+- **Precios Mayoristas por producto (`schema.prisma`, `20261224001000_wholesale_pricing_per_product`, `products.routes.ts`, `sales.routes.ts`, `menu.routes.ts`, `PricingRulesCard.tsx`, `pos/page.tsx`, `tienda/[slug]/page.tsx`):**
+  - Nuevos campos aditivos `Product.wholesalePrice`, `Product.wholesaleMinQty` y `Tenant.showWholesaleInStore`.
+  - Sección **Precios Mayoristas** en *Configuración → Precios, Cuotas y Recargos* (visible únicamente en Comercio/Servicios, nunca en Gastronomía ni Carta QR) con switch **Mostrar en Tienda Online**, buscador de productos, edición inline por unidad/peso y aplicación en bloque por categoría (`PATCH /api/products/wholesale-bulk`).
+  - Aplicación automática en POS y Tienda Online (validada también server-side) al alcanzar la cantidad o peso mínimo del producto (`peso >= minQty` o `unidades >= minQty`).
+- **Reglas por Medio de Pago sin signo menos (`PricingRulesCard.tsx`):**
+  - Reemplazado el input con signo por selector **`Descuento` | `Sin ajuste` | `Recargo`** + porcentaje positivo (100% compatible con teclado numérico táctil) y eliminado el selector redundante de listas automáticas.
+- **Pagos Mixtos y Fiado visibles en Historial de Ventas (`sales.routes.ts`, `ventas/page.tsx`, `PosSplitPaymentModal.tsx`):**
+  - `GET /api/sales` ahora incluye `payments[]`; `/ventas` muestra badge **`Pago Mixto`** (con resumen ej. `Efectivo + Fiado / Cta. Cte.`), etiqueta **`Fiado / Cta. Cte.`** / cuotas y el **Desglose de cobro** completo (más propina) dentro del modal de ticket.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261224001000_wholesale_pricing_per_product/migration.sql`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/sales.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/components/settings/PricingRulesCard.tsx`, `apps/web/src/components/pos/PosSplitPaymentModal.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/(dashboard)/ventas/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ## 2026-12-23
 
 ### `fix/ux(pos-carta-settings)` (23:45) — Pulido UX: Fiado y Mixto/Cuotas en pestaña Cobrar del POS, Modal Nuevo Plato minimalista, Buscador en Configuración, Billeteras MP y colores POS/Pedidos

@@ -51,7 +51,7 @@ const METHOD_OPTIONS: Array<{ key: SplitPaymentMethod; label: string; icon: type
   { key: 'CREDIT',         label: 'Crédito',          icon: CreditCard },
   { key: 'TRANSFER',       label: 'Transferencia',    icon: ArrowLeftRight },
   { key: 'QR',             label: 'QR / Billetera',   icon: QrCode },
-  { key: 'CREDIT_ACCOUNT', label: 'Cta. Corriente',   icon: BookOpen },
+  { key: 'CREDIT_ACCOUNT', label: 'Fiado / Cta. Corriente', icon: BookOpen },
 ];
 
 const fmtARS = (n: number) =>

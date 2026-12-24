@@ -58,9 +58,71 @@ const productSchema = z.object({
   scalePlu:         z.string().trim().max(12).nullable().optional(),
   priceDisplayQty:  z.number().positive().max(100000).nullable().optional(),
   priceDisplayUnit: z.enum(['u', 'kg', 'g', 'lt', 'ml', 'm', 'cm']).nullable().optional(),
+  wholesalePrice:   z.number().nonnegative().nullable().optional(),
+  wholesaleMinQty:  z.number().positive().max(100000).nullable().optional(),
   currency:         z.enum(['ARS', 'USD', 'EUR']).optional(),
   foreignPrice:     z.number().nonnegative().nullable().optional(),
   modifierGroups:   z.any().nullable().optional(),
+});
+
+// PATCH /api/products/wholesale-bulk — Configurar precio mayorista por producto o en bloque por categoría
+const wholesaleBulkSchema = z.object({
+  productId:       z.string().cuid().optional(),
+  categoryId:      z.string().cuid().optional(),
+  wholesaleMinQty: z.number().positive().max(100000).nullable().optional(),
+  wholesalePrice:  z.number().nonnegative().nullable().optional(),
+  discountPct:     z.number().min(0).max(99).optional(),
+});
+
+router.patch('/wholesale-bulk', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const data = wholesaleBulkSchema.parse(req.body);
+
+    if (data.productId) {
+      const existing = await prisma.product.findFirst({
+        where: { id: data.productId, tenantId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!existing) { res.status(404).json({ error: 'Producto no encontrado' }); return; }
+
+      const clear = !data.wholesaleMinQty || data.wholesalePrice === null || data.wholesalePrice === undefined;
+      const updated = await prisma.product.update({
+        where: { id: existing.id },
+        data: {
+          wholesaleMinQty: clear ? null : data.wholesaleMinQty,
+          wholesalePrice:  clear ? null : data.wholesalePrice,
+        },
+        select: { id: true, name: true, price: true, unit: true, sellByWeight: true, wholesalePrice: true, wholesaleMinQty: true },
+      });
+      res.json({ ok: true, product: updated });
+      return;
+    }
+
+    if (data.categoryId && data.wholesaleMinQty && data.discountPct !== undefined) {
+      const targets = await prisma.product.findMany({
+        where: { tenantId, categoryId: data.categoryId, deletedAt: null, isActive: true },
+        select: { id: true, price: true },
+      });
+      await prisma.$transaction(
+        targets.map((p) => {
+          const calc = Math.max(0, Math.round(Number(p.price) * (1 - data.discountPct! / 100) * 100) / 100);
+          return prisma.product.update({
+            where: { id: p.id },
+            data: { wholesaleMinQty: data.wholesaleMinQty, wholesalePrice: calc },
+          });
+        }),
+      );
+      res.json({ ok: true, updatedCount: targets.length });
+      return;
+    }
+
+    res.status(400).json({ error: 'Indicá un producto o una categoría con mínimo y % de descuento' });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' }); return; }
+    console.error('[Products wholesale-bulk PATCH]', err);
+    res.status(500).json({ error: 'Error al guardar precios mayoristas' });
+  }
 });
 
 // GET /api/products/export — Must be before /:id to avoid collision
