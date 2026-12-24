@@ -2,6 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  /* Ocultar flechas/spinners nativos de inputs numéricos para evitar superposición con el teclado táctil */
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+}
+
 /* ── Keyframe animations ── */
 @keyframes fadeInUp {
   from { opacity: 0; transform: translateY(10px); }

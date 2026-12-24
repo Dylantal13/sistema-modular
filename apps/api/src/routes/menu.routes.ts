@@ -1798,18 +1798,42 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
       cancelledByName = actor?.name || 'Operador';
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
-      // Si se cancela un pedido que ya había descontado stock, reponerlo atómicamente
-      if (status === 'CANCELLED' && existing.status !== 'CANCELLED' && existing.stockDeducted && !existing.saleId) {
-        const orderItems = (existing.items as Array<{ productId: string; quantity: number }>) || [];
-        await restoreProductStockTx(tx, tenantId, orderItems);
+    const txResult = await prisma.$transaction(async (tx) => {
+      let saleCancelled = false;
+      let affectedCashRegisterId: string | null = null;
+
+      if (status === 'CANCELLED' && existing.status !== 'CANCELLED') {
+        // Si el pedido ya tenía una venta cobrada asociada, anularla (soft-delete) para que no quede viva en Caja/Ventas
+        if (existing.saleId) {
+          const linkedSale = await tx.sale.findFirst({
+            where: { id: existing.saleId, tenantId, deletedAt: null },
+            select: { id: true, cashRegisterId: true, notes: true },
+          });
+          if (linkedSale) {
+            affectedCashRegisterId = linkedSale.cashRegisterId;
+            await tx.sale.update({
+              where: { id: linkedSale.id },
+              data: {
+                deletedAt: new Date(),
+                notes: `${linkedSale.notes ? `${linkedSale.notes} · ` : ''}Anulada por cancelación de Pedido #${existing.orderNumber}${cancelReason?.trim() ? ` (${cancelReason.trim()})` : ''}`.slice(0, 480),
+              },
+            });
+            saleCancelled = true;
+          }
+        }
+
+        // Reponer stock atómicamente si el pedido ya había descontado stock (con o sin venta asociada)
+        if (existing.stockDeducted) {
+          const orderItems = (existing.items as Array<{ productId: string; quantity: number }>) || [];
+          await restoreProductStockTx(tx, tenantId, orderItems);
+        }
       }
 
       const updatedRow = await tx.menuOrder.update({
         where: { id: existing.id },
         data: {
           status,
-          ...(status === 'CANCELLED' && existing.stockDeducted && !existing.saleId ? { stockDeducted: false } : {}),
+          ...(status === 'CANCELLED' && existing.stockDeducted ? { stockDeducted: false } : {}),
           ...(status === 'CANCELLED'
             ? {
                 cancelledByName,
@@ -1831,8 +1855,10 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
         });
       }
 
-      return updatedRow;
+      return { updatedRow, saleCancelled, affectedCashRegisterId };
     });
+
+    const updated = txResult.updatedRow;
 
     let whatsappNotification: { attempted: boolean; sent: boolean; error?: string } = { attempted: false, sent: false };
     if (existing.status !== status) {
@@ -1846,8 +1872,14 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: updated.id });
     if (status === 'CANCELLED') {
       realtimeBus.publish(tenantId, 'menu:updated', { entityId: updated.id });
+      if (txResult.saleCancelled && existing.saleId) {
+        realtimeBus.publish(tenantId, 'sale:created', { entityId: existing.saleId, actorId: userId });
+        if (txResult.affectedCashRegisterId) {
+          realtimeBus.publish(tenantId, 'cash:updated', { entityId: txResult.affectedCashRegisterId, actorId: userId });
+        }
+      }
     }
-    res.json({ ...updated, whatsappNotification });
+    res.json({ ...updated, saleCancelled: txResult.saleCancelled, whatsappNotification });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Estado inválido' }); return; }
     console.error('[Menu status PATCH]', err);

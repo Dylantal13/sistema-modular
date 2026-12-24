@@ -298,10 +298,13 @@ export default function MonitorPedidosPage() {
     })),
     total: Number(order.total),
     isReprint: opts?.isReprint,
-    isCancelled: opts?.isCancelled,
+    isCancelled: opts?.isCancelled ?? order.status === 'CANCELLED',
     cancelledByName: opts?.cancelledByName ?? order.cancelledByName ?? null,
     cancelReason: opts?.cancelReason ?? order.cancelReason ?? null,
-    cancelledAtLabel: opts?.isCancelled ? new Date().toLocaleString('es-AR') : null,
+    cancelledAtLabel:
+      (opts?.isCancelled ?? order.status === 'CANCELLED')
+        ? (order.cancelledAt ? new Date(order.cancelledAt).toLocaleString('es-AR') : new Date().toLocaleString('es-AR'))
+        : null,
   });
 
   const executePrintOrder = async (order: MenuOrder, isReprint: boolean) => {
@@ -1472,6 +1475,12 @@ export default function MonitorPedidosPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {Boolean(cancelConfirmOrder.saleId) && (
+              <div className="rounded-xl bg-amber-500/12 border border-amber-500/35 px-3.5 py-2.5 text-[11px] text-amber-200 leading-relaxed">
+                <strong>Pedido con cobro registrado:</strong> al cancelarlo se anulará automáticamente la venta en Caja/Ventas y se repondrá el stock. Si el cliente abonó por Mercado Pago o transferencia, recordá gestionar el reintegro del dinero desde tu cuenta.
+              </div>
+            )}
 
             <div className="space-y-2">
               <label className="block text-[11px] font-semibold text-ivory/60">

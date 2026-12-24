@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -348,6 +348,25 @@ export default function LandingPage() {
   const [activeFaqTab, setActiveFaqTab] = useState<number>(0);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [navVisible, setNavVisible] = useState(true);
+  const lastScrollYRef = useRef(0);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const curr = window.scrollY || 0;
+      const prev = lastScrollYRef.current;
+      if (curr <= 64) {
+        setNavVisible(true);
+      } else if (curr > prev + 8) {
+        setNavVisible(false);
+      } else if (curr < prev - 8) {
+        setNavVisible(true);
+      }
+      lastScrollYRef.current = curr;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     fetchLivePricing().then(setLivePricing);
@@ -369,7 +388,11 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[#080c14] text-ivory overflow-x-hidden">
       {/* ═══ NAVBAR ═══ */}
-      <header className="sticky top-0 z-50 bg-[#080c14]/85 backdrop-blur-md border-b border-white/10">
+      <header
+        className={`sticky top-0 z-50 bg-[#080c14]/85 backdrop-blur-md border-b border-white/10 transition-transform duration-300 ease-out ${
+          navVisible || mobileMenu ? 'translate-y-0' : '-translate-y-full'
+        }`}
+      >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
           <Link href="/" className="hover:opacity-90 transition-opacity">
             <BrandLogo size="sm" showText />

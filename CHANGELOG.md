@@ -44,6 +44,23 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-24
 
+### `feat/ux(wizard-plans-navbar-cancel)` (12:30) — Asistente completo con Impresora/Pagos, Planes comerciales claros, Navbar auto-hide, inputs sin flechas y Cancelación integral de pedidos
+- **Inputs numéricos limpios (`apps/web/src/app/globals.css`):**
+  - Ocultados globalmente los spinners/flechas nativas de `input[type="number"]` (`::-webkit-inner-spin-button`, `::-webkit-outer-spin-button`, `appearance: textfield`) para evitar superposición con el ícono del teclado numérico táctil (Precios Mayoristas y todo el sistema).
+- **Planes del Landing y `/precios` con foco comercial real (`apps/web/src/lib/plan-catalog.ts`):**
+  - Reescritos los textos y bullets de `Menú QR`, `Inicial`, `Plus` y `Pro` en español argentino claro, reflejando los módulos reales de cada tier y eliminando jerga técnica, rutas internas (`/visor-cliente`, `(4:3)`, `DD-MM-YYYY`) y duplicados entre Plus y Pro.
+- **Navbar del Landing con auto-ocultado inteligente (`apps/web/src/app/page.tsx`):**
+  - El navbar permanece fijo arriba, se oculta suavemente (`-translate-y-full`) al scrollear hacia abajo y vuelve a aparecer al instante al scrollear hacia arriba o al llegar al tope.
+- **Asistente de configuración inicial renovado (`BusinessSetupWizard.tsx`):**
+  - Eliminado el bloque redundante de *Rubro específico* en el paso 2.
+  - Renombrados los toggles de caja a **`Apertura automática de caja`** y **`Cierre automático de caja`** (sin abreviar "auto").
+  - Nuevo paso dedicado **Impresora y Tickets** con conexión directa de impresora térmica USB (WebUSB), listado de impresoras vinculadas, botón **Imprimir prueba**, tamaño de papel (`80mm`/`58mm`/`A4`), pie de ticket, impresión automática al cobrar y guardado PDF en carpeta.
+  - Nuevo paso opcional **Medios de Pago y Precios** con reglas rápidas sin signo menos (`Descuento | Sin ajuste | Recargo`) para Efectivo/Crédito y switch de Precios Mayoristas en Tienda Online (Comercio/Servicios).
+- **Cancelación integral de pedidos E-commerce / Carta QR (`menu.routes.ts`, `pedidos/page.tsx`):**
+  - Al cancelar un pedido que ya tenía cobro registrado (`saleId`), el backend anula atómicamente la venta asociada (`deletedAt`), repone el stock y notifica en tiempo real a Ventas y Caja (`sale:created`, `cash:updated`).
+  - En `/pedidos`, el modal de confirmación avisa explícitamente cuando el pedido ya tiene cobro registrado (recordando gestionar el reintegro si fue por Mercado Pago/transferencia) y `buildOrderTicket` respeta `order.status === 'CANCELLED'` al reimprimir tickets desde la pestaña Cancelados.
+- **Archivos:** `apps/web/src/app/globals.css`, `apps/web/src/lib/plan-catalog.ts`, `apps/web/src/app/page.tsx`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `apps/api/src/routes/menu.routes.ts`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat/ux(module-icons-wholesale-discount)` (10:58) — Banco centralizado de íconos de módulos en toda la app y columna de Descuento % en Precios Mayoristas
 - **Fuente única de verdad para íconos de módulos (`apps/web/src/lib/module-icons.ts`):**
   - Creado `MODULE_ICONS` y `getModuleIcon(moduleKey, orderMonitorIcon)` para eliminar íconos hardcodeados o desfasados entre pantallas.

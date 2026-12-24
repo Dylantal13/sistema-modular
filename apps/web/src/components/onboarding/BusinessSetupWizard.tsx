@@ -1,13 +1,13 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Store, UtensilsCrossed, Truck, Clock, Package, Palette,
   Printer, CheckCircle2, ArrowRight, ArrowLeft, X, Loader2,
   Wallet, QrCode, MonitorSmartphone, Check, Calendar,
   LayoutGrid, Zap, FolderOpen, Plus, Trash2, Scale, Monitor,
   SlidersHorizontal, ChefHat, DollarSign, WifiOff, RotateCcw,
-  Sun, Moon, ShoppingBag,
+  Sun, Moon, ShoppingBag, Usb, Percent, CreditCard,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -21,7 +21,12 @@ import {
   saveTicketSettings,
   getTicketSettings,
   pickTicketDirectory,
+  isWebUsbSupported,
+  getConnectedPrinters,
+  requestPrinterAuthorization,
+  openBrowserPrintTicket,
   type TicketPaperSize,
+  type ConnectedPrinterInfo,
 } from '@/lib/ticket-printer';
 import { getOrCreateBrowserDeviceKey } from '@/components/settings/LinkedDevicesCard';
 import { normalizePlanKey, PLAN_TIER_RANK } from '@/lib/plan-catalog';
@@ -129,6 +134,8 @@ export type StepId =
   | 'delivery'
   | 'hours'
   | 'modules'
+  | 'printer'
+  | 'payments'
   | 'hardware'
   | 'appearance'
   | 'device'
@@ -235,7 +242,7 @@ export default function BusinessSetupWizard({
   const [themeAccentColor, setThemeAccentColor] = useState<string>(tenant?.themeAccentColor || DEFAULT_THEME_ACCENT);
   const [selectedUiMode, setSelectedUiMode] = useState<UiMode>(uiMode);
 
-  // Paso 7: Equipo, Impresión y Confirmar
+  // Paso Impresora y Tickets
   const [deviceName, setDeviceName] = useState('');
   const [ticketPaperSize, setTicketPaperSize] = useState<TicketPaperSize>(
     (tenant?.ticketPaperSize as TicketPaperSize) || '80mm',
@@ -243,17 +250,34 @@ export default function BusinessSetupWizard({
   const [ticketFooterText, setTicketFooterText] = useState(
     tenant?.ticketFooterText ?? '¡Gracias por tu compra!',
   );
+  const [ticketAutoPrint, setTicketAutoPrint] = useState<boolean>(() => getTicketSettings().autoPrint);
   const [ticketAutoSavePdf, setTicketAutoSavePdf] = useState(Boolean(tenant?.ticketAutoSavePdf));
   const [ticketFolderName, setTicketFolderName] = useState<string | null>(() => getTicketSettings().folderName ?? null);
   const [pickingFolder, setPickingFolder] = useState(false);
+  const [connectedPrinters, setConnectedPrinters] = useState<ConnectedPrinterInfo[]>([]);
+  const [connectingPrinter, setConnectingPrinter] = useState(false);
+  const webUsbAvailable = typeof window !== 'undefined' && isWebUsbSupported();
+
+  // Paso Medios de Pago y Precios
+  const [cashRuleMode, setCashRuleMode] = useState<'none' | 'discount' | 'surcharge'>('none');
+  const [cashRulePct, setCashRulePct] = useState('0');
+  const [creditRuleMode, setCreditRuleMode] = useState<'none' | 'discount' | 'surcharge'>('none');
+  const [creditRulePct, setCreditRulePct] = useState('0');
+  const [paymentsTouched, setPaymentsTouched] = useState(false);
+  const [showWholesaleInStore, setShowWholesaleInStore] = useState(Boolean(tenant?.showWholesaleInStore));
+
   const [setAsOfflinePrimary, setSetAsOfflinePrimary] = useState(
     Boolean(tenant?.offlinePrimaryDeviceId && tenant.offlinePrimaryDeviceId === getLocalDeviceId()),
   );
 
+  useEffect(() => {
+    if (!webUsbAvailable) return;
+    getConnectedPrinters().then(setConnectedPrinters).catch(() => {});
+  }, [webUsbAvailable]);
+
   const [saving, setSaving] = useState(false);
   const [skipping, setSkipping] = useState(false);
 
-  // 7 pasos limpios (cada uno adaptado al rubro y en 1 viewport)
   const steps = useMemo<{ id: StepId; label: string }[]>(() => {
     const list: { id: StepId; label: string }[] = [
       { id: 'store', label: 'Tu comercio' },
@@ -268,16 +292,20 @@ export default function BusinessSetupWizard({
     if (!isMenuOnly) {
       list.push({ id: 'modules', label: 'Módulos y Hardware' });
     }
+    if (subscription?.hasPOS) {
+      list.push({ id: 'printer', label: 'Impresora y Tickets' });
+      list.push({ id: 'payments', label: 'Pagos y Precios' });
+    }
     list.push({ id: 'appearance', label: 'Apariencia' });
     list.push({ id: 'device', label: 'Equipo y Confirmar' });
     return list;
-  }, [isMenuOnly, isGastronomy, subscription?.hasCashRegister, subscription?.hasMenu, subscription?.hasAppointments]);
+  }, [isMenuOnly, isGastronomy, subscription?.hasCashRegister, subscription?.hasMenu, subscription?.hasAppointments, subscription?.hasPOS]);
 
   const [stepIdx, setStepIdx] = useState(() => {
     if (!initialStep) return 0;
     const mapped: StepId =
       initialStep === 'hardware' ? 'modules' : initialStep === 'summary' ? 'device' : initialStep;
-    const found = ['store', 'profile', 'delivery', 'hours', 'modules', 'appearance', 'device'].indexOf(mapped);
+    const found = ['store', 'profile', 'delivery', 'hours', 'modules', 'printer', 'payments', 'appearance', 'device'].indexOf(mapped);
     return found >= 0 ? found : 0;
   });
   const safeIdx = Math.min(stepIdx, steps.length - 1);
@@ -334,6 +362,48 @@ export default function BusinessSetupWizard({
   const handleResetColor = () => {
     setThemeAccentColor(DEFAULT_THEME_ACCENT);
     applyThemeAccentColor(null);
+  };
+
+  const handleConnectUsbPrinter = async () => {
+    setConnectingPrinter(true);
+    try {
+      const res = await requestPrinterAuthorization();
+      if (res.ok) {
+        const list = await getConnectedPrinters();
+        setConnectedPrinters(list);
+        toast.success(`Impresora "${res.printer?.name || 'USB'}" conectada correctamente`);
+      } else if (res.error) {
+        toast.error(res.error);
+      }
+    } finally {
+      setConnectingPrinter(false);
+    }
+  };
+
+  const handlePrintTestTicket = () => {
+    const ok = openBrowserPrintTicket(
+      {
+        storeName: storeName.trim() || tenant?.name || 'Mi Comercio',
+        storeAddress: address.trim() || tenant?.address || null,
+        storePhone: phone.trim() || tenant?.phone || null,
+        ticketNumber: 'PRUEBA-001',
+        dateLabel: new Date().toLocaleString('es-AR'),
+        paymentMethodLabel: 'Efectivo',
+        items: [{ name: 'Producto de prueba', qty: 1, unitPrice: 1500, subtotal: 1500 }],
+        total: 1500,
+      },
+      {
+        paperSize: ticketPaperSize,
+        footerText: ticketFooterText.trim() || '¡Gracias por tu compra!',
+        autoSavePdf: ticketAutoSavePdf,
+        autoPrint: ticketAutoPrint,
+        folderName: ticketFolderName,
+        stationName: deviceName.trim() || 'Caja Principal',
+      },
+    );
+    if (!ok) {
+      toast.error('El navegador bloqueó la ventana de impresión. Permití pop-ups para imprimir la prueba.');
+    }
   };
 
   const handlePickPdfFolder = async () => {
@@ -433,6 +503,9 @@ export default function BusinessSetupWizard({
         payload.ticketPaperSize = ticketPaperSize;
         payload.ticketFooterText = ticketFooterText.trim() || null;
         payload.ticketAutoSavePdf = ticketAutoSavePdf;
+        if (!isGastronomy) {
+          payload.showWholesaleInStore = showWholesaleInStore;
+        }
       }
 
       if (canCashDrawer) {
@@ -469,8 +542,25 @@ export default function BusinessSetupWizard({
           paperSize: ticketPaperSize,
           footerText: ticketFooterText.trim() || '¡Gracias por tu compra!',
           autoSavePdf: ticketAutoSavePdf,
+          autoPrint: ticketAutoPrint,
           ...(deviceName.trim().length >= 2 ? { stationName: deviceName.trim() } : {}),
         });
+        if (paymentsTouched) {
+          const toSigned = (mode: 'none' | 'discount' | 'surcharge', raw: string) => {
+            const val = Math.max(0, Math.min(200, Number(raw) || 0));
+            if (mode === 'discount') return -val;
+            if (mode === 'surcharge') return val;
+            return 0;
+          };
+          const cashPct = toSigned(cashRuleMode, cashRulePct);
+          const creditPct = toSigned(creditRuleMode, creditRulePct);
+          await api.put('/pricing-rules/payment-methods', {
+            rules: [
+              { method: 'CASH', adjustmentPct: cashPct, isActive: cashPct !== 0 },
+              { method: 'CREDIT', adjustmentPct: creditPct, isActive: creditPct !== 0 },
+            ],
+          }).catch(() => {});
+        }
         if (deviceName.trim().length >= 2) {
           const deviceKey = getOrCreateBrowserDeviceKey();
           const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
@@ -628,38 +718,6 @@ export default function BusinessSetupWizard({
                     </button>
                   );
                 })}
-              </div>
-
-              <div className="pt-2 border-t border-ivory/10 space-y-2">
-                <p className="text-[11px] font-semibold text-ivory/60">
-                  Rubro específico <span className="font-normal text-ivory/40">(opcional · preajusta tu configuración)</span>
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {QUICK_RUBRO_PRESETS.map((p) => {
-                    const selected = businessPreset === p.key;
-                    return (
-                      <button
-                        key={p.key}
-                        type="button"
-                        onClick={() => {
-                          setBusinessPreset(selected ? null : p.key);
-                          if (!selected) {
-                            applyProfileChoice(p.profile);
-                            if (p.tables !== undefined) setOperatesWithTables(p.tables);
-                            if (p.scale) setWeighingScaleEnabled(true);
-                          }
-                        }}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border transition-colors ${
-                          selected
-                            ? 'bg-gold/15 border-gold text-gold'
-                            : 'bg-navy/50 border-ivory/10 text-ivory/65 hover:border-ivory/25 hover:text-ivory'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
             </div>
           )}
@@ -833,7 +891,7 @@ export default function BusinessSetupWizard({
                         <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-navy/60 border border-ivory/10 cursor-pointer">
                           <div className="flex items-center gap-2 min-w-0">
                             <Wallet className="w-3.5 h-3.5 text-gold shrink-0" />
-                            <span className="text-[11px] font-semibold text-ivory truncate">Apertura auto de caja</span>
+                            <span className="text-[11px] font-semibold text-ivory truncate">Apertura automática de caja</span>
                           </div>
                           <input
                             type="checkbox"
@@ -845,7 +903,7 @@ export default function BusinessSetupWizard({
                         <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-navy/60 border border-ivory/10 cursor-pointer">
                           <div className="flex items-center gap-2 min-w-0">
                             <Wallet className="w-3.5 h-3.5 text-gold shrink-0" />
-                            <span className="text-[11px] font-semibold text-ivory truncate">Cierre auto de caja</span>
+                            <span className="text-[11px] font-semibold text-ivory truncate">Cierre automático de caja</span>
                           </div>
                           <input
                             type="checkbox"
@@ -1269,13 +1327,269 @@ export default function BusinessSetupWizard({
             </div>
           )}
 
-          {/* PASO 7: Equipo, Tickets y Resumen final (2 columnas, 1 viewport) */}
+          {/* PASO NUEVO: Impresora y Tickets */}
+          {currentStep.id === 'printer' && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-base font-bold text-ivory flex items-center gap-2">
+                  <Printer className="w-4 h-4 text-gold" />
+                  Impresora y Tickets
+                </h3>
+                <p className="text-xs text-ivory/50 mt-0.5">
+                  Conectá tu impresora térmica USB o configurá el formato de tickets y guardado automático en PDF.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Columna izquierda: Conexión de impresora USB + prueba */}
+                <div className="rounded-xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-ivory flex items-center gap-1.5">
+                      <Usb className="w-3.5 h-3.5 text-gold" /> Impresora térmica USB
+                    </span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      connectedPrinters.length > 0
+                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                        : 'bg-white/5 text-ivory/45'
+                    }`}>
+                      {connectedPrinters.length > 0 ? `${connectedPrinters.length} conectada(s)` : 'Sin vincular'}
+                    </span>
+                  </div>
+
+                  {connectedPrinters.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {connectedPrinters.map((pr, idx) => (
+                        <div key={idx} className="px-2.5 py-1.5 rounded-lg bg-navy border border-emerald-500/25 text-xs text-ivory flex items-center justify-between">
+                          <span className="truncate font-medium">{pr.name || 'Impresora USB'}</span>
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-ivory/50 leading-relaxed">
+                      {webUsbAvailable
+                        ? 'Enchufá tu impresora térmica USB y tocá el botón para vincularla directo desde Chrome/Edge sin instalar drivers extra.'
+                        : 'Tu navegador no soporta WebUSB directo. Igual podés imprimir tickets usando la impresora configurada en Windows/Mac.'}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {webUsbAvailable && (
+                      <button
+                        type="button"
+                        onClick={handleConnectUsbPrinter}
+                        disabled={connectingPrinter}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors disabled:opacity-50"
+                      >
+                        {connectingPrinter ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Usb className="w-3.5 h-3.5" />}
+                        Conectar impresora USB
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handlePrintTestTicket}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory text-xs font-bold transition-colors"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-gold" />
+                      Imprimir prueba
+                    </button>
+                  </div>
+                </div>
+
+                {/* Columna derecha: Tamaño, pie y PDF */}
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Tamaño de papel</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(['80mm', '58mm', 'A4'] as TicketPaperSize[]).map((size) => (
+                        <button
+                          key={size}
+                          type="button"
+                          onClick={() => setTicketPaperSize(size)}
+                          className={`py-2 rounded-lg border text-xs font-bold transition-colors ${
+                            ticketPaperSize === size
+                              ? 'bg-gold text-navy border-gold'
+                              : 'bg-navy/60 border-ivory/15 text-ivory/70 hover:border-gold/40'
+                          }`}
+                        >
+                          {size}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Pie de ticket</label>
+                    <input
+                      type="text"
+                      value={ticketFooterText}
+                      onChange={(e) => setTicketFooterText(e.target.value)}
+                      maxLength={160}
+                      placeholder="¡Gracias por tu compra!"
+                      className="w-full bg-navy border border-ivory/15 focus:border-gold text-ivory text-xs rounded-xl px-3 py-2 outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-navy/60 border border-ivory/10 cursor-pointer">
+                      <span className="text-[11px] font-semibold text-ivory">Imprimir ticket automáticamente al cobrar</span>
+                      <input
+                        type="checkbox"
+                        checked={ticketAutoPrint}
+                        onChange={(e) => setTicketAutoPrint(e.target.checked)}
+                        className="w-3.5 h-3.5 accent-gold"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-navy/60 border border-ivory/10 cursor-pointer">
+                      <span className="text-[11px] font-semibold text-ivory">Guardar tickets PDF automáticamente en carpeta</span>
+                      <input
+                        type="checkbox"
+                        checked={ticketAutoSavePdf}
+                        onChange={(e) => setTicketAutoSavePdf(e.target.checked)}
+                        className="w-3.5 h-3.5 accent-gold"
+                      />
+                    </label>
+                    {ticketAutoSavePdf && (
+                      <button
+                        type="button"
+                        onClick={handlePickPdfFolder}
+                        disabled={pickingFolder}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-gold text-[11px] font-bold transition-colors"
+                      >
+                        {pickingFolder ? <Loader2 className="w-3 h-3 animate-spin" /> : <FolderOpen className="w-3 h-3" />}
+                        {ticketFolderName ? `Carpeta: ${ticketFolderName}` : 'Elegir carpeta en esta PC'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* PASO NUEVO: Medios de Pago y Reglas (opcional) */}
+          {currentStep.id === 'payments' && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-base font-bold text-ivory flex items-center gap-2">
+                  <Percent className="w-4 h-4 text-gold" />
+                  Medios de Pago y Precios
+                </h3>
+                <p className="text-xs text-ivory/50 mt-0.5">
+                  Opcional · Definí descuentos o recargos rápidos para el POS. Después podés agregar cuotas y precios mayoristas por producto desde Configuración.
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                {[
+                  {
+                    label: 'Efectivo',
+                    hint: 'Ej: 10% de descuento por pago en efectivo',
+                    mode: cashRuleMode,
+                    setMode: setCashRuleMode,
+                    pct: cashRulePct,
+                    setPct: setCashRulePct,
+                  },
+                  {
+                    label: 'Tarjeta de Crédito',
+                    hint: 'Ej: 10% de recargo base con crédito',
+                    mode: creditRuleMode,
+                    setMode: setCreditRuleMode,
+                    pct: creditRulePct,
+                    setPct: setCreditRulePct,
+                  },
+                ].map((r) => (
+                  <div
+                    key={r.label}
+                    className="rounded-xl bg-navy/60 border border-ivory/10 p-3.5 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-ivory">{r.label}</p>
+                      <p className="text-[11px] text-ivory/45">{r.hint}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="inline-flex rounded-lg bg-navy border border-ivory/15 p-0.5 text-[11px] font-semibold">
+                        {([
+                          { k: 'discount', l: 'Descuento' },
+                          { k: 'none',     l: 'Sin ajuste' },
+                          { k: 'surcharge', l: 'Recargo' },
+                        ] as const).map((opt) => (
+                          <button
+                            key={opt.k}
+                            type="button"
+                            onClick={() => {
+                              r.setMode(opt.k);
+                              setPaymentsTouched(true);
+                              if (opt.k === 'none') r.setPct('0');
+                            }}
+                            className={`px-2.5 py-1 rounded-md transition-colors ${
+                              r.mode === opt.k
+                                ? opt.k === 'discount'
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : opt.k === 'surcharge'
+                                    ? 'bg-amber-500/20 text-amber-300'
+                                    : 'bg-white/10 text-ivory'
+                                : 'text-ivory/45 hover:text-ivory/80'
+                            }`}
+                          >
+                            {opt.l}
+                          </button>
+                        ))}
+                      </div>
+                      {r.mode !== 'none' && (
+                        <div className="inline-flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={0}
+                            max={200}
+                            step="0.5"
+                            value={r.pct}
+                            onChange={(e) => {
+                              r.setPct(e.target.value);
+                              setPaymentsTouched(true);
+                            }}
+                            className="w-16 bg-navy border border-ivory/20 rounded-lg px-2 py-1 text-xs text-ivory text-center tabular-nums outline-none focus:border-gold"
+                          />
+                          <span className="text-xs text-ivory/50">%</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+
+                {!isGastronomy && (
+                  <label className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl bg-navy/60 border border-ivory/10 cursor-pointer">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-ivory">Mostrar Precios Mayoristas en Tienda Online</p>
+                      <p className="text-[11px] text-ivory/45">
+                        Cuando configures cantidades o pesos mínimos por producto, tus clientes verán el precio mayorista en la web.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={showWholesaleInStore}
+                      onChange={(e) => setShowWholesaleInStore(e.target.checked)}
+                      className="w-4 h-4 accent-gold shrink-0"
+                    />
+                  </label>
+                )}
+
+                <div className="rounded-xl bg-gold/5 border border-gold/20 px-3.5 py-2.5 flex items-center gap-2.5 text-[11px] text-ivory/70">
+                  <CreditCard className="w-4 h-4 text-gold shrink-0" />
+                  <span>
+                    Recordá que al terminar podés vincular <strong>Mercado Pago</strong> y configurar <strong>planes de cuotas</strong> desde <em>Configuración → Billeteras y Precios</em>.
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* PASO FINAL: Equipo y Resumen (2 columnas, 1 viewport) */}
           {currentStep.id === 'device' && (
             <div className="space-y-3">
               <div>
                 <h3 className="text-base font-bold text-ivory flex items-center gap-2">
-                  <Printer className="w-4 h-4 text-gold" />
-                  {subscription?.hasPOS ? 'Equipo, tickets y confirmación' : 'Confirmar configuración'}
+                  <CheckCircle2 className="w-4 h-4 text-gold" />
+                  {subscription?.hasPOS ? 'Equipo y confirmación' : 'Confirmar configuración'}
                 </h3>
                 <p className="text-xs text-ivory/50 mt-0.5">
                   Revisá tus ajustes y tocá <strong>Guardar y comenzar</strong>. Podés modificar todo después desde Configuración.
@@ -1301,71 +1615,20 @@ export default function BusinessSetupWizard({
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Tamaño de ticket</label>
-                      <div className="grid grid-cols-3 gap-2">
-                        {(['80mm', '58mm', 'A4'] as TicketPaperSize[]).map((size) => (
-                          <button
-                            key={size}
-                            type="button"
-                            onClick={() => setTicketPaperSize(size)}
-                            className={`py-2 rounded-lg border text-xs font-bold transition-colors ${
-                              ticketPaperSize === size
-                                ? 'bg-gold text-navy border-gold'
-                                : 'bg-navy/60 border-ivory/15 text-ivory/70 hover:border-gold/40'
-                            }`}
-                          >
-                            {size === 'A4' ? 'A4' : size}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Pie de ticket</label>
+                    <label className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-navy/60 border border-ivory/10 cursor-pointer">
+                      <span className="flex items-center gap-2 text-xs font-semibold text-ivory">
+                        <WifiOff className="w-3.5 h-3.5 text-gold shrink-0" /> Equipo Principal sin conexión
+                      </span>
                       <input
-                        type="text"
-                        value={ticketFooterText}
-                        onChange={(e) => setTicketFooterText(e.target.value)}
-                        maxLength={160}
-                        placeholder="¡Gracias por tu compra!"
-                        className="w-full bg-navy border border-ivory/15 focus:border-gold text-ivory text-xs rounded-xl px-3 py-2 outline-none"
+                        type="checkbox"
+                        checked={setAsOfflinePrimary}
+                        onChange={(e) => setSetAsOfflinePrimary(e.target.checked)}
+                        className="w-3.5 h-3.5 accent-gold"
                       />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-navy/60 border border-ivory/10 cursor-pointer">
-                        <span className="text-[11px] font-semibold text-ivory">Guardar tickets PDF en carpeta</span>
-                        <input
-                          type="checkbox"
-                          checked={ticketAutoSavePdf}
-                          onChange={(e) => setTicketAutoSavePdf(e.target.checked)}
-                          className="w-3.5 h-3.5 accent-gold"
-                        />
-                      </label>
-                      {ticketAutoSavePdf && (
-                        <button
-                          type="button"
-                          onClick={handlePickPdfFolder}
-                          disabled={pickingFolder}
-                          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-gold text-[11px] font-bold transition-colors"
-                        >
-                          {pickingFolder ? <Loader2 className="w-3 h-3 animate-spin" /> : <FolderOpen className="w-3 h-3" />}
-                          {ticketFolderName ? `Carpeta: ${ticketFolderName}` : 'Elegir carpeta en esta PC'}
-                        </button>
-                      )}
-                      <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-navy/60 border border-ivory/10 cursor-pointer">
-                        <span className="flex items-center gap-1.5 text-[11px] font-semibold text-ivory">
-                          <WifiOff className="w-3.5 h-3.5 text-gold shrink-0" /> Equipo Principal sin conexión
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={setAsOfflinePrimary}
-                          onChange={(e) => setSetAsOfflinePrimary(e.target.checked)}
-                          className="w-3.5 h-3.5 accent-gold"
-                        />
-                      </label>
-                    </div>
+                    </label>
+                    <p className="text-[11px] text-ivory/45 leading-relaxed">
+                      Si se corta internet, el Equipo Principal puede seguir registrando ventas y sincronizarlas automáticamente al volver la conexión.
+                    </p>
                   </div>
                 )}
 
@@ -1401,9 +1664,9 @@ export default function BusinessSetupWizard({
                   </div>
                   {subscription?.hasPOS && (
                     <div className="px-3.5 py-2.5 flex justify-between gap-2">
-                      <span className="text-ivory/50">Tickets</span>
+                      <span className="text-ivory/50">Impresora y Tickets</span>
                       <span className="font-semibold text-ivory text-right">
-                        {deviceName.trim() ? `${deviceName.trim()} · ` : ''}Papel {ticketPaperSize}
+                        Papel {ticketPaperSize}{connectedPrinters.length > 0 ? ` · ${connectedPrinters.length} USB` : ''}
                       </span>
                     </div>
                   )}
