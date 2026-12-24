@@ -44,6 +44,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-23
 
+### `fix/ux(pos-carta-settings)` (23:45) — Pulido UX: Fiado y Mixto/Cuotas en pestaña Cobrar del POS, Modal Nuevo Plato minimalista, Buscador en Configuración, Billeteras MP y colores POS/Pedidos
+- **POS (`pos/page.tsx`):** agregado botón directo **Fiado / Cta. Cte.** en los medios de pago y botón **Mixto / Cuotas** junto a *Cobrar* en el panel de pestañas `Ticket | Cobrar`, con modales `PosSplitPaymentModal` y `BranchStockLookupModal` montados globalmente.
+- **Carta Digital QR (`carta/page.tsx`):** corregida alineación vertical entre *Nombre del plato* y *Precio* (`ARS | USD | EUR`) y rediseñado el modal *Nuevo plato* en 3 pestañas minimalistas (*Básico*, *Stock y Peso*, *Adicionales y Receta*).
+- **Configuración (`settings/page.tsx`, `WalletsCard.tsx`):** agregado buscador inteligente por palabras clave y sinónimos sobre las tarjetas de Configuración; ocultado el botón *"Iniciar sesión en Mercado Pago"* cuando ya hay cuenta conectada (`Cuenta conectada ✓`) y removido el email duplicado en subtítulo.
+- **Colores y Tutoriales (`color-system.ts`, `TourContext.tsx`):** vinculados `ACTION_BTN.pos` y `ACTION_BTN.orders` al color de acento del comercio (`bg-gold text-navy`) y actualizados los tutoriales guiados de `/pos`, `/inventory`, `/mesas`, `/pedidos`, `/billing`, `/cuenta-corriente`, `/devoluciones` y `/settings`.
+- **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/carta/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/components/settings/WalletsCard.tsx`, `apps/web/src/lib/color-system.ts`, `apps/web/src/context/TourContext.tsx`, `CHANGELOG.md`.
+
 ### `feat/security(audit-v3)` (17:48) — Blindaje Multi-Tenant P0, Estándares UX/UI, Performance/Infra, WhatsApp Pedidos y Bloques 1–4 de Producto
 - **Seguridad y Multi-Tenant (0 hallazgos P0 abiertos):**
   - Cerrado IDOR cross-tenant en `POST /api/credit-accounts` y `POST /:clientId/charge` (`credit-accounts.routes.ts`, con `checkFeature('hasCreditAccount')` y nuevo test E2E `SEC-IDOR` en `integration.e2e.test.ts`).

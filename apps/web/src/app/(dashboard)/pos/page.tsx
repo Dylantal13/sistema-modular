@@ -3069,38 +3069,6 @@ export default function POSPage() {
                     </div>
                   </div>
                 )}
-
-                <BranchStockLookupModal
-                  open={branchStockOpen}
-                  initialQuery={search}
-                  onClose={() => setBranchStockOpen(false)}
-                />
-                <PosSplitPaymentModal
-                  open={splitModalOpen}
-                  baseTotal={total}
-                  clientName={selectedClient?.name ?? null}
-                  hasClient={Boolean(selectedClient)}
-                  hasCreditAccountModule={Boolean(subscription?.hasCreditAccount)}
-                  paymentRules={paymentRules}
-                  installmentPlans={installmentPlans}
-                  submitting={isProcessing}
-                  onClose={() => setSplitModalOpen(false)}
-                  onConfirm={async (payload) => {
-                    setSplitModalOpen(false);
-                    const isMixed = payload.payments.length > 1;
-                    await handleProcessSale(false, {
-                      payments: payload.payments,
-                      tipAmount: payload.tipAmount,
-                      paymentMethodLabel: isMixed
-                        ? 'Pago Mixto'
-                        : payload.payments[0]?.method === 'CREDIT_ACCOUNT'
-                          ? 'Cuenta Corriente'
-                          : payload.payments[0]?.installments > 1
-                            ? `Crédito ${payload.payments[0].installments} cuotas`
-                            : undefined,
-                    });
-                  }}
-                />
               </div>
             )}
 
@@ -3657,8 +3625,8 @@ export default function POSPage() {
                   </div>
                 )}
 
-                {/* Medio de pago compacto en 1 fila */}
-                <div className={clsx('grid gap-1.5', tenant?.mpPointEnabled ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3')}>
+                {/* Medio de pago compacto */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                   {PAYMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
                     <button
                       key={value}
@@ -3685,6 +3653,33 @@ export default function POSPage() {
                     >
                       <QrCode className="w-3.5 h-3.5 flex-shrink-0" />
                       <span className="truncate">{posQrLabel}</span>
+                    </button>
+                  )}
+                  {subscription?.hasCreditAccount && (
+                    <button
+                      type="button"
+                      disabled={cart.length === 0 || isProcessing}
+                      onClick={() => {
+                        if (!selectedClient) {
+                          toast.warning('Seleccioná un cliente arriba para vender a Cuenta Corriente (Fiado)');
+                          return;
+                        }
+                        handleProcessSale(false, {
+                          payments: [{
+                            method: 'CREDIT_ACCOUNT',
+                            amount: total,
+                            installments: 1,
+                            surchargePct: 0,
+                            surchargeAmount: 0,
+                          }],
+                          paymentMethodLabel: 'Cuenta Corriente (Fiado)',
+                        });
+                      }}
+                      title="Cargar el total a la Cuenta Corriente (Fiado) del cliente seleccionado"
+                      className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all border bg-amber-500/12 hover:bg-amber-500/22 border-amber-500/35 text-amber-300 disabled:opacity-40"
+                    >
+                      <Wallet className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span className="truncate">Fiado / Cta. Cte.</span>
                     </button>
                   )}
                 </div>
@@ -3761,25 +3756,36 @@ export default function POSPage() {
                         />
                       </label>
                     )}
-                    <button
-                      ref={chargeButtonRef}
-                      data-tour="pos-checkout"
-                      onClick={() => (isSimplifiedMode ? setConfirmSimpleCharge(true) : handleProcessSale(false))}
-                      disabled={isProcessing || cart.length === 0}
-                      className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-extrabold py-3 rounded-xl transition-colors shadow-lg shadow-gold/20"
-                    >
-                      {isProcessing ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          Procesando venta...
-                        </>
-                      ) : (
-                        <>
-                          <Receipt className="w-4 h-4" />
-                          Cobrar {fmt(total)}
-                        </>
-                      )}
-                    </button>
+                    <div className="grid grid-cols-12 gap-2">
+                      <button
+                        ref={chargeButtonRef}
+                        data-tour="pos-checkout"
+                        onClick={() => (isSimplifiedMode ? setConfirmSimpleCharge(true) : handleProcessSale(false))}
+                        disabled={isProcessing || cart.length === 0}
+                        className="col-span-8 flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-extrabold py-3 rounded-xl transition-colors shadow-lg shadow-gold/20"
+                      >
+                        {isProcessing ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            Procesando...
+                          </>
+                        ) : (
+                          <>
+                            <Receipt className="w-4 h-4" />
+                            Cobrar {fmt(total)}
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSplitModalOpen(true)}
+                        disabled={isProcessing || cart.length === 0}
+                        title="Cobro mixto, cuotas, cuenta corriente y propina"
+                        className="col-span-4 flex items-center justify-center gap-1 bg-navy-light hover:bg-white/10 border border-ivory/20 hover:border-gold/50 disabled:opacity-40 text-ivory text-xs font-bold px-2 py-3 rounded-xl transition-colors"
+                      >
+                        Mixto / Cuotas
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -3788,6 +3794,39 @@ export default function POSPage() {
         )}
       </div>
       </div>
+
+      {/* ── MODALES GLOBALES POS: Stock en red + Cobro Mixto / Cuotas / Fiado ── */}
+      <BranchStockLookupModal
+        open={branchStockOpen}
+        initialQuery={search}
+        onClose={() => setBranchStockOpen(false)}
+      />
+      <PosSplitPaymentModal
+        open={splitModalOpen}
+        baseTotal={total}
+        clientName={selectedClient?.name ?? null}
+        hasClient={Boolean(selectedClient)}
+        hasCreditAccountModule={Boolean(subscription?.hasCreditAccount)}
+        paymentRules={paymentRules}
+        installmentPlans={installmentPlans}
+        submitting={isProcessing}
+        onClose={() => setSplitModalOpen(false)}
+        onConfirm={async (payload) => {
+          setSplitModalOpen(false);
+          const isMixed = payload.payments.length > 1;
+          await handleProcessSale(false, {
+            payments: payload.payments,
+            tipAmount: payload.tipAmount,
+            paymentMethodLabel: isMixed
+              ? 'Pago Mixto'
+              : payload.payments[0]?.method === 'CREDIT_ACCOUNT'
+                ? 'Cuenta Corriente'
+                : payload.payments[0]?.installments > 1
+                  ? `Crédito ${payload.payments[0].installments} cuotas`
+                  : undefined,
+          });
+        }}
+      />
 
       {/* ── MODAL COLA DE TURNOS DEL DÍA (POS) ── */}
       {turnsModalOpen && (

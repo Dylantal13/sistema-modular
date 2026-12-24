@@ -240,8 +240,8 @@ export function getContrastRatio(hexA: string, hexB: string): number {
 /** Presets de botones de acción rápida y tabla con alto contraste en ambos temas */
 export const ACTION_BTN = {
   primary:  'bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white border border-indigo-700 shadow-sm shadow-indigo-600/25',
-  pos:      'bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white border border-indigo-700 shadow-sm shadow-indigo-600/25',
-  orders:   'bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white border border-orange-600 shadow-sm shadow-orange-500/25',
+  pos:      'bg-gold hover:bg-gold-light active:bg-gold-dark text-navy border border-gold shadow-sm shadow-gold/25',
+  orders:   'bg-gold hover:bg-gold-light active:bg-gold-dark text-navy border border-gold shadow-sm shadow-gold/25',
   remito:   'bg-slate-600 hover:bg-slate-700 active:bg-slate-800 text-white border border-slate-700',
   internal: 'bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white border border-sky-700',
   arca:     'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white border border-emerald-700',

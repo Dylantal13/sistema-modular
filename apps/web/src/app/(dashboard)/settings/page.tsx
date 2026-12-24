@@ -8,7 +8,7 @@ import {
   DollarSign, ClipboardList, RotateCcw, FileText, Loader2,
   ChevronDown, ChevronUp, ChevronRight, ArrowLeft, AlertTriangle, CheckCircle2, Trash2,
   MessageCircle, QrCode, Phone, Pencil, Save, X, UtensilsCrossed, CalendarCheck, UserRound, TrendingUp, Radio, Camera,
-  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer, Clock, MonitorSmartphone, Award,
+  Palette, Upload, MapPin, ExternalLink, Image as ImageIcon, ChefHat, Percent, Receipt, Tag, ShoppingBag, Plus, Send, Printer, Clock, MonitorSmartphone, Award, Search,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
@@ -144,6 +144,7 @@ export default function SettingsPage() {
   const [activeSection, setActiveSection] = useState<
     null | 'account' | 'business' | 'hours' | 'colors' | 'modules' | 'pos_features' | 'hardware' | 'plan' | 'devices' | 'integrations' | 'wallets' | 'pricing-rules'
   >(null);
+  const [settingsSearch, setSettingsSearch] = useState('');
   const [showSetupWizard, setShowSetupWizard] = useState(false);
   const [wizardInitialStep, setWizardInitialStep] = useState<WizardStepId | undefined>(undefined);
   const [profileSaving, setProfileSaving] = useState(false);
@@ -1028,6 +1029,43 @@ export default function SettingsPage() {
     },
   ];
 
+  const SECTION_KEYWORDS: Record<string, string[]> = {
+    account:         ['perfil', 'usuario', 'clave', 'contraseña', 'password', 'email', 'correo', 'foto', 'avatar', 'cuenta', 'backup', 'respaldo', 'excel', 'exportar', 'datos'],
+    business:        ['comercio', 'local', 'negocio', 'rubro', 'gastronomia', 'retail', 'servicios', 'direccion', 'telefono', 'nombre', 'delivery', 'retiro', 'mesas', 'logo'],
+    hours:           ['horarios', 'apertura', 'cierre', 'caja', 'automatico', 'feriados', 'fechas', 'turnos', 'fuera de horario', 'carta'],
+    colors:          ['colores', 'tema', 'claro', 'oscuro', 'light', 'dark', 'acento', 'paleta', 'apariencia', 'estetica'],
+    modules:         ['modulos', 'menu', 'sidebar', 'ocultar', 'activar', 'empleados', 'permisos', 'franquicias', 'tienda', 'carta', 'inventario', 'turnos', 'abonos'],
+    pos_features:    ['pos', 'puntos', 'fidelidad', 'fidelizacion', 'recompensas', 'dolar', 'euro', 'moneda', 'multimoneda', 'cotizacion', 'turnos', 'fiscal', 'iva', 'monotributo', 'iibb'],
+    hardware:        ['impresora', 'ticket', '80mm', '58mm', 'pdf', 'cajon', 'dinero', 'balanza', 'peso', 'visor', 'pantalla cliente', 'recetas', 'modificadores', 'comandas', 'webusb'],
+    devices:         ['equipos', 'dispositivos', 'pc', 'tablet', 'offline', 'principal', 'emergencia', 'navegador'],
+    plan:            ['plan', 'suscripcion', 'precio', 'pagar', 'transferencia', 'upgrade', 'inicial', 'plus', 'pro', 'personalizado', 'facturacion'],
+    wallets:         ['billeteras', 'mercado pago', 'mp', 'qr', 'point', 'transferencia', 'alias', 'cbu', 'cvu', 'modo', 'nave', 'uala', 'getnet', 'payway', 'pagos'],
+    'pricing-rules': ['precios', 'listas', 'cuotas', 'sin interes', 'recargo', 'descuento', 'efectivo', 'debito', 'credito', 'fiado', 'cuenta corriente', 'medios de pago'],
+    integrations:    ['integraciones', 'whatsapp', 'bot', 'qr whatsapp', 'afip', 'arca', 'certificado', 'cae', 'factura electronica', 'cuit', 'punto de venta'],
+  };
+
+  const normalizedQuery = settingsSearch
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const filteredSections = normalizedQuery
+    ? settingsSections.filter((sec) => {
+        const hay = [
+          sec.title,
+          sec.desc,
+          sec.badge,
+          ...(SECTION_KEYWORDS[sec.id] ?? []),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        return normalizedQuery.split(/\s+/).every((word) => hay.includes(word));
+      })
+    : settingsSections;
+
   const activeSectionMeta = settingsSections.find((s) => s.id === activeSection) ?? null;
 
   return (
@@ -1105,10 +1143,43 @@ export default function SettingsPage() {
         )}
       </div>
 
-      {/* Hub principal en grilla uniforme de tarjetas identificadas por color de categoría */}
+      {/* Buscador rápido por palabras clave en Configuración */}
       {activeSection === null && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-          {settingsSections.map((sec) => {
+        <div className="space-y-3">
+          <div className="relative max-w-xl">
+            <Search className="w-4 h-4 text-ivory/40 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={settingsSearch}
+              onChange={(e) => setSettingsSearch(e.target.value)}
+              placeholder="Buscar configuración por palabra clave (ej: cuotas, afip, whatsapp, horarios, impresora, colores, backup...)"
+              aria-label="Buscar en Configuración"
+              className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl pl-10 pr-9 py-2.5 text-xs sm:text-sm text-ivory placeholder-ivory/35 outline-none transition-colors"
+            />
+            {settingsSearch && (
+              <button
+                type="button"
+                onClick={() => setSettingsSearch('')}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-ivory/40 hover:text-ivory hover:bg-white/5"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {filteredSections.length === 0 ? (
+            <div className="rounded-2xl bg-navy-light border border-ivory/10 p-8 text-center space-y-2">
+              <p className="text-sm font-semibold text-ivory/80">
+                No encontramos configuraciones para &ldquo;{settingsSearch}&rdquo;
+              </p>
+              <p className="text-xs text-ivory/45">
+                Probá buscando: cuotas, recargo, mercado pago, afip, whatsapp, horarios, impresora, balanza, colores o respaldo.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+              {filteredSections.map((sec) => {
             const Icon = sec.icon;
             const grp = SETTINGS_GROUPS.find((g) => g.key === sec.group) ?? SETTINGS_GROUPS[0];
             return (
@@ -1140,6 +1211,8 @@ export default function SettingsPage() {
               </button>
             );
           })}
+            </div>
+          )}
         </div>
       )}
 

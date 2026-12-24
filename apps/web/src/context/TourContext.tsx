@@ -63,13 +63,13 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
       selector: '[data-tour="pos-catalog"]',
     },
     {
-      title: 'Promociones acumulables y Descuentos',
-      description: 'Seleccioná múltiples promociones simultáneas: sus descuentos se combinan automáticamente sin pisar tus notas libres.',
+      title: 'Promociones, Cuotas, Fiado y Pagos Mixtos',
+      description: 'En la pestaña Cobrar podés elegir Efectivo, Tarjeta, Transferencia, QR, Fiado / Cta. Cte. en 1 clic, o abrir "Mixto / Cuotas" para combinar medios, aplicar cuotas con/sin interés, recargos/descuentos y propina.',
       selector: '[data-tour="pos-promos"]',
     },
     {
-      title: 'Multi-Caja, Turnos y Modo Offline',
-      description: 'Elegí la terminal de caja activa, asigná turno numérico diario si está habilitado y cobrá incluso sin internet: las ventas offline emiten ticket provisorio, sincronizan deltas de stock y encolan CAE ARCA al reconectar.',
+      title: 'Multi-Caja, Stock en Red y Modo Offline',
+      description: 'Si pertenecés a una red de sucursales podés consultar stock de otros locales con "Stock red". Además podés cobrar sin internet: las ventas offline emiten ticket provisorio y encolan CAE ARCA al reconectar.',
       selector: '[data-tour="pos-checkout"]',
     },
   ],
@@ -79,8 +79,8 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
       description: 'Organizá tus salones (Salón Principal, Patio, Barra), arrastrá mesas para ubicarlas y visualizá en vivo cuáles están Libres, Ocupadas, Reservadas o Esperando cuenta.',
     },
     {
-      title: 'Marchas a Cocina (KDS) y Stock Atómico',
-      description: 'Cargá ítems por mesa y envialos por marchas al Monitor de Cocina. Al enviar la marcha, el sistema descuenta atómicamente el stock numérico configurado para evitar sobreventa entre mesas.',
+      title: 'Marchas a Cocina y Stock Atómico',
+      description: 'Cargá ítems por mesa y envialos al Monitor de Cocina. Al enviar la marcha, el sistema descuenta atómicamente el stock numérico configurado para evitar sobreventa entre mesas.',
     },
     {
       title: 'Unión de mesas y División de cuenta',
@@ -99,8 +99,8 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
       selector: '[data-tour="inventory-tabs"]',
     },
     {
-      title: 'Importación, Aumentos Masivos y Deshacer',
-      description: 'Importá desde CSV/Excel, aplicá aumentos porcentuales por categoría y editá o eliminá ítems con soporte de Deshacer (Ctrl+Z).',
+      title: 'Importación, Etiquetas Masivas, Mermas y Listas',
+      description: 'Importá desde Excel, imprimí etiquetas con código de barras (A4 o rollo térmico) con el botón "Etiquetas", registrá mermas/desperdicios y gestioná Listas de Precios y Variantes.',
       selector: '[data-tour="inventory-table"]',
     },
   ],
@@ -120,8 +120,8 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
   ],
   '/pedidos': [
     {
-      title: 'Monitor de Pedidos / Cocina (KDS)',
-      description: 'Gestioná pedidos entrantes de Carta QR y marchas de Mesas en tiempo real por columnas: Nuevos, En preparación y Listos, con ícono y título adaptables al rubro.',
+      title: 'Monitor de Pedidos y Cocina',
+      description: 'Gestioná pedidos entrantes de Carta QR, Tienda Online y Mesas en tiempo real por columnas: Nuevos, En preparación y Listos, con avisos automáticos por WhatsApp al cliente.',
     },
     {
       title: 'Disponibilidad rápida en vivo',
@@ -178,16 +178,16 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
   ],
   '/settings': [
     {
-      title: 'Plantillas por Rubro (Presets)',
-      description: 'Elegí entre 8 presets preconfigurados (Restaurante/Bar, Panadería, Almacén/Kiosco, Ferretería, Indumentaria, Peluquería, Gimnasio, Veterinaria) para adaptar módulos, POS y etiquetas en 1 clic sin borrar datos.',
+      title: 'Buscador rápido de Configuración',
+      description: 'Usá la barra de búsqueda superior para encontrar cualquier ajuste por palabra clave (ej: cuotas, recargo, afip, whatsapp, horarios, impresora, colores o respaldo).',
     },
     {
-      title: 'Escalabilidad bajo demanda en Gastronomía',
-      description: 'Si operás en perfil Gastronomía (Carta-céntrico) y necesitás controlar insumos o compras a proveedores, activá "Gestión de Insumos y Stock": habilita Inventario y cambia el POS a Carta + Inventario automáticamente.',
+      title: 'Precios, Cuotas y Billeteras',
+      description: 'En "Precios, Cuotas y Recargos" definís listas de precios, descuentos por efectivo y planes de cuotas. En "Billeteras" vinculás Mercado Pago y tu Alias/CBU.',
     },
     {
-      title: 'Mi Cuenta, Modos de Interfaz y Seguridad',
-      description: 'Alterná entre Modo Estándar, Tablet o Simplificado (baja carga cognitiva), configurá modalidades de entrega, WhatsApp y editá tu email, contraseña o PIN con verificación segura.',
+      title: 'Plantillas por Rubro, Respaldo y Asistente Inicial',
+      description: 'Podés volver a ejecutar el Asistente Inicial en cualquier momento, aplicar presets de rubro sin borrar datos, o descargar un respaldo completo de tu local en Excel/JSON desde "Mi Cuenta".',
     },
   ],
   '/ventas': [
@@ -250,14 +250,14 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
   ],
   '/billing': [
     {
-      title: 'Facturación Electrónica ARCA / AFIP',
-      description: 'Emití facturas electrónicas con CAE (o en modo simulación para pruebas) y monitoreá la cola automática de reintentos ante cortes de AFIP o ventas offline.',
+      title: 'Facturación Electrónica ARCA / AFIP y Libro IVA',
+      description: 'Emití Facturas y Notas de Crédito A/B/C con CAE y QR oficial local, exportá el Libro IVA Digital (.txt ARCA + Excel) y recibí alertas automáticas antes del vencimiento de tu certificado.',
     },
   ],
   '/cuenta-corriente': [
     {
-      title: 'Cuenta Corriente de Clientes',
-      description: 'Gestioná límites de crédito, saldos pendientes y registrá pagos parciales o totales con historial detallado.',
+      title: 'Cuenta Corriente (Fiado)',
+      description: 'Gestioná límites de crédito, saldos pendientes y cobros parciales. También podés vender directo a Cuenta Corriente desde el POS tocando "Fiado / Cta. Cte." o desde "Mixto / Cuotas".',
     },
   ],
   '/cotizaciones': [
@@ -268,8 +268,8 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
   ],
   '/devoluciones': [
     {
-      title: 'Devoluciones y Reposición de Stock',
-      description: 'Registrá devoluciones de productos de venta indicando el motivo y el N° de venta original: el stock se repone automáticamente.',
+      title: 'Devoluciones, Vales de Cambio y Gift Cards',
+      description: 'Registrá devoluciones reintegrando de caja o emitiendo un Vale de cambio automático, y creá Gift Cards utilizables directamente desde el POS.',
     },
   ],
   '/gastos': [

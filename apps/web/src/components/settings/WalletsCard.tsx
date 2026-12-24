@@ -228,9 +228,13 @@ export default function WalletsPage() {
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" title="Cuenta activa" />
                               )}
                             </div>
-                            <p className="text-[11px] text-ivory/40 truncate">
-                              {acc.accountIdentifier || (acc.hasCredentials ? 'Credenciales vinculadas' : 'Pendiente de conexión')}
-                            </p>
+                            {acc.accountIdentifier && acc.accountIdentifier !== acc.label ? (
+                              <p className="text-[11px] text-ivory/40 truncate">{acc.accountIdentifier}</p>
+                            ) : !acc.accountIdentifier ? (
+                              <p className="text-[11px] text-ivory/40 truncate">
+                                {acc.hasCredentials ? 'Credenciales vinculadas' : 'Pendiente de conexión'}
+                              </p>
+                            ) : null}
                             {acc.isActive && (
                               <div className="flex items-center gap-1.5 mt-1.5">
                                 <button
@@ -297,26 +301,36 @@ export default function WalletsPage() {
                 {/* Acciones */}
                 {(() => {
                   const isProviderEnabled = p.key === 'MERCADO_PAGO' || p.key === 'BANK_TRANSFER';
+                  const hasConnectedOAuth =
+                    p.supportsOAuth &&
+                    list.some((acc) => acc.hasCredentials || acc.status === 'CONNECTED' || acc.isActive);
                   return (
                     <div className="flex items-center justify-between gap-2 pt-1">
                       {p.supportsOAuth ? (
-                        <button
-                          type="button"
-                          disabled={!isProviderEnabled || busyId === `oauth:${p.key}`}
-                          onClick={() => isProviderEnabled && handleOAuthLogin(p)}
-                          className={
-                            isProviderEnabled
-                              ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold text-navy text-xs font-semibold hover:opacity-90 disabled:opacity-50'
-                              : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-ivory/10 text-ivory/35 text-xs font-medium cursor-not-allowed'
-                          }
-                        >
-                          {busyId === `oauth:${p.key}` ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          )}
-                          {isProviderEnabled ? `Iniciar sesión en ${p.name}` : 'Próximamente'}
-                        </button>
+                        hasConnectedOAuth ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                            <Check className="w-3.5 h-3.5" />
+                            Cuenta conectada
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!isProviderEnabled || busyId === `oauth:${p.key}`}
+                            onClick={() => isProviderEnabled && handleOAuthLogin(p)}
+                            className={
+                              isProviderEnabled
+                                ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold text-navy text-xs font-semibold hover:opacity-90 disabled:opacity-50'
+                                : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-ivory/10 text-ivory/35 text-xs font-medium cursor-not-allowed'
+                            }
+                          >
+                            {busyId === `oauth:${p.key}` ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            )}
+                            {isProviderEnabled ? `Iniciar sesión en ${p.name}` : 'Próximamente'}
+                          </button>
+                        )
                       ) : (
                         <span className="text-[11px] text-ivory/40">Sin comisión bancaria</span>
                       )}

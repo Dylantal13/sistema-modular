@@ -310,6 +310,10 @@ export default function CartaAdminPage() {
 
   // Dish modal
   const [dishModal, setDishModal] = useState<MenuItem | 'new' | null>(null);
+  const [dishTab, setDishTab] = useState<'basic' | 'options' | 'extras'>('basic');
+  useEffect(() => {
+    if (dishModal) setDishTab('basic');
+  }, [dishModal]);
   const [savingDish, setSavingDish] = useState(false);
   const [dishForm, setDishForm] = useState({
     name: '',
@@ -1918,137 +1922,158 @@ export default function CartaAdminPage() {
         >
           <form
             onSubmit={handleSaveDish}
-            className="bg-navy-light border border-ivory/15 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 space-y-5"
+            className="bg-navy-light border border-ivory/15 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-ivory/10">
+            {/* Header minimalista */}
+            <div className="px-5 py-3.5 border-b border-ivory/10 flex items-center justify-between gap-3 shrink-0">
               <div>
-                <h3 className="text-base sm:text-lg font-bold text-ivory leading-tight">
+                <h3 className="text-sm sm:text-base font-bold text-ivory leading-tight">
                   {dishModal === 'new' ? 'Nuevo plato en la Carta' : 'Editar plato'}
                 </h3>
-                <p className="text-xs text-ivory/50 mt-0.5">
-                  Completá los datos del producto, categorías y opciones de visibilidad en tu Carta Digital QR.
+                <p className="text-[11px] text-ivory/45 mt-0.5">
+                  Visible en tu Carta Digital QR y Punto de Venta.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setDishModal(null)}
-                className="p-2 text-ivory/50 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors flex-shrink-0"
+                className="p-1.5 text-ivory/50 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors flex-shrink-0"
                 aria-label="Cerrar"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-              {/* Columna izquierda: Foto + Nombre + Precio + Descripción */}
-              <div className="space-y-4">
-                <div className="rounded-2xl bg-white/[0.03] border border-ivory/10 p-3.5 space-y-3">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <label className="block text-xs font-semibold text-ivory/80">Foto del producto</label>
-                    <span className="px-2 py-0.5 rounded-md bg-gold/12 border border-gold/25 text-gold text-[10px] font-semibold">
-                      Recomendado: 800 × 600 px (4:3)
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-32 aspect-[4/3] rounded-2xl bg-navy-muted border border-ivory/15 overflow-hidden flex items-center justify-center flex-shrink-0">
-                      {dishForm.imageUrl ? (
-                        <img src={dishForm.imageUrl} alt="Preview" className="w-full h-full object-cover" />
-                      ) : (
-                        <UtensilsCrossed className="w-7 h-7 text-ivory/25" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0 space-y-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-semibold text-gold cursor-pointer transition-colors">
-                          <Upload className="w-3.5 h-3.5" /> Subir y recortar
-                          <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
-                        </label>
-                        {dishForm.imageUrl && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => setCropTarget({ src: dishForm.imageUrl, kind: 'dish' })}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
-                              title="Recortar imagen actual"
-                            >
-                              <Crop className="w-3.5 h-3.5 text-gold" /> Recortar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDishForm((f) => ({ ...f, imageUrl: '' }))}
-                              className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400"
-                              title="Quitar foto"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
+            {/* Pestañas minimalistas */}
+            <div className="px-5 border-b border-ivory/10 flex items-center gap-5 shrink-0">
+              {([
+                { key: 'basic' as const, label: 'Básico' },
+                { key: 'options' as const, label: 'Stock y Peso' },
+                ...((tenant?.modifiersEnabled || tenant?.recipesEnabled)
+                  ? [{ key: 'extras' as const, label: 'Adicionales y Receta' }]
+                  : []),
+              ]).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setDishTab(tab.key)}
+                  className={clsx(
+                    'py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors',
+                    dishTab === tab.key
+                      ? 'border-gold text-gold'
+                      : 'border-transparent text-ivory/50 hover:text-ivory',
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {dishTab === 'basic' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+                  {/* Columna izquierda: Foto compacta + Nombre/Precio alineados + Descripción */}
+                  <div className="space-y-3.5">
+                    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white/[0.03] border border-ivory/10">
+                      <div className="w-20 aspect-[4/3] rounded-xl bg-navy-muted border border-ivory/15 overflow-hidden flex items-center justify-center flex-shrink-0">
+                        {dishForm.imageUrl ? (
+                          <img src={dishForm.imageUrl} alt="Preview" className="w-full h-full object-cover" />
+                        ) : (
+                          <UtensilsCrossed className="w-5 h-5 text-ivory/25" />
                         )}
                       </div>
-                      <p className="text-[11px] leading-snug text-ivory/50">
-                        Se muestra con esta proporción en la lista, el POS y tu Carta Digital QR.
-                      </p>
-                    </div>
-                  </div>
-                  <input
-                    value={dishForm.imageUrl.startsWith('data:') ? '' : dishForm.imageUrl}
-                    onChange={(e) => setDishForm({ ...dishForm, imageUrl: e.target.value })}
-                    placeholder="O pegá una URL de imagen (https://...)"
-                    className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-xs leading-normal text-ivory outline-none focus:border-gold"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                  <div className="sm:col-span-7 min-w-0">
-                    <label className="block text-xs font-semibold text-ivory/75 mb-1">Nombre del plato *</label>
-                    <input
-                      required
-                      value={dishForm.name}
-                      onChange={(e) => setDishForm({ ...dishForm, name: e.target.value })}
-                      placeholder="ej: Hamburguesa Doble Cheddar"
-                      className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3.5 py-2 text-sm text-ivory outline-none focus:border-gold"
-                    />
-                  </div>
-                  <div className="sm:col-span-5 min-w-0">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
-                      <label className="block text-xs font-semibold text-ivory/75 whitespace-nowrap">
-                        {dishForm.sellByWeight
-                          ? `Precio / ${dishForm.unit || 'kg'} *`
-                          : tenant?.multiCurrencyEnabled
-                            ? 'Precio *'
-                            : 'Precio ($) *'}
-                      </label>
-                      {tenant?.multiCurrencyEnabled && (
-                        <div className="inline-flex rounded-lg bg-navy border border-ivory/15 p-0.5 shrink-0">
-                          {(['ARS', 'USD', 'EUR'] as const).map((cur) => (
-                            <button
-                              key={cur}
-                              type="button"
-                              onClick={() => setDishForm((f) => ({ ...f, currency: cur }))}
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${
-                                dishForm.currency === cur ? 'bg-gold text-navy' : 'text-ivory/55 hover:text-ivory'
-                              }`}
-                            >
-                              {cur}
-                            </button>
-                          ))}
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory cursor-pointer transition-colors">
+                            <Upload className="w-3 h-3 text-gold" /> Subir foto
+                            <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+                          </label>
+                          {dishForm.imageUrl && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setCropTarget({ src: dishForm.imageUrl, kind: 'dish' })}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] text-ivory/75"
+                                title="Recortar"
+                              >
+                                <Crop className="w-3 h-3 text-gold" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDishForm((f) => ({ ...f, imageUrl: '' }))}
+                                className="p-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400"
+                                title="Quitar foto"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </>
+                          )}
                         </div>
-                      )}
+                        <input
+                          value={dishForm.imageUrl.startsWith('data:') ? '' : dishForm.imageUrl}
+                          onChange={(e) => setDishForm({ ...dishForm, imageUrl: e.target.value })}
+                          placeholder="O pegá URL de imagen (4:3)"
+                          className="w-full bg-navy/60 border border-ivory/10 rounded-lg px-2.5 py-1 text-[11px] text-ivory outline-none focus:border-gold"
+                        />
+                      </div>
                     </div>
-                    <div className="relative">
-                      <input
-                        type="number" min="0" step="any" required
-                        value={dishForm.price}
-                        onChange={(e) => setDishForm({ ...dishForm, price: e.target.value })}
-                        placeholder={dishForm.currency !== 'ARS' ? 'ej: 12.50' : dishForm.sellByWeight ? 'ej: 40000' : '9500'}
-                        className={`w-full bg-white/5 border border-ivory/15 rounded-xl py-2 text-sm text-ivory outline-none focus:border-gold ${
-                          dishForm.sellByWeight ? 'pl-3 pr-11' : 'px-3'
-                        }`}
-                      />
-                      {dishForm.sellByWeight && (
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-gold">
-                          /{dishForm.unit || 'kg'}
-                        </span>
-                      )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                      <div className="sm:col-span-7 min-w-0">
+                        <div className="h-6 flex items-center mb-1">
+                          <label className="block text-xs font-semibold text-ivory/75">Nombre del plato *</label>
+                        </div>
+                        <input
+                          required
+                          value={dishForm.name}
+                          onChange={(e) => setDishForm({ ...dishForm, name: e.target.value })}
+                          placeholder="ej: Hamburguesa Doble Cheddar"
+                          className="w-full h-10 bg-white/5 border border-ivory/15 rounded-xl px-3 text-sm text-ivory outline-none focus:border-gold"
+                        />
+                      </div>
+                      <div className="sm:col-span-5 min-w-0">
+                        <div className="h-6 flex items-center justify-between gap-1.5 mb-1">
+                          <label className="block text-xs font-semibold text-ivory/75 whitespace-nowrap">
+                            {dishForm.sellByWeight
+                              ? `Precio / ${dishForm.unit || 'kg'} *`
+                              : tenant?.multiCurrencyEnabled
+                                ? 'Precio *'
+                                : 'Precio ($) *'}
+                          </label>
+                          {tenant?.multiCurrencyEnabled && (
+                            <div className="inline-flex rounded-lg bg-navy border border-ivory/15 p-0.5 shrink-0">
+                              {(['ARS', 'USD', 'EUR'] as const).map((cur) => (
+                                <button
+                                  key={cur}
+                                  type="button"
+                                  onClick={() => setDishForm((f) => ({ ...f, currency: cur }))}
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold leading-none transition-colors ${
+                                    dishForm.currency === cur ? 'bg-gold text-navy' : 'text-ivory/55 hover:text-ivory'
+                                  }`}
+                                >
+                                  {cur}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <div className="relative">
+                          <input
+                            type="number" min="0" step="any" required
+                            value={dishForm.price}
+                            onChange={(e) => setDishForm({ ...dishForm, price: e.target.value })}
+                            placeholder={dishForm.currency !== 'ARS' ? 'ej: 12.50' : dishForm.sellByWeight ? 'ej: 40000' : '9500'}
+                            className={`w-full h-10 bg-white/5 border border-ivory/15 rounded-xl text-sm text-ivory tabular-nums outline-none focus:border-gold ${
+                              dishForm.sellByWeight ? 'pl-3 pr-11' : 'px-3'
+                            }`}
+                          />
+                          {dishForm.sellByWeight && (
+                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-gold">
+                              /{dishForm.unit || 'kg'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </div>
                     {tenant?.multiCurrencyEnabled && dishForm.currency !== 'ARS' && Number(dishForm.price) > 0 && (() => {
                       const rate = dishForm.currency === 'USD' ? Number(tenant.usdRateValue || 0) : Number(tenant.eurRateValue || 0);
@@ -2057,13 +2082,11 @@ export default function CartaAdminPage() {
                       const raw = Number(dishForm.price) * rate;
                       const estArs = roundTo > 0 ? Math.round(raw / roundTo) * roundTo : Math.round(raw * 100) / 100;
                       return (
-                        <p className="text-[10px] text-emerald-400 font-semibold mt-1 tabular-nums">
+                        <p className="text-[11px] text-emerald-400 font-semibold -mt-1.5 tabular-nums">
                           ≈ {fmtARS(estArs)} ARS (1 {dishForm.currency} = {fmtARS(rate)})
                         </p>
                       );
                     })()}
-                  </div>
-                </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-ivory/75 mb-1">Descripción breve</label>
@@ -2227,7 +2250,12 @@ export default function CartaAdminPage() {
                 })}
               </div>
             </div>
+              </div>
+                </div>
+              )}
 
+            {dishTab === 'options' && (
+              <div className="space-y-3.5">
             {/* Venta por peso / balanza (solo si está habilitada en Hardware) */}
             {tenant?.weighingScaleEnabled && (
               <div className="rounded-2xl bg-white/[0.03] border border-amber-500/25 p-3.5 space-y-2.5">
@@ -2386,35 +2414,37 @@ export default function CartaAdminPage() {
                 </div>
               )}
             </div>
-
               </div>
+            )}
+
+            {dishTab === 'extras' && (
+              <RecipeModifiersEditor
+                productId={dishModal && dishModal !== 'new' ? dishModal.id : null}
+                salePrice={parseFloat(dishForm.price) || 0}
+                modifiersEnabled={Boolean(tenant?.modifiersEnabled)}
+                recipesEnabled={Boolean(tenant?.recipesEnabled)}
+                modifierGroups={dishForm.modifierGroups}
+                onChangeModifiers={(groups) => setDishForm((f) => ({ ...f, modifierGroups: groups }))}
+                recipeRows={dishForm.recipeRows}
+                onChangeRecipeRows={(rows) => setDishForm((f) => ({ ...f, recipeRows: rows }))}
+              />
+            )}
             </div>
 
-            <RecipeModifiersEditor
-              productId={dishModal && dishModal !== 'new' ? dishModal.id : null}
-              salePrice={parseFloat(dishForm.price) || 0}
-              modifiersEnabled={Boolean(tenant?.modifiersEnabled)}
-              recipesEnabled={Boolean(tenant?.recipesEnabled)}
-              modifierGroups={dishForm.modifierGroups}
-              onChangeModifiers={(groups) => setDishForm((f) => ({ ...f, modifierGroups: groups }))}
-              recipeRows={dishForm.recipeRows}
-              onChangeRecipeRows={(rows) => setDishForm((f) => ({ ...f, recipeRows: rows }))}
-            />
-
-            <div className="flex items-center justify-end gap-2.5 pt-3.5 border-t border-ivory/10">
+            <div className="px-5 py-3.5 border-t border-ivory/10 bg-navy/40 flex items-center justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setDishModal(null)}
-                className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-sm font-medium text-ivory/75 transition-colors"
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75 transition-colors"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={savingDish}
-                className={`inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl font-bold text-sm disabled:opacity-50 transition-colors ${ACTION_BTN.primary}`}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-50 transition-colors"
               >
-                {savingDish && <Loader2 className="w-4 h-4 animate-spin" />}
+                {savingDish && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 Guardar Plato
               </button>
             </div>
