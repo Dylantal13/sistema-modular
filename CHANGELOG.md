@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-24
 
+### `fix(csp)` (17:37) — Permitir `static.cloudflareinsights.com` en `connect-src` para el fetch del Service Worker
+- **CSP (`apps/web/next.config.mjs`):** agregado `https://static.cloudflareinsights.com` a `connectSources` (`connect-src`) para que el `fetch()` interceptado por `sw.js` sobre el beacon de Cloudflare Analytics no genere errores de CSP en consola.
+- **Archivos:** `apps/web/next.config.mjs`, `CHANGELOG.md`.
+
 ### `fix/responsive(clients-billing-wizard)` (17:04) — Portal en Asistente de configuración y responsividad en Clientes y Facturación ARCA
 - **Asistente de configuración inicial (`apps/web/src/components/onboarding/BusinessSetupWizard.tsx`):**
   - Renderizado vía `createPortal` en `#tenant-dashboard-root` (fallback `document.body`) con `z-[9990]`, resolviendo la superposición del Sidebar sobre el modal del asistente.

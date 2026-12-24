@@ -34,6 +34,7 @@ const connectSources = Array.from(
     apiOrigin,
     'https://api.qrserver.com',
     'https://cloudflareinsights.com',
+    'https://static.cloudflareinsights.com',
     ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:4000', 'http://127.0.0.1:4000'] : []),
   ].filter(Boolean)),
 ).join(' ');
