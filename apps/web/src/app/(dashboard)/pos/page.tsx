@@ -2018,7 +2018,7 @@ export default function POSPage() {
                     )}
 
                     {/* Foto del producto en el POS (proporción 4:3) */}
-                    {product.imageUrl && (
+                    {product.imageUrl && /^(https?:\/\/|\/|data:image\/)/i.test(product.imageUrl) && (
                       <div className="relative -mx-4 -mt-4 mb-3 aspect-[4/3] bg-navy overflow-hidden rounded-t-2xl border-b border-ivory/10">
                         <img
                           src={product.imageUrl}

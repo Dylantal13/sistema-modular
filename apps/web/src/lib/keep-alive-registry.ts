@@ -39,7 +39,7 @@ const ROUTE_WARMUP_ENDPOINTS: Record<string, string[]> = {
   '/financiero':   ['/financial/pnl?months=6'],
   '/carta':        ['/menu/items'],
   '/pedidos':      ['/menu/orders'],
-  '/mesas':        ['/tables'],
+  '/mesas':        ['/tables/board'],
   '/devoluciones': ['/returns'],
 };
 
@@ -140,7 +140,7 @@ export function warmupActiveModuleData(activeRoutes: string[]): () => void {
     endpoints.push('/menu/items', '/menu/orders');
   }
   if (routeSet.has('/mesas')) {
-    endpoints.push('/tables');
+    endpoints.push('/tables/board');
   }
   if (routeSet.has('/inventory') && !routeSet.has('/pos')) {
     endpoints.push('/categories');

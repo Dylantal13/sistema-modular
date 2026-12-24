@@ -44,6 +44,19 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-24
 
+### `fix/responsive(clients-billing-wizard)` (17:04) — Portal en Asistente de configuración y responsividad en Clientes y Facturación ARCA
+- **Asistente de configuración inicial (`apps/web/src/components/onboarding/BusinessSetupWizard.tsx`):**
+  - Renderizado vía `createPortal` en `#tenant-dashboard-root` (fallback `document.body`) con `z-[9990]`, resolviendo la superposición del Sidebar sobre el modal del asistente.
+- **Facturación ARCA (`apps/web/src/app/(dashboard)/billing/page.tsx`):**
+  - Pestañas con `flex-wrap` (sin corte ni scrollbar horizontal) y tarjetas KPI (`Facturadas`, `Sin facturar`, `Total página`) en `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3` con `min-w-0` y `truncate` para que el total nunca desborde la tarjeta.
+- **Clientes (`apps/web/src/app/(dashboard)/clientes/page.tsx`):**
+  - Vista de tarjetas responsivas en `< lg` (mobile y tablets con Sidebar abierto) mostrando nombre, código/documento, contacto, puntos, cuenta corriente, estado y acciones sin scroll horizontal; mantiene la tabla completa en `lg+`.
+- **Limpieza de consola / errores 404 y CSP (`keep-alive-registry.ts`, `next.config.mjs`, `pos/page.tsx`):**
+  - Corregido warm-up de Mesas de `/tables` (404) a `/tables/board` en `keep-alive-registry.ts`.
+  - Habilitado `https://static.cloudflareinsights.com` (`script-src`) y `https://cloudflareinsights.com` (`connect-src`) en CSP de `next.config.mjs`.
+  - Validado formato de `product.imageUrl` (`http(s)://`, `/` o `data:image/`) antes de renderizar `<img>` en el POS para evitar 404 por URLs inválidas.
+- **Archivos:** `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `apps/web/src/app/(dashboard)/clientes/page.tsx`, `apps/web/src/lib/keep-alive-registry.ts`, `apps/web/next.config.mjs`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
+
 ### `fix/responsive(carta-pos-mesas)` (16:58) — Corrección de responsividad en tablets y ventanas medianas en Carta Digital QR, POS y Mesas
 - **POS (`apps/web/src/app/(dashboard)/pos/page.tsx`):**
   - Movido el breakpoint del split 2-columnas de `md:` (768 px) a `lg:` (1024 px) con anchos fluidos (`lg:w-[360px] xl:w-[420px] 2xl:w-[480px]`) para evitar que el panel de Ticket aplaste el catálogo a ~170 px en tablets (~850 px) con Sidebar abierto.

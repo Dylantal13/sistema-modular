@@ -643,7 +643,7 @@ export default function BillingPage() {
       </div>
 
       {/* ── 3 Pestañas unificadas ──────────────────────────────── */}
-      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5">
+      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
         {([
           { id: 'docs',   label: 'Comprobantes y ARCA',         icon: Receipt },
           { id: 'fiscal', label: 'Posición Fiscal e Impuestos', icon: Calculator },
@@ -678,32 +678,32 @@ export default function BillingPage() {
 
       {/* ── Summary cards ───────────────────────────────────────── */}
       {!isLoading && sales.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-navy-light border-2 border-emerald-500/40 border-l-4 border-l-emerald-600 rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
-            <div className="p-2.5 bg-emerald-600 text-white rounded-xl shadow-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+          <div className="bg-navy-light border-2 border-emerald-500/40 border-l-4 border-l-emerald-600 rounded-2xl p-4 flex items-center gap-3 shadow-sm min-w-0">
+            <div className="p-2.5 bg-emerald-600 text-white rounded-xl shadow-sm shrink-0">
               <CheckCircle2 className="w-4 h-4" />
             </div>
-            <div>
-              <p className="text-xs font-bold text-emerald-400 uppercase tracking-wide">Facturadas</p>
-              <p className="text-xl font-extrabold text-ivory tabular-nums">{issued}</p>
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-emerald-400 uppercase tracking-wide truncate">Facturadas</p>
+              <p className="text-lg sm:text-xl font-extrabold text-ivory tabular-nums truncate">{issued}</p>
             </div>
           </div>
-          <div className="bg-navy-light border-2 border-amber-500/40 border-l-4 border-l-amber-500 rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
-            <div className="p-2.5 bg-amber-500 text-white rounded-xl shadow-sm">
+          <div className="bg-navy-light border-2 border-amber-500/40 border-l-4 border-l-amber-500 rounded-2xl p-4 flex items-center gap-3 shadow-sm min-w-0">
+            <div className="p-2.5 bg-amber-500 text-white rounded-xl shadow-sm shrink-0">
               <Clock className="w-4 h-4" />
             </div>
-            <div>
-              <p className="text-xs font-bold text-amber-400 uppercase tracking-wide">Sin facturar</p>
-              <p className="text-xl font-extrabold text-ivory tabular-nums">{pending}</p>
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-amber-400 uppercase tracking-wide truncate">Sin facturar</p>
+              <p className="text-lg sm:text-xl font-extrabold text-ivory tabular-nums truncate">{pending}</p>
             </div>
           </div>
-          <div className="bg-navy-light border-2 border-indigo-500/40 border-l-4 border-l-indigo-600 rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
-            <div className="p-2.5 bg-indigo-600 text-white rounded-xl shadow-sm">
+          <div className="sm:col-span-2 lg:col-span-1 bg-navy-light border-2 border-indigo-500/40 border-l-4 border-l-indigo-600 rounded-2xl p-4 flex items-center gap-3 shadow-sm min-w-0">
+            <div className="p-2.5 bg-indigo-600 text-white rounded-xl shadow-sm shrink-0">
               <FileText className="w-4 h-4" />
             </div>
-            <div>
-              <p className="text-xs font-bold text-indigo-400 uppercase tracking-wide">Total página</p>
-              <p className="text-xl font-extrabold text-indigo-400 tabular-nums">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-indigo-400 uppercase tracking-wide truncate">Total página</p>
+              <p className="text-lg sm:text-xl font-extrabold text-indigo-400 tabular-nums truncate">
                 {fmt(sales.reduce((s, v) => s + Number(v.total), 0))}
               </p>
             </div>

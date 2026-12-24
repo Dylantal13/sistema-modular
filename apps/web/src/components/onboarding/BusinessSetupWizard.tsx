@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Store, UtensilsCrossed, Truck, Clock, Package, Palette,
   Printer, CheckCircle2, ArrowRight, ArrowLeft, X, Loader2,
@@ -587,9 +588,13 @@ export default function BusinessSetupWizard({
   };
 
   const progressPct = Math.round(((safeIdx + 1) / steps.length) * 100);
+  const portalTarget =
+    typeof document !== 'undefined'
+      ? (document.getElementById('tenant-dashboard-root') ?? document.body)
+      : null;
 
-  return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4">
+  const modalContent = (
+    <div className="fixed inset-0 z-[9990] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4">
       <div className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-2xl bg-navy-light border border-ivory/15 shadow-2xl overflow-hidden">
         {/* Header compacto */}
         <div className="px-5 py-3.5 border-b border-ivory/10 flex items-center justify-between gap-3 shrink-0">
@@ -1712,4 +1717,6 @@ export default function BusinessSetupWizard({
       </div>
     </div>
   );
+
+  return portalTarget ? createPortal(modalContent, portalTarget) : modalContent;
 }

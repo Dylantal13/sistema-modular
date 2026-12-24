@@ -33,6 +33,7 @@ const connectSources = Array.from(
     'https://api-pos.crmprisma.com.ar',
     apiOrigin,
     'https://api.qrserver.com',
+    'https://cloudflareinsights.com',
     ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:4000', 'http://127.0.0.1:4000'] : []),
   ].filter(Boolean)),
 ).join(' ');
@@ -41,7 +42,7 @@ const isProd = process.env.NODE_ENV === 'production';
 
 const cspHeader = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"}`,
+  `script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com${isProd ? '' : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https://fonts.gstatic.com",
