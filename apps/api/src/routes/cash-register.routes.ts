@@ -9,9 +9,50 @@ import { realtimeBus } from '../lib/realtime';
 const router = Router();
 router.use(authenticate, tenantGuard);
 
-/** Helper: enriquece una caja abierta con sus métricas en tiempo real */
+/** Helper: agrega pagos mixtos/individuales en los buckets de caja */
+function aggregateRegisterPayments(
+  sales: Array<{
+    paymentMethod: string;
+    total: unknown;
+    payments?: Array<{ method: string; amount: unknown }>;
+  }>,
+) {
+  const salesByMethod: Record<string, { total: number; count: number }> = {
+    CASH:           { total: 0, count: 0 },
+    CARD:           { total: 0, count: 0 },
+    TRANSFER:       { total: 0, count: 0 },
+    CREDIT_ACCOUNT: { total: 0, count: 0 },
+    VOUCHER:        { total: 0, count: 0 },
+  };
+
+  for (const sale of sales) {
+    const splits = sale.payments ?? [];
+    if (splits.length > 0) {
+      const seenBuckets = new Set<string>();
+      for (const sp of splits) {
+        const amt = Number(sp.amount ?? 0);
+        let bucket = 'TRANSFER';
+        if (sp.method === 'CASH') bucket = 'CASH';
+        else if (sp.method === 'DEBIT' || sp.method === 'CREDIT' || sp.method === 'CARD') bucket = 'CARD';
+        else if (sp.method === 'CREDIT_ACCOUNT') bucket = 'CREDIT_ACCOUNT';
+        else if (sp.method === 'VOUCHER') bucket = 'VOUCHER';
+        salesByMethod[bucket].total = Math.round((salesByMethod[bucket].total + amt) * 100) / 100;
+        if (!seenBuckets.has(bucket)) {
+          salesByMethod[bucket].count += 1;
+          seenBuckets.add(bucket);
+        }
+      }
+    } else {
+      const bucket = salesByMethod[sale.paymentMethod] ? sale.paymentMethod : 'TRANSFER';
+      salesByMethod[bucket].total = Math.round((salesByMethod[bucket].total + Number(sale.total ?? 0)) * 100) / 100;
+      salesByMethod[bucket].count += 1;
+    }
+  }
+
+  return salesByMethod;
+}
+
 async function enrichRegister(tenantId: string, register: any, openCount: number) {
-  // Si hay más de una caja abierta, filtramos estrictamente por cashRegisterId;
   // si es la única caja abierta, también incluimos ventas legacy con cashRegisterId = null desde openedAt.
   const saleWhere =
     openCount <= 1
@@ -25,32 +66,22 @@ async function enrichRegister(tenantId: string, register: any, openCount: number
         }
       : { tenantId, deletedAt: null, cashRegisterId: register.id };
 
-  const [salesByMethodRaw, salesCountTotal] = await Promise.all([
-    prisma.sale.groupBy({
-      by: ['paymentMethod'],
-      where: saleWhere,
-      _sum: { total: true },
-      _count: { id: true },
-    }),
-    prisma.sale.count({ where: saleWhere }),
-  ]);
+  const sales = await prisma.sale.findMany({
+    where: saleWhere,
+    select: {
+      paymentMethod: true,
+      total: true,
+      payments: { select: { method: true, amount: true } },
+    },
+  });
 
-  const salesByMethod: Record<string, { total: number; count: number }> = {
-    CASH:     { total: 0, count: 0 },
-    CARD:     { total: 0, count: 0 },
-    TRANSFER: { total: 0, count: 0 },
-  };
-  for (const s of salesByMethodRaw) {
-    salesByMethod[s.paymentMethod] = {
-      total: Number(s._sum.total ?? 0),
-      count: s._count.id,
-    };
-  }
+  const salesByMethod = aggregateRegisterPayments(sales);
+  const salesCountTotal = sales.length;
 
   const movIn = register.movements.filter((m: any) => m.type === 'IN').reduce((a: number, m: any) => a + Number(m.amount), 0);
   const movOut = register.movements.filter((m: any) => m.type === 'OUT').reduce((a: number, m: any) => a + Number(m.amount), 0);
-  const totalSales = Object.values(salesByMethod).reduce((a, v) => a + v.total, 0);
-  const expectedAmount = Number(register.openingAmount) + salesByMethod.CASH.total + movIn - movOut;
+  const totalSales = Math.round(Object.values(salesByMethod).reduce((a, v) => a + v.total, 0) * 100) / 100;
+  const expectedAmount = Math.round((Number(register.openingAmount) + salesByMethod.CASH.total + movIn - movOut) * 100) / 100;
 
   return {
     ...register,
@@ -394,24 +425,31 @@ router.post('/:id/close', requirePermission('manage_cash'), async (req: Request,
         ? {
             tenantId,
             deletedAt: null,
-            paymentMethod: 'CASH' as const,
             OR: [
               { cashRegisterId: register.id },
               { cashRegisterId: null, createdAt: { gte: register.openedAt } },
             ],
           }
-        : { tenantId, deletedAt: null, paymentMethod: 'CASH' as const, cashRegisterId: register.id };
+        : { tenantId, deletedAt: null, cashRegisterId: register.id };
 
-    const [cashSales, movements] = await Promise.all([
-      prisma.sale.aggregate({ where: saleWhere, _sum: { total: true } }),
+    const [shiftSales, movements] = await Promise.all([
+      prisma.sale.findMany({
+        where: saleWhere,
+        select: {
+          paymentMethod: true,
+          total: true,
+          payments: { select: { method: true, amount: true } },
+        },
+      }),
       prisma.cashMovement.findMany({ where: { cashRegisterId: register.id } }),
     ]);
 
-    const salesTotal = Number(cashSales._sum.total ?? 0);
+    const aggClose = aggregateRegisterPayments(shiftSales);
+    const salesTotal = aggClose.CASH.total;
     const movIn = movements.filter((m) => m.type === 'IN').reduce((s, m) => s + Number(m.amount), 0);
     const movOut = movements.filter((m) => m.type === 'OUT').reduce((s, m) => s + Number(m.amount), 0);
-    const expectedAmount = Number(register.openingAmount) + salesTotal + movIn - movOut;
-    const difference = closingAmount - expectedAmount;
+    const expectedAmount = Math.round((Number(register.openingAmount) + salesTotal + movIn - movOut) * 100) / 100;
+    const difference = Math.round((closingAmount - expectedAmount) * 100) / 100;
 
     const closed = await prisma.cashRegister.update({
       where: { id: register.id },
@@ -465,16 +503,19 @@ router.get('/:id/sales', async (req: Request, res: Response) => {
       include: {
         user:  { select: { name: true } },
         items: { include: { product: { select: { name: true } } } },
+        payments: { select: { method: true, amount: true, installments: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
 
+    const agg = aggregateRegisterPayments(sales);
     const summary = {
       count: sales.length,
       total: sales.reduce((s, v) => s + Number(v.total), 0),
-      cash: sales.filter((v) => v.paymentMethod === 'CASH').reduce((s, v) => s + Number(v.total), 0),
-      card: sales.filter((v) => v.paymentMethod === 'CARD').reduce((s, v) => s + Number(v.total), 0),
-      transfer: sales.filter((v) => v.paymentMethod === 'TRANSFER').reduce((s, v) => s + Number(v.total), 0),
+      cash: agg.CASH.total,
+      card: agg.CARD.total,
+      transfer: agg.TRANSFER.total,
+      creditAccount: agg.CREDIT_ACCOUNT.total,
     };
 
     res.json({ sales, summary });

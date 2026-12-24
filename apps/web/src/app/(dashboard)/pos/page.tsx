@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, useDeferredValue } f
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode, ChevronLeft, ChevronRight, Store,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode, ChevronLeft, ChevronRight, Store, Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -43,6 +43,7 @@ import { PosWeightModal, PosModifierPickerModal, PosMpQrModal, type SelectedModi
 import VariantPickerModal, { type PosVariantOption } from '@/components/pos/VariantPickerModal';
 import WalletQrPickerModal, { type ActivePosWallet } from '@/components/pos/WalletQrPickerModal';
 import PosSplitPaymentModal, { type SplitCheckoutConfirmPayload } from '@/components/pos/PosSplitPaymentModal';
+import PosDivideBillModal from '@/components/pos/PosDivideBillModal';
 import BranchStockLookupModal from '@/components/pos/BranchStockLookupModal';
 import type { PaymentMethodRuleDTO, InstallmentPlanDTO } from '@/components/settings/PricingRulesCard';
 import type { ModifierGroup } from '@/components/products/RecipeModifiersEditor';
@@ -358,6 +359,7 @@ export default function POSPage() {
   const chargeButtonRef = useRef<HTMLButtonElement>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [splitModalOpen, setSplitModalOpen] = useState(false);
+  const [divideBillOpen, setDivideBillOpen] = useState(false);
   const [branchStockOpen, setBranchStockOpen] = useState(false);
   const [paymentRules, setPaymentRules] = useState<PaymentMethodRuleDTO[]>([]);
   const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlanDTO[]>([]);
@@ -625,9 +627,13 @@ export default function POSPage() {
       const sp = new URLSearchParams(window.location.search);
       const tid = sp.get('tableId');
       const fromMesas = sp.get('from') === 'mesas';
+      const actionParam = sp.get('action');
       if (tid) {
         setSelectedTableId(tid);
         setReturnToTables(fromMesas);
+        if (actionParam === 'checkout') {
+          setRightPanelTab('checkout');
+        }
       } else if (!fromMesas) {
         setReturnToTables(false);
       }
@@ -1384,7 +1390,11 @@ export default function POSPage() {
   };
 
   /** Cobra la mesa seleccionada (incluyendo lo que ya estaba cargado en la mesa + lo que haya en el carrito) */
-  const handleCheckoutSelectedTable = async () => {
+  const handleCheckoutSelectedTable = async (opts?: {
+    payments?: SplitCheckoutConfirmPayload['payments'];
+    tipAmount?: number;
+    paymentMethodLabel?: string;
+  }) => {
     if (!selectedTable) return;
     setIsProcessing(true);
     setSubmitError(null);
@@ -1413,12 +1423,16 @@ export default function POSPage() {
         {
           paymentMethod,
           cashRegisterId: selectedCashRegisterId || undefined,
+          clientId: selectedClient?.id || undefined,
           discount: discountAmount,
+          tipAmount: opts?.tipAmount ?? 0,
+          ...(opts?.payments && opts.payments.length > 0 ? { payments: opts.payments } : {}),
           closeSession: true,
-          notes: notes.trim() || `Mesa ${selectedTable.number}`,
+          notes: notes.trim() || `Mesa ${selectedTable.number}${opts?.paymentMethodLabel ? ` · ${opts.paymentMethodLabel}` : ''}`,
         },
       );
-      toast.success(`Mesa ${selectedTable.number} cobrada y liberada · ${fmt(Number(data.sale.total))}`);
+      const tipSuffix = opts?.tipAmount && opts.tipAmount > 0 ? ` (+ ${fmt(opts.tipAmount)} propina)` : '';
+      toast.success(`Mesa ${selectedTable.number} cobrada y liberada · ${fmt(Number(data.sale.total))}${tipSuffix}`);
       setCart([]);
       setDiscount('');
       setAppliedVoucher(null);
@@ -3041,7 +3055,7 @@ export default function POSPage() {
                       ref={chargeButtonRef}
                       type="button"
                       data-tour="pos-checkout"
-                      onClick={handleCheckoutSelectedTable}
+                      onClick={() => handleCheckoutSelectedTable()}
                       disabled={isProcessing || sendingToTable || (cart.length === 0 && !selectedTable.activeSession)}
                       className={clsx(
                         'min-h-[44px] bg-gold hover:bg-gold-light disabled:opacity-40 text-navy font-extrabold text-xs px-3 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-gold/20',
@@ -3199,10 +3213,36 @@ export default function POSPage() {
         ) : (
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {/* ── PESTAÑA 1: TICKET (lista de productos a altura completa + acceso directo a Cobrar) ── */}
-            {rightPanelTab === 'ticket' && (
+            {rightPanelTab === 'ticket' && (() => {
+              const tableUnpaidItems = (selectedTable?.activeSession?.items ?? []).filter(
+                (i) => i.kdsStatus !== 'VOIDED' && !i.isPaid,
+              );
+              return (
               <>
-                <div className="flex-1 overflow-y-auto min-h-0 px-4 py-3">
-                  {cart.length === 0 ? (
+                <div className="flex-1 overflow-y-auto min-h-0 px-4 py-3 space-y-3">
+                  {selectedTable && tableUnpaidItems.length > 0 && (
+                    <div className="rounded-xl bg-amber-500/8 border border-amber-500/25 p-3 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
+                        <span>Consumos ya cargados en Mesa {selectedTable.number}</span>
+                        <span className="tabular-nums">{fmt(selectedTable.activeSession?.remainingAmount ?? 0)}</span>
+                      </div>
+                      <div className="divide-y divide-ivory/8">
+                        {tableUnpaidItems.map((it) => (
+                          <div key={it.id} className="py-1 flex items-center justify-between gap-2 text-xs">
+                            <span className="text-ivory/85 truncate">
+                              <strong className="text-gold mr-1">{it.quantity}×</strong>
+                              {it.name}
+                            </span>
+                            <span className="text-ivory/80 font-semibold tabular-nums shrink-0">
+                              {fmt(Number(it.unitPrice) * it.quantity)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {cart.length === 0 && tableUnpaidItems.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-full gap-3 text-center py-12">
                       <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center">
                         <ShoppingCart className="w-7 h-7 text-ivory/15" />
@@ -3211,7 +3251,7 @@ export default function POSPage() {
                         Seleccioná productos del catálogo para armar el ticket
                       </p>
                     </div>
-                  ) : (
+                  ) : cart.length > 0 ? (
                     <div className="space-y-1.5">
                       {/* Column headers */}
                       <div className="flex items-center gap-2 px-3 pb-1">
@@ -3271,7 +3311,7 @@ export default function POSPage() {
                     </div>
                   ))}
                     </div>
-                  )}
+                  ) : null}
                 </div>
 
                 {/* Acceso directo inferior en pestaña Ticket -> saltar a Cobrar */}
@@ -3323,24 +3363,47 @@ export default function POSPage() {
                   </div>
                 )}
               </>
-            )}
+              );
+            })()}
 
             {/* ── PESTAÑA 2: COBRAR (toda la altura dedicada a medios de pago, promos, vuelto y ARCA) ── */}
             {rightPanelTab === 'checkout' && (cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
               <div className="flex-1 overflow-y-auto min-h-0 bg-navy-light px-4 py-3.5 space-y-3">
                 {/* Resumen compacto con acceso rápido para volver a editar productos */}
-                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-navy/60 border border-ivory/10 text-xs">
-                  <span className="text-ivory/75 font-medium truncate">
-                    {cart.reduce((s, i) => s + i.qty, 0)} producto(s) en el ticket
-                    {selectedClient ? ` · ${selectedClient.name}` : ''}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setRightPanelTab('ticket')}
-                    className="text-[11px] font-bold text-gold hover:underline flex-shrink-0"
-                  >
-                    ← Editar ticket
-                  </button>
+                <div className="rounded-xl bg-navy/60 border border-ivory/10 px-3 py-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-ivory/75 font-medium truncate">
+                      {selectedTable?.activeSession ? (
+                        <>
+                          Mesa {selectedTable.number} ·{' '}
+                          {selectedTable.activeSession.items.filter((i) => i.kdsStatus !== 'VOIDED' && !i.isPaid).length} consumo(s)
+                          {cart.length > 0 ? ` + ${cart.reduce((s, i) => s + i.qty, 0)} nuevo(s)` : ''}
+                        </>
+                      ) : (
+                        <>{cart.reduce((s, i) => s + i.qty, 0)} producto(s) en el ticket</>
+                      )}
+                      {selectedClient ? ` · ${selectedClient.name}` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setRightPanelTab('ticket')}
+                      className="text-[11px] font-bold text-gold hover:underline flex-shrink-0"
+                    >
+                      ← Editar ticket
+                    </button>
+                  </div>
+                  {selectedTable?.activeSession && selectedTable.activeSession.items.some((i) => i.kdsStatus !== 'VOIDED' && !i.isPaid) && (
+                    <div className="pt-1 border-t border-ivory/10 max-h-28 overflow-y-auto space-y-0.5">
+                      {selectedTable.activeSession.items
+                        .filter((i) => i.kdsStatus !== 'VOIDED' && !i.isPaid)
+                        .map((it) => (
+                          <div key={it.id} className="flex items-center justify-between gap-2 text-[11px] text-ivory/65">
+                            <span className="truncate">{it.quantity}× {it.name}</span>
+                            <span className="tabular-nums shrink-0">{fmt(Number(it.unitPrice) * it.quantity)}</span>
+                          </div>
+                        ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Panel desplegable de opciones secundarias: Descuento, Promos, Vuelto, Nota */}
@@ -3693,22 +3756,30 @@ export default function POSPage() {
                   {subscription?.hasCreditAccount && (
                     <button
                       type="button"
-                      disabled={cart.length === 0 || isProcessing}
+                      disabled={(cart.length === 0 && !selectedTable?.activeSession) || isProcessing}
                       onClick={() => {
                         if (!selectedClient) {
                           toast.warning('Seleccioná un cliente arriba para vender a Cuenta Corriente (Fiado)');
                           return;
                         }
-                        handleProcessSale(false, {
+                        const creditTotal = selectedTable
+                          ? Math.max(0, (selectedTable.activeSession?.remainingAmount ?? 0) + total)
+                          : total;
+                        const creditPayload = {
                           payments: [{
-                            method: 'CREDIT_ACCOUNT',
-                            amount: total,
+                            method: 'CREDIT_ACCOUNT' as const,
+                            amount: creditTotal,
                             installments: 1,
                             surchargePct: 0,
                             surchargeAmount: 0,
                           }],
                           paymentMethodLabel: 'Cuenta Corriente (Fiado)',
-                        });
+                        };
+                        if (selectedTable) {
+                          handleCheckoutSelectedTable(creditPayload);
+                        } else {
+                          handleProcessSale(false, creditPayload);
+                        }
                       }}
                       title="Cargar el total a la Cuenta Corriente (Fiado) del cliente seleccionado"
                       className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all border bg-amber-500/12 hover:bg-amber-500/22 border-amber-500/35 text-amber-300 disabled:opacity-40"
@@ -3743,32 +3814,57 @@ export default function POSPage() {
                 )}
 
                 {selectedTable ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    {cart.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      {cart.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleSendCartToTable}
+                          disabled={sendingToTable || isProcessing}
+                          className="min-h-[44px] bg-amber-600 hover:bg-amber-700 active:bg-amber-800 disabled:opacity-40 text-white font-extrabold text-xs py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                        >
+                          {sendingToTable ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChefHat className="w-4 h-4" />}
+                          Enviar a Mesa
+                        </button>
+                      )}
+                      <button
+                        ref={chargeButtonRef}
+                        type="button"
+                        data-tour="pos-checkout"
+                        onClick={() => handleCheckoutSelectedTable()}
+                        disabled={isProcessing || sendingToTable || (cart.length === 0 && !selectedTable.activeSession)}
+                        className={clsx(
+                          'min-h-[44px] bg-gold hover:bg-gold-light active:scale-[0.99] disabled:opacity-40 text-navy font-bold text-xs py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-gold/20',
+                          cart.length === 0 && 'col-span-2',
+                        )}
+                      >
+                        {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                        Cobrar {fmt((selectedTable.activeSession?.remainingAmount ?? 0) + total)}
+                      </button>
+                    </div>
+                    <div className={clsx('grid gap-2', tenant?.businessProfile === 'GASTRONOMY' ? 'grid-cols-2' : 'grid-cols-1')}>
                       <button
                         type="button"
-                        onClick={handleSendCartToTable}
-                        disabled={sendingToTable || isProcessing}
-                        className="min-h-[44px] bg-amber-600 hover:bg-amber-700 active:bg-amber-800 disabled:opacity-40 text-white font-extrabold text-xs py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                        onClick={() => setSplitModalOpen(true)}
+                        disabled={isProcessing || sendingToTable || (cart.length === 0 && !selectedTable.activeSession)}
+                        title="Cobro mixto, cuotas, cuenta corriente y propina"
+                        className="flex items-center justify-center gap-1.5 bg-navy-light hover:bg-white/10 border border-ivory/20 hover:border-gold/50 disabled:opacity-40 text-ivory text-xs font-bold px-3 py-2.5 rounded-xl transition-colors"
                       >
-                        {sendingToTable ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChefHat className="w-4 h-4" />}
-                        Enviar a Mesa
+                        Mixto / Cuotas
                       </button>
-                    )}
-                    <button
-                      ref={chargeButtonRef}
-                      type="button"
-                      data-tour="pos-checkout"
-                      onClick={handleCheckoutSelectedTable}
-                      disabled={isProcessing || sendingToTable || (cart.length === 0 && !selectedTable.activeSession)}
-                      className={clsx(
-                        'min-h-[44px] bg-gold hover:bg-gold-light active:scale-[0.99] disabled:opacity-40 text-navy font-bold text-xs py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-gold/20',
-                        cart.length === 0 && 'col-span-2',
+                      {tenant?.businessProfile === 'GASTRONOMY' && (
+                        <button
+                          type="button"
+                          onClick={() => setDivideBillOpen(true)}
+                          disabled={isProcessing || sendingToTable || (cart.length === 0 && !selectedTable.activeSession)}
+                          title="Dividir la cuenta en partes iguales entre comensales"
+                          className="flex items-center justify-center gap-1.5 bg-navy-light hover:bg-white/10 border border-ivory/20 hover:border-gold/50 disabled:opacity-40 text-ivory text-xs font-bold px-3 py-2.5 rounded-xl transition-colors"
+                        >
+                          <Users className="w-3.5 h-3.5 text-gold" />
+                          Dividir cuenta
+                        </button>
                       )}
-                    >
-                      {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                      Cobrar {fmt((selectedTable.activeSession?.remainingAmount ?? 0) + total)}
-                    </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -3821,6 +3917,18 @@ export default function POSPage() {
                         Mixto / Cuotas
                       </button>
                     </div>
+                    {tenant?.businessProfile === 'GASTRONOMY' && (
+                      <button
+                        type="button"
+                        onClick={() => setDivideBillOpen(true)}
+                        disabled={isProcessing || cart.length === 0}
+                        title="Dividir la cuenta en partes iguales entre comensales"
+                        className="w-full flex items-center justify-center gap-1.5 bg-navy-light hover:bg-white/10 border border-ivory/20 hover:border-gold/50 disabled:opacity-40 text-ivory text-xs font-bold py-2.5 rounded-xl transition-colors"
+                      >
+                        <Users className="w-3.5 h-3.5 text-gold" />
+                        Dividir cuenta entre personas
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -3830,7 +3938,7 @@ export default function POSPage() {
       </div>
       </div>
 
-      {/* ── MODALES GLOBALES POS: Stock en red + Cobro Mixto / Cuotas / Fiado ── */}
+      {/* ── MODALES GLOBALES POS: Stock en red + Cobro Mixto / Cuotas / Fiado + Dividir cuenta (Gastronomía) ── */}
       <BranchStockLookupModal
         open={branchStockOpen}
         initialQuery={search}
@@ -3838,7 +3946,7 @@ export default function POSPage() {
       />
       <PosSplitPaymentModal
         open={splitModalOpen}
-        baseTotal={total}
+        baseTotal={selectedTable ? Math.max(0, (selectedTable.activeSession?.remainingAmount ?? 0) + total) : total}
         clientName={selectedClient?.name ?? null}
         hasClient={Boolean(selectedClient)}
         hasCreditAccountModule={Boolean(subscription?.hasCreditAccount)}
@@ -3849,19 +3957,54 @@ export default function POSPage() {
         onConfirm={async (payload) => {
           setSplitModalOpen(false);
           const isMixed = payload.payments.length > 1;
-          await handleProcessSale(false, {
-            payments: payload.payments,
-            tipAmount: payload.tipAmount,
-            paymentMethodLabel: isMixed
-              ? 'Pago Mixto'
-              : payload.payments[0]?.method === 'CREDIT_ACCOUNT'
-                ? 'Cuenta Corriente'
-                : payload.payments[0]?.installments > 1
-                  ? `Crédito ${payload.payments[0].installments} cuotas`
-                  : undefined,
-          });
+          const label = isMixed
+            ? 'Pago Mixto'
+            : payload.payments[0]?.method === 'CREDIT_ACCOUNT'
+              ? 'Cuenta Corriente'
+              : payload.payments[0]?.installments > 1
+                ? `Crédito ${payload.payments[0].installments} cuotas`
+                : undefined;
+          if (selectedTable) {
+            await handleCheckoutSelectedTable({
+              payments: payload.payments,
+              tipAmount: payload.tipAmount,
+              paymentMethodLabel: label,
+            });
+          } else {
+            await handleProcessSale(false, {
+              payments: payload.payments,
+              tipAmount: payload.tipAmount,
+              paymentMethodLabel: label,
+            });
+          }
         }}
       />
+      {tenant?.businessProfile === 'GASTRONOMY' && (
+        <PosDivideBillModal
+          open={divideBillOpen}
+          totalAmount={selectedTable ? Math.max(0, (selectedTable.activeSession?.remainingAmount ?? 0) + total) : total}
+          tableLabel={selectedTable ? `Mesa ${selectedTable.number}` : null}
+          submitting={isProcessing}
+          onClose={() => setDivideBillOpen(false)}
+          onConfirm={async (payload) => {
+            setDivideBillOpen(false);
+            const label = `Cuenta dividida (${payload.payments.length} personas)`;
+            if (selectedTable) {
+              await handleCheckoutSelectedTable({
+                payments: payload.payments,
+                tipAmount: payload.tipAmount,
+                paymentMethodLabel: label,
+              });
+            } else {
+              await handleProcessSale(false, {
+                payments: payload.payments,
+                tipAmount: payload.tipAmount,
+                paymentMethodLabel: label,
+              });
+            }
+          }}
+        />
+      )}
 
       {/* ── MODAL COLA DE TURNOS DEL DÍA (POS) ── */}
       {turnsModalOpen && (

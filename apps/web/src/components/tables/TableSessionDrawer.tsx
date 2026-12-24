@@ -6,7 +6,7 @@ import { useState, useMemo } from 'react';
 import {
   X, Plus, ChefHat, Receipt, ArrowLeftRight,
   Link2, Unlink, Trash2, Users, CalendarClock,
-  Loader2, ShoppingCart, DollarSign,
+  Loader2, ShoppingCart, DollarSign, Printer,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -193,6 +193,81 @@ export default function TableSessionDrawer({
   };
 
   const freeTables = allTables.filter((t) => t.id !== table.id && t.status === 'FREE');
+
+  const handlePrintPreBill = () => {
+    if (!session || activeItems.length === 0) {
+      toast.error('No hay consumos cargados para imprimir pre-cuenta');
+      return;
+    }
+    const esc = (s: string) =>
+      String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const nowStr = new Date().toLocaleString('es-AR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const rowsHtml = activeItems
+      .map((item) => {
+        const sub = Number(item.unitPrice) * item.quantity;
+        return `
+          <tr>
+            <td style="padding:3px 0;">${item.quantity}x ${esc(item.name)}</td>
+            <td style="padding:3px 0; text-align:right; white-space:nowrap;">${esc(fmtARS(sub))}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const html = `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Pre-cuenta Mesa ${esc(table.number)}</title>
+  <style>
+    body { font-family: 'Courier New', monospace; width: 72mm; margin: 0 auto; padding: 8px; color: #111; font-size: 12px; }
+    h1 { font-size: 15px; margin: 0 0 4px; text-align: center; text-transform: uppercase; }
+    .meta { text-align: center; font-size: 11px; margin-bottom: 8px; color: #333; }
+    .hr { border-top: 1px dashed #333; margin: 8px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .tot { display: flex; justify-content: space-between; font-weight: bold; font-size: 15px; margin-top: 4px; }
+    .sub { display: flex; justify-content: space-between; font-size: 11px; margin-top: 2px; }
+    .foot { text-align: center; font-size: 10px; margin-top: 12px; color: #444; }
+    @media print { body { width: 100%; margin: 0; } }
+  </style>
+</head>
+<body>
+  <h1>${esc(tenant?.name || 'Local')}</h1>
+  <div class="meta">
+    <strong>PRE-CUENTA · MESA ${esc(table.number)}</strong><br/>
+    ${esc(nowStr)}${session.waiter?.name ? `<br/>Atendió: ${esc(session.waiter.name)}` : ''}
+  </div>
+  <div class="hr"></div>
+  <table>${rowsHtml}</table>
+  <div class="hr"></div>
+  ${session.paidAmount > 0 ? `<div class="sub"><span>Total consumos</span><span>${esc(fmtARS(session.totalAmount))}</span></div><div class="sub"><span>Ya abonado</span><span>-${esc(fmtARS(session.paidAmount))}</span></div>` : ''}
+  <div class="tot"><span>TOTAL A PAGAR</span><span>${esc(fmtARS(session.remainingAmount))}</span></div>
+  <div class="hr"></div>
+  <div class="foot">PRE-CUENTA · No válido como comprobante fiscal<br/>¡Gracias por su visita!</div>
+  <script>window.onload = function(){ window.print(); };</script>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=360,height=600');
+    if (!win) {
+      toast.error('El navegador bloqueó la ventana de impresión. Permití pop-ups para imprimir la pre-cuenta.');
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs">
@@ -528,7 +603,15 @@ export default function TableSessionDrawer({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrintPreBill}
+                  disabled={activeItems.length === 0}
+                  className="col-span-2 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory font-bold text-xs transition-colors disabled:opacity-35"
+                >
+                  <Printer className="w-3.5 h-3.5 text-gold" /> Imprimir pre-cuenta
+                </button>
                 <Link
                   href={`/pos?tableId=${table.id}&from=mesas`}
                   className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory font-bold text-xs transition-colors"

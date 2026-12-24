@@ -655,14 +655,27 @@ router.post('/sessions/:sessionId/merge', async (req: Request, res: Response) =>
   }
 });
 
-// POST /api/tables/sessions/:sessionId/checkout — Cobrar mesa (total, por ítems o partes iguales) conectado a POS + Caja
+// POST /api/tables/sessions/:sessionId/checkout — Cobrar mesa (total, mixto, cuotas, dividido o por ítems) conectado a POS + Caja
 router.post('/sessions/:sessionId/checkout', async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
+    const tablePaymentLineSchema = z.object({
+      method: z.enum(['CASH', 'DEBIT', 'CREDIT', 'CARD', 'TRANSFER', 'QR', 'CREDIT_ACCOUNT', 'VOUCHER']),
+      amount: z.number().positive(),
+      installments: z.number().int().min(1).max(24).optional().default(1),
+      surchargePct: z.number().min(-100).max(500).optional().default(0),
+      surchargeAmount: z.number().optional().default(0),
+      walletProvider: z.string().max(40).optional().nullable(),
+      reference: z.string().max(120).optional().nullable(),
+      cardLast4: z.string().max(4).optional().nullable(),
+    });
     const body = z.object({
       paymentMethod: z.enum(['CASH', 'CARD', 'TRANSFER']).default('CASH'),
       cashRegisterId: z.string().optional().nullable(),
+      clientId: z.string().optional().nullable(),
       discount: z.number().min(0).default(0),
+      tipAmount: z.number().min(0).default(0),
+      payments: z.array(tablePaymentLineSchema).max(12).optional(),
       itemIds: z.array(z.string()).optional(),
       customAmount: z.number().positive().optional(),
       closeSession: z.boolean().default(true),
@@ -685,7 +698,31 @@ router.post('/sessions/:sessionId/checkout', async (req: Request, res: Response)
 
     const totalUnpaid = session.items.reduce((s, i) => s + Number(i.unitPrice) * i.quantity, 0);
     const itemsTotal = targetItems.reduce((s, i) => s + Number(i.unitPrice) * i.quantity, 0);
-    const amountToCharge = Math.max(0, (body.customAmount ?? itemsTotal) - body.discount);
+    const baseAmountToCharge = Math.max(0, (body.customAmount ?? itemsTotal) - body.discount);
+
+    const hasPayments = Boolean(body.payments && body.payments.length > 0);
+    const surchargeTotal = hasPayments
+      ? body.payments!.reduce((acc, p) => acc + Number(p.surchargeAmount ?? 0), 0)
+      : 0;
+    const amountToCharge = Math.max(0, Math.round((baseAmountToCharge + surchargeTotal) * 100) / 100);
+
+    if (hasPayments) {
+      const paidSum = Math.round(body.payments!.reduce((acc, p) => acc + Number(p.amount), 0) * 100) / 100;
+      if (Math.abs(paidSum - amountToCharge) > 2) {
+        res.status(400).json({
+          error: `La suma de los pagos ($${paidSum.toFixed(2)}) no coincide con el total a cobrar ($${amountToCharge.toFixed(2)})`,
+        });
+        return;
+      }
+    }
+
+    const primaryPaymentMethod: 'CASH' | 'CARD' | 'TRANSFER' = (() => {
+      if (!hasPayments) return body.paymentMethod;
+      const first = body.payments![0].method;
+      if (first === 'CASH') return 'CASH';
+      if (first === 'TRANSFER' || first === 'QR') return 'TRANSFER';
+      return 'CARD';
+    })();
 
     // Resolver caja activa
     let resolvedCashRegisterId: string | null = null;
@@ -712,7 +749,10 @@ router.post('/sessions/:sessionId/checkout', async (req: Request, res: Response)
         data: {
           tenantId,
           userId,
-          paymentMethod: body.paymentMethod,
+          clientId: body.clientId || null,
+          paymentMethod: primaryPaymentMethod,
+          isMixedPayment: hasPayments && body.payments!.length > 1,
+          tipAmount: body.tipAmount ?? 0,
           discount: body.discount,
           total: amountToCharge,
           cashRegisterId: resolvedCashRegisterId,
@@ -721,6 +761,57 @@ router.post('/sessions/:sessionId/checkout', async (req: Request, res: Response)
           ...(saleItemsData.length > 0 ? { items: { create: saleItemsData } } : {}),
         },
       });
+
+      // Registrar desglose de pagos mixtos / divididos / cuotas / cuenta corriente
+      if (hasPayments) {
+        for (const pay of body.payments!) {
+          if (pay.method === 'CREDIT_ACCOUNT') {
+            if (!body.clientId) {
+              throw Object.assign(new Error('Seleccioná un cliente para cobrar con Cuenta Corriente'), { status: 400 });
+            }
+            const creditAcc = await tx.creditAccount.findFirst({
+              where: { tenantId, clientId: body.clientId },
+            });
+            if (!creditAcc) {
+              throw Object.assign(new Error('El cliente seleccionado no tiene Cuenta Corriente habilitada'), { status: 400 });
+            }
+            const nextBal = Math.round((Number(creditAcc.balance) + Number(pay.amount)) * 100) / 100;
+            if (Number(creditAcc.limit) > 0 && nextBal > Number(creditAcc.limit)) {
+              throw Object.assign(
+                new Error(`El saldo ($${nextBal.toFixed(2)}) supera el límite de Cuenta Corriente ($${Number(creditAcc.limit).toFixed(2)})`),
+                { status: 400 },
+              );
+            }
+            await tx.creditAccount.update({
+              where: { id: creditAcc.id },
+              data: { balance: nextBal },
+            });
+            await tx.creditMovement.create({
+              data: {
+                creditAccountId: creditAcc.id,
+                type: 'CHARGE',
+                amount: pay.amount,
+                saleId: sale.id,
+                description: `Mesa ${session.table.number} · Venta #${sale.id.slice(-6).toUpperCase()}`,
+              } as any,
+            });
+          }
+
+          await tx.salePayment.create({
+            data: {
+              tenantId,
+              saleId: sale.id,
+              method: pay.method,
+              amount: pay.amount,
+              installments: pay.installments ?? 1,
+              surchargePct: pay.surchargePct ?? 0,
+              surchargeAmount: pay.surchargeAmount ?? 0,
+              walletProvider: pay.walletProvider || null,
+              reference: pay.reference || null,
+            },
+          });
+        }
+      }
 
       // Descontar stock solo para ítems que aún NO descontaron al enviarse a cocina (ej. cargados sin marcha previa)
       const undeductedItems = targetItems

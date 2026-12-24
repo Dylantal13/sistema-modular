@@ -44,6 +44,18 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-24
 
+### `feat/gastronomy(tables-divide-cash)` (00:40) — Caja con pagos mixtos/fiado, Pre-cuenta imprimible en Mesas y Dividir cuenta (solo Gastronomía)
+- **Arqueo de Caja real con pagos mixtos y fiado (`apps/api/src/routes/cash-register.routes.ts`):**
+  - Agregado helper `aggregateRegisterPayments` que desglosa `SalePayment` en sus buckets reales (`CASH`, `CARD`, `TRANSFER`, `CREDIT_ACCOUNT`, `VOUCHER`) manteniendo 100% de compatibilidad con ventas legacy sin `SalePayment`.
+  - `expectedAmount` (efectivo esperado en cajón al cierre y en tiempo real) suma **únicamente** la porción real en `CASH`, sin inflar el efectivo con partes abonadas en tarjeta, QR, transferencia o fiado.
+- **Mesas con pre-cuenta imprimible y cobro completo en POS (`TableSessionDrawer.tsx`, `tables.routes.ts`, `pos/page.tsx`):**
+  - Nuevo botón **`Imprimir pre-cuenta`** en el drawer de Mesa (`/mesas`) para imprimir un comprobante de pre-cuenta limpio (escapado contra XSS) con detalle de consumos, total y saldo restante antes del cobro.
+  - Al tocar **`Cobrar en POS`** desde `/mesas`, el POS abre directamente en la pestaña **`Cobrar`** con la mesa seleccionada y muestra todos los consumos ya cargados en la mesa tanto en la vista `Ticket` como en `Cobrar`.
+  - `POST /api/tables/sessions/:sessionId/checkout` ahora soporta `payments[]` (pagos mixtos, cuotas, QR y `CREDIT_ACCOUNT` / fiado con movimiento en cuenta corriente) y `tipAmount`, persistiendo los `SalePayment` correspondientes.
+- **Dividir cuenta separado y exclusivo de Gastronomía (`PosDivideBillModal.tsx`, `pos/page.tsx`):**
+  - Nuevo modal dedicado **`Dividir cuenta`** visible **únicamente** cuando `tenant.businessProfile === 'GASTRONOMY'` (nunca en Comercio/Servicios), separado de **`Mixto / Cuotas`**, para dividir un ticket o mesa en partes iguales entre `2..12` personas eligiendo el medio de pago de cada persona y propina opcional.
+- **Archivos:** `apps/api/src/routes/cash-register.routes.ts`, `apps/api/src/routes/tables.routes.ts`, `apps/web/src/components/pos/PosDivideBillModal.tsx`, `apps/web/src/components/tables/TableSessionDrawer.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat/ux(wholesale-split-sales)` (00:18) — Precios Mayoristas por producto (cantidad/peso mínimo), Reglas sin signo menos y Desglose de Pagos Mixtos/Fiado en Ventas
 - **Precios Mayoristas por producto (`schema.prisma`, `20261224001000_wholesale_pricing_per_product`, `products.routes.ts`, `sales.routes.ts`, `menu.routes.ts`, `PricingRulesCard.tsx`, `pos/page.tsx`, `tienda/[slug]/page.tsx`):**
   - Nuevos campos aditivos `Product.wholesalePrice`, `Product.wholesaleMinQty` y `Tenant.showWholesaleInStore`.
