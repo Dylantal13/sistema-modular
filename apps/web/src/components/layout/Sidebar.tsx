@@ -203,7 +203,13 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   };
 
   const disabledSet = new Set(tenant?.disabledModules ?? []);
-  const pedidosVisible = Boolean(subscription?.hasOnlineOrders && !disabledSet.has('hasMenu') && !disabledSet.has('mod:pedidos'));
+  const isGastroSidebar = tenant?.businessProfile === 'GASTRONOMY' || tenant?.businessProfile === 'HYBRID';
+  const pedidosVisible = Boolean(
+    !disabledSet.has('mod:pedidos') &&
+    (isGastroSidebar
+      ? subscription?.hasOnlineOrders && !disabledSet.has('hasMenu')
+      : subscription?.hasOnlineOrders || subscription?.hasEcommerce),
+  );
   const [pendingOrdersCount, setPendingOrdersCount] = useState<number>(0);
 
   const fetchPendingOrdersCount = useCallback(async () => {

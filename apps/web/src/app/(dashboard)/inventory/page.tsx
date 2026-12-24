@@ -1,6 +1,6 @@
 'use client';
 
-import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check, Crop, Layers, Link2 } from 'lucide-react';
+import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, ChevronDown, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check, Crop, Layers, Link2 } from 'lucide-react';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
@@ -153,6 +153,47 @@ export default function InventoryPage() {
   const [priceListsModalOpen, setPriceListsModalOpen] = useState(false);
   const [labelsModalOpen, setLabelsModalOpen] = useState(false);
   const [shrinkageModalOpen, setShrinkageModalOpen] = useState(false);
+  const [ioMenuOpen, setIoMenuOpen] = useState(false);
+  const ioMenuRef = useRef<HTMLDivElement>(null);
+  const catScrollRef = useRef<HTMLDivElement>(null);
+  const [catCanScrollLeft, setCatCanScrollLeft] = useState(false);
+  const [catCanScrollRight, setCatCanScrollRight] = useState(false);
+
+  const updateCatScrollArrows = useCallback(() => {
+    const el = catScrollRef.current;
+    if (!el) return;
+    setCatCanScrollLeft(el.scrollLeft > 4);
+    setCatCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    if (!ioMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (ioMenuRef.current && !ioMenuRef.current.contains(e.target as Node)) setIoMenuOpen(false);
+    };
+    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') setIoMenuOpen(false); };
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [ioMenuOpen]);
+
+  useEffect(() => {
+    updateCatScrollArrows();
+    const el = catScrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(updateCatScrollArrows);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [categories.length, updateCatScrollArrows]);
+
+  const scrollCategories = (dir: -1 | 1) => {
+    const el = catScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * 240, behavior: 'smooth' });
+  };
   const [priceLists, setPriceLists] = useState<PriceListItem[]>([]);
   const [suppliers,  setSuppliers]  = useState<SupplierOption[]>([]);
   const [editTarget, setEditTarget] = useState<Product | null>(null);
@@ -595,39 +636,91 @@ export default function InventoryPage() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={() => load(page, search, catFilter)} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors">
+          <button
+            type="button"
+            onClick={() => load(page, search, catFilter)}
+            title="Actualizar inventario"
+            aria-label="Actualizar inventario"
+            className="p-2 text-ivory/40 hover:text-ivory hover:bg-white/5 border border-transparent hover:border-ivory/10 rounded-xl transition-colors"
+          >
             <RefreshCw className="w-4 h-4" />
           </button>
           {isAdmin && (
             <>
-              <button onClick={handleExport}
-                className="flex items-center gap-1.5 text-xs font-medium text-ivory/60 hover:text-ivory bg-white/5 hover:bg-white/8 border border-gold/10 px-3 py-2 rounded-xl transition-colors">
-                <Download className="w-3.5 h-3.5" /> Exportar CSV
-              </button>
-              <button onClick={() => setImportModalOpen(true)}
-                className="flex items-center gap-1.5 text-xs font-medium text-ivory/60 hover:text-ivory bg-white/5 hover:bg-white/8 border border-gold/10 px-3 py-2 rounded-xl transition-colors">
-                <Upload className="w-3.5 h-3.5" />
-                Importar Excel
-              </button>
-              <button onClick={() => setLabelsModalOpen(true)}
-                className="flex items-center gap-1.5 text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/15 px-3 py-2 rounded-xl transition-colors">
+              {/* Botón unificado Importar / Exportar */}
+              <div ref={ioMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIoMenuOpen((v) => !v)}
+                  className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border transition-colors ${
+                    ioMenuOpen
+                      ? 'bg-gold/15 border-gold/40 text-gold'
+                      : 'text-ivory/75 hover:text-ivory bg-white/5 hover:bg-white/10 border-ivory/15'
+                  }`}
+                >
+                  <Upload className="w-3.5 h-3.5 text-gold" />
+                  Importar / Exportar
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${ioMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {ioMenuOpen && (
+                  <div className="absolute right-0 mt-1.5 w-56 rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIoMenuOpen(false);
+                        setImportModalOpen(true);
+                      }}
+                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
+                    >
+                      <Upload className="w-4 h-4 text-gold shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Importar Excel / CSV</p>
+                        <p className="text-[10px] text-ivory/45">Cargar o actualizar productos en lote</p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIoMenuOpen(false);
+                        handleExport();
+                      }}
+                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
+                    >
+                      <Download className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Exportar CSV</p>
+                        <p className="text-[10px] text-ivory/45">Descargar el inventario actual</p>
+                      </div>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setLabelsModalOpen(true)}
+                className="flex items-center gap-1.5 text-xs font-semibold text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/15 px-3 py-2 rounded-xl transition-colors"
+              >
                 <Tag className="w-3.5 h-3.5 text-gold" /> Etiquetas
               </button>
-              <button onClick={() => setShrinkageModalOpen(true)}
-                className="flex items-center gap-1.5 text-xs font-medium text-amber-300/85 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/25 px-3 py-2 rounded-xl transition-colors">
-                <AlertTriangle className="w-3.5 h-3.5" /> Merma
+              <button
+                type="button"
+                onClick={() => setShrinkageModalOpen(true)}
+                className="flex items-center gap-1.5 text-xs font-semibold text-amber-300/90 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/25 px-3 py-2 rounded-xl transition-colors"
+              >
+                <AlertTriangle className="w-3.5 h-3.5" /> Mermas
               </button>
-              <button onClick={() => setPriceListsModalOpen(true)}
-                className="flex items-center gap-1.5 text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/15 px-3 py-2 rounded-xl transition-colors">
-                <Layers className="w-3.5 h-3.5 text-gold" /> Listas{priceLists.length > 0 ? ` (${priceLists.length})` : ''}
-              </button>
-              <button onClick={() => { reloadCategories(); setCatModalOpen(true); }}
-                className="flex items-center gap-1.5 text-xs font-medium text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-gold/15 px-3 py-2 rounded-xl transition-colors">
+              <button
+                type="button"
+                onClick={() => { reloadCategories(); setCatModalOpen(true); }}
+                className="flex items-center gap-1.5 text-xs font-semibold text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/15 px-3 py-2 rounded-xl transition-colors"
+              >
                 <Tag className="w-3.5 h-3.5 text-gold" /> Categorías ({categories.length})
               </button>
               <button
+                type="button"
                 onClick={openCreate}
-                className={`flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-xl transition-colors ${ACTION_BTN.primary}`}
+                className={`flex items-center gap-2 text-xs sm:text-sm font-bold px-4 py-2 rounded-xl transition-colors ${ACTION_BTN.primary}`}
               >
                 <Plus className="w-4 h-4" /> Nuevo {isGastroSuppliesOnly ? 'insumo' : domainLabels.inventorySingular.toLowerCase()}
               </button>
@@ -664,44 +757,84 @@ export default function InventoryPage() {
       )}
 
       {/* Filters */}
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-48">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ivory/30 pointer-events-none" />
-          <input
-            value={search}
-            onChange={(e) => handleSearch(e.target.value)}
-            placeholder="Buscar por nombre o SKU..."
-            className="w-full bg-navy-light border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl pl-10 pr-4 py-2.5 outline-none focus:border-gold/40 transition-colors"
-          />
-        </div>
-        <div className="flex gap-1.5 flex-wrap">
-          <button
-            onClick={() => handleCat('')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${catFilter === '' ? 'bg-gold/15 border-gold/35 text-gold' : 'bg-navy-light border-gold/10 text-ivory/40 hover:text-ivory/70'}`}
-          >
-            Todos
-          </button>
-          {categories.map((c) => (
+      <div className="space-y-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ivory/35 pointer-events-none" />
+            <input
+              value={search}
+              onChange={(e) => handleSearch(e.target.value)}
+              placeholder="Buscar por nombre o SKU..."
+              className="w-full bg-navy-light border border-ivory/15 text-ivory placeholder-ivory/30 text-sm rounded-xl pl-10 pr-4 py-2.5 outline-none focus:border-gold/50 transition-colors"
+            />
+          </div>
+          {isAdmin && (
             <button
-              key={c.id}
-              onClick={() => handleCat(c.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${catFilter === c.id ? 'bg-gold/15 border-gold/35 text-gold' : 'bg-navy-light border-gold/10 text-ivory/40 hover:text-ivory/70'}`}
+              type="button"
+              onClick={() => setBulkOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 hover:border-gold/40 text-xs font-semibold text-ivory/80 hover:text-gold transition-colors shrink-0"
+              title="Subir o bajar precios por porcentaje (inflación)"
             >
-              {c.name}
+              <Percent className="w-3.5 h-3.5 text-gold" />
+              Ajustar precios (%)
             </button>
-          ))}
+          )}
         </div>
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={() => setBulkOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/75 hover:text-gold transition-colors shrink-0"
-            title="Subir o bajar precios por porcentaje (inflación)"
+
+        {/* Tira de categorías con flechitas de desplazamiento */}
+        <div className="relative flex items-center gap-1.5">
+          {catCanScrollLeft && (
+            <button
+              type="button"
+              onClick={() => scrollCategories(-1)}
+              aria-label="Ver categorías anteriores"
+              className="shrink-0 w-7 h-7 rounded-lg bg-navy-light hover:bg-white/10 border border-ivory/15 text-ivory/75 hover:text-gold flex items-center justify-center transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          )}
+          <div
+            ref={catScrollRef}
+            onScroll={updateCatScrollArrows}
+            className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth py-0.5"
           >
-            <Percent className="w-3.5 h-3.5" />
-            Ajustar precios (%)
-          </button>
-        )}
+            <button
+              type="button"
+              onClick={() => handleCat('')}
+              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                catFilter === ''
+                  ? 'bg-gold/15 border-gold/40 text-gold'
+                  : 'bg-navy-light border-ivory/10 text-ivory/50 hover:text-ivory/85'
+              }`}
+            >
+              Todos
+            </button>
+            {categories.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => handleCat(c.id)}
+                className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all whitespace-nowrap ${
+                  catFilter === c.id
+                    ? 'bg-gold/15 border-gold/40 text-gold'
+                    : 'bg-navy-light border-ivory/10 text-ivory/50 hover:text-ivory/85'
+                }`}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+          {catCanScrollRight && (
+            <button
+              type="button"
+              onClick={() => scrollCategories(1)}
+              aria-label="Ver más categorías"
+              className="shrink-0 w-7 h-7 rounded-lg bg-navy-light hover:bg-white/10 border border-ivory/15 text-ivory/75 hover:text-gold flex items-center justify-center transition-colors"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Table */}

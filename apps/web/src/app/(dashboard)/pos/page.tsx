@@ -545,9 +545,10 @@ export default function POSPage() {
     !(tenant?.disabledModules ?? []).includes('hasBilling'),
   );
   const pedidosEnabled = Boolean(
-    subscription?.hasOnlineOrders &&
-    !(tenant?.disabledModules ?? []).includes('hasMenu') &&
-    !(tenant?.disabledModules ?? []).includes('mod:pedidos'),
+    !(tenant?.disabledModules ?? []).includes('mod:pedidos') &&
+    (tenant?.businessProfile === 'GASTRONOMY' || tenant?.businessProfile === 'HYBRID'
+      ? subscription?.hasOnlineOrders && !(tenant?.disabledModules ?? []).includes('hasMenu')
+      : subscription?.hasOnlineOrders || subscription?.hasEcommerce),
   );
   const [assignTurn, setAssignTurn] = useState(true);
   const [turnsModalOpen, setTurnsModalOpen] = useState(false);

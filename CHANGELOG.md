@@ -44,6 +44,18 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-24
 
+### `feat/fix(inventory-shrinkage-retail-orders)` (14:52) — Mermas con pestañas/historial, Inventario pulido, fix `/pedidos` en Comercio y WhatsApp automático de tracking
+- **Modal de Mermas renovado (`apps/web/src/components/inventory/ShrinkageModal.tsx`):**
+  - Dividido en 2 pestañas: **Agregar merma** (usando `CustomSelect` con buscador para Producto/Insumo y `CustomSelect` para Motivo) e **Historial de mermas** (`GET /api/shrinkage` con filtro `7`/`30`/`90 días`, costo total perdido y detalle de cada registro).
+  - Soporte explícito para unidades de medida (`kg`, `m`, `lt`, `u`, etc.) con cantidades decimales (`step="any"`) y vista previa del stock resultante.
+- **Inventario más limpio y navegable (`apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/globals.css`):**
+  - Eliminado el botón viejo de *Listas*, unificados *Exportar CSV* e *Importar Excel* en un único botón desplegable **`Importar / Exportar ▾`**, separado *Ajustar precios (%)* junto al buscador, y agregadas **flechitas (`‹` / `›`)** con scroll suave y utilidad `.no-scrollbar` para navegar categorías sin cortes.
+- **Fix crítico `/pedidos` en Comercio y Servicios (`DashboardShell.tsx`, `pos/page.tsx`, `Sidebar.tsx`):**
+  - Corregida la guarda que exigía `hasMenu` (*Carta Digital QR*) para montar `/pedidos`, lo que dejaba la pantalla vacía en Comercio/Servicios. Ahora en `RETAIL` depende de `!disabledModules.includes('mod:pedidos')` + `hasEcommerce || hasOnlineOrders` (tanto en el shell, como en el botón rápido del POS y el contador del Sidebar).
+- **WhatsApp automático al cargar seguimiento (`apps/api/src/routes/menu.routes.ts`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`):**
+  - `PATCH /api/menu/orders/:id/shipping` ahora envía automáticamente un mensaje de WhatsApp al cliente con el correo, código de seguimiento, link directo de tracking y dirección de destino cuando se carga o actualiza un `trackingNumber`.
+- **Archivos:** `apps/web/src/components/inventory/ShrinkageModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/globals.css`, `apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/api/src/routes/menu.routes.ts`, `CHANGELOG.md`.
+
 ### `feat/ux(wizard-plans-navbar-cancel)` (12:30) — Asistente completo con Impresora/Pagos, Planes comerciales claros, Navbar auto-hide, inputs sin flechas y Cancelación integral de pedidos
 - **Inputs numéricos limpios (`apps/web/src/app/globals.css`):**
   - Ocultados globalmente los spinners/flechas nativas de `input[type="number"]` (`::-webkit-inner-spin-button`, `::-webkit-outer-spin-button`, `appearance: textfield`) para evitar superposición con el ícono del teclado numérico táctil (Precios Mayoristas y todo el sistema).

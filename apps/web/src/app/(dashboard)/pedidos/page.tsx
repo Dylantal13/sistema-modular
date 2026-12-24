@@ -172,11 +172,18 @@ export default function MonitorPedidosPage() {
     if (!trackingOrder) return;
     setSavingTracking(true);
     try {
-      await api.patch(`/menu/orders/${trackingOrder.id}/shipping`, {
-        shippingCarrier: trackingCarrier.trim() || null,
-        trackingNumber: trackingCode.trim() || null,
-      });
-      toast.success('Datos de seguimiento guardados');
+      const { data } = await api.patch<{ whatsappNotification?: { attempted?: boolean; sent?: boolean; error?: string } }>(
+        `/menu/orders/${trackingOrder.id}/shipping`,
+        {
+          shippingCarrier: trackingCarrier.trim() || null,
+          trackingNumber: trackingCode.trim() || null,
+        },
+      );
+      if (data?.whatsappNotification?.sent) {
+        toast.success('Seguimiento guardado y enviado por WhatsApp al cliente');
+      } else {
+        toast.success('Datos de seguimiento guardados');
+      }
       setTrackingOrder(null);
       await loadOrders(true);
     } catch {

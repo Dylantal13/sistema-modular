@@ -157,7 +157,14 @@ export default function DashboardShell({ children }: DashboardShellProps) {
       if (route === '/mesas' && tenant.operatesWithTables === false) return false;
       if (route === '/pos' && !subscription?.hasPOS) return false;
       if (route === '/carta' && !subscription?.hasMenu) return false;
-      if (route === '/pedidos' && (!subscription?.hasOnlineOrders || disabled.includes('hasMenu'))) return false;
+      if (route === '/pedidos') {
+        const isGastroProfile = tenant.businessProfile === 'GASTRONOMY' || tenant.businessProfile === 'HYBRID';
+        if (isGastroProfile) {
+          if (!subscription?.hasOnlineOrders || disabled.includes('hasMenu')) return false;
+        } else {
+          if (!subscription?.hasOnlineOrders && !subscription?.hasEcommerce) return false;
+        }
+      }
       if (route === '/caja' && !subscription?.hasCashRegister) return false;
       if (route === '/billing' && !subscription?.hasBilling) return false;
       if (route === '/clientes' && !subscription?.hasCRM) return false;
@@ -268,7 +275,14 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     if (gKey && disabledModules.includes(gKey)) return false;
     if (route === '/mesas' && tenant?.operatesWithTables === false) return false;
     if (route === '/pos' && !subscription?.hasPOS) return false;
-    if (route === '/pedidos' && (!subscription?.hasOnlineOrders || disabledModules.includes('hasMenu'))) return false;
+    if (route === '/pedidos') {
+      const isGastroProfile = tenant?.businessProfile === 'GASTRONOMY' || tenant?.businessProfile === 'HYBRID';
+      if (isGastroProfile) {
+        if (!subscription?.hasOnlineOrders || disabledModules.includes('hasMenu')) return false;
+      } else {
+        if (!subscription?.hasOnlineOrders && !subscription?.hasEcommerce) return false;
+      }
+    }
     if (user?.role === 'EMPLOYEE' && gKey && !employeeAllowedSet.has(gKey)) return false;
     return true;
   };

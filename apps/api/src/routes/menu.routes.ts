@@ -1898,19 +1898,46 @@ router.patch('/orders/:id/shipping', async (req: Request, res: Response) => {
 
     const existing = await prisma.menuOrder.findFirst({
       where: { id: req.params.id, tenantId },
-      select: { id: true },
+      include: { tenant: { select: { id: true, name: true } } },
     });
     if (!existing) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+
+    const nextCarrier = body.shippingCarrier?.trim() || null;
+    const nextTracking = body.trackingNumber?.trim() || null;
+    const trackingChanged = Boolean(nextTracking && nextTracking !== existing.trackingNumber);
 
     const updated = await prisma.menuOrder.update({
       where: { id: existing.id },
       data: {
-        shippingCarrier: body.shippingCarrier?.trim() || null,
-        trackingNumber: body.trackingNumber?.trim() || null,
+        shippingCarrier: nextCarrier,
+        trackingNumber: nextTracking,
       },
     });
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: updated.id });
-    res.json(updated);
+
+    // Si se cargó o actualizó un código de seguimiento, avisar automáticamente por WhatsApp al cliente
+    let whatsappNotification: { attempted: boolean; sent: boolean; error?: string } = { attempted: false, sent: false };
+    const digits = (existing.customerPhone ?? '').replace(/\D/g, '');
+    if (trackingChanged && digits.length >= 8) {
+      const trackUrl = buildCarrierTrackUrl(nextCarrier, nextTracking);
+      const msg =
+        `📦 *Código de seguimiento de tu pedido #${existing.orderNumber}* — ${existing.tenant.name}` +
+        (nextCarrier ? `\n📮 Correo: ${nextCarrier}` : '') +
+        `\n🔎 Código: ${nextTracking}` +
+        (trackUrl ? `\n🔗 Seguilo acá: ${trackUrl}` : '') +
+        (existing.deliveryAddress ? `\n📍 Destino: ${existing.deliveryAddress}` : '');
+
+      whatsappNotification = await Promise.race([
+        sendWhatsAppMessage(tenantId, digits, msg)
+          .then((r) => (r.success ? { attempted: true, sent: true } : { attempted: true, sent: false, error: r.error }))
+          .catch((e) => ({ attempted: true, sent: false, error: e instanceof Error ? e.message : 'Error de envío' })),
+        new Promise<{ attempted: boolean; sent: boolean; error?: string }>((resolve) =>
+          setTimeout(() => resolve({ attempted: true, sent: false, error: 'Tiempo de espera agotado enviando WhatsApp' }), 6500),
+        ),
+      ]);
+    }
+
+    res.json({ ...updated, whatsappNotification });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos de seguimiento inválidos' }); return; }
     console.error('[Menu shipping PATCH]', err);

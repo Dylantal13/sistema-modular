@@ -132,6 +132,14 @@
     scroll-behavior: smooth;
   }
 
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
   /* Homogeneización global de listas desplegables nativas como fallback visual */
   select {
     color-scheme: dark;
