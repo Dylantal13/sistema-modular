@@ -77,7 +77,8 @@ const fmt = (n: number | string) =>
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
 export default function ComprasPage() {
-  const { subscription } = useAuth();
+  const { subscription, tenant } = useAuth();
+  const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
 
   const [purchases,  setPurchases]  = useState<Purchase[]>([]);
   const [suppliers,  setSuppliers]  = useState<Supplier[]>([]);
@@ -949,27 +950,31 @@ export default function ComprasPage() {
                           </button>
                         </div>
 
-                        {/* Campos: Unidad, Cantidad, Costo unitario, Precio venta (si es nuevo), Lote, Vencimiento */}
-                        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
-                          <div>
-                            <label className="block text-[10px] text-ivory/45 mb-0.5">Unidad</label>
-                            <select
-                              value={it.unit}
-                              onChange={(e) => updateItemField(idx, 'unit', e.target.value as BaseWeightUnit)}
-                              className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
-                            >
-                              {PRODUCT_UNIT_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>{opt.shortLabel}</option>
-                              ))}
-                            </select>
-                          </div>
+                        {/* Campos: Unidad (solo si está habilitada), Cantidad, Costo unitario, Precio venta (si es nuevo), Lote, Vencimiento */}
+                        <div className={`grid grid-cols-2 ${scaleEnabled ? 'sm:grid-cols-6' : 'sm:grid-cols-5'} gap-2`}>
+                          {scaleEnabled && (
+                            <div>
+                              <label className="block text-[10px] text-ivory/45 mb-0.5">Unidad</label>
+                              <select
+                                value={it.unit}
+                                onChange={(e) => updateItemField(idx, 'unit', e.target.value as BaseWeightUnit)}
+                                className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                              >
+                                {PRODUCT_UNIT_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>{opt.shortLabel}</option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
 
                           <div>
-                            <label className="block text-[10px] text-ivory/45 mb-0.5">Cantidad ({it.unit})</label>
+                            <label className="block text-[10px] text-ivory/45 mb-0.5">
+                              {scaleEnabled ? `Cantidad (${it.unit})` : 'Cantidad'}
+                            </label>
                             <input
                               type="number"
                               min={0}
-                              step={isFractional ? 'any' : '1'}
+                              step={scaleEnabled && isFractional ? 'any' : '1'}
                               value={it.quantity}
                               onChange={(e) => updateItemField(idx, 'quantity', e.target.value)}
                               className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
@@ -977,7 +982,9 @@ export default function ComprasPage() {
                           </div>
 
                           <div>
-                            <label className="block text-[10px] text-ivory/45 mb-0.5">Costo / {it.unit} ($)</label>
+                            <label className="block text-[10px] text-ivory/45 mb-0.5">
+                              {scaleEnabled && isFractional ? `Costo / ${it.unit} ($)` : 'Costo unit. ($)'}
+                            </label>
                             <input
                               type="number"
                               min={0}
@@ -991,7 +998,9 @@ export default function ComprasPage() {
 
                           {it.isNew && (
                             <div>
-                              <label className="block text-[10px] text-ivory/45 mb-0.5">Precio venta / {it.unit}</label>
+                              <label className="block text-[10px] text-ivory/45 mb-0.5">
+                                {scaleEnabled && isFractional ? `Precio venta / ${it.unit}` : 'Precio venta ($)'}
+                              </label>
                               <input
                                 type="number"
                                 min={0}

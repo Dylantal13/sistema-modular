@@ -889,7 +889,7 @@ export default function POSPage() {
       setVariantModalProduct(product);
       return;
     }
-    if (product.sellByWeight || (product.unit && product.unit !== 'u')) {
+    if (tenant?.weighingScaleEnabled && (product.sellByWeight || (product.unit && product.unit !== 'u'))) {
       setWeightModalProduct({ product });
       return;
     }
@@ -2086,7 +2086,7 @@ export default function POSPage() {
                     <div className="flex items-end justify-between mb-3">
                       <span className="text-base font-extrabold text-gold tabular-nums">
                         {fmt(parseFloat(product.price))}
-                        {product.unit && product.unit !== 'u' && (
+                        {tenant?.weighingScaleEnabled && product.unit && product.unit !== 'u' && (
                           <span className="text-[11px] font-semibold text-ivory/50"> /{product.unit}</span>
                         )}
                       </span>

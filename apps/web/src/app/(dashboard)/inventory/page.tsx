@@ -145,6 +145,7 @@ export default function InventoryPage() {
   };
 
   const isGastroSuppliesOnly = tenant?.businessProfile === 'GASTRONOMY';
+  const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
   const [products,   setProducts]   = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading,  setIsLoading]  = useState(true);
@@ -234,7 +235,7 @@ export default function InventoryPage() {
   scaleLiveKgRef.current = scaleLiveKg;
 
   const handleScaleDetected = useCallback((reading: DetectedScaleReading) => {
-    if (!isAdmin) return;
+    if (!isAdmin || !scaleEnabled) return;
     const weightVal = reading.weight;
     if (!Number.isFinite(weightVal) || weightVal <= 0) return;
 
@@ -279,9 +280,9 @@ export default function InventoryPage() {
     }
   }, [isAdmin, isGastroSuppliesOnly]);
 
-  // Listener global de balanza USB HID / Keyboard Wedge / lector de etiquetas EAN-13 (solo cuando Inventario está visible)
+  // Listener global de balanza USB HID / Keyboard Wedge / lector de etiquetas EAN-13 (solo cuando está habilitada y Inventario está visible)
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin || !scaleEnabled) return;
     let buffer = '';
     let lastKeyAt = 0;
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -336,7 +337,7 @@ export default function InventoryPage() {
       window.removeEventListener('keydown', onKeyDown);
       if (flushTimer) clearTimeout(flushTimer);
     };
-  }, [isAdmin, handleScaleDetected]);
+  }, [isAdmin, scaleEnabled, handleScaleDetected]);
 
   // Desconectar balanza Web Serial al desmontar
   useEffect(() => {
@@ -967,7 +968,7 @@ export default function InventoryPage() {
           </button>
 
           {/* Indicador en vivo si la balanza está conectada */}
-          {isAdmin && !isGastroSuppliesOnly && scaleConnected && (
+          {isAdmin && scaleEnabled && !isGastroSuppliesOnly && scaleConnected && (
             <button
               type="button"
               onClick={handleToggleScaleConnection}
@@ -1044,7 +1045,7 @@ export default function InventoryPage() {
                         <p className="text-[10px] text-ivory/45">Códigos de barras y góndola</p>
                       </div>
                     </button>
-                    {!isGastroSuppliesOnly && (
+                    {scaleEnabled && !isGastroSuppliesOnly && (
                       <button
                         type="button"
                         onClick={() => { setToolsMenuOpen(false); handleToggleScaleConnection(); }}
@@ -1305,7 +1306,7 @@ export default function InventoryPage() {
                         p.costPrice ? (
                           <span>
                             {fmt(parseFloat(p.costPrice))}
-                            {p.unit && p.unit !== 'u' && (
+                            {scaleEnabled && p.unit && p.unit !== 'u' && (
                               <span className="text-[11px] font-medium text-ivory/45"> / {p.unit}</span>
                             )}
                           </span>
@@ -1315,14 +1316,14 @@ export default function InventoryPage() {
                         <div>
                           <span>
                             {fmt(parseFloat(p.price))}
-                            {p.unit && p.unit !== 'u' && (
+                            {scaleEnabled && p.unit && p.unit !== 'u' && (
                               <span className="text-[11px] font-medium text-ivory/50"> / {p.unit}</span>
                             )}
                           </span>
                           {p.currency && p.currency !== 'ARS' && p.foreignPrice != null && (
                             <span className="block text-[10px] font-semibold text-emerald-400">
                               {p.currency} {Number(p.foreignPrice).toLocaleString('es-AR', { maximumFractionDigits: 2 })}
-                              {p.unit && p.unit !== 'u' ? ` / ${p.unit}` : ''}
+                              {scaleEnabled && p.unit && p.unit !== 'u' ? ` / ${p.unit}` : ''}
                             </span>
                           )}
                         </div>
@@ -1337,7 +1338,7 @@ export default function InventoryPage() {
                       <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                         {p.stock <= (p.minStock && p.minStock > 0 ? p.minStock : LOW_STOCK) && <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
                         <span className={`font-semibold tabular-nums ${p.stock === 0 ? 'text-red-400' : p.stock <= (p.minStock && p.minStock > 0 ? p.minStock : LOW_STOCK) ? 'text-amber-400' : 'text-green-400'}`}>
-                          {formatStockWithUnit(p.stock, p.unit)}
+                          {formatStockWithUnit(p.stock, scaleEnabled ? p.unit : 'u')}
                         </span>
                       </div>
                     )}
@@ -1457,9 +1458,9 @@ export default function InventoryPage() {
           onClose={() => { setModalOpen(false); setScaleNotice(null); setAutoFocusName(false); }}
           saving={saving}
           formError={formError}
-          scaleNotice={scaleNotice}
+          scaleNotice={scaleEnabled ? scaleNotice : null}
           autoFocusName={autoFocusName}
-          onReadScaleNow={handleReadScaleInsideModal}
+          onReadScaleNow={scaleEnabled ? handleReadScaleInsideModal : undefined}
           readingScale={readingScale}
         />
       )}

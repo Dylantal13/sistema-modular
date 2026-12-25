@@ -132,8 +132,9 @@ export default function ProductFormModal({
     }
   }, [autoFocusName]);
 
-  const unit = form.unit || 'u';
-  const isFractionalUnit = unit !== 'u';
+  const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
+  const unit = scaleEnabled ? (form.unit || 'u') : 'u';
+  const isFractionalUnit = scaleEnabled && unit !== 'u';
 
   const handleUnitChange = (nextUnit: string) => {
     const fractional = nextUnit !== 'u';
@@ -375,8 +376,8 @@ export default function ProductFormModal({
                 </div>
               </div>
 
-              {/* Fila 2: Unidad de medida (siempre visible para productos/insumos) + Precio · Costo · Stock · Stock mínimo */}
-              {itemMode !== 'SERVICE' && (
+              {/* Fila 2: Unidad de medida (solo si está activada en Configuración → Venta por peso / unidades) */}
+              {scaleEnabled && itemMode !== 'SERVICE' && (
                 <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.025] border border-ivory/10">
                   <div className="flex items-center gap-2">
                     <Scale className="w-3.5 h-3.5 text-gold shrink-0" />
@@ -790,8 +791,8 @@ export default function ProductFormModal({
                 </div>
               )}
 
-              {/* Opciones de balanza / PLU / exhibición (siempre disponible cuando la unidad no es 'u') */}
-              {isFractionalUnit && itemMode === 'PRODUCT' && (
+              {/* Opciones de balanza / PLU / exhibición (solo si está habilitada en Configuración y la unidad no es 'u') */}
+              {scaleEnabled && isFractionalUnit && itemMode === 'PRODUCT' && (
                 <div className="rounded-xl border border-ivory/10 p-3.5 space-y-2.5 bg-white/[0.02]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-ivory flex items-center gap-1.5">
