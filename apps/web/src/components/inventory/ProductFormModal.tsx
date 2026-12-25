@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import {
-  Package, Upload, Crop, Trash2, X, Plus, Loader2, Link2, Layers,
+  Package, Upload, Crop, Trash2, X, Plus, Loader2, Link2, Layers, Scale,
 } from 'lucide-react';
 import { isProtectedSystemTag } from '@/lib/product-tags';
 import { TagIcon } from '@/components/ui/ProductTagBadge';
@@ -12,6 +12,7 @@ import {
   computeDisplayPrice,
   getCompatibleDisplayUnits,
   getDefaultDisplayUnitForBase,
+  PRODUCT_UNIT_OPTIONS,
   type DisplayWeightUnit,
 } from '@/lib/weight-display';
 import type { PriceListItem } from '@/components/inventory/PriceListsModal';
@@ -79,6 +80,10 @@ interface Props {
   onClose: () => void;
   saving: boolean;
   formError: string | null;
+  scaleNotice?: string | null;
+  autoFocusName?: boolean;
+  onReadScaleNow?: () => void;
+  readingScale?: boolean;
 }
 
 const fmt = (n: number) =>
@@ -110,11 +115,39 @@ export default function ProductFormModal({
   onClose,
   saving,
   formError,
+  scaleNotice,
+  autoFocusName,
+  onReadScaleNow,
+  readingScale,
 }: Props) {
   const [tab, setTab] = useState<'basic' | 'pricing' | 'variants'>('basic');
   const [showUrlField, setShowUrlField] = useState(
     Boolean(form.imageUrl && !form.imageUrl.startsWith('data:')),
   );
+  const nameInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (autoFocusName) {
+      setTimeout(() => nameInputRef.current?.focus(), 60);
+    }
+  }, [autoFocusName]);
+
+  const unit = form.unit || 'u';
+  const isFractionalUnit = unit !== 'u';
+
+  const handleUnitChange = (nextUnit: string) => {
+    const fractional = nextUnit !== 'u';
+    const compat = getCompatibleDisplayUnits(nextUnit);
+    setForm((f) => ({
+      ...f,
+      unit: nextUnit,
+      sellByWeight: fractional,
+      priceDisplayUnit: compat.some((c) => c.value === f.priceDisplayUnit)
+        ? f.priceDisplayUnit
+        : getDefaultDisplayUnitForBase(nextUnit),
+      ...(fractional ? {} : { scalePlu: '', priceDisplayQty: '' }),
+    }));
+  };
 
   // Modo unificado: 'PRODUCT' | 'SERVICE' | 'INTERNAL'
   const itemMode: 'PRODUCT' | 'SERVICE' | 'INTERNAL' = isGastroSuppliesOnly || form.isInternalSupply
@@ -232,6 +265,25 @@ export default function ProductFormModal({
 
         {/* Body scrolleable limpio */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          {scaleNotice && (
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-500/12 border border-emerald-500/35 text-emerald-300 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <Scale className="w-4 h-4 shrink-0 text-emerald-400" />
+                <span className="font-medium truncate">{scaleNotice}</span>
+              </div>
+              {onReadScaleNow && (
+                <button
+                  type="button"
+                  onClick={onReadScaleNow}
+                  disabled={readingScale}
+                  className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-[11px] font-semibold text-emerald-200 transition-colors disabled:opacity-50"
+                >
+                  {readingScale ? 'Leyendo...' : 'Re-pesar'}
+                </button>
+              )}
+            </div>
+          )}
+
           {tab === 'basic' && (
             <>
               {/* Fila 1: Foto compacta + Nombre + SKU / Cód. barras */}
@@ -283,6 +335,7 @@ export default function ProductFormModal({
                   <div>
                     <label className="block text-[11px] font-medium text-ivory/55 mb-1">Nombre *</label>
                     <input
+                      ref={nameInputRef}
                       value={form.name}
                       onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                       placeholder={itemMode === 'SERVICE' ? 'Ej: Corte + Lavado / Service técnico' : 'Ej: Amoladora Angular 115mm'}
@@ -322,13 +375,45 @@ export default function ProductFormModal({
                 </div>
               </div>
 
-              {/* Fila 2: Grilla balanceada de Precio · Costo · Stock · Stock mínimo (sin huecos) */}
+              {/* Fila 2: Unidad de medida (siempre visible para productos/insumos) + Precio · Costo · Stock · Stock mínimo */}
+              {itemMode !== 'SERVICE' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.025] border border-ivory/10">
+                  <div className="flex items-center gap-2">
+                    <Scale className="w-3.5 h-3.5 text-gold shrink-0" />
+                    <span className="text-[11px] font-medium text-ivory/75">Unidad de medida</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <select
+                      value={unit}
+                      onChange={(e) => handleUnitChange(e.target.value)}
+                      className="bg-navy-light border border-ivory/20 focus:border-gold/50 text-ivory text-xs font-semibold rounded-lg px-2.5 py-1.5 outline-none"
+                    >
+                      {PRODUCT_UNIT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                    {isFractionalUnit && onReadScaleNow && (
+                      <button
+                        type="button"
+                        onClick={onReadScaleNow}
+                        disabled={readingScale}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[11px] font-semibold text-emerald-300 transition-colors disabled:opacity-50"
+                        title="Leer peso actual desde la balanza conectada"
+                      >
+                        <Scale className="w-3 h-3" />
+                        {readingScale ? 'Leyendo...' : 'Leer balanza'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className={`grid grid-cols-2 ${itemMode === 'SERVICE' ? 'sm:grid-cols-3' : itemMode === 'INTERNAL' ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-2.5`}>
                 {itemMode !== 'INTERNAL' && (
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-[11px] font-medium text-ivory/55">
-                        {form.sellByWeight ? `Precio / ${form.unit}` : 'Precio *'}
+                        {isFractionalUnit ? `Precio / ${unit} *` : 'Precio *'}
                       </label>
                       {tenant?.multiCurrencyEnabled && (
                         <div className="inline-flex rounded bg-white/5 p-0.5">
@@ -358,8 +443,13 @@ export default function ProductFormModal({
                         value={form.price}
                         onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
                         placeholder="0"
-                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-7 pr-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        className={`w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-7 ${isFractionalUnit ? 'pr-10' : 'pr-3'} py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
                       />
+                      {isFractionalUnit && (
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-gold/80 pointer-events-none">
+                          /{unit}
+                        </span>
+                      )}
                     </div>
                   </div>
                 )}
@@ -403,7 +493,11 @@ export default function ProductFormModal({
                   <>
                     <div>
                       <label className="block text-[11px] font-medium text-ivory/55 mb-1">
-                        {variantStockSum !== null ? 'Stock (variantes)' : 'Stock'}
+                        {variantStockSum !== null
+                          ? 'Stock (variantes)'
+                          : isFractionalUnit
+                            ? `Stock (${unit})`
+                            : 'Stock'}
                       </label>
                       {variantStockSum !== null ? (
                         <button
@@ -412,12 +506,13 @@ export default function ProductFormModal({
                           className="w-full text-left bg-white/[0.04] border border-ivory/15 hover:border-gold/40 text-ivory/80 text-sm tabular-nums rounded-xl px-3 py-2 transition-colors"
                           title="Editá el stock desde la pestaña Variantes"
                         >
-                          {variantStockSum} u.
+                          {variantStockSum} {unit === 'u' ? 'u.' : unit}
                         </button>
                       ) : (
                         <input
                           type="number"
                           min={0}
+                          step={isFractionalUnit ? 'any' : '1'}
                           value={form.stock}
                           onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
                           className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-sm tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
@@ -426,11 +521,12 @@ export default function ProductFormModal({
                     </div>
                     <div>
                       <label className="block text-[11px] font-medium text-ivory/55 mb-1" title="Avisa cuando el stock cae por debajo">
-                        Stock mínimo
+                        {isFractionalUnit ? `Mínimo (${unit})` : 'Stock mínimo'}
                       </label>
                       <input
                         type="number"
                         min={0}
+                        step={isFractionalUnit ? 'any' : '1'}
                         value={form.minStock}
                         onChange={(e) => setForm((f) => ({ ...f, minStock: e.target.value }))}
                         placeholder="0"
@@ -694,89 +790,56 @@ export default function ProductFormModal({
                 </div>
               )}
 
-              {/* Venta por peso / balanza (solo si está habilitada en el comercio) */}
-              {tenant?.weighingScaleEnabled && itemMode === 'PRODUCT' && (
+              {/* Opciones de balanza / PLU / exhibición (siempre disponible cuando la unidad no es 'u') */}
+              {isFractionalUnit && itemMode === 'PRODUCT' && (
                 <div className="rounded-xl border border-ivory/10 p-3.5 space-y-2.5 bg-white/[0.02]">
-                  <label className="flex items-center justify-between gap-2 text-xs font-medium text-ivory cursor-pointer">
-                    <span>Venta por peso / fracción (balanza)</span>
-                    <input
-                      type="checkbox"
-                      checked={form.sellByWeight}
-                      onChange={(e) =>
-                        setForm((f) => ({
-                          ...f,
-                          sellByWeight: e.target.checked,
-                          unit: e.target.checked && f.unit === 'u' ? 'kg' : f.unit,
-                        }))
-                      }
-                      className="w-4 h-4 accent-gold cursor-pointer"
-                    />
-                  </label>
-                  {form.sellByWeight && (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-ivory/10">
-                      <div>
-                        <label className="block text-[10px] text-ivory/50 mb-1">Unidad base</label>
-                        <select
-                          value={form.unit}
-                          onChange={(e) => {
-                            const nextUnit = e.target.value;
-                            const compat = getCompatibleDisplayUnits(nextUnit);
-                            setForm((f) => ({
-                              ...f,
-                              unit: nextUnit,
-                              priceDisplayUnit: compat.some((c) => c.value === f.priceDisplayUnit)
-                                ? f.priceDisplayUnit
-                                : getDefaultDisplayUnitForBase(nextUnit),
-                            }));
-                          }}
-                          className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
-                        >
-                          <option value="kg">kg</option>
-                          <option value="g">g</option>
-                          <option value="lt">lt</option>
-                          <option value="m">m</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-ivory/50 mb-1">PLU (5 díg.)</label>
-                        <input
-                          value={form.scalePlu}
-                          onChange={(e) => setForm((f) => ({ ...f, scalePlu: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
-                          placeholder="00123"
-                          className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs font-mono text-ivory outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-ivory/50 mb-1">Mostrar por</label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={form.priceDisplayQty}
-                          onChange={(e) => setForm((f) => ({ ...f, priceDisplayQty: e.target.value }))}
-                          placeholder="100"
-                          className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-ivory/50 mb-1">Unidad vista</label>
-                        <select
-                          value={form.priceDisplayUnit}
-                          onChange={(e) => setForm((f) => ({ ...f, priceDisplayUnit: e.target.value as DisplayWeightUnit }))}
-                          className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
-                        >
-                          {getCompatibleDisplayUnits(form.unit).map((opt) => (
-                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                          ))}
-                        </select>
-                      </div>
-                      {Number.isFinite(priceNum) && priceNum > 0 && form.priceDisplayQty && (
-                        <div className="col-span-full text-[11px] text-gold tabular-nums">
-                          Vista en carta: {fmt(computeDisplayPrice(priceNum, form.unit, form.priceDisplayQty, form.priceDisplayUnit).displayPrice)} / {computeDisplayPrice(priceNum, form.unit, form.priceDisplayQty, form.priceDisplayUnit).unitLabel}
-                        </div>
-                      )}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-ivory flex items-center gap-1.5">
+                      <Scale className="w-3.5 h-3.5 text-gold" />
+                      Balanza y exhibición por {unit}
+                    </span>
+                    <span className="text-[10px] text-ivory/45">Opcional</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-ivory/10">
+                    <div>
+                      <label className="block text-[10px] text-ivory/50 mb-1">PLU balanza (5 díg.)</label>
+                      <input
+                        value={form.scalePlu}
+                        onChange={(e) => setForm((f) => ({ ...f, scalePlu: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
+                        placeholder="00123"
+                        className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs font-mono text-ivory outline-none"
+                      />
                     </div>
-                  )}
+                    <div>
+                      <label className="block text-[10px] text-ivory/50 mb-1">Mostrar en tienda por</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={form.priceDisplayQty}
+                        onChange={(e) => setForm((f) => ({ ...f, priceDisplayQty: e.target.value }))}
+                        placeholder="Ej: 100"
+                        className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-ivory/50 mb-1">Unidad vista</label>
+                      <select
+                        value={form.priceDisplayUnit}
+                        onChange={(e) => setForm((f) => ({ ...f, priceDisplayUnit: e.target.value as DisplayWeightUnit }))}
+                        className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                      >
+                        {getCompatibleDisplayUnits(form.unit).map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    {Number.isFinite(priceNum) && priceNum > 0 && form.priceDisplayQty && (
+                      <div className="col-span-full text-[11px] text-gold tabular-nums">
+                        Vista en tienda: {fmt(computeDisplayPrice(priceNum, form.unit, form.priceDisplayQty, form.priceDisplayUnit).displayPrice)} / {computeDisplayPrice(priceNum, form.unit, form.priceDisplayQty, form.priceDisplayUnit).unitLabel}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

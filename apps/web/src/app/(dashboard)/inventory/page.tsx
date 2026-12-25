@@ -1,6 +1,6 @@
 'use client';
 
-import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, ChevronDown, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check, Crop, Layers, Link2 } from 'lucide-react';
+import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, ChevronDown, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check, Crop, Layers, Link2, Scale, FileSpreadsheet, SlidersHorizontal } from 'lucide-react';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
@@ -19,16 +19,26 @@ const BulkPriceModal = dynamic(() => import('@/components/products/BulkPriceModa
 const SmartExcelImportModal = dynamic(() => import('@/components/products/SmartExcelImportModal'), { ssr: false });
 const PriceListsModal = dynamic(() => import('@/components/inventory/PriceListsModal'), { ssr: false });
 const ProductFormModal = dynamic(() => import('@/components/inventory/ProductFormModal'), { ssr: false });
+const ExportPriceListsModal = dynamic(() => import('@/components/inventory/ExportPriceListsModal'), { ssr: false });
 import type { PriceListItem } from '@/components/inventory/PriceListsModal';
 import { getTenantProductTags, isProtectedSystemTag } from '@/lib/product-tags';
 import { TagIcon } from '@/components/ui/ProductTagBadge';
 import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 import {
   computeDisplayPrice,
+  formatStockWithUnit,
   getCompatibleDisplayUnits,
   getDefaultDisplayUnitForBase,
   type DisplayWeightUnit,
 } from '@/lib/weight-display';
+import {
+  connectLiveScaleWebSerial,
+  isWebSerialSupported,
+  parseScaleTextInput,
+  readScaleWeightWebSerial,
+  type DetectedScaleReading,
+  type LiveScaleHandle,
+} from '@/lib/scale-parser';
 
 const LOW_STOCK = 8;
 const PAGE_SIZE  = 25;
@@ -153,8 +163,11 @@ export default function InventoryPage() {
   const [priceListsModalOpen, setPriceListsModalOpen] = useState(false);
   const [labelsModalOpen, setLabelsModalOpen] = useState(false);
   const [shrinkageModalOpen, setShrinkageModalOpen] = useState(false);
+  const [exportListsOpen, setExportListsOpen] = useState(false);
   const [ioMenuOpen, setIoMenuOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const ioMenuRef = useRef<HTMLDivElement>(null);
+  const toolsMenuRef = useRef<HTMLDivElement>(null);
   const catScrollRef = useRef<HTMLDivElement>(null);
   const [catCanScrollLeft, setCatCanScrollLeft] = useState(false);
   const [catCanScrollRight, setCatCanScrollRight] = useState(false);
@@ -167,18 +180,21 @@ export default function InventoryPage() {
   }, []);
 
   useEffect(() => {
-    if (!ioMenuOpen) return;
+    if (!ioMenuOpen && !toolsMenuOpen) return;
     const onOutside = (e: MouseEvent) => {
       if (ioMenuRef.current && !ioMenuRef.current.contains(e.target as Node)) setIoMenuOpen(false);
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) setToolsMenuOpen(false);
     };
-    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') setIoMenuOpen(false); };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setIoMenuOpen(false); setToolsMenuOpen(false); }
+    };
     document.addEventListener('mousedown', onOutside);
     window.addEventListener('keydown', onEsc);
     return () => {
       document.removeEventListener('mousedown', onOutside);
       window.removeEventListener('keydown', onEsc);
     };
-  }, [ioMenuOpen]);
+  }, [ioMenuOpen, toolsMenuOpen]);
 
   useEffect(() => {
     updateCatScrollArrows();
@@ -200,6 +216,208 @@ export default function InventoryPage() {
   const [form,       setForm]       = useState(EMPTY_FORM);
   const [cropSrc,    setCropSrc]    = useState<string | null>(null);
   const [saving,     setSaving]     = useState(false);
+
+  // ── Soporte a full para balanzas (Web Serial + USB HID / EAN-13) ──────
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [scaleConnected, setScaleConnected] = useState(false);
+  const [scaleLiveKg, setScaleLiveKg] = useState<number | null>(null);
+  const [scaleNotice, setScaleNotice] = useState<string | null>(null);
+  const [autoFocusName, setAutoFocusName] = useState(false);
+  const [readingScale, setReadingScale] = useState(false);
+  const [exportingCosts, setExportingCosts] = useState(false);
+  const liveScaleRef = useRef<LiveScaleHandle | null>(null);
+  const modalOpenRef = useRef(modalOpen);
+  modalOpenRef.current = modalOpen;
+  const categoriesRef = useRef(categories);
+  categoriesRef.current = categories;
+  const scaleLiveKgRef = useRef(scaleLiveKg);
+  scaleLiveKgRef.current = scaleLiveKg;
+
+  const handleScaleDetected = useCallback((reading: DetectedScaleReading) => {
+    if (!isAdmin) return;
+    const weightVal = reading.weight;
+    if (!Number.isFinite(weightVal) || weightVal <= 0) return;
+
+    const unit = reading.unit || 'kg';
+    const weightStr = String(weightVal);
+    const formattedWeight = weightVal.toLocaleString('es-AR', { maximumFractionDigits: 3 });
+
+    if (!modalOpenRef.current) {
+      // Sin modal abierto: crea automáticamente un producto nuevo con el peso pre-cargado
+      setEditTarget(null);
+      setForm({
+        ...EMPTY_FORM,
+        categoryId: categoriesRef.current[0]?.id ?? '',
+        isService: false,
+        isInternalSupply: isGastroSuppliesOnly,
+        showInMenu: false,
+        unit,
+        sellByWeight: true,
+        stock: weightStr,
+        scalePlu: reading.plu ?? '',
+        priceDisplayUnit: getDefaultDisplayUnitForBase(unit),
+      });
+      setFormError(null);
+      setScaleNotice(`Peso detectado de balanza: ${formattedWeight} ${unit} — completá nombre y precio`);
+      setAutoFocusName(true);
+      setModalOpen(true);
+      toast.success(`Balanza detectada (${formattedWeight} ${unit}) · Nuevo producto listo para completar`);
+    } else {
+      // Modal ya abierto: actualiza el campo de stock/peso automáticamente
+      setForm((f) => {
+        const nextUnit = f.unit === 'u' ? unit : f.unit;
+        return {
+          ...f,
+          unit: nextUnit,
+          sellByWeight: true,
+          stock: weightStr,
+          scalePlu: reading.plu || f.scalePlu,
+        };
+      });
+      setScaleNotice(`Peso actualizado desde balanza: ${formattedWeight} ${unit}`);
+      toast.success(`Peso cargado desde balanza: ${formattedWeight} ${unit}`);
+    }
+  }, [isAdmin, isGastroSuppliesOnly]);
+
+  // Listener global de balanza USB HID / Keyboard Wedge / lector de etiquetas EAN-13 (solo cuando Inventario está visible)
+  useEffect(() => {
+    if (!isAdmin) return;
+    let buffer = '';
+    let lastKeyAt = 0;
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const tryFlush = () => {
+      const raw = buffer.trim();
+      buffer = '';
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+      if (raw.length < 4) return;
+      const reading = parseScaleTextInput(raw);
+      if (reading && reading.weight > 0) {
+        handleScaleDetected(reading);
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Ignorar si la vista Keep-Alive de Inventario está oculta en segundo plano
+      if (!containerRef.current || containerRef.current.offsetParent === null) return;
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const isTypingField = tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(target?.isContentEditable);
+      if (isTypingField) return;
+
+      const now = Date.now();
+      if (now - lastKeyAt > 180) {
+        buffer = '';
+      }
+      lastKeyAt = now;
+
+      if (e.key === 'Enter') {
+        if (buffer.length >= 4) {
+          e.preventDefault();
+          tryFlush();
+        }
+        return;
+      }
+
+      if (e.key.length === 1) {
+        buffer += e.key;
+        if (flushTimer) clearTimeout(flushTimer);
+        flushTimer = setTimeout(() => {
+          // Algunas balanzas HID no envían Enter al final
+          tryFlush();
+        }, 220);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (flushTimer) clearTimeout(flushTimer);
+    };
+  }, [isAdmin, handleScaleDetected]);
+
+  // Desconectar balanza Web Serial al desmontar
+  useEffect(() => {
+    return () => {
+      void liveScaleRef.current?.disconnect();
+    };
+  }, []);
+
+  const handleToggleScaleConnection = async () => {
+    if (scaleConnected && liveScaleRef.current) {
+      await liveScaleRef.current.disconnect();
+      liveScaleRef.current = null;
+      setScaleConnected(false);
+      setScaleLiveKg(null);
+      toast.info('Balanza desconectada');
+      return;
+    }
+    if (!isWebSerialSupported()) {
+      toast.info('Tu navegador no soporta conexión serial directa (usá Chrome o Edge). Si tu balanza emula teclado o imprime etiquetas EAN-13, ya se detecta automáticamente.');
+      return;
+    }
+    try {
+      const handle = await connectLiveScaleWebSerial({
+        requestNewPort: true,
+        onLiveWeight: (kg) => setScaleLiveKg(kg),
+        onStableWeight: (kg) => {
+          if (!containerRef.current || containerRef.current.offsetParent === null) return;
+          handleScaleDetected({
+            raw: String(kg),
+            source: 'WEB_SERIAL',
+            weight: kg,
+            unit: 'kg',
+          });
+        },
+        onDisconnect: (reason) => {
+          liveScaleRef.current = null;
+          setScaleConnected(false);
+          setScaleLiveKg(null);
+          if (reason) toast.warning(`Balanza desconectada: ${reason}`);
+        },
+      });
+      liveScaleRef.current = handle;
+      setScaleConnected(true);
+      toast.success('Balanza conectada · Al pesar un producto se abrirá automáticamente el alta con el peso cargado');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo conectar la balanza';
+      if (!/No port selected|cancel/i.test(msg)) {
+        toast.error(msg);
+      }
+    }
+  };
+
+  const handleReadScaleInsideModal = async () => {
+    if (scaleConnected && scaleLiveKgRef.current && scaleLiveKgRef.current > 0) {
+      handleScaleDetected({
+        raw: String(scaleLiveKgRef.current),
+        source: 'WEB_SERIAL',
+        weight: scaleLiveKgRef.current,
+        unit: 'kg',
+      });
+      return;
+    }
+    if (!isWebSerialSupported()) {
+      toast.info('Conectá una balanza USB en Chrome/Edge, o enviá el peso desde tu balanza modo teclado.');
+      return;
+    }
+    setReadingScale(true);
+    try {
+      const kg = await readScaleWeightWebSerial();
+      handleScaleDetected({
+        raw: String(kg),
+        source: 'WEB_SERIAL',
+        weight: kg,
+        unit: 'kg',
+      });
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo leer el peso de la balanza');
+    } finally {
+      setReadingScale(false);
+    }
+  };
 
   const loadAuxData = useCallback(async () => {
     try {
@@ -354,6 +572,8 @@ export default function InventoryPage() {
 
   const openCreate = () => {
     setEditTarget(null);
+    setScaleNotice(null);
+    setAutoFocusName(false);
     setForm({
       ...EMPTY_FORM,
       categoryId: categories[0]?.id ?? '',
@@ -367,6 +587,8 @@ export default function InventoryPage() {
 
   const openEdit = (p: Product) => {
     setEditTarget(p);
+    setScaleNotice(null);
+    setAutoFocusName(false);
     const overrides: Record<string, string> = {};
     (p.priceEntries ?? []).forEach((pe) => { overrides[pe.priceListId] = String(parseFloat(pe.price)); });
     setForm({
@@ -456,6 +678,15 @@ export default function InventoryPage() {
         .filter(([, val]) => val.trim() !== '' && Number.isFinite(Number(val)) && Number(val) >= 0)
         .map(([priceListId, val]) => ({ priceListId, price: Number(val) }));
 
+      const unit = (form.unit || 'u') as 'u' | 'kg' | 'g' | 'lt' | 'ml' | 'm' | 'cm';
+      const isFractional = unit !== 'u';
+      const parsedStock = isFractional
+        ? Math.max(0, Math.round((parseFloat(form.stock) || 0) * 1000) / 1000)
+        : Math.max(0, parseInt(form.stock) || 0);
+      const parsedMinStock = isFractional
+        ? Math.max(0, Math.round((parseFloat(form.minStock) || 0) * 1000) / 1000)
+        : Math.max(0, parseInt(form.minStock) || 0);
+
       const payload = {
         name:             form.name.trim(),
         sku:              form.sku.trim() || undefined,
@@ -467,8 +698,8 @@ export default function InventoryPage() {
         currency:         tenant?.multiCurrencyEnabled ? form.currency : 'ARS',
         foreignPrice:     tenant?.multiCurrencyEnabled && form.currency !== 'ARS' && form.price ? parseFloat(form.price) : null,
         ...(form.costPrice !== '' ? { costPrice: parseFloat(form.costPrice) } : {}),
-        stock:            form.isService ? 0 : (cleanVariants.length > 0 ? cleanVariants.reduce((a, v) => a + v.stock, 0) : (parseInt(form.stock) || 0)),
-        minStock:         form.isService ? 0 : Math.max(0, parseInt(form.minStock) || 0),
+        stock:            form.isService ? 0 : (cleanVariants.length > 0 ? cleanVariants.reduce((a, v) => a + v.stock, 0) : parsedStock),
+        minStock:         form.isService ? 0 : parsedMinStock,
         defaultSupplierId: form.isService ? null : (form.defaultSupplierId || null),
         hasVariants:      !form.isService && form.hasVariants && cleanVariants.length > 0,
         variants:         cleanVariants,
@@ -481,15 +712,15 @@ export default function InventoryPage() {
         isInternalSupply: effectiveInternal,
         showInMenu:       !effectiveInternal && form.showInMenu,
         durationMin:      form.isService && form.durationMin ? parseInt(form.durationMin) : null,
-        sellByWeight:     Boolean(form.sellByWeight),
-        unit:             (form.unit || 'u') as 'u' | 'kg' | 'g' | 'lt' | 'm',
-        scalePlu:         form.scalePlu.trim() || null,
+        sellByWeight:     isFractional,
+        unit,
+        scalePlu:         isFractional ? (form.scalePlu.trim() || null) : null,
         priceDisplayQty:
-          form.sellByWeight && form.priceDisplayQty.trim() !== '' && Number(form.priceDisplayQty) > 0
+          isFractional && form.priceDisplayQty.trim() !== '' && Number(form.priceDisplayQty) > 0
             ? Number(form.priceDisplayQty)
             : null,
         priceDisplayUnit:
-          form.sellByWeight && form.priceDisplayQty.trim() !== '' && Number(form.priceDisplayQty) > 0
+          isFractional && form.priceDisplayQty.trim() !== '' && Number(form.priceDisplayQty) > 0
             ? form.priceDisplayUnit
             : null,
       };
@@ -551,6 +782,95 @@ export default function InventoryPage() {
       URL.revokeObjectURL(url);
       toast.success('Archivo exportado');
     } catch { toast.error('Error al exportar.'); }
+  };
+
+  // ── Descargar Planilla de Costos (.xlsx) de TODOS los productos ───────
+  const handleDownloadCostSheet = async () => {
+    setExportingCosts(true);
+    try {
+      const [{ data: allProducts }, XLSX] = await Promise.all([
+        api.get<Product[]>('/products'),
+        import('xlsx'),
+      ]);
+      const list = Array.isArray(allProducts) ? allProducts : [];
+      if (list.length === 0) {
+        toast.info('No hay productos para exportar en la planilla de costos.');
+        return;
+      }
+      const supplierById = new Map(suppliers.map((s) => [s.id, s.name]));
+
+      let totalValCost = 0;
+      let totalValSale = 0;
+      const rows = list.map((p) => {
+        const unit = p.unit || 'u';
+        const stock = Number(p.stock ?? 0);
+        const minStock = Number(p.minStock ?? 0);
+        const cost = p.costPrice != null && p.costPrice !== '' ? Number(p.costPrice) : 0;
+        const price = Number(p.price ?? 0);
+        const profitUnit = cost > 0 ? Math.round((price - cost) * 100) / 100 : null;
+        const marginPct = cost > 0 ? Math.round(((price - cost) / cost) * 10000) / 100 : null;
+        const valCost = Math.round(stock * cost * 100) / 100;
+        const valSale = Math.round(stock * price * 100) / 100;
+        totalValCost += valCost;
+        totalValSale += valSale;
+
+        return {
+          Nombre: p.name,
+          SKU: p.sku ?? '',
+          'Código de barras': p.barcode ?? '',
+          Categoría: p.category?.name ?? 'Sin categoría',
+          Proveedor: p.defaultSupplierId ? (supplierById.get(p.defaultSupplierId) ?? '') : '',
+          Tipo: p.isInternalSupply ? 'Insumo interno' : p.isService ? 'Servicio' : 'Venta',
+          Unidad: unit,
+          Stock: stock,
+          'Stock mínimo': minStock,
+          'Costo unitario ($)': cost > 0 ? cost : '',
+          'Precio venta ($)': price,
+          'Ganancia unitaria ($)': profitUnit ?? '',
+          'Margen (%)': marginPct ?? '',
+          'Valorización al costo ($)': valCost,
+          'Valorización a venta ($)': valSale,
+        };
+      });
+
+      const globalMarginPct = totalValCost > 0
+        ? Math.round(((totalValSale - totalValCost) / totalValCost) * 10000) / 100
+        : '';
+
+      rows.push({
+        Nombre: `TOTAL (${list.length} productos)`,
+        SKU: '',
+        'Código de barras': '',
+        Categoría: '',
+        Proveedor: '',
+        Tipo: '',
+        Unidad: '',
+        Stock: 0,
+        'Stock mínimo': 0,
+        'Costo unitario ($)': '',
+        'Precio venta ($)': 0,
+        'Ganancia unitaria ($)': Math.round((totalValSale - totalValCost) * 100) / 100,
+        'Margen (%)': globalMarginPct,
+        'Valorización al costo ($)': Math.round(totalValCost * 100) / 100,
+        'Valorización a venta ($)': Math.round(totalValSale * 100) / 100,
+      });
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [
+        { wch: 30 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 20 },
+        { wch: 14 }, { wch: 8 },  { wch: 10 }, { wch: 12 }, { wch: 16 },
+        { wch: 16 }, { wch: 18 }, { wch: 12 }, { wch: 22 }, { wch: 22 },
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Planilla de Costos');
+      const today = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `planilla-costos-${today}.xlsx`);
+      toast.success(`Planilla de costos descargada (${list.length} productos)`);
+    } catch {
+      toast.error('No se pudo generar la planilla de costos.');
+    } finally {
+      setExportingCosts(false);
+    }
   };
 
   // ── Import from Excel/CSV ─────────────────────────────────────────────
@@ -619,7 +939,7 @@ export default function InventoryPage() {
   const lowStockCount = products.filter((p) => p.stock <= LOW_STOCK).length;
 
   return (
-    <div className="space-y-5 max-w-6xl">
+    <div ref={containerRef} className="space-y-5 max-w-6xl">
 
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
@@ -645,13 +965,111 @@ export default function InventoryPage() {
           >
             <RefreshCw className="w-4 h-4" />
           </button>
+
+          {/* Indicador en vivo si la balanza está conectada */}
+          {isAdmin && !isGastroSuppliesOnly && scaleConnected && (
+            <button
+              type="button"
+              onClick={handleToggleScaleConnection}
+              title="Balanza conectada (clic para desconectar)"
+              className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/20 transition-colors"
+            >
+              <Scale className="w-3.5 h-3.5 shrink-0" />
+              <span className="tabular-nums">
+                {(scaleLiveKg ?? 0).toLocaleString('es-AR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg
+              </span>
+            </button>
+          )}
+
           {isAdmin && (
             <>
-              {/* Botón unificado Importar / Exportar */}
+              {/* 1. Herramientas unificadas (Categorías, Mermas, Etiquetas, Ajustar precios %, Balanza) */}
+              <div ref={toolsMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => { setToolsMenuOpen((v) => !v); setIoMenuOpen(false); }}
+                  className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border transition-colors ${
+                    toolsMenuOpen
+                      ? 'bg-gold/15 border-gold/40 text-gold'
+                      : 'text-ivory/75 hover:text-ivory bg-white/5 hover:bg-white/10 border-ivory/15'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-gold" />
+                  Herramientas
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${toolsMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {toolsMenuOpen && (
+                  <div className="absolute right-0 mt-1.5 w-60 rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => { setToolsMenuOpen(false); reloadCategories(); setCatModalOpen(true); }}
+                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
+                    >
+                      <Tag className="w-4 h-4 text-gold shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Categorías ({categories.length})</p>
+                        <p className="text-[10px] text-ivory/45">Crear, renombrar o eliminar rubros</p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setToolsMenuOpen(false); setBulkOpen(true); }}
+                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
+                    >
+                      <Percent className="w-4 h-4 text-gold shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Ajustar precios (%)</p>
+                        <p className="text-[10px] text-ivory/45">Subir o bajar precios en bloque</p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setToolsMenuOpen(false); setShrinkageModalOpen(true); }}
+                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
+                    >
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Mermas y roturas</p>
+                        <p className="text-[10px] text-ivory/45">Registrar pérdidas e historial</p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setToolsMenuOpen(false); setLabelsModalOpen(true); }}
+                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
+                    >
+                      <Tag className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Imprimir etiquetas</p>
+                        <p className="text-[10px] text-ivory/45">Códigos de barras y góndola</p>
+                      </div>
+                    </button>
+                    {!isGastroSuppliesOnly && (
+                      <button
+                        type="button"
+                        onClick={() => { setToolsMenuOpen(false); handleToggleScaleConnection(); }}
+                        className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
+                      >
+                        <Scale className={`w-4 h-4 shrink-0 mt-0.5 ${scaleConnected ? 'text-emerald-400' : 'text-ivory/60'}`} />
+                        <div>
+                          <p className="text-xs font-bold text-ivory">
+                            {scaleConnected ? 'Desconectar balanza' : 'Conectar balanza USB'}
+                          </p>
+                          <p className="text-[10px] text-ivory/45">
+                            Balanzas teclado y EAN-13 siempre activas
+                          </p>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 2. Importar / Exportar (Listas de precios Excel/PDF, Planilla de costos, Importar, CSV) */}
               <div ref={ioMenuRef} className="relative">
                 <button
                   type="button"
-                  onClick={() => setIoMenuOpen((v) => !v)}
+                  onClick={() => { setIoMenuOpen((v) => !v); setToolsMenuOpen(false); }}
                   className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border transition-colors ${
                     ioMenuOpen
                       ? 'bg-gold/15 border-gold/40 text-gold'
@@ -663,13 +1081,36 @@ export default function InventoryPage() {
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform ${ioMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {ioMenuOpen && (
-                  <div className="absolute right-0 mt-1.5 w-56 rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40">
+                  <div className="absolute right-0 mt-1.5 w-64 rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
                     <button
                       type="button"
-                      onClick={() => {
-                        setIoMenuOpen(false);
-                        setImportModalOpen(true);
-                      }}
+                      onClick={() => { setIoMenuOpen(false); setExportListsOpen(true); }}
+                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
+                    >
+                      <Layers className="w-4 h-4 text-gold shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Exportar listas de precios</p>
+                        <p className="text-[10px] text-ivory/45">Márgenes configurables en Excel o PDF</p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setIoMenuOpen(false); handleDownloadCostSheet(); }}
+                      disabled={exportingCosts}
+                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors disabled:opacity-50"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">
+                          {exportingCosts ? 'Generando planilla...' : 'Planilla de costos (.xlsx)'}
+                        </p>
+                        <p className="text-[10px] text-ivory/45">Costos, márgenes y valorización total</p>
+                      </div>
+                    </button>
+                    <div className="my-1 border-t border-ivory/10" />
+                    <button
+                      type="button"
+                      onClick={() => { setIoMenuOpen(false); setImportModalOpen(true); }}
                       className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
                     >
                       <Upload className="w-4 h-4 text-gold shrink-0 mt-0.5" />
@@ -680,43 +1121,20 @@ export default function InventoryPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setIoMenuOpen(false);
-                        handleExport();
-                      }}
+                      onClick={() => { setIoMenuOpen(false); handleExport(); }}
                       className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
                     >
                       <Download className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                       <div>
-                        <p className="text-xs font-bold text-ivory">Exportar CSV</p>
-                        <p className="text-[10px] text-ivory/45">Descargar el inventario actual</p>
+                        <p className="text-xs font-bold text-ivory">Exportar CSV simple</p>
+                        <p className="text-[10px] text-ivory/45">Respaldo plano del inventario</p>
                       </div>
                     </button>
                   </div>
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setLabelsModalOpen(true)}
-                className="flex items-center gap-1.5 text-xs font-semibold text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/15 px-3 py-2 rounded-xl transition-colors"
-              >
-                <Tag className="w-3.5 h-3.5 text-gold" /> Etiquetas
-              </button>
-              <button
-                type="button"
-                onClick={() => setShrinkageModalOpen(true)}
-                className="flex items-center gap-1.5 text-xs font-semibold text-amber-300/90 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/25 px-3 py-2 rounded-xl transition-colors"
-              >
-                <AlertTriangle className="w-3.5 h-3.5" /> Mermas
-              </button>
-              <button
-                type="button"
-                onClick={() => { reloadCategories(); setCatModalOpen(true); }}
-                className="flex items-center gap-1.5 text-xs font-semibold text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/15 px-3 py-2 rounded-xl transition-colors"
-              >
-                <Tag className="w-3.5 h-3.5 text-gold" /> Categorías ({categories.length})
-              </button>
+              {/* 3. Acción principal */}
               <button
                 type="button"
                 onClick={openCreate}
@@ -729,55 +1147,41 @@ export default function InventoryPage() {
         </div>
       </div>
 
-      {/* Tabs: Productos de Venta vs Insumos Internos (oculto en Gastronomía, donde todo Inventario es solo Insumos) */}
-      {!isGastroSuppliesOnly && (
-        <div data-tour="inventory-tabs" className="flex flex-wrap items-center gap-2">
-          {[
-            { key: 'ALL' as const,      label: domainLabels.serviceCatalogMode ? 'Todos (Servicios + Productos)' : 'Todos los artículos', icon: Package },
-            { key: 'SALE' as const,     label: domainLabels.serviceCatalogMode ? 'Servicios y Venta al Público' : 'Productos de Venta',  icon: ShoppingBag },
-            { key: 'INTERNAL' as const, label: 'Insumos de Uso Interno / Mantenimiento', icon: Wrench },
-          ].map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => handleSupplyTab(key)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                supplyTab === key
-                  ? key === 'INTERNAL'
-                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                    : 'bg-gold/15 border-gold/40 text-gold'
-                  : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Filters */}
+      {/* Filters unificados en 1 barra + tira de categorías */}
       <div className="space-y-2.5">
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           <div className="relative flex-1 min-w-[220px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ivory/35 pointer-events-none" />
             <input
               value={search}
               onChange={(e) => handleSearch(e.target.value)}
-              placeholder="Buscar por nombre o SKU..."
-              className="w-full bg-navy-light border border-ivory/15 text-ivory placeholder-ivory/30 text-sm rounded-xl pl-10 pr-4 py-2.5 outline-none focus:border-gold/50 transition-colors"
+              placeholder="Buscar por nombre, SKU o código de barras..."
+              className="w-full bg-navy-light border border-ivory/15 text-ivory placeholder-ivory/30 text-sm rounded-xl pl-10 pr-4 py-2 outline-none focus:border-gold/50 transition-colors"
             />
           </div>
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setBulkOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 hover:border-gold/40 text-xs font-semibold text-ivory/80 hover:text-gold transition-colors shrink-0"
-              title="Subir o bajar precios por porcentaje (inflación)"
-            >
-              <Percent className="w-3.5 h-3.5 text-gold" />
-              Ajustar precios (%)
-            </button>
+          {!isGastroSuppliesOnly && (
+            <div data-tour="inventory-tabs" className="inline-flex rounded-xl bg-navy-light border border-ivory/15 p-0.5 shrink-0">
+              {[
+                { key: 'ALL' as const,      label: 'Todos' },
+                { key: 'SALE' as const,     label: 'Venta' },
+                { key: 'INTERNAL' as const, label: 'Insumos' },
+              ].map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleSupplyTab(key)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    supplyTab === key
+                      ? key === 'INTERNAL'
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : 'bg-gold text-navy'
+                      : 'text-ivory/55 hover:text-ivory'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
 
@@ -897,13 +1301,28 @@ export default function InventoryPage() {
                   </td>
                   <td className="px-4 py-3.5 font-semibold text-gold tabular-nums whitespace-nowrap">
                     {isGastroSuppliesOnly
-                      ? (p.costPrice ? fmt(parseFloat(p.costPrice)) : '—')
+                      ? (
+                        p.costPrice ? (
+                          <span>
+                            {fmt(parseFloat(p.costPrice))}
+                            {p.unit && p.unit !== 'u' && (
+                              <span className="text-[11px] font-medium text-ivory/45"> / {p.unit}</span>
+                            )}
+                          </span>
+                        ) : '—'
+                      )
                       : (
                         <div>
-                          <span>{fmt(parseFloat(p.price))}</span>
+                          <span>
+                            {fmt(parseFloat(p.price))}
+                            {p.unit && p.unit !== 'u' && (
+                              <span className="text-[11px] font-medium text-ivory/50"> / {p.unit}</span>
+                            )}
+                          </span>
                           {p.currency && p.currency !== 'ARS' && p.foreignPrice != null && (
                             <span className="block text-[10px] font-semibold text-emerald-400">
                               {p.currency} {Number(p.foreignPrice).toLocaleString('es-AR', { maximumFractionDigits: 2 })}
+                              {p.unit && p.unit !== 'u' ? ` / ${p.unit}` : ''}
                             </span>
                           )}
                         </div>
@@ -916,9 +1335,9 @@ export default function InventoryPage() {
                       </span>
                     ) : (
                       <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                        {p.stock <= LOW_STOCK && <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
-                        <span className={`font-semibold tabular-nums ${p.stock === 0 ? 'text-red-400' : p.stock <= LOW_STOCK ? 'text-amber-400' : 'text-green-400'}`}>
-                          {p.stock} u.
+                        {p.stock <= (p.minStock && p.minStock > 0 ? p.minStock : LOW_STOCK) && <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
+                        <span className={`font-semibold tabular-nums ${p.stock === 0 ? 'text-red-400' : p.stock <= (p.minStock && p.minStock > 0 ? p.minStock : LOW_STOCK) ? 'text-amber-400' : 'text-green-400'}`}>
+                          {formatStockWithUnit(p.stock, p.unit)}
                         </span>
                       </div>
                     )}
@@ -1000,6 +1419,16 @@ export default function InventoryPage() {
         />
       )}
 
+      {/* ── Exportador de Listas de Precios (Excel / PDF) ────────────── */}
+      {exportListsOpen && (
+        <ExportPriceListsModal
+          tenantName={tenant?.name ?? 'Mi Comercio'}
+          categories={categories}
+          priceLists={priceLists}
+          onClose={() => setExportListsOpen(false)}
+        />
+      )}
+
       {/* ── Modal create/edit (minimalista en pestañas) ──────────────── */}
       {modalOpen && (
         <ProductFormModal
@@ -1025,9 +1454,13 @@ export default function InventoryPage() {
           onOpenPriceLists={() => setPriceListsModalOpen(true)}
           onDelete={editTarget ? () => setDeleteTarget(editTarget) : undefined}
           onSave={handleSave}
-          onClose={() => setModalOpen(false)}
+          onClose={() => { setModalOpen(false); setScaleNotice(null); setAutoFocusName(false); }}
           saving={saving}
           formError={formError}
+          scaleNotice={scaleNotice}
+          autoFocusName={autoFocusName}
+          onReadScaleNow={handleReadScaleInsideModal}
+          readingScale={readingScale}
         />
       )}
 

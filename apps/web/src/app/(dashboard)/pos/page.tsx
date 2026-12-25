@@ -889,7 +889,7 @@ export default function POSPage() {
       setVariantModalProduct(product);
       return;
     }
-    if (tenant?.weighingScaleEnabled && product.sellByWeight) {
+    if (product.sellByWeight || (product.unit && product.unit !== 'u')) {
       setWeightModalProduct({ product });
       return;
     }
@@ -916,6 +916,18 @@ export default function POSPage() {
       prev
         .map((i) => (i.productId === productId ? applyWholesaleToCartItem({ ...i, qty: i.qty + delta }) : i))
         .filter((i) => i.qty > 0),
+    );
+  }, []);
+
+  const setItemQty = useCallback((productId: string, rawQty: number) => {
+    if (!Number.isFinite(rawQty)) return;
+    setCart((prev) =>
+      prev.map((i) => {
+        if (i.productId !== productId) return i;
+        const maxStock = Number.isFinite(i.stock) && i.stock > 0 ? i.stock : 999999;
+        const clamped = Math.min(maxStock, Math.max(1, Math.floor(rawQty)));
+        return applyWholesaleToCartItem({ ...i, qty: clamped });
+      }),
     );
   }, []);
 
@@ -2074,6 +2086,9 @@ export default function POSPage() {
                     <div className="flex items-end justify-between mb-3">
                       <span className="text-base font-extrabold text-gold tabular-nums">
                         {fmt(parseFloat(product.price))}
+                        {product.unit && product.unit !== 'u' && (
+                          <span className="text-[11px] font-semibold text-ivory/50"> /{product.unit}</span>
+                        )}
                       </span>
                       <span className={clsx(
                         'text-[10px] font-bold px-2 py-0.5 rounded-md border',
@@ -2715,9 +2730,24 @@ export default function POSPage() {
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
-                        <span className="w-6 text-center text-xs font-extrabold text-ivory tabular-nums">
-                          {item.qty}
-                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={item.stock}
+                          step={1}
+                          data-vk="numeric"
+                          aria-label={`Cantidad de ${item.name}`}
+                          value={item.qty}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onChange={(e) => {
+                            const v = parseInt(e.target.value, 10);
+                            if (Number.isFinite(v) && v >= 1) setItemQty(item.productId, v);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-10 text-center text-xs font-extrabold text-ivory bg-transparent focus:bg-white/10 rounded-md py-1 outline-none tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
                         <button
                           type="button"
                           onClick={() => updateQty(item.productId, 1)}
@@ -3294,9 +3324,24 @@ export default function POSPage() {
                         >
                           <Minus className="w-3 h-3" />
                         </button>
-                        <span className="w-7 text-center text-sm font-bold text-ivory tabular-nums">
-                          {item.qty}
-                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={item.stock}
+                          step={1}
+                          data-vk="numeric"
+                          aria-label={`Cantidad de ${item.name}`}
+                          value={item.qty}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onChange={(e) => {
+                            const v = parseInt(e.target.value, 10);
+                            if (Number.isFinite(v) && v >= 1) setItemQty(item.productId, v);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-10 text-center text-sm font-bold text-ivory bg-transparent focus:bg-white/10 rounded-md py-0.5 outline-none tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
                         <button
                           onClick={() => updateQty(item.productId, 1)}
                           disabled={item.qty >= item.stock}

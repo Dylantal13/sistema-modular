@@ -10,26 +10,52 @@ const router = Router();
 router.use(authenticate, tenantGuard);
 router.use(checkFeature('hasSuppliers'));
 
+const unitEnum = z.enum(['u', 'kg', 'g', 'lt', 'ml', 'm', 'cm']);
+
+const newProductInlineSchema = z.object({
+  name:             z.string().trim().min(1).max(160),
+  sku:              z.string().trim().max(60).optional(),
+  barcode:          z.string().trim().max(60).optional(),
+  categoryId:       z.string().cuid().nullable().optional(),
+  unit:             unitEnum.optional().default('u'),
+  salePrice:        z.number().nonnegative().optional(),
+  imageUrl:         z.string().max(4_000_000).nullable().optional(),
+  isInternalSupply: z.boolean().optional().default(false),
+});
+
 const itemSchema = z.object({
-  productId:  z.string().cuid(),
-  quantity:   z.number().int().positive(),
+  productId:  z.string().cuid().optional(),
+  newProduct: newProductInlineSchema.optional(),
+  quantity:   z.number().positive(),
+  unit:       unitEnum.optional(),
   unitCost:   z.number().nonnegative(),
+  lotNumber:  z.string().trim().max(60).optional(),
   expiryDate: z.string().optional(),
+  imageUrl:   z.string().max(4_000_000).nullable().optional(),
+}).refine((val) => Boolean(val.productId || val.newProduct), {
+  message: 'Cada ítem debe tener un producto existente o los datos de un producto nuevo.',
 });
 
 const purchaseSchema = z.object({
-  supplierId:      z.string().cuid(),
-  notes:           z.string().optional(),
-  items:           z.array(itemSchema).min(1),
-  updateCostPrice: z.boolean().default(true),
-  invoiceNumber:   z.string().trim().max(40).optional(),
-  invoiceType:     z.enum(['FA', 'FB', 'FC', 'TICKET', 'REMITO']).optional(),
-  netAmount:       z.number().nonnegative().optional(),
-  ivaAmount:       z.number().nonnegative().optional(),
-  paymentStatus:   z.enum(['PAID', 'PARTIAL', 'UNPAID']).optional().default('PAID'),
-  paidAmount:      z.number().nonnegative().optional(),
-  dueDate:         z.string().optional(),
+  supplierId:          z.string().cuid(),
+  purchaseDate:        z.string().optional(),
+  notes:               z.string().optional(),
+  items:               z.array(itemSchema).min(1),
+  updateCostPrice:     z.boolean().default(true),
+  extraCosts:          z.number().nonnegative().optional().default(0),
+  extraCostsNotes:     z.string().trim().max(240).optional(),
+  extraCostsSplitMode: z.enum(['PROPORTIONAL', 'PER_UNIT']).optional().default('PROPORTIONAL'),
+  invoiceNumber:       z.string().trim().max(40).optional(),
+  invoiceType:         z.enum(['FA', 'FB', 'FC', 'TICKET', 'REMITO']).optional(),
+  netAmount:           z.number().nonnegative().optional(),
+  ivaAmount:           z.number().nonnegative().optional(),
+  paymentStatus:       z.enum(['PAID', 'PARTIAL', 'UNPAID']).optional().default('PAID'),
+  paidAmount:          z.number().nonnegative().optional(),
+  dueDate:             z.string().optional(),
 });
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 // GET /api/purchases — Lista de órdenes de compra
 router.get('/', async (req: Request, res: Response) => {
@@ -40,9 +66,13 @@ router.get('/', async (req: Request, res: Response) => {
       include: {
         supplier: { select: { id: true, name: true } },
         user:     { select: { id: true, name: true } },
-        items:    { include: { product: { select: { id: true, name: true, sku: true } } } },
+        items:    {
+          include: {
+            product: { select: { id: true, name: true, sku: true, imageUrl: true, unit: true } },
+          },
+        },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }],
       take: 100,
     });
     res.json(purchases);
@@ -61,7 +91,11 @@ router.get('/:id', async (req: Request, res: Response) => {
       include: {
         supplier: true,
         user:     { select: { name: true } },
-        items:    { include: { product: { select: { id: true, name: true, sku: true } } } },
+        items:    {
+          include: {
+            product: { select: { id: true, name: true, sku: true, imageUrl: true, unit: true } },
+          },
+        },
       },
     });
     if (!purchase) { res.status(404).json({ error: 'Compra no encontrada' }); return; }
@@ -72,28 +106,41 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/purchases — Crear una orden de compra y actualizar stock + costPrice
+// POST /api/purchases — Crear una orden de compra, alta rápida de productos y actualizar stock + costo real prorrateado
 router.post('/', async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const {
-      supplierId, notes, items, updateCostPrice,
+      supplierId, purchaseDate, notes, items, updateCostPrice,
+      extraCosts, extraCostsNotes, extraCostsSplitMode,
       invoiceNumber, invoiceType, netAmount, ivaAmount,
       paymentStatus, paidAmount, dueDate,
     } = purchaseSchema.parse(req.body);
 
-    // Verify supplier belongs to tenant
     const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, tenantId } });
     if (!supplier) { res.status(404).json({ error: 'Proveedor no encontrado' }); return; }
 
-    // Verify all products belong to tenant
-    const productIds = items.map((i) => i.productId);
-    const products = await prisma.product.findMany({ where: { id: { in: productIds }, tenantId } });
-    if (products.length !== productIds.length) {
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { businessProfile: true },
+    });
+    const isGastroTenant = tenant?.businessProfile === 'GASTRONOMY';
+
+    // Verificar productos existentes pertenecientes al tenant
+    const existingIds = Array.from(new Set(items.map((i) => i.productId).filter((id): id is string => Boolean(id))));
+    const existingProducts = existingIds.length > 0
+      ? await prisma.product.findMany({ where: { id: { in: existingIds }, tenantId } })
+      : [];
+    if (existingProducts.length !== existingIds.length) {
       res.status(400).json({ error: 'Uno o más productos no encontrados' }); return;
     }
+    const existingMap = new Map(existingProducts.map((p) => [p.id, p]));
 
-    const total = items.reduce((sum, i) => sum + i.quantity * i.unitCost, 0);
+    const itemsSubtotal = items.reduce((sum, i) => sum + i.quantity * i.unitCost, 0);
+    const totalQty = items.reduce((sum, i) => sum + i.quantity, 0);
+    const resolvedExtraCosts = round2(extraCosts ?? 0);
+    const total = round2(itemsSubtotal + resolvedExtraCosts);
+
     const resolvedPaid = paymentStatus === 'PAID'
       ? total
       : paymentStatus === 'UNPAID'
@@ -101,14 +148,111 @@ router.post('/', async (req: Request, res: Response) => {
         : Math.min(total, Math.max(0, paidAmount ?? 0));
     const resolvedStatus = resolvedPaid >= total - 0.01 ? 'PAID' : resolvedPaid > 0 ? 'PARTIAL' : 'UNPAID';
 
-    // Transaction: create purchase + update stock (and optionally costPrice)
+    const resolvedPurchaseDate = purchaseDate ? new Date(purchaseDate) : new Date();
+    if (Number.isNaN(resolvedPurchaseDate.getTime())) {
+      res.status(400).json({ error: 'Fecha de compra inválida' }); return;
+    }
+
+    // Calcular costo real unitario (landed cost) prorrateando extraCosts
+    const computedItems = items.map((i) => {
+      const qty = round3(i.quantity);
+      const baseCost = round2(i.unitCost);
+      const sub = round2(qty * baseCost);
+      let effectiveCost = baseCost;
+      if (resolvedExtraCosts > 0 && qty > 0) {
+        if (extraCostsSplitMode === 'PROPORTIONAL' && itemsSubtotal > 0) {
+          const extraForLine = resolvedExtraCosts * (sub / itemsSubtotal);
+          effectiveCost = round2(baseCost + extraForLine / qty);
+        } else if (totalQty > 0) {
+          effectiveCost = round2(baseCost + resolvedExtraCosts / totalQty);
+        }
+      }
+      return { raw: i, qty, baseCost, sub, effectiveCost };
+    });
+
     const purchase = await prisma.$transaction(async (tx) => {
+      const resolvedRows: Array<{
+        productId: string;
+        qty: number;
+        unit: string;
+        baseCost: number;
+        effectiveCost: number;
+        sub: number;
+        lotNumber: string | null;
+        expiryDate: Date | null;
+      }> = [];
+
+      const updatedProductIds: string[] = [];
+
+      for (const entry of computedItems) {
+        const { raw, qty, baseCost, sub, effectiveCost } = entry;
+        let productId = raw.productId;
+        let unit: string = raw.unit ?? 'u';
+
+        if (!productId && raw.newProduct) {
+          const np = raw.newProduct;
+          unit = np.unit || raw.unit || 'u';
+          const isFractional = unit !== 'u';
+          const createdProd = await tx.product.create({
+            data: {
+              tenantId,
+              scope: 'INVENTORY',
+              name: np.name,
+              sku: np.sku || null,
+              barcode: np.barcode || null,
+              categoryId: np.categoryId || null,
+              unit,
+              sellByWeight: isFractional,
+              price: np.salePrice !== undefined ? round2(np.salePrice) : effectiveCost,
+              costPrice: effectiveCost,
+              stock: qty,
+              minStock: 0,
+              defaultSupplierId: supplierId,
+              imageUrl: np.imageUrl ?? raw.imageUrl ?? null,
+              isInternalSupply: isGastroTenant ? true : Boolean(np.isInternalSupply),
+            },
+          });
+          productId = createdProd.id;
+          updatedProductIds.push(productId);
+        } else if (productId) {
+          const prev = existingMap.get(productId);
+          unit = raw.unit || prev?.unit || 'u';
+          const isFractional = unit !== 'u';
+          await tx.product.update({
+            where: { id: productId },
+            data: {
+              stock: { increment: qty },
+              ...(updateCostPrice ? { costPrice: effectiveCost } : {}),
+              ...(raw.unit && raw.unit !== prev?.unit ? { unit, sellByWeight: isFractional } : {}),
+              ...(raw.imageUrl !== undefined && raw.imageUrl ? { imageUrl: raw.imageUrl } : {}),
+              ...(!prev?.defaultSupplierId ? { defaultSupplierId: supplierId } : {}),
+            },
+          });
+          updatedProductIds.push(productId);
+        }
+
+        resolvedRows.push({
+          productId: productId!,
+          qty,
+          unit,
+          baseCost,
+          effectiveCost,
+          sub,
+          lotNumber: raw.lotNumber?.trim() || null,
+          expiryDate: raw.expiryDate ? new Date(raw.expiryDate) : null,
+        });
+      }
+
       const p = await tx.purchase.create({
         data: {
           tenantId,
           supplierId,
           userId,
           total,
+          purchaseDate: resolvedPurchaseDate,
+          extraCosts: resolvedExtraCosts,
+          extraCostsNotes: extraCostsNotes?.trim() || null,
+          extraCostsSplitMode,
           invoiceNumber: invoiceNumber || null,
           invoiceType:   invoiceType || null,
           netAmount:     netAmount ?? null,
@@ -118,43 +262,32 @@ router.post('/', async (req: Request, res: Response) => {
           dueDate:       dueDate ? new Date(dueDate) : null,
           notes,
           items: {
-            create: items.map((i) => ({
-              productId:        i.productId,
-              quantity:         i.quantity,
-              unitCost:         i.unitCost,
-              subtotal:         i.quantity * i.unitCost,
-              expiryDate:       i.expiryDate ? new Date(i.expiryDate) : null,
-              remainingQuantity: i.quantity,
+            create: resolvedRows.map((r) => ({
+              productId:         r.productId,
+              quantity:          r.qty,
+              unit:              r.unit,
+              unitCost:          r.baseCost,
+              effectiveUnitCost: r.effectiveCost,
+              subtotal:          r.sub,
+              lotNumber:         r.lotNumber,
+              expiryDate:        r.expiryDate,
+              remainingQuantity: r.qty,
             })),
           },
         },
         include: {
           supplier: { select: { name: true } },
           user:     { select: { name: true } },
-          items:    { include: { product: { select: { id: true, name: true } } } },
+          items:    {
+            include: {
+              product: { select: { id: true, name: true, sku: true, imageUrl: true, unit: true } },
+            },
+          },
         },
       });
 
-      // Update stock and optionally costPrice for each product
-      await Promise.all(
-        items.map((i) =>
-          tx.product.update({
-            where: { id: i.productId },
-            data: {
-              stock: { increment: i.quantity },
-              ...(updateCostPrice ? { costPrice: i.unitCost } : {}),
-            },
-          }),
-        ),
-      );
-
-      // Si cambió el costo de insumos, recalcular automáticamente el costo real de los platos con receta
-      if (updateCostPrice) {
-        await recalculateRecipeCostsForIngredientsTx(
-          tx,
-          tenantId,
-          items.map((i) => i.productId),
-        );
+      if (updateCostPrice && updatedProductIds.length > 0) {
+        await recalculateRecipeCostsForIngredientsTx(tx, tenantId, updatedProductIds);
       }
 
       return p;
@@ -162,14 +295,26 @@ router.post('/', async (req: Request, res: Response) => {
 
     await prisma.auditLog.create({
       data: {
-        tenantId, userId, action: 'CREATE', entity: 'Purchase', entityId: purchase.id,
-        newValues: { supplierId, total, itemCount: items.length } as object,
+        tenantId,
+        userId,
+        action:   'CREATE',
+        entity:   'Purchase',
+        entityId: purchase.id,
+        newValues: {
+          supplierId,
+          total,
+          extraCosts: resolvedExtraCosts,
+          extraCostsSplitMode,
+          itemsCount: items.length,
+        },
       },
     });
 
     res.status(201).json(purchase);
   } catch (err: unknown) {
-    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return;
+    }
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });
   }

@@ -1,26 +1,78 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ShoppingBag, Plus, ChevronDown, ChevronUp, X, Check,
-  Trash2, Package,
+  Trash2, Package, Camera, Truck, Calendar, Layers,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { compressImageFile } from '@/lib/image-compress';
+import { PRODUCT_UNIT_OPTIONS, formatStockWithUnit, type BaseWeightUnit } from '@/lib/weight-display';
+import { ACTION_BTN } from '@/lib/color-system';
 
 interface Supplier { id: string; name: string; }
-interface Product  { id: string; name: string; sku: string | null; price: string; costPrice: string | null; category: { name: string }; }
-interface PurchaseItemInput { productId: string; name: string; quantity: number; unitCost: number; }
-interface PurchaseItem { id: string; quantity: number; unitCost: string; subtotal: string; product: { name: string; sku: string | null }; }
+interface Category { id: string; name: string; }
+interface Product {
+  id: string;
+  name: string;
+  sku: string | null;
+  price: string;
+  costPrice: string | null;
+  unit?: string;
+  imageUrl?: string | null;
+  category: { id: string; name: string } | null;
+}
+
+interface PurchaseItemDraft {
+  key: string;
+  isNew: boolean;
+  productId?: string;
+  name: string;
+  sku: string;
+  categoryId: string;
+  unit: BaseWeightUnit;
+  quantity: string;
+  unitCost: string;
+  salePrice: string;
+  lotNumber: string;
+  expiryDate: string;
+  imageUrl: string;
+}
+
+interface PurchaseItem {
+  id: string;
+  quantity: number;
+  unit?: string;
+  unitCost: string;
+  effectiveUnitCost?: string | null;
+  subtotal: string;
+  lotNumber?: string | null;
+  expiryDate?: string | null;
+  product: { name: string; sku: string | null; imageUrl?: string | null; unit?: string };
+}
+
 interface Purchase {
-  id: string; total: string; notes: string | null; createdAt: string;
-  supplier: { name: string }; user: { name: string };
+  id: string;
+  total: string;
+  purchaseDate?: string;
+  extraCosts?: string | number;
+  extraCostsNotes?: string | null;
+  extraCostsSplitMode?: string;
+  invoiceType?: string | null;
+  invoiceNumber?: string | null;
+  notes: string | null;
+  createdAt: string;
+  supplier: { name: string };
+  user: { name: string };
   items: PurchaseItem[];
 }
 
 const fmt = (n: number | string) =>
-  `$${Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `$${Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const todayIso = () => new Date().toISOString().slice(0, 10);
 
 export default function ComprasPage() {
   const { subscription } = useAuth();
@@ -28,35 +80,42 @@ export default function ComprasPage() {
   const [purchases,  setPurchases]  = useState<Purchase[]>([]);
   const [suppliers,  setSuppliers]  = useState<Supplier[]>([]);
   const [products,   setProducts]   = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading,  setIsLoading]  = useState(true);
   const [expanded,   setExpanded]   = useState<string | null>(null);
 
   // ── New purchase modal ────────────────────────────────────────────────────
-  const [modal,        setModal]        = useState(false);
-  const [supplierId,   setSupplierId]   = useState('');
-  const [notes,        setNotes]        = useState('');
-  const [items,        setItems]        = useState<PurchaseItemInput[]>([]);
-  const [updateCost,   setUpdateCost]   = useState(true);
-  const [invoiceType, setInvoiceType]     = useState<'FA' | 'FB' | 'FC' | 'REMITO'>('FA');
-  const [invoiceNumber, setInvoiceNumber] = useState('');
-  const [paymentStatus, setPaymentStatus] = useState<'PAID' | 'PARTIAL' | 'UNPAID'>('PAID');
-  const [paidAmount, setPaidAmount]       = useState('');
-  const [dueDate, setDueDate]             = useState('');
-  const [saving,       setSaving]       = useState(false);
-  const [formError,    setFormError]    = useState<string | null>(null);
-  const [productSearch, setProductSearch] = useState('');
+  const [modal,               setModal]               = useState(false);
+  const [supplierId,          setSupplierId]          = useState('');
+  const [purchaseDate,        setPurchaseDate]        = useState(todayIso());
+  const [notes,               setNotes]               = useState('');
+  const [items,               setItems]               = useState<PurchaseItemDraft[]>([]);
+  const [updateCost,          setUpdateCost]          = useState(true);
+  const [extraCosts,          setExtraCosts]          = useState('');
+  const [extraCostsNotes,     setExtraCostsNotes]     = useState('');
+  const [extraCostsSplitMode, setExtraCostsSplitMode] = useState<'PROPORTIONAL' | 'PER_UNIT'>('PROPORTIONAL');
+  const [invoiceType,         setInvoiceType]         = useState<'FA' | 'FB' | 'FC' | 'REMITO'>('FA');
+  const [invoiceNumber,       setInvoiceNumber]       = useState('');
+  const [paymentStatus,       setPaymentStatus]       = useState<'PAID' | 'PARTIAL' | 'UNPAID'>('PAID');
+  const [paidAmount,          setPaidAmount]          = useState('');
+  const [dueDate,             setDueDate]             = useState('');
+  const [saving,              setSaving]              = useState(false);
+  const [formError,           setFormError]           = useState<string | null>(null);
+  const [productSearch,       setProductSearch]       = useState('');
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setIsLoading(true);
     try {
-      const [pRes, sRes, prRes] = await Promise.all([
+      const [pRes, sRes, prRes, cRes] = await Promise.all([
         api.get<Purchase[]>('/purchases'),
         api.get<Supplier[]>('/suppliers'),
         api.get<Product[]>('/products'),
+        api.get<Category[]>('/categories').catch(() => ({ data: [] })),
       ]);
-      setPurchases(pRes.data);
-      setSuppliers(sRes.data);
-      setProducts(prRes.data);
+      setPurchases(Array.isArray(pRes.data) ? pRes.data : []);
+      setSuppliers(Array.isArray(sRes.data) ? sRes.data : []);
+      setProducts(Array.isArray(prRes.data) ? prRes.data : []);
+      setCategories(Array.isArray(cRes.data) ? cRes.data : []);
     } catch {
       toast.error('No se pudieron cargar las compras');
     } finally { setIsLoading(false); }
@@ -66,40 +125,171 @@ export default function ComprasPage() {
 
   const openModal = () => {
     setSupplierId(suppliers[0]?.id ?? '');
-    setNotes(''); setItems([]); setFormError(null); setProductSearch('');
-    setInvoiceNumber(''); setPaymentStatus('PAID'); setPaidAmount(''); setDueDate('');
+    setPurchaseDate(todayIso());
+    setNotes('');
+    setItems([]);
+    setExtraCosts('');
+    setExtraCostsNotes('');
+    setExtraCostsSplitMode('PROPORTIONAL');
+    setFormError(null);
+    setProductSearch('');
+    setInvoiceNumber('');
+    setPaymentStatus('PAID');
+    setPaidAmount('');
+    setDueDate('');
     setModal(true);
   };
 
-  const addItem = (p: Product) => {
-    if (items.find((i) => i.productId === p.id)) return;
-    setItems((prev) => [...prev, {
-      productId: p.id,
-      name:      p.name,
-      quantity:  1,
-      unitCost:  p.costPrice ? parseFloat(p.costPrice) : parseFloat(p.price),
-    }]);
+  const addExistingItem = (p: Product) => {
+    if (items.some((i) => !i.isNew && i.productId === p.id)) return;
+    setItems((prev) => [
+      ...prev,
+      {
+        key: `ex_${p.id}`,
+        isNew: false,
+        productId: p.id,
+        name: p.name,
+        sku: p.sku ?? '',
+        categoryId: p.category?.id ?? '',
+        unit: ((p.unit || 'u') as BaseWeightUnit),
+        quantity: '1',
+        unitCost: p.costPrice ? String(parseFloat(p.costPrice)) : String(parseFloat(p.price)),
+        salePrice: String(parseFloat(p.price)),
+        lotNumber: '',
+        expiryDate: '',
+        imageUrl: p.imageUrl ?? '',
+      },
+    ]);
     setProductSearch('');
   };
 
-  const updateItem = (idx: number, field: 'quantity' | 'unitCost', val: number) =>
-    setItems((prev) => prev.map((it, i) => i === idx ? { ...it, [field]: val } : it));
+  const addNewProductItem = () => {
+    setItems((prev) => [
+      ...prev,
+      {
+        key: `new_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        isNew: true,
+        name: productSearch.trim(),
+        sku: '',
+        categoryId: categories[0]?.id ?? '',
+        unit: 'u',
+        quantity: '1',
+        unitCost: '',
+        salePrice: '',
+        lotNumber: '',
+        expiryDate: '',
+        imageUrl: '',
+      },
+    ]);
+    setProductSearch('');
+  };
+
+  const updateItemField = <K extends keyof PurchaseItemDraft>(idx: number, field: K, val: PurchaseItemDraft[K]) =>
+    setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, [field]: val } : it)));
 
   const removeItem = (idx: number) =>
     setItems((prev) => prev.filter((_, i) => i !== idx));
 
-  const total = items.reduce((s, i) => s + i.quantity * i.unitCost, 0);
+  const handleItemPhoto = async (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, { maxWidth: 800, maxHeight: 800, quality: 0.82 });
+      updateItemField(idx, 'imageUrl', dataUrl);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo procesar la foto');
+    }
+  };
+
+  // Cálculo en vivo de subtotales y costo real unitario con prorrateo de costos extra
+  const { itemsSubtotal, extraCostsNum, grandTotal, effectiveCostsByKey } = useMemo(() => {
+    let sub = 0;
+    let totalQty = 0;
+    for (const it of items) {
+      const q = parseFloat(it.quantity) || 0;
+      const c = parseFloat(it.unitCost) || 0;
+      sub += q * c;
+      totalQty += q;
+    }
+    const extra = Math.max(0, parseFloat(extraCosts) || 0);
+    const map: Record<string, number> = {};
+    for (const it of items) {
+      const q = parseFloat(it.quantity) || 0;
+      const c = parseFloat(it.unitCost) || 0;
+      let eff = c;
+      if (extra > 0 && q > 0) {
+        if (extraCostsSplitMode === 'PROPORTIONAL' && sub > 0) {
+          const share = (q * c) / sub;
+          eff = Math.round((c + (extra * share) / q) * 100) / 100;
+        } else if (totalQty > 0) {
+          eff = Math.round((c + extra / totalQty) * 100) / 100;
+        }
+      }
+      map[it.key] = eff;
+    }
+    return {
+      itemsSubtotal: Math.round(sub * 100) / 100,
+      extraCostsNum: Math.round(extra * 100) / 100,
+      grandTotal: Math.round((sub + extra) * 100) / 100,
+      effectiveCostsByKey: map,
+    };
+  }, [items, extraCosts, extraCostsSplitMode]);
 
   const handleSubmit = async () => {
     if (!supplierId || items.length === 0) {
-      setFormError('Seleccioná un proveedor y agregá al menos un producto.'); return;
+      setFormError('Seleccioná un proveedor y agregá al menos un producto.');
+      return;
     }
-    setSaving(true); setFormError(null);
+    for (const it of items) {
+      const q = parseFloat(it.quantity);
+      const c = parseFloat(it.unitCost);
+      if (it.isNew && !it.name.trim()) {
+        setFormError('Completá el nombre de todos los productos nuevos.');
+        return;
+      }
+      if (!Number.isFinite(q) || q <= 0) {
+        setFormError(`Indicá una cantidad mayor a 0 para "${it.name || 'el producto'}".`);
+        return;
+      }
+      if (!Number.isFinite(c) || c < 0) {
+        setFormError(`Indicá un costo válido para "${it.name || 'el producto'}".`);
+        return;
+      }
+    }
+
+    setSaving(true);
+    setFormError(null);
     try {
       await api.post('/purchases', {
         supplierId,
-        notes: notes || undefined,
-        items: items.map((i) => ({ productId: i.productId, quantity: i.quantity, unitCost: i.unitCost })),
+        purchaseDate: purchaseDate ? new Date(`${purchaseDate}T12:00:00`).toISOString() : undefined,
+        notes: notes.trim() || undefined,
+        extraCosts: extraCostsNum,
+        extraCostsNotes: extraCostsNotes.trim() || undefined,
+        extraCostsSplitMode,
+        items: items.map((i) => ({
+          ...(i.isNew
+            ? {
+                newProduct: {
+                  name: i.name.trim(),
+                  sku: i.sku.trim() || undefined,
+                  categoryId: i.categoryId || null,
+                  unit: i.unit,
+                  salePrice: i.salePrice.trim() !== '' ? (parseFloat(i.salePrice) || 0) : undefined,
+                  imageUrl: i.imageUrl || null,
+                },
+              }
+            : {
+                productId: i.productId,
+                imageUrl: i.imageUrl || undefined,
+              }),
+          unit: i.unit,
+          quantity: parseFloat(i.quantity),
+          unitCost: parseFloat(i.unitCost),
+          lotNumber: i.lotNumber.trim() || undefined,
+          expiryDate: i.expiryDate ? new Date(`${i.expiryDate}T12:00:00`).toISOString() : undefined,
+        })),
         updateCostPrice: updateCost,
         invoiceType,
         invoiceNumber: invoiceNumber.trim() || undefined,
@@ -108,17 +298,22 @@ export default function ComprasPage() {
         dueDate: paymentStatus !== 'PAID' && dueDate ? dueDate : undefined,
       });
       setModal(false);
-      toast.success('Compra registrada correctamente');
+      toast.success('Compra registrada y stock/costos actualizados en Inventario');
       load();
     } catch (err: unknown) {
-      setFormError((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al registrar compra.');
-    } finally { setSaving(false); }
+      setFormError(
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        'Error al registrar compra.',
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   const filteredProducts = products.filter((p) =>
     (p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
      p.sku?.toLowerCase().includes(productSearch.toLowerCase())) &&
-    !items.find((i) => i.productId === p.id)
+    !items.some((i) => !i.isNew && i.productId === p.id)
   ).slice(0, 8);
 
   if (!subscription?.hasSuppliers) {
@@ -133,29 +328,32 @@ export default function ComprasPage() {
   }
 
   const fmtDate = (d: string) =>
-    new Date(d).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+    new Date(d).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
   return (
-    <div className="h-full flex flex-col p-6 gap-6">
-
+    <div className="h-full flex flex-col p-4 sm:p-6 gap-5">
       {/* ── Header ── */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-gold/10 border border-gold/20 rounded-2xl flex items-center justify-center">
+          <div className="w-10 h-10 bg-gold/10 border border-gold/20 rounded-2xl flex items-center justify-center shrink-0">
             <ShoppingBag className="w-5 h-5 text-gold" />
           </div>
           <div>
             <h2 className="text-lg font-bold text-ivory">Compras</h2>
-            <p className="text-xs text-ivory/40">{purchases.length} órdenes registradas</p>
+            <p className="text-xs text-ivory/45">{purchases.length} órdenes registradas · Actualizan stock y costo real en Inventario</p>
           </div>
         </div>
-        <button onClick={openModal} className="flex items-center gap-2 bg-gold hover:bg-gold-light text-navy text-sm font-bold px-4 py-2 rounded-xl transition-colors shadow-lg shadow-gold/20">
+        <button
+          type="button"
+          onClick={openModal}
+          className={`flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-xl transition-colors ${ACTION_BTN.primary}`}
+        >
           <Plus className="w-4 h-4" /> Nueva Compra
         </button>
       </div>
 
       {/* ── List ── */}
-      <div className="flex-1 overflow-y-auto space-y-2">
+      <div className="flex-1 overflow-y-auto space-y-2.5">
         {isLoading ? (
           <div className="flex items-center justify-center h-48">
             <div className="w-6 h-6 border-2 border-gold/30 border-t-gold rounded-full animate-spin" />
@@ -164,259 +362,568 @@ export default function ComprasPage() {
           <div className="flex flex-col items-center justify-center h-48 gap-3 text-ivory/25">
             <ShoppingBag className="w-10 h-10" />
             <p className="text-sm">No hay compras registradas</p>
-            <button onClick={openModal} className="text-xs text-gold hover:underline">Registrar primera compra</button>
+            <button type="button" onClick={openModal} className="text-xs text-gold hover:underline">
+              Registrar primera compra
+            </button>
           </div>
         ) : (
-          purchases.map((p) => (
-            <div key={p.id} className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-              <button
-                className="w-full flex items-center justify-between px-5 py-4 hover:bg-white/3 transition-colors"
-                onClick={() => setExpanded(expanded === p.id ? null : p.id)}
-              >
-                <div className="flex items-center gap-4 text-left">
-                  <div className="w-8 h-8 bg-gold/10 rounded-xl flex items-center justify-center flex-shrink-0">
-                    <ShoppingBag className="w-4 h-4 text-gold" />
+          purchases.map((p) => {
+            const extraVal = Number(p.extraCosts ?? 0);
+            const displayDate = p.purchaseDate || p.createdAt;
+            return (
+              <div key={p.id} className="bg-navy-light border border-ivory/10 rounded-2xl overflow-hidden">
+                <button
+                  type="button"
+                  className="w-full flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-white/[0.025] transition-colors"
+                  onClick={() => setExpanded(expanded === p.id ? null : p.id)}
+                >
+                  <div className="flex items-center gap-3.5 text-left min-w-0">
+                    <div className="w-8 h-8 bg-gold/10 rounded-xl flex items-center justify-center shrink-0">
+                      <ShoppingBag className="w-4 h-4 text-gold" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-ivory truncate">{p.supplier.name}</p>
+                      <p className="text-xs text-ivory/45 flex items-center gap-1.5 flex-wrap">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="w-3 h-3 text-ivory/35" />
+                          {fmtDate(displayDate)}
+                        </span>
+                        <span>·</span>
+                        <span>{p.user.name}</span>
+                        {p.invoiceNumber && <span>· {p.invoiceType || 'Comp.'} {p.invoiceNumber}</span>}
+                      </p>
+                    </div>
+                    <div className="hidden sm:flex items-center gap-2 ml-2">
+                      <span className="text-[11px] bg-white/5 border border-ivory/10 text-ivory/65 px-2 py-0.5 rounded-lg">
+                        {p.items.length} producto{p.items.length !== 1 ? 's' : ''}
+                      </span>
+                      {extraVal > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[11px] bg-sky-500/12 border border-sky-500/30 text-sky-300 px-2 py-0.5 rounded-lg">
+                          <Truck className="w-3 h-3" /> +{fmt(extraVal)}
+                        </span>
+                      )}
+                      {p.notes && <span className="text-xs text-ivory/35 italic truncate max-w-48">{p.notes}</span>}
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-sm font-semibold text-ivory">{p.supplier.name}</p>
-                    <p className="text-xs text-ivory/40">{fmtDate(p.createdAt)} · {p.user.name}</p>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="text-base font-bold text-gold tabular-nums">{fmt(p.total)}</span>
+                    {expanded === p.id ? <ChevronUp className="w-4 h-4 text-ivory/40" /> : <ChevronDown className="w-4 h-4 text-ivory/40" />}
                   </div>
-                  <div className="flex gap-3 ml-4">
-                    <span className="text-xs bg-white/5 text-ivory/50 px-2 py-0.5 rounded-lg">{p.items.length} producto{p.items.length !== 1 ? 's' : ''}</span>
-                    {p.notes && <span className="text-xs text-ivory/30 italic truncate max-w-48">{p.notes}</span>}
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-base font-bold text-gold tabular-nums">{fmt(p.total)}</span>
-                  {expanded === p.id ? <ChevronUp className="w-4 h-4 text-ivory/30" /> : <ChevronDown className="w-4 h-4 text-ivory/30" />}
-                </div>
-              </button>
+                </button>
 
-              {expanded === p.id && (
-                <div className="border-t border-gold/10 px-5 py-3">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="text-xs text-ivory/30 uppercase">
-                        <th className="text-left py-2">Producto</th>
-                        <th className="text-center py-2">Cantidad</th>
-                        <th className="text-right py-2">Costo unitario</th>
-                        <th className="text-right py-2">Subtotal</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gold/5">
-                      {p.items.map((it) => (
-                        <tr key={it.id}>
-                          <td className="py-2">
-                            <div>
-                              <p className="text-ivory">{it.product.name}</p>
-                              {it.product.sku && <p className="text-xs text-ivory/30 font-mono">{it.product.sku}</p>}
-                            </div>
-                          </td>
-                          <td className="py-2 text-center text-ivory/70">{it.quantity}</td>
-                          <td className="py-2 text-right text-ivory/70 tabular-nums">{fmt(it.unitCost)}</td>
-                          <td className="py-2 text-right font-semibold text-ivory tabular-nums">{fmt(it.subtotal)}</td>
+                {expanded === p.id && (
+                  <div className="border-t border-ivory/10 px-4 sm:px-5 py-3 overflow-x-auto">
+                    {extraVal > 0 && (
+                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-sky-500/10 border border-sky-500/25 rounded-xl px-3 py-2 text-sky-200">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Truck className="w-3.5 h-3.5 text-sky-400" />
+                          Costos extra: <strong>{fmt(extraVal)}</strong>
+                          {p.extraCostsNotes ? ` (${p.extraCostsNotes})` : ''}
+                        </span>
+                        <span className="text-[11px] text-sky-300/75">
+                          Prorrateo: {p.extraCostsSplitMode === 'PER_UNIT' ? 'por cantidad' : 'proporcional al monto'}
+                        </span>
+                      </div>
+                    )}
+                    <table className="w-full text-xs sm:text-sm min-w-[540px]">
+                      <thead>
+                        <tr className="text-[11px] text-ivory/40 uppercase border-b border-ivory/10">
+                          <th className="text-left py-2">Producto</th>
+                          <th className="text-center py-2">Cantidad</th>
+                          <th className="text-left py-2">Lote / Vto.</th>
+                          <th className="text-right py-2">Costo base</th>
+                          {extraVal > 0 && <th className="text-right py-2">Costo real</th>}
+                          <th className="text-right py-2">Subtotal</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          ))
+                      </thead>
+                      <tbody className="divide-y divide-ivory/5">
+                        {p.items.map((it) => {
+                          const u = it.unit || it.product.unit || 'u';
+                          return (
+                            <tr key={it.id}>
+                              <td className="py-2.5">
+                                <div className="flex items-center gap-2.5">
+                                  {it.product.imageUrl ? (
+                                    <img src={it.product.imageUrl} alt={it.product.name} className="w-8 h-8 rounded-lg object-cover border border-ivory/15 shrink-0" />
+                                  ) : (
+                                    <div className="w-8 h-8 rounded-lg bg-white/5 border border-ivory/10 flex items-center justify-center shrink-0">
+                                      <Package className="w-3.5 h-3.5 text-ivory/30" />
+                                    </div>
+                                  )}
+                                  <div>
+                                    <p className="text-ivory font-medium">{it.product.name}</p>
+                                    {it.product.sku && <p className="text-[10px] text-ivory/35 font-mono">{it.product.sku}</p>}
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-2.5 text-center text-ivory/75 tabular-nums whitespace-nowrap">
+                                {formatStockWithUnit(it.quantity, u)}
+                              </td>
+                              <td className="py-2.5 text-xs text-ivory/55 whitespace-nowrap">
+                                {it.lotNumber && <span className="font-mono text-ivory/75">Lote {it.lotNumber}</span>}
+                                {it.lotNumber && it.expiryDate && ' · '}
+                                {it.expiryDate && <span>Vto. {fmtDate(it.expiryDate)}</span>}
+                                {!it.lotNumber && !it.expiryDate && <span className="text-ivory/25">—</span>}
+                              </td>
+                              <td className="py-2.5 text-right text-ivory/70 tabular-nums whitespace-nowrap">
+                                {fmt(it.unitCost)}{u !== 'u' ? ` /${u}` : ''}
+                              </td>
+                              {extraVal > 0 && (
+                                <td className="py-2.5 text-right font-semibold text-emerald-400 tabular-nums whitespace-nowrap">
+                                  {fmt(it.effectiveUnitCost ?? it.unitCost)}{u !== 'u' ? ` /${u}` : ''}
+                                </td>
+                              )}
+                              <td className="py-2.5 text-right font-semibold text-ivory tabular-nums whitespace-nowrap">
+                                {fmt(it.subtotal)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
 
       {/* ── New purchase modal ── */}
       {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-navy border border-gold/20 rounded-3xl shadow-2xl w-full max-w-2xl p-6 space-y-5 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-ivory">Nueva Orden de Compra</h3>
-              <button onClick={() => setModal(false)} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl"><X className="w-4 h-4" /></button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm">
+          <div className="bg-navy border border-ivory/15 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[93vh] flex flex-col overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-5 py-4 border-b border-ivory/10 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-ivory">Nueva Orden de Compra</h3>
+                <p className="text-xs text-ivory/45 mt-0.5">
+                  Cargá varios productos (existentes o nuevos), fotos, lotes y costos extra de envío.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModal(false)}
+                className="p-1.5 text-ivory/40 hover:text-ivory hover:bg-white/5 rounded-xl"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            {/* Supplier + Notes */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-ivory/50 mb-1">Proveedor *</label>
-                <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory text-sm rounded-xl px-4 py-2.5 outline-none">
-                  {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-ivory/50 mb-1">Notas</label>
-                <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Observaciones opcionales..."
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none" />
-              </div>
-            </div>
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+              {/* Fila 1: Proveedor + Fecha de compra + Comprobante */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-ivory/55 mb-1">Proveedor *</label>
+                  <select
+                    value={supplierId}
+                    onChange={(e) => setSupplierId(e.target.value)}
+                    className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2.5 outline-none"
+                  >
+                    {suppliers.length === 0 && <option value="">Creá un proveedor primero</option>}
+                    {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
 
-            {/* Product search */}
-            <div>
-              <label className="block text-xs text-ivory/50 mb-1">Agregar productos</label>
-              <div className="relative">
-                <input
-                  value={productSearch}
-                  onChange={(e) => setProductSearch(e.target.value)}
-                  placeholder="Buscar por nombre o SKU..."
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none"
-                />
-                {productSearch && filteredProducts.length > 0 && (
-                  <div className="absolute z-10 top-full mt-1 w-full bg-navy-muted border border-gold/20 rounded-xl overflow-hidden shadow-xl max-h-48 overflow-y-auto">
-                    {filteredProducts.map((p) => (
-                      <button key={p.id} onClick={() => addItem(p)}
-                        className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-white/5 transition-colors text-left">
-                        <div>
-                          <p className="text-sm text-ivory">{p.name}</p>
-                          <p className="text-xs text-ivory/40">{p.category?.name ?? 'Sin categoría'}{p.sku ? ` · ${p.sku}` : ''}</p>
-                        </div>
-                        <span className="text-xs text-gold tabular-nums">{fmt(p.price)}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-ivory/55 mb-1">Fecha de compra *</label>
+                  <input
+                    type="date"
+                    value={purchaseDate}
+                    onChange={(e) => setPurchaseDate(e.target.value)}
+                    className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2.5 outline-none"
+                  />
+                </div>
 
-            {/* Items list */}
-            {items.length > 0 && (
-              <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-gold/10">
-                      <th className="text-left px-4 py-2.5 text-xs text-ivory/40">Producto</th>
-                      <th className="text-center px-3 py-2.5 text-xs text-ivory/40">Cantidad</th>
-                      <th className="text-right px-3 py-2.5 text-xs text-ivory/40">Costo unit.</th>
-                      <th className="text-right px-4 py-2.5 text-xs text-ivory/40">Subtotal</th>
-                      <th className="w-8" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gold/5">
-                    {items.map((it, idx) => (
-                      <tr key={it.productId}>
-                        <td className="px-4 py-2.5">
-                          <div className="flex items-center gap-2">
-                            <Package className="w-3.5 h-3.5 text-ivory/20 flex-shrink-0" />
-                            <span className="text-ivory text-xs">{it.name}</span>
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input type="number" min={1} value={it.quantity}
-                            onChange={(e) => updateItem(idx, 'quantity', parseInt(e.target.value) || 1)}
-                            className="w-16 bg-white/5 border border-gold/15 text-ivory text-xs text-center rounded-lg px-2 py-1 outline-none" />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input type="number" min={0} step={0.01} value={it.unitCost}
-                            onChange={(e) => updateItem(idx, 'unitCost', parseFloat(e.target.value) || 0)}
-                            className="w-24 bg-white/5 border border-gold/15 text-ivory text-xs text-right rounded-lg px-2 py-1 outline-none" />
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-xs font-semibold text-ivory tabular-nums">
-                          {fmt(it.quantity * it.unitCost)}
-                        </td>
-                        <td className="pr-3 py-2.5">
-                          <button onClick={() => removeItem(idx)} className="p-1 text-ivory/30 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-gold/10">
-                      <td colSpan={3} className="px-4 py-2.5 text-right text-xs font-semibold text-ivory/50">Total:</td>
-                      <td className="px-4 py-2.5 text-right text-sm font-bold text-gold tabular-nums">{fmt(total)}</td>
-                      <td />
-                    </tr>
-                  </tfoot>
-                </table>
+                <div>
+                  <label className="block text-[11px] font-medium text-ivory/55 mb-1">Notas <span className="text-ivory/30">(opc.)</span></label>
+                  <input
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Observaciones..."
+                    className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-xs rounded-xl px-3 py-2.5 outline-none"
+                  />
+                </div>
               </div>
-            )}
 
-            {/* Condición de pago y comprobante (para Cta. Cte. y Libro IVA Compras) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-              <div>
-                <label className="block text-[11px] text-ivory/50 mb-1">Condición de pago</label>
-                <select
-                  value={paymentStatus}
-                  onChange={(e) => setPaymentStatus(e.target.value as any)}
-                  className="w-full bg-navy-light border border-ivory/15 rounded-xl px-2.5 py-2 text-xs text-ivory outline-none focus:border-gold/50"
-                >
-                  <option value="PAID">Pagada ahora</option>
-                  <option value="UNPAID">Cuenta corriente (pendiente)</option>
-                  <option value="PARTIAL">Pago parcial / Seña</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] text-ivory/50 mb-1">Comprobante (opc.)</label>
-                <div className="flex gap-1">
+              {/* Fila 2: Comprobante + Pago */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-white/[0.02] border border-ivory/10 rounded-xl p-3">
+                <div>
+                  <label className="block text-[10px] text-ivory/50 mb-1">Comprobante</label>
                   <select
                     value={invoiceType}
-                    onChange={(e) => setInvoiceType(e.target.value as any)}
-                    className="w-16 bg-navy-light border border-ivory/15 rounded-xl px-1.5 py-2 text-xs text-ivory outline-none"
+                    onChange={(e) => setInvoiceType(e.target.value as 'FA' | 'FB' | 'FC' | 'REMITO')}
+                    className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
                   >
-                    <option value="FA">FA</option>
-                    <option value="FB">FB</option>
-                    <option value="FC">FC</option>
-                    <option value="REMITO">Rem</option>
+                    <option value="FA">Factura A</option>
+                    <option value="FB">Factura B</option>
+                    <option value="FC">Factura C</option>
+                    <option value="REMITO">Remito</option>
                   </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] text-ivory/50 mb-1">N° Comprobante</label>
                   <input
                     value={invoiceNumber}
                     onChange={(e) => setInvoiceNumber(e.target.value)}
-                    placeholder="0001-000123"
-                    className="flex-1 min-w-0 bg-navy-light border border-ivory/15 rounded-xl px-2.5 py-2 text-xs font-mono text-ivory placeholder-ivory/25 outline-none focus:border-gold/50"
+                    placeholder="0001-00012345"
+                    className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory placeholder-ivory/25 outline-none"
                   />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-ivory/50 mb-1">Estado de pago</label>
+                  <select
+                    value={paymentStatus}
+                    onChange={(e) => setPaymentStatus(e.target.value as 'PAID' | 'PARTIAL' | 'UNPAID')}
+                    className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                  >
+                    <option value="PAID">Pagada</option>
+                    <option value="PARTIAL">Pago parcial</option>
+                    <option value="UNPAID">Cuenta corriente</option>
+                  </select>
+                </div>
+                {paymentStatus === 'PARTIAL' ? (
+                  <div>
+                    <label className="block text-[10px] text-ivory/50 mb-1">Monto abonado ($)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={paidAmount}
+                      onChange={(e) => setPaidAmount(e.target.value)}
+                      placeholder="0"
+                      className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
+                    />
+                  </div>
+                ) : paymentStatus === 'UNPAID' ? (
+                  <div>
+                    <label className="block text-[10px] text-ivory/50 mb-1">Vencimiento pago</label>
+                    <input
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                      className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex items-end pb-1">
+                    <span className="text-[11px] text-emerald-400/80">Cancelada al contado</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Buscador + Botón "+ Producto nuevo" */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-ivory">Productos de la compra ({items.length})</label>
+                  <button
+                    type="button"
+                    onClick={addNewProductItem}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-semibold text-gold transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Producto nuevo al vuelo
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <input
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    placeholder="Buscar producto existente del inventario por nombre o SKU..."
+                    className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/30 text-xs rounded-xl px-3.5 py-2.5 outline-none"
+                  />
+                  {productSearch.trim().length > 0 && (
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-navy-light border border-ivory/20 rounded-xl shadow-2xl z-30 overflow-hidden divide-y divide-ivory/10 max-h-56 overflow-y-auto">
+                      {filteredProducts.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => addExistingItem(p)}
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2 text-left hover:bg-white/10 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {p.imageUrl ? (
+                              <img src={p.imageUrl} alt={p.name} className="w-7 h-7 rounded-md object-cover shrink-0" />
+                            ) : (
+                              <Package className="w-4 h-4 text-ivory/30 shrink-0" />
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-xs font-medium text-ivory truncate">{p.name}</p>
+                              <p className="text-[10px] text-ivory/40">{p.sku ? `${p.sku} · ` : ''}{p.unit || 'u'}</p>
+                            </div>
+                          </div>
+                          <span className="text-xs text-gold font-semibold tabular-nums shrink-0">
+                            {p.costPrice ? `Costo ${fmt(p.costPrice)}` : fmt(p.price)}
+                          </span>
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={addNewProductItem}
+                        className="w-full flex items-center gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-gold hover:bg-gold/10 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Crear producto nuevo &ldquo;{productSearch.trim()}&rdquo;
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
-              {paymentStatus === 'PARTIAL' ? (
-                <div>
-                  <label className="block text-[11px] text-ivory/50 mb-1">Monto abonado ($)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={paidAmount}
-                    onChange={(e) => setPaidAmount(e.target.value)}
-                    placeholder="0"
-                    className="w-full bg-navy-light border border-ivory/15 rounded-xl px-2.5 py-2 text-xs text-ivory tabular-nums outline-none focus:border-gold/50"
-                  />
+
+              {/* Lista de ítems agregados */}
+              {items.length > 0 && (
+                <div className="space-y-2.5">
+                  {items.map((it, idx) => {
+                    const q = parseFloat(it.quantity) || 0;
+                    const c = parseFloat(it.unitCost) || 0;
+                    const lineSub = q * c;
+                    const effCost = effectiveCostsByKey[it.key] ?? c;
+                    const isFractional = it.unit !== 'u';
+
+                    return (
+                      <div key={it.key} className="rounded-xl border border-ivory/15 bg-white/[0.025] p-3 space-y-2.5">
+                        {/* Cabecera de la línea: Foto + Nombre/Badge + Quitar */}
+                        <div className="flex items-start gap-3">
+                          <label className="relative w-12 h-12 rounded-xl bg-navy-light border border-ivory/15 hover:border-gold/50 overflow-hidden flex items-center justify-center cursor-pointer shrink-0 group" title="Subir o cambiar foto del producto">
+                            {it.imageUrl ? (
+                              <img src={it.imageUrl} alt={it.name || 'Foto'} className="w-full h-full object-cover" />
+                            ) : (
+                              <Camera className="w-4 h-4 text-ivory/35 group-hover:text-gold transition-colors" />
+                            )}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => handleItemPhoto(idx, e)}
+                              className="hidden"
+                            />
+                          </label>
+
+                          <div className="flex-1 min-w-0">
+                            {it.isNew ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <input
+                                  value={it.name}
+                                  onChange={(e) => updateItemField(idx, 'name', e.target.value)}
+                                  placeholder="Nombre del producto nuevo *"
+                                  className="sm:col-span-2 bg-navy-light border border-gold/30 focus:border-gold text-ivory placeholder-ivory/30 text-xs font-medium rounded-lg px-2.5 py-1.5 outline-none"
+                                />
+                                <select
+                                  value={it.categoryId}
+                                  onChange={(e) => updateItemField(idx, 'categoryId', e.target.value)}
+                                  className="bg-navy-light border border-ivory/15 text-ivory text-xs rounded-lg px-2 py-1.5 outline-none"
+                                >
+                                  <option value="">Sin categoría</option>
+                                  {categories.map((cat) => (
+                                    <option key={cat.id} value={cat.id}>{cat.name}</option>
+                                  ))}
+                                </select>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <p className="text-xs font-semibold text-ivory">{it.name}</p>
+                                {it.sku && <span className="text-[10px] font-mono text-ivory/40">{it.sku}</span>}
+                              </div>
+                            )}
+                            {it.isNew && (
+                              <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-semibold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-md">
+                                <Layers className="w-2.5 h-2.5" /> Se creará automáticamente en Inventario
+                              </span>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => removeItem(idx)}
+                            className="p-1.5 text-ivory/35 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors shrink-0"
+                            title="Quitar producto"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {/* Campos: Unidad, Cantidad, Costo unitario, Precio venta (si es nuevo), Lote, Vencimiento */}
+                        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+                          <div>
+                            <label className="block text-[10px] text-ivory/45 mb-0.5">Unidad</label>
+                            <select
+                              value={it.unit}
+                              onChange={(e) => updateItemField(idx, 'unit', e.target.value as BaseWeightUnit)}
+                              className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                            >
+                              {PRODUCT_UNIT_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.shortLabel}</option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] text-ivory/45 mb-0.5">Cantidad ({it.unit})</label>
+                            <input
+                              type="number"
+                              min={0}
+                              step={isFractional ? 'any' : '1'}
+                              value={it.quantity}
+                              onChange={(e) => updateItemField(idx, 'quantity', e.target.value)}
+                              className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] text-ivory/45 mb-0.5">Costo / {it.unit} ($)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              value={it.unitCost}
+                              onChange={(e) => updateItemField(idx, 'unitCost', e.target.value)}
+                              placeholder="0"
+                              className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
+                            />
+                          </div>
+
+                          {it.isNew && (
+                            <div>
+                              <label className="block text-[10px] text-ivory/45 mb-0.5">Precio venta / {it.unit}</label>
+                              <input
+                                type="number"
+                                min={0}
+                                step="any"
+                                value={it.salePrice}
+                                onChange={(e) => updateItemField(idx, 'salePrice', e.target.value)}
+                                placeholder="Opc."
+                                className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
+                              />
+                            </div>
+                          )}
+
+                          <div>
+                            <label className="block text-[10px] text-ivory/45 mb-0.5">Lote (opc.)</label>
+                            <input
+                              value={it.lotNumber}
+                              onChange={(e) => updateItemField(idx, 'lotNumber', e.target.value)}
+                              placeholder="Ej: L-2409"
+                              className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory placeholder-ivory/25 outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] text-ivory/45 mb-0.5">Vencimiento (opc.)</label>
+                            <input
+                              type="date"
+                              value={it.expiryDate}
+                              onChange={(e) => updateItemField(idx, 'expiryDate', e.target.value)}
+                              className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Pie de línea: Subtotal + Costo real prorrateado */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-ivory/10 text-[11px]">
+                          <span className="text-ivory/50 tabular-nums">
+                            Subtotal: <strong className="text-ivory">{fmt(lineSub)}</strong>
+                          </span>
+                          {extraCostsNum > 0 && (
+                            <span className="text-emerald-400 tabular-nums font-medium">
+                              Costo real puesto en local: <strong>{fmt(effCost)} / {it.unit}</strong>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              ) : paymentStatus === 'UNPAID' ? (
-                <div>
-                  <label className="block text-[11px] text-ivory/50 mb-1">Vencimiento (opc.)</label>
-                  <input
-                    type="date"
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    className="w-full bg-navy-light border border-ivory/15 rounded-xl px-2.5 py-2 text-xs text-ivory outline-none focus:border-gold/50"
-                  />
+              )}
+
+              {/* Costos extra (Envío / Flete / Otros gastos) */}
+              <div className="rounded-xl border border-sky-500/25 bg-sky-500/[0.06] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-ivory flex items-center gap-1.5">
+                    <Truck className="w-3.5 h-3.5 text-sky-400" />
+                    Costos extra de la compra (envío, flete, embalaje)
+                  </span>
+                  <span className="text-[10px] text-ivory/45">Se prorratea en el costo real</span>
                 </div>
-              ) : (
-                <div className="flex items-end pb-2 text-[11px] text-ivory/40">
-                  Queda registrada como saldada.
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] text-ivory/50 mb-1">Monto extra ($)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={extraCosts}
+                      onChange={(e) => setExtraCosts(e.target.value)}
+                      placeholder="0"
+                      className="w-full bg-navy-light border border-ivory/15 focus:border-sky-400/60 rounded-lg px-3 py-1.5 text-xs tabular-nums text-ivory outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-ivory/50 mb-1">Detalle (opcional)</label>
+                    <input
+                      value={extraCostsNotes}
+                      onChange={(e) => setExtraCostsNotes(e.target.value)}
+                      placeholder="Ej: Flete + Embalaje"
+                      className="w-full bg-navy-light border border-ivory/15 rounded-lg px-3 py-1.5 text-xs text-ivory placeholder-ivory/25 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-ivory/50 mb-1">Cómo prorratear</label>
+                    <select
+                      value={extraCostsSplitMode}
+                      onChange={(e) => setExtraCostsSplitMode(e.target.value as 'PROPORTIONAL' | 'PER_UNIT')}
+                      className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                    >
+                      <option value="PROPORTIONAL">Proporcional al monto</option>
+                      <option value="PER_UNIT">Por cantidad / unidad</option>
+                    </select>
+                  </div>
                 </div>
+              </div>
+
+              {/* Checkbox actualizar costo */}
+              <label className="inline-flex items-center gap-2 text-xs text-ivory/75 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={updateCost}
+                  onChange={(e) => setUpdateCost(e.target.checked)}
+                  className="accent-gold rounded"
+                />
+                Actualizar el costo unitario en Inventario con el costo real de esta compra
+              </label>
+
+              {formError && (
+                <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/25 rounded-xl px-3.5 py-2">
+                  {formError}
+                </p>
               )}
             </div>
 
-            {/* Update cost price toggle */}
-            <label className="flex items-center gap-3 cursor-pointer select-none">
-              <div
-                onClick={() => setUpdateCost((v) => !v)}
-                className={`w-9 h-5 rounded-full transition-colors relative flex-shrink-0 ${updateCost ? 'bg-gold' : 'bg-white/10'}`}
-              >
-                <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${updateCost ? 'translate-x-4' : 'translate-x-0.5'}`} />
+            {/* Modal Footer */}
+            <div className="px-5 py-3.5 border-t border-ivory/10 flex flex-wrap items-center justify-between gap-3 bg-white/[0.01]">
+              <div className="text-xs space-y-0.5 tabular-nums">
+                <p className="text-ivory/50">
+                  Mercadería: <span className="text-ivory/80 font-medium">{fmt(itemsSubtotal)}</span>
+                  {extraCostsNum > 0 && <> · Extra: <span className="text-sky-300 font-medium">{fmt(extraCostsNum)}</span></>}
+                </p>
+                <p className="text-sm font-bold text-gold">Total orden: {fmt(grandTotal)}</p>
               </div>
-              <span className="text-xs text-ivory/60">Actualizar precio de costo de los productos automáticamente</span>
-            </label>
-
-            {formError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2">{formError}</p>}
-
-            <div className="flex gap-2 pt-1">
-              <button onClick={() => setModal(false)} className="flex-1 py-2.5 text-sm text-ivory/50 hover:text-ivory bg-white/5 border border-white/10 rounded-xl">Cancelar</button>
-              <button onClick={handleSubmit} disabled={saving || items.length === 0}
-                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-sm font-bold rounded-xl">
-                {saving ? <div className="w-4 h-4 border-2 border-navy/30 border-t-navy rounded-full animate-spin" /> : <Check className="w-4 h-4" />}
-                Registrar Compra {items.length > 0 && `· ${fmt(total)}`}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModal(false)}
+                  className="px-4 py-2 text-xs font-medium text-ivory/65 hover:text-ivory bg-white/5 hover:bg-white/10 border border-ivory/15 rounded-xl transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={saving || items.length === 0}
+                  className={`inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold rounded-xl transition-colors disabled:opacity-45 ${ACTION_BTN.primary}`}
+                >
+                  <Check className="w-4 h-4" />
+                  {saving ? 'Guardando...' : 'Registrar compra'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

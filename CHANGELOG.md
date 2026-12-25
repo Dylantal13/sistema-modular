@@ -42,6 +42,28 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2026-12-25
+
+### `feat/ux(arca-inventory-scale-purchases-pos)` (11:15) — Rediseño de Facturación ARCA, Inventario simplificado con balanzas/unidades/listas de precios, Compras con costo real y POS táctil mejorado
+- **Facturación ARCA responsiva (`apps/web/src/app/(dashboard)/billing/page.tsx`):**
+  - Vista de **tarjetas responsivas** en `< lg` (sin scroll horizontal) y tabla compacta en 5 columnas en escritorio (`lg+`) con los 3 botones (`Remito`, `Fact. int.`, `Factura ARCA` / `Nueva ARCA`) en una sola fila horizontal.
+  - Corregido el filtro de comprobantes ARCA para incluir `AFIP_A` y ajustado el label de CUIT/DNI según el tipo de factura en el modal de emisión.
+- **Inventario simplificado + Unidades de medida + Balanzas a full + Listas de Precios (`inventory/page.tsx`, `ProductFormModal.tsx`, `ExportPriceListsModal.tsx`, `scale-parser.ts`, `weight-display.ts`, `products.routes.ts`):**
+  - Migrados `Product.stock` y `Product.minStock` a `Float` (`DOUBLE PRECISION`) en `schema.prisma` (`20261225104000_product_decimal_stock`) para soportar stock decimal en `kg`, `g`, `lt`, `ml`, `m`, `cm` manteniendo enteros en `u`.
+  - Selector de **Unidad de medida** siempre visible en *Básico* del producto; el precio se muestra por la unidad elegida (`$ X / kg`) en Inventario y POS, y las unidades (`u`) operan como unidad estándar.
+  - **Soporte a full de balanzas en Inventario:** listener automático USB HID / etiquetas EAN-13 (`20...`) + conexión en vivo Web Serial (`Balanza`). Al detectar un peso en Inventario, abre automáticamente el alta de producto nuevo con el peso cargado y foco en Nombre (o actualiza el peso si el modal ya está abierto).
+  - **Header simplificado:** agrupados *Categorías*, *Mermas*, *Etiquetas*, *Ajustar precios (%)* y *Balanza* bajo **`Herramientas ▾`**; buscadory filtro de tipo unificados en una sola fila.
+  - **Planilla de costos (`.xlsx`)** y **Exportador de Listas de Precios (`ExportPriceListsModal.tsx`)** con márgenes configurables lado a lado (sobre Costo o Precio actual), redondeo comercial, modo cliente/interno y descarga en **Excel (`.xlsx`) y PDF**.
+- **Compras conectadas al Inventario (`compras/page.tsx`, `purchases.routes.ts`, `schema.prisma`):**
+  - Migración `20261225111000_purchases_landed_cost_lot_decimal`: `Purchase.purchaseDate`, `extraCosts`, `extraCostsNotes`, `extraCostsSplitMode`, `PurchaseItem.unit`, `effectiveUnitCost`, `lotNumber` y `quantity`/`remainingQuantity` decimales.
+  - En *Nueva Compra*: múltiples productos (existentes o **alta rápida de producto nuevo al vuelo**), foto por producto, unidad de medida, cantidad decimal, lote y vencimiento opcionales, fecha de compra editable y **costos extra (envío/flete)** prorrateados automáticamente al costo real unitario en Inventario.
+- **POS y Teclado Virtual híbrido Android (`pos/page.tsx`, `VirtualKeyboard.tsx`):**
+  - Cantidad editable tipeando números directo en el carrito del POS además de `-` y `+`, y apertura automática del modal de peso para cualquier producto con unidad fraccionada.
+  - `VirtualKeyboard` en modo híbrido Android (Opción B): bloquea el teclado nativo de Android (`inputmode="none"`) y abre nuestro teclado automáticamente en campos numéricos; en campos de texto habilita el disparador en todos los inputs y agrega el toggle persistente **`Solo propio: ON/OFF`** para tablets/mostradores Android.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261225104000_product_decimal_stock/migration.sql`, `packages/database/prisma/migrations/20261225111000_purchases_landed_cost_lot_decimal/migration.sql`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/purchases.routes.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/components/inventory/ExportPriceListsModal.tsx`, `apps/web/src/components/ui/VirtualKeyboard.tsx`, `apps/web/src/lib/scale-parser.ts`, `apps/web/src/lib/weight-display.ts`, `CHANGELOG.md`.
+
+---
+
 ## 2026-12-24
 
 ### `fix(csp)` (17:37) — Permitir `static.cloudflareinsights.com` en `connect-src` para el fetch del Service Worker

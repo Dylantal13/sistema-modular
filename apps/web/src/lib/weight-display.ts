@@ -4,8 +4,29 @@
  * en Carta Digital QR / Carta Pública en otra cantidad/unidad compatible (ej: $2.800 / 100g).
  */
 
-export type BaseWeightUnit = 'u' | 'kg' | 'g' | 'lt' | 'm';
+export type BaseWeightUnit = 'u' | 'kg' | 'g' | 'lt' | 'ml' | 'm' | 'cm';
 export type DisplayWeightUnit = 'u' | 'kg' | 'g' | 'lt' | 'ml' | 'm' | 'cm';
+
+export const PRODUCT_UNIT_OPTIONS: Array<{ value: BaseWeightUnit; label: string; shortLabel: string }> = [
+  { value: 'u',  label: 'Unidad (u)',     shortLabel: 'u' },
+  { value: 'kg', label: 'Kilogramo (kg)', shortLabel: 'kg' },
+  { value: 'g',  label: 'Gramo (g)',      shortLabel: 'g' },
+  { value: 'lt', label: 'Litro (lt)',     shortLabel: 'lt' },
+  { value: 'ml', label: 'Mililitro (ml)', shortLabel: 'ml' },
+  { value: 'm',  label: 'Metro (m)',      shortLabel: 'm' },
+  { value: 'cm', label: 'Centímetro (cm)', shortLabel: 'cm' },
+];
+
+/** Formatea una cantidad de stock con su unidad sin decimales innecesarios */
+export function formatStockWithUnit(stock: number | string | null | undefined, unit?: string | null): string {
+  const n = Number(stock ?? 0);
+  const u = (unit || 'u').toLowerCase();
+  const safe = Number.isFinite(n) ? Math.round(n * 1000) / 1000 : 0;
+  const formatted = u === 'u' || Number.isInteger(safe)
+    ? safe.toLocaleString('es-AR', { maximumFractionDigits: 0 })
+    : safe.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+  return `${formatted} ${u === 'u' ? 'u.' : u}`;
+}
 
 export interface DisplayPriceResult {
   /** Precio calculado para la unidad de exhibición (o precio base si no hay custom) */
@@ -33,7 +54,15 @@ const DISPLAY_UNITS_BY_BASE: Record<string, Array<{ value: DisplayWeightUnit; la
     { value: 'ml', label: 'Mililitros (ml)' },
     { value: 'lt', label: 'Litros (lt)' },
   ],
+  ml: [
+    { value: 'ml', label: 'Mililitros (ml)' },
+    { value: 'lt', label: 'Litros (lt)' },
+  ],
   m: [
+    { value: 'cm', label: 'Centímetros (cm)' },
+    { value: 'm', label: 'Metros (m)' },
+  ],
+  cm: [
     { value: 'cm', label: 'Centímetros (cm)' },
     { value: 'm', label: 'Metros (m)' },
   ],
@@ -50,8 +79,8 @@ export function getCompatibleDisplayUnits(baseUnit?: string | null): Array<{ val
 export function getDefaultDisplayUnitForBase(baseUnit?: string | null): DisplayWeightUnit {
   const key = (baseUnit || 'kg').toLowerCase();
   if (key === 'kg' || key === 'g') return 'g';
-  if (key === 'lt') return 'ml';
-  if (key === 'm') return 'cm';
+  if (key === 'lt' || key === 'ml') return 'ml';
+  if (key === 'm' || key === 'cm') return 'cm';
   return 'u';
 }
 

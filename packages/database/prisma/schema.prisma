@@ -507,10 +507,10 @@ model Product {
   price       Decimal  @db.Decimal(10, 2)
   /// Precio de costo (para calcular margen de ganancia)
   costPrice   Decimal? @db.Decimal(10, 2)
-  /// Stock disponible en unidades
-  stock       Int      @default(0)
+  /// Stock disponible en la unidad del producto (entero para 'u', hasta 3 decimales para kg/g/lt/ml/m/cm)
+  stock       Float    @default(0)
   /// Stock mínimo — dispara alerta cuando stock cae por debajo
-  minStock          Int      @default(0)
+  minStock          Float    @default(0)
   /// Proveedor habitual para reposición automática (opcional)
   defaultSupplierId String?
   /// true = el producto maneja stock y/o precio por variantes (talle, color, modelo)
@@ -654,8 +654,16 @@ model Purchase {
   tenantId   String
   supplierId String
   userId     String
-  /// Costo total de la orden
-  total         Decimal   @db.Decimal(12, 2)
+  /// Costo total de la orden (mercadería + costos extra)
+  total               Decimal   @db.Decimal(12, 2)
+  /// Fecha real de la compra (editable; por defecto fecha de carga)
+  purchaseDate        DateTime  @default(now())
+  /// Costos extra de la compra (envío, flete, embalaje, percepciones, etc.)
+  extraCosts          Decimal   @default(0) @db.Decimal(12, 2)
+  /// Detalle de costos extra (ej: "Flete + Embalaje")
+  extraCostsNotes     String?
+  /// Modo de prorrateo de costos extra: PROPORTIONAL | PER_UNIT
+  extraCostsSplitMode String    @default("PROPORTIONAL")
   /// N° de comprobante del proveedor (ej: "0001-00012345") para Libro IVA Compras y Cta. Cte.
   invoiceNumber String?
   /// Tipo de comprobante del proveedor: FA | FB | FC | TICKET | REMITO
@@ -693,14 +701,20 @@ model PurchaseItem {
   productId   String
   variantId   String?
   variantName String?
-  quantity    Int
-  /// Precio de costo unitario al momento de la compra
-  unitCost   Decimal @db.Decimal(12, 2)
-  subtotal   Decimal @db.Decimal(12, 2)
+  quantity          Float
+  /// Unidad de medida al momento de la compra (u, kg, g, lt, ml, m, cm)
+  unit              String   @default("u")
+  /// Precio de costo unitario base (sin gastos extra)
+  unitCost          Decimal  @db.Decimal(12, 2)
+  /// Costo real unitario puesto en local (con prorrateo de envío/gastos extra)
+  effectiveUnitCost Decimal? @db.Decimal(12, 2)
+  subtotal          Decimal  @db.Decimal(12, 2)
+  /// Código de lote opcional del proveedor
+  lotNumber         String?
   /// Fecha de vencimiento del lote comprado
   expiryDate        DateTime?
-  /// Unidades que quedan de este lote (se decrementa al vender con FIFO)
-  remainingQuantity Int      @default(0)
+  /// Cantidad que queda de este lote (se decrementa al vender con FIFO)
+  remainingQuantity Float    @default(0)
   /// Si el lote ya está agotado o vencido
   isDepleted        Boolean  @default(false)
 

@@ -80,6 +80,13 @@ const QWERTY_ROWS = [
   ['z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '-'],
 ];
 
+const BLOCK_ANDROID_TEXT_KEY = 'sm_vk_block_android_text_v1';
+
+function isAndroidDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /android/i.test(navigator.userAgent);
+}
+
 export default function VirtualKeyboard() {
   const [mounted, setMounted] = useState(false);
   const [activeEl, setActiveEl] = useState<EditableEl | null>(null);
@@ -92,10 +99,13 @@ export default function VirtualKeyboard() {
   const [portalTarget, setPortalTarget] = useState<Element | null>(null);
   const [panelPos, setPanelPos] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [blockAndroidText, setBlockAndroidText] = useState(false);
 
   const activeElRef = useRef<EditableEl | null>(null);
   const pendingDecimalRef = useRef(false);
+  const blockAndroidTextRef = useRef(false);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const savedInputModeRef = useRef<WeakMap<EditableEl, string | null>>(new WeakMap());
   const dragStateRef = useRef<{ startX: number; startY: number; origX: number; origY: number; width: number; height: number } | null>(null);
 
   const clampPanelPos = useCallback((x: number, y: number, width: number, height: number) => {
@@ -171,19 +181,12 @@ export default function VirtualKeyboard() {
       setTriggerPos(null);
       return;
     }
-    const fieldMode = detectMode(el);
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    // En mobile, ocultar teclado digital en campos de texto (usar teclado nativo); mantenerlo solo en numéricos
-    if (isMobile && fieldMode === 'text') {
-      setTriggerPos(null);
-      return;
-    }
     const rect = el.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     if (
       (rect.width === 0 && rect.height === 0) ||
-      rect.width < 56 ||
+      rect.width < 32 ||
       rect.bottom < 0 ||
       rect.top > vh
     ) {
@@ -202,28 +205,84 @@ export default function VirtualKeyboard() {
     setTriggerPos({ top, left });
   }, []);
 
+  const toggleBlockAndroidText = useCallback(() => {
+    setBlockAndroidText((prev) => {
+      const next = !prev;
+      blockAndroidTextRef.current = next;
+      try { localStorage.setItem(BLOCK_ANDROID_TEXT_KEY, next ? '1' : '0'); } catch {}
+      // Aplicar inmediatamente sobre el campo activo si es de texto en Android
+      const el = activeElRef.current;
+      if (el && isAndroidDevice() && detectMode(el) === 'text') {
+        if (next) {
+          if (!savedInputModeRef.current.has(el)) {
+            savedInputModeRef.current.set(el, el.getAttribute('inputmode'));
+          }
+          el.setAttribute('inputmode', 'none');
+        } else if (savedInputModeRef.current.has(el)) {
+          const orig = savedInputModeRef.current.get(el);
+          if (orig === null || orig === undefined) el.removeAttribute('inputmode');
+          else el.setAttribute('inputmode', orig);
+        }
+      }
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     setMounted(true);
     syncPortalTarget();
+    try {
+      const saved = localStorage.getItem(BLOCK_ANDROID_TEXT_KEY) === '1';
+      setBlockAndroidText(saved);
+      blockAndroidTextRef.current = saved;
+    } catch {}
+
+    const suppressNativeAndroid = (el: EditableEl) => {
+      if (!savedInputModeRef.current.has(el)) {
+        savedInputModeRef.current.set(el, el.getAttribute('inputmode'));
+      }
+      el.setAttribute('inputmode', 'none');
+    };
+
+    const restoreNativeAndroid = (el: EditableEl) => {
+      if (!savedInputModeRef.current.has(el)) return;
+      const orig = savedInputModeRef.current.get(el);
+      if (orig === null || orig === undefined) el.removeAttribute('inputmode');
+      else el.setAttribute('inputmode', orig);
+      savedInputModeRef.current.delete(el);
+    };
 
     const onFocusIn = (e: FocusEvent) => {
       const target = e.target as Element | null;
       if (isEditableField(target)) {
+        const fieldMode = detectMode(target);
         activeElRef.current = target;
         pendingDecimalRef.current = false;
         setPendingDecimal(false);
         setActiveEl(target);
-        setMode(detectMode(target));
+        setMode(fieldMode);
         setPreviewVal(target.value);
         if (target.getAttribute('data-vk-inline') === 'true') {
           setTriggerPos(null);
         } else {
           updateTriggerPos(target);
         }
+
+        // Modo híbrido Android (Opción B):
+        // - Numéricos: bloquea teclado nativo de Android y abre nuestro teclado numérico automáticamente
+        // - Texto: bloquea teclado nativo de Android y abre nuestro QWERTY solo si el usuario activó el toggle
+        if (isAndroidDevice() && (fieldMode === 'numeric' || blockAndroidTextRef.current)) {
+          suppressNativeAndroid(target);
+          setOpen(true);
+        }
       }
     };
 
-    const onFocusOut = () => {
+    const onFocusOut = (e: FocusEvent) => {
+      const prev = e.target as Element | null;
+      if (isEditableField(prev)) {
+        restoreNativeAndroid(prev);
+      }
       setTimeout(() => {
         if (!isEditableField(document.activeElement)) {
           setTriggerPos(null);
@@ -474,6 +533,24 @@ export default function VirtualKeyboard() {
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
+              {isAndroidDevice() && (
+                <button
+                  type="button"
+                  onClick={toggleBlockAndroidText}
+                  className={`px-2 py-1 rounded-lg border text-[10px] font-bold transition-colors ${
+                    blockAndroidText
+                      ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                      : 'bg-white/5 border-ivory/15 text-ivory/55 hover:text-ivory'
+                  }`}
+                  title={
+                    blockAndroidText
+                      ? 'Teclado nativo de Android bloqueado también en campos de texto (clic para permitirlo)'
+                      : 'Activar para bloquear el teclado de Android también en campos de texto'
+                  }
+                >
+                  {blockAndroidText ? 'Solo propio: ON' : 'Solo propio: OFF'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setMode((m) => (m === 'numeric' ? 'text' : 'numeric'))}

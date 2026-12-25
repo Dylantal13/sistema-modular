@@ -711,12 +711,12 @@ export default function BillingPage() {
         </div>
       )}
 
-      {/* ── Table ───────────────────────────────────────────────── */}
+      {/* ── Table (lg+) & Cards (< lg) ─────────────────────────── */}
       <div className="bg-navy-light border border-ivory/15 rounded-2xl overflow-hidden shadow-sm">
-        <div className="px-5 py-3.5 border-b border-gold/10 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-gold/10 flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-ivory">Historial de ventas</h3>
           {meta && (
-            <span className="text-xs text-ivory">{meta.total.toLocaleString('es-AR')} ventas en total</span>
+            <span className="text-xs text-ivory/60 tabular-nums">{meta.total.toLocaleString('es-AR')} ventas en total</span>
           )}
         </div>
 
@@ -741,124 +741,105 @@ export default function BillingPage() {
           </div>
 
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px]">
-              <thead>
-                <tr className="border-b border-gold/10">
-                  {['Fecha', 'Vendedor', 'Productos', 'Total', 'Método', 'Comprobante', 'Acción'].map((h) => (
-                    <th key={h} className="text-left px-5 py-3 text-[10px] font-semibold text-ivory/30 uppercase tracking-wider whitespace-nowrap">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gold/5">
-                {sales.map((sale) => {
-                  const PayIcon    = PAYMENT_ICON[sale.paymentMethod];
-                  const docs       = sale.documents ?? [];
-                  const afipDocs   = docs.filter((d) => d.docType === 'AFIP_B' || d.docType === 'AFIP_C');
+          <>
+            {/* ── Vista Mobile / Tablet (< lg): Tarjetas sin scroll horizontal ── */}
+            <div className="lg:hidden divide-y divide-ivory/10">
+              {sales.map((sale) => {
+                const PayIcon  = PAYMENT_ICON[sale.paymentMethod];
+                const docs     = sale.documents ?? [];
+                const afipDocs = docs.filter((d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C');
 
-                  return (
-                    <tr key={sale.id} className="hover:bg-white/3 transition-colors align-top border-t border-white/5">
+                return (
+                  <div key={sale.id} className="p-4 space-y-3 hover:bg-white/[0.02] transition-colors">
+                    {/* Fila superior: Fecha/Vendedor + Total/Método */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-mono text-ivory/55">{formatDate(sale.createdAt)}</p>
+                        <p className="text-xs font-medium text-ivory/85 truncate mt-0.5">{sale.user.name}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-base font-extrabold text-gold tabular-nums leading-tight">
+                          {fmt(sale.total)}
+                        </p>
+                        <span className="inline-flex items-center gap-1 text-[11px] text-ivory/50 mt-0.5">
+                          <PayIcon className="w-3 h-3 text-ivory/35" />
+                          {PAYMENT_LABEL[sale.paymentMethod]}
+                        </span>
+                      </div>
+                    </div>
 
-                      {/* Fecha */}
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="text-xs font-mono text-ivory/50">{formatDate(sale.createdAt)}</p>
-                      </td>
-
-                      {/* Vendedor */}
-                      <td className="px-5 py-4">
-                        <p className="text-sm text-ivory">{sale.user.name}</p>
-                        <p className="text-[10px] text-ivory/30">{sale.user.email}</p>
-                      </td>
-
-                      {/* Productos */}
-                      <td className="px-5 py-4 max-w-[200px]">
+                    {/* Productos */}
+                    {sale.items.length > 0 && (
+                      <div className="bg-white/[0.025] border border-ivory/10 rounded-xl px-3 py-2 space-y-0.5">
                         {sale.items.slice(0, 2).map((item) => (
-                          <p key={item.id} className="text-xs text-ivory/40 truncate">
-                            {item.quantity}× {item.product.name}
+                          <p key={item.id} className="text-xs text-ivory/70 truncate">
+                            <span className="font-semibold text-ivory/90 tabular-nums">{item.quantity}×</span> {item.product.name}
                           </p>
                         ))}
                         {sale.items.length > 2 && (
-                          <p className="text-[10px] text-ivory/25">
-                            +{sale.items.length - 2} más
-                          </p>
+                          <p className="text-[11px] text-ivory/40">+{sale.items.length - 2} productos más</p>
                         )}
-                      </td>
-
-                      {/* Total */}
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="text-sm font-bold text-gold tabular-nums">
-                          {fmt(sale.total)}
-                        </p>
                         {Number(sale.discount) > 0 && (
-                          <p className="text-[10px] text-ivory/30">
-                            Desc. {fmt(sale.discount)}
-                          </p>
+                          <p className="text-[11px] text-emerald-400/80 pt-0.5">Descuento aplicado: {fmt(sale.discount)}</p>
                         )}
-                      </td>
+                      </div>
+                    )}
 
-                      {/* Método de pago */}
-                      <td className="px-5 py-4">
-                        <span className="flex items-center gap-1.5 text-xs text-ivory/50">
-                          <PayIcon className="w-3 h-3 text-ivory/30" />
-                          {PAYMENT_LABEL[sale.paymentMethod]}
+                    {/* Comprobantes emitidos */}
+                    <div className="space-y-1.5">
+                      {docs.length === 0 ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border bg-amber-500/12 text-amber-400 border-amber-500/35">
+                          <Clock className="w-3 h-3" /> Sin comprobante
                         </span>
-                      </td>
-
-                      {/* Comprobante — muestra TODOS los documentos emitidos */}
-                      <td className="px-5 py-4">
-                        <div className="space-y-1.5">
-                          {docs.length === 0 && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold border bg-amber-500/15 text-amber-400 border-amber-500/40">
-                              <Clock className="w-3 h-3" /> Sin comprobante
-                            </span>
-                          )}
-                          {docs.map((doc) => {
-                            const isAfipInvoice = doc.docType === 'AFIP_A' || doc.docType === 'AFIP_B' || doc.docType === 'AFIP_C';
-                            const isNcDoc = doc.docType === 'NC_A' || doc.docType === 'NC_B' || doc.docType === 'NC_C';
-                            const isAfipDoc = isAfipInvoice || isNcDoc;
-                            const docLabelMap: Record<string, string> = {
-                              AFIP_A: 'Fact. A', AFIP_B: 'Fact. B', AFIP_C: 'Fact. C',
-                              NC_A: 'NC A', NC_B: 'NC B', NC_C: 'NC C',
-                            };
-                            return (
-                              <div key={doc.id} className="flex items-center gap-1.5 flex-wrap">
+                      ) : (
+                        docs.map((doc) => {
+                          const isAfipInvoice = doc.docType === 'AFIP_A' || doc.docType === 'AFIP_B' || doc.docType === 'AFIP_C';
+                          const isNcDoc = doc.docType === 'NC_A' || doc.docType === 'NC_B' || doc.docType === 'NC_C';
+                          const isAfipDoc = isAfipInvoice || isNcDoc;
+                          const docLabelMap: Record<string, string> = {
+                            AFIP_A: 'Fact. A', AFIP_B: 'Fact. B', AFIP_C: 'Fact. C',
+                            NC_A: 'NC A', NC_B: 'NC B', NC_C: 'NC C',
+                          };
+                          return (
+                            <div key={doc.id} className="flex items-center justify-between gap-2 bg-white/[0.02] border border-ivory/10 rounded-xl px-2.5 py-1.5">
+                              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                                 {doc.docType === 'REMITO' ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold border bg-blue-500/10 text-blue-400 border-blue-500/20">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-sky-500/15 text-sky-300 border-sky-500/30">
                                     <Truck className="w-2.5 h-2.5" /> Remito
                                   </span>
                                 ) : doc.docType === 'MANUAL' ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold border bg-purple-500/10 text-purple-400 border-purple-500/20">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-violet-500/15 text-violet-300 border-violet-500/30">
                                     <FilePenLine className="w-2.5 h-2.5" /> Fact. int.
                                   </span>
                                 ) : isNcDoc ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold border bg-rose-500/10 text-rose-400 border-rose-500/20">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-rose-500/15 text-rose-300 border-rose-500/30">
                                     <AlertCircle className="w-2.5 h-2.5" /> {docLabelMap[doc.docType]}
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold border bg-gold/10 text-gold border-gold/25">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-emerald-500/15 text-emerald-300 border-emerald-500/30">
                                     <CheckCircle2 className="w-2.5 h-2.5" /> {docLabelMap[doc.docType] ?? doc.docType}
                                   </span>
                                 )}
-                                <span className="font-mono text-[9px] text-ivory/40">#{String(doc.invoiceNumber ?? 0).padStart(6,'0')}</span>
+                                <span className="font-mono text-[10px] text-ivory/55">#{String(doc.invoiceNumber ?? 0).padStart(6, '0')}</span>
                                 {isAfipDoc && doc.cae && (
-                                  <span className="font-mono text-[9px] text-ivory/30">CAE:{doc.cae.slice(-6)}</span>
+                                  <span className="font-mono text-[10px] text-ivory/35">CAE:{doc.cae.slice(-6)}</span>
                                 )}
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
                                 <button
+                                  type="button"
                                   onClick={() => {
-                                    if (isAfipDoc) {
-                                      handlePrintArcaRespectingPaper(sale, doc, afipMeta);
-                                    } else {
-                                      printDoc(sale, doc, tenant?.name ?? 'Mi Comercio');
-                                    }
+                                    if (isAfipDoc) handlePrintArcaRespectingPaper(sale, doc, afipMeta);
+                                    else printDoc(sale, doc, tenant?.name ?? 'Mi Comercio');
                                   }}
-                                  className="p-0.5 text-ivory/35 hover:text-gold transition-colors" title="Imprimir"
+                                  className="p-1.5 rounded-lg bg-white/5 text-ivory/60 hover:text-gold transition-colors"
+                                  title="Imprimir"
                                 >
-                                  <Printer className="w-3 h-3" />
+                                  <Printer className="w-3.5 h-3.5" />
                                 </button>
                                 {isAfipDoc && (
                                   <button
+                                    type="button"
                                     onClick={async () => {
                                       const cfg = resolveTicketSettings(tenant);
                                       const res = await saveInvoicePdfToFolder(buildPrintableInvoice(sale, doc, afipMeta), cfg);
@@ -872,50 +853,240 @@ export default function BillingPage() {
                                         );
                                       }
                                     }}
-                                    className="p-0.5 text-ivory/35 hover:text-sky-300 transition-colors"
-                                    title="Guardar Factura PDF en carpeta facturas/DD-MM-YYYY"
+                                    className="p-1.5 rounded-lg bg-white/5 text-ivory/60 hover:text-sky-300 transition-colors"
+                                    title="Guardar Factura PDF"
                                   >
-                                    <FileDown className="w-3 h-3" />
+                                    <FileDown className="w-3.5 h-3.5" />
                                   </button>
                                 )}
                                 {isAfipInvoice && (
                                   <button
+                                    type="button"
                                     onClick={() => handleEmitCreditNote(sale, doc)}
-                                    className="px-1.5 py-0.5 rounded text-[9px] font-semibold text-rose-400 hover:bg-rose-500/15 border border-rose-500/20 transition-colors"
+                                    className="px-2 py-1 rounded-lg text-[10px] font-semibold text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 transition-colors"
                                     title="Emitir Nota de Crédito"
                                   >
                                     + NC
                                   </button>
                                 )}
                               </div>
-                            );
-                          })}
-                        </div>
-                      </td>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
 
-                      {/* Acción — siempre muestra los 3 botones con contraste sólido y diferenciado */}
-                      <td className="px-5 py-4">
-                        <div className="flex flex-col gap-1.5">
-                          <button onClick={() => openDocModal(sale, 'REMITO')}
-                            className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white border border-sky-700 shadow-xs transition-colors">
-                            <Truck className="w-3 h-3" /> Remito
-                          </button>
-                          <button onClick={() => openDocModal(sale, 'MANUAL')}
-                            className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-violet-600 hover:bg-violet-700 active:bg-violet-800 text-white border border-violet-700 shadow-xs transition-colors">
-                            <FilePenLine className="w-3 h-3" /> Fact. interna
-                          </button>
-                          <button onClick={() => openAfipModal(sale)}
-                            className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white border border-emerald-700 shadow-xs transition-colors">
-                            <Send className="w-3 h-3" /> {afipDocs.length > 0 ? 'Nueva ARCA' : 'Factura ARCA'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                    {/* 3 botones de acción en horizontal (adaptados a pantallas chicas) */}
+                    <div className="grid grid-cols-3 gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => openDocModal(sale, 'REMITO')}
+                        className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/35 transition-colors whitespace-nowrap"
+                      >
+                        <Truck className="w-3.5 h-3.5 shrink-0" />
+                        <span>Remito</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openDocModal(sale, 'MANUAL')}
+                        className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl text-[11px] font-semibold bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-500/35 transition-colors whitespace-nowrap"
+                      >
+                        <FilePenLine className="w-3.5 h-3.5 shrink-0" />
+                        <span>Fact. int.</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openAfipModal(sale)}
+                        className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white border border-emerald-600 shadow-xs transition-colors whitespace-nowrap"
+                      >
+                        <Send className="w-3.5 h-3.5 shrink-0" />
+                        <span>{afipDocs.length > 0 ? '+ ARCA' : 'ARCA'}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* ── Vista Escritorio (lg+): Tabla compacta con acciones horizontales ── */}
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-ivory/10 bg-white/[0.02]">
+                    <th className="text-left px-4 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Fecha / Vendedor</th>
+                    <th className="text-left px-4 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Productos</th>
+                    <th className="text-right px-4 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Total / Pago</th>
+                    <th className="text-left px-4 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Comprobante</th>
+                    <th className="text-right px-4 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Emitir</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ivory/10">
+                  {sales.map((sale) => {
+                    const PayIcon  = PAYMENT_ICON[sale.paymentMethod];
+                    const docs     = sale.documents ?? [];
+                    const afipDocs = docs.filter((d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C');
+
+                    return (
+                      <tr key={sale.id} className="hover:bg-white/[0.025] transition-colors align-middle">
+                        {/* Fecha + Vendedor */}
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <p className="text-xs font-mono text-ivory/75">{formatDate(sale.createdAt)}</p>
+                          <p className="text-xs font-medium text-ivory/50 truncate max-w-[190px] mt-0.5" title={`${sale.user.name} (${sale.user.email})`}>
+                            {sale.user.name}
+                          </p>
+                        </td>
+
+                        {/* Productos */}
+                        <td className="px-4 py-3 max-w-[230px]">
+                          {sale.items.slice(0, 2).map((item) => (
+                            <p key={item.id} className="text-xs text-ivory/65 truncate">
+                              <span className="font-semibold text-ivory/85 tabular-nums">{item.quantity}×</span> {item.product.name}
+                            </p>
+                          ))}
+                          {sale.items.length > 2 && (
+                            <p className="text-[10px] text-ivory/35 mt-0.5">
+                              +{sale.items.length - 2} más
+                            </p>
+                          )}
+                        </td>
+
+                        {/* Total + Método de pago */}
+                        <td className="px-4 py-3 whitespace-nowrap text-right">
+                          <p className="text-sm font-bold text-gold tabular-nums">
+                            {fmt(sale.total)}
+                          </p>
+                          <div className="inline-flex items-center justify-end gap-1 text-[11px] text-ivory/45 mt-0.5">
+                            <PayIcon className="w-3 h-3 text-ivory/35" />
+                            <span>{PAYMENT_LABEL[sale.paymentMethod]}</span>
+                            {Number(sale.discount) > 0 && (
+                              <span className="text-emerald-400/80 ml-1">(-{fmt(sale.discount)})</span>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Comprobante — muestra TODOS los documentos emitidos */}
+                        <td className="px-4 py-3">
+                          <div className="space-y-1.5">
+                            {docs.length === 0 && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border bg-amber-500/12 text-amber-400 border-amber-500/35 whitespace-nowrap">
+                                <Clock className="w-3 h-3" /> Sin comprobante
+                              </span>
+                            )}
+                            {docs.map((doc) => {
+                              const isAfipInvoice = doc.docType === 'AFIP_A' || doc.docType === 'AFIP_B' || doc.docType === 'AFIP_C';
+                              const isNcDoc = doc.docType === 'NC_A' || doc.docType === 'NC_B' || doc.docType === 'NC_C';
+                              const isAfipDoc = isAfipInvoice || isNcDoc;
+                              const docLabelMap: Record<string, string> = {
+                                AFIP_A: 'Fact. A', AFIP_B: 'Fact. B', AFIP_C: 'Fact. C',
+                                NC_A: 'NC A', NC_B: 'NC B', NC_C: 'NC C',
+                              };
+                              return (
+                                <div key={doc.id} className="flex items-center gap-1.5 flex-wrap">
+                                  {doc.docType === 'REMITO' ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-sky-500/15 text-sky-300 border-sky-500/30">
+                                      <Truck className="w-2.5 h-2.5" /> Remito
+                                    </span>
+                                  ) : doc.docType === 'MANUAL' ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-violet-500/15 text-violet-300 border-violet-500/30">
+                                      <FilePenLine className="w-2.5 h-2.5" /> Fact. int.
+                                    </span>
+                                  ) : isNcDoc ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-rose-500/15 text-rose-300 border-rose-500/30">
+                                      <AlertCircle className="w-2.5 h-2.5" /> {docLabelMap[doc.docType]}
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-emerald-500/15 text-emerald-300 border-emerald-500/30">
+                                      <CheckCircle2 className="w-2.5 h-2.5" /> {docLabelMap[doc.docType] ?? doc.docType}
+                                    </span>
+                                  )}
+                                  <span className="font-mono text-[10px] text-ivory/50">#{String(doc.invoiceNumber ?? 0).padStart(6, '0')}</span>
+                                  {isAfipDoc && doc.cae && (
+                                    <span className="font-mono text-[10px] text-ivory/35">CAE:{doc.cae.slice(-6)}</span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (isAfipDoc) {
+                                        handlePrintArcaRespectingPaper(sale, doc, afipMeta);
+                                      } else {
+                                        printDoc(sale, doc, tenant?.name ?? 'Mi Comercio');
+                                      }
+                                    }}
+                                    className="p-1 rounded-md text-ivory/45 hover:text-gold hover:bg-white/5 transition-colors" title="Imprimir"
+                                  >
+                                    <Printer className="w-3.5 h-3.5" />
+                                  </button>
+                                  {isAfipDoc && (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const cfg = resolveTicketSettings(tenant);
+                                        const res = await saveInvoicePdfToFolder(buildPrintableInvoice(sale, doc, afipMeta), cfg);
+                                        if (res.ok) {
+                                          toast.success(
+                                            res.skippedDuplicate
+                                              ? 'Esta factura PDF ya estaba guardada en la carpeta'
+                                              : res.mode === 'folder'
+                                                ? `Factura guardada en /${cfg.folderName}/${res.relativePath}`
+                                                : `Factura descargada: ${res.fileName}`,
+                                          );
+                                        }
+                                      }}
+                                      className="p-1 rounded-md text-ivory/45 hover:text-sky-300 hover:bg-white/5 transition-colors"
+                                      title="Guardar Factura PDF en carpeta facturas/DD-MM-YYYY"
+                                    >
+                                      <FileDown className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                  {isAfipInvoice && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleEmitCreditNote(sale, doc)}
+                                      className="px-1.5 py-0.5 rounded text-[10px] font-semibold text-rose-400 hover:bg-rose-500/15 border border-rose-500/25 transition-colors"
+                                      title="Emitir Nota de Crédito"
+                                    >
+                                      + NC
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </td>
+
+                        {/* Acción — 3 botones compactos en una sola fila horizontal */}
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openDocModal(sale, 'REMITO')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/35 transition-colors"
+                            >
+                              <Truck className="w-3 h-3" /> Remito
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openDocModal(sale, 'MANUAL')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-500/35 transition-colors"
+                            >
+                              <FilePenLine className="w-3 h-3" /> Fact. int.
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openAfipModal(sale)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white border border-emerald-600 shadow-xs transition-colors"
+                            >
+                              <Send className="w-3 h-3" /> {afipDocs.length > 0 ? 'Nueva ARCA' : 'Factura ARCA'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
@@ -972,7 +1143,12 @@ export default function BillingPage() {
               </div>
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">
-                  CUIT <span className="text-ivory/30">(requerido para Fact. B)</span>
+                  CUIT / DNI{' '}
+                  <span className="text-ivory/35">
+                    {afipInvoiceType === 'AFIP_A'
+                      ? '(obligatorio para Factura A)'
+                      : '(opcional · requerido en montos altos)'}
+                  </span>
                 </label>
                 <input
                   value={afipRecipientDoc}
@@ -1064,11 +1240,11 @@ export default function BillingPage() {
       )}
 
       {meta && meta.pages > 1 && (
-        <div className="flex items-center justify-between">
-          <p className="text-xs text-ivory/30">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-ivory/40">
             Página {meta.page} de {meta.pages}
           </p>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 flex-wrap">
             <button
               onClick={() => setPage((p) => p - 1)}
               disabled={meta.page <= 1}
