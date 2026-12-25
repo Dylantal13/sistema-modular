@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-25
 
+### `fix/ux(product-modal-viewport)` (20:27) — Modal de Nuevo/Editar Producto optimizado para entrar completo sin scroll en escritorio
+- **Modal de producto (`apps/web/src/components/inventory/ProductFormModal.tsx`):**
+  - Ampliado a `max-w-3xl`, integrada la **Unidad de medida** en la misma fila de `SKU` / `Código de barras` (ahorrando una fila entera), compactados el espaciado vertical y la fila de *Descripción + Destacar en promociones* para que todo el formulario entre en un solo viewport de escritorio sin scrollear.
+- **Archivos:** `apps/web/src/components/inventory/ProductFormModal.tsx`, `CHANGELOG.md`.
+
 ### `fix(weighing-scale-gate)` (19:56) — Ocultar completamente unidades de medida, peso y balanzas cuando está desactivado en Configuración
 - **Respeto estricto de `tenant.weighingScaleEnabled` (`ProductFormModal.tsx`, `inventory/page.tsx`, `compras/page.tsx`, `pos/page.tsx`):**
   - Cuando *Venta por peso / unidades de medida y balanzas* está apagado en Configuración, desaparecen por completo el selector de unidad de medida, la sección de balanza/PLU, el botón *Conectar balanza USB* en `Herramientas ▾`, el listener automático HID/Serial en Inventario, la columna *Unidad* en *Nueva Orden de Compra* y los sufijos `/kg` o modal de peso en POS.
