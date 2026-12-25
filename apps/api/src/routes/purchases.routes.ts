@@ -47,6 +47,8 @@ const purchaseSchema = z.object({
   extraCostsSplitMode: z.enum(['PROPORTIONAL', 'PER_UNIT']).optional().default('PROPORTIONAL'),
   invoiceNumber:       z.string().trim().max(40).optional(),
   invoiceType:         z.enum(['FA', 'FB', 'FC', 'TICKET', 'REMITO']).optional(),
+  invoiceFileUrl:      z.string().max(8_000_000).nullable().optional(),
+  invoiceFileName:     z.string().trim().max(180).nullable().optional(),
   netAmount:           z.number().nonnegative().optional(),
   ivaAmount:           z.number().nonnegative().optional(),
   paymentStatus:       z.enum(['PAID', 'PARTIAL', 'UNPAID']).optional().default('PAID'),
@@ -113,7 +115,8 @@ router.post('/', async (req: Request, res: Response) => {
     const {
       supplierId, purchaseDate, notes, items, updateCostPrice,
       extraCosts, extraCostsNotes, extraCostsSplitMode,
-      invoiceNumber, invoiceType, netAmount, ivaAmount,
+      invoiceNumber, invoiceType, invoiceFileUrl, invoiceFileName,
+      netAmount, ivaAmount,
       paymentStatus, paidAmount, dueDate,
     } = purchaseSchema.parse(req.body);
 
@@ -253,8 +256,10 @@ router.post('/', async (req: Request, res: Response) => {
           extraCosts: resolvedExtraCosts,
           extraCostsNotes: extraCostsNotes?.trim() || null,
           extraCostsSplitMode,
-          invoiceNumber: invoiceNumber || null,
-          invoiceType:   invoiceType || null,
+          invoiceNumber:   invoiceNumber || null,
+          invoiceType:     invoiceType || null,
+          invoiceFileUrl:  invoiceFileUrl || null,
+          invoiceFileName: invoiceFileName || null,
           netAmount:     netAmount ?? null,
           ivaAmount:     ivaAmount ?? null,
           paymentStatus: resolvedStatus,

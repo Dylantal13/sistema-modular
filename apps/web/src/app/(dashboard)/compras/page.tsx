@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ShoppingBag, Plus, ChevronDown, ChevronUp, X, Check,
-  Trash2, Package, Camera, Truck, Calendar, Layers,
+  Trash2, Package, Camera, Truck, Calendar, Layers, FileText, Upload, Building2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -62,6 +62,8 @@ interface Purchase {
   extraCostsSplitMode?: string;
   invoiceType?: string | null;
   invoiceNumber?: string | null;
+  invoiceFileUrl?: string | null;
+  invoiceFileName?: string | null;
   notes: string | null;
   createdAt: string;
   supplier: { name: string };
@@ -96,12 +98,22 @@ export default function ComprasPage() {
   const [extraCostsSplitMode, setExtraCostsSplitMode] = useState<'PROPORTIONAL' | 'PER_UNIT'>('PROPORTIONAL');
   const [invoiceType,         setInvoiceType]         = useState<'FA' | 'FB' | 'FC' | 'REMITO'>('FA');
   const [invoiceNumber,       setInvoiceNumber]       = useState('');
+  const [invoiceFileUrl,      setInvoiceFileUrl]      = useState('');
+  const [invoiceFileName,     setInvoiceFileName]     = useState('');
   const [paymentStatus,       setPaymentStatus]       = useState<'PAID' | 'PARTIAL' | 'UNPAID'>('PAID');
   const [paidAmount,          setPaidAmount]          = useState('');
   const [dueDate,             setDueDate]             = useState('');
   const [saving,              setSaving]              = useState(false);
   const [formError,           setFormError]           = useState<string | null>(null);
   const [productSearch,       setProductSearch]       = useState('');
+
+  // ── Alta rápida de proveedor inline ──────────────────────────────────────
+  const [showNewSupplier, setShowNewSupplier] = useState(false);
+  const [newSupName,      setNewSupName]      = useState('');
+  const [newSupCuit,      setNewSupCuit]      = useState('');
+  const [newSupPhone,     setNewSupPhone]     = useState('');
+  const [newSupEmail,     setNewSupEmail]     = useState('');
+  const [savingSup,       setSavingSup]       = useState(false);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setIsLoading(true);
@@ -125,6 +137,11 @@ export default function ComprasPage() {
 
   const openModal = () => {
     setSupplierId(suppliers[0]?.id ?? '');
+    setShowNewSupplier(suppliers.length === 0);
+    setNewSupName('');
+    setNewSupCuit('');
+    setNewSupPhone('');
+    setNewSupEmail('');
     setPurchaseDate(todayIso());
     setNotes('');
     setItems([]);
@@ -134,10 +151,79 @@ export default function ComprasPage() {
     setFormError(null);
     setProductSearch('');
     setInvoiceNumber('');
+    setInvoiceFileUrl('');
+    setInvoiceFileName('');
     setPaymentStatus('PAID');
     setPaidAmount('');
     setDueDate('');
     setModal(true);
+  };
+
+  const handleCreateInlineSupplier = async () => {
+    const cleanName = newSupName.trim();
+    if (!cleanName) {
+      toast.error('Ingresá el nombre del proveedor');
+      return;
+    }
+    setSavingSup(true);
+    try {
+      const { data: created } = await api.post<Supplier>('/suppliers', {
+        name: cleanName,
+        cuit: newSupCuit.trim() || undefined,
+        phone: newSupPhone.trim() || undefined,
+        email: newSupEmail.trim() || undefined,
+      });
+      setSuppliers((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+      setSupplierId(created.id);
+      setShowNewSupplier(false);
+      setNewSupName('');
+      setNewSupCuit('');
+      setNewSupPhone('');
+      setNewSupEmail('');
+      toast.success(`Proveedor "${created.name}" creado y seleccionado`);
+    } catch (err: unknown) {
+      toast.error(
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        'No se pudo crear el proveedor',
+      );
+    } finally {
+      setSavingSup(false);
+    }
+  };
+
+  const handleInvoiceFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    const isImg = file.type.startsWith('image/');
+    if (!isPdf && !isImg) {
+      toast.error('Subí una imagen (JPG, PNG, WebP) o un archivo PDF');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('El archivo no puede superar los 5 MB');
+      return;
+    }
+    try {
+      if (isImg) {
+        const dataUrl = await compressImageFile(file, { maxWidth: 1600, maxHeight: 1600, quality: 0.84 });
+        setInvoiceFileUrl(dataUrl);
+        setInvoiceFileName(file.name);
+      } else {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('No se pudo leer el PDF'));
+          reader.onload = () => resolve(String(reader.result));
+          reader.readAsDataURL(file);
+        });
+        setInvoiceFileUrl(dataUrl);
+        setInvoiceFileName(file.name);
+      }
+      toast.success(`Factura adjuntada: ${file.name}`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo adjuntar el archivo');
+    }
   };
 
   const addExistingItem = (p: Product) => {
@@ -293,6 +379,8 @@ export default function ComprasPage() {
         updateCostPrice: updateCost,
         invoiceType,
         invoiceNumber: invoiceNumber.trim() || undefined,
+        invoiceFileUrl: invoiceFileUrl || null,
+        invoiceFileName: invoiceFileName || null,
         paymentStatus,
         paidAmount: paymentStatus === 'PARTIAL' ? (parseFloat(paidAmount) || 0) : undefined,
         dueDate: paymentStatus !== 'PAID' && dueDate ? dueDate : undefined,
@@ -413,6 +501,23 @@ export default function ComprasPage() {
 
                 {expanded === p.id && (
                   <div className="border-t border-ivory/10 px-4 sm:px-5 py-3 overflow-x-auto">
+                    {p.invoiceFileUrl && (
+                      <div className="mb-2.5 flex items-center justify-between gap-2 text-xs bg-white/[0.03] border border-ivory/15 rounded-xl px-3 py-2">
+                        <span className="inline-flex items-center gap-1.5 text-ivory/80 truncate">
+                          <FileText className="w-3.5 h-3.5 text-gold shrink-0" />
+                          Factura adjunta: <strong className="truncate">{p.invoiceFileName || 'Comprobante'}</strong>
+                        </span>
+                        <a
+                          href={p.invoiceFileUrl}
+                          download={p.invoiceFileName || `factura-compra-${p.id.slice(-6)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="shrink-0 px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/40 text-[11px] font-semibold text-gold transition-colors"
+                        >
+                          Ver / Descargar
+                        </a>
+                      </div>
+                    )}
                     {extraVal > 0 && (
                       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-sky-500/10 border border-sky-500/25 rounded-xl px-3 py-2 text-sky-200">
                         <span className="inline-flex items-center gap-1.5">
@@ -512,16 +617,25 @@ export default function ComprasPage() {
 
             {/* Modal Body */}
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-              {/* Fila 1: Proveedor + Fecha de compra + Comprobante */}
+              {/* Fila 1: Proveedor (+ alta inline) + Fecha de compra + Notas */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-medium text-ivory/55 mb-1">Proveedor *</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-medium text-ivory/55">Proveedor *</label>
+                    <button
+                      type="button"
+                      onClick={() => setShowNewSupplier((v) => !v)}
+                      className="text-[11px] font-semibold text-gold hover:underline"
+                    >
+                      {showNewSupplier ? 'Cerrar' : '+ Nuevo'}
+                    </button>
+                  </div>
                   <select
                     value={supplierId}
                     onChange={(e) => setSupplierId(e.target.value)}
                     className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2.5 outline-none"
                   >
-                    {suppliers.length === 0 && <option value="">Creá un proveedor primero</option>}
+                    {suppliers.length === 0 && <option value="">Sin proveedores cargados</option>}
                     {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
                 </div>
@@ -547,70 +661,164 @@ export default function ComprasPage() {
                 </div>
               </div>
 
-              {/* Fila 2: Comprobante + Pago */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-white/[0.02] border border-ivory/10 rounded-xl p-3">
-                <div>
-                  <label className="block text-[10px] text-ivory/50 mb-1">Comprobante</label>
-                  <select
-                    value={invoiceType}
-                    onChange={(e) => setInvoiceType(e.target.value as 'FA' | 'FB' | 'FC' | 'REMITO')}
-                    className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                  >
-                    <option value="FA">Factura A</option>
-                    <option value="FB">Factura B</option>
-                    <option value="FC">Factura C</option>
-                    <option value="REMITO">Remito</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10px] text-ivory/50 mb-1">N° Comprobante</label>
-                  <input
-                    value={invoiceNumber}
-                    onChange={(e) => setInvoiceNumber(e.target.value)}
-                    placeholder="0001-00012345"
-                    className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory placeholder-ivory/25 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-ivory/50 mb-1">Estado de pago</label>
-                  <select
-                    value={paymentStatus}
-                    onChange={(e) => setPaymentStatus(e.target.value as 'PAID' | 'PARTIAL' | 'UNPAID')}
-                    className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                  >
-                    <option value="PAID">Pagada</option>
-                    <option value="PARTIAL">Pago parcial</option>
-                    <option value="UNPAID">Cuenta corriente</option>
-                  </select>
-                </div>
-                {paymentStatus === 'PARTIAL' ? (
-                  <div>
-                    <label className="block text-[10px] text-ivory/50 mb-1">Monto abonado ($)</label>
+              {/* Alta rápida de proveedor desplegable */}
+              {showNewSupplier && (
+                <div className="rounded-xl border border-gold/30 bg-gold/[0.05] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-gold flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5" /> Nuevo proveedor
+                    </span>
+                    {suppliers.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowNewSupplier(false)}
+                        className="text-ivory/40 hover:text-ivory p-0.5"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                     <input
-                      type="number"
-                      min={0}
-                      step="any"
-                      value={paidAmount}
-                      onChange={(e) => setPaidAmount(e.target.value)}
-                      placeholder="0"
-                      className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
+                      value={newSupName}
+                      onChange={(e) => setNewSupName(e.target.value)}
+                      placeholder="Nombre / Razón social *"
+                      className="sm:col-span-2 bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-3 py-1.5 text-xs text-ivory placeholder-ivory/30 outline-none"
+                    />
+                    <input
+                      value={newSupCuit}
+                      onChange={(e) => setNewSupCuit(e.target.value)}
+                      placeholder="CUIT (opc.)"
+                      className="bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-3 py-1.5 text-xs font-mono text-ivory placeholder-ivory/30 outline-none"
+                    />
+                    <input
+                      value={newSupPhone}
+                      onChange={(e) => setNewSupPhone(e.target.value)}
+                      placeholder="Teléfono (opc.)"
+                      className="bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-3 py-1.5 text-xs text-ivory placeholder-ivory/30 outline-none"
                     />
                   </div>
-                ) : paymentStatus === 'UNPAID' ? (
-                  <div>
-                    <label className="block text-[10px] text-ivory/50 mb-1">Vencimiento pago</label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <input
-                      type="date"
-                      value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)}
+                      value={newSupEmail}
+                      onChange={(e) => setNewSupEmail(e.target.value)}
+                      placeholder="Email (opc.)"
+                      className="flex-1 min-w-[180px] bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-3 py-1.5 text-xs text-ivory placeholder-ivory/30 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCreateInlineSupplier}
+                      disabled={savingSup || !newSupName.trim()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors disabled:opacity-45"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      {savingSup ? 'Guardando...' : 'Guardar proveedor'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Fila 2: Comprobante + Adjunto factura (imagen o PDF) + Pago */}
+              <div className="space-y-2.5 bg-white/[0.02] border border-ivory/10 rounded-xl p-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] text-ivory/50 mb-1">Comprobante</label>
+                    <select
+                      value={invoiceType}
+                      onChange={(e) => setInvoiceType(e.target.value as 'FA' | 'FB' | 'FC' | 'REMITO')}
                       className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                    >
+                      <option value="FA">Factura A</option>
+                      <option value="FB">Factura B</option>
+                      <option value="FC">Factura C</option>
+                      <option value="REMITO">Remito</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-ivory/50 mb-1">N° Comprobante</label>
+                    <input
+                      value={invoiceNumber}
+                      onChange={(e) => setInvoiceNumber(e.target.value)}
+                      placeholder="0001-00012345"
+                      className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory placeholder-ivory/25 outline-none"
                     />
                   </div>
-                ) : (
-                  <div className="flex items-end pb-1">
-                    <span className="text-[11px] text-emerald-400/80">Cancelada al contado</span>
+                  <div>
+                    <label className="block text-[10px] text-ivory/50 mb-1">Estado de pago</label>
+                    <select
+                      value={paymentStatus}
+                      onChange={(e) => setPaymentStatus(e.target.value as 'PAID' | 'PARTIAL' | 'UNPAID')}
+                      className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                    >
+                      <option value="PAID">Pagada</option>
+                      <option value="PARTIAL">Pago parcial</option>
+                      <option value="UNPAID">Cuenta corriente</option>
+                    </select>
                   </div>
-                )}
+                  {paymentStatus === 'PARTIAL' ? (
+                    <div>
+                      <label className="block text-[10px] text-ivory/50 mb-1">Monto abonado ($)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={paidAmount}
+                        onChange={(e) => setPaidAmount(e.target.value)}
+                        placeholder="0"
+                        className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
+                      />
+                    </div>
+                  ) : paymentStatus === 'UNPAID' ? (
+                    <div>
+                      <label className="block text-[10px] text-ivory/50 mb-1">Vencimiento pago</label>
+                      <input
+                        type="date"
+                        value={dueDate}
+                        onChange={(e) => setDueDate(e.target.value)}
+                        className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex items-end pb-1">
+                      <span className="text-[11px] text-emerald-400/80">Cancelada al contado</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Adjuntar factura (imagen o PDF) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-ivory/10">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="w-3.5 h-3.5 text-gold shrink-0" />
+                    {invoiceFileUrl ? (
+                      <span className="text-xs text-ivory/85 truncate">
+                        Factura adjunta: <strong>{invoiceFileName}</strong>
+                      </span>
+                    ) : (
+                      <span className="text-xs text-ivory/50">Adjuntar factura del proveedor (imagen o PDF, opc.)</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {invoiceFileUrl && (
+                      <button
+                        type="button"
+                        onClick={() => { setInvoiceFileUrl(''); setInvoiceFileName(''); }}
+                        className="px-2 py-1 rounded-lg text-[11px] text-red-400 hover:bg-red-500/10 transition-colors"
+                      >
+                        Quitar
+                      </button>
+                    )}
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/85 cursor-pointer transition-colors">
+                      <Upload className="w-3.5 h-3.5 text-gold" />
+                      {invoiceFileUrl ? 'Cambiar archivo' : 'Subir factura'}
+                      <input
+                        type="file"
+                        accept="image/*,application/pdf,.pdf"
+                        onChange={handleInvoiceFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
               </div>
 
               {/* Buscador + Botón "+ Producto nuevo" */}
@@ -622,7 +830,7 @@ export default function ComprasPage() {
                     onClick={addNewProductItem}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-semibold text-gold transition-colors"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Producto nuevo al vuelo
+                    <Plus className="w-3.5 h-3.5" /> Producto nuevo
                   </button>
                 </div>
 

@@ -44,6 +44,21 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-25
 
+### `feat/arca-direct-wa-purchases` (11:45) — ARCA directo (WSAA + WSFEv1), envío de facturas/remitos por WhatsApp, fix tablet ARCA y Compras con factura adjunta + proveedor inline
+- **ARCA 100% directo sin terceros (`apps/api/src/services/afip.service.ts`):**
+  - Reemplazada la dependencia de proxy `@afipsdk/afip.js` por cliente SOAP directo contra **WSAA** (firma CMS/PKCS#7 en memoria con `node-forge` + caché de token ~11 h por CUIT/entorno) y **WSFEv1** oficial de ARCA (`FECompUltimoAutorizado` + `FECAESolicitar` en Homologación y Producción).
+  - Mantiene soporte completo para Factura A/B/C, Notas de Crédito A/B/C (`CbtesAsoc`), alícuotas IVA `21% / 10,5% / 27% / 0%`, RG ARCA 5616 (`CondicionIVAReceptorId`), QR oficial (RG 4892) y modo simulación sin certificados.
+- **Envío de Facturas y Remitos por WhatsApp (`billing.routes.ts`, `billing/page.tsx`):**
+  - Nuevo endpoint `POST /api/billing/send-whatsapp/:docId` que envía el PDF del comprobante desde la sesión de WhatsApp propia del comercio (Baileys `sendWhatsAppPdf`) y devuelve fallback `wa.me` si todavía no vinculó WhatsApp.
+  - Botón verde **WhatsApp** en cada comprobante emitido (ARCA, NC, Remito, Factura interna) con modal que pre-carga automáticamente el teléfono del cliente si está asociado a la venta.
+- **Facturación ARCA en tablets (`billing/page.tsx`):**
+  - Movido el breakpoint de tabla vs tarjetas de `lg:` (`1024px`) a `xl:` (`1280px`) para evitar el corte del botón `Factura ARCA` en tablets con Sidebar abierto.
+- **Compras mejoradas (`compras/page.tsx`, `purchases.routes.ts`, `schema.prisma`):**
+  - Migración `20261225113500_purchase_invoice_attachment` (`Purchase.invoiceFileUrl`, `invoiceFileName`) para adjuntar imagen o PDF de la factura del proveedor y verla/descargarla desde el historial.
+  - Alta inline de **Proveedor** desplegable dentro de *Nueva Orden de Compra* (automática si aún no hay proveedores cargados, o mediante `+ Nuevo`).
+  - Etiqueta de botón simplificada a **`+ Producto nuevo`**.
+- **Archivos:** `apps/api/package.json`, `apps/api/src/services/afip.service.ts`, `apps/api/src/routes/billing.routes.ts`, `apps/api/src/routes/purchases.routes.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261225113500_purchase_invoice_attachment/migration.sql`, `CHANGELOG.md`.
+
 ### `feat/ux(arca-inventory-scale-purchases-pos)` (11:15) — Rediseño de Facturación ARCA, Inventario simplificado con balanzas/unidades/listas de precios, Compras con costo real y POS táctil mejorado
 - **Facturación ARCA responsiva (`apps/web/src/app/(dashboard)/billing/page.tsx`):**
   - Vista de **tarjetas responsivas** en `< lg` (sin scroll horizontal) y tabla compacta en 5 columnas en escritorio (`lg+`) con los 3 botones (`Remito`, `Fact. int.`, `Factura ARCA` / `Nueva ARCA`) en una sola fila horizontal.

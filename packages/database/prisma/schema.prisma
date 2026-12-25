@@ -668,6 +668,10 @@ model Purchase {
   invoiceNumber String?
   /// Tipo de comprobante del proveedor: FA | FB | FC | TICKET | REMITO
   invoiceType   String?
+  /// Archivo adjunto de la factura/remito del proveedor (imagen o PDF en Data URL)
+  invoiceFileUrl  String?
+  /// Nombre original del archivo adjunto de la factura
+  invoiceFileName String?
   /// Neto gravado e IVA discriminado (para Libro IVA Digital Compras)
   netAmount     Decimal?  @db.Decimal(12, 2)
   ivaAmount     Decimal?  @db.Decimal(12, 2)

@@ -6,7 +6,7 @@ import {
   FileText, CheckCircle2, Clock, AlertCircle, Loader2,
   RefreshCw, Receipt, ChevronLeft, ChevronRight,
   Banknote, CreditCard, ArrowLeftRight, Send, X,
-  Truck, FilePenLine, Printer, FileDown, Calculator, SlidersHorizontal,
+  Truck, FilePenLine, Printer, FileDown, Calculator, SlidersHorizontal, MessageCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
@@ -18,6 +18,7 @@ import {
   saveInvoicePdfToFolder,
   openBrowserPrintInvoice,
   renderAfipQrSvg,
+  buildInvoicePdfBlob,
   type PrintableInvoiceData,
 } from '@/lib/ticket-printer';
 
@@ -60,6 +61,7 @@ interface Sale {
   recipientDoc:  string | null;
   createdAt:     string;
   user:          { name: string; email: string };
+  client?:       { name: string; phone: string | null } | null;
   items:         SaleItem[];
   documents:     SaleDocument[];
 }
@@ -395,6 +397,11 @@ export default function BillingPage() {
   const [afipRecipientDoc,  setAfipRecipientDoc]  = useState('');
   const [afipSaving,        setAfipSaving]        = useState(false);
 
+  // ── WhatsApp send modal ─────────────────────────────────────────────────
+  const [waModal,   setWaModal]   = useState<{ sale: Sale; doc: SaleDocument } | null>(null);
+  const [waPhone,   setWaPhone]   = useState('');
+  const [waSending, setWaSending] = useState(false);
+
   // ── Load sales ────────────────────────────────────────────────────────
   const load = useCallback(async (p = page) => {
     setIsLoading(true);
@@ -551,6 +558,80 @@ export default function BillingPage() {
 
   const openAfipModal = (sale: Sale) => {
     setAfipModal({ sale }); setAfipInvoiceType('AFIP_C'); setAfipRecipientName(''); setAfipRecipientDoc('');
+  };
+
+  // ── Open WhatsApp send modal ────────────────────────────────────────────
+  const openWaModal = (sale: Sale, doc: SaleDocument) => {
+    setWaModal({ sale, doc });
+    setWaPhone(sale.client?.phone ?? '');
+  };
+
+  const handleSendWhatsAppDoc = async () => {
+    if (!waModal) return;
+    const cleanPhone = waPhone.trim();
+    if (cleanPhone.replace(/\D/g, '').length < 6) {
+      toast.error('Ingresá un número de WhatsApp válido');
+      return;
+    }
+    setWaSending(true);
+    try {
+      const { sale, doc } = waModal;
+      const cfg = resolveTicketSettings(tenant);
+      const printable = buildPrintableInvoice(sale, doc, afipMeta);
+      const pdfBlob = buildInvoicePdfBlob(printable, cfg);
+      const pdfBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('No se pudo preparar el PDF'));
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsDataURL(pdfBlob);
+      });
+
+      const docLabelMap: Record<string, string> = {
+        AFIP_A: 'Factura A', AFIP_B: 'Factura B', AFIP_C: 'Factura C',
+        NC_A: 'Nota de Crédito A', NC_B: 'Nota de Crédito B', NC_C: 'Nota de Crédito C',
+        REMITO: 'Remito', MANUAL: 'Factura Interna',
+      };
+      const label = docLabelMap[doc.docType] ?? doc.docType;
+      const numFmt = String(doc.invoiceNumber ?? 0).padStart(6, '0');
+      const itemsSummary = sale.items
+        .slice(0, 6)
+        .map((it) => `• ${it.quantity}× ${it.product.name}`)
+        .join('\n');
+      const caption = [
+        `*${tenant?.name ?? 'Mi Comercio'}*`,
+        `${label} N° ${numFmt}`,
+        `Total: *${fmt(sale.total)}*`,
+        doc.cae ? `CAE: ${doc.cae}` : null,
+        itemsSummary ? `\n${itemsSummary}` : null,
+        '\n¡Gracias por tu compra!',
+      ].filter(Boolean).join('\n');
+
+      const fileName = `${label.toLowerCase().replace(/\s+/g, '-')}-${numFmt}.pdf`;
+      const { data } = await api.post<{ sent: boolean; whatsappConnected: boolean; fallbackUrl?: string }>(
+        `/billing/send-whatsapp/${doc.id}`,
+        { phone: cleanPhone, pdfBase64, fileName, caption },
+      );
+
+      if (data.sent) {
+        toast.success(`${label} enviada en PDF por tu WhatsApp`);
+        setWaModal(null);
+      } else if (data.fallbackUrl) {
+        window.open(data.fallbackUrl, '_blank', 'noopener,noreferrer');
+        toast.info('Tu WhatsApp no está vinculado en Configuración: abrimos WhatsApp para enviarlo directo.');
+        setWaModal(null);
+      }
+    } catch (err: unknown) {
+      const resp = (err as { response?: { data?: { error?: string; fallbackUrl?: string } } })?.response?.data;
+      if (resp?.fallbackUrl) {
+        window.open(resp.fallbackUrl, '_blank', 'noopener,noreferrer');
+        toast.info('Abrimos WhatsApp directo para enviar el comprobante.');
+        setWaModal(null);
+      } else {
+        toast.error(resp?.error ?? 'No se pudo enviar el comprobante por WhatsApp');
+      }
+    } finally {
+      setWaSending(false);
+    }
   };
 
   // ── Open doc modal (REMITO / MANUAL) ──────────────────────────────
@@ -742,8 +823,8 @@ export default function BillingPage() {
 
         ) : (
           <>
-            {/* ── Vista Mobile / Tablet (< lg): Tarjetas sin scroll horizontal ── */}
-            <div className="lg:hidden divide-y divide-ivory/10">
+            {/* ── Vista Mobile / Tablet (< xl): Tarjetas sin scroll horizontal ── */}
+            <div className="xl:hidden divide-y divide-ivory/10">
               {sales.map((sale) => {
                 const PayIcon  = PAYMENT_ICON[sale.paymentMethod];
                 const docs     = sale.documents ?? [];
@@ -828,6 +909,14 @@ export default function BillingPage() {
                               <div className="flex items-center gap-1 shrink-0">
                                 <button
                                   type="button"
+                                  onClick={() => openWaModal(sale, doc)}
+                                  className="p-1.5 rounded-lg bg-emerald-500/12 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/25 transition-colors"
+                                  title="Enviar comprobante por WhatsApp"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => {
                                     if (isAfipDoc) handlePrintArcaRespectingPaper(sale, doc, afipMeta);
                                     else printDoc(sale, doc, tenant?.name ?? 'Mi Comercio');
@@ -908,16 +997,16 @@ export default function BillingPage() {
               })}
             </div>
 
-            {/* ── Vista Escritorio (lg+): Tabla compacta con acciones horizontales ── */}
-            <div className="hidden lg:block overflow-x-auto">
+            {/* ── Vista Escritorio grande (xl+): Tabla compacta con acciones horizontales ── */}
+            <div className="hidden xl:block overflow-x-auto">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-ivory/10 bg-white/[0.02]">
-                    <th className="text-left px-4 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Fecha / Vendedor</th>
-                    <th className="text-left px-4 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Productos</th>
-                    <th className="text-right px-4 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Total / Pago</th>
-                    <th className="text-left px-4 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Comprobante</th>
-                    <th className="text-right px-4 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Emitir</th>
+                    <th className="text-left px-3.5 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Fecha / Vendedor</th>
+                    <th className="text-left px-3.5 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Productos</th>
+                    <th className="text-right px-3.5 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Total / Pago</th>
+                    <th className="text-left px-3.5 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Comprobante</th>
+                    <th className="text-right px-3.5 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Emitir</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ivory/10">
@@ -1003,6 +1092,14 @@ export default function BillingPage() {
                                   {isAfipDoc && doc.cae && (
                                     <span className="font-mono text-[10px] text-ivory/35">CAE:{doc.cae.slice(-6)}</span>
                                   )}
+                                  <button
+                                    type="button"
+                                    onClick={() => openWaModal(sale, doc)}
+                                    className="p-1 rounded-md text-emerald-400 hover:bg-emerald-500/15 transition-colors"
+                                    title="Enviar comprobante por WhatsApp"
+                                  >
+                                    <MessageCircle className="w-3.5 h-3.5" />
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -1173,6 +1270,69 @@ export default function BillingPage() {
               >
                 {afipSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 Emitir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── WhatsApp send modal ── */}
+      {waModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="bg-navy border border-emerald-500/30 rounded-3xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-ivory flex items-center gap-2">
+                  <MessageCircle className="w-4 h-4 text-emerald-400" />
+                  Enviar por WhatsApp
+                </h3>
+                <p className="text-xs text-ivory/45 mt-0.5">
+                  Comprobante #{String(waModal.doc.invoiceNumber ?? 0).padStart(6, '0')} · {fmt(waModal.sale.total)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaModal(null)}
+                className="p-2 text-ivory/35 hover:text-ivory hover:bg-white/5 rounded-xl"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs text-ivory/60">
+                WhatsApp del cliente
+              </label>
+              <input
+                type="tel"
+                value={waPhone}
+                onChange={(e) => setWaPhone(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleSendWhatsAppDoc(); }}
+                placeholder="Ej: 11 5555-1234 o +5491155551234"
+                autoFocus
+                className="w-full bg-white/5 border border-ivory/15 focus:border-emerald-400/60 text-ivory placeholder-ivory/25 text-sm rounded-xl px-4 py-2.5 outline-none"
+              />
+              <p className="text-[11px] text-ivory/40">
+                Se envía en PDF desde el WhatsApp vinculado de tu comercio (o abre WhatsApp directo si aún no lo vinculaste).
+              </p>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setWaModal(null)}
+                className="flex-1 py-2.5 text-sm text-ivory/55 hover:text-ivory bg-white/5 border border-white/10 rounded-xl transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleSendWhatsAppDoc}
+                disabled={waSending || !waPhone.trim()}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-colors disabled:opacity-50"
+              >
+                {waSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
+                {waSending ? 'Enviando...' : 'Enviar'}
               </button>
             </div>
           </div>

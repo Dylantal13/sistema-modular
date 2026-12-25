@@ -14,6 +14,7 @@ import {
 } from '../services/afip.service';
 import { decryptSecret } from '../lib/crypto';
 import { enqueueBilling, processBillingQueue } from '../services/billing-queue.service';
+import { getWhatsAppStatus, hasSavedWhatsAppCredentials, sendWhatsAppPdf, sendWhatsAppMessage } from '../services/whatsapp.service';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
@@ -33,6 +34,7 @@ router.get('/sales', async (req: Request, res: Response) => {
         include: {
           items:     { include: { product: { select: { name: true, sku: true } } } },
           user:      { select: { name: true, email: true } },
+          client:    { select: { name: true, phone: true } },
           documents: { orderBy: { createdAt: 'asc' } },
         },
         orderBy: { createdAt: 'desc' },
@@ -870,6 +872,85 @@ router.get('/iva-digital', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('[IvaDigital GET]', err);
     res.status(500).json({ error: 'Error al generar el Libro IVA Digital' });
+  }
+});
+
+// POST /api/billing/send-whatsapp/:docId — Enviar factura/remito PDF desde el WhatsApp propio del comercio
+const sendWaSchema = z.object({
+  phone:     z.string().trim().min(6, 'Ingresá un número de teléfono válido').max(32),
+  pdfBase64: z.string().max(6_000_000).optional(),
+  fileName:  z.string().trim().max(160).optional(),
+  caption:   z.string().trim().max(1200).optional(),
+});
+
+router.post('/send-whatsapp/:docId', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const parsed = sendWaSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Datos inválidos' });
+      return;
+    }
+    const { phone, pdfBase64, fileName, caption } = parsed.data;
+
+    const doc = await prisma.saleDocument.findFirst({
+      where: { id: req.params.docId, tenantId },
+      include: {
+        sale: { select: { id: true, total: true, createdAt: true } },
+      },
+    });
+    if (!doc) {
+      res.status(404).json({ error: 'Comprobante no encontrado' });
+      return;
+    }
+
+    const digits = phone.replace(/\D/g, '');
+    const waDigits = digits.startsWith('54') ? digits : `549${digits.replace(/^0+/, '')}`;
+    const defaultText = caption || `Comprobante #${String(doc.invoiceNumber ?? 0).padStart(6, '0')} · Total $${Number(doc.sale.total).toLocaleString('es-AR')}`;
+
+    const waStatus = getWhatsAppStatus(tenantId);
+    if (waStatus.status !== 'connected' && !hasSavedWhatsAppCredentials(tenantId)) {
+      res.json({
+        sent: false,
+        whatsappConnected: false,
+        fallbackUrl: `https://wa.me/${waDigits}?text=${encodeURIComponent(defaultText)}`,
+      });
+      return;
+    }
+
+    if (pdfBase64) {
+      const cleanB64 = pdfBase64.includes(',') ? pdfBase64.split(',').pop()! : pdfBase64;
+      const pdfBuffer = Buffer.from(cleanB64, 'base64');
+      const result = await sendWhatsAppPdf(
+        tenantId,
+        phone,
+        pdfBuffer,
+        fileName || `comprobante-${String(doc.invoiceNumber ?? 0).padStart(6, '0')}.pdf`,
+        defaultText,
+      );
+      if (!result.success) {
+        res.status(400).json({
+          error: result.error || 'No se pudo enviar el PDF por WhatsApp',
+          fallbackUrl: `https://wa.me/${waDigits}?text=${encodeURIComponent(defaultText)}`,
+        });
+        return;
+      }
+      res.json({ sent: true, whatsappConnected: true, mode: 'pdf' });
+      return;
+    }
+
+    const msgRes = await sendWhatsAppMessage(tenantId, phone, defaultText);
+    if (!msgRes.success) {
+      res.status(400).json({
+        error: msgRes.error || 'No se pudo enviar el mensaje por WhatsApp',
+        fallbackUrl: `https://wa.me/${waDigits}?text=${encodeURIComponent(defaultText)}`,
+      });
+      return;
+    }
+    res.json({ sent: true, whatsappConnected: true, mode: 'text' });
+  } catch (err) {
+    console.error('[Billing WhatsApp POST]', err);
+    res.status(500).json({ error: 'Error al enviar el comprobante por WhatsApp' });
   }
 });
 
