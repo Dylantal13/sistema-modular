@@ -74,6 +74,7 @@ interface Props {
   onPhotoUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onOpenCrop: (src: string) => void;
   onOpenCategories: () => void;
+  onDeleteCategory?: (cat: { id: string; name: string }) => void;
   onOpenPriceLists: () => void;
   onDelete?: () => void;
   onSave: () => void;
@@ -109,6 +110,7 @@ export default function ProductFormModal({
   onPhotoUpload,
   onOpenCrop,
   onOpenCategories,
+  onDeleteCategory,
   onOpenPriceLists,
   onDelete,
   onSave,
@@ -564,30 +566,51 @@ export default function ProductFormModal({
                       const isExtra = form.extraCategoryIds.includes(c.id);
                       const selected = isPrimary || isExtra;
                       return (
-                        <button
+                        <span
                           key={c.id}
-                          type="button"
-                          onClick={() => {
-                            setForm((f) => {
-                              if (selected) {
-                                if (isPrimary) {
-                                  const [nextPrimary, ...rest] = f.extraCategoryIds;
-                                  return { ...f, categoryId: nextPrimary ?? '', extraCategoryIds: rest };
-                                }
-                                return { ...f, extraCategoryIds: f.extraCategoryIds.filter((id) => id !== c.id) };
-                              }
-                              if (!f.categoryId) return { ...f, categoryId: c.id };
-                              return { ...f, extraCategoryIds: [...f.extraCategoryIds, c.id] };
-                            });
-                          }}
-                          className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                          className={`inline-flex items-center gap-1 py-1 pl-2.5 ${isAdmin && onDeleteCategory ? 'pr-1.5' : 'pr-2.5'} rounded-full text-xs font-medium border transition-colors ${
                             selected
                               ? 'bg-gold text-navy border-gold font-semibold'
                               : 'bg-white/[0.03] text-ivory/65 border-ivory/15 hover:border-ivory/35'
                           }`}
                         >
-                          {c.name}
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setForm((f) => {
+                                if (selected) {
+                                  if (isPrimary) {
+                                    const [nextPrimary, ...rest] = f.extraCategoryIds;
+                                    return { ...f, categoryId: nextPrimary ?? '', extraCategoryIds: rest };
+                                  }
+                                  return { ...f, extraCategoryIds: f.extraCategoryIds.filter((id) => id !== c.id) };
+                                }
+                                if (!f.categoryId) return { ...f, categoryId: c.id };
+                                return { ...f, extraCategoryIds: [...f.extraCategoryIds, c.id] };
+                              });
+                            }}
+                          >
+                            {c.name}
+                          </button>
+                          {isAdmin && onDeleteCategory && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteCategory(c);
+                              }}
+                              title={`Eliminar categoría "${c.name}"`}
+                              aria-label={`Eliminar categoría ${c.name}`}
+                              className={`inline-flex p-0.5 rounded-full transition-colors ${
+                                selected
+                                  ? 'hover:bg-navy/20 text-navy/75 hover:text-navy'
+                                  : 'hover:bg-red-500/20 text-ivory/45 hover:text-red-300'
+                              }`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </span>
                       );
                     })}
                   </div>
@@ -651,11 +674,15 @@ export default function ProductFormModal({
                         {!isProtected && (
                           <button
                             type="button"
-                            onClick={() => onRemoveCustomTag(tag)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRemoveCustomTag(tag);
+                            }}
                             title={`Eliminar etiqueta "${tag}"`}
-                            className="hidden group-hover:inline-flex p-0.5 rounded-full hover:bg-black/25 opacity-70 hover:opacity-100"
+                            aria-label={`Eliminar etiqueta ${tag}`}
+                            className="inline-flex p-0.5 rounded-full hover:bg-red-500/20 text-ivory/45 hover:text-red-300 transition-colors"
                           >
-                            <X className="w-2.5 h-2.5" />
+                            <X className="w-3 h-3" />
                           </button>
                         )}
                       </span>

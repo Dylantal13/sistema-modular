@@ -282,7 +282,12 @@ export default function ComprasPage() {
     e.target.value = '';
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, { maxWidth: 800, maxHeight: 800, quality: 0.82 });
+      const dataUrl = await compressImageFile(file, {
+        maxWidth: 800,
+        maxHeight: 600,
+        quality: 0.8,
+        maxBytes: 2 * 1024 * 1024,
+      });
       updateItemField(idx, 'imageUrl', dataUrl);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'No se pudo procesar la foto');

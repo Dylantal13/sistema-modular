@@ -4,16 +4,17 @@
  */
 export function compressImageFile(
   file: File,
-  opts: { maxWidth?: number; maxHeight?: number; quality?: number } = {},
+  opts: { maxWidth?: number; maxHeight?: number; quality?: number; maxBytes?: number } = {},
 ): Promise<string> {
-  const { maxWidth = 1280, maxHeight = 720, quality = 0.84 } = opts;
+  const { maxWidth = 1280, maxHeight = 720, quality = 0.84, maxBytes = 10 * 1024 * 1024 } = opts;
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) {
       reject(new Error('Seleccioná un archivo de imagen (JPG, PNG o WebP)'));
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      reject(new Error('La imagen no puede superar los 10 MB'));
+    if (file.size > maxBytes) {
+      const mb = Math.round((maxBytes / (1024 * 1024)) * 10) / 10;
+      reject(new Error(`La imagen no puede superar los ${mb} MB`));
       return;
     }
     const reader = new FileReader();

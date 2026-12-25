@@ -44,6 +44,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-25
 
+### `fix/ux(inventory-tags-cats-img2mb)` (20:36) — Botón `×` visible en categorías y etiquetas de Nuevo Producto + compresión de imágenes con límite de 2 MB
+- **Nuevo/Editar producto (`ProductFormModal.tsx`, `inventory/page.tsx`):**
+  - Botón `×` ahora **siempre visible** en las píldoras de etiquetas (antes oculto hasta hover) y agregado botón `×` para eliminar categorías directo desde la píldora (igual que en Carta Digital QR), limpiando también la selección del formulario al eliminar.
+- **Compresión y límite de 2 MB en fotos (`image-compress.ts`, `inventory/page.tsx`, `compras/page.tsx`):**
+  - Agregado parámetro `maxBytes` a `compressImageFile` y aplicada compresión previa con límite estricto de **2 MB** por foto al subir imágenes de productos en Inventario y Compras.
+- **Archivos:** `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/lib/image-compress.ts`, `CHANGELOG.md`.
+
 ### `fix/ux(product-modal-viewport)` (20:27) — Modal de Nuevo/Editar Producto optimizado para entrar completo sin scroll en escritorio
 - **Modal de producto (`apps/web/src/components/inventory/ProductFormModal.tsx`):**
   - Ampliado a `max-w-3xl`, integrada la **Unidad de medida** en la misma fila de `SKU` / `Código de barras` (ahorrando una fila entera), compactados el espaciado vertical y la fila de *Descripción + Destacar en promociones* para que todo el formulario entre en un solo viewport de escritorio sin scrollear.

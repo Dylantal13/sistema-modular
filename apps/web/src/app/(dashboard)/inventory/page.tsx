@@ -13,6 +13,7 @@ import { resolveDomainLabels } from '@/lib/business-profiles';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
+import { compressImageFile } from '@/lib/image-compress';
 
 const ImageCropModal = dynamic(() => import('@/components/ui/ImageCropModal'), { ssr: false });
 const BulkPriceModal = dynamic(() => import('@/components/products/BulkPriceModal'), { ssr: false });
@@ -433,18 +434,21 @@ export default function InventoryPage() {
 
   useEffect(() => { loadAuxData(); }, [loadAuxData]);
 
-  const handleProductPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleProductPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast.error('Seleccioná un archivo de imagen (JPG, PNG, WebP)');
-      return;
+    try {
+      const compressed = await compressImageFile(file, {
+        maxWidth: 1200,
+        maxHeight: 900,
+        quality: 0.8,
+        maxBytes: 2 * 1024 * 1024,
+      });
+      setCropSrc(compressed);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo procesar la imagen');
     }
-    const reader = new FileReader();
-    reader.onerror = () => toast.error('No se pudo leer la imagen');
-    reader.onload = () => setCropSrc(String(reader.result));
-    reader.readAsDataURL(file);
   };
   const [formError,  setFormError]  = useState<string | null>(null);
 
@@ -514,6 +518,11 @@ export default function InventoryPage() {
     const prevCatFilter = catFilter;
     // Actualización optimista inmediata (0 ms)
     setCategories((prev) => prev.filter((item) => item.id !== c.id));
+    setForm((f) => ({
+      ...f,
+      categoryId: f.categoryId === c.id ? (f.extraCategoryIds[0] ?? '') : f.categoryId,
+      extraCategoryIds: f.extraCategoryIds.filter((id) => id !== c.id),
+    }));
     if (catFilter === c.id) handleCat('');
     try {
       await api.delete(`/categories/${c.id}`);
@@ -1452,6 +1461,7 @@ export default function InventoryPage() {
           onPhotoUpload={handleProductPhotoUpload}
           onOpenCrop={(src) => setCropSrc(src)}
           onOpenCategories={() => { reloadCategories(); setCatModalOpen(true); }}
+          onDeleteCategory={isAdmin ? handleDeleteCategory : undefined}
           onOpenPriceLists={() => setPriceListsModalOpen(true)}
           onDelete={editTarget ? () => setDeleteTarget(editTarget) : undefined}
           onSave={handleSave}
