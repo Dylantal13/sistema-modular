@@ -1234,13 +1234,13 @@ export default function RutasPage() {
                       </p>
                     </div>
                   ) : (
-                    <div className="relative pl-6 space-y-0">
+                    <div className="relative pl-10 space-y-0">
                       {/* Línea vertical continua del recorrido */}
                       <div className="absolute left-[11px] top-3 bottom-4 w-0.5 bg-gradient-to-b from-gold/55 via-ivory/15 to-ivory/10" />
 
                       {/* Punto de salida */}
                       <div className="relative pb-4">
-                        <span className="absolute -left-[22px] top-0.5 w-5 h-5 rounded-full bg-gold/20 border-2 border-gold flex items-center justify-center">
+                        <span className="absolute -left-[38px] top-0.5 w-5 h-5 rounded-full bg-gold/20 border-2 border-gold flex items-center justify-center">
                           <span className="w-1.5 h-1.5 rounded-full bg-gold" />
                         </span>
                         <p className="text-[11px] font-bold uppercase tracking-wider text-gold/85">Salida</p>
@@ -1263,7 +1263,7 @@ export default function RutasPage() {
                             <button
                               type="button"
                               onClick={() => { setFocusedStopId(stop.id); if (addrOk) setMobileMapOpen(true); }}
-                              className={`absolute -left-[24px] top-2.5 w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center tabular-nums border-2 transition-colors ${
+                              className={`absolute -left-[40px] top-2.5 w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center tabular-nums border-2 transition-colors ${
                                 isDone
                                   ? 'bg-emerald-500 border-emerald-400 text-navy'
                                   : isFocused

@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `fix(rutas-timeline-spacing)` (14:55) — Separar burbujas numeradas del timeline respecto a las tarjetas de paradas
+- Ajustado el padding del timeline (`pl-10` con pines en `-left-[40px]` / `-left-[38px]`) en `apps/web/src/app/(dashboard)/rutas/page.tsx` para dejar 16 px de aire entre las burbujas y los contenedores de cada parada.
+- **Archivos:** `apps/web/src/app/(dashboard)/rutas/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(rutas-unified-timeline-pwa-notifications)` (14:50) — Hoja de Ruta unificada con timeline vertical, mapa lateral fijo y notificaciones en barra para Android + iOS PWA
 - **Hoja de Ruta unificada (`rutas/page.tsx`):**
   - Reemplazadas las cajas apiladas y filtros duplicados por **un solo contenedor unificado**: cabecera compacta con progreso + **línea vertical de recorrido** (`Salida → 1 → 2 → 3`) a la izquierda + **Google Maps embebido fijo** de la parada seleccionada a la derecha en escritorio (y modal limpio en celular).
