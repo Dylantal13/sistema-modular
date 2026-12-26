@@ -23,6 +23,10 @@ import {
   PlanTierUI,
   PlatformPricingData,
 } from '@/lib/plan-catalog';
+import {
+  normalizeSearchText,
+  runSmartFeatureSearch,
+} from '@/lib/landing-feature-search';
 
 interface PublicPlan {
   id: string;
@@ -387,43 +391,12 @@ export default function LandingPage() {
       ? livePricing.plans.CUSTOM_BASE
       : Math.round(livePricing.plans.CUSTOM_BASE * 0.8);
 
-  // Buscador inteligente de features con sinónimos cotidianos de Argentina
-  const normText = (s: string) =>
-    s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-
-  const PLAN_SYNONYMS: Record<string, string> = {
-    MENU_ONLY: 'carta digital menu qr catalogo platos agotado fotos celular qr mesas mostrador',
-    BASIC:
-      'pos punto de venta cobrar ventas caja arqueo stock inventario codigo de barras barras balanza peso kg kilo gramos litros metros unidad de medida excel planilla costos lista de precios pdf ticket impresora termica devoluciones clientes crm puntos pedidos online delivery retiro cuotas efectivo tarjeta transferencia pagos mixtos mayorista cajon de dinero carta qr insumos mermas',
-    PLUS:
-      'arca afip factura facturacion electronica cae factura a factura b factura c nota de credito remito empleados vendedores mozos cajeros pin sueldos nomina fichaje mesas salon comanda cocina kds pre cuenta dividir cuenta recetas escandallo modificadores proveedores compras flete envio lotes vencimientos cuenta corriente fiado presupuestos cotizaciones turnos agenda reservas abonos segunda pantalla visor cliente multi caja whatsapp factura',
-    PRO:
-      'tienda online ecommerce web envios mercado pago mercadopago point qr dinamico reportes finanzas rentabilidad p&l ganancia panel en vivo live whatsapp avisos automaticos notificaciones reposicion sucursales multi sucursal franquicia franquicias usuarios ilimitados',
-  };
-
-  const queryTokens = normText(featureQuery).trim().split(/\s+/).filter((t) => t.length >= 2);
-  const hasFeatureSearch = queryTokens.length > 0;
-
-  const tierMatchesQuery = (plan: PlanTierUI): boolean => {
-    if (!hasFeatureSearch) return false;
-    const inheritedKeys: string[] =
-      plan.key === 'PRO'
-        ? ['BASIC', 'PLUS', 'PRO']
-        : plan.key === 'PLUS'
-          ? ['BASIC', 'PLUS']
-          : [plan.key];
-    const haystack = normText(
-      [
-        plan.name,
-        plan.tagline,
-        plan.description,
-        ...plan.features,
-        ...inheritedKeys.map((k) => PLAN_SYNONYMS[k] ?? ''),
-      ].join(' '),
-    );
-    return queryTokens.every((tok) => haystack.includes(tok));
-  };
-
+  // Motor inteligente de búsqueda con stop-words, sinónimos argentinos y tolerancia a errores de tipeo
+  const smartSearch = runSmartFeatureSearch(featureQuery, pricingAudience);
+  const hasFeatureSearch = smartSearch.hasQuery;
+  const queryTokens = smartSearch.meaningfulTokens;
+  const tierMatchesQuery = (plan: PlanTierUI): boolean =>
+    hasFeatureSearch && smartSearch.matchingPlanKeys.has(plan.key);
   const matchingFixedTiers = hasFeatureSearch ? fixedTiers.filter(tierMatchesQuery) : [];
   const cheapestMatchingTier = matchingFixedTiers[0] ?? null;
   const quickSearchChips =
@@ -657,7 +630,7 @@ export default function LandingPage() {
           <div className="flex flex-wrap items-center gap-1.5 mb-4">
             <span className="text-[11px] text-ivory/40 mr-1">Buscar rápido:</span>
             {quickSearchChips.map((chip) => {
-              const active = normText(featureQuery) === normText(chip);
+              const active = normalizeSearchText(featureQuery) === normalizeSearchText(chip);
               return (
                 <button
                   key={chip}
@@ -684,11 +657,30 @@ export default function LandingPage() {
             }`}>
               {cheapestMatchingTier ? (
                 <span>
-                  <strong className="text-emerald-300">✓ Sí, lo incluye:</strong> disponible desde{' '}
-                  <strong className="text-ivory">Plan {cheapestMatchingTier.name}</strong>{' '}
+                  <strong className="text-emerald-300">
+                    ✓ Sí — {smartSearch.matchedEntries.slice(0, 2).map((e) => e.label).join(' · ')}:
+                  </strong>{' '}
+                  disponible desde <strong className="text-ivory">Plan {cheapestMatchingTier.name}</strong>{' '}
                   ({fmtARS(billing === 'monthly' ? cheapestMatchingTier.monthlyPrice : cheapestMatchingTier.annualPrice)}/mes)
-                  {matchingFixedTiers.length > 1 ? ` y planes superiores` : ''}, o armándolo en el Plan Personalizado.
+                  {matchingFixedTiers.length > 1 ? ' y planes superiores' : ''}, o armándolo en el Plan Personalizado.
                 </span>
+              ) : smartSearch.suggestedOtherAudience ? (
+                <>
+                  <span>
+                    Esa función pertenece a la pestaña de{' '}
+                    <strong className="text-gold">
+                      {smartSearch.suggestedOtherAudience === 'GASTRONOMY' ? 'Restaurantes y Bares' : 'Comercio y Servicios'}
+                    </strong>
+                    .
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPricingAudience(smartSearch.suggestedOtherAudience!)}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-gold text-navy font-bold text-[11px] shrink-0"
+                  >
+                    Ver en {smartSearch.suggestedOtherAudience === 'GASTRONOMY' ? 'Restaurantes y Bares' : 'Comercio y Servicios'} →
+                  </button>
+                </>
               ) : (
                 <>
                   <span>
@@ -758,7 +750,8 @@ export default function LandingPage() {
 
                     <ul className="space-y-1.5 mb-4">
                       {plan.features.map((f) => {
-                        const lineHits = hasFeatureSearch && queryTokens.some((tok) => normText(f).includes(tok));
+                        const normF = normalizeSearchText(f);
+                        const lineHits = hasFeatureSearch && queryTokens.some((tok) => normF.includes(tok));
                         return (
                           <li
                             key={f}

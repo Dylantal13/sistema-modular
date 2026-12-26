@@ -44,6 +44,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-25
 
+### `feat(landing-smart-search)` (21:40) — Motor semántico de búsqueda de features con stop-words, sinónimos argentinos, fuzzy/typos y sugerencia de rubro
+- **Motor de búsqueda inteligente (`apps/web/src/lib/landing-feature-search.ts`, `apps/web/src/app/page.tsx`):**
+  - Filtrado de stop-words en español para entender frases naturales (*"puedo vender por kilo?"*, *"se puede fiar?"*, *"sirve para peluquería?"*, *"hace boletas de AFIP?"*).
+  - Tolerancia a errores de tipeo con distancia de Levenshtein (*"watsap"*, *"wasap"*, *"balansa"*, *"facturasion"*, *"stok"*, *"tiket"*).
+  - Catálogo semántico con sinónimos cotidianos y rubros argentinos, mostrando el nombre exacto de las funciones encontradas y sugiriendo cambiar de pestaña en 1 clic si la función pertenece al otro rubro.
+- **Archivos:** `apps/web/src/lib/landing-feature-search.ts`, `apps/web/src/app/page.tsx`, `CHANGELOG.md`.
+
 ### `feat/ux(landing-pricing-top-search)` (21:34) — Planes arriba debajo del Hero + buscador inteligente de features con sinónimos
 - **Landing Page (`apps/web/src/app/page.tsx`):**
   - Movida la sección **Planes (`#planes`)** inmediatamente debajo de la presentación principal y capturas del software (antes de *Módulos integrados*, *FAQ* y *CTA final*) para destacar la propuesta de precio desde el primer scroll.
