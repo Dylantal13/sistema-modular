@@ -202,9 +202,10 @@ router.get('/clients/search', async (req: Request, res: Response) => {
 // POST /api/loyalty/clients/quick — Alta rápida desde el POS (Admin o Empleado)
 const quickClientSchema = z.object({
   name: z.string().trim().min(2, 'Ingresá el nombre del cliente').max(100),
-  phone: z.string().trim().min(6, 'Ingresá un teléfono válido').max(30),
-  document: z.string().trim().max(30).optional().nullable(),
-  email: z.string().trim().email().optional().nullable().or(z.literal('')),
+  phone: z.string().trim().max(30).optional().nullable().or(z.literal('')),
+  document: z.string().trim().max(30).optional().nullable().or(z.literal('')),
+  email: z.string().trim().email('Ingresá un email válido').optional().nullable().or(z.literal('')),
+  address: z.string().trim().max(240).optional().nullable().or(z.literal('')),
 });
 
 router.post('/clients/quick', async (req: Request, res: Response) => {
@@ -216,11 +217,12 @@ router.post('/clients/quick', async (req: Request, res: Response) => {
       return;
     }
 
-    const { name, phone, document, email } = parsed.data;
-    const phoneNorm = normalizePhone(phone);
+    const { name, phone, document, email, address } = parsed.data;
+    const cleanPhone = phone?.trim() || null;
+    const phoneNorm = cleanPhone ? normalizePhone(cleanPhone) : null;
 
     // Si ya existe un cliente con el mismo teléfono normalizado, devolverlo sin duplicar
-    if (phoneNorm) {
+    if (phoneNorm && phoneNorm.length >= 6) {
       const tail10 = phoneNorm.length >= 10 ? phoneNorm.slice(-10) : phoneNorm;
       const existing = await prisma.client.findFirst({
         where: {
@@ -233,7 +235,8 @@ router.post('/clients/quick', async (req: Request, res: Response) => {
         },
         select: {
           id: true, customerCode: true, name: true, phone: true,
-          phoneNormalized: true, document: true, pointsBalance: true, source: true,
+          phoneNormalized: true, document: true, email: true, address: true,
+          pointsBalance: true, source: true,
         },
       });
       if (existing) {
@@ -249,16 +252,18 @@ router.post('/clients/quick', async (req: Request, res: Response) => {
           tenantId,
           customerCode,
           name,
-          phone,
+          phone: cleanPhone,
           phoneNormalized: phoneNorm,
-          document: document || null,
-          email: email || null,
+          document: document?.trim() || null,
+          email: email?.trim() || null,
+          address: address?.trim() || null,
           source: 'POS',
           isActive: true,
         },
         select: {
           id: true, customerCode: true, name: true, phone: true,
-          phoneNormalized: true, document: true, pointsBalance: true, source: true,
+          phoneNormalized: true, document: true, email: true, address: true,
+          pointsBalance: true, source: true,
         },
       });
     });
@@ -270,7 +275,7 @@ router.post('/clients/quick', async (req: Request, res: Response) => {
         action: 'CREATE',
         entity: 'Client',
         entityId: client.id,
-        newValues: { name, phone, source: 'POS' },
+        newValues: { name, phone: cleanPhone, address: address?.trim() || null, source: 'POS' },
       },
     }).catch(() => {});
 

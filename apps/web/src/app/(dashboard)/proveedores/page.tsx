@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Truck, Plus, Pencil, Trash2, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp, Loader2, Wallet, Upload } from 'lucide-react';
+import { Truck, Plus, Pencil, Trash2, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp, Loader2, Wallet, Upload, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -265,7 +265,23 @@ export default function ProveedoresPage() {
                     {s.notes && <p className="text-xs text-ivory/30 mt-1.5 italic">{s.notes}</p>}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 flex-shrink-0">
+                <div className="flex items-center gap-1.5 flex-shrink-0 flex-wrap justify-end">
+                  {s.phone && (() => {
+                    const digits = s.phone.replace(/\D/g, '');
+                    if (digits.length < 6) return null;
+                    const waNum = digits.startsWith('54') ? digits : `549${digits.replace(/^0+/, '')}`;
+                    return (
+                      <a
+                        href={`https://wa.me/${waNum}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 hover:text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 rounded-lg transition-colors"
+                        title={`Escribir por WhatsApp a ${s.name} (${s.phone})`}
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                      </a>
+                    );
+                  })()}
                   <button onClick={() => setAccountModalId(s.id)}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 rounded-lg transition-colors"
                     title="Cuenta corriente y pagos">

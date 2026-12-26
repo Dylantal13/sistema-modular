@@ -190,7 +190,7 @@ export default function DevolucionesPage() {
     .reduce((acc, v) => acc + Number(v.balance || 0), 0);
 
   return (
-    <div className="space-y-5 max-w-5xl animate-fade-in">
+    <div className="space-y-5 w-full animate-fade-in">
       {/* Header + Tabs minimalistas */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>

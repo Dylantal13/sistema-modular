@@ -2,10 +2,10 @@
 
 import { useState, useEffect, useRef } from 'react';
 import {
-  UserRound, Search, Plus, X, Award, Gift, Loader2, Check,
+  UserRound, Search, Plus, X, Award, Gift, Loader2,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import api from '@/lib/api';
+import ClientFormModal from '@/components/clients/ClientFormModal';
 
 export interface PosSelectedClient {
   id: string;
@@ -45,6 +45,7 @@ interface PosClientLoyaltyBoxProps {
   subtotal: number;
   manualDiscount: number;
   onPreviewChange?: (preview: PosLoyaltyPreview | null) => void;
+  onOpenNewClient?: (prefill?: { name?: string; phone?: string }) => void;
 }
 
 const fmtARS = (n: number) =>
@@ -59,18 +60,17 @@ export default function PosClientLoyaltyBox({
   subtotal,
   manualDiscount,
   onPreviewChange,
+  onOpenNewClient,
 }: PosClientLoyaltyBoxProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PosSelectedClient[]>([]);
   const [searching, setSearching] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
-  // Alta rápida de cliente
-  const [quickOpen, setQuickOpen] = useState(false);
-  const [qName, setQName] = useState('');
-  const [qPhone, setQPhone] = useState('');
-  const [qDoc, setQDoc] = useState('');
-  const [creating, setCreating] = useState(false);
+  // Modal compartido de nuevo cliente (fallback si no se delega al padre)
+  const [newClientModalOpen, setNewClientModalOpen] = useState(false);
+  const [prefillName, setPrefillName] = useState('');
+  const [prefillPhone, setPrefillPhone] = useState('');
 
   // Preview de puntos y premios
   const [preview, setPreview] = useState<PosLoyaltyPreview | null>(null);
@@ -145,41 +145,15 @@ export default function PosClientLoyaltyBox({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedClient?.id, subtotal, manualDiscount, selectedRewardId, JSON.stringify(cartItems)]);
 
-  const handleQuickCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (qName.trim().length < 2) {
-      toast.error('Ingresá el nombre del cliente');
+  const openNewClientModal = (prefill?: { name?: string; phone?: string }) => {
+    setDropdownOpen(false);
+    if (onOpenNewClient) {
+      onOpenNewClient(prefill);
       return;
     }
-    if (qPhone.replace(/\D/g, '').length < 6) {
-      toast.error('Ingresá un teléfono válido');
-      return;
-    }
-    setCreating(true);
-    try {
-      const { data } = await api.post<PosSelectedClient & { alreadyExisted?: boolean }>('/loyalty/clients/quick', {
-        name: qName.trim(),
-        phone: qPhone.trim(),
-        document: qDoc.trim() || null,
-      });
-      onSelectClient(data);
-      onSelectRewardId(null);
-      setQuickOpen(false);
-      setQName('');
-      setQPhone('');
-      setQDoc('');
-      setQuery('');
-      setDropdownOpen(false);
-      toast.success(
-        data.alreadyExisted
-          ? `Cliente "${data.name}" encontrado y asignado al ticket`
-          : `Cliente "${data.name}" creado y asignado al ticket`,
-      );
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'No se pudo crear el cliente');
-    } finally {
-      setCreating(false);
-    }
+    setPrefillName(prefill?.name ?? '');
+    setPrefillPhone(prefill?.phone ?? '');
+    setNewClientModalOpen(true);
   };
 
   const eligibleRewards = (preview?.rewards ?? []).filter((r) => r.hasEnoughPoints);
@@ -194,11 +168,11 @@ export default function PosClientLoyaltyBox({
         {!selectedClient && (
           <button
             type="button"
-            onClick={() => { setQuickOpen((v) => !v); setDropdownOpen(false); }}
+            onClick={() => openNewClientModal()}
             className="inline-flex items-center gap-1 text-[11px] font-bold text-gold hover:text-gold-light transition-colors"
           >
             <Plus className="w-3 h-3" />
-            {quickOpen ? 'Cerrar' : 'Nuevo rápido'}
+            Nuevo cliente
           </button>
         )}
       </div>
@@ -275,43 +249,6 @@ export default function PosClientLoyaltyBox({
             </div>
           )}
         </div>
-      ) : quickOpen ? (
-        /* Alta rápida inline */
-        <form onSubmit={handleQuickCreate} className="rounded-xl bg-navy/80 border border-gold/25 p-3 space-y-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input
-              value={qName}
-              onChange={(e) => setQName(e.target.value)}
-              placeholder="Nombre y apellido *"
-              required
-              autoFocus
-              className="bg-navy-light border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-            />
-            <input
-              value={qPhone}
-              onChange={(e) => setQPhone(e.target.value)}
-              placeholder="Teléfono / WhatsApp *"
-              required
-              className="bg-navy-light border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              value={qDoc}
-              onChange={(e) => setQDoc(e.target.value)}
-              placeholder="DNI / CUIT (opcional)"
-              className="flex-1 bg-navy-light border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-            />
-            <button
-              type="submit"
-              disabled={creating}
-              className="px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-50 shrink-0"
-            >
-              {creating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
-              Crear
-            </button>
-          </div>
-        </form>
       ) : (
         /* Buscador de cliente */
         <div className="relative">
@@ -335,11 +272,11 @@ export default function PosClientLoyaltyBox({
                   <button
                     type="button"
                     onClick={() => {
-                      setQuickOpen(true);
-                      setDropdownOpen(false);
-                      if (query.trim()) {
-                        if (/^\d+$/.test(query.replace(/[\s+-]/g, ''))) setQPhone(query.trim());
-                        else setQName(query.trim());
+                      const trimmed = query.trim();
+                      if (trimmed && /^\d+$/.test(trimmed.replace(/[\s+-]/g, ''))) {
+                        openNewClientModal({ phone: trimmed });
+                      } else {
+                        openNewClientModal({ name: trimmed });
                       }
                     }}
                     className="text-gold font-bold hover:underline"
@@ -378,6 +315,28 @@ export default function PosClientLoyaltyBox({
             </div>
           )}
         </div>
+      )}
+
+      {newClientModalOpen && (
+        <ClientFormModal
+          mode="pos"
+          initialName={prefillName}
+          initialPhone={prefillPhone}
+          onClose={() => setNewClientModalOpen(false)}
+          onSaved={(created) => {
+            onSelectClient({
+              id: created.id,
+              customerCode: created.customerCode ?? null,
+              name: created.name,
+              phone: created.phone ?? null,
+              document: created.document ?? null,
+              pointsBalance: created.pointsBalance ?? 0,
+            });
+            onSelectRewardId(null);
+            setNewClientModalOpen(false);
+            setQuery('');
+          }}
+        />
       )}
     </div>
   );

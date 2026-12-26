@@ -887,6 +887,105 @@ export default function InventoryPage() {
     }
   };
 
+  // ── Descargar Planilla de Costos en PDF (todos los productos) ─────────
+  const handleDownloadCostSheetPdf = async () => {
+    setExportingCosts(true);
+    try {
+      const { data: allProducts } = await api.get<Product[]>('/products');
+      const list = Array.isArray(allProducts) ? allProducts : [];
+      if (list.length === 0) {
+        toast.info('No hay productos para exportar en la planilla de costos.');
+        return;
+      }
+      const w = window.open('', '_blank', 'width=1020,height=1100');
+      if (!w) {
+        toast.error('Habilitá las ventanas emergentes para generar el PDF.');
+        return;
+      }
+      const esc = (s: string) =>
+        String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const fmtNum = (n: number) =>
+        `$${n.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+      let totalValCost = 0;
+      let totalValSale = 0;
+      const rowsHtml = list.map((p) => {
+        const unit = scaleEnabled ? (p.unit || 'u') : 'u';
+        const stock = Number(p.stock ?? 0);
+        const cost = p.costPrice != null && p.costPrice !== '' ? Number(p.costPrice) : 0;
+        const price = Number(p.price ?? 0);
+        const marginPct = cost > 0 ? Math.round(((price - cost) / cost) * 1000) / 10 : null;
+        const valCost = Math.round(stock * cost * 100) / 100;
+        const valSale = Math.round(stock * price * 100) / 100;
+        totalValCost += valCost;
+        totalValSale += valSale;
+        return `<tr>
+          <td><strong>${esc(p.name)}</strong>${p.sku ? `<div style="font-size:9px;color:#777;font-family:monospace">${esc(p.sku)}</div>` : ''}</td>
+          <td style="color:#555">${esc(p.category?.name ?? '—')}</td>
+          <td style="text-align:right;font-family:monospace">${esc(formatStockWithUnit(stock, unit))}</td>
+          <td style="text-align:right;font-family:monospace">${cost > 0 ? fmtNum(cost) : '—'}</td>
+          <td style="text-align:right;font-family:monospace;font-weight:600">${fmtNum(price)}</td>
+          <td style="text-align:right;font-family:monospace;color:${marginPct !== null && marginPct >= 0 ? '#047857' : '#b91c1c'}">${marginPct !== null ? `${marginPct >= 0 ? '+' : ''}${marginPct}%` : '—'}</td>
+          <td style="text-align:right;font-family:monospace">${fmtNum(valCost)}</td>
+          <td style="text-align:right;font-family:monospace;font-weight:700">${fmtNum(valSale)}</td>
+        </tr>`;
+      }).join('');
+
+      const todayLabel = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());
+      const globalMargin = totalValCost > 0 ? Math.round(((totalValSale - totalValCost) / totalValCost) * 1000) / 10 : null;
+
+      w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
+<title>Planilla de Costos - ${esc(tenant?.name ?? 'Mi Comercio')}</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Arial,Helvetica,sans-serif;font-size:10.5px;color:#111;background:#fff;padding:22px;max-width:297mm;margin:0 auto}
+.hdr{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:14px}
+.brand{font-size:17px;font-weight:900}
+.sub{font-size:11px;color:#555;margin-top:2px}
+.meta{text-align:right;font-size:10px;color:#444;line-height:1.5}
+table{width:100%;border-collapse:collapse}
+th{padding:6px 7px;font-size:9.5px;text-transform:uppercase;background:#f4f4f6;border-bottom:2px solid #222;text-align:left}
+td{padding:5px 7px;border-bottom:1px solid #e5e7eb;vertical-align:middle}
+tr:nth-child(even) td{background:#fafafa}
+.totals td{background:#f1f5f9 !important;border-top:2px solid #111;font-weight:800;padding:8px 7px}
+@media print{@page{size:landscape;margin:10mm}body{padding:0}}
+</style></head><body>
+<div class="hdr">
+  <div>
+    <div class="brand">${esc((tenant?.name ?? 'MI COMERCIO').toUpperCase())}</div>
+    <div class="sub">Planilla de Costos, Márgenes y Valorización de Inventario</div>
+  </div>
+  <div class="meta">
+    <div><strong>Fecha:</strong> ${todayLabel}</div>
+    <div>${list.length} productos activos</div>
+  </div>
+</div>
+<table>
+  <thead><tr>
+    <th>Producto</th><th>Categoría</th><th style="text-align:right">Stock</th>
+    <th style="text-align:right">Costo</th><th style="text-align:right">Precio</th>
+    <th style="text-align:right">Margen</th><th style="text-align:right">Val. Costo</th><th style="text-align:right">Val. Venta</th>
+  </tr></thead>
+  <tbody>
+    ${rowsHtml}
+    <tr class="totals">
+      <td colspan="5">TOTALES (${list.length} productos)</td>
+      <td style="text-align:right;font-family:monospace">${globalMargin !== null ? `+${globalMargin}%` : '—'}</td>
+      <td style="text-align:right;font-family:monospace">${fmtNum(totalValCost)}</td>
+      <td style="text-align:right;font-family:monospace">${fmtNum(totalValSale)}</td>
+    </tr>
+  </tbody>
+</table>
+<script>window.onload=function(){window.print();};<\/script>
+</body></html>`);
+      w.document.close();
+    } catch {
+      toast.error('No se pudo generar el PDF de costos.');
+    } finally {
+      setExportingCosts(false);
+    }
+  };
+
   // ── Import from Excel/CSV ─────────────────────────────────────────────
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1107,20 +1206,33 @@ export default function InventoryPage() {
                         <p className="text-[10px] text-ivory/45">Márgenes configurables en Excel o PDF</p>
                       </div>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => { setIoMenuOpen(false); handleDownloadCostSheet(); }}
-                      disabled={exportingCosts}
-                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors disabled:opacity-50"
-                    >
-                      <FileSpreadsheet className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-                      <div>
-                        <p className="text-xs font-bold text-ivory">
-                          {exportingCosts ? 'Generando planilla...' : 'Planilla de costos (.xlsx)'}
-                        </p>
-                        <p className="text-[10px] text-ivory/45">Costos, márgenes y valorización total</p>
+                    <div className="px-3 py-2 rounded-lg space-y-1.5">
+                      <div className="flex items-start gap-2.5">
+                        <FileSpreadsheet className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="text-xs font-bold text-ivory">Planilla de costos</p>
+                          <p className="text-[10px] text-ivory/45">Costos, márgenes y valorización total</p>
+                        </div>
                       </div>
-                    </button>
+                      <div className="grid grid-cols-2 gap-1.5 pl-6">
+                        <button
+                          type="button"
+                          onClick={() => { setIoMenuOpen(false); handleDownloadCostSheet(); }}
+                          disabled={exportingCosts}
+                          className="px-2 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[11px] font-bold text-emerald-300 transition-colors disabled:opacity-50"
+                        >
+                          Excel (.xlsx)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setIoMenuOpen(false); handleDownloadCostSheetPdf(); }}
+                          disabled={exportingCosts}
+                          className="px-2 py-1 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-[11px] font-bold text-rose-300 transition-colors disabled:opacity-50"
+                        >
+                          PDF
+                        </button>
+                      </div>
+                    </div>
                     <div className="my-1 border-t border-ivory/10" />
                     <button
                       type="button"

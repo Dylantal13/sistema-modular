@@ -144,9 +144,9 @@ export default function ScreenshotsShowcase() {
   };
 
   return (
-    <div className="mt-8 sm:mt-12 max-w-5xl mx-auto">
+    <div className="mt-6 sm:mt-8 max-w-4xl mx-auto">
       {/* Selector de pantallas: barra horizontal de 1 sola fila con scroll táctil en mobile */}
-      <div className="flex items-center sm:justify-center gap-5 overflow-x-auto border-b border-white/10 mb-4 no-scrollbar px-1">
+      <div className="flex items-center sm:justify-center gap-5 overflow-x-auto border-b border-white/10 mb-3 no-scrollbar px-1">
         {SHOWCASE_ITEMS.map((item, idx) => {
           const active = idx === activeIdx;
           return (
@@ -214,7 +214,7 @@ export default function ScreenshotsShowcase() {
         {/* Clickable real screenshot */}
         <div
           onClick={() => openLightbox(activeIdx)}
-          className="relative group cursor-zoom-in bg-[#080c14] overflow-hidden aspect-[16/10]"
+          className="relative group cursor-zoom-in bg-[#080c14] overflow-hidden aspect-[16/10] sm:max-h-[56vh]"
         >
           <img
             src={current.src}
@@ -234,7 +234,7 @@ export default function ScreenshotsShowcase() {
       </motion.div>
 
       {/* Miniaturas rápidas (solo en tablet/desktop para no inflar mobile) */}
-      <div className="hidden sm:grid mt-4 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+      <div className="hidden sm:grid mt-3 sm:grid-cols-4 lg:grid-cols-7 gap-2">
         {SHOWCASE_ITEMS.map((item, idx) => (
           <button
             key={item.id}

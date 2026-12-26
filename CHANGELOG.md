@@ -44,6 +44,17 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `feat(ux-batch-landing-inventory-suppliers-purchases-clients-returns)` (10:51) — 6 mejoras operativas y de interfaz en Landing, Inventario, Proveedores, Compras, Clientes/POS y Devoluciones
+- **Landing — Capturas en un viewport (`ScreenshotsShowcase.tsx`):** se redujo el contenedor a `max-w-4xl`, se acotó la altura de la captura principal en escritorio (`sm:max-h-[56vh]`) y se compactaron márgenes/miniaturas para evitar scroll innecesario.
+- **Inventario — Planilla de costos en Excel y PDF (`inventory/page.tsx`):** agregado generador PDF (`handleDownloadCostSheetPdf`) y botones lado a lado **Excel (.xlsx)** y **PDF** dentro del menú *Importar / Exportar* para planilla de costos.
+- **Proveedores — Acceso directo a WhatsApp (`proveedores/page.tsx`):** agregado botón verde **WhatsApp** (`wa.me/549...`) en cada proveedor con teléfono cargado para escribirle en 1 clic.
+- **Compras — Modal por pestañas + Copiar / Repetir (`compras/page.tsx`):** *Nueva Orden de Compra* dividida en 3 pestañas (`Datos y Comprobante`, `Productos`, `Costos extra` con vista previa de prorrateo), más acciones **`Copiar y editar`** y **`Repetir exacta`** en el historial de compras.
+- **Clientes + POS — Dirección y modal difuminado compartido (`ClientFormModal.tsx`, `clientes/page.tsx`, `pos/page.tsx`, `PosClientLoyaltyBox.tsx`, `loyalty.routes.ts`):**
+  - Nuevo modal único con fondo difuminado (`backdrop-blur-sm bg-black/65`) que agrega campo **Dirección** (`address`) y se reutiliza de forma idéntica al crear cliente en `/clientes` y al tocar `+ Cliente` en el POS (sin ensuciar ni comprimir la pantalla de cobro).
+  - La búsqueda/cambio de cliente en el POS también se abre en un modal difuminado, y `/api/loyalty/clients/quick` acepta `address` y teléfono opcional.
+- **Devoluciones y Vales — Ancho completo (`devoluciones/page.tsx`):** eliminado `max-w-5xl` por `w-full` para aprovechar todo el viewport.
+- **Archivos:** `apps/web/src/components/landing/ScreenshotsShowcase.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/proveedores/page.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/components/clients/ClientFormModal.tsx`, `apps/web/src/app/(dashboard)/clientes/page.tsx`, `apps/web/src/components/pos/PosClientLoyaltyBox.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/api/src/routes/loyalty.routes.ts`, `apps/web/src/app/(dashboard)/devoluciones/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(gastronomy-hybrid-inventory)` (10:26) — Inventario híbrido (Productos de Venta + Insumos) en Gastronomía sin afectar locales clásicos con Carta QR
 - **Guardia segura `isGastroSuppliesOnlyTenant` (`apps/api/src/routes/products.routes.ts`, `apps/web/src/app/(dashboard)/inventory/page.tsx`):**
   - Los locales gastronómicos clásicos (`businessProfile === 'GASTRONOMY'` con todo en Carta Pública QR y sin Tienda Online activa ni `posCatalogSource === 'BOTH'`) conservan **100% intacto** su comportamiento actual (POS lee `MENU`, Inventario solo Insumos Internos).

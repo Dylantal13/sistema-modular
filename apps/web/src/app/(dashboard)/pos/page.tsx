@@ -52,6 +52,7 @@ import PosClientLoyaltyBox, {
   type PosSelectedClient,
   type PosLoyaltyPreview,
 } from '@/components/pos/PosClientLoyaltyBox';
+import ClientFormModal from '@/components/clients/ClientFormModal';
 import { triggerVirtualKeyboard } from '@/components/ui/VirtualKeyboard';
 import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
@@ -1550,6 +1551,8 @@ export default function POSPage() {
   const [showCart, setShowCart] = useState(false);
   const [rightPanelTab, setRightPanelTab] = useState<'ticket' | 'checkout'>('ticket');
   const [showClientBox, setShowClientBox] = useState(false);
+  const [showNewClientModal, setShowNewClientModal] = useState(false);
+  const [newClientPrefill, setNewClientPrefill] = useState<{ name?: string; phone?: string }>({});
   const clientTrackingEnabled = Boolean(
     subscription?.hasCRM && !(tenant?.disabledModules ?? []).includes('hasCRM'),
   );
@@ -2246,111 +2249,156 @@ export default function POSPage() {
         {/* Cliente / Puntos destacado (solo en pestaña Cobrar y si Seguimiento de clientes está activo) */}
         {!saleResult && clientTrackingEnabled && (isTabletMode || rightPanelTab === 'checkout') && (
           <div className="flex-shrink-0 px-3.5 py-2.5 border-b border-gold/15 bg-navy/50">
-            {!showClientBox ? (
-              selectedClient ? (
-                <div className="flex items-center justify-between gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 shadow-sm">
-                  <button
-                    type="button"
-                    onClick={() => setShowClientBox(true)}
-                    className="flex-1 min-w-0 flex items-center gap-2.5 text-left"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-300 text-xs font-extrabold flex-shrink-0">
-                      {selectedClient.name.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-ivory truncate leading-tight">
-                        {selectedClient.name}
-                      </p>
-                      <p className="text-[11px] text-emerald-300 font-semibold tabular-nums mt-0.5 leading-tight">
-                        {typeof selectedClient.pointsBalance === 'number'
-                          ? `${selectedClient.pointsBalance} ${loyaltyPreview?.pointsLabel || 'pts'} acumulados`
-                          : 'Cliente asociado a esta venta'}
-                      </p>
-                    </div>
-                  </button>
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setShowClientBox(true)}
-                      className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-ivory/15 text-[11px] font-bold text-ivory transition-colors"
-                    >
-                      Cambiar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setSelectedClient(null); setSelectedRewardId(null); }}
-                      title="Quitar cliente"
-                      aria-label="Quitar cliente"
-                      className="p-1 rounded-lg text-ivory/50 hover:text-red-400 hover:bg-red-500/15 transition-colors"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ) : (
+            {selectedClient ? (
+              <div className="flex items-center justify-between gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 shadow-sm">
                 <button
                   type="button"
                   onClick={() => setShowClientBox(true)}
-                  className="w-full flex items-center justify-between gap-2.5 rounded-xl border border-gold/40 bg-gold/10 hover:bg-gold/15 hover:border-gold/65 px-3 py-2.5 text-left transition-all shadow-sm group"
+                  className="flex-1 min-w-0 flex items-center gap-2.5 text-left"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-gold/20 border border-gold/40 flex items-center justify-center text-gold flex-shrink-0">
-                      <Tag className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-ivory group-hover:text-gold transition-colors leading-tight">
-                        Agregar cliente / Sumar puntos
-                      </p>
-                      <p className="text-[11px] text-ivory/55 truncate mt-0.5 leading-tight">
-                        Buscá por DNI, teléfono o crealo rápido
-                      </p>
-                    </div>
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-300 text-xs font-extrabold flex-shrink-0">
+                    {selectedClient.name.charAt(0).toUpperCase()}
                   </div>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold text-navy text-[11px] font-extrabold flex-shrink-0 shadow-xs">
-                    <Plus className="w-3.5 h-3.5" />
-                    Cliente
-                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ivory truncate leading-tight">
+                      {selectedClient.name}
+                    </p>
+                    <p className="text-[11px] text-emerald-300 font-semibold tabular-nums mt-0.5 leading-tight">
+                      {typeof selectedClient.pointsBalance === 'number'
+                        ? `${selectedClient.pointsBalance} ${loyaltyPreview?.pointsLabel || 'pts'} acumulados`
+                        : 'Cliente asociado a esta venta'}
+                    </p>
+                  </div>
                 </button>
-              )
-            ) : (
-              <div className="rounded-xl border border-gold/35 bg-navy/85 p-3 space-y-2 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-gold flex items-center gap-1.5">
-                    <Tag className="w-3.5 h-3.5" />
-                    Cliente y Puntos
-                  </span>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
                   <button
                     type="button"
-                    onClick={() => setShowClientBox(false)}
-                    className="text-[11px] font-semibold text-ivory/60 hover:text-ivory px-2 py-0.5 rounded-lg hover:bg-white/10 transition-colors"
+                    onClick={() => setShowClientBox(true)}
+                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-ivory/15 text-[11px] font-bold text-ivory transition-colors"
                   >
-                    Listo
+                    Cambiar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedClient(null); setSelectedRewardId(null); }}
+                    title="Quitar cliente"
+                    aria-label="Quitar cliente"
+                    className="p-1 rounded-lg text-ivory/50 hover:text-red-400 hover:bg-red-500/15 transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <PosClientLoyaltyBox
-                  selectedClient={selectedClient}
-                  onSelectClient={(c) => {
-                    setSelectedClient(c);
-                    if (c) setShowClientBox(false);
+              </div>
+            ) : (
+              <div className="w-full flex items-center justify-between gap-2 rounded-xl border border-gold/40 bg-gold/10 hover:border-gold/65 px-3 py-2 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setShowClientBox(true)}
+                  className="flex-1 min-w-0 flex items-center gap-2.5 text-left group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-gold/20 border border-gold/40 flex items-center justify-center text-gold flex-shrink-0">
+                    <Tag className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ivory group-hover:text-gold transition-colors leading-tight">
+                      Agregar cliente / Sumar puntos
+                    </p>
+                    <p className="text-[11px] text-ivory/55 truncate mt-0.5 leading-tight">
+                      Buscá por DNI, teléfono o nombre
+                    </p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewClientPrefill({});
+                    setShowNewClientModal(true);
                   }}
-                  selectedRewardId={selectedRewardId}
-                  onSelectRewardId={setSelectedRewardId}
-                  cartItems={cart.map((i) => {
-                    const prod = products.find((p) => p.id === i.productId);
-                    return {
-                      productId: i.productId,
-                      categoryId: prod?.category?.id ?? null,
-                      quantity: i.qty,
-                      unitPrice: i.price,
-                    };
-                  })}
-                  subtotal={subtotal}
-                  manualDiscount={discountAmount}
-                  onPreviewChange={setLoyaltyPreview}
-                />
+                  title="Cargar un cliente nuevo"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-[11px] font-extrabold flex-shrink-0 shadow-xs transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Cliente
+                </button>
               </div>
             )}
           </div>
+        )}
+
+        {/* Modal difuminado para buscar/cambiar cliente y canjear puntos (sin ensuciar el POS) */}
+        {showClientBox && clientTrackingEnabled && (
+          <div
+            className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+            onClick={() => setShowClientBox(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl border border-gold/30 bg-navy-light p-5 space-y-3 shadow-2xl animate-scale-in"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-gold/15">
+                <span className="text-xs font-bold uppercase tracking-wider text-gold flex items-center gap-1.5">
+                  <Tag className="w-4 h-4" />
+                  Cliente y Puntos
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowClientBox(false)}
+                  className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10 transition-colors"
+                  aria-label="Cerrar"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <PosClientLoyaltyBox
+                selectedClient={selectedClient}
+                onSelectClient={(c) => {
+                  setSelectedClient(c);
+                  if (c) setShowClientBox(false);
+                }}
+                selectedRewardId={selectedRewardId}
+                onSelectRewardId={setSelectedRewardId}
+                cartItems={cart.map((i) => {
+                  const prod = products.find((p) => p.id === i.productId);
+                  return {
+                    productId: i.productId,
+                    categoryId: prod?.category?.id ?? null,
+                    quantity: i.qty,
+                    unitPrice: i.price,
+                  };
+                })}
+                subtotal={subtotal}
+                manualDiscount={discountAmount}
+                onPreviewChange={setLoyaltyPreview}
+                onOpenNewClient={(prefill) => {
+                  setShowClientBox(false);
+                  setNewClientPrefill(prefill ?? {});
+                  setShowNewClientModal(true);
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Modal compartido de Nuevo Cliente (mismo formulario que en /clientes) */}
+        {showNewClientModal && clientTrackingEnabled && (
+          <ClientFormModal
+            mode="pos"
+            initialName={newClientPrefill.name}
+            initialPhone={newClientPrefill.phone}
+            onClose={() => setShowNewClientModal(false)}
+            onSaved={(created) => {
+              setSelectedClient({
+                id: created.id,
+                customerCode: created.customerCode ?? null,
+                name: created.name,
+                phone: created.phone ?? null,
+                document: created.document ?? null,
+                pointsBalance: created.pointsBalance ?? 0,
+              });
+              setSelectedRewardId(null);
+              setShowNewClientModal(false);
+            }}
+          />
         )}
 
         {/* Selector de Mesa en vivo (compacto en 1 fila, movido a Cobrar para dejar Ticket limpio) */}
