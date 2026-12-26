@@ -213,7 +213,7 @@ router.post('/pending-order', async (req: Request, res: Response) => {
           body.orderType === 'DELIVERY'
             ? (body.deliveryAddress?.trim() || linkedClient?.address || null)
             : null,
-        deliveryFee: deliveryFee > 0 ? deliveryFee : null,
+        deliveryFee: deliveryFee > 0 ? deliveryFee : 0,
         clientId: body.clientId || null,
         status: 'PENDING',
         items: orderItemsJson,
@@ -692,7 +692,7 @@ router.post('/', async (req: Request, res: Response) => {
             customerName: linkedClient?.name || 'Mostrador (POS)',
             customerPhone: linkedClient?.phone || null,
             deliveryAddress: resolvedAddress,
-            deliveryFee: resolvedOrderType === 'DELIVERY' && body.deliveryFee && body.deliveryFee > 0 ? body.deliveryFee : null,
+            deliveryFee: resolvedOrderType === 'DELIVERY' && body.deliveryFee && body.deliveryFee > 0 ? body.deliveryFee : 0,
             deliveryNotes: resolvedOrderType === 'DELIVERY' ? (body.deliveryNotes?.trim() || null) : null,
             clientId: body.clientId || null,
             pointsEarned: loyaltyResult?.pointsEarned ?? 0,

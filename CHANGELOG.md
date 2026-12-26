@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `fix(pos-pending-order-modal)` (15:45) — Corregir `deliveryFee: 0` en pedidos sin cobrar y simplificar interfaz de Despacho en POS a modal difuminado
+- **Fix backend (`sales.routes.ts`):** `MenuOrder.deliveryFee` es `Decimal` no-nullable (`@default(0)`), por lo que pasar `null` en Retiro en local provocaba error al crear el pedido sin cobrar. Corregido a `0` en `POST /api/sales/pending-order` y `POST /api/sales`.
+- **UX limpia en POS (`pos/page.tsx`):** reemplazado el bloque desplegable con checkboxes dentro del panel de cobro por un botón compacto **`Enviar a Pedidos / Despacho`** que abre un modal difuminado limpio con 2 acciones claras: **`Enviar sin cobrar (cobrar al entregar)`** o **`Marcar para despacho y cobrar ahora en POS`**.
+- **Archivos:** `apps/api/src/routes/sales.routes.ts`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(rutas-accordion-receipt-pos-cod-pricelists-unified)` (15:20) — Rutas desplegables full-width, Remito/Factura WA 1-clic, POS a Pedidos sin cobrar y Listas de Precios / Costos unificados
 - **Rutas desplegables a ancho completo (`rutas/page.tsx`):** eliminada la columna lateral izquierda; pestañas `Activas / Plantillas / Historial` arriba y cada ruta funciona como fila desplegable (acordeón minimizable) aprovechando el 100% del ancho para el timeline y Google Maps.
 - **Sincronización backend de dirección Rutas → Clientes (`routes.routes.ts`):** al cargar o editar la dirección de una parada vinculada a un cliente, el backend actualiza automáticamente `Client.address` tanto para Admin como para empleados/choferes.

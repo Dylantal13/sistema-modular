@@ -553,7 +553,7 @@ export default function POSPage() {
   );
   const isRetailDispatchMode = tenant?.businessProfile !== 'GASTRONOMY';
   const [sendOrderToDispatch, setSendOrderToDispatch] = useState(false);
-  const [dispatchPayOnDelivery, setDispatchPayOnDelivery] = useState(false);
+  const [dispatchModalOpen, setDispatchModalOpen] = useState(false);
   const [creatingPendingOrder, setCreatingPendingOrder] = useState(false);
   const [dispatchType, setDispatchType] = useState<'TAKEAWAY' | 'DELIVERY'>('TAKEAWAY');
   const [dispatchAddress, setDispatchAddress] = useState('');
@@ -1578,7 +1578,7 @@ export default function POSPage() {
     }
     if (saleResult) {
       setSendOrderToDispatch(false);
-      setDispatchPayOnDelivery(false);
+      setDispatchModalOpen(false);
       setDispatchType('TAKEAWAY');
       setDispatchAddress('');
       setDispatchFee('');
@@ -1610,7 +1610,7 @@ export default function POSPage() {
       setSelectedClient(null);
       setSelectedRewardId(null);
       setSendOrderToDispatch(false);
-      setDispatchPayOnDelivery(false);
+      setDispatchModalOpen(false);
       setDispatchAddress('');
       setDispatchFee('');
       setRightPanelTab('ticket');
@@ -2477,95 +2477,161 @@ export default function POSPage() {
           </div>
         )}
 
-        {/* Toggle opcional Enviar a Pedidos / Despacho (solo Comercios e Híbridos con Pedidos/Tienda activo) */}
+        {/* Botón compacto Enviar a Pedidos / Despacho (abre modal limpio sin ensuciar el POS) */}
         {!saleResult && pedidosEnabled && isRetailDispatchMode && !selectedTable && (isTabletMode || rightPanelTab === 'checkout') && (
-          <div className="flex-shrink-0 px-3.5 py-2 border-b border-gold/15 bg-navy/45 space-y-2">
-            <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-ivory leading-tight">Enviar a Pedidos / Despacho</p>
-                <p className="text-[10px] text-ivory/45 leading-tight mt-0.5">
-                  Activá solo si es para preparar, retirar después o despachar con envío
-                </p>
+          <div className="flex-shrink-0 px-3.5 py-2 border-b border-gold/15 bg-navy/45">
+            {sendOrderToDispatch ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-400/40 bg-sky-500/12 px-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => setDispatchModalOpen(true)}
+                  className="flex-1 min-w-0 text-left"
+                >
+                  <p className="text-xs font-bold text-sky-200 leading-tight truncate">
+                    ✓ Con despacho · {dispatchType === 'DELIVERY' ? 'Envío a domicilio' : 'Retiro en local'}
+                  </p>
+                  {dispatchType === 'DELIVERY' && dispatchAddress.trim() && (
+                    <p className="text-[11px] text-sky-200/70 truncate mt-0.5">{dispatchAddress}</p>
+                  )}
+                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDispatchModalOpen(true)}
+                    className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-bold text-ivory"
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSendOrderToDispatch(false)}
+                    className="p-1 rounded-lg text-ivory/50 hover:text-red-400"
+                    title="Quitar despacho"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-              <input
-                type="checkbox"
-                checked={sendOrderToDispatch}
-                onChange={(e) => setSendOrderToDispatch(e.target.checked)}
-                className="w-4 h-4 accent-gold rounded shrink-0"
-              />
-            </label>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setDispatchModalOpen(true)}
+                className="w-full flex items-center justify-between gap-2 rounded-xl border border-ivory/15 hover:border-gold/50 bg-white/[0.03] hover:bg-gold/10 px-3 py-2 text-left transition-colors"
+              >
+                <span className="text-xs font-semibold text-ivory/80">
+                  Enviar a Pedidos / Despacho
+                </span>
+                <span className="text-[11px] font-bold text-gold">
+                  Configurar →
+                </span>
+              </button>
+            )}
+          </div>
+        )}
 
-            {sendOrderToDispatch && (
-              <div className="space-y-2 pt-1">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setDispatchType('TAKEAWAY')}
-                    className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors ${
-                      dispatchType === 'TAKEAWAY'
-                        ? 'bg-gold/15 border-gold text-gold'
-                        : 'bg-navy border-ivory/15 text-ivory/60 hover:text-ivory'
-                    }`}
-                  >
-                    Retiro en local
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDispatchType('DELIVERY')}
-                    className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors ${
-                      dispatchType === 'DELIVERY'
-                        ? 'bg-sky-500/20 border-sky-400 text-sky-300'
-                        : 'bg-navy border-ivory/15 text-ivory/60 hover:text-ivory'
-                    }`}
-                  >
-                    Envío a domicilio
-                  </button>
+        {/* Modal limpio de Despacho / Enviar a Pedidos (con fondo difuminado, sin ensuciar el POS) */}
+        {dispatchModalOpen && pedidosEnabled && isRetailDispatchMode && (
+          <div
+            className="fixed inset-0 z-[85] flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+            onClick={() => setDispatchModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl bg-navy-light border border-gold/25 shadow-2xl overflow-hidden animate-scale-in"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-ivory/10 flex items-center justify-between gap-2 bg-navy/60">
+                <div>
+                  <h3 className="text-sm font-bold text-ivory">Enviar a Pedidos / Despacho</h3>
+                  <p className="text-[11px] text-ivory/50 mt-0.5">
+                    Elegí cómo se entrega y si se cobra ahora o al entregar.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDispatchModalOpen(false)}
+                  className="p-1 text-ivory/45 hover:text-ivory"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-semibold text-ivory/60">Tipo de entrega</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDispatchType('TAKEAWAY')}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-colors ${
+                        dispatchType === 'TAKEAWAY'
+                          ? 'bg-gold/15 border-gold text-gold'
+                          : 'bg-navy border-ivory/15 text-ivory/65 hover:text-ivory'
+                      }`}
+                    >
+                      Retiro en local
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDispatchType('DELIVERY')}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-colors ${
+                        dispatchType === 'DELIVERY'
+                          ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                          : 'bg-navy border-ivory/15 text-ivory/65 hover:text-ivory'
+                      }`}
+                    >
+                      Envío a domicilio
+                    </button>
+                  </div>
                 </div>
 
                 {dispatchType === 'DELIVERY' && (
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <input
-                      value={dispatchAddress}
-                      onChange={(e) => setDispatchAddress(e.target.value)}
-                      placeholder="Dirección de entrega..."
-                      className="col-span-2 bg-navy border border-ivory/15 focus:border-sky-400 rounded-lg px-2.5 py-1.5 text-xs text-ivory placeholder:text-ivory/30 outline-none"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      step="any"
-                      value={dispatchFee}
-                      onChange={(e) => setDispatchFee(e.target.value)}
-                      placeholder="Envío $"
-                      className="bg-navy border border-ivory/15 focus:border-sky-400 rounded-lg px-2 py-1.5 text-xs tabular-nums text-ivory placeholder:text-ivory/30 outline-none"
-                    />
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="col-span-2">
+                      <label className="block text-[11px] font-semibold text-ivory/60 mb-1">Dirección de entrega</label>
+                      <input
+                        value={dispatchAddress}
+                        onChange={(e) => setDispatchAddress(e.target.value)}
+                        placeholder="Ej: Av. Rivadavia 4500..."
+                        className="w-full bg-navy border border-ivory/15 focus:border-sky-400 rounded-xl px-3 py-2 text-xs text-ivory placeholder:text-ivory/30 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-ivory/60 mb-1">Envío ($)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={dispatchFee}
+                        onChange={(e) => setDispatchFee(e.target.value)}
+                        placeholder="0"
+                        className="w-full bg-navy border border-ivory/15 focus:border-sky-400 rounded-xl px-2.5 py-2 text-xs tabular-nums text-ivory placeholder:text-ivory/30 outline-none"
+                      />
+                    </div>
                   </div>
                 )}
 
-                <label className="flex items-center justify-between gap-2 pt-1 border-t border-ivory/10 cursor-pointer select-none">
-                  <span className="text-[11px] font-semibold text-amber-300">
-                    Cobrar al entregar (sin cobrar ahora)
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={dispatchPayOnDelivery}
-                    onChange={(e) => setDispatchPayOnDelivery(e.target.checked)}
-                    className="w-3.5 h-3.5 accent-gold rounded shrink-0"
-                  />
-                </label>
-
-                {dispatchPayOnDelivery && (
+                <div className="space-y-2 pt-2 border-t border-ivory/10">
                   <button
                     type="button"
                     disabled={creatingPendingOrder || cart.length === 0}
                     onClick={handleSendPendingOrderWithoutCharge}
-                    className="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy text-xs font-extrabold transition-colors disabled:opacity-45"
+                    className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy text-xs font-extrabold transition-colors disabled:opacity-45"
                   >
-                    {creatingPendingOrder ? 'Enviando pedido...' : 'Enviar a Pedidos sin cobrar (contra entrega)'}
+                    {creatingPendingOrder ? 'Enviando pedido...' : 'Enviar sin cobrar (cobrar al entregar)'}
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSendOrderToDispatch(true);
+                      setDispatchModalOpen(false);
+                    }}
+                    className="w-full py-2.5 px-4 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+                  >
+                    Marcar para despacho y cobrar ahora en POS
+                  </button>
+                </div>
               </div>
-            )}
+            </div>
           </div>
         )}
 
