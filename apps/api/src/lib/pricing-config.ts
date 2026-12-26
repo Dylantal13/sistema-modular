@@ -35,7 +35,6 @@ export const DEFAULT_MODULE_CATALOG: ModuleCatalogItem[] = [
   { key: 'hasMenu', label: 'Carta Digital QR', desc: 'Menú público con QR, fotos, categorías, agotados y horarios.', group: 'Operación y Ventas', defaultPrice: 2500 },
   { key: 'hasOnlineOrders', label: 'Pedidos Online + Monitor (KDS)', desc: 'Recibí pedidos online con retiro/delivery y pantalla de cocina.', group: 'Operación y Ventas', defaultPrice: 4000 },
   { key: 'hasTables', label: 'Gestión de Mesas y Salón', desc: 'Mapa visual de salón, comandas, pre-cuenta y dividir cuenta.', group: 'Operación y Ventas', defaultPrice: 4000, requires: ['hasPOS', 'hasOnlineOrders'] },
-  { key: 'hasBarcodeScanner', label: 'Códigos de Barras, Balanzas y Etiquetas', desc: 'Lector USB/cámara, balanzas de peso (kg/lt/m) e impresión de etiquetas.', group: 'Operación y Ventas', defaultPrice: 2000, requires: ['hasPOS'] },
   { key: 'hasReturns', label: 'Devoluciones y Cambios', desc: 'Anulaciones, cambios y reposición automática de stock.', group: 'Operación y Ventas', defaultPrice: 1500, requires: ['hasPOS'] },
 
   { key: 'hasHR', label: 'Vendedores, Personal y Nómina', desc: 'Hasta 6 cuentas con PIN, permisos por módulo, fichajes y nómina.', group: 'Personal y Fiscal', defaultPrice: 7000 },
@@ -305,7 +304,7 @@ export function buildSubscriptionFlagsForPlan(
     hasCashRegister: set.has('hasCashRegister'),
     hasReturns: set.has('hasReturns') || set.has('hasPOS'),
     hasStats: set.has('hasStats') || set.has('hasPOS'),
-    hasBarcodeScanner: set.has('hasBarcodeScanner') || set.has('hasPOS'),
+    hasBarcodeScanner: set.has('hasPOS'),
     hasMobileApp: set.has('hasMobileApp') || set.has('hasPOS'),
     hasOnlineOrders: set.has('hasOnlineOrders'),
     hasTables: set.has('hasTables'),

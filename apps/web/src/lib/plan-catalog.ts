@@ -38,7 +38,6 @@ export const DEFAULT_PRICING: PlatformPricingData = {
     hasMenu: 2500,
     hasOnlineOrders: 4000,
     hasTables: 4000,
-    hasBarcodeScanner: 2000,
     hasReturns: 1500,
     hasHR: 7000,
     hasBilling: 8000,
@@ -68,7 +67,6 @@ export const CUSTOM_MODULE_OPTIONS: CustomModuleOption[] = [
   { key: 'hasMenu', label: 'Carta Digital QR', desc: 'Menú público con QR, fotos, categorías, agotados y horarios.', group: 'Operación y Ventas', defaultPrice: 2500 },
   { key: 'hasOnlineOrders', label: 'Pedidos Online + Monitor (KDS)', desc: 'Recibí pedidos online con retiro/delivery y pantalla de cocina.', group: 'Operación y Ventas', defaultPrice: 4000 },
   { key: 'hasTables', label: 'Gestión de Mesas y Salón', desc: 'Mapa visual de salón, comandas, pre-cuenta y dividir cuenta.', group: 'Operación y Ventas', defaultPrice: 4000, requires: ['hasPOS', 'hasOnlineOrders'] },
-  { key: 'hasBarcodeScanner', label: 'Códigos de Barras, Balanzas y Etiquetas', desc: 'Lector USB/cámara, balanzas de peso (kg/lt/m) e impresión de etiquetas.', group: 'Operación y Ventas', defaultPrice: 2000, requires: ['hasPOS'] },
   { key: 'hasReturns', label: 'Devoluciones y Cambios', desc: 'Anulaciones, cambios y reposición automática de stock.', group: 'Operación y Ventas', defaultPrice: 1500, requires: ['hasPOS'] },
 
   { key: 'hasHR', label: 'Vendedores, Personal y Nómina', desc: 'Hasta 6 cuentas con PIN, permisos por módulo, fichajes y nómina.', group: 'Personal y Fiscal', defaultPrice: 7000 },

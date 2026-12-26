@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-25
 
+### `fix(custom-plan)` (22:00) — Quitar Códigos de Barras/Balanzas/Etiquetas como módulo pago separado (incluido con POS)
+- Retirado `hasBarcodeScanner` de `DEFAULT_MODULE_CATALOG` (`pricing-config.ts`) y `CUSTOM_MODULE_OPTIONS` (`plan-catalog.ts`): viene incluido automáticamente al activar **Punto de Venta (POS) + Inventario**.
+- **Archivos:** `apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`, `CHANGELOG.md`.
+
 ### `feat(custom-plan-dynamic-modules)` (21:55) — Catálogo de módulos 100% dinámico en Plan Personalizado (API → Landing + Plataforma)
 - **Fuente única de verdad en API (`apps/api/src/lib/pricing-config.ts`):**
   - Definido `DEFAULT_MODULE_CATALOG` con los **26 módulos completos** del sistema (sumados `hasMenu`, `hasBarcodeScanner`, `hasReturns`, `hasStats` y `hasMobileApp` que faltaban en el configurador).
