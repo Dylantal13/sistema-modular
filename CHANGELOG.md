@@ -44,6 +44,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `fix(routes-plan-auth-settings-pricing)` (13:26) — Habilitar `hasRoutes` en `/auth/me`, Configuración de módulos y Plan Personalizado sumando exactamente \$80.000
+- **Desbloqueo en Plan Pro (`auth.routes.ts`, `platform.routes.ts`):** agregado `hasRoutes: true` en los `select` de `subscription` de `/login`, `/pin-login`, `/me`, demo seed y gestión de planes de Superadmin (antes quedaba `undefined` en el cliente aunque el comercio tuviera Plan Pro).
+- **Módulos activables/desactivables en Configuración (`settings/page.tsx`):** agregado **Rutas de Reparto y Preventa** (`hasRoutes`) en *Operación / Ventas* para que cada comercio pueda encenderlo o apagarlo desde Configuración.
+- **Banco de módulos del Plan Personalizado sumando exacto \$80.000 (`pricing-config.ts`, `plan-catalog.ts`):** incorporado `hasRoutes` (\$3.000) en `DEFAULT_PRICING.modules` y `CUSTOM_MODULE_OPTIONS` y rebalanceados los 21 módulos para que `\$8.000 base + \$72.000 módulos = \$80.000/mes` exactos.
+- **Archivos:** `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/platform.routes.ts`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`, `CHANGELOG.md`.
+
 ### `fix(migrations)` (13:15) — Corregir columna `"name"` en migración `delivery_routes_module` y destrabar deploy en Dokploy
 - **Causa raíz del fallo de arranque de `api` en Dokploy:** la migración `20261226130000_delivery_routes_module` filtraba `plans` por `"code" = 'PRO'`, cuando la tabla `plans` usa la columna `"name"`.
 - **Fix aplicado (`migration.sql`, `Dockerfile.api`):**

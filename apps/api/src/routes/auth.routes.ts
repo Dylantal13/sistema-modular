@@ -120,7 +120,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
             plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true,
             hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true,
             hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true,
-            hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true,
+            hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasRoutes: true,
             hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true,
             hasExpiry: true, hasMenu: true, hasOnlineOrders: true, hasTables: true, hasHR: true, hasFranchise: true,
             isActive: true, planId: true, paymentStatus: true, paymentDueDate: true, accountStatus: true, isBlocked: true,
@@ -219,7 +219,7 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
 
     const subscription = await prisma.subscription.findUnique({
       where: { tenantId: tenant.id },
-      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, hasOnlineOrders: true, hasTables: true, hasHR: true, hasFranchise: true, isActive: true, planId: true },
+      select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasRoutes: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, hasOnlineOrders: true, hasTables: true, hasHR: true, hasFranchise: true, isActive: true, planId: true },
     });
     const planName2 = subscription ? resolvePlanTier(subscription.plan).name : null;
 
@@ -282,7 +282,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }),
       prisma.subscription.findUnique({
         where: { tenantId },
-        select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, hasOnlineOrders: true, hasTables: true, hasHR: true, hasFranchise: true, isActive: true, planId: true, paymentStatus: true, price: true, paymentDueDate: true, accountStatus: true, isBlocked: true },
+        select: { plan: true, hasPOS: true, hasBilling: true, hasStats: true, hasCashRegister: true, hasSuppliers: true, hasExpenses: true, hasQuotes: true, hasReturns: true, hasCRM: true, hasCreditAccount: true, hasFinancialReports: true, hasAutoPurchases: true, hasNotifications: true, hasBarcodeScanner: true, hasPaymentGateway: true, hasEcommerce: true, hasRoutes: true, hasAppointments: true, hasMobileApp: true, hasLiveDashboard: true, hasWhatsapp: true, hasExpiry: true, hasMenu: true, hasOnlineOrders: true, hasTables: true, hasHR: true, hasFranchise: true, isActive: true, planId: true, paymentStatus: true, price: true, paymentDueDate: true, accountStatus: true, isBlocked: true },
       }),
     ]);
 
@@ -1435,6 +1435,7 @@ router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Respo
       hasBarcodeScanner: true,
       hasPaymentGateway: true,
       hasEcommerce: true,
+      hasRoutes: true,
       hasAppointments: true,
       hasMobileApp: true,
       hasLiveDashboard: true,

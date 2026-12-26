@@ -63,6 +63,7 @@ const SUBSCRIPTION_SELECT = {
   hasBarcodeScanner: true,
   hasPaymentGateway: true,
   hasEcommerce: true,
+  hasRoutes: true,
   hasAppointments: true,
   hasMobileApp: true,
   hasLiveDashboard: true,

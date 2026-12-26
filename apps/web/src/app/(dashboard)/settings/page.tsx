@@ -807,6 +807,7 @@ export default function SettingsPage() {
           active: isGastroOrHybridMods ? subscription?.hasMenu : true,
         },
         { key: 'hasCashRegister', label: 'Control de Caja',         desc: 'Apertura, cierre, arqueo y movimientos diarios.',            icon: getModuleIcon('hasCashRegister'), active: subscription?.hasCashRegister },
+        { key: 'hasRoutes',       label: 'Rutas de Reparto y Preventa', desc: 'Hojas de ruta, entregas de pedidos, visitas a locales con lista de precios y Google Maps.', icon: getModuleIcon('hasRoutes'), active: subscription?.hasRoutes },
         { key: 'hasReturns',      label: 'Devoluciones',            desc: 'Reintegros y reposición automática de stock.',               icon: getModuleIcon('hasReturns'),     active: subscription?.hasReturns },
       ],
     },
