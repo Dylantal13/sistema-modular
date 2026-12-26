@@ -44,6 +44,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `fix(migrations)` (13:15) — Corregir columna `"name"` en migración `delivery_routes_module` y destrabar deploy en Dokploy
+- **Causa raíz del fallo de arranque de `api` en Dokploy:** la migración `20261226130000_delivery_routes_module` filtraba `plans` por `"code" = 'PRO'`, cuando la tabla `plans` usa la columna `"name"`.
+- **Fix aplicado (`migration.sql`, `Dockerfile.api`):**
+  - Reemplazado por `WHERE UPPER("name") LIKE '%PRO%'`.
+  - Agregado `prisma migrate resolve --rolled-back 20261226130000_delivery_routes_module ... || true` previo a `prisma migrate deploy` en `Dockerfile.api` para destrabar automáticamente el estado `P3009` sin intervención manual en Postgres.
+- **Archivos:** `packages/database/prisma/migrations/20261226130000_delivery_routes_module/migration.sql`, `Dockerfile.api`, `CHANGELOG.md`.
+
 ### `feat(rutas-listas-dinamicas-pos-dispatch-vk-numeric)` (13:05) — Módulo Rutas (optimización + Google Maps embebido), Listas de Precios dinámicas guardadas, POS→Pedidos en Comercios y teclado numérico estricto
 - **Teclado numérico estricto (`VirtualKeyboard.tsx`):** preservado el `inputmode` original en `data-vk-orig-inputmode` al suprimir el teclado de Android y ocultado el botón `ABC` en campos numéricos (`type="number"`, `tel`, `inputMode="numeric" | "decimal"`), garantizando que los campos numéricos muestren **únicamente** el teclado numérico del sistema.
 - **POS → Pedidos / Despacho para Comercios (`pos/page.tsx`, `sales.routes.ts`):** en comercios e híbridos con Pedidos/Tienda Online activo, agregado toggle opcional **`Enviar a Pedidos / Despacho`** (apagado por defecto para mostrador; se activa automáticamente si el ticket viene de un Presupuesto con envío), permitiendo elegir *Retiro en local* o *Envío a domicilio* con dirección y costo de envío enviados a `MenuOrder`.

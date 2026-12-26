@@ -3,7 +3,7 @@ ALTER TABLE "subscriptions" ADD COLUMN IF NOT EXISTS "hasRoutes" BOOLEAN NOT NUL
 ALTER TABLE "plans" ADD COLUMN IF NOT EXISTS "hasRoutes" BOOLEAN NOT NULL DEFAULT false;
 
 -- Enable hasRoutes on existing PRO plans by default
-UPDATE "plans" SET "hasRoutes" = true WHERE "code" = 'PRO';
+UPDATE "plans" SET "hasRoutes" = true WHERE UPPER("name") LIKE '%PRO%';
 UPDATE "subscriptions" SET "hasRoutes" = true WHERE "plan" = 'PRO';
 
 -- Create delivery_routes table
