@@ -12,6 +12,27 @@ const router = Router();
 
 router.use(authenticate, tenantGuard);
 
+/**
+ * Un tenant Gastronómico clásico (todo en Carta QR) mantiene Inventario solo para Insumos Internos.
+ * Si activa explícitamente Tienda Online (no deshabilitada) o posCatalogSource === 'BOTH', opera en modo híbrido
+ * permitiendo también Productos de Venta en Inventario + Carta QR en el mismo POS.
+ */
+function isGastroSuppliesOnlyTenant(
+  tenant: {
+    businessProfile?: string | null;
+    posCatalogSource?: string | null;
+    disabledModules?: string[] | null;
+    subscription?: { hasEcommerce?: boolean | null } | null;
+  } | null,
+): boolean {
+  if (tenant?.businessProfile !== 'GASTRONOMY') return false;
+  const hasExplicitBoth = tenant.posCatalogSource === 'BOTH';
+  const hasActiveEcommerce =
+    Boolean(tenant.subscription?.hasEcommerce) &&
+    !(tenant.disabledModules ?? []).includes('hasEcommerce');
+  return !hasExplicitBoth && !hasActiveEcommerce;
+}
+
 const variantInputSchema = z.object({
   id:         z.string().cuid().optional(),
   name:       z.string().trim().min(1).max(120),
@@ -176,17 +197,25 @@ router.get('/', async (req: Request, res: Response) => {
 
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { posCatalogSource: true, businessProfile: true },
+      select: {
+        posCatalogSource: true,
+        businessProfile: true,
+        disabledModules: true,
+        subscription: { select: { hasEcommerce: true } },
+      },
     });
-    const isGastroTenant = tenant?.businessProfile === 'GASTRONOMY';
+    const isGastroSuppliesOnly = isGastroSuppliesOnlyTenant(tenant);
+    const isGastroHybrid = tenant?.businessProfile === 'GASTRONOMY' && !isGastroSuppliesOnly;
 
     // Cuando forSale=true (POS), respetamos el posCatalogSource configurado del comercio (INVENTORY | MENU | BOTH)
     let scopeFilter: Record<string, unknown> = { scope: 'INVENTORY' };
     if (forSale) {
-      // En Gastronomía el POS muestra únicamente productos del Menú QR (los insumos/inventario quedan aparte)
-      const source = isGastroTenant
+      // En Gastronomía clásica el POS muestra solo Menú QR; en Gastronomía híbrida combina Menú QR + Productos de Venta
+      const source = isGastroSuppliesOnly
         ? 'MENU'
-        : (tenant?.posCatalogSource ?? 'INVENTORY');
+        : isGastroHybrid
+          ? 'BOTH'
+          : (tenant?.posCatalogSource ?? 'INVENTORY');
       if (source === 'MENU') {
         scopeFilter = { scope: 'MENU' };
       } else if (source === 'BOTH') {
@@ -223,8 +252,8 @@ router.get('/', async (req: Request, res: Response) => {
       ...scopeFilter,
       ...(andFilters.length > 0 ? { AND: andFilters } : {}),
       ...(typeFilter === 'SERVICE' ? { isService: true } : typeFilter === 'PRODUCT' ? { isService: false } : {}),
-      // En Gastronomía, Inventario es exclusivamente para Insumos / Materias Primas (sin Productos de Venta)
-      ...(!forSale && isGastroTenant
+      // En Gastronomía clásica, Inventario es exclusivamente para Insumos / Materias Primas
+      ...(!forSale && isGastroSuppliesOnly
         ? { isInternalSupply: true }
         : !forSale && supplyFilter === 'SALE'
           ? { isInternalSupply: false }
@@ -306,9 +335,18 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
 
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { businessProfile: true, multiCurrencyEnabled: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true },
+      select: {
+        businessProfile: true,
+        posCatalogSource: true,
+        disabledModules: true,
+        subscription: { select: { hasEcommerce: true } },
+        multiCurrencyEnabled: true,
+        usdRateValue: true,
+        eurRateValue: true,
+        currencyRoundTo: true,
+      },
     });
-    const isGastro = tenant?.businessProfile === 'GASTRONOMY';
+    const isGastro = isGastroSuppliesOnlyTenant(tenant);
     let usdRate = tenant?.usdRateValue ? Number(tenant.usdRateValue) : null;
     let eurRate = tenant?.eurRateValue ? Number(tenant.eurRateValue) : null;
     if (tenant?.multiCurrencyEnabled && rows.some((r) => r.currency && r.currency !== 'ARS') && !usdRate) {
@@ -437,9 +475,18 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     const data = productSchema.parse(req.body);
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { businessProfile: true, multiCurrencyEnabled: true, usdRateValue: true, eurRateValue: true, currencyRoundTo: true },
+      select: {
+        businessProfile: true,
+        posCatalogSource: true,
+        disabledModules: true,
+        subscription: { select: { hasEcommerce: true } },
+        multiCurrencyEnabled: true,
+        usdRateValue: true,
+        eurRateValue: true,
+        currencyRoundTo: true,
+      },
     });
-    const isGastro = tenant?.businessProfile === 'GASTRONOMY';
+    const isGastro = isGastroSuppliesOnlyTenant(tenant);
     const nextCurrency = (data.currency ?? 'ARS') as SupportedCurrency;
     let resolvedPrice = data.price;
     const resolvedForeignPrice = nextCurrency !== 'ARS' ? (data.foreignPrice ?? data.price) : null;
@@ -668,6 +715,9 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
       where: { id: tenantId },
       select: {
         businessProfile: true,
+        posCatalogSource: true,
+        disabledModules: true,
+        subscription: { select: { hasEcommerce: true } },
         usdRateValue: true,
         eurRateValue: true,
         currencyRoundTo: true,
@@ -691,7 +741,7 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
       });
       return;
     }
-    const isGastroInventory = tenant?.businessProfile === 'GASTRONOMY' && existing.scope === 'INVENTORY';
+    const isGastroInventory = isGastroSuppliesOnlyTenant(tenant) && existing.scope === 'INVENTORY';
     const nextCatId = data.categoryId ?? existing.categoryId;
     const nextCurrency = (data.currency ?? existing.currency ?? 'ARS') as SupportedCurrency;
     let computedPricePatch: { price?: number; currency?: string; foreignPrice?: number | null } = {};

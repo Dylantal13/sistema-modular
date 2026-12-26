@@ -42,6 +42,16 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2026-12-26
+
+### `feat(gastronomy-hybrid-inventory)` (10:26) — Inventario híbrido (Productos de Venta + Insumos) en Gastronomía sin afectar locales clásicos con Carta QR
+- **Guardia segura `isGastroSuppliesOnlyTenant` (`apps/api/src/routes/products.routes.ts`, `apps/web/src/app/(dashboard)/inventory/page.tsx`):**
+  - Los locales gastronómicos clásicos (`businessProfile === 'GASTRONOMY'` con todo en Carta Pública QR y sin Tienda Online activa ni `posCatalogSource === 'BOTH'`) conservan **100% intacto** su comportamiento actual (POS lee `MENU`, Inventario solo Insumos Internos).
+  - Si un local gastronómico habilita explícitamente **Tienda Online (`hasEcommerce` sin deshabilitar)** o catálogo combinado **`BOTH`**, Inventario destraba las pestañas **Todos / Venta / Insumos** y el POS combina productos de Inventario + platos de Carta QR en el mismo ticket.
+- **Archivos:** `apps/api/src/routes/products.routes.ts`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `CHANGELOG.md`.
+
+---
+
 ## 2026-12-25
 
 ### `feat(custom-plan-audience-hybrid)` (23:10) — Segmentación por rubro en Plan Personalizado + toggle para negocios híbridos y Pedidos incluidos con Tienda Online

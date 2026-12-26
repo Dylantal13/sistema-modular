@@ -88,7 +88,7 @@ const fmt = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
 export default function InventoryPage() {
-  const { user, tenant, patchTenantLocal } = useAuth();
+  const { user, tenant, subscription, patchTenantLocal } = useAuth();
   const { pushAction } = useUndoRedo();
   const isAdmin = user?.role === 'ADMIN';
   const domainLabels = resolveDomainLabels(tenant?.businessPreset, tenant?.businessProfile);
@@ -145,7 +145,11 @@ export default function InventoryPage() {
     }
   };
 
-  const isGastroSuppliesOnly = tenant?.businessProfile === 'GASTRONOMY';
+  const isGastroHybrid =
+    tenant?.businessProfile === 'GASTRONOMY' &&
+    (tenant?.posCatalogSource === 'BOTH' ||
+      (Boolean(subscription?.hasEcommerce) && !(tenant?.disabledModules ?? []).includes('hasEcommerce')));
+  const isGastroSuppliesOnly = tenant?.businessProfile === 'GASTRONOMY' && !isGastroHybrid;
   const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
   const [products,   setProducts]   = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
