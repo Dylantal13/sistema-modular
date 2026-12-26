@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `feat(demo-franchise-branch-plus)` (19:20) — Agregar 3er comercio demo (`Sucursal Norte`, Plan Plus) para probar Franquicias
+- Agregado perfil demo `RETAIL_PLUS` (`demo-sucursal-plus` / `demo@sucursalplus.local` / `demo1234`, Plan **Plus**) en `POST /api/auth/demo-login`, `AuthContext.tsx` y botón en `/login` para vincular y probar el flujo completo de **Franquicias** junto con la demo de Comercio (Plan Pro).
+- **Archivos:** `apps/api/src/routes/auth.routes.ts`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/app/login/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(pos-pending-order-modal)` (15:45) — Corregir `deliveryFee: 0` en pedidos sin cobrar y simplificar interfaz de Despacho en POS a modal difuminado
 - **Fix backend (`sales.routes.ts`):** `MenuOrder.deliveryFee` es `Decimal` no-nullable (`@default(0)`), por lo que pasar `null` en Retiro en local provocaba error al crear el pedido sin cobrar. Corregido a `0` en `POST /api/sales/pending-order` y `POST /api/sales`.
 - **UX limpia en POS (`pos/page.tsx`):** reemplazado el bloque desplegable con checkboxes dentro del panel de cobro por un botón compacto **`Enviar a Pedidos / Despacho`** que abre un modal difuminado limpio con 2 acciones claras: **`Enviar sin cobrar (cobrar al entregar)`** o **`Marcar para despacho y cobrar ahora en POS`**.

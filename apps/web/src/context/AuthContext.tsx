@@ -181,7 +181,7 @@ interface LoginCredentials {
 interface AuthContextType extends AuthState {
   login: (credentials: LoginCredentials) => Promise<void>;
   pinLogin: (pin: string, tenantSlug: string) => Promise<void>;
-  demoLogin: (profile: 'GASTRONOMY' | 'RETAIL' | 'SERVICES' | 'HYBRID') => Promise<void>;
+  demoLogin: (profile: 'GASTRONOMY' | 'RETAIL' | 'SERVICES' | 'HYBRID' | 'RETAIL_PLUS') => Promise<void>;
   logout: () => void;
   refreshSession: () => Promise<void>;
   patchTenantLocal: (partial: Partial<AuthTenant>) => void;
@@ -388,7 +388,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   /** Demo Login por rubro: POST /api/auth/demo-login */
-  const demoLogin = async (profile: 'GASTRONOMY' | 'RETAIL' | 'SERVICES' | 'HYBRID') => {
+  const demoLogin = async (profile: 'GASTRONOMY' | 'RETAIL' | 'SERVICES' | 'HYBRID' | 'RETAIL_PLUS') => {
     const { data } = await api.post<{
       token: string;
       user: AuthUser;

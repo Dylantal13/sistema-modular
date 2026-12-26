@@ -3,7 +3,7 @@
 import { useState, useEffect, FormEvent, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, AlertCircle, Hash, UtensilsCrossed, Wrench, Scissors } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, AlertCircle, Hash, UtensilsCrossed, Wrench, Scissors, Store } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
 import { useAuth } from '@/context/AuthContext';
 import { PwaInstallButton } from '@/components/pwa/PwaInstallButton';
@@ -311,8 +311,9 @@ export default function LoginPage() {
 
               <div className="divide-y divide-white/10 border-y border-white/10">
                 {([
-                  { profile: 'GASTRONOMY', label: 'Gastronomía', sub: 'Carta QR, Mesas, KDS y POS', icon: UtensilsCrossed },
-                  { profile: 'RETAIL',     label: 'Comercio y Servicios', sub: 'Stock, Tienda Online, Turnos y POS', icon: Wrench },
+                  { profile: 'GASTRONOMY',  label: 'Gastronomía',                 sub: 'Carta QR, Mesas, KDS y POS (Plan Pro)', icon: UtensilsCrossed },
+                  { profile: 'RETAIL',      label: 'Comercio y Servicios',        sub: 'Stock, Tienda Online, Turnos y POS (Plan Pro)', icon: Wrench },
+                  { profile: 'RETAIL_PLUS', label: 'Sucursal Norte (Plan Plus)',  sub: '2do comercio para probar Franquicias', icon: Store },
                 ] as const).map((d) => (
                   <button
                     key={d.profile}

@@ -1263,7 +1263,7 @@ router.post('/submit-payment-proof', authenticate, requireAdmin, async (req: Req
 });
 
 // ── POST /api/auth/demo-login — Acceso instantáneo a negocios demo por rubro ──
-const DEMO_SPECS: Record<BusinessProfileKey, {
+const DEMO_SPECS: Record<BusinessProfileKey | 'RETAIL_PLUS', {
   slug: string;
   name: string;
   email: string;
@@ -1320,17 +1320,33 @@ const DEMO_SPECS: Record<BusinessProfileKey, {
       { name: 'Taza Cerámica Artesanal', category: 'Tienda', scope: 'INVENTORY', price: 11200, stock: 10 },
     ],
   },
+  RETAIL_PLUS: {
+    slug: 'demo-sucursal-plus',
+    name: 'Sucursal Norte (Demo Plus)',
+    email: 'demo@sucursalplus.local',
+    address: 'Av. Cabildo 3150, CABA',
+    items: [
+      { name: 'Taladro Percutor 650W 13mm', category: 'Herramientas', scope: 'INVENTORY', price: 89500, stock: 8 },
+      { name: 'Juego Destornilladores x6', category: 'Herramientas', scope: 'INVENTORY', price: 16900, stock: 15 },
+      { name: 'Pintura Látex Interior 4L', category: 'Pinturería', scope: 'INVENTORY', price: 28500, stock: 12 },
+      { name: 'Cinta Métrica 5m', category: 'Medición', scope: 'INVENTORY', price: 4800, stock: 30 },
+      { name: 'Amoladora Angular 115mm 850W', category: 'Herramientas', scope: 'INVENTORY', price: 76000, stock: 5 },
+    ],
+  },
 };
 
 router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Response) => {
   try {
     const { profile } = z.object({
-      profile: z.enum(['GASTRONOMY', 'RETAIL', 'SERVICES', 'HYBRID']),
+      profile: z.enum(['GASTRONOMY', 'RETAIL', 'SERVICES', 'HYBRID', 'RETAIL_PLUS']),
     }).parse(req.body);
 
     const spec = DEMO_SPECS[profile];
-    const preset = BUSINESS_PROFILES[profile];
+    const baseProfileKey = profile === 'RETAIL_PLUS' ? 'RETAIL' : profile;
+    const isPlusDemo = profile === 'RETAIL_PLUS';
+    const preset = BUSINESS_PROFILES[baseProfileKey];
     const proTier = PLAN_CATALOG.PRO;
+    const plusTier = PLAN_CATALOG.PLUS;
 
     let tenant = await prisma.tenant.findUnique({ where: { slug: spec.slug } });
 
@@ -1415,50 +1431,60 @@ router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Respo
     });
     if (!user) { res.status(500).json({ error: 'Usuario demo no disponible' }); return; }
 
-    // Garantizar siempre Plan PRO total con todos los módulos activos y sin bloqueos en las cuentas demo
-    const fullProData = {
-      plan: proTier.enumValue,
-      ...proTier.features,
-      hasPOS: true,
-      hasBilling: true,
-      hasStats: true,
-      hasCashRegister: true,
-      hasSuppliers: true,
-      hasExpenses: true,
-      hasQuotes: true,
-      hasReturns: true,
-      hasCRM: true,
-      hasCreditAccount: true,
-      hasFinancialReports: true,
-      hasAutoPurchases: true,
-      hasNotifications: true,
-      hasBarcodeScanner: true,
-      hasPaymentGateway: true,
-      hasEcommerce: true,
-      hasRoutes: true,
-      hasAppointments: true,
-      hasMobileApp: true,
-      hasLiveDashboard: true,
-      hasWhatsapp: true,
-      hasExpiry: true,
-      hasMenu: true,
-      hasOnlineOrders: true,
-      hasTables: true,
-      hasHR: true,
-      hasFranchise: true,
-      isActive: true,
-      isBlocked: false,
-      paymentStatus: 'paid',
-      accountStatus: 'ACTIVE',
-    };
+    // Garantizar Plan PRO en demos principales o Plan PLUS en Sucursal Norte (para probar Franquicias)
+    const demoSubData = isPlusDemo
+      ? {
+          plan: plusTier.enumValue,
+          ...plusTier.features,
+          hasFranchise: false,
+          isActive: true,
+          isBlocked: false,
+          paymentStatus: 'paid',
+          accountStatus: 'ACTIVE',
+        }
+      : {
+          plan: proTier.enumValue,
+          ...proTier.features,
+          hasPOS: true,
+          hasBilling: true,
+          hasStats: true,
+          hasCashRegister: true,
+          hasSuppliers: true,
+          hasExpenses: true,
+          hasQuotes: true,
+          hasReturns: true,
+          hasCRM: true,
+          hasCreditAccount: true,
+          hasFinancialReports: true,
+          hasAutoPurchases: true,
+          hasNotifications: true,
+          hasBarcodeScanner: true,
+          hasPaymentGateway: true,
+          hasEcommerce: true,
+          hasRoutes: true,
+          hasAppointments: true,
+          hasMobileApp: true,
+          hasLiveDashboard: true,
+          hasWhatsapp: true,
+          hasExpiry: true,
+          hasMenu: true,
+          hasOnlineOrders: true,
+          hasTables: true,
+          hasHR: true,
+          hasFranchise: true,
+          isActive: true,
+          isBlocked: false,
+          paymentStatus: 'paid',
+          accountStatus: 'ACTIVE',
+        };
 
     const subscription = await prisma.subscription.upsert({
       where: { tenantId: tenant.id },
-      update: fullProData,
-      create: { tenantId: tenant.id, ...fullProData },
+      update: demoSubData,
+      create: { tenantId: tenant.id, ...demoSubData },
     });
 
-    if (profile === 'RETAIL') {
+    if (profile === 'RETAIL' || profile === 'RETAIL_PLUS') {
       // Habilitar Turnos + Tienda Online en la demo unificada Comercio y Servicios
       const cleanDisabled = (tenant.disabledModules ?? []).filter(
         (m) => m !== 'hasAppointments' && m !== 'hasEcommerce',
@@ -1489,7 +1515,7 @@ router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Respo
         menuSubtitle: tenant.menuSubtitle, menuAccentColor: tenant.menuAccentColor,
         onboardingCompleted: true,
       },
-      subscription: subscription ? { ...subscription, hasOnlineOrders: true, planName: 'Pro' } : null,
+      subscription: subscription ? { ...subscription, hasOnlineOrders: true, planName: isPlusDemo ? 'Plus' : 'Pro' } : null,
     });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Rubro demo inválido' }); return; }
