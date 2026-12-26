@@ -126,7 +126,19 @@ export default function ProductFormModal({
   const [showUrlField, setShowUrlField] = useState(
     Boolean(form.imageUrl && !form.imageUrl.startsWith('data:')),
   );
+  const [extraTaxPct, setExtraTaxPct] = useState<string>(() => {
+    const iibb = Number(tenant?.iibbRate ?? 0);
+    return Number.isFinite(iibb) && iibb > 0 ? String(iibb) : '0';
+  });
+  const [desiredMarginPct, setDesiredMarginPct] = useState<string>('');
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const priceInputRef = useRef<HTMLInputElement>(null);
+
+  const isRI = (tenant?.taxCondition || 'MONOTRIBUTO') === 'RESPONSABLE_INSCRIPTO';
+  const ivaRateNum = isRI
+    ? (form.ivaRate === 'IVA_105' ? 10.5 : form.ivaRate === 'IVA_27' ? 27 : form.ivaRate === 'IVA_0' ? 0 : 21)
+    : 0;
+  const extraTaxNum = Math.max(0, Math.min(80, parseFloat(extraTaxPct) || 0));
 
   useEffect(() => {
     if (autoFocusName) {
@@ -172,10 +184,29 @@ export default function ProductFormModal({
 
   const priceNum = parseFloat(form.price);
   const costNum = parseFloat(form.costPrice);
-  const marginPct =
-    Number.isFinite(priceNum) && priceNum > 0 && Number.isFinite(costNum) && costNum > 0
-      ? Math.round(((priceNum - costNum) / costNum) * 100)
-      : null;
+  const hasPrice = Number.isFinite(priceNum) && priceNum > 0;
+  const hasCost = Number.isFinite(costNum) && costNum > 0;
+  const netPriceBeforeIva = hasPrice ? priceNum / (1 + ivaRateNum / 100) : 0;
+  const ivaAmount = hasPrice ? priceNum - netPriceBeforeIva : 0;
+  const extraTaxAmount = hasPrice ? (isRI ? netPriceBeforeIva : priceNum) * (extraTaxNum / 100) : 0;
+  const netProfitAmount = hasPrice && hasCost ? (netPriceBeforeIva - extraTaxAmount - costNum) : null;
+  const netMarginPct = netProfitAmount !== null && costNum > 0
+    ? Math.round((netProfitAmount / costNum) * 1000) / 10
+    : null;
+
+  const applyDesiredMargin = (rawPct: string) => {
+    setDesiredMarginPct(rawPct);
+    const m = parseFloat(rawPct);
+    if (!hasCost || !Number.isFinite(m) || m < 0) return;
+    // Precio final tal que: precio/(1+iva) - impuestosExtra - costo = costo * (m/100)
+    const targetNetAfterExtra = costNum * (1 + m / 100);
+    const extraFactor = Math.max(0.05, 1 - extraTaxNum / 100);
+    const neededPreIva = targetNetAfterExtra / extraFactor;
+    const suggestedFinal = Math.round(neededPreIva * (1 + ivaRateNum / 100));
+    if (Number.isFinite(suggestedFinal) && suggestedFinal > 0) {
+      setForm((f) => ({ ...f, price: String(suggestedFinal) }));
+    }
+  };
 
   const variantStockSum = form.hasVariants && form.variants.length > 0
     ? form.variants.reduce((acc, v) => acc + (parseInt(v.stock) || 0), 0)
@@ -407,76 +438,8 @@ export default function ProductFormModal({
                 </div>
               </div>
 
-              {/* Fila 2: Precio · Costo · Stock · Stock mínimo */}
-              <div className={`grid grid-cols-2 ${itemMode === 'SERVICE' ? 'sm:grid-cols-3' : itemMode === 'INTERNAL' ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-2.5`}>
-                {itemMode !== 'INTERNAL' && (
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-[11px] font-medium text-ivory/55">
-                        {isFractionalUnit ? `Precio / ${unit} *` : 'Precio *'}
-                      </label>
-                      {tenant?.multiCurrencyEnabled && (
-                        <div className="inline-flex rounded bg-white/5 p-0.5">
-                          {(['ARS', 'USD', 'EUR'] as const).map((cur) => (
-                            <button
-                              key={cur}
-                              type="button"
-                              onClick={() => setForm((f) => ({ ...f, currency: cur }))}
-                              className={`px-1 rounded text-[9px] font-bold ${
-                                form.currency === cur ? 'bg-gold text-navy' : 'text-ivory/45'
-                              }`}
-                            >
-                              {cur}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/35 text-xs">
-                        {form.currency === 'EUR' ? '€' : '$'}
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={form.price}
-                        onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
-                        placeholder="0"
-                        className={`w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-7 ${isFractionalUnit ? 'pr-10' : 'pr-3'} py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
-                      />
-                      {isFractionalUnit && (
-                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-gold/80 pointer-events-none">
-                          /{unit}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] font-medium text-ivory/55">Costo</label>
-                    {marginPct !== null && itemMode !== 'INTERNAL' && (
-                      <span className={`text-[10px] font-semibold tabular-nums ${marginPct >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                        {marginPct >= 0 ? `+${marginPct}%` : `${marginPct}%`}
-                      </span>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/35 text-xs">$</span>
-                    <input
-                      type="number"
-                      min={0}
-                      step="any"
-                      value={form.costPrice}
-                      onChange={(e) => setForm((f) => ({ ...f, costPrice: e.target.value }))}
-                      placeholder="Opc."
-                      className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-7 pr-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    />
-                  </div>
-                </div>
-
+              {/* Fila 2: Stock y Stock mínimo (o Duración en servicios) — Precio y Costo viven en Precios y Reposición */}
+              <div className={`grid grid-cols-1 ${itemMode === 'SERVICE' ? 'sm:grid-cols-2' : 'sm:grid-cols-2'} gap-2.5`}>
                 {itemMode === 'SERVICE' ? (
                   <div>
                     <label className="block text-[11px] font-medium text-ivory/55 mb-1">Duración (min)</label>
@@ -521,7 +484,7 @@ export default function ProductFormModal({
                     </div>
                     <div>
                       <label className="block text-[11px] font-medium text-ivory/55 mb-1" title="Avisa cuando el stock cae por debajo">
-                        {isFractionalUnit ? `Mínimo (${unit})` : 'Stock mínimo'}
+                        {isFractionalUnit ? `Stock mínimo (${unit})` : 'Stock mínimo'}
                       </label>
                       <input
                         type="number"
@@ -715,35 +678,176 @@ export default function ProductFormModal({
           )}
 
           {tab === 'pricing' && (
-            <div className="space-y-4">
-              {/* IVA y Proveedor habitual */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-ivory/55 mb-1">Alícuota IVA</label>
-                  <select
-                    value={form.ivaRate}
-                    onChange={(e) => setForm((f) => ({ ...f, ivaRate: e.target.value }))}
-                    className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2 outline-none"
-                  >
-                    <option value="IVA_21">21% (General)</option>
-                    <option value="IVA_105">10,5% (Reducida)</option>
-                    <option value="IVA_27">27% (Servicios públicos)</option>
-                    <option value="IVA_0">0% (Exento / No gravado)</option>
-                  </select>
-                </div>
-                {itemMode !== 'SERVICE' && (
+            <div className="space-y-3.5">
+              {/* Bloque unificado: Precio de venta + Costo + Impuestos + Ganancia neta */}
+              <div className="rounded-xl border border-ivory/15 p-3.5 space-y-3 bg-white/[0.025]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <label className="block text-[11px] font-medium text-ivory/55 mb-1">Proveedor habitual</label>
-                    <select
-                      value={form.defaultSupplierId}
-                      onChange={(e) => setForm((f) => ({ ...f, defaultSupplierId: e.target.value }))}
-                      className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2 outline-none"
-                    >
-                      <option value="">Sin proveedor asignado</option>
-                      {suppliers.map((s) => (
-                        <option key={s.id} value={s.id}>{s.name}</option>
-                      ))}
-                    </select>
+                    <p className="text-xs font-semibold text-ivory">Precio, costo e impuestos</p>
+                    <p className="text-[11px] text-ivory/45">
+                      {itemMode === 'INTERNAL'
+                        ? 'Cargá el costo de reposición del insumo.'
+                        : 'Si solo querés cargar el precio de venta, completá ese campo y listo. Costo e impuestos son opcionales.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className={`grid grid-cols-1 ${itemMode === 'INTERNAL' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-2.5`}>
+                  {itemMode !== 'INTERNAL' && (
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-semibold text-ivory/80">
+                          {isFractionalUnit ? `Precio de venta / ${unit} *` : 'Precio de venta *'}
+                        </label>
+                        {tenant?.multiCurrencyEnabled && (
+                          <div className="inline-flex rounded bg-white/5 p-0.5">
+                            {(['ARS', 'USD', 'EUR'] as const).map((cur) => (
+                              <button
+                                key={cur}
+                                type="button"
+                                onClick={() => setForm((f) => ({ ...f, currency: cur }))}
+                                className={`px-1 rounded text-[9px] font-bold ${
+                                  form.currency === cur ? 'bg-gold text-navy' : 'text-ivory/45'
+                                }`}
+                              >
+                                {cur}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gold text-xs font-bold">
+                          {form.currency === 'EUR' ? '€' : '$'}
+                        </span>
+                        <input
+                          ref={priceInputRef}
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={form.price}
+                          onChange={(e) => {
+                            setDesiredMarginPct('');
+                            setForm((f) => ({ ...f, price: e.target.value }));
+                          }}
+                          placeholder="0"
+                          className={`w-full bg-navy-light border border-gold/35 focus:border-gold text-ivory placeholder-ivory/25 text-sm font-semibold tabular-nums rounded-xl pl-7 ${isFractionalUnit ? 'pr-10' : 'pr-3'} py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
+                        />
+                        {isFractionalUnit && (
+                          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-gold/80 pointer-events-none">
+                            /{unit}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-ivory/55 mb-1">
+                      Costo unitario <span className="text-ivory/30">(opc.)</span>
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/35 text-xs">$</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={form.costPrice}
+                        onChange={(e) => setForm((f) => ({ ...f, costPrice: e.target.value }))}
+                        placeholder="0"
+                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-7 pr-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                    </div>
+                  </div>
+
+                  {itemMode !== 'INTERNAL' && (
+                    <div>
+                      <label className="block text-[11px] font-medium text-ivory/55 mb-1">
+                        Margen deseado <span className="text-ivory/30">(calcula precio)</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          min={0}
+                          step="1"
+                          value={desiredMarginPct}
+                          disabled={!hasCost}
+                          onChange={(e) => applyDesiredMargin(e.target.value)}
+                          placeholder={hasCost ? 'Ej: 50' : 'Cargá costo'}
+                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-3 pr-7 py-2 outline-none disabled:opacity-45 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ivory/40 text-xs">%</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Impuestos + Proveedor habitual */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                  {isRI && (
+                    <div>
+                      <label className="block text-[11px] font-medium text-ivory/55 mb-1">
+                        IVA incluido en precio
+                      </label>
+                      <select
+                        value={form.ivaRate}
+                        onChange={(e) => setForm((f) => ({ ...f, ivaRate: e.target.value }))}
+                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2 outline-none"
+                      >
+                        <option value="IVA_21">21% (General)</option>
+                        <option value="IVA_105">10,5% (Reducida)</option>
+                        <option value="IVA_27">27% (Servicios especiales)</option>
+                        <option value="IVA_0">0% (Exento)</option>
+                      </select>
+                    </div>
+                  )}
+
+                  {itemMode !== 'INTERNAL' && (
+                    <div>
+                      <label className="block text-[11px] font-medium text-ivory/55 mb-1">
+                        Otros impuestos / tasas (%) <span className="text-ivory/30">(opc.)</span>
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={80}
+                        step="0.5"
+                        value={extraTaxPct}
+                        onChange={(e) => setExtraTaxPct(e.target.value)}
+                        placeholder="Ej: 3 (IIBB)"
+                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                    </div>
+                  )}
+
+                  {itemMode !== 'SERVICE' && (
+                    <div className={!isRI && itemMode !== 'INTERNAL' ? 'sm:col-span-2' : ''}>
+                      <label className="block text-[11px] font-medium text-ivory/55 mb-1">Proveedor habitual</label>
+                      <select
+                        value={form.defaultSupplierId}
+                        onChange={(e) => setForm((f) => ({ ...f, defaultSupplierId: e.target.value }))}
+                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2 outline-none"
+                      >
+                        <option value="">Sin proveedor asignado</option>
+                        {suppliers.map((s) => (
+                          <option key={s.id} value={s.id}>{s.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {/* Resumen en vivo de ganancia neta */}
+                {itemMode !== 'INTERNAL' && netProfitAmount !== null && netMarginPct !== null && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-navy/70 border border-ivory/10 text-xs">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ivory/55 tabular-nums">
+                      {isRI && ivaAmount > 0 && <span>IVA ({ivaRateNum}%): -{fmt(ivaAmount)}</span>}
+                      {extraTaxAmount > 0 && <span>Otros imp. ({extraTaxNum}%): -{fmt(extraTaxAmount)}</span>}
+                      <span>Costo: -{fmt(costNum)}</span>
+                    </div>
+                    <div className={`font-bold tabular-nums ${netProfitAmount >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                      Ganancia neta: {fmt(netProfitAmount)} ({netMarginPct >= 0 ? `+${netMarginPct}%` : `${netMarginPct}%`})
+                    </div>
                   </div>
                 )}
               </div>
@@ -904,15 +1008,28 @@ export default function ProductFormModal({
             >
               Cancelar
             </button>
-            <button
-              type="button"
-              onClick={onSave}
-              disabled={saving}
-              className={`flex items-center justify-center gap-1.5 px-5 py-2 text-xs font-semibold disabled:opacity-50 rounded-xl transition-colors ${ACTION_BTN.primary}`}
-            >
-              {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              {saving ? 'Guardando...' : editMode ? 'Guardar cambios' : 'Crear'}
-            </button>
+            {!editMode && tab === 'basic' && itemMode !== 'INTERNAL' && !hasPrice ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('pricing');
+                  setTimeout(() => priceInputRef.current?.focus(), 60);
+                }}
+                className={`flex items-center justify-center gap-1.5 px-5 py-2 text-xs font-semibold rounded-xl transition-colors ${ACTION_BTN.primary}`}
+              >
+                Siguiente: Precio →
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onSave}
+                disabled={saving}
+                className={`flex items-center justify-center gap-1.5 px-5 py-2 text-xs font-semibold disabled:opacity-50 rounded-xl transition-colors ${ACTION_BTN.primary}`}
+              >
+                {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {saving ? 'Guardando...' : editMode ? 'Guardar cambios' : 'Crear'}
+              </button>
+            )}
           </div>
         </div>
       </div>

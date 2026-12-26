@@ -31,6 +31,8 @@ router.get('/config', async (req: Request, res: Response) => {
     const certExpiry = inspectAfipCertExpiry(cfg.certContent);
     res.json({
       configured:    true,
+      verified:      Boolean(cfg.isActive && cfg.verifiedAt),
+      verifiedAt:    cfg.verifiedAt,
       cuit:          cfg.cuit,
       puntoVenta:    cfg.puntoVenta,
       production:    cfg.production,
@@ -64,6 +66,7 @@ router.post('/config', async (req: Request, res: Response) => {
       keyContent:  encryptSecret(parsed.data.keyContent),
       production:  parsed.data.production,
       isActive:    true,
+      verifiedAt:  null as Date | null,
     };
 
     const cfg = await prisma.afipConfig.upsert({
@@ -110,8 +113,19 @@ router.post('/test', async (req: Request, res: Response) => {
       production:  cfg.production,
     });
 
+    let verifiedAt: Date | null = null;
+    if (result.valid) {
+      verifiedAt = new Date();
+      await prisma.afipConfig.update({
+        where: { tenantId },
+        data:  { verifiedAt },
+      });
+    }
+
     res.status(result.valid ? 200 : 400).json({
       ...result,
+      verified:    result.valid,
+      verifiedAt,
       environment: cfg.production ? 'production' : 'homologacion',
       puntoVenta:  cfg.puntoVenta,
     });

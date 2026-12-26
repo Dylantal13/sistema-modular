@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import {
   FileText, CheckCircle2, Clock, AlertCircle, Loader2,
   RefreshCw, Receipt, ChevronLeft, ChevronRight,
@@ -70,8 +71,11 @@ type DocType      = 'REMITO' | 'MANUAL';
 type AfipDocType  = 'AFIP_A' | 'AFIP_B' | 'AFIP_C';
 
 interface AfipMeta {
-  cuit:       string | null;
-  puntoVenta: number | null;
+  cuit:        string | null;
+  puntoVenta:  number | null;
+  configured?: boolean;
+  verified?:   boolean;
+  production?: boolean;
 }
 
 interface SalesResponse {
@@ -382,7 +386,7 @@ export default function BillingPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [page,      setPage]      = useState(1);
-  const [afipMeta,  setAfipMeta]  = useState<AfipMeta>({ cuit: null, puntoVenta: null });
+  const [afipMeta,  setAfipMeta]  = useState<AfipMeta>({ cuit: null, puntoVenta: null, configured: false, verified: false, production: false });
 
   // ── Doc modal (REMITO / MANUAL) ─────────────────────────────────────────
   const [docModal,       setDocModal]       = useState<{ sale: Sale; type: DocType } | null>(null);
@@ -757,6 +761,33 @@ export default function BillingPage() {
 
       {billingTab === 'docs' && (<>
 
+      {/* ── Aviso si ARCA no está configurado y confirmado ──────── */}
+      {!isLoading && !afipMeta.verified && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3.5">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold text-amber-300">
+                {afipMeta.configured
+                  ? 'Falta confirmar tu conexión con ARCA'
+                  : 'Facturación ARCA todavía no está configurada'}
+              </p>
+              <p className="text-[11px] sm:text-xs text-ivory/65 mt-0.5">
+                {afipMeta.configured
+                  ? 'Ya cargaste tus datos de ARCA, pero debés probar y confirmar la conexión antes de emitir facturas fiscales. Mientras tanto podés emitir Remitos y Facturas internas.'
+                  : 'Cargá tu CUIT, Punto de Venta y certificados (.crt / .key) y probá la conexión para habilitar la emisión de Facturas ARCA. Remito y Factura interna siguen disponibles.'}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/settings?section=integrations"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold shrink-0 transition-colors"
+          >
+            {afipMeta.configured ? 'Confirmar conexión ARCA →' : 'Configurar ARCA →'}
+          </Link>
+        </div>
+      )}
+
       {/* ── Summary cards ───────────────────────────────────────── */}
       {!isLoading && sales.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
@@ -986,7 +1017,9 @@ export default function BillingPage() {
                       <button
                         type="button"
                         onClick={() => openAfipModal(sale)}
-                        className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white border border-emerald-600 shadow-xs transition-colors whitespace-nowrap"
+                        disabled={!afipMeta.verified}
+                        title={afipMeta.verified ? 'Emitir Factura ARCA' : 'Configurá y confirmá ARCA en Configuración → Integraciones'}
+                        className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white border border-emerald-600 shadow-xs transition-colors whitespace-nowrap disabled:opacity-35 disabled:cursor-not-allowed"
                       >
                         <Send className="w-3.5 h-3.5 shrink-0" />
                         <span>{afipDocs.length > 0 ? '+ ARCA' : 'ARCA'}</span>
@@ -1171,7 +1204,9 @@ export default function BillingPage() {
                             <button
                               type="button"
                               onClick={() => openAfipModal(sale)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white border border-emerald-600 shadow-xs transition-colors"
+                              disabled={!afipMeta.verified}
+                              title={afipMeta.verified ? 'Emitir Factura ARCA' : 'Configurá y confirmá ARCA en Configuración → Integraciones'}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white border border-emerald-600 shadow-xs transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
                             >
                               <Send className="w-3 h-3" /> {afipDocs.length > 0 ? 'Nueva ARCA' : 'Factura ARCA'}
                             </button>

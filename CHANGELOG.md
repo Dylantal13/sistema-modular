@@ -44,6 +44,21 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-25
 
+### `feat/ux(product-pricing-fiscal-arca-wizard)` (21:25) — Reorganización de Precios/Impuestos en Productos, Configuración Fiscal clara, bloqueo de ARCA sin confirmar y Asistente Inicial obligatorio con ARCA
+- **Nuevo/Editar producto (`ProductFormModal.tsx`):**
+  - Retirados *Precio* y *Costo* de la pestaña *Básico* (dejando identidad, stock, categorías y etiquetas súper limpios).
+  - Unificada la pestaña **Precios y Reposición**: **Precio de venta** (único obligatorio si no querés cargar costo ni impuestos), **Costo** (opc.), **Margen deseado (%)** (calcula precio automáticamente), **IVA incluido** (en Responsable Inscripto) + **Otros impuestos/tasas (%)**, **Ganancia neta real en vivo ($ y %)**, **Proveedor habitual** y **Listas de precios**. En alta nueva, botón *Siguiente: Precio →* si aún no cargaste precio.
+- **Configuración Fiscal y Posición Fiscal (`FiscalPositionPanel.tsx`):**
+  - Aclaración de **Monotributo Unificado (`0%` IIBB)**, traducción de `Sobre Bruto / Sobre Neto` a **`Sobre total vendido` / `Sobre neto (sin IVA)`** (oculto en Monotributo) y nota orientativa en *Posición Fiscal*.
+- **Bloqueo de emisión ARCA sin confirmar (`schema.prisma`, `afip-config.routes.ts`, `billing.routes.ts`, `billing/page.tsx`):**
+  - Migración `20261225212000_afip_verified_at` (`AfipConfig.verifiedAt` se registra al aprobar `POST /api/afip/test` y se limpia al modificar credenciales).
+  - `POST /api/billing/emit` y `/credit-note` bloquean con HTTP 400 si ARCA no está configurado y confirmado (cero emisiones simuladas accidentales).
+  - En *Facturación ARCA*: banner con acceso directo a `/settings?section=integrations` y botón `Factura ARCA` deshabilitado hasta confirmar la conexión (Remito y Fact. interna siguen activos).
+- **Asistente Inicial obligatorio + paso ARCA (`BusinessSetupWizard.tsx`):**
+  - Integrado paso dedicado **Facturación ARCA** (CUIT, Punto de Venta, `.crt`/`.key`, botón *Guardar y confirmar ARCA* o avanzar y configurar después).
+  - En la **primera apertura del negocio** (`!isManualReplay`), bloqueado el botón *Omitir/Cerrar* para recorrer todas las pestañas paso a paso hasta *Guardar y comenzar*.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261225212000_afip_verified_at/migration.sql`, `apps/api/src/routes/afip-config.routes.ts`, `apps/api/src/routes/billing.routes.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `apps/web/src/components/billing/FiscalPositionPanel.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `CHANGELOG.md`.
+
 ### `fix/ux(inventory-tags-cats-img2mb)` (20:36) — Botón `×` visible en categorías y etiquetas de Nuevo Producto + compresión de imágenes con límite de 2 MB
 - **Nuevo/Editar producto (`ProductFormModal.tsx`, `inventory/page.tsx`):**
   - Botón `×` ahora **siempre visible** en las píldoras de etiquetas (antes oculto hasta hover) y agregado botón `×` para eliminar categorías directo desde la píldora (igual que en Carta Digital QR), limpiando también la selección del formulario al eliminar.

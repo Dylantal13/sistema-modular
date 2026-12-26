@@ -1053,9 +1053,11 @@ model AfipConfig {
   /// Contenido PEM de la clave privada correspondiente al certificado
   keyContent  String   @db.Text
   /// true = producción ARCA · false = homologación (testing)
-  production  Boolean  @default(false)
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
+  production  Boolean   @default(false)
+  isActive    Boolean   @default(true)
+  /// Fecha/hora en que se confirmó exitosamente la conexión real contra ARCA (POST /api/afip/test)
+  verifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
   updatedAt   DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)

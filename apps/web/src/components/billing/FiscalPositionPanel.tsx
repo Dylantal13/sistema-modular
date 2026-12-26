@@ -341,6 +341,11 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
                 placeholder="Ej: 3.5"
                 className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2 text-sm text-ivory font-semibold tabular-nums outline-none"
               />
+              {cfg.taxCondition === 'MONOTRIBUTO' && (
+                <p className="text-[10px] text-ivory/45 mt-1">
+                  Poné 0% si tenés Monotributo Unificado (IIBB ya incluido en tu cuota).
+                </p>
+              )}
             </div>
 
             {cfg.taxCondition === 'MONOTRIBUTO' && (
@@ -400,7 +405,7 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
                     key={`${t.name}-${idx}`}
                     className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-ivory/15 text-xs text-ivory"
                   >
-                    <strong>{t.name}</strong> ({t.ratePercent}% sobre {t.base === 'NET' ? 'Neto' : 'Bruto'})
+                    <strong>{t.name}</strong> ({t.ratePercent}%{cfg.taxCondition === 'MONOTRIBUTO' ? '' : ` · ${t.base === 'NET' ? 'sobre neto sin IVA' : 'sobre total vendido'}`})
                     <button
                       type="button"
                       onClick={() =>
@@ -433,16 +438,18 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
                 onChange={(e) => setNewTax({ ...newTax, ratePercent: e.target.value })}
                 className="w-24 bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory text-right tabular-nums outline-none focus:border-gold"
               />
-              <CustomSelect
-                value={newTax.base}
-                onChange={(v) => setNewTax({ ...newTax, base: v as 'GROSS' | 'NET' })}
-                className="w-40"
-                buttonClassName="py-2 text-xs bg-navy"
-                options={[
-                  { value: 'GROSS', label: 'Sobre Bruto' },
-                  { value: 'NET',   label: 'Sobre Neto' },
-                ]}
-              />
+              {cfg.taxCondition !== 'MONOTRIBUTO' && (
+                <CustomSelect
+                  value={newTax.base}
+                  onChange={(v) => setNewTax({ ...newTax, base: v as 'GROSS' | 'NET' })}
+                  className="w-48"
+                  buttonClassName="py-2 text-xs bg-navy"
+                  options={[
+                    { value: 'GROSS', label: 'Sobre total vendido' },
+                    { value: 'NET',   label: 'Sobre neto (sin IVA)' },
+                  ]}
+                />
+              )}
               <button
                 type="button"
                 onClick={handleAddTax}
@@ -739,6 +746,9 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
               <span className="font-extrabold text-emerald-400 tabular-nums">{fmtARS(summary.totals.netAfterTaxes)}</span>
             </div>
           </div>
+          <p className="text-[11px] text-ivory/40 pt-2 border-t border-ivory/10">
+            Cálculo orientativo en tiempo real basado en tus ventas, compras y tasas cargadas. No reemplaza la liquidación de tu contador (retenciones bancarias, percepciones o saldos de períodos anteriores).
+          </p>
         </div>
       </div>
     </div>

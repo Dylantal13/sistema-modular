@@ -8,7 +8,7 @@ import {
   Wallet, QrCode, MonitorSmartphone, Check, Calendar,
   LayoutGrid, Zap, FolderOpen, Plus, Trash2, Scale, Monitor,
   SlidersHorizontal, ChefHat, DollarSign, WifiOff, RotateCcw,
-  Sun, Moon, ShoppingBag, Usb, Percent, CreditCard,
+  Sun, Moon, ShoppingBag, Usb, Percent, CreditCard, Receipt, ShieldCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -137,6 +137,7 @@ export type StepId =
   | 'modules'
   | 'printer'
   | 'payments'
+  | 'arca'
   | 'hardware'
   | 'appearance'
   | 'device'
@@ -279,6 +280,89 @@ export default function BusinessSetupWizard({
   const [saving, setSaving] = useState(false);
   const [skipping, setSkipping] = useState(false);
 
+  // Paso ARCA / Facturación electrónica
+  const [arcaCuit, setArcaCuit] = useState('');
+  const [arcaPtoVta, setArcaPtoVta] = useState('1');
+  const [arcaCert, setArcaCert] = useState('');
+  const [arcaKey, setArcaKey] = useState('');
+  const [arcaProduction, setArcaProduction] = useState(false);
+  const [arcaVerified, setArcaVerified] = useState(false);
+  const [arcaConfigured, setArcaConfigured] = useState(false);
+  const [arcaTesting, setArcaTesting] = useState(false);
+  const [arcaMsg, setArcaMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!subscription?.hasBilling) return;
+    api.get<{ configured: boolean; verified?: boolean; cuit?: string; puntoVenta?: number; production?: boolean }>('/afip/config')
+      .then(({ data }) => {
+        if (data?.configured) {
+          setArcaConfigured(true);
+          setArcaVerified(Boolean(data.verified));
+          if (data.cuit) setArcaCuit(data.cuit);
+          if (data.puntoVenta) setArcaPtoVta(String(data.puntoVenta));
+          setArcaProduction(Boolean(data.production));
+        }
+      })
+      .catch(() => {});
+  }, [subscription?.hasBilling]);
+
+  const handleArcaFileRead = (setter: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setter(String(reader.result || ''));
+    reader.readAsText(file);
+  };
+
+  const handleSaveAndVerifyArca = async () => {
+    const cleanCuit = arcaCuit.replace(/\D/g, '');
+    const pv = parseInt(arcaPtoVta, 10);
+    if (cleanCuit.length !== 11) {
+      toast.error('El CUIT debe tener exactamente 11 dígitos');
+      return;
+    }
+    if (!Number.isFinite(pv) || pv < 1 || pv > 9999) {
+      toast.error('Indicá un Punto de Venta válido (1 a 9999)');
+      return;
+    }
+    setArcaTesting(true);
+    setArcaMsg(null);
+    try {
+      if (arcaCert.trim() && arcaKey.trim()) {
+        await api.post('/afip/config', {
+          cuit: cleanCuit,
+          puntoVenta: pv,
+          certContent: arcaCert.trim(),
+          keyContent: arcaKey.trim(),
+          production: arcaProduction,
+        });
+        setArcaConfigured(true);
+      } else if (!arcaConfigured) {
+        toast.error('Subí o pegá el certificado (.crt) y la clave privada (.key)');
+        setArcaTesting(false);
+        return;
+      }
+      const { data } = await api.post<{ valid: boolean; error?: string; lastVoucherC?: number; lastVoucherB?: number }>('/afip/test');
+      if (data.valid) {
+        setArcaVerified(true);
+        setArcaMsg(`Conexión confirmada con ARCA (PV ${pv}). Ya podés emitir facturas fiscales.`);
+        toast.success('ARCA confirmado correctamente');
+      } else {
+        setArcaVerified(false);
+        setArcaMsg(data.error || 'No se pudo confirmar la conexión con ARCA.');
+        toast.error(data.error || 'No se pudo confirmar la conexión con ARCA');
+      }
+    } catch (err: any) {
+      const msg = err?.response?.data?.error || 'Error al probar conexión con ARCA';
+      setArcaVerified(false);
+      setArcaMsg(msg);
+      toast.error(msg);
+    } finally {
+      setArcaTesting(false);
+    }
+  };
+
   const steps = useMemo<{ id: StepId; label: string }[]>(() => {
     const list: { id: StepId; label: string }[] = [
       { id: 'store', label: 'Tu comercio' },
@@ -297,16 +381,19 @@ export default function BusinessSetupWizard({
       list.push({ id: 'printer', label: 'Impresora y Tickets' });
       list.push({ id: 'payments', label: 'Pagos y Precios' });
     }
+    if (subscription?.hasBilling) {
+      list.push({ id: 'arca', label: 'Facturación ARCA' });
+    }
     list.push({ id: 'appearance', label: 'Apariencia' });
     list.push({ id: 'device', label: 'Equipo y Confirmar' });
     return list;
-  }, [isMenuOnly, isGastronomy, subscription?.hasCashRegister, subscription?.hasMenu, subscription?.hasAppointments, subscription?.hasPOS]);
+  }, [isMenuOnly, isGastronomy, subscription?.hasCashRegister, subscription?.hasMenu, subscription?.hasAppointments, subscription?.hasPOS, subscription?.hasBilling]);
 
   const [stepIdx, setStepIdx] = useState(() => {
     if (!initialStep) return 0;
     const mapped: StepId =
       initialStep === 'hardware' ? 'modules' : initialStep === 'summary' ? 'device' : initialStep;
-    const found = ['store', 'profile', 'delivery', 'hours', 'modules', 'printer', 'payments', 'appearance', 'device'].indexOf(mapped);
+    const found = ['store', 'profile', 'delivery', 'hours', 'modules', 'printer', 'payments', 'arca', 'appearance', 'device'].indexOf(mapped);
     return found >= 0 ? found : 0;
   });
   const safeIdx = Math.min(stepIdx, steps.length - 1);
@@ -606,15 +693,21 @@ export default function BusinessSetupWizard({
               Paso {safeIdx + 1} de {steps.length} · {currentStep.label}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleSkip}
-            disabled={skipping}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/10 text-[11px] font-medium text-ivory/65 hover:text-ivory transition-colors shrink-0"
-          >
-            <X className="w-3.5 h-3.5" />
-            {isManualReplay ? 'Cerrar' : 'Omitir'}
-          </button>
+          {isManualReplay ? (
+            <button
+              type="button"
+              onClick={handleSkip}
+              disabled={skipping}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/10 text-[11px] font-medium text-ivory/65 hover:text-ivory transition-colors shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+              Cerrar
+            </button>
+          ) : (
+            <span className="px-2.5 py-1 rounded-lg bg-gold/15 border border-gold/30 text-[10px] font-bold text-gold shrink-0">
+              Primer inicio · Paso {safeIdx + 1}/{steps.length}
+            </span>
+          )}
         </div>
 
         {/* Barra de progreso fina */}
@@ -1210,6 +1303,127 @@ export default function BusinessSetupWizard({
             </div>
           )}
 
+          {/* PASO ARCA: Facturación Electrónica ARCA / AFIP */}
+          {currentStep.id === 'arca' && (
+            <div className="space-y-3.5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-bold text-ivory flex items-center gap-2">
+                    <Receipt className="w-4 h-4 text-gold" />
+                    Facturación Electrónica ARCA (AFIP)
+                  </h3>
+                  <p className="text-xs text-ivory/55 mt-0.5">
+                    Conectá tu certificado digital para emitir Facturas A, B, C y Notas de Crédito directo contra ARCA.
+                  </p>
+                </div>
+                {arcaVerified ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-xs font-bold text-emerald-300">
+                    <ShieldCheck className="w-3.5 h-3.5" /> ARCA confirmado
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/35 text-xs font-semibold text-amber-300">
+                    Sin confirmar
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[11px] text-ivory/55 mb-1">CUIT (11 dígitos)</label>
+                  <input
+                    value={arcaCuit}
+                    onChange={(e) => setArcaCuit(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                    placeholder="20123456789"
+                    className="w-full bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs font-mono text-ivory outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-ivory/55 mb-1">Punto de Venta (WS)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={9999}
+                    value={arcaPtoVta}
+                    onChange={(e) => setArcaPtoVta(e.target.value)}
+                    placeholder="1"
+                    className="w-full bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs tabular-nums text-ivory outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-ivory/55 mb-1">Entorno</label>
+                  <select
+                    value={arcaProduction ? 'prod' : 'homo'}
+                    onChange={(e) => setArcaProduction(e.target.value === 'prod')}
+                    className="w-full bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                  >
+                    <option value="homo">Homologación (pruebas)</option>
+                    <option value="prod">Producción (real)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] text-ivory/55">Certificado (.crt)</label>
+                    <label className="text-[11px] font-semibold text-gold hover:underline cursor-pointer">
+                      Subir archivo
+                      <input type="file" accept=".crt,.pem,.cer,.txt" onChange={handleArcaFileRead(setArcaCert)} className="hidden" />
+                    </label>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={arcaCert}
+                    onChange={(e) => setArcaCert(e.target.value)}
+                    placeholder={arcaConfigured ? 'Ya cargado (dejá vacío para mantener el actual)' : '-----BEGIN CERTIFICATE-----...'}
+                    className="w-full bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl p-2.5 text-[11px] font-mono text-ivory placeholder-ivory/25 outline-none resize-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] text-ivory/55">Clave privada (.key)</label>
+                    <label className="text-[11px] font-semibold text-gold hover:underline cursor-pointer">
+                      Subir archivo
+                      <input type="file" accept=".key,.pem,.txt" onChange={handleArcaFileRead(setArcaKey)} className="hidden" />
+                    </label>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={arcaKey}
+                    onChange={(e) => setArcaKey(e.target.value)}
+                    placeholder={arcaConfigured ? 'Ya cargada (dejá vacío para mantener la actual)' : '-----BEGIN PRIVATE KEY-----...'}
+                    className="w-full bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl p-2.5 text-[11px] font-mono text-ivory placeholder-ivory/25 outline-none resize-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <p className="text-[11px] text-ivory/45 max-w-md">
+                  Si todavía no tenés los certificados a mano, podés avanzar con <strong>Siguiente</strong> y confirmarlo más adelante desde <em>Configuración → Integraciones</em>. Hasta confirmarlo, Factura ARCA permanecerá bloqueada.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleSaveAndVerifyArca}
+                  disabled={arcaTesting || !arcaCuit.trim()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors disabled:opacity-45 shrink-0"
+                >
+                  {arcaTesting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+                  {arcaTesting ? 'Probando...' : 'Guardar y confirmar ARCA'}
+                </button>
+              </div>
+
+              {arcaMsg && (
+                <p className={`text-xs px-3 py-2 rounded-xl border ${
+                  arcaVerified
+                    ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-300'
+                    : 'bg-rose-500/12 border-rose-500/35 text-rose-300'
+                }`}>
+                  {arcaMsg}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* PASO 6: Apariencia y Modo (solo paleta estilizada, sin pills predefinidos) */}
           {currentStep.id === 'appearance' && (
             <div className="space-y-4">
@@ -1672,6 +1886,14 @@ export default function BusinessSetupWizard({
                       <span className="text-ivory/50">Impresora y Tickets</span>
                       <span className="font-semibold text-ivory text-right">
                         Papel {ticketPaperSize}{connectedPrinters.length > 0 ? ` · ${connectedPrinters.length} USB` : ''}
+                      </span>
+                    </div>
+                  )}
+                  {subscription?.hasBilling && (
+                    <div className="px-3.5 py-2.5 flex justify-between gap-2">
+                      <span className="text-ivory/50">Facturación ARCA</span>
+                      <span className={`font-semibold text-right ${arcaVerified ? 'text-emerald-400' : 'text-amber-300'}`}>
+                        {arcaVerified ? `Confirmada (PV ${arcaPtoVta})` : 'Pendiente de confirmar'}
                       </span>
                     </div>
                   )}
