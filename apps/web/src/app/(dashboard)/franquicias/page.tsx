@@ -305,11 +305,15 @@ export default function FranquiciasPage() {
     setJoining(true);
     setJoinError(null);
     try {
-      const { data } = await api.post<{ franchiseName: string; branchCode: string }>('/franchise/join', {
+      const { data } = await api.post<{ franchiseName: string; branchCode: string; syncedProducts?: number }>('/franchise/join', {
         inviteCode: joinCode.trim().toUpperCase(),
         branchCode: joinBranchCode.trim() || undefined,
       });
-      toast.success(`Local vinculado a "${data.franchiseName}" como ${data.branchCode}`);
+      toast.success(
+        data.syncedProducts && data.syncedProducts > 0
+          ? `Local vinculado a "${data.franchiseName}" (${data.branchCode}) · ${data.syncedProducts} productos sincronizados`
+          : `Local vinculado a "${data.franchiseName}" como ${data.branchCode}`,
+      );
       setJoinCode('');
       setJoinBranchCode('');
       await refreshSession().catch(() => {});
@@ -748,7 +752,16 @@ export default function FranquiciasPage() {
             )}
           </div>
 
-          <div className="pt-1 flex justify-end">
+          <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={handleSyncCatalog}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50 transition-colors"
+            >
+              {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+              Sincronizar catálogo de {franchise.name}
+            </button>
             <button
               type="button"
               onClick={() => tenant?.id && handleUnlinkBranch(tenant.id, tenant.name)}

@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `fix(franchise-auto-sync-catalog)` (20:30) — Sincronización automática de catálogo al vincular sucursal + botón "Traer catálogo" en sucursales
+- **Auto-sync al vincularse (`franchise.routes.ts`):** `POST /api/franchise/join` ahora sincroniza automáticamente el catálogo activo del local central hacia la sucursal recién vinculada (copiando fotos, costos y SKU con protección anti-colisión `@@unique([tenantId, sku])`).
+- **Pull de catálogo desde sucursales (`franchise.routes.ts`, `franquicias/page.tsx`, `inventory/page.tsx`):** `POST /api/franchise/catalog/sync` ahora también puede ser invocado por una sucursal vinculada para traer los productos de su central en 1 clic, con botón **`Traer catálogo de <Central>`** visible directamente en Inventario y en la tarjeta de Sucursal vinculada en Franquicias.
+- **Archivos:** `apps/api/src/routes/franchise.routes.ts`, `apps/web/src/app/(dashboard)/franquicias/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(franchise-dynamic-name-origin-badges)` (20:17) — Renombrado dinámico de red central y etiquetas de origen en Inventario y POS
 - **Renombrado dinámico de la central (`franquicias/page.tsx`):** reemplazado el texto fijo *"Casa Matriz"* por el nombre dinámico elegido por el dueño de la red, con botón **Renombrar** inline en el encabezado y campo editable en **Políticas y Código** (`PATCH /api/franchise/settings` + refresh inmediato de sesión).
 - **Propagación de `franchiseName` en sesión (`auth.routes.ts`, `AuthContext.tsx`):** `/api/auth/login`, `/api/auth/pin-login` y `/api/auth/me` ahora incluyen `tenant.franchiseName` para que todos los módulos muestren el nombre personalizado sin llamadas extra.

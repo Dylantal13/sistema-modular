@@ -380,10 +380,22 @@ router.post('/join', async (req: Request, res: Response) => {
       },
     });
 
+    // Sincronizar automáticamente el catálogo del local central hacia esta sucursal recién vinculada
+    let syncedProducts = 0;
+    const hqTenant = await prisma.tenant.findFirst({
+      where: { franchiseId: franchise.id, isHeadquarters: true, isActive: true },
+      select: { id: true },
+    });
+    if (hqTenant) {
+      const result = await syncHqCatalogToBranches(hqTenant.id, franchise, [{ id: tenantId }]);
+      syncedProducts = result.syncedProducts;
+    }
+
     res.json({
       ok: true,
       franchiseName: franchise.name,
       branchCode: assignedCode,
+      syncedProducts,
     });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Ingresá un código de invitación válido' }); return; }
@@ -447,104 +459,147 @@ router.post('/branches', (_req: Request, res: Response) => {
   });
 });
 
-// ── POST /api/franchise/catalog/sync — Sincronizar catálogo maestro (Inventario + Carta QR) ──
-router.post('/catalog/sync', async (req: Request, res: Response) => {
-  try {
-    const { tenantId, franchiseId: jwtFranchiseId } = req.user!;
-    const { tenant, franchise } = await resolveContext(tenantId, jwtFranchiseId);
-    if (!franchise || !tenant?.isHeadquarters) {
-      res.status(403).json({ error: 'Solo Casa Matriz puede sincronizar el catálogo' });
-      return;
-    }
+async function syncHqCatalogToBranches(
+  hqTenantId: string,
+  franchise: { id: string; allowBranchPriceOverride: boolean },
+  targetBranches: Array<{ id: string }>,
+) {
+  const hqProducts = await prisma.product.findMany({
+    where: { tenantId: hqTenantId, isActive: true, deletedAt: null },
+    include: { category: { select: { name: true, scope: true } } },
+  });
 
-    const hqProducts = await prisma.product.findMany({
-      where: { tenantId, isActive: true, deletedAt: null },
-      include: { category: { select: { name: true, scope: true } } },
-    });
+  let syncedProducts = 0;
 
-    const targetBranches = await prisma.tenant.findMany({
-      where: { franchiseId: franchise.id, id: { not: tenantId }, isActive: true },
-      select: { id: true, name: true },
-    });
-
-    let syncedProducts = 0;
-
-    for (const branch of targetBranches) {
-      for (const p of hqProducts) {
-        const cat = p.category
-          ? await prisma.category.upsert({
-              where: {
-                tenantId_name_scope: {
-                  tenantId: branch.id,
-                  name: p.category.name,
-                  scope: p.category.scope,
-                },
-              },
-              update: {},
-              create: {
+  for (const branch of targetBranches) {
+    for (const p of hqProducts) {
+      const cat = p.category
+        ? await prisma.category.upsert({
+            where: {
+              tenantId_name_scope: {
                 tenantId: branch.id,
                 name: p.category.name,
                 scope: p.category.scope,
               },
-            })
-          : null;
-
-        const existing = await prisma.product.findFirst({
-          where: { tenantId: branch.id, masterProductId: p.id, deletedAt: null },
-        });
-
-        const lockPrice = !franchise.allowBranchPriceOverride;
-
-        if (existing) {
-          await prisma.product.update({
-            where: { id: existing.id },
-            data: {
-              name: p.name,
-              description: p.description,
-              categoryId: cat?.id ?? null,
-              imageUrl: p.imageUrl,
-              menuTags: p.menuTags,
-              showInMenu: p.showInMenu,
-              menuSortOrder: p.menuSortOrder,
-              unit: p.unit,
-              priceLockedByHq: lockPrice,
-              ...(lockPrice ? { price: p.price } : {}),
             },
-          });
-        } else {
-          await prisma.product.create({
-            data: {
+            update: {},
+            create: {
               tenantId: branch.id,
-              categoryId: cat?.id ?? null,
-              name: p.name,
-              description: p.description,
-              scope: p.scope,
-              showInMenu: p.showInMenu,
-              menuSortOrder: p.menuSortOrder,
-              unit: p.unit,
-              isService: p.isService,
-              isInternalSupply: p.isInternalSupply,
-              imageUrl: p.imageUrl,
-              menuTags: p.menuTags,
-              featured: p.featured,
-              price: p.price,
-              costPrice: p.costPrice,
-              stock: 0,
-              minStock: p.minStock,
-              masterProductId: p.id,
-              priceLockedByHq: lockPrice,
+              name: p.category.name,
+              scope: p.category.scope,
             },
-          });
-        }
-        syncedProducts++;
+          })
+        : null;
+
+      const existing = await prisma.product.findFirst({
+        where: { tenantId: branch.id, masterProductId: p.id, deletedAt: null },
+      });
+
+      // Evitar colisión con @@unique([tenantId, sku]) si la sucursal ya tiene otro producto con ese SKU
+      let safeSku: string | null = p.sku ?? null;
+      if (safeSku) {
+        const skuConflict = await prisma.product.findFirst({
+          where: {
+            tenantId: branch.id,
+            sku: safeSku,
+            ...(existing ? { id: { not: existing.id } } : {}),
+          },
+          select: { id: true },
+        });
+        if (skuConflict) safeSku = null;
       }
-      realtimeBus.publish(branch.id, 'menu:updated', { entityId: branch.id });
+
+      const lockPrice = !franchise.allowBranchPriceOverride;
+
+      if (existing) {
+        await prisma.product.update({
+          where: { id: existing.id },
+          data: {
+            name: p.name,
+            sku: safeSku,
+            description: p.description,
+            categoryId: cat?.id ?? null,
+            imageUrl: p.imageUrl,
+            menuTags: p.menuTags,
+            showInMenu: p.showInMenu,
+            menuSortOrder: p.menuSortOrder,
+            unit: p.unit,
+            costPrice: p.costPrice,
+            priceLockedByHq: lockPrice,
+            ...(lockPrice ? { price: p.price } : {}),
+          },
+        });
+      } else {
+        await prisma.product.create({
+          data: {
+            tenantId: branch.id,
+            categoryId: cat?.id ?? null,
+            name: p.name,
+            sku: safeSku,
+            description: p.description,
+            scope: p.scope,
+            showInMenu: p.showInMenu,
+            menuSortOrder: p.menuSortOrder,
+            unit: p.unit,
+            isService: p.isService,
+            isInternalSupply: p.isInternalSupply,
+            imageUrl: p.imageUrl,
+            menuTags: p.menuTags,
+            featured: p.featured,
+            price: p.price,
+            costPrice: p.costPrice,
+            stock: 0,
+            minStock: p.minStock,
+            masterProductId: p.id,
+            priceLockedByHq: lockPrice,
+          },
+        });
+      }
+      syncedProducts++;
     }
+    realtimeBus.publish(branch.id, 'menu:updated', { entityId: branch.id });
+  }
+
+  return { hqProductsCount: hqProducts.length, syncedProducts };
+}
+
+// ── POST /api/franchise/catalog/sync — Sincronizar catálogo maestro (central → todas, o sucursal → traer del central) ──
+router.post('/catalog/sync', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, franchiseId: jwtFranchiseId } = req.user!;
+    const { tenant, franchise } = await resolveContext(tenantId, jwtFranchiseId);
+    if (!franchise || !tenant) {
+      res.status(404).json({ error: 'No pertenecés a ninguna red' });
+      return;
+    }
+
+    let hqTenantId = tenantId;
+    let targetBranches: Array<{ id: string }> = [];
+
+    if (tenant.isHeadquarters) {
+      targetBranches = await prisma.tenant.findMany({
+        where: { franchiseId: franchise.id, id: { not: tenantId }, isActive: true },
+        select: { id: true },
+      });
+    } else {
+      const hq = await prisma.tenant.findFirst({
+        where: { franchiseId: franchise.id, isHeadquarters: true, isActive: true },
+        select: { id: true },
+      });
+      if (!hq) {
+        res.status(404).json({ error: 'No se encontró el local central activo de esta red' });
+        return;
+      }
+      hqTenantId = hq.id;
+      targetBranches = [{ id: tenantId }];
+    }
+
+    const { hqProductsCount, syncedProducts } = await syncHqCatalogToBranches(hqTenantId, franchise, targetBranches);
 
     res.json({
       ok: true,
       branchesUpdated: targetBranches.length,
-      hqProductsCount: hqProducts.length,
+      hqProductsCount,
       syncedProducts,
     });
   } catch (err) {

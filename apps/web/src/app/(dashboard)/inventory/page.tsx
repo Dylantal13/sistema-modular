@@ -222,6 +222,7 @@ export default function InventoryPage() {
   const [suppliers,  setSuppliers]  = useState<SupplierOption[]>([]);
   const [photoPreview, setPhotoPreview] = useState<{ url: string; name: string } | null>(null);
   const [originFilter, setOriginFilter] = useState<'ALL' | 'HQ' | 'LOCAL'>('ALL');
+  const [syncingHqCatalog, setSyncingHqCatalog] = useState(false);
 
   // ── Borrador automático de producto nuevo (solo local, no visible en tienda/POS) ──
   const productDraftKey = `sm_product_draft_${tenant?.id ?? 'default'}`;
@@ -1418,32 +1419,61 @@ tr:nth-child(even) td{background:#fafafa}
         </div>
       </div>
 
-      {/* Filtro rápido de origen (solo visible cuando el local tiene productos sincronizados de la red) */}
-      {(products.some((p) => Boolean(p.masterProductId)) || originFilter !== 'ALL') && (() => {
+      {/* Filtro rápido de origen + sincronización rápida (visible en sucursales vinculadas o si hay productos sincronizados) */}
+      {(Boolean(tenant?.franchiseId && !tenant?.isHeadquarters) || products.some((p) => Boolean(p.masterProductId)) || originFilter !== 'ALL') && (() => {
         const centralLabel = tenant?.franchiseName?.trim() || 'Central';
+        const isLinkedBranch = Boolean(tenant?.franchiseId && !tenant?.isHeadquarters);
         return (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-ivory/45 mr-1 inline-flex items-center gap-1">
-              <Building2 className="w-3.5 h-3.5 text-sky-400" /> Origen:
-            </span>
-            {([
-              { id: 'ALL' as const,   label: `Todos (${products.length})` },
-              { id: 'HQ' as const,    label: `${centralLabel} (${products.filter((p) => Boolean(p.masterProductId)).length})` },
-              { id: 'LOCAL' as const, label: `Propios (${products.filter((p) => !p.masterProductId).length})` },
-            ]).map((opt) => (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-ivory/45 mr-1 inline-flex items-center gap-1">
+                <Building2 className="w-3.5 h-3.5 text-sky-400" /> Origen:
+              </span>
+              {([
+                { id: 'ALL' as const,   label: `Todos (${products.length})` },
+                { id: 'HQ' as const,    label: `${centralLabel} (${products.filter((p) => Boolean(p.masterProductId)).length})` },
+                { id: 'LOCAL' as const, label: `Propios (${products.filter((p) => !p.masterProductId).length})` },
+              ]).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setOriginFilter(opt.id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                    originFilter === opt.id
+                      ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                      : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            {isLinkedBranch && (
               <button
-                key={opt.id}
                 type="button"
-                onClick={() => setOriginFilter(opt.id)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
-                  originFilter === opt.id
-                    ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
-                    : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
-                }`}
+                disabled={syncingHqCatalog}
+                onClick={async () => {
+                  setSyncingHqCatalog(true);
+                  try {
+                    const { data } = await api.post<{ syncedProducts: number }>('/franchise/catalog/sync');
+                    toast.success(
+                      data.syncedProducts > 0
+                        ? `Catálogo sincronizado: ${data.syncedProducts} producto(s) de ${centralLabel}`
+                        : `${centralLabel} todavía no tiene productos cargados para sincronizar`,
+                    );
+                    await Promise.all([load(1), loadAuxData()]);
+                  } catch (err: any) {
+                    toast.error(err?.response?.data?.error ?? 'No se pudo sincronizar el catálogo');
+                  } finally {
+                    setSyncingHqCatalog(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-200 text-xs font-semibold disabled:opacity-50 transition-colors"
               >
-                {opt.label}
+                <RefreshCw className={`w-3.5 h-3.5 ${syncingHqCatalog ? 'animate-spin' : ''}`} />
+                {syncingHqCatalog ? 'Sincronizando...' : `Traer catálogo de ${centralLabel}`}
               </button>
-            ))}
+            )}
           </div>
         );
       })()}
