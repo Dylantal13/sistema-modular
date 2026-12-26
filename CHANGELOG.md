@@ -44,6 +44,14 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-25
 
+### `feat/ux(landing-pricing-tabs-helm)` (21:30) — Pestañas de rubro en Planes del Landing (Restaurantes/Bares vs Comercio/Servicios) y disponibilidad a medida de Helm Devs
+- **Catálogo de planes segmentado (`apps/web/src/lib/plan-catalog.ts`):**
+  - `buildPlanTiers(pricing, audience)` ahora diferencia textos y prestaciones para **`GASTRONOMY`** (Menú QR, Inicial, Plus, Pro) y **`RETAIL`** (Inicial, Plus, Pro enfocados en inventario, balanzas, listas de precios Excel/PDF, compras con costos reales, ARCA, tienda online y turnos).
+- **Landing Page (`apps/web/src/app/page.tsx`):**
+  - Agregadas pestañas **`Restaurantes y Bares`** y **`Comercio y Servicios`** en `#precios` con grilla balanceada (`4` columnas en Gastronomía, `3` en Comercio/Servicios).
+  - Agregado bloque visible en Planes y mención en el CTA final aclarando que el equipo de **Helm Devs** siempre está disponible para desarrollar cambios o funciones específicas a medida, con acceso directo a WhatsApp.
+- **Archivos:** `apps/web/src/lib/plan-catalog.ts`, `apps/web/src/app/page.tsx`, `CHANGELOG.md`.
+
 ### `feat/ux(product-pricing-fiscal-arca-wizard)` (21:25) — Reorganización de Precios/Impuestos en Productos, Configuración Fiscal clara, bloqueo de ARCA sin confirmar y Asistente Inicial obligatorio con ARCA
 - **Nuevo/Editar producto (`ProductFormModal.tsx`):**
   - Retirados *Precio* y *Costo* de la pestaña *Básico* (dejando identidad, stock, categorías y etiquetas súper limpios).

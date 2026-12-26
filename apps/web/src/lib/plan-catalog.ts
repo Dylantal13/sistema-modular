@@ -139,8 +139,87 @@ export const BANK_TRANSFER_CONFIG = {
     'Realizá la transferencia al alias indicado y subí el comprobante (imagen o PDF) para obtener acceso inmediato.',
 };
 
-export function buildPlanTiers(pricing: PlatformPricingData = DEFAULT_PRICING): PlanTierUI[] {
+export type PricingAudience = 'GASTRONOMY' | 'RETAIL';
+
+export function buildPlanTiers(
+  pricing: PlatformPricingData = DEFAULT_PRICING,
+  audience?: PricingAudience,
+): PlanTierUI[] {
   const p = pricing.plans;
+
+  if (audience === 'RETAIL') {
+    return [
+      {
+        key: 'BASIC',
+        name: 'Inicial',
+        tagline: 'POS e inventario para operar solo',
+        description: 'Pensado para comercios, showrooms y prestadores de servicios atendidos por el dueño que quieren cobrar rápido y ordenar stock y caja.',
+        monthlyPrice: p.BASIC,
+        annualPrice: Math.round(p.BASIC * 0.8),
+        maxUsersLabel: '1 único usuario (Titular)',
+        badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+        features: [
+          'Punto de Venta (POS) con pagos mixtos, cuotas y descuentos por medio de pago',
+          'Inventario con códigos de barras, balanzas/unidades de medida y devoluciones',
+          'Planilla de costos y exportación de Listas de Precios en Excel y PDF',
+          'Control de Caja diaria y tickets térmicos o A4 con respaldo PDF',
+          'Clientes (CRM) con historial y programa de puntos',
+        ],
+      },
+      {
+        key: 'PLUS',
+        name: 'Plus',
+        tagline: 'Equipo, ARCA, compras y turnos',
+        description: 'Para comercios y servicios con vendedores que necesitan facturar con ARCA, cargar compras con costos reales y llevar cuentas corrientes.',
+        monthlyPrice: p.PLUS,
+        annualPrice: Math.round(p.PLUS * 0.8),
+        maxUsersLabel: 'Hasta 6 vendedores con PIN',
+        recommended: true,
+        badgeClass: 'bg-gold/15 text-gold border-gold/35',
+        features: [
+          'Todo lo del Plan Inicial + hasta 6 vendedores con PIN, fichajes y nómina',
+          'Facturación Electrónica ARCA / AFIP directa (Facturas A, B, C, NC y envío por WhatsApp)',
+          'Proveedores y Compras con factura adjunta, lotes y prorrateo de envío/gastos',
+          'Cuenta Corriente (fiado), Presupuestos imprimibles y Multi-Caja',
+          'Agenda de Turnos, Abonos recurrentes y Segunda Pantalla para el cliente',
+        ],
+      },
+      {
+        key: 'PRO',
+        name: 'Pro',
+        tagline: 'Tienda online, WhatsApp y sucursales',
+        description: 'Para negocios en expansión que venden por internet, automatizan avisos por WhatsApp y controlan rentabilidad o varias sucursales.',
+        monthlyPrice: p.PRO,
+        annualPrice: Math.round(p.PRO * 0.8),
+        maxUsersLabel: 'Usuarios ilimitados',
+        badgeClass: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+        features: [
+          'Todo lo del Plan Plus + usuarios y puestos ilimitados',
+          'Tienda Online propia con stock sincronizado, retiro en local y envíos',
+          'Cobros digitales integrados (QR dinámico y Mercado Pago Point)',
+          'Reportes Financieros (P&L, márgenes y flujo de caja) + Panel en Vivo',
+          'WhatsApp automático, Reposición inteligente y Multi-Sucursal / Franquicias',
+        ],
+      },
+      {
+        key: 'CUSTOM',
+        name: 'Personalizado',
+        tagline: 'Elegí módulo por módulo',
+        description: 'Armá tu plan a medida sumando solo los módulos que tu comercio o servicio usa, con dependencias automáticas.',
+        monthlyPrice: p.CUSTOM_BASE,
+        annualPrice: Math.round(p.CUSTOM_BASE * 0.8),
+        maxUsersLabel: '1 a ilimitados según módulos',
+        badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+        features: [
+          'Base de plataforma + elegís exactamente qué módulos activar',
+          'Dependencias calculadas automáticamente sin sorpresas',
+          'Contratación automática por transferencia con activación inmediata',
+          'Desarrollo de adaptaciones a medida con Helm Devs si lo necesitás',
+        ],
+      },
+    ];
+  }
+
   return [
     {
       key: 'MENU_ONLY',
@@ -163,52 +242,52 @@ export function buildPlanTiers(pricing: PlatformPricingData = DEFAULT_PRICING): 
       key: 'BASIC',
       name: 'Inicial',
       tagline: 'POS esencial para operar solo',
-      description: 'Pensado para comercios y locales gastronómicos atendidos por el dueño que necesitan cobrar rápido y ordenar stock y caja.',
+      description: 'Pensado para locales gastronómicos atendidos por el dueño que necesitan cobrar rápido, ordenar caja y recibir pedidos online.',
       monthlyPrice: p.BASIC,
       annualPrice: Math.round(p.BASIC * 0.8),
       maxUsersLabel: '1 único usuario (Titular)',
       badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
       features: [
         'Punto de Venta (POS) con pagos mixtos, cuotas y descuentos por medio de pago',
-        'Control de Inventario, precios mayoristas, devoluciones y Caja diaria',
-        'Tickets térmicos o A4 con respaldo automático en PDF',
-        'Clientes (CRM) con programa de puntos + Carta Digital QR y Pedidos Online',
-        'Venta por peso, lectores de código de barras y cajón de dinero',
+        'Carta Digital QR + recepción de Pedidos Online (retiro y delivery)',
+        'Control de Insumos, mermas, devoluciones y Caja diaria',
+        'Tickets y comandas térmicas o A4 con respaldo automático en PDF',
+        'Venta por peso, balanzas, lectores y cajón de dinero',
       ],
     },
     {
       key: 'PLUS',
       name: 'Plus',
-      tagline: 'Equipo, facturación ARCA y control total',
-      description: 'Para locales con vendedores que necesitan facturar con ARCA, gestionar mesas o turnos y controlar compras y fiados.',
+      tagline: 'Mesas, cocina, ARCA y equipo',
+      description: 'Para restaurantes, bares y rotiserías con equipo que necesitan mesas, comandas de cocina, recetas y facturación ARCA.',
       monthlyPrice: p.PLUS,
       annualPrice: Math.round(p.PLUS * 0.8),
-      maxUsersLabel: 'Hasta 6 vendedores con PIN',
+      maxUsersLabel: 'Hasta 6 usuarios con PIN',
       recommended: true,
       badgeClass: 'bg-gold/15 text-gold border-gold/35',
       features: [
-        'Todo lo del Plan Inicial + hasta 6 vendedores con PIN, fichajes y nómina',
-        'Facturación Electrónica ARCA / AFIP integrada en el POS (Facturas A, B, C y NC)',
-        'Mesas con pre-cuenta y dividir cuenta, comandas de cocina, recetas y modificadores',
-        'Multi-Caja, Cuenta Corriente (fiado), Proveedores, Compras y Presupuestos',
-        'Agenda de Turnos, Abonos recurrentes y Segunda Pantalla para el cliente',
+        'Todo lo del Plan Inicial + hasta 6 mozos/cajeros con PIN, fichajes y nómina',
+        'Facturación Electrónica ARCA / AFIP directa (Facturas A, B, C, NC y envío por WhatsApp)',
+        'Mesas con pre-cuenta y dividir cuenta, Monitor de Cocina (KDS), recetas y modificadores',
+        'Multi-Caja, Cuenta Corriente, Proveedores y Compras con costos reales',
+        'Clientes (CRM) con puntos y Segunda Pantalla para mostrador',
       ],
     },
     {
       key: 'PRO',
       name: 'Pro',
-      tagline: 'Tienda online, WhatsApp y varias sucursales',
-      description: 'Para negocios en expansión que venden online, automatizan avisos por WhatsApp y controlan finanzas o franquicias.',
+      tagline: 'WhatsApp, finanzas y sucursales',
+      description: 'Para locales gastronómicos en expansión que automatizan avisos por WhatsApp y controlan finanzas o varias sucursales.',
       monthlyPrice: p.PRO,
       annualPrice: Math.round(p.PRO * 0.8),
       maxUsersLabel: 'Usuarios ilimitados',
       badgeClass: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
       features: [
         'Todo lo del Plan Plus + usuarios y puestos ilimitados',
-        'Tienda Online propia con stock sincronizado, retiro y envíos',
         'Cobros digitales integrados (QR dinámico y Mercado Pago Point)',
-        'Reportes Financieros (P&L, márgenes y flujo de caja) + Panel en Vivo',
-        'Avisos automáticos por WhatsApp, Reposición inteligente y Multi-Sucursal (HQ)',
+        'Reportes Financieros (P&L, márgenes por plato y flujo de caja) + Panel en Vivo',
+        'Avisos automáticos de pedidos listos por WhatsApp desde el número de tu local',
+        'Reposición inteligente de insumos y Multi-Sucursal / Franquicias (HQ)',
       ],
     },
     {
@@ -224,7 +303,7 @@ export function buildPlanTiers(pricing: PlatformPricingData = DEFAULT_PRICING): 
         'Base de plataforma + elegís exactamente qué módulos activar',
         'Dependencias calculadas automáticamente sin sorpresas',
         'Contratación automática por transferencia con activación inmediata',
-        'Asesoramiento directo por WhatsApp si tenés dudas',
+        'Desarrollo de adaptaciones a medida con Helm Devs si lo necesitás',
       ],
     },
   ];

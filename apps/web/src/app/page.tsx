@@ -8,7 +8,7 @@ import {
   ShieldCheck, Receipt, TrendingUp, ShoppingCart,
   Package, Wallet, Users, Truck, FileText, Calendar,
   Radio, CreditCard, ClipboardList, RotateCcw,
-  Menu, X, Printer, QrCode, UtensilsCrossed,
+  Menu, X, Printer, QrCode, UtensilsCrossed, Store,
   Percent, Bell, Building2, Globe, UserCheck, BookOpen,
   ScanLine, FileSpreadsheet,
 } from 'lucide-react';
@@ -342,6 +342,7 @@ export default function LandingPage() {
   const [livePricing, setLivePricing] = useState<PlatformPricingData>(DEFAULT_PRICING);
   const [activeModuleTab, setActiveModuleTab] = useState<number>(0);
   const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
+  const [pricingAudience, setPricingAudience] = useState<'GASTRONOMY' | 'RETAIL'>('GASTRONOMY');
   const [selectedPlanForPay, setSelectedPlanForPay] = useState<PlanTierUI | null>(null);
   const [selectedCustomModules, setSelectedCustomModules] = useState<string[] | undefined>(undefined);
   const [showCustomBuilder, setShowCustomBuilder] = useState(false);
@@ -379,7 +380,7 @@ export default function LandingPage() {
       .catch(() => { /* fallback handled gracefully */ });
   }, []);
 
-  const fixedTiers = buildPlanTiers(livePricing).filter((t) => t.key !== 'CUSTOM');
+  const fixedTiers = buildPlanTiers(livePricing, pricingAudience).filter((t) => t.key !== 'CUSTOM');
   const customBasePrice =
     billing === 'monthly'
       ? livePricing.plans.CUSTOM_BASE
@@ -611,8 +612,43 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* 4 Planes fijos perfectamente balanceados */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
+          {/* Pestañas por tipo de negocio: Restaurantes/Bares vs Comercio/Servicios */}
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div className="inline-flex rounded-xl bg-[#0e1422] border border-white/10 p-1">
+              <button
+                type="button"
+                onClick={() => setPricingAudience('GASTRONOMY')}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                  pricingAudience === 'GASTRONOMY'
+                    ? 'bg-gold text-navy shadow-sm'
+                    : 'text-ivory/60 hover:text-ivory'
+                }`}
+              >
+                <UtensilsCrossed className="w-3.5 h-3.5" />
+                Restaurantes y Bares
+              </button>
+              <button
+                type="button"
+                onClick={() => setPricingAudience('RETAIL')}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                  pricingAudience === 'RETAIL'
+                    ? 'bg-gold text-navy shadow-sm'
+                    : 'text-ivory/60 hover:text-ivory'
+                }`}
+              >
+                <Store className="w-3.5 h-3.5" />
+                Comercio y Servicios
+              </button>
+            </div>
+            <p className="text-[11px] text-ivory/45">
+              {pricingAudience === 'GASTRONOMY'
+                ? 'Planes con Carta Digital QR, mesas, cocina, recetas y pedidos online.'
+                : 'Planes con inventario, balanzas, listas de precios, tienda online y turnos.'}
+            </p>
+          </div>
+
+          {/* Planes fijos perfectamente balanceados según tipo de negocio */}
+          <div className={`grid grid-cols-1 sm:grid-cols-2 ${fixedTiers.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3.5 items-stretch`}>
             {fixedTiers.map((plan, idx) => {
               const featured = Boolean(plan.recommended);
               const price = billing === 'monthly' ? plan.monthlyPrice : plan.annualPrice;
@@ -732,6 +768,22 @@ export default function LandingPage() {
           <p className="text-center text-[11px] text-ivory/40 mt-3">
             Pagás por transferencia bancaria, subís el comprobante y tu cuenta queda creada y activa al instante.
           </p>
+
+          {/* Aviso de desarrollo a medida con Helm Devs */}
+          <div className="mt-4 rounded-xl bg-gold/[0.06] border border-gold/25 px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <p className="text-xs text-ivory/80 text-center sm:text-left">
+              <strong className="text-gold">¿Necesitás una función específica o adaptación para tu negocio?</strong>{' '}
+              El equipo de <strong>Helm Devs</strong> siempre está disponible para desarrollar cambios a medida sobre tu sistema.
+            </p>
+            <a
+              href={SALES_WA}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold shrink-0 transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5" /> Consultar a Helm Devs
+            </a>
+          </div>
         </div>
       </section>
 
@@ -838,7 +890,7 @@ export default function LandingPage() {
               Ordená tu negocio hoy mismo
             </h2>
             <p className="mt-2 text-sm text-ivory/55">
-              Probá una cuenta de ejemplo desde tu celular o computadora, o escribinos por WhatsApp si tenés dudas.
+              Probá una cuenta de ejemplo desde tu celular o computadora, o escribinos por WhatsApp si tenés dudas. Además, <strong className="text-ivory/85">Helm Devs</strong> siempre está disponible para sumar cambios o funciones específicas para tu operación.
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5 flex-shrink-0">
