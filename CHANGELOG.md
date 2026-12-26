@@ -44,6 +44,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-25
 
+### `fix(custom-plan-20-modules)` (23:03) — Plan Personalizado con 20 módulos exclusivos sumando exactamente \$80.000/mes
+- **Catálogo de módulos depurado (`apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`):**
+  - Retiradas las features que ya forman parte de la base o de POS (`hasMenu`, `hasReturns`, `hasStats`, `hasMobileApp`, `hasNotifications`) dejando **20 módulos exclusivos** reales.
+  - Rebalanceados los precios por defecto de los 20 módulos para que `\$8.000 base + \$72.000 módulos = \$80.000/mes` (coincidiendo exacto con el Plan Pro, y 100% editables desde el Superadmin).
+- **Archivos:** `apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`, `CHANGELOG.md`.
+
 ### `fix(custom-plan)` (22:00) — Quitar Códigos de Barras/Balanzas/Etiquetas como módulo pago separado (incluido con POS)
 - Retirado `hasBarcodeScanner` de `DEFAULT_MODULE_CATALOG` (`pricing-config.ts`) y `CUSTOM_MODULE_OPTIONS` (`plan-catalog.ts`): viene incluido automáticamente al activar **Punto de Venta (POS) + Inventario**.
 - **Archivos:** `apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`, `CHANGELOG.md`.
