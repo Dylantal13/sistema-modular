@@ -139,6 +139,7 @@ export interface AuthSubscription {
   hasBarcodeScanner: boolean;
   hasPaymentGateway: boolean;
   hasEcommerce: boolean;
+  hasRoutes?: boolean;
   hasAppointments: boolean;
   hasMobileApp: boolean;
   hasLiveDashboard: boolean;

@@ -53,6 +53,7 @@ export const DEFAULT_MODULE_CATALOG: ModuleCatalogItem[] = [
   { key: 'hasAutoPurchases', label: 'Reposición Automática + OCR', desc: 'Pedidos sugeridos por stock bajo y lectura de facturas.', group: 'Analítica y Expansión', defaultPrice: 3000, requires: ['hasSuppliers'] },
   { key: 'hasPaymentGateway', label: 'Cobranzas / Mercado Pago QR y Point', desc: 'Integración de cobros digitales, QR dinámico y Point.', group: 'Analítica y Expansión', defaultPrice: 3000 },
   { key: 'hasEcommerce', label: 'Tienda Online (E-commerce)', desc: 'Tienda pública con carrito, pedidos de tienda, stock sincronizado y envíos.', group: 'Analítica y Expansión', defaultPrice: 3500, audience: 'RETAIL' },
+  { key: 'hasRoutes', label: 'Rutas de Reparto y Preventa', desc: 'Hojas de ruta, entregas de pedidos, visitas a locales con lista de precios y optimización con Google Maps.', group: 'Analítica y Expansión', defaultPrice: 3500, audience: 'RETAIL' },
   { key: 'hasFranchise', label: 'Multi-Sucursal y Franquicias (HQ)', desc: 'Panel corporativo, catálogo central y royalties.', group: 'Analítica y Expansión', defaultPrice: 5000, requires: ['hasPOS', 'hasFinancialReports'] },
 ];
 
@@ -195,6 +196,7 @@ export function buildSubscriptionFlagsForPlan(
     hasBarcodeScanner: false,
     hasPaymentGateway: false,
     hasEcommerce: false,
+    hasRoutes: false,
     hasAppointments: false,
     hasMobileApp: false,
     hasLiveDashboard: false,
@@ -284,6 +286,7 @@ export function buildSubscriptionFlagsForPlan(
       hasWhatsapp: true,
       hasPaymentGateway: true,
       hasEcommerce: true,
+      hasRoutes: true,
       hasFranchise: true,
       maxUsers: 999,
     };
@@ -320,6 +323,7 @@ export function buildSubscriptionFlagsForPlan(
     hasNotifications: set.has('hasPOS'),
     hasPaymentGateway: set.has('hasPaymentGateway'),
     hasEcommerce: set.has('hasEcommerce'),
+    hasRoutes: set.has('hasRoutes'),
     hasFranchise: set.has('hasFranchise'),
     customModules: resolved,
     maxUsers: set.has('hasFranchise') ? 999 : set.has('hasHR') ? 6 : 1,

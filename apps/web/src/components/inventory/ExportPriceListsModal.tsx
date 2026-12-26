@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
-  FileSpreadsheet, FileText, Plus, Trash2, X, Loader2, Layers, Eye,
+  FileSpreadsheet, FileText, Plus, Trash2, X, Loader2, Layers, Eye, Save, Check,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
-import { ACTION_BTN } from '@/lib/color-system';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import type { PriceListItem } from '@/components/inventory/PriceListsModal';
 
 interface CategoryOption { id: string; name: string; }
@@ -26,6 +26,7 @@ interface ExportProduct {
 
 interface MarginColumn {
   id: string;
+  savedId?: string;
   name: string;
   pct: string;
 }
@@ -34,6 +35,7 @@ interface Props {
   tenantName: string;
   categories: CategoryOption[];
   priceLists: PriceListItem[];
+  onPriceListsChanged?: (next: PriceListItem[]) => void;
   onClose: () => void;
 }
 
@@ -70,33 +72,50 @@ export default function ExportPriceListsModal({
   tenantName,
   categories,
   priceLists,
+  onPriceListsChanged,
   onClose,
 }: Props) {
   const [products, setProducts] = useState<ExportProduct[]>([]);
   const [loading, setLoading] = useState(true);
+  const [savedLists, setSavedLists] = useState<PriceListItem[]>(priceLists);
+  const [savingToDb, setSavingToDb] = useState(false);
 
-  const [baseMode, setBaseMode] = useState<'COST' | 'PRICE'>('COST');
+  const [baseMode, setBaseMode] = useState<'COST' | 'PRICE'>(priceLists.length > 0 ? 'PRICE' : 'COST');
   const [noCostBehavior, setNoCostBehavior] = useState<'BLANK' | 'FALLBACK_PRICE' | 'EXCLUDE'>('FALLBACK_PRICE');
   const [roundStep, setRoundStep] = useState<number>(100);
   const [categoryFilter, setCategoryFilter] = useState('');
   const [onlyInStock, setOnlyInStock] = useState(false);
   const [clientMode, setClientMode] = useState(true);
-  const [columns, setColumns] = useState<MarginColumn[]>(DEFAULT_COLUMNS);
+  const [columns, setColumns] = useState<MarginColumn[]>(() =>
+    priceLists.length > 0
+      ? priceLists.map((pl) => ({
+          id: pl.id,
+          savedId: pl.id,
+          name: pl.name,
+          pct: String(Number(pl.adjustmentPct || 0)),
+        }))
+      : DEFAULT_COLUMNS,
+  );
   const [exporting, setExporting] = useState(false);
 
-  // Restaurar configuración previa
+  useEffect(() => { setSavedLists(priceLists); }, [priceLists]);
+
+  // Restaurar preferencias de redondeo/modo (pero priorizar listas guardadas en DB si existen)
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      if (parsed.baseMode === 'COST' || parsed.baseMode === 'PRICE') setBaseMode(parsed.baseMode);
       if (typeof parsed.roundStep === 'number') setRoundStep(parsed.roundStep);
       if (typeof parsed.clientMode === 'boolean') setClientMode(parsed.clientMode);
-      if (Array.isArray(parsed.columns) && parsed.columns.length > 0) {
-        setColumns(parsed.columns);
+      if (priceLists.length === 0) {
+        if (parsed.baseMode === 'COST' || parsed.baseMode === 'PRICE') setBaseMode(parsed.baseMode);
+        if (Array.isArray(parsed.columns) && parsed.columns.length > 0) {
+          setColumns(parsed.columns);
+        }
       }
     } catch { /* ignore */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Guardar preferencias automáticamente
@@ -140,17 +159,64 @@ export default function ExportPriceListsModal({
     setColumns((prev) => prev.filter((c) => c.id !== id));
   };
 
-  const loadFromExistingLists = () => {
-    if (priceLists.length === 0) return;
-    setBaseMode('PRICE');
-    setColumns(
-      priceLists.map((pl) => ({
-        id: pl.id,
-        name: pl.name,
-        pct: String(Number(pl.adjustmentPct || 0)),
-      })),
-    );
-    toast.success(`${priceLists.length} listas cargadas como columnas`);
+  const toggleSavedListInExport = (pl: PriceListItem) => {
+    const exists = columns.some((c) => c.savedId === pl.id || c.id === pl.id);
+    if (exists) {
+      if (columns.length <= 1) {
+        toast.info('Dejá al menos 1 lista para exportar');
+        return;
+      }
+      setColumns((prev) => prev.filter((c) => c.savedId !== pl.id && c.id !== pl.id));
+    } else {
+      setBaseMode('PRICE');
+      setColumns((prev) => [
+        ...prev,
+        { id: pl.id, savedId: pl.id, name: pl.name, pct: String(Number(pl.adjustmentPct || 0)) },
+      ]);
+    }
+  };
+
+  const handleSaveListsToDb = async () => {
+    const validCols = columns.filter((c) => c.name.trim().length > 0);
+    if (validCols.length === 0) {
+      toast.error('Poné nombre a al menos una lista para guardar');
+      return;
+    }
+    setSavingToDb(true);
+    try {
+      for (const col of validCols) {
+        const cleanName = col.name.trim();
+        const pctVal = parseFloat(col.pct) || 0;
+        const existing = savedLists.find(
+          (sl) => sl.id === col.savedId || sl.name.toLowerCase() === cleanName.toLowerCase(),
+        );
+        if (existing) {
+          await api.patch(`/price-lists/${existing.id}`, { name: cleanName, adjustmentPct: pctVal });
+        } else {
+          await api.post('/price-lists', {
+            name: cleanName,
+            type: 'PERCENTAGE',
+            adjustmentPct: pctVal,
+            publicVisibility: 'INTERNAL',
+          });
+        }
+      }
+      const { data } = await api.get<PriceListItem[]>('/price-lists');
+      const fresh = Array.isArray(data) ? data : [];
+      setSavedLists(fresh);
+      onPriceListsChanged?.(fresh);
+      setColumns((prev) =>
+        prev.map((col) => {
+          const match = fresh.find((sl) => sl.name.toLowerCase() === col.name.trim().toLowerCase());
+          return match ? { ...col, id: match.id, savedId: match.id } : col;
+        }),
+      );
+      toast.success('Listas guardadas en el comercio (se actualizan dinámicamente con Inventario)');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudieron guardar las listas');
+    } finally {
+      setSavingToDb(false);
+    }
   };
 
   const { rows, missingCostCount } = useMemo(() => {
@@ -381,31 +447,32 @@ tr:nth-child(even) td{background:#fafafa}
 
                 <div>
                   <label className="block text-[11px] font-medium text-ivory/55 mb-1">Redondeo</label>
-                  <select
-                    value={roundStep}
-                    onChange={(e) => setRoundStep(Number(e.target.value))}
-                    className="w-full bg-navy-light border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
-                  >
-                    <option value={0}>Sin redondeo (exacto)</option>
-                    <option value={10}>Redondear a $10</option>
-                    <option value={50}>Redondear a $50</option>
-                    <option value={100}>Redondear a $100</option>
-                    <option value={500}>Redondear a $500</option>
-                  </select>
+                  <CustomSelect
+                    value={String(roundStep)}
+                    onChange={(val) => setRoundStep(Number(val))}
+                    options={[
+                      { value: '0', label: 'Sin redondeo (exacto)' },
+                      { value: '10', label: 'Redondear a $10' },
+                      { value: '50', label: 'Redondear a $50' },
+                      { value: '100', label: 'Redondear a $100' },
+                      { value: '500', label: 'Redondear a $500' },
+                    ]}
+                    buttonClassName="!py-2 !text-xs !rounded-xl"
+                  />
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-medium text-ivory/55 mb-1">Categoría</label>
-                  <select
+                  <CustomSelect
                     value={categoryFilter}
-                    onChange={(e) => setCategoryFilter(e.target.value)}
-                    className="w-full bg-navy-light border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
-                  >
-                    <option value="">Todas las categorías</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
+                    onChange={setCategoryFilter}
+                    searchable={categories.length > 5}
+                    options={[
+                      { value: '', label: 'Todas las categorías' },
+                      ...categories.map((c) => ({ value: c.id, label: c.name })),
+                    ]}
+                    buttonClassName="!py-2 !text-xs !rounded-xl"
+                  />
                 </div>
               </div>
 
@@ -427,28 +494,66 @@ tr:nth-child(even) td{background:#fafafa}
                 </div>
               )}
 
+              {/* Listas guardadas del comercio (dinámicas, reutilizables en POS y Rutas) */}
+              {savedLists.length > 0 && (
+                <div className="rounded-xl border border-gold/25 bg-gold/[0.04] p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-gold flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5" />
+                      Listas guardadas del comercio (actualización dinámica)
+                    </span>
+                    <span className="text-[10px] text-ivory/45">Tocá para incluir o quitar de la exportación</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {savedLists.map((pl) => {
+                      const active = columns.some((c) => c.savedId === pl.id || c.id === pl.id);
+                      const pctNum = Number(pl.adjustmentPct || 0);
+                      return (
+                        <button
+                          key={pl.id}
+                          type="button"
+                          onClick={() => toggleSavedListInExport(pl)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                            active
+                              ? 'bg-gold text-navy border-gold'
+                              : 'bg-navy-light text-ivory/70 border-ivory/15 hover:border-gold/40'
+                          }`}
+                        >
+                          {active && <Check className="w-3 h-3" />}
+                          <span>{pl.name}</span>
+                          <span className={`text-[10px] tabular-nums ${active ? 'text-navy/80' : 'text-ivory/45'}`}>
+                            {pctNum >= 0 ? `+${pctNum}%` : `${pctNum}%`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Columnas / Márgenes configurables */}
               <div className="rounded-xl border border-ivory/10 bg-white/[0.02] p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-ivory">
-                    Columnas de precios (lado a lado)
+                    Listas a exportar (lado a lado)
                   </span>
                   <div className="flex items-center gap-2">
-                    {priceLists.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={loadFromExistingLists}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-medium text-ivory/75 hover:text-gold transition-colors"
-                      >
-                        <Layers className="w-3 h-3" /> Traer mis listas ({priceLists.length})
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={handleSaveListsToDb}
+                      disabled={savingToDb}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[11px] font-semibold text-emerald-300 transition-colors disabled:opacity-50"
+                      title="Guardar estas listas con su nombre en el comercio para usarlas también en POS y Rutas"
+                    >
+                      {savingToDb ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                      Guardar en el comercio
+                    </button>
                     <button
                       type="button"
                       onClick={addColumn}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/40 text-[11px] font-semibold text-gold transition-colors"
                     >
-                      <Plus className="w-3 h-3" /> Agregar columna
+                      <Plus className="w-3 h-3" /> Nueva lista
                     </button>
                   </div>
                 </div>
@@ -588,7 +693,7 @@ tr:nth-child(even) td{background:#fafafa}
               type="button"
               onClick={handleExportExcel}
               disabled={loading || exporting || rows.length === 0}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40 ${ACTION_BTN.primary}`}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-gold hover:bg-gold-light text-navy transition-colors disabled:opacity-40"
             >
               {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileSpreadsheet className="w-3.5 h-3.5" />}
               Descargar Excel (.xlsx)

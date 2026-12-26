@@ -78,6 +78,10 @@ const createSaleSchema = z.object({
   tableSessionId: z.string().optional().nullable(),
   assignTurn: z.boolean().optional(),
   sendToOrders: z.boolean().optional(),
+  orderType: z.enum(['TAKEAWAY', 'DELIVERY']).optional(),
+  deliveryAddress: z.string().trim().max(240).optional().nullable(),
+  deliveryFee: z.number().min(0).max(1000000).optional(),
+  deliveryNotes: z.string().trim().max(240).optional().nullable(),
   clientId: z.string().optional().nullable(),
   redeemRewardId: z.string().optional().nullable(),
   priceListId: z.string().cuid().optional().nullable(),
@@ -578,15 +582,23 @@ router.post('/', async (req: Request, res: Response) => {
           };
         });
         const linkedClient = body.clientId
-          ? await tx.client.findFirst({ where: { id: body.clientId, tenantId }, select: { name: true, phone: true } })
+          ? await tx.client.findFirst({ where: { id: body.clientId, tenantId }, select: { name: true, phone: true, address: true } })
           : null;
+        const resolvedOrderType = body.orderType === 'DELIVERY' ? 'DELIVERY' : 'TAKEAWAY';
+        const resolvedAddress =
+          resolvedOrderType === 'DELIVERY'
+            ? (body.deliveryAddress?.trim() || linkedClient?.address || null)
+            : null;
         const createdOrder = await tx.menuOrder.create({
           data: {
             tenantId,
             orderNumber: turnNumber,
-            orderType: 'TAKEAWAY',
+            orderType: resolvedOrderType,
             customerName: linkedClient?.name || 'Mostrador (POS)',
             customerPhone: linkedClient?.phone || null,
+            deliveryAddress: resolvedAddress,
+            deliveryFee: resolvedOrderType === 'DELIVERY' && body.deliveryFee && body.deliveryFee > 0 ? body.deliveryFee : null,
+            deliveryNotes: resolvedOrderType === 'DELIVERY' ? (body.deliveryNotes?.trim() || null) : null,
             clientId: body.clientId || null,
             pointsEarned: loyaltyResult?.pointsEarned ?? 0,
             pointsAwarded: Boolean(body.clientId),

@@ -4,7 +4,7 @@ const FEATURE_FLAGS = [
   'hasPOS','hasBilling','hasStats','hasCashRegister','hasSuppliers',
   'hasExpenses','hasQuotes','hasReturns','hasCRM','hasCreditAccount',
   'hasFinancialReports','hasAutoPurchases','hasNotifications',
-  'hasBarcodeScanner','hasPaymentGateway','hasEcommerce',
+  'hasBarcodeScanner','hasPaymentGateway','hasEcommerce','hasRoutes',
   'hasAppointments','hasMobileApp','hasLiveDashboard',
   'hasWhatsapp','hasExpiry','hasMenu','hasTables','hasHR','hasFranchise',
 ] as const;

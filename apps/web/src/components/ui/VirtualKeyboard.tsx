@@ -25,18 +25,30 @@ function isEditableField(el: Element | null): el is EditableEl {
   return false;
 }
 
-function detectMode(el: EditableEl): VkMode {
+function isStrictlyNumericField(el: EditableEl): boolean {
   const explicit = el.getAttribute('data-vk');
-  if (explicit === 'numeric') return 'numeric';
-  if (explicit === 'text') return 'text';
+  if (explicit === 'numeric') return true;
+  if (explicit === 'text') return false;
   if (el instanceof HTMLInputElement) {
     const t = (el.type || 'text').toLowerCase();
-    const im = (el.inputMode || '').toLowerCase();
-    if (t === 'number' || t === 'tel' || im === 'numeric' || im === 'decimal') {
-      return 'numeric';
+    const im = (el.getAttribute('data-vk-orig-inputmode') || el.inputMode || '').toLowerCase();
+    const pat = el.getAttribute('pattern') || '';
+    if (
+      t === 'number' ||
+      t === 'tel' ||
+      im === 'numeric' ||
+      im === 'decimal' ||
+      im === 'tel' ||
+      pat === '[0-9]*'
+    ) {
+      return true;
     }
   }
-  return 'text';
+  return false;
+}
+
+function detectMode(el: EditableEl): VkMode {
+  return isStrictlyNumericField(el) ? 'numeric' : 'text';
 }
 
 function getFieldLabel(el: EditableEl): string {
@@ -239,7 +251,9 @@ export default function VirtualKeyboard() {
 
     const suppressNativeAndroid = (el: EditableEl) => {
       if (!savedInputModeRef.current.has(el)) {
-        savedInputModeRef.current.set(el, el.getAttribute('inputmode'));
+        const origIm = el.getAttribute('inputmode');
+        savedInputModeRef.current.set(el, origIm);
+        if (origIm) el.setAttribute('data-vk-orig-inputmode', origIm);
       }
       el.setAttribute('inputmode', 'none');
     };
@@ -249,6 +263,7 @@ export default function VirtualKeyboard() {
       const orig = savedInputModeRef.current.get(el);
       if (orig === null || orig === undefined) el.removeAttribute('inputmode');
       else el.setAttribute('inputmode', orig);
+      el.removeAttribute('data-vk-orig-inputmode');
       savedInputModeRef.current.delete(el);
     };
 
@@ -551,14 +566,16 @@ export default function VirtualKeyboard() {
                   {blockAndroidText ? 'Solo propio: ON' : 'Solo propio: OFF'}
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setMode((m) => (m === 'numeric' ? 'text' : 'numeric'))}
-                className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/15 text-[11px] font-bold text-ivory/80 hover:text-gold transition-colors"
-                title="Cambiar entre teclado numérico y completo"
-              >
-                {mode === 'numeric' ? 'ABC' : '123'}
-              </button>
+              {!isStrictlyNumericField(activeEl) && (
+                <button
+                  type="button"
+                  onClick={() => setMode((m) => (m === 'numeric' ? 'text' : 'numeric'))}
+                  className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/15 text-[11px] font-bold text-ivory/80 hover:text-gold transition-colors"
+                  title="Cambiar entre teclado numérico y completo"
+                >
+                  {mode === 'numeric' ? 'ABC' : '123'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setOpen(false)}

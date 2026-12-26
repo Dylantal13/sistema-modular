@@ -29,6 +29,7 @@ import {
   MessageCircle,
   ShieldCheck,
   Settings,
+  Route,
 } from 'lucide-react';
 import { getOrderMonitorIcon } from '@/components/ui/OrderMonitorIcon';
 
@@ -44,6 +45,7 @@ export const MODULE_ICONS: Record<string, ModuleIconComponent> = {
   'mod:dashboard':     LayoutDashboard,
   hasPOS:              ShoppingCart,
   hasEcommerce:        Store,
+  hasRoutes:           Route,
   hasTables:           Armchair,
   'mod:pedidos':       ChefHat,
   'mod:promociones':   Percent,

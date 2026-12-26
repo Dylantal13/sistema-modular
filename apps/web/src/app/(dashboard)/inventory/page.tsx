@@ -1695,6 +1695,7 @@ tr:nth-child(even) td{background:#fafafa}
           tenantName={tenant?.name ?? 'Mi Comercio'}
           categories={categories}
           priceLists={priceLists}
+          onPriceListsChanged={(next) => setPriceLists(next)}
           onClose={() => setExportListsOpen(false)}
         />
       )}

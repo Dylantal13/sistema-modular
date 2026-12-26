@@ -551,6 +551,11 @@ export default function POSPage() {
       ? subscription?.hasOnlineOrders && !(tenant?.disabledModules ?? []).includes('hasMenu')
       : subscription?.hasOnlineOrders || subscription?.hasEcommerce),
   );
+  const isRetailDispatchMode = tenant?.businessProfile !== 'GASTRONOMY';
+  const [sendOrderToDispatch, setSendOrderToDispatch] = useState(false);
+  const [dispatchType, setDispatchType] = useState<'TAKEAWAY' | 'DELIVERY'>('TAKEAWAY');
+  const [dispatchAddress, setDispatchAddress] = useState('');
+  const [dispatchFee, setDispatchFee] = useState('');
   const [assignTurn, setAssignTurn] = useState(true);
   const [turnsModalOpen, setTurnsModalOpen] = useState(false);
   const [advancingTurn, setAdvancingTurn] = useState(false);
@@ -1132,7 +1137,14 @@ export default function POSPage() {
         idempotencyKey,
         cashRegisterId: selectedCashRegisterId || undefined,
         assignTurn: posTurnEnabled ? assignTurn : false,
-        sendToOrders: pedidosEnabled && !selectedTable,
+        sendToOrders: pedidosEnabled && !selectedTable && (!isRetailDispatchMode || sendOrderToDispatch),
+        ...(pedidosEnabled && !selectedTable && isRetailDispatchMode && sendOrderToDispatch
+          ? {
+              orderType: dispatchType,
+              deliveryAddress: dispatchType === 'DELIVERY' ? (dispatchAddress.trim() || null) : null,
+              deliveryFee: dispatchType === 'DELIVERY' && parseFloat(dispatchFee) > 0 ? parseFloat(dispatchFee) : undefined,
+            }
+          : {}),
         clientId: selectedClient?.id ?? null,
         redeemRewardId: selectedRewardId ?? null,
         priceListId: selectedPriceListId || null,
@@ -1562,6 +1574,12 @@ export default function POSPage() {
     if (saleResult || (cart.length === 0 && !selectedTable?.activeSession)) {
       setRightPanelTab('ticket');
     }
+    if (saleResult) {
+      setSendOrderToDispatch(false);
+      setDispatchType('TAKEAWAY');
+      setDispatchAddress('');
+      setDispatchFee('');
+    }
   }, [saleResult, cart.length, selectedTable?.activeSession]);
 
   // Recibir presupuesto enviado desde /cotizaciones ("Enviar al POS")
@@ -1637,7 +1655,13 @@ export default function POSPage() {
         }
 
         if (q.shippingCost && q.shippingCost > 0) {
-          toast.info(`Presupuesto cargado (${nextCart.length} ítems). Recordá cobrar el envío de $${q.shippingCost.toLocaleString('es-AR')}.`);
+          if (pedidosEnabled && isRetailDispatchMode) {
+            setSendOrderToDispatch(true);
+            setDispatchType('DELIVERY');
+            setDispatchFee(String(q.shippingCost));
+            if (q.shippingNotes?.trim()) setDispatchAddress(q.shippingNotes.trim());
+          }
+          toast.info(`Presupuesto cargado (${nextCart.length} ítems) · Despacho activado con envío $${q.shippingCost.toLocaleString('es-AR')}.`);
         } else {
           toast.success(`Presupuesto cargado en el POS (${nextCart.length} ítem${nextCart.length !== 1 ? 's' : ''})`);
         }
@@ -2406,6 +2430,75 @@ export default function POSPage() {
                   <Plus className="w-3.5 h-3.5" />
                   Cliente
                 </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Toggle opcional Enviar a Pedidos / Despacho (solo Comercios e Híbridos con Pedidos/Tienda activo) */}
+        {!saleResult && pedidosEnabled && isRetailDispatchMode && !selectedTable && (isTabletMode || rightPanelTab === 'checkout') && (
+          <div className="flex-shrink-0 px-3.5 py-2 border-b border-gold/15 bg-navy/45 space-y-2">
+            <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-ivory leading-tight">Enviar a Pedidos / Despacho</p>
+                <p className="text-[10px] text-ivory/45 leading-tight mt-0.5">
+                  Activá solo si es para preparar, retirar después o despachar con envío
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={sendOrderToDispatch}
+                onChange={(e) => setSendOrderToDispatch(e.target.checked)}
+                className="w-4 h-4 accent-gold rounded shrink-0"
+              />
+            </label>
+
+            {sendOrderToDispatch && (
+              <div className="space-y-2 pt-1">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setDispatchType('TAKEAWAY')}
+                    className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                      dispatchType === 'TAKEAWAY'
+                        ? 'bg-gold/15 border-gold text-gold'
+                        : 'bg-navy border-ivory/15 text-ivory/60 hover:text-ivory'
+                    }`}
+                  >
+                    Retiro en local
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDispatchType('DELIVERY')}
+                    className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                      dispatchType === 'DELIVERY'
+                        ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                        : 'bg-navy border-ivory/15 text-ivory/60 hover:text-ivory'
+                    }`}
+                  >
+                    Envío a domicilio
+                  </button>
+                </div>
+
+                {dispatchType === 'DELIVERY' && (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <input
+                      value={dispatchAddress}
+                      onChange={(e) => setDispatchAddress(e.target.value)}
+                      placeholder="Dirección de entrega..."
+                      className="col-span-2 bg-navy border border-ivory/15 focus:border-sky-400 rounded-lg px-2.5 py-1.5 text-xs text-ivory placeholder:text-ivory/30 outline-none"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={dispatchFee}
+                      onChange={(e) => setDispatchFee(e.target.value)}
+                      placeholder="Envío $"
+                      className="bg-navy border border-ivory/15 focus:border-sky-400 rounded-lg px-2 py-1.5 text-xs tabular-nums text-ivory placeholder:text-ivory/30 outline-none"
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
