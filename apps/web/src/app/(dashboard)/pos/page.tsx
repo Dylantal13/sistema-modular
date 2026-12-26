@@ -1564,6 +1564,92 @@ export default function POSPage() {
     }
   }, [saleResult, cart.length, selectedTable?.activeSession]);
 
+  // Recibir presupuesto enviado desde /cotizaciones ("Enviar al POS")
+  useEffect(() => {
+    const consumePendingQuote = async () => {
+      let raw: string | null = null;
+      try {
+        raw = sessionStorage.getItem('sm_pos_pending_quote');
+        if (!raw) return;
+        sessionStorage.removeItem('sm_pos_pending_quote');
+      } catch {
+        return;
+      }
+
+      try {
+        const q = JSON.parse(raw) as {
+          quoteId: string;
+          clientName?: string;
+          clientPhone?: string | null;
+          discount?: number;
+          shippingCost?: number;
+          shippingNotes?: string;
+          notes?: string;
+          items: Array<{
+            productId: string;
+            name: string;
+            quantity: number;
+            unitPrice: number;
+            unit?: string;
+            stock?: number;
+          }>;
+        };
+        if (!Array.isArray(q.items) || q.items.length === 0) return;
+
+        const nextCart: CartItem[] = q.items.map((it) => {
+          const live = products.find((p) => p.id === it.productId);
+          return {
+            productId: it.productId,
+            name: live?.name ?? it.name,
+            price: Number(it.unitPrice) || Number(live?.price ?? 0),
+            retailPrice: Number(it.unitPrice) || Number(live?.price ?? 0),
+            qty: Math.max(1, Number(it.quantity) || 1),
+            unit: live?.unit ?? it.unit ?? 'u',
+            stock: live?.isService ? 9999 : (live?.stock ?? it.stock ?? 9999),
+          };
+        });
+
+        setCart(nextCart);
+        setSaleResult(null);
+        setDiscount(q.discount && q.discount > 0 ? String(q.discount) : '');
+        const noteParts = [
+          `Presupuesto #${q.quoteId.slice(-6).toUpperCase()}`,
+          q.shippingCost && q.shippingCost > 0
+            ? `Envío: $${q.shippingCost.toLocaleString('es-AR')}${q.shippingNotes ? ` (${q.shippingNotes})` : ''}`
+            : null,
+          q.notes?.trim() || null,
+        ].filter(Boolean);
+        setNotes(noteParts.join(' · '));
+        setRightPanelTab('checkout');
+        setShowCart(true);
+
+        // Intentar vincular cliente si existe por teléfono o nombre
+        const lookup = (q.clientPhone || q.clientName || '').trim();
+        if (clientTrackingEnabled && lookup) {
+          try {
+            const { data } = await api.get<PosSelectedClient[]>('/loyalty/clients/search', {
+              params: { q: lookup },
+            });
+            if (Array.isArray(data) && data.length > 0) {
+              setSelectedClient(data[0]);
+            }
+          } catch { /* noop */ }
+        }
+
+        if (q.shippingCost && q.shippingCost > 0) {
+          toast.info(`Presupuesto cargado (${nextCart.length} ítems). Recordá cobrar el envío de $${q.shippingCost.toLocaleString('es-AR')}.`);
+        } else {
+          toast.success(`Presupuesto cargado en el POS (${nextCart.length} ítem${nextCart.length !== 1 ? 's' : ''})`);
+        }
+      } catch { /* noop */ }
+    };
+
+    consumePendingQuote();
+    const onLoadEvent = () => { consumePendingQuote(); };
+    window.addEventListener('sm-load-quote-to-pos', onLoadEvent);
+    return () => window.removeEventListener('sm-load-quote-to-pos', onLoadEvent);
+  }, [products, clientTrackingEnabled]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;

@@ -44,6 +44,18 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `feat(presupuestos-proforma-pos-arca-whatsapp)` (12:15) — Rediseño completo y responsive de Presupuestos (envíos, PDF Proforma, WhatsApp, Enviar al POS) + WhatsApp en 1 clic en Facturación ARCA
+- **Presupuestos unificados y rediseñados (`cotizaciones/page.tsx`, `quotes.routes.ts`):**
+  - Unificada toda la terminología de *Cotizaciones* a **Presupuestos** (`+ Nuevo presupuesto`, `Sin presupuestos creados`, etc.).
+  - Selector de cliente guardado (`CustomSelect` buscable) que autocompleta nombre, teléfono, email y dirección de envío.
+  - Buscador rápido de inventario para sumar múltiples productos en 1 clic con contador claro (`Productos (N)`), cantidades y precios editables, **Costo y detalle de envío/flete** (`shippingCost`, `shippingNotes` persistidos sin migración destructiva), descuento y fecha de validez.
+  - Generador de **PDF / Proforma** (*Presupuesto — Documento no válido como factura*), envío rápido del resumen por **WhatsApp**, y diseño 100% responsive en mobile, tablet y escritorio.
+- **Presupuestos → Enviar directo al POS (`cotizaciones/page.tsx`, `pos/page.tsx`):**
+  - Botón **`Enviar al POS`** en cada presupuesto: marca el presupuesto como Aceptado, carga todos los ítems, precios, descuento, referencia de envío y cliente vinculado directamente en el carrito del POS (compatible con Keep-Alive SPA vía `sessionStorage` + evento `sm-load-quote-to-pos`).
+- **Facturación ARCA — Envío rápido por WhatsApp en 1 clic (`billing/page.tsx`):**
+  - Cuando una venta facturada está vinculada a un cliente con teléfono válido, muestra un botón verde **`WhatsApp`** directo (tanto en tarjetas mobile/tablet como en tabla desktop) que envía el PDF generado al instante sin abrir modales intermedios.
+- **Archivos:** `apps/api/src/routes/quotes.routes.ts`, `apps/web/src/app/(dashboard)/cotizaciones/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(compras-inventario-drafts-lightbox-theme)` (11:10) — Color del comercio en Compras, CustomSelect de proveedores, visor de fotos en Inventario y borradores automáticos
 - **Compras — Botones con el color configurado del comercio (`compras/page.tsx`):** `+ Nueva Compra`, `Siguiente: Productos →` y `Registrar compra` pasaron de índigo fijo (`ACTION_BTN.primary`) al color de acento configurable por el local (`bg-gold` / `--color-gold`).
 - **Compras — Selectores estilizados + acceso directo sin proveedores (`compras/page.tsx`):** reemplazados los `<select>` nativos (proveedor, comprobante, estado de pago, categoría, unidad y modo de prorrateo) por `CustomSelect`. Si el comercio todavía no tiene proveedores cargados, se muestra un botón directo para cargar el primero en vez de un desplegable vacío.

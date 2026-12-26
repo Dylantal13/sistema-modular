@@ -564,22 +564,23 @@ export default function BillingPage() {
     setAfipModal({ sale }); setAfipInvoiceType('AFIP_C'); setAfipRecipientName(''); setAfipRecipientDoc('');
   };
 
-  // ── Open WhatsApp send modal ────────────────────────────────────────────
+  // ── Open WhatsApp send modal / 1-click quick send ──────────────────────
+  const [waQuickSendingDocId, setWaQuickSendingDocId] = useState<string | null>(null);
+
   const openWaModal = (sale: Sale, doc: SaleDocument) => {
     setWaModal({ sale, doc });
     setWaPhone(sale.client?.phone ?? '');
   };
 
-  const handleSendWhatsAppDoc = async () => {
-    if (!waModal) return;
-    const cleanPhone = waPhone.trim();
+  const sendWhatsAppDocInternal = async (sale: Sale, doc: SaleDocument, rawPhone: string, fromModal: boolean) => {
+    const cleanPhone = rawPhone.trim();
     if (cleanPhone.replace(/\D/g, '').length < 6) {
       toast.error('Ingresá un número de WhatsApp válido');
       return;
     }
-    setWaSending(true);
+    if (fromModal) setWaSending(true);
+    else setWaQuickSendingDocId(doc.id);
     try {
-      const { sale, doc } = waModal;
       const cfg = resolveTicketSettings(tenant);
       const printable = buildPrintableInvoice(sale, doc, afipMeta);
       const pdfBlob = buildInvoicePdfBlob(printable, cfg);
@@ -617,25 +618,31 @@ export default function BillingPage() {
       );
 
       if (data.sent) {
-        toast.success(`${label} enviada en PDF por tu WhatsApp`);
-        setWaModal(null);
+        toast.success(`${label} enviada en PDF por WhatsApp${sale.client?.name ? ` a ${sale.client.name}` : ''}`);
+        if (fromModal) setWaModal(null);
       } else if (data.fallbackUrl) {
         window.open(data.fallbackUrl, '_blank', 'noopener,noreferrer');
         toast.info('Tu WhatsApp no está vinculado en Configuración: abrimos WhatsApp para enviarlo directo.');
-        setWaModal(null);
+        if (fromModal) setWaModal(null);
       }
     } catch (err: unknown) {
       const resp = (err as { response?: { data?: { error?: string; fallbackUrl?: string } } })?.response?.data;
       if (resp?.fallbackUrl) {
         window.open(resp.fallbackUrl, '_blank', 'noopener,noreferrer');
         toast.info('Abrimos WhatsApp directo para enviar el comprobante.');
-        setWaModal(null);
+        if (fromModal) setWaModal(null);
       } else {
         toast.error(resp?.error ?? 'No se pudo enviar el comprobante por WhatsApp');
       }
     } finally {
-      setWaSending(false);
+      if (fromModal) setWaSending(false);
+      else setWaQuickSendingDocId(null);
     }
+  };
+
+  const handleSendWhatsAppDoc = async () => {
+    if (!waModal) return;
+    await sendWhatsAppDocInternal(waModal.sale, waModal.doc, waPhone, true);
   };
 
   // ── Open doc modal (REMITO / MANUAL) ──────────────────────────────
@@ -938,14 +945,31 @@ export default function BillingPage() {
                                 )}
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => openWaModal(sale, doc)}
-                                  className="p-1.5 rounded-lg bg-emerald-500/12 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/25 transition-colors"
-                                  title="Enviar comprobante por WhatsApp"
-                                >
-                                  <MessageCircle className="w-3.5 h-3.5" />
-                                </button>
+                                {sale.client?.phone && sale.client.phone.replace(/\D/g, '').length >= 6 ? (
+                                  <button
+                                    type="button"
+                                    disabled={waQuickSendingDocId === doc.id}
+                                    onClick={() => sendWhatsAppDocInternal(sale, doc, sale.client!.phone!, false)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/18 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/40 text-[11px] font-bold transition-colors disabled:opacity-50"
+                                    title={`Enviar rápido por WhatsApp a ${sale.client.name} (${sale.client.phone})`}
+                                  >
+                                    {waQuickSendingDocId === doc.id ? (
+                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                    ) : (
+                                      <MessageCircle className="w-3 h-3" />
+                                    )}
+                                    WhatsApp
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => openWaModal(sale, doc)}
+                                    className="p-1.5 rounded-lg bg-emerald-500/12 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/25 transition-colors"
+                                    title="Enviar comprobante por WhatsApp"
+                                  >
+                                    <MessageCircle className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1125,14 +1149,31 @@ export default function BillingPage() {
                                   {isAfipDoc && doc.cae && (
                                     <span className="font-mono text-[10px] text-ivory/35">CAE:{doc.cae.slice(-6)}</span>
                                   )}
-                                  <button
-                                    type="button"
-                                    onClick={() => openWaModal(sale, doc)}
-                                    className="p-1 rounded-md text-emerald-400 hover:bg-emerald-500/15 transition-colors"
-                                    title="Enviar comprobante por WhatsApp"
-                                  >
-                                    <MessageCircle className="w-3.5 h-3.5" />
-                                  </button>
+                                  {sale.client?.phone && sale.client.phone.replace(/\D/g, '').length >= 6 ? (
+                                    <button
+                                      type="button"
+                                      disabled={waQuickSendingDocId === doc.id}
+                                      onClick={() => sendWhatsAppDocInternal(sale, doc, sale.client!.phone!, false)}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/18 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/40 text-[11px] font-bold transition-colors disabled:opacity-50"
+                                      title={`Enviar rápido por WhatsApp a ${sale.client.name} (${sale.client.phone})`}
+                                    >
+                                      {waQuickSendingDocId === doc.id ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : (
+                                        <MessageCircle className="w-3 h-3" />
+                                      )}
+                                      WhatsApp
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => openWaModal(sale, doc)}
+                                      className="p-1 rounded-md text-emerald-400 hover:bg-emerald-500/15 transition-colors"
+                                      title="Enviar comprobante por WhatsApp"
+                                    >
+                                      <MessageCircle className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => {
