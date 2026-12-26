@@ -11,7 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { compressImageFile } from '@/lib/image-compress';
 import { PRODUCT_UNIT_OPTIONS, formatStockWithUnit, type BaseWeightUnit } from '@/lib/weight-display';
-import { ACTION_BTN } from '@/lib/color-system';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface Supplier { id: string; name: string; }
 interface Category { id: string; name: string; }
@@ -72,6 +72,26 @@ interface Purchase {
   items: PurchaseItem[];
 }
 
+interface SavedPurchaseDraft {
+  savedAt: string;
+  purchaseTab: 'info' | 'items' | 'extras';
+  supplierId: string;
+  purchaseDate: string;
+  notes: string;
+  items: PurchaseItemDraft[];
+  updateCost: boolean;
+  extraCosts: string;
+  extraCostsNotes: string;
+  extraCostsSplitMode: 'PROPORTIONAL' | 'PER_UNIT';
+  invoiceType: 'FA' | 'FB' | 'FC' | 'REMITO';
+  invoiceNumber: string;
+  invoiceFileUrl: string;
+  invoiceFileName: string;
+  paymentStatus: 'PAID' | 'PARTIAL' | 'UNPAID';
+  paidAmount: string;
+  dueDate: string;
+}
+
 const fmt = (n: number | string) =>
   `$${Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -110,6 +130,100 @@ export default function ComprasPage() {
   const [saving,              setSaving]              = useState(false);
   const [formError,           setFormError]           = useState<string | null>(null);
   const [productSearch,       setProductSearch]       = useState('');
+
+  // ── Borrador automático al cerrar por accidente ──────────────────────────
+  const draftStorageKey = `sm_purchase_draft_${tenant?.id ?? 'default'}`;
+  const [savedDraft, setSavedDraft] = useState<SavedPurchaseDraft | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(draftStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SavedPurchaseDraft;
+        if (parsed && typeof parsed === 'object') setSavedDraft(parsed);
+      }
+    } catch { /* noop */ }
+  }, [draftStorageKey]);
+
+  const clearPurchaseDraft = useCallback(() => {
+    setSavedDraft(null);
+    try { localStorage.removeItem(draftStorageKey); } catch { /* noop */ }
+  }, [draftStorageKey]);
+
+  const hasDraftData = () =>
+    items.length > 0 ||
+    notes.trim().length > 0 ||
+    extraCosts.trim().length > 0 ||
+    extraCostsNotes.trim().length > 0 ||
+    invoiceNumber.trim().length > 0 ||
+    invoiceFileUrl.length > 0;
+
+  const closeModalWithAutoDraft = useCallback(() => {
+    if (hasDraftData()) {
+      const draft: SavedPurchaseDraft = {
+        savedAt: new Date().toISOString(),
+        purchaseTab,
+        supplierId,
+        purchaseDate,
+        notes,
+        items,
+        updateCost,
+        extraCosts,
+        extraCostsNotes,
+        extraCostsSplitMode,
+        invoiceType,
+        invoiceNumber,
+        invoiceFileUrl,
+        invoiceFileName,
+        paymentStatus,
+        paidAmount,
+        dueDate,
+      };
+      setSavedDraft(draft);
+      try { localStorage.setItem(draftStorageKey, JSON.stringify(draft)); } catch { /* noop */ }
+      toast.info('Orden guardada como borrador');
+    }
+    setModal(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    draftStorageKey, purchaseTab, supplierId, purchaseDate, notes, items,
+    updateCost, extraCosts, extraCostsNotes, extraCostsSplitMode,
+    invoiceType, invoiceNumber, invoiceFileUrl, invoiceFileName,
+    paymentStatus, paidAmount, dueDate,
+  ]);
+
+  useEffect(() => {
+    if (!modal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeModalWithAutoDraft();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modal, closeModalWithAutoDraft]);
+
+  const resumePurchaseDraft = () => {
+    if (!savedDraft) return;
+    setPurchaseTab(savedDraft.purchaseTab || 'info');
+    setSupplierId(savedDraft.supplierId || suppliers[0]?.id || '');
+    setShowNewSupplier(suppliers.length === 0);
+    setPurchaseDate(savedDraft.purchaseDate || todayIso());
+    setNotes(savedDraft.notes || '');
+    setItems(Array.isArray(savedDraft.items) ? savedDraft.items : []);
+    setUpdateCost(savedDraft.updateCost ?? true);
+    setExtraCosts(savedDraft.extraCosts || '');
+    setExtraCostsNotes(savedDraft.extraCostsNotes || '');
+    setExtraCostsSplitMode(savedDraft.extraCostsSplitMode === 'PER_UNIT' ? 'PER_UNIT' : 'PROPORTIONAL');
+    setInvoiceType(savedDraft.invoiceType || 'FA');
+    setInvoiceNumber(savedDraft.invoiceNumber || '');
+    setInvoiceFileUrl(savedDraft.invoiceFileUrl || '');
+    setInvoiceFileName(savedDraft.invoiceFileName || '');
+    setPaymentStatus(savedDraft.paymentStatus || 'PAID');
+    setPaidAmount(savedDraft.paidAmount || '');
+    setDueDate(savedDraft.dueDate || '');
+    setFormError(null);
+    setProductSearch('');
+    setModal(true);
+  };
 
   // ── Alta rápida de proveedor inline ──────────────────────────────────────
   const [showNewSupplier, setShowNewSupplier] = useState(false);
@@ -474,6 +588,7 @@ export default function ComprasPage() {
         dueDate: paymentStatus !== 'PAID' && dueDate ? dueDate : undefined,
       });
       setModal(false);
+      clearPurchaseDraft();
       toast.success('Compra registrada y stock/costos actualizados en Inventario');
       load();
     } catch (err: unknown) {
@@ -522,11 +637,51 @@ export default function ComprasPage() {
         <button
           type="button"
           onClick={openModal}
-          className={`flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-xl transition-colors ${ACTION_BTN.primary}`}
+          className="flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy transition-colors shadow-sm"
         >
           <Plus className="w-4 h-4" /> Nueva Compra
         </button>
       </div>
+
+      {/* ── Borrador pendiente (si se cerró la orden sin terminar) ── */}
+      {savedDraft && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/35">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold uppercase tracking-wider text-amber-300 shrink-0">
+              Borrador
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-ivory truncate">
+                Orden de compra sin terminar
+                {savedDraft.supplierId && suppliers.find((s) => s.id === savedDraft.supplierId)
+                  ? ` · ${suppliers.find((s) => s.id === savedDraft.supplierId)?.name}`
+                  : ''}
+              </p>
+              <p className="text-[11px] text-ivory/55 truncate">
+                {savedDraft.items.length} producto{savedDraft.items.length !== 1 ? 's' : ''}
+                {savedDraft.invoiceNumber ? ` · Comp. ${savedDraft.invoiceNumber}` : ''}
+                {' · '}Guardado automáticamente al cerrar
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={resumePurchaseDraft}
+              className="px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
+            >
+              Continuar borrador
+            </button>
+            <button
+              type="button"
+              onClick={clearPurchaseDraft}
+              className="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-red-500/15 border border-ivory/15 hover:border-red-500/35 text-xs font-semibold text-ivory/65 hover:text-red-300 transition-colors"
+            >
+              Descartar
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── List ── */}
       <div className="flex-1 overflow-y-auto space-y-2.5">
@@ -703,8 +858,14 @@ export default function ComprasPage() {
 
       {/* ── New purchase modal ── */}
       {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm">
-          <div className="bg-navy border border-ivory/15 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[93vh] flex flex-col overflow-hidden">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm"
+          onClick={closeModalWithAutoDraft}
+        >
+          <div
+            className="bg-navy border border-ivory/15 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[93vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
             {/* Modal Header + 3 Pestañas */}
             <div className="px-5 pt-4 pb-3 border-b border-ivory/10 space-y-3">
               <div className="flex items-center justify-between gap-3">
@@ -716,7 +877,7 @@ export default function ComprasPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setModal(false)}
+                  onClick={closeModalWithAutoDraft}
                   className="p-1.5 text-ivory/40 hover:text-ivory hover:bg-white/5 rounded-xl"
                 >
                   <X className="w-4 h-4" />
@@ -752,22 +913,36 @@ export default function ComprasPage() {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-[11px] font-medium text-ivory/55">Proveedor *</label>
+                    {suppliers.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowNewSupplier((v) => !v)}
+                        className="text-[11px] font-semibold text-gold hover:underline"
+                      >
+                        {showNewSupplier ? 'Cerrar' : '+ Nuevo'}
+                      </button>
+                    )}
+                  </div>
+                  {suppliers.length === 0 ? (
                     <button
                       type="button"
-                      onClick={() => setShowNewSupplier((v) => !v)}
-                      className="text-[11px] font-semibold text-gold hover:underline"
+                      onClick={() => setShowNewSupplier(true)}
+                      className="w-full inline-flex items-center justify-center gap-1.5 bg-gold/15 hover:bg-gold/25 border border-gold/45 text-gold text-xs font-bold rounded-xl px-3 py-2.5 transition-colors"
                     >
-                      {showNewSupplier ? 'Cerrar' : '+ Nuevo'}
+                      <Plus className="w-3.5 h-3.5" />
+                      {showNewSupplier ? 'Completá los datos abajo ↓' : 'Cargar primer proveedor'}
                     </button>
-                  </div>
-                  <select
-                    value={supplierId}
-                    onChange={(e) => setSupplierId(e.target.value)}
-                    className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2.5 outline-none"
-                  >
-                    {suppliers.length === 0 && <option value="">Sin proveedores cargados</option>}
-                    {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
+                  ) : (
+                    <CustomSelect
+                      value={supplierId}
+                      onChange={setSupplierId}
+                      searchable={suppliers.length > 5}
+                      searchPlaceholder="Buscar proveedor..."
+                      placeholder="Elegí un proveedor..."
+                      options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
+                      buttonClassName="!py-2.5 !text-xs !rounded-xl"
+                    />
+                  )}
                 </div>
 
                 <div>
@@ -853,16 +1028,17 @@ export default function ComprasPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   <div>
                     <label className="block text-[10px] text-ivory/50 mb-1">Comprobante</label>
-                    <select
+                    <CustomSelect
                       value={invoiceType}
-                      onChange={(e) => setInvoiceType(e.target.value as 'FA' | 'FB' | 'FC' | 'REMITO')}
-                      className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                    >
-                      <option value="FA">Factura A</option>
-                      <option value="FB">Factura B</option>
-                      <option value="FC">Factura C</option>
-                      <option value="REMITO">Remito</option>
-                    </select>
+                      onChange={(val) => setInvoiceType(val as 'FA' | 'FB' | 'FC' | 'REMITO')}
+                      options={[
+                        { value: 'FA', label: 'Factura A' },
+                        { value: 'FB', label: 'Factura B' },
+                        { value: 'FC', label: 'Factura C' },
+                        { value: 'REMITO', label: 'Remito' },
+                      ]}
+                      buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg"
+                    />
                   </div>
                   <div>
                     <label className="block text-[10px] text-ivory/50 mb-1">N° Comprobante</label>
@@ -875,15 +1051,16 @@ export default function ComprasPage() {
                   </div>
                   <div>
                     <label className="block text-[10px] text-ivory/50 mb-1">Estado de pago</label>
-                    <select
+                    <CustomSelect
                       value={paymentStatus}
-                      onChange={(e) => setPaymentStatus(e.target.value as 'PAID' | 'PARTIAL' | 'UNPAID')}
-                      className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                    >
-                      <option value="PAID">Pagada</option>
-                      <option value="PARTIAL">Pago parcial</option>
-                      <option value="UNPAID">Cuenta corriente</option>
-                    </select>
+                      onChange={(val) => setPaymentStatus(val as 'PAID' | 'PARTIAL' | 'UNPAID')}
+                      options={[
+                        { value: 'PAID', label: 'Pagada' },
+                        { value: 'PARTIAL', label: 'Pago parcial' },
+                        { value: 'UNPAID', label: 'Cuenta corriente' },
+                      ]}
+                      buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg"
+                    />
                   </div>
                   {paymentStatus === 'PARTIAL' ? (
                     <div>
@@ -1047,16 +1224,15 @@ export default function ComprasPage() {
                                   placeholder="Nombre del producto nuevo *"
                                   className="sm:col-span-2 bg-navy-light border border-gold/30 focus:border-gold text-ivory placeholder-ivory/30 text-xs font-medium rounded-lg px-2.5 py-1.5 outline-none"
                                 />
-                                <select
+                                <CustomSelect
                                   value={it.categoryId}
-                                  onChange={(e) => updateItemField(idx, 'categoryId', e.target.value)}
-                                  className="bg-navy-light border border-ivory/15 text-ivory text-xs rounded-lg px-2 py-1.5 outline-none"
-                                >
-                                  <option value="">Sin categoría</option>
-                                  {categories.map((cat) => (
-                                    <option key={cat.id} value={cat.id}>{cat.name}</option>
-                                  ))}
-                                </select>
+                                  onChange={(val) => updateItemField(idx, 'categoryId', val)}
+                                  options={[
+                                    { value: '', label: 'Sin categoría' },
+                                    ...categories.map((cat) => ({ value: cat.id, label: cat.name })),
+                                  ]}
+                                  buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg"
+                                />
                               </div>
                             ) : (
                               <div className="flex items-center gap-2 flex-wrap">
@@ -1086,15 +1262,15 @@ export default function ComprasPage() {
                           {scaleEnabled && (
                             <div>
                               <label className="block text-[10px] text-ivory/45 mb-0.5">Unidad</label>
-                              <select
+                              <CustomSelect
                                 value={it.unit}
-                                onChange={(e) => updateItemField(idx, 'unit', e.target.value as BaseWeightUnit)}
-                                className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
-                              >
-                                {PRODUCT_UNIT_OPTIONS.map((opt) => (
-                                  <option key={opt.value} value={opt.value}>{opt.shortLabel}</option>
-                                ))}
-                              </select>
+                                onChange={(val) => updateItemField(idx, 'unit', val as BaseWeightUnit)}
+                                options={PRODUCT_UNIT_OPTIONS.map((opt) => ({
+                                  value: opt.value,
+                                  label: opt.shortLabel,
+                                }))}
+                                buttonClassName="!py-1.5 !px-2 !text-xs !rounded-lg"
+                              />
                             </div>
                           )}
 
@@ -1217,14 +1393,15 @@ export default function ComprasPage() {
                   </div>
                   <div>
                     <label className="block text-[10px] text-ivory/50 mb-1">Cómo prorratear</label>
-                    <select
+                    <CustomSelect
                       value={extraCostsSplitMode}
-                      onChange={(e) => setExtraCostsSplitMode(e.target.value as 'PROPORTIONAL' | 'PER_UNIT')}
-                      className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                    >
-                      <option value="PROPORTIONAL">Proporcional al monto</option>
-                      <option value="PER_UNIT">Por cantidad / unidad</option>
-                    </select>
+                      onChange={(val) => setExtraCostsSplitMode(val as 'PROPORTIONAL' | 'PER_UNIT')}
+                      options={[
+                        { value: 'PROPORTIONAL', label: 'Proporcional al monto' },
+                        { value: 'PER_UNIT', label: 'Por cantidad / unidad' },
+                      ]}
+                      buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg"
+                    />
                   </div>
                 </div>
               </div>
@@ -1274,7 +1451,7 @@ export default function ComprasPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setModal(false)}
+                  onClick={closeModalWithAutoDraft}
                   className="px-4 py-2 text-xs font-medium text-ivory/65 hover:text-ivory bg-white/5 hover:bg-white/10 border border-ivory/15 rounded-xl transition-colors"
                 >
                   Cancelar
@@ -1283,7 +1460,7 @@ export default function ComprasPage() {
                   <button
                     type="button"
                     onClick={() => setPurchaseTab('items')}
-                    className={`inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold rounded-xl transition-colors ${ACTION_BTN.primary}`}
+                    className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold rounded-xl bg-gold hover:bg-gold-light text-navy transition-colors"
                   >
                     Siguiente: Productos →
                   </button>
@@ -1292,7 +1469,7 @@ export default function ComprasPage() {
                     type="button"
                     onClick={handleSubmit}
                     disabled={saving || items.length === 0}
-                    className={`inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold rounded-xl transition-colors disabled:opacity-45 ${ACTION_BTN.primary}`}
+                    className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold rounded-xl bg-gold hover:bg-gold-light text-navy transition-colors disabled:opacity-45"
                   >
                     <Check className="w-4 h-4" />
                     {saving ? 'Guardando...' : 'Registrar compra'}

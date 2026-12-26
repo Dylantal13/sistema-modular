@@ -1,6 +1,6 @@
 'use client';
 
-import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, ChevronDown, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check, Crop, Layers, Link2, Scale, FileSpreadsheet, SlidersHorizontal } from 'lucide-react';
+import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, ChevronDown, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check, Crop, Layers, Link2, Scale, FileSpreadsheet, SlidersHorizontal, Eye, ArrowLeft } from 'lucide-react';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
@@ -218,10 +218,72 @@ export default function InventoryPage() {
   };
   const [priceLists, setPriceLists] = useState<PriceListItem[]>([]);
   const [suppliers,  setSuppliers]  = useState<SupplierOption[]>([]);
+  const [photoPreview, setPhotoPreview] = useState<{ url: string; name: string } | null>(null);
+
+  // ── Borrador automático de producto nuevo (solo local, no visible en tienda/POS) ──
+  const productDraftKey = `sm_product_draft_${tenant?.id ?? 'default'}`;
+  const [productDraft, setProductDraft] = useState<{ savedAt: string; form: typeof EMPTY_FORM } | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(productDraftKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { savedAt: string; form: typeof EMPTY_FORM };
+        if (parsed?.form) setProductDraft(parsed);
+      }
+    } catch { /* noop */ }
+  }, [productDraftKey]);
+
+  const clearProductDraft = useCallback(() => {
+    setProductDraft(null);
+    try { localStorage.removeItem(productDraftKey); } catch { /* noop */ }
+  }, [productDraftKey]);
+
+  useEffect(() => {
+    if (!photoPreview) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPhotoPreview(null);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [photoPreview]);
   const [editTarget, setEditTarget] = useState<Product | null>(null);
   const [form,       setForm]       = useState(EMPTY_FORM);
   const [cropSrc,    setCropSrc]    = useState<string | null>(null);
   const [saving,     setSaving]     = useState(false);
+
+  const closeProductModalWithAutoDraft = useCallback(() => {
+    if (!editTarget) {
+      const hasAnyData = Boolean(
+        form.name.trim() ||
+        form.sku.trim() ||
+        form.barcode.trim() ||
+        form.imageUrl.trim() ||
+        form.price.trim() ||
+        form.costPrice.trim() ||
+        form.description.trim(),
+      );
+      if (hasAnyData) {
+        const draft = { savedAt: new Date().toISOString(), form };
+        setProductDraft(draft);
+        try { localStorage.setItem(productDraftKey, JSON.stringify(draft)); } catch { /* noop */ }
+        toast.info('Producto guardado como borrador (no visible en tienda ni POS hasta completarlo)');
+      }
+    }
+    setModalOpen(false);
+    setScaleNotice(null);
+    setAutoFocusName(false);
+  }, [editTarget, form, productDraftKey]);
+
+  const resumeProductDraft = () => {
+    if (!productDraft) return;
+    setEditTarget(null);
+    setForm({ ...EMPTY_FORM, ...productDraft.form });
+    setFormError(null);
+    setScaleNotice(null);
+    setAutoFocusName(true);
+    setModalOpen(true);
+  };
 
   // ── Soporte a full para balanzas (Web Serial + USB HID / EAN-13) ──────
   const containerRef = useRef<HTMLDivElement>(null);
@@ -766,6 +828,7 @@ export default function InventoryPage() {
         });
       } else {
         await api.post('/products', payload);
+        clearProductDraft();
         toast.success('Producto creado');
       }
       setModalOpen(false);
@@ -1367,6 +1430,54 @@ tr:nth-child(even) td{background:#fafafa}
         </div>
       </div>
 
+      {/* Borrador de producto nuevo (solo visible en Inventario, nunca en POS/Tienda) */}
+      {productDraft && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/35">
+          <div className="flex items-center gap-3 min-w-0">
+            {productDraft.form.imageUrl ? (
+              <img
+                src={productDraft.form.imageUrl}
+                alt={productDraft.form.name || 'Borrador'}
+                className="w-11 h-11 rounded-xl object-cover border border-amber-500/40 shrink-0"
+              />
+            ) : (
+              <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                <Package className="w-5 h-5 text-amber-300" />
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                  Borrador
+                </span>
+                <p className="text-xs font-bold text-ivory truncate">
+                  {productDraft.form.name.trim() || 'Producto sin nombre'}
+                </p>
+              </div>
+              <p className="text-[11px] text-ivory/55 truncate mt-0.5">
+                No publicado en Tienda Online ni POS hasta completar los campos obligatorios y guardar.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={resumeProductDraft}
+              className="px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
+            >
+              Completar borrador
+            </button>
+            <button
+              type="button"
+              onClick={clearProductDraft}
+              className="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-red-500/15 border border-ivory/15 hover:border-red-500/35 text-xs font-semibold text-ivory/65 hover:text-red-300 transition-colors"
+            >
+              Descartar
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Table */}
       <div data-tour="inventory-table" className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
         {isLoading ? (
@@ -1390,16 +1501,37 @@ tr:nth-child(even) td{background:#fafafa}
               {products.map((p) => (
                 <tr key={p.id} className="hover:bg-white/3 transition-colors group">
                   <td className="px-4 py-3.5 font-mono text-xs text-ivory/40 whitespace-nowrap">{p.sku ?? '—'}</td>
-                  <td className="px-4 py-3.5 min-w-[200px]">
-                    <div className="flex items-center gap-2.5">
-                      <MediaThumbnail
-                        src={p.imageUrl}
-                        alt={p.name}
-                        kind="product"
-                        aspect="4/3"
-                        className="w-12 rounded-lg flex-shrink-0"
-                        iconClassName="w-4 h-4"
-                      />
+                  <td className="px-4 py-3.5 min-w-[220px]">
+                    <div className="flex items-center gap-3">
+                      {p.imageUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => setPhotoPreview({ url: p.imageUrl!, name: p.name })}
+                          title="Ver foto en grande"
+                          className="relative group/img shrink-0 rounded-xl overflow-hidden focus:outline-none focus:ring-2 focus:ring-gold"
+                        >
+                          <MediaThumbnail
+                            src={p.imageUrl}
+                            alt={p.name}
+                            kind="product"
+                            aspect="4/3"
+                            className="w-16 rounded-xl flex-shrink-0"
+                            iconClassName="w-5 h-5"
+                          />
+                          <span className="absolute inset-0 bg-black/50 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center">
+                            <Eye className="w-4 h-4 text-white" />
+                          </span>
+                        </button>
+                      ) : (
+                        <MediaThumbnail
+                          src={p.imageUrl}
+                          alt={p.name}
+                          kind="product"
+                          aspect="4/3"
+                          className="w-16 rounded-xl flex-shrink-0"
+                          iconClassName="w-5 h-5"
+                        />
+                      )}
                       <span className="font-semibold text-ivory leading-snug">{p.name}</span>
                     </div>
                   </td>
@@ -1469,24 +1601,36 @@ tr:nth-child(even) td{background:#fafafa}
                     )}
                   </td>
                   <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                    {isAdmin && (
-                      <div className="inline-flex items-center justify-end gap-1.5">
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      {p.imageUrl && (
                         <button
-                          onClick={() => openEdit(p)}
-                          title="Editar producto"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 hover:border-gold/30 transition-colors"
+                          type="button"
+                          onClick={() => setPhotoPreview({ url: p.imageUrl!, name: p.name })}
+                          title="Ver foto en grande"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 hover:border-gold/30 transition-colors"
                         >
-                          <Pencil className="w-3.5 h-3.5" /> Editar
+                          <Eye className="w-3.5 h-3.5" /> Foto
                         </button>
-                        <button
-                          onClick={() => setDeleteTarget(p)}
-                          title="Eliminar producto"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-400/80 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> Eliminar
-                        </button>
-                      </div>
-                    )}
+                      )}
+                      {isAdmin && (
+                        <>
+                          <button
+                            onClick={() => openEdit(p)}
+                            title="Editar producto"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 hover:border-gold/30 transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" /> Editar
+                          </button>
+                          <button
+                            onClick={() => setDeleteTarget(p)}
+                            title="Eliminar producto"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-400/80 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Eliminar
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -1581,7 +1725,7 @@ tr:nth-child(even) td{background:#fafafa}
           onOpenPriceLists={() => setPriceListsModalOpen(true)}
           onDelete={editTarget ? () => setDeleteTarget(editTarget) : undefined}
           onSave={handleSave}
-          onClose={() => { setModalOpen(false); setScaleNotice(null); setAutoFocusName(false); }}
+          onClose={closeProductModalWithAutoDraft}
           saving={saving}
           formError={formError}
           scaleNotice={scaleEnabled ? scaleNotice : null}
@@ -1596,6 +1740,46 @@ tr:nth-child(even) td{background:#fafafa}
           onClose={() => setPriceListsModalOpen(false)}
           onChanged={(next) => setPriceLists(next)}
         />
+      )}
+
+      {/* Visor rápido de foto de producto (lightbox con flecha para cerrar rápido) */}
+      {photoPreview && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          onClick={() => setPhotoPreview(null)}
+        >
+          <div
+            className="relative max-w-3xl w-full flex flex-col items-center gap-3 animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-navy/90 border border-ivory/15 shadow-lg">
+              <button
+                type="button"
+                onClick={() => setPhotoPreview(null)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-gold hover:text-navy text-xs font-bold text-ivory transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Volver
+              </button>
+              <p className="text-sm font-bold text-ivory truncate text-center flex-1">
+                {photoPreview.name}
+              </p>
+              <button
+                type="button"
+                onClick={() => setPhotoPreview(null)}
+                aria-label="Cerrar foto"
+                className="p-1.5 rounded-xl text-ivory/60 hover:text-ivory hover:bg-white/10 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img
+              src={photoPreview.url}
+              alt={photoPreview.name}
+              className="max-h-[78vh] max-w-full object-contain rounded-2xl border border-ivory/15 shadow-2xl bg-navy"
+            />
+          </div>
+        </div>
       )}
 
       {/* ── Confirmación de eliminación de producto (#02) ─────────────── */}

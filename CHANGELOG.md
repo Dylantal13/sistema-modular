@@ -44,6 +44,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `feat(compras-inventario-drafts-lightbox-theme)` (11:10) — Color del comercio en Compras, CustomSelect de proveedores, visor de fotos en Inventario y borradores automáticos
+- **Compras — Botones con el color configurado del comercio (`compras/page.tsx`):** `+ Nueva Compra`, `Siguiente: Productos →` y `Registrar compra` pasaron de índigo fijo (`ACTION_BTN.primary`) al color de acento configurable por el local (`bg-gold` / `--color-gold`).
+- **Compras — Selectores estilizados + acceso directo sin proveedores (`compras/page.tsx`):** reemplazados los `<select>` nativos (proveedor, comprobante, estado de pago, categoría, unidad y modo de prorrateo) por `CustomSelect`. Si el comercio todavía no tiene proveedores cargados, se muestra un botón directo para cargar el primero en vez de un desplegable vacío.
+- **Inventario — Miniaturas más grandes + visor rápido de foto (`inventory/page.tsx`):** miniaturas ampliadas (`w-16`), botón **`Foto`** en cada producto con imagen y clic directo sobre la miniatura para abrir un lightbox con fondo difuminado, botón **`← Volver`** / `×` y cierre por `Esc` o clic afuera.
+- **Borradores automáticos al cerrar por accidente (`compras/page.tsx`, `inventory/page.tsx`):** tanto en *Nueva Orden de Compra* como en *Nuevo Producto*, cerrar el modal con datos cargados guarda automáticamente un **borrador local** por comercio con banner de **`Continuar borrador` / `Completar borrador`** y **`Descartar`**. Los borradores de productos nunca aparecen en POS, Tienda Online ni Carta QR hasta completar los campos obligatorios y guardar.
+- **Archivos:** `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(ux-batch-landing-inventory-suppliers-purchases-clients-returns)` (10:51) — 6 mejoras operativas y de interfaz en Landing, Inventario, Proveedores, Compras, Clientes/POS y Devoluciones
 - **Landing — Capturas en un viewport (`ScreenshotsShowcase.tsx`):** se redujo el contenedor a `max-w-4xl`, se acotó la altura de la captura principal en escritorio (`sm:max-h-[56vh]`) y se compactaron márgenes/miniaturas para evitar scroll innecesario.
 - **Inventario — Planilla de costos en Excel y PDF (`inventory/page.tsx`):** agregado generador PDF (`handleDownloadCostSheetPdf`) y botones lado a lado **Excel (.xlsx)** y **PDF** dentro del menú *Importar / Exportar* para planilla de costos.
