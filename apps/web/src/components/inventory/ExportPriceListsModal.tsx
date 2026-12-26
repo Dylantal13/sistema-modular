@@ -500,7 +500,7 @@ tr:nth-child(even) td{background:#fafafa}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-gold flex items-center gap-1.5">
                       <Layers className="w-3.5 h-3.5" />
-                      Listas guardadas del comercio (actualización dinámica)
+                      Listas guardadas del comercio
                     </span>
                     <span className="text-[10px] text-ivory/45">Tocá para incluir o quitar de la exportación</span>
                   </div>

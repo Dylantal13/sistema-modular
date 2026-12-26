@@ -44,6 +44,16 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `feat(rutas-preventa-bloques-vk-mobile)` (14:25) — Rutas en bloques (Entregas / Preventa / A cobrar), Preventa inline, validación de direcciones, sin estrellitas y teclado propio en Android/iOS
+- **Teclado virtual sin bug visual y reemplazo en Android/iOS (`VirtualKeyboard.tsx`):** eliminado el botoncito flotante superpuesto dentro de los inputs; en dispositivos Android (`inputmode="none"`) e iOS (`readOnly` al enfocar) se reemplaza directamente el teclado nativo por nuestro teclado propio (numérico estricto en números, QWERTY en texto, con toggle opcional *Teclado propio: ON/OFF*).
+- **Rutas en bloques claros + Preventa real inline (`rutas/page.tsx`, `routes.routes.ts`):**
+  - 3 bloques de resumen en la cabecera (**Entregas**, **Preventa / Visitas** y **A cobrar en ruta**) + pestañas para filtrar el recorrido por bloque.
+  - Modal **Preventa** dentro de la propia ruta (`POST /api/routes/:id/stops/:stopId/presale`): precarga cliente, dirección y lista de precios de la ruta, permite armar el pedido con productos de inventario y **Crear Pedido** directo en `/pedidos` (marcando la parada Visitada) o **Cobrar ahora en POS**.
+  - Validación obligatoria de direcciones reales antes de optimizar (en UI y API), botón inline **Cargar / Editar dirección** en cada parada (sincronizado con la ficha del Cliente) y prompt de dirección al agregar clientes sin domicilio.
+  - Reemplazado el ícono de estrellitas (`Sparkles`) de *Optimizar ruta* por `Compass`.
+- **Listas de precios y proveedores sin desplegables vacíos (`rutas/page.tsx`, `ProductFormModal.tsx`, `ExportPriceListsModal.tsx`):** retirada la palabra *(dinámica)* y agregados accesos directos **`+ Crear lista de precios`**, **`+ Cargar empleado`** y **`+ Cargar primer proveedor`** cuando aún no hay registros cargados.
+- **Archivos:** `apps/web/src/components/ui/VirtualKeyboard.tsx`, `apps/api/src/routes/routes.routes.ts`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/components/inventory/ExportPriceListsModal.tsx`, `CHANGELOG.md`.
+
 ### `fix(routes-plan-auth-settings-pricing)` (13:26) — Habilitar `hasRoutes` en `/auth/me`, Configuración de módulos y Plan Personalizado sumando exactamente \$80.000
 - **Desbloqueo en Plan Pro (`auth.routes.ts`, `platform.routes.ts`):** agregado `hasRoutes: true` en los `select` de `subscription` de `/login`, `/pin-login`, `/me`, demo seed y gestión de planes de Superadmin (antes quedaba `undefined` en el cliente aunque el comercio tuviera Plan Pro).
 - **Módulos activables/desactivables en Configuración (`settings/page.tsx`):** agregado **Rutas de Reparto y Preventa** (`hasRoutes`) en *Operación / Ventas* para que cada comercio pueda encenderlo o apagarlo desde Configuración.

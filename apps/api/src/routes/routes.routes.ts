@@ -536,6 +536,18 @@ router.post('/:id/optimize', async (req: Request, res: Response) => {
       return;
     }
 
+    // Validar que todas las paradas tengan dirección real antes de optimizar
+    const missingAddressStops = route.stops.filter(
+      (s) => !s.address || s.address.trim().length < 5 || /^sin direcci/i.test(s.address.trim()),
+    );
+    if (missingAddressStops.length > 0) {
+      res.status(400).json({
+        error: `Cargá la dirección de: ${missingAddressStops.map((s) => s.label).join(', ')} antes de optimizar la ruta.`,
+        missingStopIds: missingAddressStops.map((s) => s.id),
+      });
+      return;
+    }
+
     const body = z.object({
       originLat: z.number().optional(),
       originLng: z.number().optional(),
@@ -609,6 +621,93 @@ router.post('/:id/optimize', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('[POST /api/routes/:id/optimize]', err);
     res.status(500).json({ error: 'No se pudo optimizar la ruta' });
+  }
+});
+
+// POST /api/routes/:id/stops/:stopId/presale — Tomar pedido de preventa directo desde la parada
+router.post('/:id/stops/:stopId/presale', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const stop = await prisma.deliveryRouteStop.findFirst({
+      where: { id: req.params.stopId, routeId: req.params.id, tenantId },
+    });
+    if (!stop) { res.status(404).json({ error: 'Parada no encontrada' }); return; }
+
+    const parsed = z.object({
+      items: z.array(z.object({
+        productId: z.string().cuid(),
+        quantity: z.number().int().positive(),
+        unitPrice: z.number().nonnegative(),
+      })).min(1),
+      notes: z.string().trim().max(400).optional(),
+    }).parse(req.body);
+
+    const productIds = parsed.items.map((i) => i.productId);
+    const dbProducts = await prisma.product.findMany({
+      where: { id: { in: productIds }, tenantId, deletedAt: null },
+      select: { id: true, name: true },
+    });
+    const prodMap = new Map(dbProducts.map((p) => [p.id, p.name]));
+
+    const orderItemsJson = parsed.items.map((it) => ({
+      productId: it.productId,
+      name: prodMap.get(it.productId) ?? 'Producto',
+      quantity: it.quantity,
+      unitPrice: it.unitPrice,
+      subtotal: Math.round(it.quantity * it.unitPrice * 100) / 100,
+    }));
+    const total = orderItemsJson.reduce((acc, it) => acc + it.subtotal, 0);
+
+    const { order, updatedStop } = await prisma.$transaction(async (tx) => {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      const lastOrder = await tx.menuOrder.findFirst({
+        where: { tenantId, createdAt: { gte: startOfDay } },
+        orderBy: { orderNumber: 'desc' },
+        select: { orderNumber: true },
+      });
+      const nextNum = (lastOrder?.orderNumber ?? 0) + 1;
+
+      const createdOrder = await tx.menuOrder.create({
+        data: {
+          tenantId,
+          orderNumber: nextNum,
+          orderType: 'DELIVERY',
+          customerName: stop.label,
+          customerPhone: stop.phone || null,
+          deliveryAddress: /^sin direcci/i.test(stop.address.trim()) ? null : stop.address,
+          clientId: stop.clientId || null,
+          status: 'PENDING',
+          items: orderItemsJson,
+          total,
+          notes: parsed.notes ? `Preventa en ruta · ${parsed.notes}` : 'Preventa tomada en ruta',
+        },
+        select: { id: true, orderNumber: true, total: true },
+      });
+
+      const presaleSummary = `Pedido #${String(createdOrder.orderNumber).padStart(3, '0')} ($${Math.round(total).toLocaleString('es-AR')})`;
+      const nextNotes = stop.notes ? `${stop.notes} · ${presaleSummary}` : presaleSummary;
+
+      const nextStop = await tx.deliveryRouteStop.update({
+        where: { id: stop.id },
+        data: {
+          status: 'COMPLETED',
+          completedAt: new Date(),
+          orderId: createdOrder.id,
+          amountToCollect: total,
+          notes: nextNotes,
+        },
+      });
+
+      return { order: createdOrder, updatedStop: nextStop };
+    });
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: order.id, actorId: userId });
+    res.status(201).json({ order, stop: updatedStop });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos de preventa inválidos' }); return; }
+    console.error('[POST /api/routes/:id/stops/:stopId/presale]', err);
+    res.status(500).json({ error: 'No se pudo registrar el pedido de preventa' });
   }
 });
 

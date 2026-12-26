@@ -92,11 +92,21 @@ const QWERTY_ROWS = [
   ['z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '-'],
 ];
 
-const BLOCK_ANDROID_TEXT_KEY = 'sm_vk_block_android_text_v1';
+const BLOCK_MOBILE_NATIVE_KEY = 'sm_vk_block_mobile_native_v2';
 
 function isAndroidDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
   return /android/i.test(navigator.userAgent);
+}
+
+function isIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function isMobileTouchDevice(): boolean {
+  return isAndroidDevice() || isIosDevice();
 }
 
 export default function VirtualKeyboard() {
@@ -111,13 +121,14 @@ export default function VirtualKeyboard() {
   const [portalTarget, setPortalTarget] = useState<Element | null>(null);
   const [panelPos, setPanelPos] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [blockAndroidText, setBlockAndroidText] = useState(false);
+  const [blockAndroidText, setBlockAndroidText] = useState(true);
 
   const activeElRef = useRef<EditableEl | null>(null);
   const pendingDecimalRef = useRef(false);
-  const blockAndroidTextRef = useRef(false);
+  const blockAndroidTextRef = useRef(true);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const savedInputModeRef = useRef<WeakMap<EditableEl, string | null>>(new WeakMap());
+  const savedReadOnlyRef = useRef<WeakMap<EditableEl, boolean>>(new WeakMap());
   const dragStateRef = useRef<{ startX: number; startY: number; origX: number; origY: number; width: number; height: number } | null>(null);
 
   const clampPanelPos = useCallback((x: number, y: number, width: number, height: number) => {
@@ -221,19 +232,33 @@ export default function VirtualKeyboard() {
     setBlockAndroidText((prev) => {
       const next = !prev;
       blockAndroidTextRef.current = next;
-      try { localStorage.setItem(BLOCK_ANDROID_TEXT_KEY, next ? '1' : '0'); } catch {}
-      // Aplicar inmediatamente sobre el campo activo si es de texto en Android
+      try { localStorage.setItem(BLOCK_MOBILE_NATIVE_KEY, next ? '1' : '0'); } catch {}
       const el = activeElRef.current;
-      if (el && isAndroidDevice() && detectMode(el) === 'text') {
+      if (el && isMobileTouchDevice()) {
         if (next) {
-          if (!savedInputModeRef.current.has(el)) {
-            savedInputModeRef.current.set(el, el.getAttribute('inputmode'));
+          if (isIosDevice()) {
+            if (!savedReadOnlyRef.current.has(el)) savedReadOnlyRef.current.set(el, el.readOnly);
+            el.readOnly = true;
+          } else {
+            if (!savedInputModeRef.current.has(el)) {
+              const origIm = el.getAttribute('inputmode');
+              savedInputModeRef.current.set(el, origIm);
+              if (origIm) el.setAttribute('data-vk-orig-inputmode', origIm);
+            }
+            el.setAttribute('inputmode', 'none');
           }
-          el.setAttribute('inputmode', 'none');
-        } else if (savedInputModeRef.current.has(el)) {
-          const orig = savedInputModeRef.current.get(el);
-          if (orig === null || orig === undefined) el.removeAttribute('inputmode');
-          else el.setAttribute('inputmode', orig);
+        } else {
+          if (savedInputModeRef.current.has(el)) {
+            const orig = savedInputModeRef.current.get(el);
+            if (orig === null || orig === undefined) el.removeAttribute('inputmode');
+            else el.setAttribute('inputmode', orig);
+            el.removeAttribute('data-vk-orig-inputmode');
+            savedInputModeRef.current.delete(el);
+          }
+          if (savedReadOnlyRef.current.has(el)) {
+            el.readOnly = savedReadOnlyRef.current.get(el) ?? false;
+            savedReadOnlyRef.current.delete(el);
+          }
         }
       }
       return next;
@@ -244,27 +269,40 @@ export default function VirtualKeyboard() {
     setMounted(true);
     syncPortalTarget();
     try {
-      const saved = localStorage.getItem(BLOCK_ANDROID_TEXT_KEY) === '1';
+      const raw = localStorage.getItem(BLOCK_MOBILE_NATIVE_KEY);
+      const saved = raw === null ? true : raw === '1';
       setBlockAndroidText(saved);
       blockAndroidTextRef.current = saved;
     } catch {}
 
-    const suppressNativeAndroid = (el: EditableEl) => {
-      if (!savedInputModeRef.current.has(el)) {
-        const origIm = el.getAttribute('inputmode');
-        savedInputModeRef.current.set(el, origIm);
-        if (origIm) el.setAttribute('data-vk-orig-inputmode', origIm);
+    const suppressNativeMobile = (el: EditableEl) => {
+      if (isIosDevice()) {
+        if (!savedReadOnlyRef.current.has(el)) {
+          savedReadOnlyRef.current.set(el, el.readOnly);
+        }
+        el.readOnly = true;
+      } else {
+        if (!savedInputModeRef.current.has(el)) {
+          const origIm = el.getAttribute('inputmode');
+          savedInputModeRef.current.set(el, origIm);
+          if (origIm) el.setAttribute('data-vk-orig-inputmode', origIm);
+        }
+        el.setAttribute('inputmode', 'none');
       }
-      el.setAttribute('inputmode', 'none');
     };
 
-    const restoreNativeAndroid = (el: EditableEl) => {
-      if (!savedInputModeRef.current.has(el)) return;
-      const orig = savedInputModeRef.current.get(el);
-      if (orig === null || orig === undefined) el.removeAttribute('inputmode');
-      else el.setAttribute('inputmode', orig);
-      el.removeAttribute('data-vk-orig-inputmode');
-      savedInputModeRef.current.delete(el);
+    const restoreNativeMobile = (el: EditableEl) => {
+      if (savedInputModeRef.current.has(el)) {
+        const orig = savedInputModeRef.current.get(el);
+        if (orig === null || orig === undefined) el.removeAttribute('inputmode');
+        else el.setAttribute('inputmode', orig);
+        el.removeAttribute('data-vk-orig-inputmode');
+        savedInputModeRef.current.delete(el);
+      }
+      if (savedReadOnlyRef.current.has(el)) {
+        el.readOnly = savedReadOnlyRef.current.get(el) ?? false;
+        savedReadOnlyRef.current.delete(el);
+      }
     };
 
     const onFocusIn = (e: FocusEvent) => {
@@ -277,17 +315,11 @@ export default function VirtualKeyboard() {
         setActiveEl(target);
         setMode(fieldMode);
         setPreviewVal(target.value);
-        if (target.getAttribute('data-vk-inline') === 'true') {
-          setTriggerPos(null);
-        } else {
-          updateTriggerPos(target);
-        }
+        setTriggerPos(null);
 
-        // Modo híbrido Android (Opción B):
-        // - Numéricos: bloquea teclado nativo de Android y abre nuestro teclado numérico automáticamente
-        // - Texto: bloquea teclado nativo de Android y abre nuestro QWERTY solo si el usuario activó el toggle
-        if (isAndroidDevice() && (fieldMode === 'numeric' || blockAndroidTextRef.current)) {
-          suppressNativeAndroid(target);
+        // En Android / iOS: reemplaza el teclado nativo directamente por el nuestro
+        if (isMobileTouchDevice() && blockAndroidTextRef.current) {
+          suppressNativeMobile(target);
           setOpen(true);
         }
       }
@@ -296,7 +328,7 @@ export default function VirtualKeyboard() {
     const onFocusOut = (e: FocusEvent) => {
       const prev = e.target as Element | null;
       if (isEditableField(prev)) {
-        restoreNativeAndroid(prev);
+        restoreNativeMobile(prev);
       }
       setTimeout(() => {
         if (!isEditableField(document.activeElement)) {
@@ -486,33 +518,6 @@ export default function VirtualKeyboard() {
 
   return createPortal(
     <>
-      {/* Botoncito flotante de teclado digital junto al campo enfocado */}
-      {activeEl && triggerPos && !open && (
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            setMode(detectMode(activeEl));
-            setPreviewVal(activeEl.value);
-            setOpen(true);
-          }}
-          style={{
-            position: 'fixed',
-            top: triggerPos.top,
-            left: triggerPos.left,
-          }}
-          title={detectMode(activeEl) === 'numeric' ? 'Abrir teclado numérico' : 'Abrir teclado digital'}
-          aria-label="Abrir teclado digital"
-          className="z-[9998] w-[28px] h-[26px] rounded-md bg-navy-light/95 border border-gold/40 text-gold hover:bg-gold hover:text-navy shadow-sm inline-flex items-center justify-center transition-colors animate-fade-in"
-        >
-          {detectMode(activeEl) === 'numeric' ? (
-            <Calculator className="w-3.5 h-3.5" />
-          ) : (
-            <Keyboard className="w-3.5 h-3.5" />
-          )}
-        </button>
-      )}
-
       {/* Panel flotante del Teclado Digital (arrastrable desde la barra superior) */}
       {open && activeEl && (
         <div
@@ -548,7 +553,7 @@ export default function VirtualKeyboard() {
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              {isAndroidDevice() && (
+              {isMobileTouchDevice() && (
                 <button
                   type="button"
                   onClick={toggleBlockAndroidText}
@@ -559,11 +564,11 @@ export default function VirtualKeyboard() {
                   }`}
                   title={
                     blockAndroidText
-                      ? 'Teclado nativo de Android bloqueado también en campos de texto (clic para permitirlo)'
-                      : 'Activar para bloquear el teclado de Android también en campos de texto'
+                      ? 'Usando teclado propio del sistema (clic para permitir teclado nativo)'
+                      : 'Activar para reemplazar el teclado nativo por el propio'
                   }
                 >
-                  {blockAndroidText ? 'Solo propio: ON' : 'Solo propio: OFF'}
+                  {blockAndroidText ? 'Teclado propio: ON' : 'Teclado propio: OFF'}
                 </button>
               )}
               {!isStrictlyNumericField(activeEl) && (

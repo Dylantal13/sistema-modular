@@ -822,17 +822,31 @@ export default function ProductFormModal({
 
                   {itemMode !== 'SERVICE' && (
                     <div className={!isRI && itemMode !== 'INTERNAL' ? 'sm:col-span-2' : ''}>
-                      <label className="block text-[11px] font-medium text-ivory/55 mb-1">Proveedor habitual</label>
-                      <select
-                        value={form.defaultSupplierId}
-                        onChange={(e) => setForm((f) => ({ ...f, defaultSupplierId: e.target.value }))}
-                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2 outline-none"
-                      >
-                        <option value="">Sin proveedor asignado</option>
-                        {suppliers.map((s) => (
-                          <option key={s.id} value={s.id}>{s.name}</option>
-                        ))}
-                      </select>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-medium text-ivory/55">Proveedor habitual</label>
+                        <a href="/proveedores" className="text-[10px] font-semibold text-gold hover:underline">
+                          + Proveedores
+                        </a>
+                      </div>
+                      {suppliers.length === 0 ? (
+                        <a
+                          href="/proveedores"
+                          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/12 hover:bg-gold/20 border border-gold/40 text-gold text-xs font-bold transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Cargar primer proveedor
+                        </a>
+                      ) : (
+                        <select
+                          value={form.defaultSupplierId}
+                          onChange={(e) => setForm((f) => ({ ...f, defaultSupplierId: e.target.value }))}
+                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2 outline-none"
+                        >
+                          <option value="">Sin proveedor asignado</option>
+                          {suppliers.map((s) => (
+                            <option key={s.id} value={s.id}>{s.name}</option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                   )}
                 </div>
