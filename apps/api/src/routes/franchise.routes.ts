@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireFranchiseAdmin } from '../middleware/auth';
@@ -11,14 +12,31 @@ const router = Router();
 router.use(authenticate, tenantGuard, requireFranchiseAdmin);
 
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const INVITE_CODE_TTL_MS = 2 * 60 * 1000; // 2 minutos exactos
+
+const joinLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Demasiados intentos de vinculación. Esperá unos minutos antes de volver a intentar.' },
+});
 
 function generateInviteCode(): string {
-  const bytes = crypto.randomBytes(6);
-  let code = 'HQ-';
-  for (let i = 0; i < 6; i++) {
-    code += INVITE_ALPHABET[bytes[i] % INVITE_ALPHABET.length];
+  const bytes = crypto.randomBytes(16);
+  let raw = '';
+  for (let i = 0; i < 16; i++) {
+    raw += INVITE_ALPHABET[bytes[i] % INVITE_ALPHABET.length];
   }
-  return code;
+  return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}`;
+}
+
+function normalizeInviteCode(input: string): string {
+  const clean = input.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (clean.length === 16) {
+    return `${clean.slice(0, 4)}-${clean.slice(4, 8)}-${clean.slice(8, 12)}-${clean.slice(12, 16)}`;
+  }
+  return input.trim().toUpperCase();
 }
 
 async function resolveContext(tenantId: string, userFranchiseId?: string) {
@@ -31,6 +49,7 @@ async function resolveContext(tenantId: string, userFranchiseId?: string) {
       franchiseId: true,
       isHeadquarters: true,
       branchCode: true,
+      franchiseJoinStatus: true,
     },
   });
   const fId = tenant?.franchiseId ?? userFranchiseId ?? null;
@@ -39,7 +58,7 @@ async function resolveContext(tenantId: string, userFranchiseId?: string) {
   return { tenant, franchise };
 }
 
-// ── GET /api/franchise/overview — Dashboard comparativo Multi-Sucursal + Regalías ──
+// ── GET /api/franchise/overview — Dashboard comparativo Multi-Sucursal + Regalías + Solicitudes ──
 router.get('/overview', async (req: Request, res: Response) => {
   try {
     const { tenantId, franchiseId: jwtFranchiseId } = req.user!;
@@ -48,30 +67,45 @@ router.get('/overview', async (req: Request, res: Response) => {
       res.json({
         franchise: null,
         isHeadquarters: false,
+        joinStatus: null,
         currentTenantId: tenantId,
         branches: [],
+        pendingRequests: [],
+        connectedStores: [],
         totals: null,
       });
       return;
     }
 
-    // Asegurar que franquicias existentes tengan código de invitación generado
-    let activeFranchise = franchise;
-    if (!activeFranchise.inviteCode) {
-      activeFranchise = await prisma.franchise.update({
-        where: { id: activeFranchise.id },
-        data: { inviteCode: generateInviteCode() },
-      });
-    }
+    const now = new Date();
+    const hasValidCode = Boolean(
+      franchise.inviteCode &&
+      franchise.inviteCodeExpiresAt &&
+      franchise.inviteCodeExpiresAt.getTime() > now.getTime(),
+    );
+
+    const activeFranchise = {
+      ...franchise,
+      inviteCode: hasValidCode ? franchise.inviteCode : null,
+      inviteCodeExpiresAt: hasValidCode ? franchise.inviteCodeExpiresAt : null,
+    };
 
     const isHq = Boolean(tenant?.isHeadquarters);
+    const joinStatus = (tenant?.franchiseJoinStatus ?? 'APPROVED') as 'PENDING' | 'APPROVED';
 
-    // Si es una sucursal (no HQ), devolver vista acotada de vinculación
+    // Si es una sucursal (no HQ), devolver vista de vinculación o estado pendiente
     if (!isHq) {
       const hq = await prisma.tenant.findFirst({
         where: { franchiseId: activeFranchise.id, isHeadquarters: true },
         select: { id: true, name: true, slug: true },
       });
+      const connectedStores = joinStatus === 'APPROVED'
+        ? await prisma.tenant.findMany({
+            where: { franchiseId: activeFranchise.id, franchiseJoinStatus: 'APPROVED', isActive: true },
+            select: { id: true, name: true, branchCode: true, isHeadquarters: true, address: true },
+            orderBy: [{ isHeadquarters: 'desc' }, { name: 'asc' }],
+          })
+        : [];
       res.json({
         franchise: {
           id: activeFranchise.id,
@@ -82,12 +116,16 @@ router.get('/overview', async (req: Request, res: Response) => {
           allowBranchPriceOverride: activeFranchise.allowBranchPriceOverride,
           allowBranchStockOverride: activeFranchise.allowBranchStockOverride,
           inviteCode: null,
+          inviteCodeExpiresAt: null,
         },
         isHeadquarters: false,
+        joinStatus,
         currentTenantId: tenantId,
         branchCode: tenant?.branchCode ?? null,
         hqName: hq?.name ?? activeFranchise.name,
         branches: [],
+        pendingRequests: [],
+        connectedStores,
         totals: null,
       });
       return;
@@ -96,7 +134,7 @@ router.get('/overview', async (req: Request, res: Response) => {
     const days = Math.min(365, Math.max(1, Number(req.query.days ?? 30)));
     const since = new Date(Date.now() - days * 86400_000);
 
-    const branches = await prisma.tenant.findMany({
+    const allTenants = await prisma.tenant.findMany({
       where: { franchiseId: activeFranchise.id },
       select: {
         id: true,
@@ -104,16 +142,32 @@ router.get('/overview', async (req: Request, res: Response) => {
         slug: true,
         branchCode: true,
         isHeadquarters: true,
+        franchiseJoinStatus: true,
         address: true,
         phone: true,
         isActive: true,
         createdAt: true,
+        updatedAt: true,
         subscription: {
           select: { plan: true, isActive: true, paymentStatus: true },
         },
       },
       orderBy: [{ isHeadquarters: 'desc' }, { name: 'asc' }],
     });
+
+    const branches = allTenants.filter((t) => t.isHeadquarters || t.franchiseJoinStatus === 'APPROVED');
+    const pendingRequests = allTenants
+      .filter((t) => !t.isHeadquarters && t.franchiseJoinStatus === 'PENDING')
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        slug: t.slug,
+        branchCode: t.branchCode,
+        address: t.address,
+        phone: t.phone,
+        subscriptionPlan: t.subscription?.plan ?? null,
+        requestedAt: t.updatedAt,
+      }));
 
     const isFranchiseMode = activeFranchise.mode === 'FRANCHISE';
     const royaltyPct = isFranchiseMode ? Number(activeFranchise.royaltyPercent) : 0;
@@ -178,8 +232,10 @@ router.get('/overview', async (req: Request, res: Response) => {
     res.json({
       franchise: activeFranchise,
       isHeadquarters: true,
+      joinStatus: 'APPROVED',
       currentTenantId: tenantId,
       branches: branchMetrics,
+      pendingRequests,
       totals,
       periodDays: days,
     });
@@ -231,7 +287,8 @@ router.post('/create', async (req: Request, res: Response) => {
           name: data.name,
           slug: cleanSlug,
           mode: data.mode,
-          inviteCode: generateInviteCode(),
+          inviteCode: null,
+          inviteCodeExpiresAt: null,
           royaltyPercent: data.mode === 'FRANCHISE' ? data.royaltyPercent : 0,
           allowBranchPriceOverride: data.allowBranchPriceOverride,
           allowBranchStockOverride: data.allowBranchStockOverride,
@@ -239,7 +296,7 @@ router.post('/create', async (req: Request, res: Response) => {
       });
       await tx.tenant.update({
         where: { id: tenantId },
-        data: { franchiseId: created.id, isHeadquarters: true, branchCode: 'HQ' },
+        data: { franchiseId: created.id, isHeadquarters: true, branchCode: 'HQ', franchiseJoinStatus: 'APPROVED' },
       });
       await tx.user.update({
         where: { id: userId },
@@ -318,24 +375,25 @@ router.post('/invite-code/regenerate', async (req: Request, res: Response) => {
       return;
     }
 
+    const expiresAt = new Date(Date.now() + INVITE_CODE_TTL_MS);
     const updated = await prisma.franchise.update({
       where: { id: franchise.id },
-      data: { inviteCode: generateInviteCode() },
-      select: { inviteCode: true },
+      data: { inviteCode: generateInviteCode(), inviteCodeExpiresAt: expiresAt },
+      select: { inviteCode: true, inviteCodeExpiresAt: true },
     });
     res.json(updated);
   } catch (err) {
     console.error('[Franchise invite-code POST]', err);
-    res.status(500).json({ error: 'Error al regenerar código de invitación' });
+    res.status(500).json({ error: 'Error al generar código de invitación' });
   }
 });
 
-// ── POST /api/franchise/join — Vincular este comercio (con suscripción propia) a una Casa Matriz ──
-router.post('/join', async (req: Request, res: Response) => {
+// ── POST /api/franchise/join — Solicitar ingreso a una red con código efímero de 2 min (1 solo uso) ──
+router.post('/join', joinLimiter, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const { inviteCode, branchCode } = z.object({
-      inviteCode: z.string().trim().min(4).max(32),
+      inviteCode: z.string().trim().min(8).max(32),
       branchCode: z.string().trim().min(1).max(20).optional(),
     }).parse(req.body);
 
@@ -352,7 +410,7 @@ router.post('/join', async (req: Request, res: Response) => {
       return;
     }
     if (currentTenant.franchiseId) {
-      res.status(409).json({ error: 'Este comercio ya está vinculado a una Casa Matriz' });
+      res.status(409).json({ error: 'Este comercio ya pertenece a una red o tiene una solicitud pendiente' });
       return;
     }
     if (!currentTenant.subscription?.isActive) {
@@ -360,47 +418,147 @@ router.post('/join', async (req: Request, res: Response) => {
       return;
     }
 
+    const normalizedCode = normalizeInviteCode(inviteCode);
     const franchise = await prisma.franchise.findUnique({
-      where: { inviteCode: inviteCode.toUpperCase() },
+      where: { inviteCode: normalizedCode },
     });
     if (!franchise || !franchise.isActive) {
-      res.status(404).json({ error: 'Código de invitación inválido o vencido' });
+      res.status(404).json({ error: 'Código inválido o ya utilizado. Pedí uno nuevo al local central.' });
+      return;
+    }
+
+    if (!franchise.inviteCodeExpiresAt || franchise.inviteCodeExpiresAt.getTime() <= Date.now()) {
+      await prisma.franchise.update({
+        where: { id: franchise.id },
+        data: { inviteCode: null, inviteCodeExpiresAt: null },
+      }).catch(() => {});
+      res.status(410).json({ error: 'El código venció (dura 2 minutos). Pedí uno nuevo al local central.' });
       return;
     }
 
     const existingBranches = await prisma.tenant.count({ where: { franchiseId: franchise.id } });
     const assignedCode = (branchCode?.trim() || `SUC-${String(existingBranches + 1).padStart(2, '0')}`).toUpperCase();
 
-    await prisma.tenant.update({
-      where: { id: tenantId },
-      data: {
-        franchiseId: franchise.id,
-        isHeadquarters: false,
-        branchCode: assignedCode,
-      },
-    });
+    // Quemar el código de inmediato (1 solo uso) y dejar la tienda en PENDING hasta aprobación de la central
+    await prisma.$transaction([
+      prisma.franchise.update({
+        where: { id: franchise.id },
+        data: { inviteCode: null, inviteCodeExpiresAt: null },
+      }),
+      prisma.tenant.update({
+        where: { id: tenantId },
+        data: {
+          franchiseId: franchise.id,
+          isHeadquarters: false,
+          branchCode: assignedCode,
+          franchiseJoinStatus: 'PENDING',
+        },
+      }),
+    ]);
 
-    // Sincronizar automáticamente el catálogo del local central hacia esta sucursal recién vinculada
-    let syncedProducts = 0;
     const hqTenant = await prisma.tenant.findFirst({
       where: { franchiseId: franchise.id, isHeadquarters: true, isActive: true },
       select: { id: true },
     });
     if (hqTenant) {
-      const result = await syncHqCatalogToBranches(hqTenant.id, franchise, [{ id: tenantId }]);
-      syncedProducts = result.syncedProducts;
+      realtimeBus.publish(hqTenant.id, 'menu:updated', { entityId: tenantId });
     }
 
     res.json({
       ok: true,
+      status: 'PENDING',
       franchiseName: franchise.name,
       branchCode: assignedCode,
-      syncedProducts,
     });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Ingresá un código de invitación válido' }); return; }
     console.error('[Franchise join POST]', err);
-    res.status(500).json({ error: 'Error al vincular sucursal' });
+    res.status(500).json({ error: 'Error al enviar solicitud de vinculación' });
+  }
+});
+
+// ── POST /api/franchise/requests/:branchId/approve — Aprobar ingreso de una tienda pendiente (solo HQ) ──
+router.post('/requests/:branchId/approve', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, franchiseId: jwtFranchiseId } = req.user!;
+    const { branchId } = req.params;
+    const { tenant, franchise } = await resolveContext(tenantId, jwtFranchiseId);
+    if (!franchise || !tenant?.isHeadquarters) {
+      res.status(403).json({ error: 'Solo el local central puede aprobar solicitudes' });
+      return;
+    }
+
+    const target = await prisma.tenant.findFirst({
+      where: { id: branchId, franchiseId: franchise.id, franchiseJoinStatus: 'PENDING' },
+      select: { id: true, name: true },
+    });
+    if (!target) {
+      res.status(404).json({ error: 'Solicitud pendiente no encontrada' });
+      return;
+    }
+
+    await prisma.tenant.update({
+      where: { id: target.id },
+      data: { franchiseJoinStatus: 'APPROVED' },
+    });
+
+    const peers = await prisma.tenant.findMany({
+      where: { franchiseId: franchise.id, franchiseJoinStatus: 'APPROVED', isActive: true },
+      select: { id: true },
+    });
+    for (const p of peers) {
+      realtimeBus.publish(p.id, 'menu:updated', { entityId: target.id });
+    }
+
+    res.json({ ok: true, approvedTenantId: target.id, approvedTenantName: target.name });
+  } catch (err) {
+    console.error('[Franchise approve POST]', err);
+    res.status(500).json({ error: 'No se pudo aprobar la solicitud' });
+  }
+});
+
+// ── POST /api/franchise/requests/:branchId/reject — Rechazar o cancelar solicitud pendiente ──
+router.post('/requests/:branchId/reject', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, franchiseId: jwtFranchiseId } = req.user!;
+    const { branchId } = req.params;
+    const { tenant, franchise } = await resolveContext(tenantId, jwtFranchiseId);
+    if (!franchise) {
+      res.status(404).json({ error: 'No pertenecés a ninguna red' });
+      return;
+    }
+
+    const isSelf = branchId === tenantId;
+    if (!tenant?.isHeadquarters && !isSelf) {
+      res.status(403).json({ error: 'No tenés permiso para rechazar esta solicitud' });
+      return;
+    }
+
+    const target = await prisma.tenant.findFirst({
+      where: { id: branchId, franchiseId: franchise.id, franchiseJoinStatus: 'PENDING' },
+      select: { id: true },
+    });
+    if (!target) {
+      res.status(404).json({ error: 'Solicitud pendiente no encontrada' });
+      return;
+    }
+
+    await prisma.tenant.update({
+      where: { id: target.id },
+      data: { franchiseId: null, branchCode: null, franchiseJoinStatus: 'APPROVED' },
+    });
+
+    const hq = await prisma.tenant.findFirst({
+      where: { franchiseId: franchise.id, isHeadquarters: true },
+      select: { id: true },
+    });
+    if (hq) realtimeBus.publish(hq.id, 'menu:updated', { entityId: target.id });
+    realtimeBus.publish(target.id, 'menu:updated', { entityId: target.id });
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[Franchise reject POST]', err);
+    res.status(500).json({ error: 'No se pudo rechazar la solicitud' });
   }
 });
 
@@ -434,16 +592,21 @@ router.delete('/branches/:branchId', async (req: Request, res: Response) => {
       return;
     }
 
-    await prisma.$transaction([
-      prisma.tenant.update({
-        where: { id: target.id },
-        data: { franchiseId: null, branchCode: null },
-      }),
-      prisma.product.updateMany({
-        where: { tenantId: target.id, priceLockedByHq: true },
-        data: { priceLockedByHq: false },
-      }),
-    ]);
+    const peersBeforeUnlink = await prisma.tenant.findMany({
+      where: { franchiseId: franchise.id, isActive: true },
+      select: { id: true },
+    });
+
+    await prisma.tenant.update({
+      where: { id: target.id },
+      data: { franchiseId: null, branchCode: null, franchiseJoinStatus: 'APPROVED' },
+    });
+
+    // Notificar en tiempo real a toda la red y a la tienda desvinculada:
+    // al no haber copias, los productos de la otra tienda desaparecen instantáneamente.
+    for (const p of peersBeforeUnlink) {
+      realtimeBus.publish(p.id, 'menu:updated', { entityId: target.id });
+    }
 
     res.json({ ok: true });
   } catch (err) {
@@ -459,153 +622,13 @@ router.post('/branches', (_req: Request, res: Response) => {
   });
 });
 
-async function syncHqCatalogToBranches(
-  hqTenantId: string,
-  franchise: { id: string; allowBranchPriceOverride: boolean },
-  targetBranches: Array<{ id: string }>,
-) {
-  const hqProducts = await prisma.product.findMany({
-    where: { tenantId: hqTenantId, isActive: true, deletedAt: null },
-    include: { category: { select: { name: true, scope: true } } },
+// ── POST /api/franchise/catalog/sync — El inventario compartido ahora es 100% dinámico en vivo ──
+router.post('/catalog/sync', (_req: Request, res: Response) => {
+  res.json({
+    ok: true,
+    dynamic: true,
+    message: 'El inventario compartido funciona 100% en tiempo real entre todas las tiendas aprobadas de la red.',
   });
-
-  let syncedProducts = 0;
-
-  for (const branch of targetBranches) {
-    for (const p of hqProducts) {
-      const cat = p.category
-        ? await prisma.category.upsert({
-            where: {
-              tenantId_name_scope: {
-                tenantId: branch.id,
-                name: p.category.name,
-                scope: p.category.scope,
-              },
-            },
-            update: {},
-            create: {
-              tenantId: branch.id,
-              name: p.category.name,
-              scope: p.category.scope,
-            },
-          })
-        : null;
-
-      const existing = await prisma.product.findFirst({
-        where: { tenantId: branch.id, masterProductId: p.id, deletedAt: null },
-      });
-
-      // Evitar colisión con @@unique([tenantId, sku]) si la sucursal ya tiene otro producto con ese SKU
-      let safeSku: string | null = p.sku ?? null;
-      if (safeSku) {
-        const skuConflict = await prisma.product.findFirst({
-          where: {
-            tenantId: branch.id,
-            sku: safeSku,
-            ...(existing ? { id: { not: existing.id } } : {}),
-          },
-          select: { id: true },
-        });
-        if (skuConflict) safeSku = null;
-      }
-
-      const lockPrice = !franchise.allowBranchPriceOverride;
-
-      if (existing) {
-        await prisma.product.update({
-          where: { id: existing.id },
-          data: {
-            name: p.name,
-            sku: safeSku,
-            description: p.description,
-            categoryId: cat?.id ?? null,
-            imageUrl: p.imageUrl,
-            menuTags: p.menuTags,
-            showInMenu: p.showInMenu,
-            menuSortOrder: p.menuSortOrder,
-            unit: p.unit,
-            costPrice: p.costPrice,
-            priceLockedByHq: lockPrice,
-            ...(lockPrice ? { price: p.price } : {}),
-          },
-        });
-      } else {
-        await prisma.product.create({
-          data: {
-            tenantId: branch.id,
-            categoryId: cat?.id ?? null,
-            name: p.name,
-            sku: safeSku,
-            description: p.description,
-            scope: p.scope,
-            showInMenu: p.showInMenu,
-            menuSortOrder: p.menuSortOrder,
-            unit: p.unit,
-            isService: p.isService,
-            isInternalSupply: p.isInternalSupply,
-            imageUrl: p.imageUrl,
-            menuTags: p.menuTags,
-            featured: p.featured,
-            price: p.price,
-            costPrice: p.costPrice,
-            stock: 0,
-            minStock: p.minStock,
-            masterProductId: p.id,
-            priceLockedByHq: lockPrice,
-          },
-        });
-      }
-      syncedProducts++;
-    }
-    realtimeBus.publish(branch.id, 'menu:updated', { entityId: branch.id });
-  }
-
-  return { hqProductsCount: hqProducts.length, syncedProducts };
-}
-
-// ── POST /api/franchise/catalog/sync — Sincronizar catálogo maestro (central → todas, o sucursal → traer del central) ──
-router.post('/catalog/sync', async (req: Request, res: Response) => {
-  try {
-    const { tenantId, franchiseId: jwtFranchiseId } = req.user!;
-    const { tenant, franchise } = await resolveContext(tenantId, jwtFranchiseId);
-    if (!franchise || !tenant) {
-      res.status(404).json({ error: 'No pertenecés a ninguna red' });
-      return;
-    }
-
-    let hqTenantId = tenantId;
-    let targetBranches: Array<{ id: string }> = [];
-
-    if (tenant.isHeadquarters) {
-      targetBranches = await prisma.tenant.findMany({
-        where: { franchiseId: franchise.id, id: { not: tenantId }, isActive: true },
-        select: { id: true },
-      });
-    } else {
-      const hq = await prisma.tenant.findFirst({
-        where: { franchiseId: franchise.id, isHeadquarters: true, isActive: true },
-        select: { id: true },
-      });
-      if (!hq) {
-        res.status(404).json({ error: 'No se encontró el local central activo de esta red' });
-        return;
-      }
-      hqTenantId = hq.id;
-      targetBranches = [{ id: tenantId }];
-    }
-
-    const { hqProductsCount, syncedProducts } = await syncHqCatalogToBranches(hqTenantId, franchise, targetBranches);
-
-    res.json({
-      ok: true,
-      branchesUpdated: targetBranches.length,
-      hqProductsCount,
-      syncedProducts,
-    });
-  } catch (err) {
-    console.error('[Franchise catalog sync POST]', err);
-    res.status(500).json({ error: 'Error al sincronizar catálogo corporativo' });
-  }
 });
 
 // ── POST /api/franchise/switch-branch — Cambiar de sucursal en 1 clic sin cerrar sesión (solo admin HQ) ──

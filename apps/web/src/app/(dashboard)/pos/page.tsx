@@ -88,6 +88,8 @@ interface Product {
   variants?: PosVariantOption[];
   priceEntries?: Array<{ priceListId: string; price: string }>;
   isActive: boolean;
+  tenantId?: string;
+  tenant?: { id: string; name: string; branchCode?: string | null; isHeadquarters?: boolean } | null;
   masterProductId?: string | null;
   priceLockedByHq?: boolean;
   category: { id: string; name: string } | null;
@@ -2158,9 +2160,11 @@ export default function POSPage() {
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3">
               {(() => {
-                const hasAnyHq = products.some((p) => Boolean(p.masterProductId));
-                const centralLabel = tenant?.franchiseName?.trim() || 'Central';
+                const myTenantId = tenant?.id;
+                const hasAnyExternal = products.some((p) => Boolean(p.tenantId && myTenantId && p.tenantId !== myTenantId));
                 return filtered.map((product) => {
+                const isExternal   = Boolean(product.tenantId && myTenantId && product.tenantId !== myTenantId);
+                const ownerStoreName = product.tenant?.name?.trim() || 'Otra tienda';
                 const inCart       = cart.find((i) => i.productId === product.id);
                 const isOutOfStock = isProductOutOfStock(product);
                 const isMenuLow    = product.scope === 'MENU' && product.trackMenuStock && !isOutOfStock && (product.menuStock ?? 0) <= (product.menuLowStockThreshold ?? 5);
@@ -2238,25 +2242,20 @@ export default function POSPage() {
                     })()}
 
                     {/* Name */}
-                    <p className={clsx('text-sm font-semibold text-ivory leading-snug line-clamp-2', hasAnyHq ? 'mb-1.5 min-h-[2.25rem]' : 'mb-3 min-h-[2.5rem]')}>
+                    <p className={clsx('text-sm font-semibold text-ivory leading-snug line-clamp-2', hasAnyExternal ? 'mb-1.5 min-h-[2.25rem]' : 'mb-3 min-h-[2.5rem]')}>
                       {product.name}
                     </p>
 
-                    {/* Etiqueta de origen (solo visible en locales con productos sincronizados de una red) */}
-                    {hasAnyHq && (
+                    {/* Etiqueta dinámica de tienda de origen (solo visible en locales conectados a una red) */}
+                    {hasAnyExternal && (
                       <div className="mb-2.5">
-                        {product.masterProductId ? (
+                        {isExternal ? (
                           <span
-                            title={
-                              product.priceLockedByHq
-                                ? `Sincronizado desde ${centralLabel} · Precio fijado por ${centralLabel}`
-                                : `Sincronizado desde ${centralLabel}`
-                            }
+                            title={`Stock en vivo de ${ownerStoreName}`}
                             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-[10px] font-bold text-sky-300 max-w-full"
                           >
                             <Building2 className="w-2.5 h-2.5 shrink-0" />
-                            <span className="truncate">{centralLabel}</span>
-                            {product.priceLockedByHq && <Lock className="w-2.5 h-2.5 text-amber-300 shrink-0 ml-0.5" />}
+                            <span className="truncate">{ownerStoreName}</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-[10px] font-semibold text-ivory/55">

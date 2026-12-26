@@ -5,7 +5,7 @@ import {
   Building2, RefreshCw, Percent, Lock, Unlock, Store,
   DollarSign, TrendingUp, Layers, X, Loader2, Copy, Check,
   Link2, Unlink, KeyRound, ExternalLink, ShieldCheck,
-  LogIn, ArrowLeftRight, Send, CheckCircle2, Pencil,
+  LogIn, ArrowLeftRight, Send, CheckCircle2, Pencil, Clock, UserCheck, XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
@@ -19,9 +19,29 @@ interface FranchiseDTO {
   slug: string;
   mode: 'MULTI_BRANCH' | 'FRANCHISE';
   inviteCode: string | null;
+  inviteCodeExpiresAt?: string | null;
   royaltyPercent: string;
   allowBranchPriceOverride: boolean;
   allowBranchStockOverride: boolean;
+}
+
+interface PendingRequestDTO {
+  id: string;
+  name: string;
+  slug: string;
+  branchCode: string | null;
+  address: string | null;
+  phone: string | null;
+  subscriptionPlan: string | null;
+  requestedAt: string;
+}
+
+interface ConnectedStoreDTO {
+  id: string;
+  name: string;
+  branchCode: string | null;
+  isHeadquarters: boolean;
+  address: string | null;
 }
 
 interface BranchMetricDTO {
@@ -98,13 +118,17 @@ export default function FranquiciasPage() {
   const { tenant, subscription, refreshSession } = useAuth();
   const [franchise, setFranchise] = useState<FranchiseDTO | null>(null);
   const [isHeadquarters, setIsHeadquarters] = useState(false);
+  const [joinStatus, setJoinStatus] = useState<'PENDING' | 'APPROVED' | null>(null);
   const [hqName, setHqName] = useState<string | null>(null);
   const [myBranchCode, setMyBranchCode] = useState<string | null>(null);
   const [branches, setBranches] = useState<BranchMetricDTO[]>([]);
+  const [pendingRequests, setPendingRequests] = useState<PendingRequestDTO[]>([]);
+  const [connectedStores, setConnectedStores] = useState<ConnectedStoreDTO[]>([]);
+  const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
+  const [codeSecondsLeft, setCodeSecondsLeft] = useState(0);
   const [totals, setTotals] = useState<FranchiseTotalsDTO | null>(null);
   const [days, setDays] = useState(30);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
   const [activeTab, setActiveTab] = useState<'branches' | 'royalties' | 'transfers' | 'policies'>('branches');
   const [switchingId, setSwitchingId] = useState<string | null>(null);
 
@@ -161,16 +185,22 @@ export default function FranquiciasPage() {
       const { data } = await api.get<{
         franchise: FranchiseDTO | null;
         isHeadquarters: boolean;
+        joinStatus?: 'PENDING' | 'APPROVED' | null;
         hqName?: string | null;
         branchCode?: string | null;
         branches: BranchMetricDTO[];
+        pendingRequests?: PendingRequestDTO[];
+        connectedStores?: ConnectedStoreDTO[];
         totals: FranchiseTotalsDTO | null;
       }>('/franchise/overview', { params: { days } });
       setFranchise(data.franchise);
       setIsHeadquarters(Boolean(data.isHeadquarters));
+      setJoinStatus(data.joinStatus ?? null);
       setHqName(data.hqName ?? null);
       setMyBranchCode(data.branchCode ?? null);
       setBranches(data.branches ?? []);
+      setPendingRequests(data.pendingRequests ?? []);
+      setConnectedStores(data.connectedStores ?? []);
       setTotals(data.totals ?? null);
       if (data.franchise) {
         setNameDraft(data.franchise.name ?? '');
@@ -186,6 +216,26 @@ export default function FranquiciasPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Cuenta regresiva en vivo para el código efímero de 2 minutos
+  useEffect(() => {
+    const expiresAt = franchise?.inviteCodeExpiresAt;
+    if (!franchise?.inviteCode || !expiresAt) {
+      setCodeSecondsLeft(0);
+      return;
+    }
+    const calc = () => Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000));
+    setCodeSecondsLeft(calc());
+    const id = window.setInterval(() => {
+      const next = calc();
+      setCodeSecondsLeft(next);
+      if (next <= 0) {
+        setFranchise((prev) => (prev ? { ...prev, inviteCode: null, inviteCodeExpiresAt: null } : prev));
+        window.clearInterval(id);
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [franchise?.inviteCode, franchise?.inviteCodeExpiresAt]);
 
   const loadRoyalties = useCallback(async (period: string) => {
     setLoadingRoyalties(true);
@@ -305,14 +355,12 @@ export default function FranquiciasPage() {
     setJoining(true);
     setJoinError(null);
     try {
-      const { data } = await api.post<{ franchiseName: string; branchCode: string; syncedProducts?: number }>('/franchise/join', {
+      const { data } = await api.post<{ franchiseName: string; branchCode: string; status?: string }>('/franchise/join', {
         inviteCode: joinCode.trim().toUpperCase(),
         branchCode: joinBranchCode.trim() || undefined,
       });
       toast.success(
-        data.syncedProducts && data.syncedProducts > 0
-          ? `Local vinculado a "${data.franchiseName}" (${data.branchCode}) · ${data.syncedProducts} productos sincronizados`
-          : `Local vinculado a "${data.franchiseName}" como ${data.branchCode}`,
+        `Solicitud enviada a "${data.franchiseName}". Esperá que el administrador apruebe tu ingreso.`,
       );
       setJoinCode('');
       setJoinBranchCode('');
@@ -342,13 +390,51 @@ export default function FranquiciasPage() {
   const handleRegenerateCode = async () => {
     setRegenerating(true);
     try {
-      const { data } = await api.post<{ inviteCode: string }>('/franchise/invite-code/regenerate');
-      setFranchise((prev) => (prev ? { ...prev, inviteCode: data.inviteCode } : prev));
-      toast.success('Nuevo código generado');
+      const { data } = await api.post<{ inviteCode: string; inviteCodeExpiresAt: string }>('/franchise/invite-code/regenerate');
+      setFranchise((prev) =>
+        prev ? { ...prev, inviteCode: data.inviteCode, inviteCodeExpiresAt: data.inviteCodeExpiresAt } : prev,
+      );
+      toast.success('Código generado · válido por 2 minutos (1 solo uso)');
     } catch {
-      toast.error('No se pudo regenerar el código');
+      toast.error('No se pudo generar el código');
     } finally {
       setRegenerating(false);
+    }
+  };
+
+  const handleApproveRequest = async (branchId: string, branchName: string) => {
+    setProcessingRequestId(branchId);
+    try {
+      await api.post(`/franchise/requests/${branchId}/approve`);
+      toast.success(`"${branchName}" aprobada · el inventario compartido ya está activo en vivo`);
+      await load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo aprobar la solicitud');
+    } finally {
+      setProcessingRequestId(null);
+    }
+  };
+
+  const handleRejectRequest = async (branchId: string, branchName: string, isSelfCancel = false) => {
+    const ok = await confirmDialog({
+      title: isSelfCancel ? 'Cancelar solicitud' : 'Rechazar solicitud',
+      message: isSelfCancel
+        ? '¿Querés cancelar tu solicitud de vinculación pendiente?'
+        : `¿Rechazar el ingreso de "${branchName}" a la red?`,
+      confirmLabel: isSelfCancel ? 'Cancelar solicitud' : 'Rechazar',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    setProcessingRequestId(branchId);
+    try {
+      await api.post(`/franchise/requests/${branchId}/reject`);
+      toast.success(isSelfCancel ? 'Solicitud cancelada' : `Solicitud de "${branchName}" rechazada`);
+      await refreshSession().catch(() => {});
+      await load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo rechazar la solicitud');
+    } finally {
+      setProcessingRequestId(null);
     }
   };
 
@@ -373,21 +459,10 @@ export default function FranquiciasPage() {
     }
   };
 
-  const handleSyncCatalog = async () => {
-    setSyncing(true);
-    try {
-      const { data } = await api.post<{ branchesUpdated: number; syncedProducts: number }>('/franchise/catalog/sync');
-      if (data.branchesUpdated === 0) {
-        toast.info('Todavía no hay sucursales vinculadas para sincronizar');
-      } else {
-        toast.success(`Catálogo sincronizado: ${data.syncedProducts} ítems en ${data.branchesUpdated} sucursal(es)`);
-      }
-      load();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'Error al sincronizar catálogo');
-    } finally {
-      setSyncing(false);
-    }
+  const formatCountdown = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
   const handleUnlinkBranch = async (branchId: string, branchName: string) => {
@@ -492,15 +567,6 @@ export default function FranquiciasPage() {
                 { value: '90', label: 'Últimos 90 días' },
               ]}
             />
-            <button
-              type="button"
-              disabled={syncing}
-              onClick={handleSyncCatalog}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory disabled:opacity-50 transition-colors"
-            >
-              {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin text-gold" /> : <Layers className="w-3.5 h-3.5 text-gold" />}
-              Sincronizar catálogo
-            </button>
             <button
               type="button"
               onClick={() => setInviteModal(true)}
@@ -672,7 +738,7 @@ export default function FranquiciasPage() {
                   required
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  placeholder="Ej: HQ-7K9P2A"
+                  placeholder="Ej: K7M9-P4X2-R8W3-T6N5"
                   className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2 text-sm text-ivory font-mono uppercase outline-none"
                 />
               </div>
@@ -709,13 +775,46 @@ export default function FranquiciasPage() {
             </p>
           </form>
         </div>
+      ) : !isHeadquarters && joinStatus === 'PENDING' ? (
+        /* ── VISTA PARA SUCURSAL ESPERANDO APROBACIÓN DE LA CENTRAL ── */
+        <div className="max-w-xl rounded-2xl bg-navy-light border border-amber-500/35 p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[11px] font-bold">
+                <Clock className="w-3.5 h-3.5" /> Esperando aprobación
+              </span>
+              <h3 className="text-base font-bold text-ivory mt-2">Solicitud enviada a {franchise.name}</h3>
+              <p className="text-xs text-ivory/60 mt-1 leading-relaxed">
+                El administrador de <strong className="text-ivory">{hqName}</strong> debe aprobar el ingreso de tu local desde su panel de Franquicias. Apenas lo apruebe, el inventario compartido aparecerá automáticamente en vivo.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => load()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory text-xs font-semibold transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-gold" /> Verificar estado
+            </button>
+            <button
+              type="button"
+              disabled={processingRequestId === tenant?.id}
+              onClick={() => tenant?.id && handleRejectRequest(tenant.id, tenant.name, true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-semibold transition-colors"
+            >
+              <XCircle className="w-3.5 h-3.5" /> Cancelar solicitud
+            </button>
+          </div>
+        </div>
       ) : !isHeadquarters ? (
-        /* ── VISTA PARA SUCURSAL VINCULADA (no HQ) ── */
+        /* ── VISTA PARA SUCURSAL VINCULADA Y APROBADA (no HQ) ── */
         <div className="max-w-xl rounded-2xl bg-navy-light border border-ivory/10 p-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold">
-                <ShieldCheck className="w-3.5 h-3.5" /> Vinculada a {franchise.name}
+                <ShieldCheck className="w-3.5 h-3.5" /> Conectada a {franchise.name}
               </span>
               <h3 className="text-base font-bold text-ivory mt-2">{franchise.name}</h3>
               <p className="text-xs text-ivory/55 mt-0.5">
@@ -731,19 +830,27 @@ export default function FranquiciasPage() {
 
           <div className="rounded-xl bg-navy/60 border border-ivory/10 divide-y divide-ivory/10 text-xs">
             <div className="px-3.5 py-2.5 flex items-center justify-between">
-              <span className="text-ivory/55">Edición de precios sincronizados</span>
-              <span className="font-semibold text-ivory inline-flex items-center gap-1.5">
-                {franchise.allowBranchPriceOverride ? (
-                  <>
-                    <Unlock className="w-3.5 h-3.5 text-emerald-400" /> Permitida
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-3.5 h-3.5 text-amber-400" /> Bloqueada por {franchise.name}
-                  </>
-                )}
+              <span className="text-ivory/55">Inventario compartido</span>
+              <span className="font-semibold text-emerald-300 inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Activo en tiempo real
               </span>
             </div>
+            {connectedStores.length > 0 && (
+              <div className="px-3.5 py-2.5 space-y-1.5">
+                <span className="text-ivory/55 block">Tiendas conectadas ({connectedStores.length})</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {connectedStores.map((st) => (
+                    <span
+                      key={st.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 border border-ivory/10 text-[11px] font-semibold text-ivory"
+                    >
+                      <Store className="w-3 h-3 text-gold" />
+                      {st.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             {franchise.mode === 'FRANCHISE' && (
               <div className="px-3.5 py-2.5 flex items-center justify-between">
                 <span className="text-ivory/55">Regalías configuradas</span>
@@ -752,16 +859,7 @@ export default function FranquiciasPage() {
             )}
           </div>
 
-          <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              disabled={syncing}
-              onClick={handleSyncCatalog}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50 transition-colors"
-            >
-              {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-              Sincronizar catálogo de {franchise.name}
-            </button>
+          <div className="pt-1 flex justify-end">
             <button
               type="button"
               onClick={() => tenant?.id && handleUnlinkBranch(tenant.id, tenant.name)}
@@ -772,8 +870,69 @@ export default function FranquiciasPage() {
           </div>
         </div>
       ) : (
-        /* ── PANEL CORPORATIVO CASA MATRIZ (HQ) ── */
+        /* ── PANEL CORPORATIVO CENTRAL (HQ) ── */
         <>
+          {/* Solicitudes pendientes de aprobación */}
+          {pendingRequests.length > 0 && (
+            <div className="rounded-2xl bg-amber-500/10 border border-amber-500/35 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-amber-200 flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-amber-400" />
+                  Solicitudes pendientes de aprobación ({pendingRequests.length})
+                </h3>
+                <span className="text-[11px] text-amber-200/70">
+                  Ninguna tienda ve tu inventario hasta que la apruebes
+                </span>
+              </div>
+              <div className="divide-y divide-amber-500/15 rounded-xl bg-navy/60 border border-amber-500/20">
+                {pendingRequests.map((req) => (
+                  <div key={req.id} className="p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-bold text-ivory">{req.name}</span>
+                        {req.branchCode && (
+                          <span className="px-1.5 py-0.5 rounded bg-white/5 text-ivory/65 font-mono text-[10px]">
+                            {req.branchCode}
+                          </span>
+                        )}
+                        {req.subscriptionPlan && (
+                          <span className="px-1.5 py-0.5 rounded bg-gold/15 text-gold text-[10px] font-bold">
+                            Plan {req.subscriptionPlan}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-ivory/50 mt-0.5">
+                        {[req.address, req.phone].filter(Boolean).join(' · ') || `Slug: ${req.slug}`}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={processingRequestId === req.id}
+                        onClick={() => handleRejectRequest(req.id, req.name, false)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-semibold disabled:opacity-50"
+                      >
+                        <XCircle className="w-3.5 h-3.5" /> Rechazar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={processingRequestId === req.id}
+                        onClick={() => handleApproveRequest(req.id, req.name)}
+                        className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-navy text-xs font-bold disabled:opacity-50"
+                      >
+                        {processingRequestId === req.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        )}
+                        Aprobar ingreso
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {/* KPIs consolidados */}
           {totals && (
             <div className={`grid grid-cols-2 ${isFranchiseMode ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-3`}>
@@ -802,22 +961,41 @@ export default function FranquiciasPage() {
               </div>
               <div className="rounded-2xl bg-navy-light border border-ivory/10 p-4">
                 <p className="text-[11px] text-ivory/50 flex items-center gap-1.5">
-                  <KeyRound className="w-3.5 h-3.5 text-gold" /> Código de invitación
+                  <KeyRound className="w-3.5 h-3.5 text-gold" /> Código de vinculación
                 </p>
-                <div className="flex items-center gap-2 mt-1.5">
-                  <span className="text-base font-extrabold font-mono text-gold tracking-wide">
-                    {franchise.inviteCode ?? '—'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyInvite}
-                    title="Copiar código"
-                    className="p-1 rounded-md bg-white/5 hover:bg-white/10 text-ivory/70 hover:text-ivory"
-                  >
-                    {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-                <p className="text-[11px] text-ivory/45 mt-0.5">Para vincular locales</p>
+                {franchise.inviteCode && codeSecondsLeft > 0 ? (
+                  <>
+                    <div className="flex items-center gap-1.5 mt-1.5">
+                      <span className="text-xs font-extrabold font-mono text-gold tracking-wide truncate">
+                        {franchise.inviteCode}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopyInvite}
+                        title="Copiar código"
+                        className="p-1 rounded-md bg-white/5 hover:bg-white/10 text-ivory/70 hover:text-ivory shrink-0"
+                      >
+                        {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-amber-300 font-semibold mt-0.5 tabular-nums flex items-center gap-1">
+                      <Clock className="w-3 h-3" /> Vence en {formatCountdown(codeSecondsLeft)} · 1 uso
+                    </p>
+                  </>
+                ) : (
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      disabled={regenerating}
+                      onClick={handleRegenerateCode}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-gold text-[11px] font-bold"
+                    >
+                      {regenerating ? <Loader2 className="w-3 h-3 animate-spin" /> : <KeyRound className="w-3 h-3" />}
+                      Generar (2 min)
+                    </button>
+                    <p className="text-[10px] text-ivory/40 mt-1">1 solo uso · requiere aprobación</p>
+                  </div>
+                )}
               </div>
               {isFranchiseMode && (
                 <div className="rounded-2xl bg-navy-light border border-gold/25 p-4">
@@ -1258,26 +1436,37 @@ export default function FranquiciasPage() {
                     </button>
                   </div>
 
-                  <div className="pt-3 border-t border-ivory/10 flex items-center justify-between gap-2">
+                  <div className="pt-3 border-t border-ivory/10 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-[11px] text-ivory/50">Código de invitación actual</p>
-                      <p className="text-sm font-extrabold font-mono text-gold">{franchise.inviteCode}</p>
+                      <p className="text-[11px] text-ivory/50">Código temporal de vinculación (2 min · 1 solo uso)</p>
+                      {franchise.inviteCode && codeSecondsLeft > 0 ? (
+                        <p className="text-sm font-extrabold font-mono text-gold">
+                          {franchise.inviteCode}{' '}
+                          <span className="text-[11px] font-semibold text-amber-300 tabular-nums">
+                            ({formatCountdown(codeSecondsLeft)})
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="text-xs text-ivory/40">Sin código activo — generá uno cuando sumes un local</p>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={handleCopyInvite}
-                        className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] text-ivory"
-                      >
-                        Copiar
-                      </button>
+                      {franchise.inviteCode && codeSecondsLeft > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleCopyInvite}
+                          className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] text-ivory"
+                        >
+                          Copiar
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={regenerating}
                         onClick={handleRegenerateCode}
-                        className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] text-ivory/75"
+                        className="px-2.5 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy font-bold text-[11px]"
                       >
-                        {regenerating ? 'Generando...' : 'Regenerar'}
+                        {regenerating ? 'Generando...' : 'Generar código'}
                       </button>
                     </div>
                   </div>
@@ -1306,22 +1495,54 @@ export default function FranquiciasPage() {
             </div>
 
             <p className="text-xs text-ivory/60 leading-relaxed">
-              Podés sumar locales ilimitados. Cada sucursal opera con su propia suscripción activa en Prisma POS y se vincula ingresando este código en su sección <strong>Franquicias</strong>:
+              Generá un código de seguridad de <strong>16 caracteres</strong> (válido por <strong>2 minutos</strong> y <strong>1 solo uso</strong>). Cuando la otra tienda lo ingrese, te aparecerá una solicitud para que apruebes su ingreso.
             </p>
 
-            <div className="rounded-xl bg-navy border border-gold/30 p-4 flex items-center justify-between gap-3">
-              <span className="text-xl font-extrabold font-mono text-gold tracking-widest">
-                {franchise.inviteCode}
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyInvite}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy font-bold text-xs"
-              >
-                {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedCode ? 'Copiado' : 'Copiar'}
-              </button>
-            </div>
+            {franchise.inviteCode && codeSecondsLeft > 0 ? (
+              <div className="rounded-xl bg-navy border border-gold/30 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-base sm:text-lg font-extrabold font-mono text-gold tracking-wider">
+                    {franchise.inviteCode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyInvite}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy font-bold text-xs shrink-0"
+                  >
+                    {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedCode ? 'Copiado' : 'Copiar'}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-amber-300 font-semibold tabular-nums flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5" /> Expira en {formatCountdown(codeSecondsLeft)}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={regenerating}
+                    onClick={handleRegenerateCode}
+                    className="text-ivory/60 hover:text-ivory underline"
+                  >
+                    Generar otro
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-navy border border-ivory/15 p-4 text-center space-y-2.5">
+                <p className="text-xs text-ivory/55">
+                  No hay un código activo en este momento.
+                </p>
+                <button
+                  type="button"
+                  disabled={regenerating}
+                  onClick={handleRegenerateCode}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-50"
+                >
+                  {regenerating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
+                  Generar código de vinculación (2 min)
+                </button>
+              </div>
+            )}
 
             <div className="flex items-center justify-between gap-2 pt-2 border-t border-ivory/10 text-xs">
               <span className="text-ivory/50">¿El local todavía no tiene cuenta?</span>

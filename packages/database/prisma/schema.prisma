@@ -194,6 +194,8 @@ model Tenant {
   branchCode         String?
   /// Indica si este tenant es la casa matriz (HQ) de la franquicia
   isHeadquarters     Boolean  @default(false)
+  /// Estado de aprobación dentro de la red ("PENDING" esperando aprobación de la central, "APPROVED" activo)
+  franchiseJoinStatus String  @default("APPROVED")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -1777,8 +1779,10 @@ model Franchise {
   slug                     String   @unique
   /// Modo operativo: MULTI_BRANCH (sucursales propias sin regalías) o FRANCHISE (red de franquicias con regalías)
   mode                     String   @default("MULTI_BRANCH")
-  /// Código corto de invitación (ej: "HQ-7K9P2A") para vincular locales con suscripción propia
-  inviteCode               String?  @unique
+  /// Código efímero de invitación (16 caracteres, 1 solo uso, vence a los 2 minutos)
+  inviteCode               String?   @unique
+  /// Fecha/hora de vencimiento estricto del código de invitación
+  inviteCodeExpiresAt      DateTime?
   /// Porcentaje de regalías/royalties sobre facturación bruta de sucursales
   royaltyPercent           Decimal  @default(0) @db.Decimal(5, 2)
   /// Si false, las sucursales no pueden modificar precios de productos sincronizados desde HQ

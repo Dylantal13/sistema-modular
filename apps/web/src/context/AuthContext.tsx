@@ -109,6 +109,7 @@ export interface AuthTenant {
   showWholesaleInStore?: boolean;
   franchiseId?: string | null;
   franchiseName?: string | null;
+  franchiseJoinStatus?: 'PENDING' | 'APPROVED' | string;
   branchCode?: string | null;
   isHeadquarters?: boolean;
 }

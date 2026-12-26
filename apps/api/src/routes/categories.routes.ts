@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
+import { getApprovedNetworkTenantIds } from '../lib/franchise-network';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 
@@ -27,12 +28,14 @@ router.get('/', async (req: Request, res: Response) => {
       if (source === 'MENU') scopes = ['MENU'];
       else if (source === 'BOTH') scopes = ['MENU', 'INVENTORY'];
     }
+    const { tenantIds: networkTenantIds } = await getApprovedNetworkTenantIds(tenantId);
+    const tenantFilter = networkTenantIds.length > 1 ? { in: networkTenantIds } : tenantId;
     const categories = await prisma.category.findMany({
-      where: { tenantId, scope: { in: scopes } },
+      where: { tenantId: tenantFilter, scope: { in: scopes } },
       orderBy: { name: 'asc' },
       include: {
         _count: {
-          select: { products: { where: { isActive: true, tenantId, isInternalSupply: false, deletedAt: null } } },
+          select: { products: { where: { isActive: true, tenantId: tenantFilter, isInternalSupply: false, deletedAt: null } } },
         },
       },
     });

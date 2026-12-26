@@ -71,6 +71,8 @@ interface Product {
   sellByWeight?: boolean; unit?: string; scalePlu?: string | null;
   priceDisplayQty?: string | number | null; priceDisplayUnit?: string | null;
   currency?: 'ARS' | 'USD' | 'EUR' | string; foreignPrice?: string | number | null;
+  tenantId?: string;
+  tenant?: { id: string; name: string; branchCode?: string | null; isHeadquarters?: boolean } | null;
   masterProductId?: string | null; priceLockedByHq?: boolean;
   category: Category | null;
 }
@@ -221,8 +223,7 @@ export default function InventoryPage() {
   const [priceLists, setPriceLists] = useState<PriceListItem[]>([]);
   const [suppliers,  setSuppliers]  = useState<SupplierOption[]>([]);
   const [photoPreview, setPhotoPreview] = useState<{ url: string; name: string } | null>(null);
-  const [originFilter, setOriginFilter] = useState<'ALL' | 'HQ' | 'LOCAL'>('ALL');
-  const [syncingHqCatalog, setSyncingHqCatalog] = useState(false);
+  const [originFilter, setOriginFilter] = useState<string>('ALL');
 
   // ── Borrador automático de producto nuevo (solo local, no visible en tienda/POS) ──
   const productDraftKey = `sm_product_draft_${tenant?.id ?? 'default'}`;
@@ -1419,61 +1420,65 @@ tr:nth-child(even) td{background:#fafafa}
         </div>
       </div>
 
-      {/* Filtro rápido de origen + sincronización rápida (visible en sucursales vinculadas o si hay productos sincronizados) */}
-      {(Boolean(tenant?.franchiseId && !tenant?.isHeadquarters) || products.some((p) => Boolean(p.masterProductId)) || originFilter !== 'ALL') && (() => {
-        const centralLabel = tenant?.franchiseName?.trim() || 'Central';
-        const isLinkedBranch = Boolean(tenant?.franchiseId && !tenant?.isHeadquarters);
+      {/* Filtro rápido de origen 100% dinámico por tienda (sin botones manuales de sincronización) */}
+      {(() => {
+        const myTenantId = tenant?.id;
+        const externalStoresMap = new Map<string, { id: string; name: string; count: number }>();
+        let ownCount = 0;
+        for (const item of products) {
+          if (item.tenantId && myTenantId && item.tenantId !== myTenantId) {
+            const storeName = item.tenant?.name?.trim() || 'Otra tienda';
+            const prev = externalStoresMap.get(item.tenantId);
+            if (prev) prev.count += 1;
+            else externalStoresMap.set(item.tenantId, { id: item.tenantId, name: storeName, count: 1 });
+          } else {
+            ownCount += 1;
+          }
+        }
+        const externalStores = Array.from(externalStoresMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+        if (externalStores.length === 0 && originFilter === 'ALL') return null;
+
         return (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-ivory/45 mr-1 inline-flex items-center gap-1">
-                <Building2 className="w-3.5 h-3.5 text-sky-400" /> Origen:
-              </span>
-              {([
-                { id: 'ALL' as const,   label: `Todos (${products.length})` },
-                { id: 'HQ' as const,    label: `${centralLabel} (${products.filter((p) => Boolean(p.masterProductId)).length})` },
-                { id: 'LOCAL' as const, label: `Propios (${products.filter((p) => !p.masterProductId).length})` },
-              ]).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setOriginFilter(opt.id)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
-                    originFilter === opt.id
-                      ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
-                      : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            {isLinkedBranch && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-ivory/45 mr-1 inline-flex items-center gap-1">
+              <Building2 className="w-3.5 h-3.5 text-sky-400" /> Tienda:
+            </span>
+            <button
+              type="button"
+              onClick={() => setOriginFilter('ALL')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                originFilter === 'ALL'
+                  ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                  : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
+              }`}
+            >
+              Todos ({products.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setOriginFilter('LOCAL')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                originFilter === 'LOCAL'
+                  ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                  : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
+              }`}
+            >
+              Propios ({ownCount})
+            </button>
+            {externalStores.map((st) => (
               <button
+                key={st.id}
                 type="button"
-                disabled={syncingHqCatalog}
-                onClick={async () => {
-                  setSyncingHqCatalog(true);
-                  try {
-                    const { data } = await api.post<{ syncedProducts: number }>('/franchise/catalog/sync');
-                    toast.success(
-                      data.syncedProducts > 0
-                        ? `Catálogo sincronizado: ${data.syncedProducts} producto(s) de ${centralLabel}`
-                        : `${centralLabel} todavía no tiene productos cargados para sincronizar`,
-                    );
-                    await Promise.all([load(1), loadAuxData()]);
-                  } catch (err: any) {
-                    toast.error(err?.response?.data?.error ?? 'No se pudo sincronizar el catálogo');
-                  } finally {
-                    setSyncingHqCatalog(false);
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-200 text-xs font-semibold disabled:opacity-50 transition-colors"
+                onClick={() => setOriginFilter(st.id)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                  originFilter === st.id
+                    ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                    : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
+                }`}
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${syncingHqCatalog ? 'animate-spin' : ''}`} />
-                {syncingHqCatalog ? 'Sincronizando...' : `Traer catálogo de ${centralLabel}`}
+                {st.name} ({st.count})
               </button>
-            )}
+            ))}
           </div>
         );
       })()}
@@ -1547,13 +1552,17 @@ tr:nth-child(even) td{background:#fafafa}
             </thead>
             <tbody className="divide-y divide-gold/5">
               {(() => {
-                const hasAnyHq = products.some((item) => Boolean(item.masterProductId));
+                const myTenantId = tenant?.id;
+                const hasAnyExternal = products.some((item) => Boolean(item.tenantId && myTenantId && item.tenantId !== myTenantId));
                 const filteredByOrigin = originFilter === 'ALL'
                   ? products
-                  : originFilter === 'HQ'
-                    ? products.filter((item) => Boolean(item.masterProductId))
-                    : products.filter((item) => !item.masterProductId);
-                return filteredByOrigin.map((p) => (
+                  : originFilter === 'LOCAL'
+                    ? products.filter((item) => !item.tenantId || !myTenantId || item.tenantId === myTenantId)
+                    : products.filter((item) => item.tenantId === originFilter);
+                return filteredByOrigin.map((p) => {
+                  const isExternal = Boolean(p.tenantId && myTenantId && p.tenantId !== myTenantId);
+                  const ownerStoreName = p.tenant?.name?.trim() || 'Otra tienda';
+                  return (
                 <tr key={p.id} className="hover:bg-white/3 transition-colors group">
                   <td className="px-4 py-3.5 font-mono text-xs text-ivory/40 whitespace-nowrap">{p.sku ?? '—'}</td>
                   <td className="px-4 py-3.5 min-w-[220px]">
@@ -1589,20 +1598,15 @@ tr:nth-child(even) td{background:#fafafa}
                       )}
                       <div className="min-w-0">
                         <span className="font-semibold text-ivory leading-snug block">{p.name}</span>
-                        {p.masterProductId ? (
+                        {isExternal ? (
                           <span
-                            title={
-                              p.priceLockedByHq
-                                ? `Sincronizado desde ${tenant?.franchiseName?.trim() || 'Central'} · Precio fijado por ${tenant?.franchiseName?.trim() || 'Central'}`
-                                : `Sincronizado desde ${tenant?.franchiseName?.trim() || 'Central'}`
-                            }
+                            title={`Stock en vivo de ${ownerStoreName}`}
                             className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-[10px] font-bold text-sky-300"
                           >
                             <Building2 className="w-2.5 h-2.5 shrink-0" />
-                            {tenant?.franchiseName?.trim() || 'Central'}
-                            {p.priceLockedByHq && <Lock className="w-2.5 h-2.5 text-amber-300 shrink-0 ml-0.5" />}
+                            {ownerStoreName}
                           </span>
-                        ) : hasAnyHq ? (
+                        ) : hasAnyExternal ? (
                           <span className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-[10px] font-semibold text-ivory/55">
                             Propio
                           </span>
@@ -1687,7 +1691,7 @@ tr:nth-child(even) td{background:#fafafa}
                           <Eye className="w-3.5 h-3.5" /> Foto
                         </button>
                       )}
-                      {isAdmin && (
+                      {isAdmin && !isExternal && (
                         <>
                           <button
                             onClick={() => openEdit(p)}
@@ -1705,10 +1709,16 @@ tr:nth-child(even) td{background:#fafafa}
                           </button>
                         </>
                       )}
+                      {isExternal && (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-sky-300/80 bg-sky-500/10 border border-sky-500/20">
+                          <Lock className="w-3 h-3" /> En vivo
+                        </span>
+                      )}
                     </div>
                   </td>
                 </tr>
-              ));
+                  );
+                });
               })()}
             </tbody>
           </table>

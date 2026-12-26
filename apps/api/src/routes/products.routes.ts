@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { realtimeBus } from '../lib/realtime';
+import { getApprovedNetworkTenantIds, publishNetworkRealtime } from '../lib/franchise-network';
 import { recalculateRecipeCostsForIngredientsTx } from '../lib/recipe-stock';
 import { syncInventoryProductToService } from '../lib/service-sync';
 import { convertForeignToArs, syncTenantCurrencyRates, type SupportedCurrency } from '../lib/currency-rates';
@@ -245,8 +246,10 @@ router.get('/', async (req: Request, res: Response) => {
       andFilters.push({ OR: [{ categoryId: category }, { extraCategoryIds: { has: category } }] });
     }
 
+    const { tenantIds: networkTenantIds } = await getApprovedNetworkTenantIds(tenantId);
+
     const where: Record<string, unknown> = {
-      tenantId,
+      tenantId: networkTenantIds.length > 1 ? { in: networkTenantIds } : tenantId,
       isActive: true,
       deletedAt: null,
       ...scopeFilter,
@@ -264,6 +267,7 @@ router.get('/', async (req: Request, res: Response) => {
 
     const productInclude = {
       category: true,
+      tenant: { select: { id: true, name: true, branchCode: true, isHeadquarters: true } },
       variants: { where: { isActive: true }, orderBy: { createdAt: 'asc' as const } },
       priceEntries: { select: { priceListId: true, price: true } },
     };
@@ -459,7 +463,7 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
       }
     }
     await prisma.auditLog.create({ data: { tenantId, userId, action: 'CREATE', entity: 'Product', entityId: tenantId, newValues: { bulk_import: true, created, updated } as object } });
-    realtimeBus.publish(tenantId, 'menu:updated', { entityId: tenantId });
+    void publishNetworkRealtime(tenantId, 'menu:updated', tenantId);
     res.json({ created, updated });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }
@@ -583,7 +587,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
         newValues: product as object,
       },
     });
-    realtimeBus.publish(tenantId, 'menu:updated', { entityId: product.id });
+    void publishNetworkRealtime(tenantId, 'menu:updated', product.id);
     res.status(201).json(product);
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
@@ -692,7 +696,7 @@ router.patch('/bulk-price', requireAdmin, async (req: Request, res: Response) =>
       },
     });
 
-    realtimeBus.publish(tenantId, 'menu:updated', { entityId: tenantId });
+    void publishNetworkRealtime(tenantId, 'menu:updated', tenantId);
     res.json({ updated: products.length });
   } catch (err: unknown) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
@@ -888,7 +892,7 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
         newValues: updated as object,
       },
     });
-    realtimeBus.publish(tenantId, 'menu:updated', { entityId: updated.id });
+    void publishNetworkRealtime(tenantId, 'menu:updated', updated.id);
     res.json(updated);
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {

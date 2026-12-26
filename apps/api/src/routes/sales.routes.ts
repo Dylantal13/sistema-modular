@@ -6,6 +6,7 @@ import { tenantGuard } from '../middleware/tenant.middleware';
 import { sanitizeTextOrNull } from '../lib/sanitize';
 import { validateIdempotencyKey } from '../lib/idempotency';
 import { realtimeBus } from '../lib/realtime';
+import { getApprovedNetworkTenantIds, publishNetworkRealtime } from '../lib/franchise-network';
 import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
 import { deductRecipeIngredientsTx, RecipeStockError } from '../lib/recipe-stock';
 import { applyLoyaltyForSaleTx, reverseLoyaltyForSaleTx } from '../services/loyalty.service';
@@ -164,9 +165,10 @@ router.post('/pending-order', async (req: Request, res: Response) => {
     const { tenantId, userId } = req.user!;
     const body = pendingOrderSchema.parse(req.body);
 
+    const { tenantIds: networkTenantIds } = await getApprovedNetworkTenantIds(tenantId);
     const productIds = Array.from(new Set(body.items.map((i) => i.productId)));
     const dbProducts = await prisma.product.findMany({
-      where: { id: { in: productIds }, tenantId, deletedAt: null },
+      where: { id: { in: productIds }, tenantId: { in: networkTenantIds }, deletedAt: null },
       select: { id: true, name: true },
     });
     const prodMap = new Map(dbProducts.map((p) => [p.id, p.name]));
@@ -291,9 +293,10 @@ router.post('/', async (req: Request, res: Response) => {
       }
     }
 
+    const { tenantIds: networkTenantIds } = await getApprovedNetworkTenantIds(tenantId);
     const productIds = Array.from(new Set(body.items.map((i) => i.productId)));
     const products = await prisma.product.findMany({
-      where: { id: { in: productIds }, tenantId, isActive: true, deletedAt: null },
+      where: { id: { in: productIds }, tenantId: { in: networkTenantIds }, isActive: true, deletedAt: null },
       include: {
         variants: { where: { isActive: true } },
         priceEntries: body.priceListId ? { where: { priceListId: body.priceListId } } : false,
@@ -396,11 +399,11 @@ router.post('/', async (req: Request, res: Response) => {
       const variantItems = body.items.filter((i) => i.variantId);
       for (const vi of variantItems) {
         const resVar = await tx.productVariant.updateMany({
-          where: { id: vi.variantId!, tenantId, productId: vi.productId, isActive: true, stock: { gte: vi.quantity } },
+          where: { id: vi.variantId!, tenantId: { in: networkTenantIds }, productId: vi.productId, isActive: true, stock: { gte: vi.quantity } },
           data: { stock: { decrement: vi.quantity } },
         });
         if (resVar.count === 0) {
-          const vObj = await tx.productVariant.findFirst({ where: { id: vi.variantId!, tenantId }, select: { name: true, stock: true } });
+          const vObj = await tx.productVariant.findFirst({ where: { id: vi.variantId!, tenantId: { in: networkTenantIds } }, select: { name: true, stock: true } });
           throw new StockValidationError(`Stock insuficiente en variante "${vObj?.name ?? ''}" (disponible: ${vObj?.stock ?? 0})`);
         }
       }
@@ -408,6 +411,7 @@ router.post('/', async (req: Request, res: Response) => {
         tx,
         tenantId,
         body.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+        { allowedTenantIds: networkTenantIds },
       );
 
       // Si el comercio tiene Recetas/Escandallos activos, descontar insumos automáticamente
@@ -713,7 +717,7 @@ router.post('/', async (req: Request, res: Response) => {
     });
 
     realtimeBus.publish(tenantId, 'sale:created', { entityId: sale.id, actorId: userId });
-    realtimeBus.publish(tenantId, 'menu:updated', { entityId: sale.id, actorId: userId });
+    void publishNetworkRealtime(tenantId, 'menu:updated', sale.id);
     if (createdOrderId) {
       realtimeBus.publish(tenantId, 'kds:updated', { entityId: createdOrderId, actorId: userId });
     }

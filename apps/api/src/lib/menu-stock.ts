@@ -25,10 +25,13 @@ export async function deductProductStockTx(
   tx: Prisma.TransactionClient,
   tenantId: string,
   items: StockDeductItem[],
-  options?: { allowNegativeForOffline?: boolean },
+  options?: { allowNegativeForOffline?: boolean; allowedTenantIds?: string[] },
 ): Promise<StockDeductResult> {
   const discrepancies: string[] = [];
   if (items.length === 0) return { discrepancies };
+  const tenantScope = options?.allowedTenantIds && options.allowedTenantIds.length > 0
+    ? { in: options.allowedTenantIds }
+    : tenantId;
 
   // Agrupar cantidades por productId para evitar chequeos parciales si un producto se repite en el carrito
   const qtyById = new Map<string, number>();
@@ -39,9 +42,10 @@ export async function deductProductStockTx(
 
   for (const [productId, quantity] of qtyById.entries()) {
     const product = await tx.product.findFirst({
-      where: { id: productId, tenantId, deletedAt: null },
+      where: { id: productId, tenantId: tenantScope, deletedAt: null },
       select: {
         id: true,
+        tenantId: true,
         name: true,
         scope: true,
         isActive: true,
@@ -71,7 +75,7 @@ export async function deductProductStockTx(
         if (!options?.allowNegativeForOffline && !product.allowNegativeMenuStock) {
           // Descuento atómico condicional para evitar TOCTOU / sobreventa
           const res = await tx.product.updateMany({
-            where: { id: product.id, tenantId, menuStock: { gte: quantity } },
+            where: { id: product.id, tenantId: product.tenantId, menuStock: { gte: quantity } },
             data: { menuStock: { decrement: quantity } },
           });
           if (res.count === 0) {
@@ -80,7 +84,7 @@ export async function deductProductStockTx(
             );
           }
           await tx.product.updateMany({
-            where: { id: product.id, tenantId, menuStock: { lte: 0 } },
+            where: { id: product.id, tenantId: product.tenantId, menuStock: { lte: 0 } },
             data: { isAvailable: false },
           });
         } else {
@@ -105,7 +109,7 @@ export async function deductProductStockTx(
       // INVENTORY físico — descuento atómico condicional
       if (!options?.allowNegativeForOffline) {
         const res = await tx.product.updateMany({
-          where: { id: product.id, tenantId, stock: { gte: quantity } },
+          where: { id: product.id, tenantId: product.tenantId, stock: { gte: quantity } },
           data: { stock: { decrement: quantity } },
         });
         if (res.count === 0) {
