@@ -10,6 +10,7 @@ export interface ModuleCatalogItem {
   group: string;
   defaultPrice: number;
   requires?: string[];
+  audience?: 'BOTH' | 'GASTRONOMY' | 'RETAIL';
 }
 
 export interface PlatformPricingData {
@@ -32,18 +33,18 @@ export interface PlatformPricingData {
 export const DEFAULT_MODULE_CATALOG: ModuleCatalogItem[] = [
   { key: 'hasPOS', label: 'Punto de Venta (POS) + Inventario', desc: 'Ventas rápidas, stock, códigos de barras, balanzas, devoluciones, estadísticas y tickets PDF.', group: 'Operación y Ventas', defaultPrice: 5000 },
   { key: 'hasCashRegister', label: 'Control de Caja', desc: 'Apertura, cierre, arqueo y caja automática por horarios.', group: 'Operación y Ventas', defaultPrice: 2500, requires: ['hasPOS'] },
-  { key: 'hasOnlineOrders', label: 'Pedidos Online + Monitor (KDS)', desc: 'Recibí pedidos online con retiro/delivery y pantalla de cocina.', group: 'Operación y Ventas', defaultPrice: 3500 },
-  { key: 'hasTables', label: 'Gestión de Mesas y Salón', desc: 'Mapa visual de salón, comandas, pre-cuenta y dividir cuenta.', group: 'Operación y Ventas', defaultPrice: 4000, requires: ['hasPOS', 'hasOnlineOrders'] },
+  { key: 'hasOnlineOrders', label: 'Pedidos Online + Monitor (KDS)', desc: 'Recibí pedidos online con retiro/delivery y pantalla de cocina.', group: 'Operación y Ventas', defaultPrice: 3500, audience: 'GASTRONOMY' },
+  { key: 'hasTables', label: 'Gestión de Mesas y Salón', desc: 'Mapa visual de salón, comandas, pre-cuenta y dividir cuenta.', group: 'Operación y Ventas', defaultPrice: 4000, requires: ['hasPOS', 'hasOnlineOrders'], audience: 'GASTRONOMY' },
 
   { key: 'hasHR', label: 'Vendedores, Personal y Nómina', desc: 'Hasta 6 cuentas con PIN, permisos por módulo, fichajes y nómina.', group: 'Personal y Fiscal', defaultPrice: 5500 },
   { key: 'hasBilling', label: 'Facturación Electrónica ARCA / AFIP', desc: 'Facturas A/B/C, Notas de Crédito, CAE, QR oficial y envío por WhatsApp.', group: 'Personal y Fiscal', defaultPrice: 6500, requires: ['hasPOS'] },
 
   { key: 'hasCRM', label: 'Clientes (CRM), Puntos y Abonos', desc: 'Ficha de clientes, historial, puntos y abonos recurrentes.', group: 'Clientes y Compras', defaultPrice: 3000 },
   { key: 'hasCreditAccount', label: 'Cuenta Corriente (Fiado)', desc: 'Fiados, saldos y pagos parciales por cliente.', group: 'Clientes y Compras', defaultPrice: 2500, requires: ['hasCRM'] },
-  { key: 'hasAppointments', label: 'Turnos y Agenda de Servicios', desc: 'Reservas diarias y semanales por profesional o servicio.', group: 'Clientes y Compras', defaultPrice: 3000 },
+  { key: 'hasAppointments', label: 'Turnos y Agenda de Servicios', desc: 'Reservas diarias y semanales por profesional o servicio.', group: 'Clientes y Compras', defaultPrice: 3000, audience: 'RETAIL' },
   { key: 'hasSuppliers', label: 'Proveedores y Compras', desc: 'Órdenes de compra con factura adjunta, flete prorrateado y costos reales.', group: 'Clientes y Compras', defaultPrice: 3500 },
   { key: 'hasExpenses', label: 'Gastos Operativos', desc: 'Registro de egresos fijos y variables del local.', group: 'Clientes y Compras', defaultPrice: 2000 },
-  { key: 'hasQuotes', label: 'Presupuestos', desc: 'Cotizaciones imprimibles convertibles en venta.', group: 'Clientes y Compras', defaultPrice: 2000 },
+  { key: 'hasQuotes', label: 'Presupuestos', desc: 'Cotizaciones imprimibles convertibles en venta.', group: 'Clientes y Compras', defaultPrice: 2000, audience: 'RETAIL' },
   { key: 'hasExpiry', label: 'Vencimientos y Lotes (FIFO)', desc: 'Alertas por fecha de vencimiento y control de lotes.', group: 'Clientes y Compras', defaultPrice: 2000 },
 
   { key: 'hasFinancialReports', label: 'Reportes Financieros (P&L)', desc: 'Rentabilidad neta, márgenes y flujo de caja consolidado.', group: 'Analítica y Expansión', defaultPrice: 4500 },
@@ -51,7 +52,7 @@ export const DEFAULT_MODULE_CATALOG: ModuleCatalogItem[] = [
   { key: 'hasWhatsapp', label: 'WhatsApp Automático', desc: 'Envío de facturas PDF y avisos automáticos desde el WhatsApp del local.', group: 'Analítica y Expansión', defaultPrice: 5000 },
   { key: 'hasAutoPurchases', label: 'Reposición Automática + OCR', desc: 'Pedidos sugeridos por stock bajo y lectura de facturas.', group: 'Analítica y Expansión', defaultPrice: 3000, requires: ['hasSuppliers'] },
   { key: 'hasPaymentGateway', label: 'Cobranzas / Mercado Pago QR y Point', desc: 'Integración de cobros digitales, QR dinámico y Point.', group: 'Analítica y Expansión', defaultPrice: 3000 },
-  { key: 'hasEcommerce', label: 'Tienda Online (E-commerce)', desc: 'Tienda pública con carrito, stock sincronizado y envíos.', group: 'Analítica y Expansión', defaultPrice: 3500 },
+  { key: 'hasEcommerce', label: 'Tienda Online (E-commerce)', desc: 'Tienda pública con carrito, pedidos de tienda, stock sincronizado y envíos.', group: 'Analítica y Expansión', defaultPrice: 3500, audience: 'RETAIL' },
   { key: 'hasFranchise', label: 'Multi-Sucursal y Franquicias (HQ)', desc: 'Panel corporativo, catálogo central y royalties.', group: 'Analítica y Expansión', defaultPrice: 5000, requires: ['hasPOS', 'hasFinancialReports'] },
 ];
 
@@ -301,7 +302,7 @@ export function buildSubscriptionFlagsForPlan(
     hasStats: set.has('hasPOS'),
     hasBarcodeScanner: set.has('hasPOS'),
     hasMobileApp: true,
-    hasOnlineOrders: set.has('hasOnlineOrders'),
+    hasOnlineOrders: set.has('hasOnlineOrders') || set.has('hasEcommerce'),
     hasTables: set.has('hasTables'),
     hasHR: set.has('hasHR'),
     hasBilling: set.has('hasBilling'),

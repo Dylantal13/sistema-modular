@@ -44,6 +44,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-25
 
+### `feat(custom-plan-audience-hybrid)` (23:10) — Segmentación por rubro en Plan Personalizado + toggle para negocios híbridos y Pedidos incluidos con Tienda Online
+- **Separación Gastronomía vs Comercio/Servicios + modo híbrido (`pricing-config.ts`, `plan-catalog.ts`, `CustomPlanBuilder.tsx`, `page.tsx`):**
+  - Etiquetado de `audience` en los módulos del catálogo (`GASTRONOMY`: Pedidos/KDS y Mesas; `RETAIL`: Turnos, Presupuestos y Tienda Online; resto `BOTH`).
+  - Al contratar **Tienda Online (E-commerce)** en Plan Personalizado, se habilita automáticamente `hasOnlineOrders` (*Pedidos de Tienda*).
+  - En `CustomPlanBuilder`: filtra por la pestaña activa del Landing (en Comercio oculta Carta QR, Mesas y Cocina KDS), y agrega el botón **`Ver todos (negocio híbrido)`** para locales mixtos (ej. canchas + bar, vinoteca + mesas, panadería + café).
+- **Archivos:** `apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`, `apps/web/src/components/billing/CustomPlanBuilder.tsx`, `apps/web/src/app/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(custom-plan-20-modules)` (23:03) — Plan Personalizado con 20 módulos exclusivos sumando exactamente \$80.000/mes
 - **Catálogo de módulos depurado (`apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`):**
   - Retiradas las features que ya forman parte de la base o de POS (`hasMenu`, `hasReturns`, `hasStats`, `hasMobileApp`, `hasNotifications`) dejando **20 módulos exclusivos** reales.

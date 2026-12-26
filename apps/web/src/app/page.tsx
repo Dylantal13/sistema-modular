@@ -816,6 +816,7 @@ export default function LandingPage() {
               <CustomPlanBuilder
                 pricing={livePricing}
                 billingCycle={billing === 'annual' ? 'ANNUAL' : 'MONTHLY'}
+                audience={pricingAudience}
                 ctaLabel="Contratar Plan Personalizado"
                 onSelectCustomPlan={(modules, monthlyPrice) => {
                   setSelectedCustomModules(modules);

@@ -11,12 +11,14 @@ import {
   computeCustomMonthlyPrice,
   fmtARS,
   type PlatformPricingData,
+  type PricingAudience,
 } from '@/lib/plan-catalog';
 
 interface CustomPlanBuilderProps {
   pricing?: PlatformPricingData;
   initialModules?: string[];
   billingCycle?: 'MONTHLY' | 'ANNUAL';
+  audience?: PricingAudience;
   ctaLabel?: string;
   onSelectCustomPlan: (modules: string[], monthlyPrice: number) => void;
 }
@@ -25,6 +27,7 @@ export default function CustomPlanBuilder({
   pricing = DEFAULT_PRICING,
   initialModules = [],
   billingCycle = 'MONTHLY',
+  audience,
   ctaLabel = 'Contratar Plan Personalizado',
   onSelectCustomPlan,
 }: CustomPlanBuilderProps) {
@@ -32,20 +35,28 @@ export default function CustomPlanBuilder({
   const [selected, setSelected] = useState<string[]>(() => resolveCustomDependencies(initialModules, dynamicModules).resolved);
   const [depNotice, setDepNotice] = useState<string | null>(null);
   const [moduleSearch, setModuleSearch] = useState('');
+  const [showAllHybrid, setShowAllHybrid] = useState(false);
 
   const labelByKey = useMemo(
     () => new Map(dynamicModules.map((m) => [m.key, m.label])),
     [dynamicModules],
   );
 
+  const audienceModules = useMemo(() => {
+    if (!audience || showAllHybrid) return dynamicModules;
+    return dynamicModules.filter(
+      (m) => !m.audience || m.audience === 'BOTH' || m.audience === audience || selected.includes(m.key),
+    );
+  }, [dynamicModules, audience, showAllHybrid, selected]);
+
   const filteredModules = useMemo(() => {
     const q = moduleSearch.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    if (!q) return dynamicModules;
-    return dynamicModules.filter((m) => {
+    if (!q) return audienceModules;
+    return audienceModules.filter((m) => {
       const hay = `${m.label} ${m.desc} ${m.group}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
       return hay.includes(q);
     });
-  }, [dynamicModules, moduleSearch]);
+  }, [audienceModules, moduleSearch]);
 
   const groups = useMemo(() => {
     const seen = new Set<string>();
@@ -118,7 +129,9 @@ export default function CustomPlanBuilder({
           <div>
             <h3 className="text-base font-extrabold text-ivory">Plan Personalizado — Armá tu sistema a medida</h3>
             <p className="text-xs text-ivory/55">
-              Base de plataforma {fmtARS(pricing.plans.CUSTOM_BASE)}/mes (incluye Carta QR y Configuración) + elegí solo los módulos que necesitás.
+              {audience === 'RETAIL' && !showAllHybrid
+                ? `Base de plataforma ${fmtARS(pricing.plans.CUSTOM_BASE)}/mes (Configuración y WebApp Offline) + elegí solo los módulos que necesitás.`
+                : `Base de plataforma ${fmtARS(pricing.plans.CUSTOM_BASE)}/mes (incluye Carta QR, Configuración y WebApp Offline) + elegí solo los módulos que necesitás.`}
             </p>
           </div>
         </div>
@@ -149,15 +162,31 @@ export default function CustomPlanBuilder({
           </div>
         )}
 
-        <div className="relative">
-          <Search className="w-4 h-4 text-ivory/40 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={moduleSearch}
-            onChange={(e) => setModuleSearch(e.target.value)}
-            placeholder={`Buscar entre ${dynamicModules.length} módulos disponibles (ej: ARCA, balanza, WhatsApp, mesas...)`}
-            className="w-full bg-navy/70 border border-ivory/15 focus:border-gold/50 rounded-xl pl-10 pr-4 py-2 text-xs text-ivory placeholder-ivory/35 outline-none"
-          />
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-ivory/40 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={moduleSearch}
+              onChange={(e) => setModuleSearch(e.target.value)}
+              placeholder={`Buscar entre ${audienceModules.length} módulos disponibles (ej: ARCA, WhatsApp, compras...)`}
+              className="w-full bg-navy/70 border border-ivory/15 focus:border-gold/50 rounded-xl pl-10 pr-4 py-2 text-xs text-ivory placeholder-ivory/35 outline-none"
+            />
+          </div>
+          {audience && (
+            <button
+              type="button"
+              onClick={() => setShowAllHybrid((v) => !v)}
+              className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                showAllHybrid
+                  ? 'bg-gold/15 border-gold/45 text-gold'
+                  : 'bg-white/[0.04] hover:bg-white/[0.08] border-ivory/15 text-ivory/70 hover:text-ivory'
+              }`}
+              title="Mostrá módulos de Gastronomía y Comercio juntos si tu negocio es híbrido (ej. pádel + bar, vinoteca + mesas)"
+            >
+              {showAllHybrid ? `Híbrido: mostrando los ${dynamicModules.length}` : 'Ver todos (negocio híbrido)'}
+            </button>
+          )}
         </div>
 
         <div className="space-y-4">
