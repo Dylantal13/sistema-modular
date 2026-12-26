@@ -1268,7 +1268,7 @@ const DEMO_SPECS: Record<BusinessProfileKey | 'RETAIL_PLUS', {
   name: string;
   email: string;
   address: string;
-  items: Array<{ name: string; category: string; scope: 'MENU' | 'INVENTORY'; price: number; stock: number; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean }>;
+  items: Array<{ name: string; sku?: string; category: string; scope: 'MENU' | 'INVENTORY'; price: number; costPrice?: number; stock: number; imageUrl?: string; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean }>;
 }> = {
   GASTRONOMY: {
     slug: 'demo-gastro',
@@ -1291,10 +1291,12 @@ const DEMO_SPECS: Record<BusinessProfileKey | 'RETAIL_PLUS', {
     email: 'demo@ferreteria.local',
     address: 'Av. Rivadavia 5210, CABA',
     items: [
-      { name: 'Martillo Carpintero 500g', category: 'Herramientas', scope: 'INVENTORY', price: 12500, stock: 18 },
-      { name: 'Juego Destornilladores x6', category: 'Herramientas', scope: 'INVENTORY', price: 16900, stock: 12 },
-      { name: 'Pintura Látex Interior 4L', category: 'Pinturería', scope: 'INVENTORY', price: 28500, stock: 9 },
-      { name: 'Cinta Métrica 5m', category: 'Medición', scope: 'INVENTORY', price: 4800, stock: 25 },
+      { name: 'Martillo Carpintero 500g', sku: 'MAN-003', category: 'Herramientas Manuales', scope: 'INVENTORY', price: 12500, costPrice: 7200, stock: 18, imageUrl: 'https://images.unsplash.com/photo-1586864387967-d02ef85d93e8?auto=format&fit=crop&w=600&q=80' },
+      { name: 'Juego Destornilladores x6', sku: 'MAN-001', category: 'Herramientas Manuales', scope: 'INVENTORY', price: 16900, costPrice: 9800, stock: 12, imageUrl: 'https://images.unsplash.com/photo-1530124566582-a618bc2615dc?auto=format&fit=crop&w=600&q=80' },
+      { name: 'Pintura Látex Interior 4L', sku: 'PIN-002', category: 'Pinturería', scope: 'INVENTORY', price: 28500, costPrice: 17500, stock: 9, imageUrl: 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?auto=format&fit=crop&w=600&q=80' },
+      { name: 'Cinta Métrica 5m', sku: 'MED-001', category: 'Medición', scope: 'INVENTORY', price: 4800, costPrice: 2600, stock: 25, imageUrl: 'https://images.unsplash.com/photo-1504917595217-d4dc5ebe6122?auto=format&fit=crop&w=600&q=80' },
+      { name: 'Taladro Percutor 650W 13mm', sku: 'HER-001', category: 'Herramientas Eléctricas', scope: 'INVENTORY', price: 89500, costPrice: 58000, stock: 10, imageUrl: 'https://images.unsplash.com/photo-1504148455328-c376907d081c?auto=format&fit=crop&w=600&q=80' },
+      { name: 'Amoladora Angular 115mm 850W', sku: 'HER-002', category: 'Herramientas Eléctricas', scope: 'INVENTORY', price: 76000, costPrice: 49000, stock: 7, imageUrl: 'https://images.unsplash.com/photo-1572981779307-38b8cabb2407?auto=format&fit=crop&w=600&q=80' },
     ],
   },
   SERVICES: {
@@ -1326,11 +1328,12 @@ const DEMO_SPECS: Record<BusinessProfileKey | 'RETAIL_PLUS', {
     email: 'demo@sucursalplus.local',
     address: 'Av. Cabildo 3150, CABA',
     items: [
-      { name: 'Taladro Percutor 650W 13mm', category: 'Herramientas', scope: 'INVENTORY', price: 89500, stock: 8 },
-      { name: 'Juego Destornilladores x6', category: 'Herramientas', scope: 'INVENTORY', price: 16900, stock: 15 },
-      { name: 'Pintura Látex Interior 4L', category: 'Pinturería', scope: 'INVENTORY', price: 28500, stock: 12 },
-      { name: 'Cinta Métrica 5m', category: 'Medición', scope: 'INVENTORY', price: 4800, stock: 30 },
-      { name: 'Amoladora Angular 115mm 850W', category: 'Herramientas', scope: 'INVENTORY', price: 76000, stock: 5 },
+      { name: 'Taladro Percutor 650W 13mm', sku: 'HER-001', category: 'Herramientas Eléctricas', scope: 'INVENTORY', price: 89500, costPrice: 58000, stock: 8, imageUrl: 'https://images.unsplash.com/photo-1504148455328-c376907d081c?auto=format&fit=crop&w=600&q=80' },
+      { name: 'Juego Destornilladores x6', sku: 'MAN-001', category: 'Herramientas Manuales', scope: 'INVENTORY', price: 16900, costPrice: 9800, stock: 15, imageUrl: 'https://images.unsplash.com/photo-1530124566582-a618bc2615dc?auto=format&fit=crop&w=600&q=80' },
+      { name: 'Pintura Látex Interior 4L', sku: 'PIN-002', category: 'Pinturería', scope: 'INVENTORY', price: 28500, costPrice: 17500, stock: 12, imageUrl: 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?auto=format&fit=crop&w=600&q=80' },
+      { name: 'Cinta Métrica 5m', sku: 'MED-001', category: 'Medición', scope: 'INVENTORY', price: 4800, costPrice: 2600, stock: 30, imageUrl: 'https://images.unsplash.com/photo-1504917595217-d4dc5ebe6122?auto=format&fit=crop&w=600&q=80' },
+      { name: 'Amoladora Angular 115mm 850W', sku: 'HER-002', category: 'Herramientas Eléctricas', scope: 'INVENTORY', price: 76000, costPrice: 49000, stock: 5, imageUrl: 'https://images.unsplash.com/photo-1572981779307-38b8cabb2407?auto=format&fit=crop&w=600&q=80' },
+      { name: 'Martillo Carpintero 500g', sku: 'MAN-003', category: 'Herramientas Manuales', scope: 'INVENTORY', price: 12500, costPrice: 7200, stock: 14, imageUrl: 'https://images.unsplash.com/photo-1586864387967-d02ef85d93e8?auto=format&fit=crop&w=600&q=80' },
     ],
   },
 };
@@ -1399,9 +1402,12 @@ router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Respo
               tenantId: t.id,
               categoryId: cat.id,
               name: it.name,
+              sku: it.sku ?? null,
               scope: it.scope,
               price: it.price,
+              costPrice: it.costPrice ?? null,
               stock: it.stock,
+              imageUrl: it.imageUrl ?? null,
               isService: Boolean(it.isService),
               isInternalSupply: Boolean(it.isInternalSupply),
               showInMenu: Boolean(it.showInMenu),
@@ -1494,6 +1500,18 @@ router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Respo
           where: { id: tenant.id },
           data: { disabledModules: cleanDisabled },
         });
+      }
+      // Completar fotos y SKUs en productos demo existentes que aún no tenían imagen
+      for (const it of spec.items) {
+        if (!it.imageUrl) continue;
+        await prisma.product.updateMany({
+          where: { tenantId: tenant.id, name: it.name, imageUrl: null, deletedAt: null },
+          data: {
+            imageUrl: it.imageUrl,
+            ...(it.sku ? { sku: it.sku } : {}),
+            ...(it.costPrice ? { costPrice: it.costPrice } : {}),
+          },
+        }).catch(() => {});
       }
     }
     const token = jwt.sign(

@@ -184,8 +184,11 @@ export async function requireFranchiseAdmin(req: Request, res: Response, next: N
         where: { id: originTenantId },
         select: { isHeadquarters: true, franchiseId: true },
       });
-      // Permitir si es Casa Matriz o aún no creó franquicia (para POST /create con hasFranchise)
-      if (tenant && (tenant.isHeadquarters || !tenant.franchiseId)) {
+      // Permitir a cualquier ADMIN del comercio entrar a las rutas de franquicia:
+      // cada endpoint sensible de Casa Matriz (/policies, /sync-catalog, /switch-branch,
+      // /royalties, /transfers, /invite-code/regenerate) valida `tenant.isHeadquarters` explícitamente.
+      // Así las sucursales vinculadas (Plan Plus/Basic) pueden ver su estado en /overview y desvincularse.
+      if (tenant) {
         next();
         return;
       }

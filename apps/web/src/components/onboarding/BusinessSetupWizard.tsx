@@ -17,6 +17,7 @@ import { useUiMode, type UiMode } from '@/context/UiModeContext';
 import { useTheme } from '@/context/ThemeContext';
 import { BUSINESS_PROFILES, type BusinessProfileKey } from '@/lib/business-profiles';
 import { getModuleIcon } from '@/lib/module-icons';
+import { getWizardToggleableModules } from '@/lib/module-registry';
 import { DEFAULT_THEME_ACCENT, applyThemeAccentColor } from '@/lib/theme-accent';
 import {
   saveTicketSettings,
@@ -80,36 +81,6 @@ const PROFILE_OPTIONS: {
     desc: 'Locales de venta al público, showrooms, ferreterías, peluquerías, consultorios o talleres.',
     bullets: ['POS con precios mayoristas, pagos mixtos, cuotas y cuenta corriente', 'Tienda Online propia con envíos, retiro y stock sincronizado', 'Agenda de Turnos, servicios, abonos y clientes'],
   },
-];
-
-interface ModuleDef {
-  key: string;
-  label: string;
-  subFlag?: string;
-  onlyFor?: WizardProfile;
-}
-
-const TOGGLEABLE_MODULES: ModuleDef[] = [
-  { key: 'hasPOS', label: 'Punto de Venta (POS)', subFlag: 'hasPOS' },
-  { key: 'mod:inventory', label: 'Inventario / Catálogo' },
-  { key: 'hasMenu', label: 'Carta Digital QR', subFlag: 'hasMenu', onlyFor: 'GASTRONOMY' },
-  { key: 'mod:pedidos', label: 'Monitor de Cocina y Pedidos', subFlag: 'hasOnlineOrders', onlyFor: 'GASTRONOMY' },
-  { key: 'hasTables', label: 'Mesas y Salón', subFlag: 'hasTables', onlyFor: 'GASTRONOMY' },
-  { key: 'hasEcommerce', label: 'Tienda Online', subFlag: 'hasEcommerce', onlyFor: 'RETAIL' },
-  { key: 'hasAppointments', label: 'Turnos y Agenda', subFlag: 'hasAppointments', onlyFor: 'RETAIL' },
-  { key: 'mod:pedidos', label: 'Pedidos de Tienda', subFlag: 'hasOnlineOrders', onlyFor: 'RETAIL' },
-  { key: 'mod:promociones', label: 'Descuentos y Promociones' },
-  { key: 'hasCashRegister', label: 'Control de Caja', subFlag: 'hasCashRegister' },
-  { key: 'hasBilling', label: 'Facturación ARCA / AFIP', subFlag: 'hasBilling' },
-  { key: 'hasCRM', label: 'Clientes y Puntos', subFlag: 'hasCRM' },
-  { key: 'mod:abonos', label: 'Abonos y Cuotas', subFlag: 'hasCRM', onlyFor: 'RETAIL' },
-  { key: 'hasCreditAccount', label: 'Cuenta Corriente (Fiado)', subFlag: 'hasCreditAccount' },
-  { key: 'hasSuppliers', label: 'Proveedores y Compras', subFlag: 'hasSuppliers' },
-  { key: 'hasExpenses', label: 'Gastos Operativos', subFlag: 'hasExpenses' },
-  { key: 'hasQuotes', label: 'Presupuestos', subFlag: 'hasQuotes', onlyFor: 'RETAIL' },
-  { key: 'hasReturns', label: 'Devoluciones', subFlag: 'hasReturns' },
-  { key: 'hasExpiry', label: 'Vencimientos y Lotes', subFlag: 'hasExpiry' },
-  { key: 'hasStats', label: 'Estadísticas', subFlag: 'hasStats' },
 ];
 
 const QUICK_RUBRO_PRESETS: Array<{
@@ -399,16 +370,10 @@ export default function BusinessSetupWizard({
   const safeIdx = Math.min(stepIdx, steps.length - 1);
   const currentStep = steps[safeIdx];
 
-  const availableModules = useMemo(() => {
-    const seen = new Set<string>();
-    return TOGGLEABLE_MODULES.filter((m) => {
-      if (m.onlyFor && m.onlyFor !== businessProfile) return false;
-      if (m.subFlag && !Boolean((subscription as unknown as Record<string, unknown>)?.[m.subFlag])) return false;
-      if (seen.has(m.key)) return false;
-      seen.add(m.key);
-      return true;
-    });
-  }, [subscription, businessProfile]);
+  const availableModules = useMemo(
+    () => getWizardToggleableModules(businessProfile, subscription),
+    [subscription, businessProfile],
+  );
 
   const applyProfileChoice = (key: WizardProfile) => {
     const cfg = BUSINESS_PROFILES[key as BusinessProfileKey];

@@ -44,6 +44,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `feat(module-bank-franchise-branch-fix-demo-media)` (19:45) — Banco único de módulos (Asistente + Configuración), fix de sucursal Plan Plus en Franquicias y fotos/SKUs en demos
+- **Banco único de módulos (`module-registry.ts`, `BusinessSetupWizard.tsx`, `settings/page.tsx`):** creada fuente única `MODULE_BANK` que alimenta dinámicamente tanto el Asistente Inicial como *Configuración → Módulos visibles* (incluyendo Rutas, Franquicias, Presupuestos, etc. sin listas duplicadas).
+- **Fix crítico de sucursal vinculada en Franquicias (`middleware/auth.ts`, `franquicias/page.tsx`):** `requireFranchiseAdmin` ahora permite a cualquier Admin de sucursal vinculada (Plan Plus/Basic) consultar `/api/franchise/overview` y desvincularse, mientras las acciones corporativas siguen protegidas por `isHeadquarters`. Sumado feedback de error inline en el formulario de vinculación.
+- **Inventario demo enriquecido con SKUs, costos y fotos (`auth.routes.ts`):** cargados SKUs, costos e imágenes reales en los productos demo de *Comercio & Servicios* y *Sucursal Norte (Plan Plus)* (con backfill automático de fotos faltantes en el próximo ingreso demo) para probar la sincronización de catálogo entre Casa Matriz y sucursal.
+- **Archivos:** `apps/web/src/lib/module-registry.ts`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/api/src/middleware/auth.ts`, `apps/web/src/app/(dashboard)/franquicias/page.tsx`, `apps/api/src/routes/auth.routes.ts`, `CHANGELOG.md`.
+
 ### `feat(demo-franchise-branch-plus)` (19:20) — Agregar 3er comercio demo (`Sucursal Norte`, Plan Plus) para probar Franquicias
 - Agregado perfil demo `RETAIL_PLUS` (`demo-sucursal-plus` / `demo@sucursalplus.local` / `demo1234`, Plan **Plus**) en `POST /api/auth/demo-login`, `AuthContext.tsx` y botón en `/login` para vincular y probar el flujo completo de **Franquicias** junto con la demo de Comercio (Plan Pro).
 - **Archivos:** `apps/api/src/routes/auth.routes.ts`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/app/login/page.tsx`, `CHANGELOG.md`.

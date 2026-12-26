@@ -141,6 +141,7 @@ export default function FranquiciasPage() {
   // Join existing HQ form
   const [joinCode, setJoinCode] = useState('');
   const [joinBranchCode, setJoinBranchCode] = useState('');
+  const [joinError, setJoinError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
 
   // Invite modal & copy
@@ -299,6 +300,7 @@ export default function FranquiciasPage() {
     e.preventDefault();
     if (!joinCode.trim()) return;
     setJoining(true);
+    setJoinError(null);
     try {
       const { data } = await api.post<{ franchiseName: string; branchCode: string }>('/franchise/join', {
         inviteCode: joinCode.trim().toUpperCase(),
@@ -308,9 +310,11 @@ export default function FranquiciasPage() {
       setJoinCode('');
       setJoinBranchCode('');
       await refreshSession().catch(() => {});
-      load();
+      await load();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'No se pudo vincular con ese código');
+      const msg = err?.response?.data?.error ?? 'No se pudo vincular con ese código';
+      setJoinError(msg);
+      toast.error(msg);
     } finally {
       setJoining(false);
     }
@@ -616,6 +620,12 @@ export default function FranquiciasPage() {
                 />
               </div>
             </div>
+
+            {joinError && (
+              <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-300 font-medium">
+                {joinError}
+              </div>
+            )}
 
             <button
               type="submit"
