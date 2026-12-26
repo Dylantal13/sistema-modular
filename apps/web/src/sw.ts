@@ -53,4 +53,42 @@ self.addEventListener('message', (event) => {
   }
 });
 
+// Acciones de notificaciones de Ruta en curso (Android con botones + iOS PWA instalada)
+self.addEventListener('notificationclick', (event) => {
+  const data = event.notification?.data || {};
+  const action = event.action;
+  event.notification?.close();
+
+  if (data.kind !== 'route-stop') return;
+
+  const routeId = data.routeId || '';
+  const stopId = data.stopId || '';
+
+  event.waitUntil((async () => {
+    const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+
+    if (action === 'complete-stop' && routeId && stopId) {
+      if (allClients.length > 0) {
+        allClients.forEach((client) => {
+          client.postMessage({ type: 'ROUTE_COMPLETE_STOP', routeId, stopId });
+        });
+        return;
+      }
+      await self.clients.openWindow(`/rutas?routeId=${encodeURIComponent(routeId)}&completeStop=${encodeURIComponent(stopId)}`);
+      return;
+    }
+
+    // Tap principal (iOS y Android): enfocar la WebApp en la parada actual
+    const targetUrl = `/rutas?routeId=${encodeURIComponent(routeId)}&stopId=${encodeURIComponent(stopId)}`;
+    for (const client of allClients) {
+      if ('focus' in client) {
+        await client.focus();
+        client.postMessage({ type: 'ROUTE_FOCUS_STOP', routeId, stopId });
+        return;
+      }
+    }
+    await self.clients.openWindow(targetUrl);
+  })());
+});
+
 serwist.addEventListeners();

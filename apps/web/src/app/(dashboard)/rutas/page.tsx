@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -8,11 +8,12 @@ import {
   Route as RouteIcon, Plus, MapPin, Navigation, Compass, CheckCircle2, Clock,
   Trash2, Copy, ArrowUp, ArrowDown, MessageCircle, ShoppingBag,
   Users, Layers, X, Loader2, ExternalLink, Map as MapIcon, ShoppingCart, Package,
-  Bookmark, AlertTriangle, Pencil, Check, Search, DollarSign,
+  Bookmark, AlertTriangle, Pencil, Check, Search, Play, Bell, Smartphone,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { usePwa } from '@/context/PwaContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
@@ -108,13 +109,6 @@ const ROUTE_STATUS = {
   CANCELLED:   { label: 'Cancelada',   cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35' },
 };
 
-const STOP_STATUS = {
-  PENDING:   { label: 'Pendiente',   cls: 'bg-white/5 text-ivory/65 border-ivory/15' },
-  COMPLETED: { label: 'Completada',  cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' },
-  SKIPPED:   { label: 'Reprogramar', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
-  FAILED:    { label: 'No atendió',  cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35' },
-};
-
 const fmtARS = (n: number | string) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(n || 0));
 
@@ -155,21 +149,76 @@ function buildWhatsAppStopUrl(stop: RouteStop, tenantName: string): string | nul
   const digits = (stop.phone ?? '').replace(/\D/g, '');
   if (digits.length < 6) return null;
   const waNum = digits.startsWith('54') ? digits : `549${digits.replace(/^0+/, '')}`;
-  const msg = stop.stopType === 'DELIVERY'
+  const msg = stop.orderId
     ? `¡Hola ${stop.label}! Te escribimos de *${tenantName}* para avisarte que estamos en camino con tu pedido${hasValidAddress(stop.address) ? ` hacia ${stop.address}` : ''}.`
     : `¡Hola ${stop.label}! Te escribimos de *${tenantName}*, estamos pasando por tu zona para visitarte.`;
   return `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`;
 }
 
+async function sendRouteBarNotification(route: DeliveryRoute, stop: RouteStop | null, stopNumber: number, isIOS: boolean) {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
+
+  const title = stop
+    ? `Parada ${stopNumber}/${route.stops.length} · ${stop.label}`
+    : `Ruta completada · ${route.name}`;
+  const body = stop
+    ? `${hasValidAddress(stop.address) ? stop.address : 'Sin dirección'}${Number(stop.amountToCollect ?? 0) > 0 ? ` · Cobrar ${fmtARS(stop.amountToCollect!)}` : ''}`
+    : 'Todas las paradas de la ruta fueron completadas.';
+
+  const baseOpts: NotificationOptions & { actions?: Array<{ action: string; title: string }>; renotify?: boolean } = {
+    body,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: `prisma-route-${route.id}`,
+    renotify: true,
+    requireInteraction: Boolean(stop),
+    data: {
+      kind: 'route-stop',
+      routeId: route.id,
+      stopId: stop?.id ?? '',
+    },
+  };
+
+  if (stop && !isIOS) {
+    baseOpts.actions = [
+      { action: 'complete-stop', title: '✓ Completada' },
+      { action: 'open', title: 'Abrir ruta' },
+    ];
+  }
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.ready;
+      try {
+        await reg.showNotification(title, baseOpts);
+        return true;
+      } catch {
+        // Fallback si el navegador no soporta `actions` (ej. iOS Safari)
+        const { actions: _omit, ...iosSafe } = baseOpts;
+        await reg.showNotification(title, iosSafe);
+        return true;
+      }
+    }
+    new Notification(title, { body, tag: baseOpts.tag });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export default function RutasPage() {
   const router = useRouter();
   const { subscription, tenant } = useAuth();
+  const { isInstalled, isIOS, promptInstall, setShowIosGuide } = usePwa();
 
   const [routes, setRoutes] = useState<DeliveryRoute[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [focusedStopId, setFocusedStopId] = useState<string | null>(null);
+  const [mobileMapOpen, setMobileMapOpen] = useState(false);
   const [filterTab, setFilterTab] = useState<'active' | 'templates' | 'completed'>('active');
-  const [stopViewTab, setStopViewTab] = useState<'all' | 'DELIVERY' | 'VISIT'>('all');
   const [loading, setLoading] = useState(true);
+  const [dismissPwaBanner, setDismissPwaBanner] = useState(false);
 
   // Aux data
   const [employees, setEmployees] = useState<EmployeeOpt[]>([]);
@@ -195,11 +244,10 @@ export default function RutasPage() {
   const [addStopTab, setAddStopTab] = useState<'orders' | 'clients' | 'manual'>('orders');
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [clientSearch, setClientSearch] = useState('');
-  const [pendingClientPrompt, setPendingClientPrompt] = useState<{ cli: ClientOpt; stopType: 'DELIVERY' | 'VISIT'; address: string } | null>(null);
+  const [pendingClientPrompt, setPendingClientPrompt] = useState<{ cli: ClientOpt; address: string } | null>(null);
   const [manualLabel, setManualLabel] = useState('');
   const [manualAddress, setManualAddress] = useState('');
   const [manualPhone, setManualPhone] = useState('');
-  const [manualType, setManualType] = useState<'DELIVERY' | 'VISIT'>('DELIVERY');
   const [manualAmount, setManualAmount] = useState('');
   const [manualNotes, setManualNotes] = useState('');
   const [addingStops, setAddingStops] = useState(false);
@@ -209,20 +257,22 @@ export default function RutasPage() {
   const [editingAddrValue, setEditingAddrValue] = useState('');
   const [savingAddr, setSavingAddr] = useState(false);
 
-  // Optimizer + Embedded Google Maps + Price List preview
+  // Optimizer + Price List preview
   const [optimizing, setOptimizing] = useState(false);
   const [lastOptimizedKm, setLastOptimizedKm] = useState<number | null>(null);
-  const [mapStop, setMapStop] = useState<RouteStop | null>(null);
   const [priceListPreviewId, setPriceListPreviewId] = useState<string | null>(null);
   const [priceListSearch, setPriceListSearch] = useState('');
 
-  // Modal de Preventa (tomar pedido dentro de la propia ruta)
+  // Modal de Preventa (tomar pedido en cualquier parada)
   const [presaleStop, setPresaleStop] = useState<RouteStop | null>(null);
   const [presalePriceListId, setPresalePriceListId] = useState('');
   const [presaleQuery, setPresaleQuery] = useState('');
   const [presaleCart, setPresaleCart] = useState<PresaleCartItem[]>([]);
   const [presaleNotes, setPresaleNotes] = useState('');
   const [savingPresale, setSavingPresale] = useState(false);
+
+  const routesRef = useRef<DeliveryRoute[]>([]);
+  routesRef.current = routes;
 
   const loadAll = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -265,18 +315,25 @@ export default function RutasPage() {
     [routes, selectedId, filteredRoutes],
   );
 
-  const deliveryStops = useMemo(
-    () => selectedRoute?.stops.filter((s) => s.stopType === 'DELIVERY') ?? [],
+  const nextPendingStop = useMemo(
+    () => selectedRoute?.stops.find((s) => s.status !== 'COMPLETED') ?? null,
     [selectedRoute],
   );
-  const visitStops = useMemo(
-    () => selectedRoute?.stops.filter((s) => s.stopType === 'VISIT') ?? [],
-    [selectedRoute],
-  );
+
+  const focusedStop = useMemo(() => {
+    if (!selectedRoute) return null;
+    if (focusedStopId) {
+      const found = selectedRoute.stops.find((s) => s.id === focusedStopId);
+      if (found) return found;
+    }
+    return nextPendingStop ?? selectedRoute.stops[0] ?? null;
+  }, [selectedRoute, focusedStopId, nextPendingStop]);
+
   const missingAddressStops = useMemo(
     () => selectedRoute?.stops.filter((s) => !hasValidAddress(s.address)) ?? [],
     [selectedRoute],
   );
+
   const totalToCollect = useMemo(
     () =>
       (selectedRoute?.stops ?? [])
@@ -285,11 +342,132 @@ export default function RutasPage() {
     [selectedRoute],
   );
 
-  const visibleStops = useMemo(() => {
-    if (!selectedRoute) return [];
-    if (stopViewTab === 'all') return selectedRoute.stops;
-    return selectedRoute.stops.filter((s) => s.stopType === stopViewTab);
-  }, [selectedRoute, stopViewTab]);
+  const handleStopStatusByIds = useCallback(async (routeId: string, stopId: string, status: RouteStop['status']) => {
+    try {
+      const { data } = await api.patch<RouteStop>(`/routes/${routeId}/stops/${stopId}`, { status });
+      let updatedRouteSnapshot: DeliveryRoute | null = null;
+      setRoutes((prev) =>
+        prev.map((r) => {
+          if (r.id !== routeId) return r;
+          const nextStops = r.stops.map((s) => (s.id === stopId ? data : s));
+          updatedRouteSnapshot = { ...r, stops: nextStops };
+          return updatedRouteSnapshot;
+        }),
+      );
+
+      if (status === 'COMPLETED' && data.orderId) {
+        toast.success('Parada completada y Pedido marcado como Entregado');
+      }
+
+      // Si la ruta está EN CURSO, actualizar la notificación de la barra con la siguiente parada pendiente
+      const snap = updatedRouteSnapshot as DeliveryRoute | null;
+      if (snap && snap.status === 'IN_PROGRESS') {
+        const nextPendingIdx = snap.stops.findIndex((s) => s.status !== 'COMPLETED');
+        if (nextPendingIdx >= 0) {
+          const nextStop = snap.stops[nextPendingIdx];
+          setFocusedStopId(nextStop.id);
+          sendRouteBarNotification(snap, nextStop, nextPendingIdx + 1, isIOS);
+        } else {
+          // Todas completadas → marcar ruta como COMPLETED y notificar cierre
+          api.patch(`/routes/${routeId}`, { status: 'COMPLETED' }).catch(() => {});
+          setRoutes((prev) => prev.map((r) => (r.id === routeId ? { ...r, status: 'COMPLETED' } : r)));
+          sendRouteBarNotification(snap, null, snap.stops.length, isIOS);
+          toast.success('¡Todas las paradas completadas! Ruta finalizada.');
+        }
+      }
+    } catch {
+      toast.error('No se pudo actualizar la parada');
+    }
+  }, [isIOS]);
+
+  // Escuchar acciones desde la barra de notificaciones (Service Worker: Android action / iOS tap)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      const msg = event.data;
+      if (!msg?.type) return;
+      if (msg.type === 'ROUTE_COMPLETE_STOP' && msg.routeId && msg.stopId) {
+        handleStopStatusByIds(msg.routeId, msg.stopId, 'COMPLETED');
+      } else if (msg.type === 'ROUTE_FOCUS_STOP' && msg.routeId) {
+        setSelectedId(msg.routeId);
+        if (msg.stopId) setFocusedStopId(msg.stopId);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, [handleStopStatusByIds]);
+
+  // Leer deep-link si la PWA se abrió desde una notificación cerrada
+  useEffect(() => {
+    if (typeof window === 'undefined' || routes.length === 0) return;
+    const sp = new URLSearchParams(window.location.search);
+    const rId = sp.get('routeId');
+    const sId = sp.get('stopId');
+    const completeStopId = sp.get('completeStop');
+    if (rId && routes.some((r) => r.id === rId)) {
+      setSelectedId(rId);
+      if (sId) setFocusedStopId(sId);
+      if (completeStopId) {
+        handleStopStatusByIds(rId, completeStopId, 'COMPLETED');
+      }
+      window.history.replaceState({}, '', '/rutas');
+    }
+  }, [routes, handleStopStatusByIds]);
+
+  const handleStartRoute = async () => {
+    if (!selectedRoute) return;
+    if (selectedRoute.stops.length === 0) {
+      toast.error('Agregá al menos una parada antes de iniciar la ruta');
+      return;
+    }
+
+    // Cambiar estado a IN_PROGRESS
+    let activeRoute = selectedRoute;
+    if (selectedRoute.status !== 'IN_PROGRESS') {
+      try {
+        const { data } = await api.patch<DeliveryRoute>(`/routes/${selectedRoute.id}`, { status: 'IN_PROGRESS' });
+        activeRoute = data;
+        setRoutes((prev) => prev.map((r) => (r.id === selectedRoute.id ? data : r)));
+      } catch {
+        toast.error('No se pudo iniciar la ruta');
+        return;
+      }
+    }
+
+    const firstPendingIdx = activeRoute.stops.findIndex((s) => s.status !== 'COMPLETED');
+    const firstPending = firstPendingIdx >= 0 ? activeRoute.stops[firstPendingIdx] : null;
+    if (firstPending) setFocusedStopId(firstPending.id);
+
+    // Notificación en la barra del celular (requiere PWA instalada en iOS)
+    if (isIOS && !isInstalled) {
+      setShowIosGuide(true);
+      toast.info('Ruta iniciada. Para recibir las notificaciones en la barra de tu iPhone, instalá la WebApp en Pantalla de inicio.');
+      return;
+    }
+
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      let perm = Notification.permission;
+      if (perm === 'default') {
+        try { perm = await Notification.requestPermission(); } catch { perm = 'denied'; }
+      }
+      if (perm === 'granted' && firstPending) {
+        const sent = await sendRouteBarNotification(activeRoute, firstPending, firstPendingIdx + 1, isIOS);
+        if (sent) {
+          toast.success(
+            isIOS
+              ? 'Ruta iniciada · Notificación activa en la barra de tu iPhone'
+              : 'Ruta iniciada · Podés marcar paradas directo desde la barra de notificaciones',
+          );
+          return;
+        }
+      } else if (perm === 'denied') {
+        toast.info('Ruta iniciada (habilitá notificaciones en el navegador para ver las paradas en la barra del celular).');
+        return;
+      }
+    }
+
+    toast.success('Ruta iniciada');
+  };
 
   const openCreateModal = () => {
     setNewName('');
@@ -351,7 +529,7 @@ export default function RutasPage() {
     try {
       const { data } = await api.patch<DeliveryRoute>(`/routes/${routeId}`, { status });
       setRoutes((prev) => prev.map((r) => (r.id === routeId ? data : r)));
-      toast.success('Estado de ruta actualizado');
+      toast.success('Estado actualizado');
     } catch {
       toast.error('No se pudo actualizar el estado');
     }
@@ -394,7 +572,7 @@ export default function RutasPage() {
       setRoutes((prev) => prev.map((r) => (r.id === selectedRoute.id ? data : r)));
       setSelectedOrderIds([]);
       setAddStopOpen(false);
-      toast.success(`${chosen.length} pedido${chosen.length !== 1 ? 's' : ''} agregado${chosen.length !== 1 ? 's' : ''} a la ruta`);
+      toast.success(`${chosen.length} pedido${chosen.length !== 1 ? 's' : ''} agregado${chosen.length !== 1 ? 's' : ''} al recorrido`);
     } catch {
       toast.error('No se pudieron importar los pedidos');
     } finally {
@@ -402,19 +580,18 @@ export default function RutasPage() {
     }
   };
 
-  const submitClientStop = async (cli: ClientOpt, stopType: 'DELIVERY' | 'VISIT', address: string) => {
+  const submitClientStop = async (cli: ClientOpt, address: string) => {
     if (!selectedRoute) return;
     setAddingStops(true);
     try {
       const cleanAddr = address.trim();
-      // Si el cliente no tenía dirección y el usuario la cargó ahora, guardarla también en su ficha de Cliente
       if (!hasValidAddress(cli.address) && hasValidAddress(cleanAddr)) {
         api.put(`/clients/${cli.id}`, { address: cleanAddr }).catch(() => {});
         setClients((prev) => prev.map((c) => (c.id === cli.id ? { ...c, address: cleanAddr } : c)));
       }
       const { data } = await api.post<DeliveryRoute>(`/routes/${selectedRoute.id}/stops`, {
         stops: [{
-          stopType,
+          stopType: 'VISIT',
           clientId: cli.id,
           label: cli.name,
           address: cleanAddr,
@@ -423,7 +600,7 @@ export default function RutasPage() {
       });
       setRoutes((prev) => prev.map((r) => (r.id === selectedRoute.id ? data : r)));
       setPendingClientPrompt(null);
-      toast.success(`"${cli.name}" agregado como ${stopType === 'DELIVERY' ? 'Entrega' : 'Preventa'}`);
+      toast.success(`"${cli.name}" sumado al recorrido`);
     } catch {
       toast.error('No se pudo agregar el cliente');
     } finally {
@@ -431,12 +608,12 @@ export default function RutasPage() {
     }
   };
 
-  const handleAddClientClick = (cli: ClientOpt, stopType: 'DELIVERY' | 'VISIT') => {
+  const handleAddClientClick = (cli: ClientOpt) => {
     if (!hasValidAddress(cli.address)) {
-      setPendingClientPrompt({ cli, stopType, address: '' });
+      setPendingClientPrompt({ cli, address: '' });
       return;
     }
-    submitClientStop(cli, stopType, cli.address!);
+    submitClientStop(cli, cli.address!);
   };
 
   const handleAddManualStop = async (e: React.FormEvent) => {
@@ -449,7 +626,7 @@ export default function RutasPage() {
     try {
       const { data } = await api.post<DeliveryRoute>(`/routes/${selectedRoute.id}/stops`, {
         stops: [{
-          stopType: manualType,
+          stopType: parseFloat(manualAmount) > 0 ? 'DELIVERY' : 'VISIT',
           label: manualLabel.trim(),
           address: manualAddress.trim(),
           phone: manualPhone.trim() || null,
@@ -464,7 +641,7 @@ export default function RutasPage() {
       setManualAmount('');
       setManualNotes('');
       setAddStopOpen(false);
-      toast.success('Parada agregada');
+      toast.success('Parada agregada al recorrido');
     } catch {
       toast.error('No se pudo agregar la parada');
     } finally {
@@ -496,30 +673,12 @@ export default function RutasPage() {
         ),
       );
       setEditingAddrStopId(null);
+      setFocusedStopId(stop.id);
       toast.success('Dirección actualizada');
     } catch {
       toast.error('No se pudo guardar la dirección');
     } finally {
       setSavingAddr(false);
-    }
-  };
-
-  const handleStopStatus = async (stop: RouteStop, status: RouteStop['status']) => {
-    if (!selectedRoute) return;
-    try {
-      const { data } = await api.patch<RouteStop>(`/routes/${selectedRoute.id}/stops/${stop.id}`, { status });
-      setRoutes((prev) =>
-        prev.map((r) =>
-          r.id === selectedRoute.id
-            ? { ...r, stops: r.stops.map((s) => (s.id === stop.id ? data : s)) }
-            : r,
-        ),
-      );
-      if (status === 'COMPLETED' && stop.orderId) {
-        toast.success('Parada entregada y Pedido marcado como Entregado automáticamente');
-      }
-    } catch {
-      toast.error('No se pudo actualizar la parada');
     }
   };
 
@@ -554,7 +713,6 @@ export default function RutasPage() {
             : r,
         ),
       );
-      if (mapStop?.id === stopId) setMapStop(null);
     } catch {
       toast.error('No se pudo quitar la parada');
     }
@@ -566,9 +724,7 @@ export default function RutasPage() {
       return;
     }
     if (missingAddressStops.length > 0) {
-      toast.error(
-        `Falta cargar la dirección de: ${missingAddressStops.map((s) => s.label).join(', ')}`,
-      );
+      toast.error(`Falta cargar la dirección de: ${missingAddressStops.map((s) => s.label).join(', ')}`);
       return;
     }
     setOptimizing(true);
@@ -580,7 +736,7 @@ export default function RutasPage() {
             navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 3000 }),
           );
           originCoords = { originLat: pos.coords.latitude, originLng: pos.coords.longitude };
-        } catch { /* fallback a dirección de origen del local */ }
+        } catch { /* fallback a dirección de origen */ }
       }
 
       const { data } = await api.post<{
@@ -596,9 +752,7 @@ export default function RutasPage() {
       setRoutes((prev) => prev.map((r) => (r.id === selectedRoute.id ? data.route : r)));
       setLastOptimizedKm(data.estimatedKm);
       if (data.unresolvedCount > 0) {
-        toast.info(
-          `Se ubicaron ${data.optimizedCount} paradas (~${data.estimatedKm} km). ${data.unresolvedCount} dirección(es) no se encontraron en el mapa: revisá calle, altura y localidad.`,
-        );
+        toast.info(`Se ubicaron ${data.optimizedCount} paradas (~${data.estimatedKm} km). ${data.unresolvedCount} dirección(es) no se encontraron: revisá calle, altura y localidad.`);
       } else {
         toast.success(`Ruta optimizada en el orden más corto (~${data.estimatedKm} km estimados)`);
       }
@@ -612,7 +766,7 @@ export default function RutasPage() {
     }
   };
 
-  // ── Preventa dentro de la parada ──────────────────────────────────────────
+  // ── Preventa en cualquier parada ──────────────────────────────────────────
   const openPresaleModal = (stop: RouteStop) => {
     setPresaleStop(stop);
     setPresalePriceListId(stop.priceListId || selectedRoute?.priceListId || '');
@@ -631,7 +785,6 @@ export default function RutasPage() {
     [activePresalePct],
   );
 
-  // Recalcular precios del carrito de preventa si el vendedor cambia de lista de precios
   useEffect(() => {
     if (!presaleStop || presaleCart.length === 0) return;
     setPresaleCart((prev) =>
@@ -681,11 +834,11 @@ export default function RutasPage() {
         ),
       );
       setPresaleStop(null);
-      toast.success(`Pedido #${String(data.order.orderNumber).padStart(3, '0')} creado y parada marcada como Visitada`);
+      toast.success(`Pedido #${String(data.order.orderNumber).padStart(3, '0')} creado y parada completada`);
     } catch (err: unknown) {
       toast.error(
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-        'No se pudo crear el pedido de preventa',
+        'No se pudo crear el pedido',
       );
     } finally {
       setSavingPresale(false);
@@ -701,7 +854,7 @@ export default function RutasPage() {
       discount: 0,
       shippingCost: 0,
       shippingNotes: hasValidAddress(presaleStop.address) ? presaleStop.address : '',
-      notes: presaleNotes.trim() || `Preventa en ruta (${selectedRoute?.name ?? ''})`,
+      notes: presaleNotes.trim() || `Pedido en ruta (${selectedRoute?.name ?? ''})`,
       items: presaleCart.map((i) => ({
         productId: i.productId,
         name: i.name,
@@ -732,8 +885,7 @@ export default function RutasPage() {
       .slice(0, 60)
       .map((p) => {
         const base = Number(p.price) || 0;
-        const calcPrice = Math.max(0, Math.round(base * (1 + pct / 100)));
-        return { ...p, calcPrice };
+        return { ...p, calcPrice: Math.max(0, Math.round(base * (1 + pct / 100))) };
       });
   }, [previewPriceList, products, priceListSearch]);
 
@@ -759,7 +911,7 @@ export default function RutasPage() {
     : null;
 
   return (
-    <div className="w-full space-y-5 animate-fade-in">
+    <div className="w-full space-y-4 animate-fade-in">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -767,9 +919,9 @@ export default function RutasPage() {
             <RouteIcon className="w-5 h-5 text-gold" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-lg font-bold text-ivory leading-tight">Rutas de Reparto y Preventa</h1>
+            <h1 className="text-lg font-bold text-ivory leading-tight">Rutas</h1>
             <p className="text-xs text-ivory/45 mt-0.5">
-              Organizá entregas y preventas por bloques, optimizá el recorrido y navegá con Google Maps
+              Hoja de recorrido unificada: entregas, toma de pedidos en calle y Google Maps
             </p>
           </div>
         </div>
@@ -782,11 +934,43 @@ export default function RutasPage() {
         </button>
       </div>
 
-      {/* Layout 2 columnas responsive */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Columna izquierda: Listado de rutas */}
-        <div className="lg:col-span-4 bg-navy-light border border-ivory/10 rounded-2xl overflow-hidden">
-          <div className="p-2.5 border-b border-ivory/10 grid grid-cols-3 gap-1">
+      {/* Aviso de WebApp instalada para notificaciones en barra (iOS y Android) */}
+      {!isInstalled && !dismissPwaBanner && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-sky-500/10 border border-sky-500/30 text-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Smartphone className="w-4 h-4 text-sky-300 shrink-0" />
+            <p className="text-sky-100/90 leading-snug">
+              <strong>Usá las notificaciones en la barra del celular:</strong> para marcar entregas desde la barra de notificaciones{isIOS ? ' en tu iPhone/iPad' : ''}, instalá la WebApp en tu pantalla de inicio.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (isIOS) setShowIosGuide(true);
+                else promptInstall();
+              }}
+              className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-navy font-bold text-[11px] transition-colors"
+            >
+              {isIOS ? 'Cómo instalar en iPhone' : 'Instalar WebApp'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDismissPwaBanner(true)}
+              className="p-1 text-sky-200/60 hover:text-sky-100"
+              aria-label="Ocultar aviso"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Layout principal: Selector lateral de rutas + Hoja de Ruta Unificada */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        {/* Selector de rutas */}
+        <div className="xl:col-span-3 bg-navy-light border border-ivory/10 rounded-2xl overflow-hidden">
+          <div className="p-2 border-b border-ivory/10 grid grid-cols-3 gap-1">
             {([
               { id: 'active' as const, label: 'Activas' },
               { id: 'templates' as const, label: 'Plantillas' },
@@ -797,9 +981,7 @@ export default function RutasPage() {
                 type="button"
                 onClick={() => setFilterTab(t.id)}
                 className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  filterTab === t.id
-                    ? 'bg-gold text-navy'
-                    : 'text-ivory/60 hover:text-ivory hover:bg-white/5'
+                  filterTab === t.id ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory hover:bg-white/5'
                 }`}
               >
                 {t.label}
@@ -808,25 +990,19 @@ export default function RutasPage() {
           </div>
 
           {loading ? (
-            <div className="py-12 flex justify-center">
-              <Loader2 className="w-6 h-6 text-gold animate-spin" />
+            <div className="py-10 flex justify-center">
+              <Loader2 className="w-5 h-5 text-gold animate-spin" />
             </div>
           ) : filteredRoutes.length === 0 ? (
-            <div className="px-4 py-10 text-center space-y-2">
-              <RouteIcon className="w-8 h-8 text-ivory/15 mx-auto" />
-              <p className="text-xs text-ivory/45">
-                {filterTab === 'templates' ? 'Sin plantillas guardadas' : 'Sin rutas en esta sección'}
-              </p>
-              <button
-                type="button"
-                onClick={openCreateModal}
-                className="text-xs font-semibold text-gold hover:underline"
-              >
-                + Crear {filterTab === 'templates' ? 'plantilla' : 'primera ruta'}
+            <div className="px-4 py-8 text-center space-y-2">
+              <RouteIcon className="w-7 h-7 text-ivory/15 mx-auto" />
+              <p className="text-xs text-ivory/45">Sin rutas acá</p>
+              <button type="button" onClick={openCreateModal} className="text-xs font-semibold text-gold hover:underline">
+                + Crear nueva
               </button>
             </div>
           ) : (
-            <div className="divide-y divide-ivory/8 max-h-[68vh] overflow-y-auto">
+            <div className="divide-y divide-ivory/8 max-h-[70vh] overflow-y-auto">
               {filteredRoutes.map((r) => {
                 const isSelected = selectedRoute?.id === r.id;
                 const done = r.stops.filter((s) => s.status === 'COMPLETED').length;
@@ -835,25 +1011,23 @@ export default function RutasPage() {
                   <button
                     key={r.id}
                     type="button"
-                    onClick={() => { setSelectedId(r.id); setMapStop(null); setLastOptimizedKm(null); setStopViewTab('all'); }}
-                    className={`w-full text-left px-4 py-3 transition-colors space-y-1.5 ${
+                    onClick={() => { setSelectedId(r.id); setFocusedStopId(null); setLastOptimizedKm(null); }}
+                    className={`w-full text-left px-3.5 py-3 transition-colors space-y-1 ${
                       isSelected ? 'bg-gold/10 border-l-2 border-l-gold' : 'hover:bg-white/[0.025]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-bold text-ivory truncate flex items-center gap-1.5">
-                        {r.isTemplate && <Bookmark className="w-3.5 h-3.5 text-gold shrink-0" />}
+                      <p className="text-xs font-bold text-ivory truncate flex items-center gap-1.5">
+                        {r.isTemplate && <Bookmark className="w-3 h-3 text-gold shrink-0" />}
                         <span className="truncate">{r.name}</span>
                       </p>
-                      <span className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold border ${st.cls}`}>
+                      <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold border ${st.cls}`}>
                         {r.isTemplate ? 'Plantilla' : st.label}
                       </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ivory/50">
-                      <span>{done}/{r.stops.length} paradas</span>
-                      {r.assignedName && <span>· {r.assignedName}</span>}
-                      {r.priceListName && <span className="text-gold/80">· {r.priceListName}</span>}
-                    </div>
+                    <p className="text-[11px] text-ivory/45 truncate">
+                      {done}/{r.stops.length} paradas{r.assignedName ? ` · ${r.assignedName}` : ''}
+                    </p>
                   </button>
                 );
               })}
@@ -861,51 +1035,55 @@ export default function RutasPage() {
           )}
         </div>
 
-        {/* Columna derecha: Detalle de ruta + Bloques Entregas/Preventa + Paradas */}
-        <div className="lg:col-span-8 space-y-4">
+        {/* HOJA DE RUTA UNIFICADA (1 solo contenedor limpio: Cabecera + Barra En curso + Timeline izq + Mapa fijo der) */}
+        <div className="xl:col-span-9 bg-navy-light border border-ivory/10 rounded-2xl overflow-hidden shadow-lg">
           {!selectedRoute ? (
-            <div className="bg-navy-light border border-ivory/10 rounded-2xl p-10 text-center space-y-3">
+            <div className="p-12 text-center space-y-3">
               <RouteIcon className="w-10 h-10 text-ivory/15 mx-auto" />
-              <p className="text-sm text-ivory/50">Seleccioná o creá una ruta para empezar a cargar paradas</p>
+              <p className="text-sm text-ivory/50">Seleccioná o creá una ruta para armar el recorrido</p>
             </div>
           ) : (
             <>
-              {/* Cabecera + 3 bloques de resumen */}
-              <div className="bg-navy-light border border-ivory/10 rounded-2xl p-4 sm:p-5 space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
+              {/* Barra superior compacta de la Hoja de Ruta */}
+              <div className="px-4 sm:px-5 py-4 border-b border-ivory/10 bg-navy/45 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-base font-bold text-ivory">{selectedRoute.name}</h2>
-                      {selectedRoute.isTemplate && (
-                        <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/35 text-[10px] font-bold text-gold">
-                          Plantilla reutilizable
+                      <h2 className="text-base font-bold text-ivory truncate">{selectedRoute.name}</h2>
+                      <span className="text-xs font-semibold text-gold tabular-nums">
+                        {completedStops}/{totalStops} ({progressPct}%)
+                      </span>
+                      {totalToCollect > 0 && (
+                        <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-[11px] font-bold text-amber-300 tabular-nums">
+                          A cobrar: {fmtARS(totalToCollect)}
+                        </span>
+                      )}
+                      {lastOptimizedKm !== null && (
+                        <span className="text-[11px] font-semibold text-emerald-300 tabular-nums">
+                          ~{lastOptimizedKm} km
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-ivory/55">
-                      {selectedRoute.assignedName && (
-                        <span className="inline-flex items-center gap-1">
-                          <Users className="w-3.5 h-3.5 text-gold/70" /> {selectedRoute.assignedName}
-                        </span>
-                      )}
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-ivory/50 mt-0.5">
                       {selectedRoute.scheduledDate && (
-                        <span>· {new Date(selectedRoute.scheduledDate).toLocaleDateString('es-AR')}</span>
+                        <span>{new Date(selectedRoute.scheduledDate).toLocaleDateString('es-AR')}</span>
                       )}
+                      {selectedRoute.assignedName && <span>· {selectedRoute.assignedName}</span>}
                       {selectedRoute.priceListName && selectedRoute.priceListId && (
                         <button
                           type="button"
                           onClick={() => { setPriceListSearch(''); setPriceListPreviewId(selectedRoute.priceListId!); }}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gold/12 border border-gold/35 text-gold font-semibold hover:bg-gold/20 transition-colors"
+                          className="inline-flex items-center gap-1 text-gold hover:underline font-semibold"
                         >
-                          <Layers className="w-3 h-3" /> {selectedRoute.priceListName} (ver precios)
+                          · <Layers className="w-3 h-3" /> {selectedRoute.priceListName}
                         </button>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {!selectedRoute.isTemplate && (
-                      <div className="w-36">
+                      <div className="w-32">
                         <CustomSelect
                           value={selectedRoute.status}
                           onChange={(val) => handleUpdateRouteStatus(selectedRoute.id, val as DeliveryRoute['status'])}
@@ -917,15 +1095,15 @@ export default function RutasPage() {
                     <button
                       type="button"
                       onClick={() => handleCloneRoute(selectedRoute)}
-                      title="Crear una ruta nueva para hoy copiando estas paradas"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-gold transition-colors"
+                      title="Copiar esta ruta para hoy"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-gold"
                     >
                       <Copy className="w-3.5 h-3.5" /> Usar hoy
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteRoute(selectedRoute)}
-                      className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 transition-colors"
+                      className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400"
                       title="Eliminar ruta"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -933,110 +1111,48 @@ export default function RutasPage() {
                   </div>
                 </div>
 
-                {/* 3 Bloques claros: Entregas | Preventa / Visitas | A cobrar */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setStopViewTab(stopViewTab === 'DELIVERY' ? 'all' : 'DELIVERY')}
-                    className={`text-left rounded-xl p-3 border transition-colors ${
-                      stopViewTab === 'DELIVERY'
-                        ? 'bg-sky-500/15 border-sky-400/60'
-                        : 'bg-navy/55 border-ivory/10 hover:border-sky-400/35'
-                    }`}
-                  >
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1">
-                      <ShoppingBag className="w-3 h-3" /> Entregas
-                    </p>
-                    <p className="text-lg font-extrabold text-ivory tabular-nums mt-0.5">
-                      {deliveryStops.filter((s) => s.status === 'COMPLETED').length} / {deliveryStops.length}
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setStopViewTab(stopViewTab === 'VISIT' ? 'all' : 'VISIT')}
-                    className={`text-left rounded-xl p-3 border transition-colors ${
-                      stopViewTab === 'VISIT'
-                        ? 'bg-violet-500/15 border-violet-400/60'
-                        : 'bg-navy/55 border-ivory/10 hover:border-violet-400/35'
-                    }`}
-                  >
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-violet-300 flex items-center gap-1">
-                      <ShoppingCart className="w-3 h-3" /> Preventa / Visitas
-                    </p>
-                    <p className="text-lg font-extrabold text-ivory tabular-nums mt-0.5">
-                      {visitStops.filter((s) => s.status === 'COMPLETED').length} / {visitStops.length}
-                    </p>
-                  </button>
-
-                  <div className="rounded-xl p-3 border bg-navy/55 border-ivory/10">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1">
-                      <DollarSign className="w-3 h-3" /> A cobrar en ruta
-                    </p>
-                    <p className="text-lg font-extrabold text-gold tabular-nums mt-0.5">
-                      {fmtARS(totalToCollect)}
-                    </p>
-                  </div>
+                {/* Progreso fino integrado */}
+                <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div className="h-full bg-gold rounded-full transition-all duration-300" style={{ width: `${progressPct}%` }} />
                 </div>
 
-                {/* Barra de progreso */}
-                {totalStops > 0 && (
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px] text-ivory/55 tabular-nums">
-                      <span>Progreso general: {completedStops} de {totalStops} paradas ({progressPct}%)</span>
-                      {lastOptimizedKm !== null && (
-                        <span className="text-emerald-300 font-semibold">
-                          Recorrido optimizado: ~{lastOptimizedKm} km
-                        </span>
+                {/* Acciones de la ruta */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {!selectedRoute.isTemplate && totalStops > 0 && nextPendingStop && (
+                    <button
+                      type="button"
+                      onClick={handleStartRoute}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shadow-sm"
+                    >
+                      {selectedRoute.status === 'IN_PROGRESS' ? (
+                        <><Bell className="w-3.5 h-3.5" /> Actualizar notificación</>
+                      ) : (
+                        <><Play className="w-3.5 h-3.5" /> Iniciar ruta</>
                       )}
-                    </div>
-                    <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-                      <div
-                        className="h-full bg-gold rounded-full transition-all duration-300"
-                        style={{ width: `${progressPct}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
+                    </button>
+                  )}
 
-                {/* Alerta si hay paradas sin dirección real */}
-                {missingAddressStops.length > 0 && (
-                  <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-200">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-semibold">
-                        Hay {missingAddressStops.length} parada{missingAddressStops.length !== 1 ? 's' : ''} sin dirección cargada.
-                      </p>
-                      <p className="text-[11px] text-amber-200/75 mt-0.5">
-                        Tocá <strong>Editar dirección</strong> en {missingAddressStops.map((s) => s.label).join(', ')} para poder optimizar el recorrido y abrir Google Maps.
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Botonera principal: + Agregar paradas | Optimizar ruta | Abrir en Google Maps */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => { setPendingClientPrompt(null); setAddStopTab(pendingOrders.length > 0 ? 'orders' : 'clients'); setAddStopOpen(true); }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
                   >
-                    <Plus className="w-4 h-4" /> Agregar paradas
+                    <Plus className="w-3.5 h-3.5" /> Agregar parada
                   </button>
 
                   <button
                     type="button"
                     onClick={handleOptimizeRoute}
                     disabled={optimizing || totalStops < 2 || missingAddressStops.length > 0}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     title={
                       missingAddressStops.length > 0
                         ? 'Cargá la dirección de todas las paradas antes de optimizar'
-                        : 'Calcula automáticamente el orden geográfico más corto entre todas las paradas'
+                        : 'Ordena las paradas en el recorrido geográfico más corto'
                     }
                   >
                     {optimizing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Compass className="w-3.5 h-3.5" />}
-                    {optimizing ? 'Optimizando...' : 'Optimizar ruta'}
+                    Optimizar
                   </button>
 
                   {fullMapsUrl && (
@@ -1044,319 +1160,375 @@ export default function RutasPage() {
                       href={fullMapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/85 hover:text-gold text-xs font-semibold transition-colors"
                     >
-                      <Navigation className="w-3.5 h-3.5" />
-                      Abrir ruta en Google Maps
-                      <ExternalLink className="w-3 h-3 opacity-70" />
+                      <Navigation className="w-3.5 h-3.5 text-emerald-400" />
+                      Abrir todo en Google Maps
+                      <ExternalLink className="w-3 h-3 opacity-60" />
                     </a>
                   )}
                 </div>
+
+                {/* Alerta compacta si faltan direcciones */}
+                {missingAddressStops.length > 0 && (
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/35 text-[11px] text-amber-200">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span>
+                      Falta dirección en <strong>{missingAddressStops.map((s) => s.label).join(', ')}</strong> — cargala en la parada para optimizar y abrir Google Maps.
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {/* Pestañas de bloque: Recorrido completo | Entregas | Preventa / Visitas */}
-              {totalStops > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {([
-                    { id: 'all' as const, label: `Recorrido completo (${totalStops})` },
-                    { id: 'DELIVERY' as const, label: `Entregas (${deliveryStops.length})` },
-                    { id: 'VISIT' as const, label: `Preventa / Visitas (${visitStops.length})` },
-                  ]).map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setStopViewTab(t.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                        stopViewTab === t.id
-                          ? 'bg-gold/15 border-gold/45 text-gold'
-                          : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Google Maps embebido cuando el usuario toca "Mapa" en una parada */}
-              {mapStop && hasValidAddress(mapStop.address) && (
-                <div className="bg-navy-light border border-gold/30 rounded-2xl overflow-hidden shadow-lg">
-                  <div className="px-4 py-2.5 border-b border-ivory/10 flex items-center justify-between gap-2 bg-navy/60">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <MapIcon className="w-4 h-4 text-gold shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-ivory truncate">{mapStop.label}</p>
-                        <p className="text-[11px] text-ivory/50 truncate">{mapStop.address}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
+              {/* Barra "En curso" de 1 toque (cuando la ruta está iniciada y hay próxima parada) */}
+              {selectedRoute.status === 'IN_PROGRESS' && nextPendingStop && (
+                <div className="px-4 sm:px-5 py-3 bg-emerald-500/12 border-b border-emerald-500/30 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                      Próxima parada · #{selectedRoute.stops.findIndex((s) => s.id === nextPendingStop.id) + 1} de {totalStops}
+                    </p>
+                    <p className="text-sm font-bold text-ivory truncate">{nextPendingStop.label}</p>
+                    <p className="text-xs text-ivory/65 truncate">
+                      {hasValidAddress(nextPendingStop.address) ? nextPendingStop.address : 'Sin dirección cargada'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {hasValidAddress(nextPendingStop.address) && (
                       <a
-                        href={buildGoogleMapsStopUrl(mapStop.address, mapStop.lat, mapStop.lng)}
+                        href={buildGoogleMapsStopUrl(nextPendingStop.address, nextPendingStop.lat, nextPendingStop.lng)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold hover:bg-emerald-500/30"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-navy text-xs font-extrabold"
                       >
-                        <Navigation className="w-3 h-3" /> Navegar
+                        <Navigation className="w-3.5 h-3.5" /> Ir en Maps
                       </a>
-                      <button
-                        type="button"
-                        onClick={() => setMapStop(null)}
-                        className="p-1 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openPresaleModal(nextPendingStop)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
+                    >
+                      <ShoppingCart className="w-3.5 h-3.5" /> Tomar pedido
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleStopStatusByIds(selectedRoute.id, nextPendingStop.id, 'COMPLETED')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
+                    >
+                      <CheckCircle2 className="w-4 h-4" /> Completada
+                    </button>
                   </div>
-                  <iframe
-                    title={`Mapa ${mapStop.label}`}
-                    src={buildGoogleMapsEmbedUrl(mapStop.address, mapStop.lat, mapStop.lng)}
-                    className="w-full h-64 sm:h-80 border-0 bg-navy"
-                    loading="lazy"
-                    referrerPolicy="no-referrer-when-downgrade"
-                  />
                 </div>
               )}
 
-              {/* Lista de Paradas */}
-              <div className="space-y-2.5">
-                {visibleStops.length === 0 ? (
-                  <div className="bg-navy-light border border-dashed border-ivory/15 rounded-2xl p-8 text-center space-y-2">
-                    <MapPin className="w-8 h-8 text-ivory/20 mx-auto" />
-                    <p className="text-sm text-ivory/45">
-                      {totalStops === 0 ? 'Esta ruta todavía no tiene paradas' : 'Sin paradas en este bloque'}
-                    </p>
-                    {totalStops === 0 && (
-                      <p className="text-xs text-ivory/30">
-                        Importá pedidos pendientes, sumá clientes de tu cartera o cargá direcciones manuales.
+              {/* Cuerpo unificado: Timeline izquierda + Google Maps fijo a la derecha (en lg+) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-ivory/10">
+                {/* Timeline de recorrido continuo */}
+                <div className="lg:col-span-7 p-4 sm:p-5">
+                  {selectedRoute.stops.length === 0 ? (
+                    <div className="py-12 text-center space-y-2">
+                      <MapPin className="w-8 h-8 text-ivory/20 mx-auto" />
+                      <p className="text-sm text-ivory/50">Esta ruta todavía no tiene paradas</p>
+                      <p className="text-xs text-ivory/35">
+                        Sumá pedidos pendientes o clientes para armar tu recorrido.
                       </p>
-                    )}
-                  </div>
-                ) : (
-                  visibleStops.map((stop) => {
-                    const globalIdx = selectedRoute.stops.findIndex((s) => s.id === stop.id);
-                    const stCfg = STOP_STATUS[stop.status] ?? STOP_STATUS.PENDING;
-                    const waUrl = buildWhatsAppStopUrl(stop, tenant?.name ?? 'Mi Comercio');
-                    const isDone = stop.status === 'COMPLETED';
-                    const addrOk = hasValidAddress(stop.address);
-                    const isEditingAddr = editingAddrStopId === stop.id;
+                    </div>
+                  ) : (
+                    <div className="relative pl-6 space-y-0">
+                      {/* Línea vertical continua del recorrido */}
+                      <div className="absolute left-[11px] top-3 bottom-4 w-0.5 bg-gradient-to-b from-gold/55 via-ivory/15 to-ivory/10" />
 
-                    return (
-                      <div
-                        key={stop.id}
-                        className={`bg-navy-light border rounded-2xl p-3.5 sm:p-4 transition-colors space-y-3 ${
-                          !addrOk
-                            ? 'border-amber-500/40'
-                            : isDone
-                              ? 'border-emerald-500/25 opacity-80'
-                              : 'border-ivory/10 hover:border-gold/30'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-start gap-3 min-w-0 flex-1">
-                            <div className={`w-7 h-7 rounded-xl flex items-center justify-center text-xs font-extrabold shrink-0 tabular-nums ${
-                              isDone
-                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                                : 'bg-gold/15 text-gold border border-gold/35'
-                            }`}>
-                              {globalIdx + 1}
-                            </div>
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <p className={`text-sm font-bold leading-snug ${isDone ? 'line-through text-ivory/55' : 'text-ivory'}`}>
-                                  {stop.label}
-                                </p>
-                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                                  stop.stopType === 'DELIVERY'
-                                    ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-                                    : 'bg-violet-500/15 text-violet-300 border-violet-500/30'
-                                }`}>
-                                  {stop.stopType === 'DELIVERY' ? 'Entrega' : 'Preventa / Visita'}
-                                </span>
-                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${stCfg.cls}`}>
-                                  {stCfg.label}
-                                </span>
-                              </div>
-
-                              {/* Dirección o editor inline */}
-                              {isEditingAddr ? (
-                                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                                  <input
-                                    value={editingAddrValue}
-                                    onChange={(e) => setEditingAddrValue(e.target.value)}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') handleSaveInlineAddress(stop); }}
-                                    placeholder="Ej: Av. Rivadavia 4500, CABA"
-                                    autoFocus
-                                    className="flex-1 min-w-[200px] px-2.5 py-1.5 bg-navy border border-gold/50 rounded-lg text-xs text-ivory outline-none"
-                                  />
-                                  <button
-                                    type="button"
-                                    disabled={savingAddr}
-                                    onClick={() => handleSaveInlineAddress(stop)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold text-navy text-xs font-bold disabled:opacity-50"
-                                  >
-                                    <Check className="w-3.5 h-3.5" /> Guardar
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingAddrStopId(null)}
-                                    className="px-2 py-1.5 rounded-lg bg-white/5 text-ivory/60 text-xs"
-                                  >
-                                    Cancelar
-                                  </button>
-                                </div>
-                              ) : (
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <p className={`text-xs flex items-center gap-1.5 ${addrOk ? 'text-ivory/65' : 'text-amber-300 font-semibold'}`}>
-                                    <MapPin className="w-3.5 h-3.5 shrink-0" />
-                                    <span>{addrOk ? stop.address : 'Sin dirección cargada'}</span>
-                                  </p>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingAddrStopId(stop.id);
-                                      setEditingAddrValue(addrOk ? stop.address : '');
-                                    }}
-                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
-                                      addrOk
-                                        ? 'bg-white/5 text-ivory/50 hover:text-gold border-ivory/10'
-                                        : 'bg-amber-500/20 text-amber-200 border-amber-500/45 hover:bg-amber-500/30'
-                                    }`}
-                                  >
-                                    <Pencil className="w-2.5 h-2.5" />
-                                    {addrOk ? 'Editar' : 'Cargar dirección'}
-                                  </button>
-                                </div>
-                              )}
-
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ivory/45">
-                                {stop.phone && <span>Tel: {stop.phone}</span>}
-                                {Number(stop.amountToCollect ?? 0) > 0 && (
-                                  <span className="text-amber-300 font-bold tabular-nums">
-                                    Cobrar: {fmtARS(stop.amountToCollect!)}
-                                  </span>
-                                )}
-                                {stop.notes && <span className="italic text-ivory/60">“{stop.notes}”</span>}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Reordenar arriba/abajo + quitar */}
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleMoveStop(stop.id, -1)}
-                              disabled={globalIdx === 0}
-                              className="p-1.5 rounded-lg text-ivory/40 hover:text-ivory hover:bg-white/5 disabled:opacity-20"
-                              title="Subir parada"
-                            >
-                              <ArrowUp className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleMoveStop(stop.id, 1)}
-                              disabled={globalIdx === selectedRoute.stops.length - 1}
-                              className="p-1.5 rounded-lg text-ivory/40 hover:text-ivory hover:bg-white/5 disabled:opacity-20"
-                              title="Bajar parada"
-                            >
-                              <ArrowDown className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteStop(stop.id)}
-                              className="p-1.5 rounded-lg text-ivory/35 hover:text-red-400 hover:bg-red-500/10"
-                              title="Quitar parada"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Acciones rápidas de la parada */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-ivory/8">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {addrOk && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => setMapStop(mapStop?.id === stop.id ? null : stop)}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
-                                    mapStop?.id === stop.id
-                                      ? 'bg-gold text-navy border-gold'
-                                      : 'bg-white/5 hover:bg-white/10 text-ivory/80 border-ivory/15'
-                                  }`}
-                                >
-                                  <MapIcon className="w-3 h-3" /> Mapa
-                                </button>
-                                <a
-                                  href={buildGoogleMapsStopUrl(stop.address, stop.lat, stop.lng)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[11px] font-semibold transition-colors"
-                                >
-                                  <Navigation className="w-3 h-3" /> Ir (GPS)
-                                </a>
-                              </>
-                            )}
-                            {waUrl && (
-                              <a
-                                href={waUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-[11px] font-semibold transition-colors"
-                              >
-                                <MessageCircle className="w-3 h-3" /> WhatsApp
-                              </a>
-                            )}
-                            {stop.stopType === 'VISIT' && (
-                              <button
-                                type="button"
-                                onClick={() => openPresaleModal(stop)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold hover:bg-gold-light text-navy text-[11px] font-bold transition-colors"
-                              >
-                                <ShoppingCart className="w-3 h-3" /> Tomar pedido (Preventa)
-                              </button>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
-                            {!isDone ? (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleStopStatus(stop, 'FAILED')}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-[11px] font-semibold transition-colors"
-                                >
-                                  <AlertTriangle className="w-3 h-3" /> No atendió
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleStopStatus(stop, 'COMPLETED')}
-                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition-colors"
-                                >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  {stop.stopType === 'DELIVERY' ? 'Entregado' : 'Visitado'}
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleStopStatus(stop, 'PENDING')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/65 text-[11px] font-semibold"
-                              >
-                                <Clock className="w-3 h-3" /> Volver a pendiente
-                              </button>
-                            )}
-                          </div>
-                        </div>
+                      {/* Punto de salida */}
+                      <div className="relative pb-4">
+                        <span className="absolute -left-[22px] top-0.5 w-5 h-5 rounded-full bg-gold/20 border-2 border-gold flex items-center justify-center">
+                          <span className="w-1.5 h-1.5 rounded-full bg-gold" />
+                        </span>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-gold/85">Salida</p>
+                        <p className="text-xs text-ivory/60 truncate">
+                          {selectedRoute.originAddress || tenant?.address || tenant?.name || 'Tu local'}
+                        </p>
                       </div>
-                    );
-                  })
-                )}
+
+                      {/* Paradas secuenciales */}
+                      {selectedRoute.stops.map((stop, idx) => {
+                        const isDone = stop.status === 'COMPLETED';
+                        const isFocused = focusedStop?.id === stop.id;
+                        const addrOk = hasValidAddress(stop.address);
+                        const isEditingAddr = editingAddrStopId === stop.id;
+                        const waUrl = buildWhatsAppStopUrl(stop, tenant?.name ?? 'Mi Comercio');
+
+                        return (
+                          <div key={stop.id} className="relative pb-3 last:pb-0">
+                            {/* Pin numerado sobre la línea */}
+                            <button
+                              type="button"
+                              onClick={() => { setFocusedStopId(stop.id); if (addrOk) setMobileMapOpen(true); }}
+                              className={`absolute -left-[24px] top-2.5 w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center tabular-nums border-2 transition-colors ${
+                                isDone
+                                  ? 'bg-emerald-500 border-emerald-400 text-navy'
+                                  : isFocused
+                                    ? 'bg-gold border-gold text-navy shadow-sm'
+                                    : 'bg-navy border-ivory/30 text-ivory/80 hover:border-gold'
+                              }`}
+                            >
+                              {isDone ? '✓' : idx + 1}
+                            </button>
+
+                            <div
+                              onClick={() => setFocusedStopId(stop.id)}
+                              className={`rounded-xl p-3 border transition-colors cursor-pointer space-y-2 ${
+                                isFocused
+                                  ? 'bg-white/[0.045] border-gold/45'
+                                  : !addrOk
+                                    ? 'bg-amber-500/[0.04] border-amber-500/35'
+                                    : isDone
+                                      ? 'bg-white/[0.015] border-ivory/8 opacity-70'
+                                      : 'bg-white/[0.02] border-ivory/10 hover:border-ivory/25'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <p className={`text-sm font-bold leading-snug ${isDone ? 'line-through text-ivory/50' : 'text-ivory'}`}>
+                                      {stop.label}
+                                    </p>
+                                    {stop.orderId && (
+                                      <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-300">
+                                        Con pedido
+                                      </span>
+                                    )}
+                                    {Number(stop.amountToCollect ?? 0) > 0 && !isDone && (
+                                      <span className="text-[11px] font-bold text-amber-300 tabular-nums">
+                                        {fmtARS(stop.amountToCollect!)}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {isEditingAddr ? (
+                                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5" onClick={(e) => e.stopPropagation()}>
+                                      <input
+                                        value={editingAddrValue}
+                                        onChange={(e) => setEditingAddrValue(e.target.value)}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') handleSaveInlineAddress(stop); }}
+                                        placeholder="Ej: Av. Rivadavia 4500, CABA"
+                                        autoFocus
+                                        className="flex-1 min-w-[180px] px-2.5 py-1 bg-navy border border-gold/50 rounded-lg text-xs text-ivory outline-none"
+                                      />
+                                      <button
+                                        type="button"
+                                        disabled={savingAddr}
+                                        onClick={() => handleSaveInlineAddress(stop)}
+                                        className="px-2.5 py-1 rounded-lg bg-gold text-navy text-xs font-bold"
+                                      >
+                                        Guardar
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingAddrStopId(null)}
+                                        className="px-2 py-1 rounded-lg bg-white/5 text-ivory/60 text-xs"
+                                      >
+                                        Cancelar
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                                      <p className={`text-xs truncate ${addrOk ? 'text-ivory/60' : 'text-amber-300 font-semibold'}`}>
+                                        {addrOk ? stop.address : 'Sin dirección cargada'}
+                                      </p>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setEditingAddrStopId(stop.id);
+                                          setEditingAddrValue(addrOk ? stop.address : '');
+                                        }}
+                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                          addrOk
+                                            ? 'bg-white/5 text-ivory/45 hover:text-gold border-ivory/10'
+                                            : 'bg-amber-500/20 text-amber-200 border-amber-500/45'
+                                        }`}
+                                      >
+                                        <Pencil className="w-2.5 h-2.5" />
+                                        {addrOk ? 'Editar' : 'Cargar dirección'}
+                                      </button>
+                                    </div>
+                                  )}
+                                  {stop.notes && (
+                                    <p className="text-[11px] text-ivory/45 italic mt-0.5 truncate">“{stop.notes}”</p>
+                                  )}
+                                </div>
+
+                                {/* Orden / quitar */}
+                                <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMoveStop(stop.id, -1)}
+                                    disabled={idx === 0}
+                                    className="p-1 text-ivory/35 hover:text-ivory disabled:opacity-20"
+                                    title="Subir"
+                                  >
+                                    <ArrowUp className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMoveStop(stop.id, 1)}
+                                    disabled={idx === selectedRoute.stops.length - 1}
+                                    className="p-1 text-ivory/35 hover:text-ivory disabled:opacity-20"
+                                    title="Bajar"
+                                  >
+                                    <ArrowDown className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteStop(stop.id)}
+                                    className="p-1 text-ivory/35 hover:text-red-400"
+                                    title="Quitar"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Acciones compactas en 1 línea */}
+                              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-ivory/8" onClick={(e) => e.stopPropagation()}>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {addrOk && (
+                                    <a
+                                      href={buildGoogleMapsStopUrl(stop.address, stop.lat, stop.lng)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[11px] font-semibold"
+                                    >
+                                      <Navigation className="w-3 h-3" /> Ir
+                                    </a>
+                                  )}
+                                  {addrOk && (
+                                    <button
+                                      type="button"
+                                      onClick={() => { setFocusedStopId(stop.id); setMobileMapOpen(true); }}
+                                      className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 border border-ivory/15 text-ivory/75 text-[11px] font-semibold"
+                                    >
+                                      <MapIcon className="w-3 h-3" /> Mapa
+                                    </button>
+                                  )}
+                                  {waUrl && (
+                                    <a
+                                      href={waUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-[11px] font-semibold"
+                                    >
+                                      <MessageCircle className="w-3 h-3" /> WhatsApp
+                                    </a>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => openPresaleModal(stop)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/40 text-gold text-[11px] font-bold"
+                                  >
+                                    <ShoppingCart className="w-3 h-3" /> Tomar pedido
+                                  </button>
+                                </div>
+
+                                {!isDone ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStopStatusByIds(selectedRoute.id, stop.id, 'COMPLETED')}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" /> Completada
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStopStatusByIds(selectedRoute.id, stop.id, 'PENDING')}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-ivory/60 hover:text-ivory text-[11px] font-semibold"
+                                  >
+                                    <Clock className="w-3 h-3" /> Reabrir
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Panel derecho fijo (lg+): Google Maps embebido de la parada enfocada */}
+                <div className="hidden lg:flex lg:col-span-5 flex-col bg-navy/35 min-h-[420px]">
+                  {focusedStop && hasValidAddress(focusedStop.address) ? (
+                    <>
+                      <div className="px-4 py-3 border-b border-ivory/10 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-ivory truncate">{focusedStop.label}</p>
+                          <p className="text-[11px] text-ivory/50 truncate">{focusedStop.address}</p>
+                        </div>
+                        <a
+                          href={buildGoogleMapsStopUrl(focusedStop.address, focusedStop.lat, focusedStop.lng)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold hover:bg-emerald-500/30"
+                        >
+                          <Navigation className="w-3 h-3" /> Navegar
+                        </a>
+                      </div>
+                      <iframe
+                        key={focusedStop.id + focusedStop.address}
+                        title={`Mapa ${focusedStop.label}`}
+                        src={buildGoogleMapsEmbedUrl(focusedStop.address, focusedStop.lat, focusedStop.lng)}
+                        className="w-full flex-1 min-h-[380px] border-0 bg-navy"
+                        loading="lazy"
+                        referrerPolicy="no-referrer-when-downgrade"
+                      />
+                    </>
+                  ) : (
+                    <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-2 text-ivory/35">
+                      <MapIcon className="w-9 h-9 opacity-40" />
+                      <p className="text-xs font-medium">
+                        {focusedStop
+                          ? `Cargá la dirección de "${focusedStop.label}" para ver el mapa acá`
+                          : 'Seleccioná una parada para ver su ubicación en Google Maps'}
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
             </>
           )}
         </div>
       </div>
+
+      {/* Modal de mapa en mobile (cuando toca "Mapa" en una parada desde celular) */}
+      {mobileMapOpen && focusedStop && hasValidAddress(focusedStop.address) && (
+        <div
+          className="lg:hidden fixed inset-0 z-[85] flex items-center justify-center p-3 bg-black/75 backdrop-blur-sm"
+          onClick={() => setMobileMapOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-navy-light border border-gold/30 overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-ivory/10 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-ivory truncate">{focusedStop.label}</p>
+                <p className="text-[11px] text-ivory/50 truncate">{focusedStop.address}</p>
+              </div>
+              <button type="button" onClick={() => setMobileMapOpen(false)} className="p-1 text-ivory/50 hover:text-ivory">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <iframe
+              title={`Mapa ${focusedStop.label}`}
+              src={buildGoogleMapsEmbedUrl(focusedStop.address, focusedStop.lat, focusedStop.lng)}
+              className="w-full h-80 border-0 bg-navy"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Modal: Nueva Ruta / Plantilla */}
       {createOpen && (
@@ -1487,7 +1659,7 @@ export default function RutasPage() {
                   onChange={(e) => setNewIsTemplate(e.target.checked)}
                   className="accent-gold rounded"
                 />
-                Guardar como plantilla reutilizable (para repetir todas las semanas)
+                Guardar como plantilla reutilizable
               </label>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-ivory/10">
@@ -1511,7 +1683,7 @@ export default function RutasPage() {
         </div>
       )}
 
-      {/* Modal: Agregar Paradas (Pedidos | Clientes | Manual) */}
+      {/* Modal: Agregar Paradas (Pedidos | Clientes | Dirección manual) */}
       {addStopOpen && selectedRoute && (
         <div
           className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
@@ -1611,7 +1783,7 @@ export default function RutasPage() {
                   {pendingClientPrompt && (
                     <div className="rounded-xl border border-amber-500/45 bg-amber-500/10 p-3.5 space-y-2.5">
                       <p className="text-xs font-bold text-amber-200">
-                        “{pendingClientPrompt.cli.name}” no tiene dirección cargada. Ingresala para agregarlo a la ruta (se guarda también en su ficha de Cliente):
+                        “{pendingClientPrompt.cli.name}” no tiene dirección cargada. Ingresala para sumarlo al recorrido (se guarda también en Clientes):
                       </p>
                       <div className="flex flex-wrap items-center gap-2">
                         <input
@@ -1624,7 +1796,7 @@ export default function RutasPage() {
                         <button
                           type="button"
                           disabled={addingStops || !hasValidAddress(pendingClientPrompt.address)}
-                          onClick={() => submitClientStop(pendingClientPrompt.cli, pendingClientPrompt.stopType, pendingClientPrompt.address)}
+                          onClick={() => submitClientStop(pendingClientPrompt.cli, pendingClientPrompt.address)}
                           className="px-3.5 py-2 rounded-xl bg-gold text-navy text-xs font-bold disabled:opacity-45"
                         >
                           Guardar y agregar
@@ -1666,24 +1838,14 @@ export default function RutasPage() {
                               {hasValidAddress(c.address) ? c.address : 'Sin dirección cargada'} {c.phone ? `· ${c.phone}` : ''}
                             </p>
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              disabled={addingStops}
-                              onClick={() => handleAddClientClick(c, 'VISIT')}
-                              className="px-2.5 py-1 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/35 text-violet-300 text-[11px] font-bold"
-                            >
-                              + Preventa
-                            </button>
-                            <button
-                              type="button"
-                              disabled={addingStops}
-                              onClick={() => handleAddClientClick(c, 'DELIVERY')}
-                              className="px-2.5 py-1 rounded-lg bg-gold hover:bg-gold-light text-navy text-[11px] font-bold"
-                            >
-                              + Entrega
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            disabled={addingStops}
+                            onClick={() => handleAddClientClick(c)}
+                            className="px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-bold shrink-0"
+                          >
+                            + Sumar parada
+                          </button>
                         </div>
                       ))}
                   </div>
@@ -1692,29 +1854,15 @@ export default function RutasPage() {
 
               {addStopTab === 'manual' && (
                 <form onSubmit={handleAddManualStop} className="space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] text-ivory/55 mb-1">Local / Cliente *</label>
-                      <input
-                        value={manualLabel}
-                        onChange={(e) => setManualLabel(e.target.value)}
-                        placeholder="Ej: Kiosco Don Pedro"
-                        required
-                        className="w-full px-3 py-2 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-ivory/55 mb-1">Tipo de parada</label>
-                      <CustomSelect
-                        value={manualType}
-                        onChange={(v) => setManualType(v as 'DELIVERY' | 'VISIT')}
-                        options={[
-                          { value: 'DELIVERY', label: 'Entrega de pedido' },
-                          { value: 'VISIT', label: 'Preventa / Visita' },
-                        ]}
-                        buttonClassName="!py-2 !text-xs !rounded-xl"
-                      />
-                    </div>
+                  <div>
+                    <label className="block text-[11px] text-ivory/55 mb-1">Local / Cliente *</label>
+                    <input
+                      value={manualLabel}
+                      onChange={(e) => setManualLabel(e.target.value)}
+                      placeholder="Ej: Kiosco Don Pedro"
+                      required
+                      className="w-full px-3 py-2 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
+                    />
                   </div>
                   <div>
                     <label className="block text-[11px] text-ivory/55 mb-1">Dirección completa (calle, altura y localidad) *</label>
@@ -1774,7 +1922,7 @@ export default function RutasPage() {
         </div>
       )}
 
-      {/* Modal: Preventa en ruta (tomar pedido sin salir de Rutas) */}
+      {/* Modal: Tomar pedido (Preventa en cualquier parada sin salir de Rutas) */}
       {presaleStop && (
         <div
           className="fixed inset-0 z-[85] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
@@ -1788,7 +1936,7 @@ export default function RutasPage() {
               <div className="min-w-0">
                 <h3 className="text-base font-bold text-ivory flex items-center gap-2 truncate">
                   <ShoppingCart className="w-4 h-4 text-gold shrink-0" />
-                  Preventa · {presaleStop.label}
+                  Tomar pedido · {presaleStop.label}
                 </h3>
                 <p className="text-xs text-ivory/50 truncate mt-0.5">
                   {hasValidAddress(presaleStop.address) ? presaleStop.address : 'Sin dirección cargada'}
@@ -1801,51 +1949,47 @@ export default function RutasPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {/* Lista de precios aplicada */}
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div className="flex-1 min-w-[200px]">
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] font-semibold text-ivory/60">Lista de precios</label>
-                    <button
-                      type="button"
-                      onClick={() => setPriceListsModalOpen(true)}
-                      className="text-[10px] font-semibold text-gold hover:underline"
-                    >
-                      + Crear lista
-                    </button>
-                  </div>
-                  {priceLists.length === 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => setPriceListsModalOpen(true)}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/12 hover:bg-gold/20 border border-gold/40 text-gold text-xs font-bold"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Crear lista de precios
-                    </button>
-                  ) : (
-                    <CustomSelect
-                      value={presalePriceListId}
-                      onChange={setPresalePriceListId}
-                      allowClear
-                      placeholder="Precio estándar"
-                      options={priceLists.map((pl) => ({
-                        value: pl.id,
-                        label: `${pl.name} (${Number(pl.adjustmentPct) >= 0 ? `+${pl.adjustmentPct}%` : `${pl.adjustmentPct}%`})`,
-                      }))}
-                      buttonClassName="!py-2 !text-xs !rounded-xl"
-                    />
-                  )}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-semibold text-ivory/60">Lista de precios</label>
+                  <button
+                    type="button"
+                    onClick={() => setPriceListsModalOpen(true)}
+                    className="text-[10px] font-semibold text-gold hover:underline"
+                  >
+                    + Crear lista
+                  </button>
                 </div>
+                {priceLists.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setPriceListsModalOpen(true)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/12 hover:bg-gold/20 border border-gold/40 text-gold text-xs font-bold"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Crear lista de precios
+                  </button>
+                ) : (
+                  <CustomSelect
+                    value={presalePriceListId}
+                    onChange={setPresalePriceListId}
+                    allowClear
+                    placeholder="Precio estándar"
+                    options={priceLists.map((pl) => ({
+                      value: pl.id,
+                      label: `${pl.name} (${Number(pl.adjustmentPct) >= 0 ? `+${pl.adjustmentPct}%` : `${pl.adjustmentPct}%`})`,
+                    }))}
+                    buttonClassName="!py-2 !text-xs !rounded-xl"
+                  />
+                )}
               </div>
 
-              {/* Buscador de productos */}
               <div className="space-y-2">
                 <div className="relative">
                   <Search className="w-4 h-4 text-ivory/35 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     value={presaleQuery}
                     onChange={(e) => setPresaleQuery(e.target.value)}
-                    placeholder="Buscar producto por nombre o SKU para sumar al pedido..."
+                    placeholder="Buscar producto por nombre o SKU..."
                     className="w-full pl-9 pr-3 py-2 bg-navy border border-gold/25 focus:border-gold rounded-xl text-xs text-ivory outline-none"
                   />
                 </div>
@@ -1885,10 +2029,9 @@ export default function RutasPage() {
                 </div>
               </div>
 
-              {/* Carrito de preventa */}
               {presaleCart.length === 0 ? (
                 <div className="py-6 text-center text-xs text-ivory/40 border border-dashed border-ivory/10 rounded-xl">
-                  Tocá los productos de arriba para armar el pedido de preventa.
+                  Tocá los productos de arriba para armar el pedido.
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -1938,7 +2081,7 @@ export default function RutasPage() {
               )}
 
               <div>
-                <label className="block text-[11px] text-ivory/55 mb-1">Observaciones del pedido (opcional)</label>
+                <label className="block text-[11px] text-ivory/55 mb-1">Observaciones (opcional)</label>
                 <input
                   value={presaleNotes}
                   onChange={(e) => setPresaleNotes(e.target.value)}
@@ -1978,7 +2121,7 @@ export default function RutasPage() {
         </div>
       )}
 
-      {/* Modal: Vista rápida de Lista de Precios de la ruta */}
+      {/* Modal: Vista rápida de Lista de Precios */}
       {previewPriceList && (
         <div
           className="fixed inset-0 z-[85] flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
@@ -2017,9 +2160,7 @@ export default function RutasPage() {
                     <p className="text-xs font-semibold text-ivory truncate">{p.name}</p>
                     {p.sku && <p className="text-[10px] font-mono text-ivory/35">{p.sku}</p>}
                   </div>
-                  <span className="text-sm font-bold text-gold tabular-nums shrink-0">
-                    {fmtARS(p.calcPrice)}
-                  </span>
+                  <span className="text-sm font-bold text-gold tabular-nums shrink-0">{fmtARS(p.calcPrice)}</span>
                 </div>
               ))}
               {previewProducts.length === 0 && (

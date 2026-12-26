@@ -44,6 +44,16 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `feat(rutas-unified-timeline-pwa-notifications)` (14:50) — Hoja de Ruta unificada con timeline vertical, mapa lateral fijo y notificaciones en barra para Android + iOS PWA
+- **Hoja de Ruta unificada (`rutas/page.tsx`):**
+  - Reemplazadas las cajas apiladas y filtros duplicados por **un solo contenedor unificado**: cabecera compacta con progreso + **línea vertical de recorrido** (`Salida → 1 → 2 → 3`) a la izquierda + **Google Maps embebido fijo** de la parada seleccionada a la derecha en escritorio (y modal limpio en celular).
+  - En **cualquier parada** se puede marcar completada o tocar **`Tomar pedido`** (con la lista de precios de la ruta), sin divisiones rígidas.
+- **Ruta en curso + Notificaciones en barra (Android e iOS PWA — `sw.ts`, `rutas/page.tsx`):**
+  - Botón **`Iniciar ruta`** + barra fija de **Próxima parada** (1 toque: *Ir en Maps*, *Tomar pedido*, *Completada*).
+  - Al iniciar la ruta, el Service Worker dispara la notificación en la barra del celular con la parada actual (en Android incluye botón **`✓ Completada`** directo en la cortina; en iOS PWA instalada al tocarla abre directo la parada). Al completar cada parada la notificación se actualiza automáticamente con la siguiente.
+  - Aviso visible cuando la WebApp no está instalada en pantalla de inicio (con botón directo de instalación en Android y guía de instalación en iPhone/iPad).
+- **Archivos:** `apps/web/src/sw.ts`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(rutas-preventa-bloques-vk-mobile)` (14:25) — Rutas en bloques (Entregas / Preventa / A cobrar), Preventa inline, validación de direcciones, sin estrellitas y teclado propio en Android/iOS
 - **Teclado virtual sin bug visual y reemplazo en Android/iOS (`VirtualKeyboard.tsx`):** eliminado el botoncito flotante superpuesto dentro de los inputs; en dispositivos Android (`inputmode="none"`) e iOS (`readOnly` al enfocar) se reemplaza directamente el teclado nativo por nuestro teclado propio (numérico estricto en números, QWERTY en texto, con toggle opcional *Teclado propio: ON/OFF*).
 - **Rutas en bloques claros + Preventa real inline (`rutas/page.tsx`, `routes.routes.ts`):**
