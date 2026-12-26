@@ -3,6 +3,15 @@ import { prisma } from './prisma';
 export type FixedPlanKey = 'MENU_ONLY' | 'BASIC' | 'PLUS' | 'PRO';
 export type AnyPlanKey = FixedPlanKey | 'CUSTOM';
 
+export interface ModuleCatalogItem {
+  key: string;
+  label: string;
+  desc: string;
+  group: string;
+  defaultPrice: number;
+  requires?: string[];
+}
+
 export interface PlatformPricingData {
   plans: {
     MENU_ONLY: number;
@@ -12,7 +21,45 @@ export interface PlatformPricingData {
     CUSTOM_BASE: number;
   };
   modules: Record<string, number>;
+  moduleCatalog?: ModuleCatalogItem[];
 }
+
+/**
+ * Fuente única de verdad de todos los módulos contratables en Plan Personalizado.
+ * Al agregar un nuevo módulo acá (o en PlatformSettings.pricingJson.modules), aparece
+ * automáticamente en el Landing, /precios y el panel de plataforma sin tocar otros archivos.
+ */
+export const DEFAULT_MODULE_CATALOG: ModuleCatalogItem[] = [
+  { key: 'hasPOS', label: 'Punto de Venta (POS) + Inventario', desc: 'Ventas rápidas, pantalla completa, stock, pagos mixtos y tickets PDF.', group: 'Operación y Ventas', defaultPrice: 6000 },
+  { key: 'hasCashRegister', label: 'Control de Caja', desc: 'Apertura, cierre, arqueo y caja automática por horarios.', group: 'Operación y Ventas', defaultPrice: 3000, requires: ['hasPOS'] },
+  { key: 'hasMenu', label: 'Carta Digital QR', desc: 'Menú público con QR, fotos, categorías, agotados y horarios.', group: 'Operación y Ventas', defaultPrice: 2500 },
+  { key: 'hasOnlineOrders', label: 'Pedidos Online + Monitor (KDS)', desc: 'Recibí pedidos online con retiro/delivery y pantalla de cocina.', group: 'Operación y Ventas', defaultPrice: 4000 },
+  { key: 'hasTables', label: 'Gestión de Mesas y Salón', desc: 'Mapa visual de salón, comandas, pre-cuenta y dividir cuenta.', group: 'Operación y Ventas', defaultPrice: 4000, requires: ['hasPOS', 'hasOnlineOrders'] },
+  { key: 'hasBarcodeScanner', label: 'Códigos de Barras, Balanzas y Etiquetas', desc: 'Lector USB/cámara, balanzas de peso (kg/lt/m) e impresión de etiquetas.', group: 'Operación y Ventas', defaultPrice: 2000, requires: ['hasPOS'] },
+  { key: 'hasReturns', label: 'Devoluciones y Cambios', desc: 'Anulaciones, cambios y reposición automática de stock.', group: 'Operación y Ventas', defaultPrice: 1500, requires: ['hasPOS'] },
+
+  { key: 'hasHR', label: 'Vendedores, Personal y Nómina', desc: 'Hasta 6 cuentas con PIN, permisos por módulo, fichajes y nómina.', group: 'Personal y Fiscal', defaultPrice: 7000 },
+  { key: 'hasBilling', label: 'Facturación Electrónica ARCA / AFIP', desc: 'Facturas A/B/C, Notas de Crédito, CAE, QR oficial y envío por WhatsApp.', group: 'Personal y Fiscal', defaultPrice: 8000, requires: ['hasPOS'] },
+
+  { key: 'hasCRM', label: 'Clientes (CRM), Puntos y Abonos', desc: 'Ficha de clientes, historial, puntos y abonos recurrentes.', group: 'Clientes y Compras', defaultPrice: 4000 },
+  { key: 'hasCreditAccount', label: 'Cuenta Corriente (Fiado)', desc: 'Fiados, saldos y pagos parciales por cliente.', group: 'Clientes y Compras', defaultPrice: 3000, requires: ['hasCRM'] },
+  { key: 'hasAppointments', label: 'Turnos y Agenda de Servicios', desc: 'Reservas diarias y semanales por profesional o servicio.', group: 'Clientes y Compras', defaultPrice: 4000 },
+  { key: 'hasSuppliers', label: 'Proveedores y Compras', desc: 'Órdenes de compra con factura adjunta, flete prorrateado y costos reales.', group: 'Clientes y Compras', defaultPrice: 4000 },
+  { key: 'hasExpenses', label: 'Gastos Operativos', desc: 'Registro de egresos fijos y variables del local.', group: 'Clientes y Compras', defaultPrice: 2500 },
+  { key: 'hasQuotes', label: 'Presupuestos', desc: 'Cotizaciones imprimibles convertibles en venta.', group: 'Clientes y Compras', defaultPrice: 2500 },
+  { key: 'hasExpiry', label: 'Vencimientos y Lotes (FIFO)', desc: 'Alertas por fecha de vencimiento y control de lotes.', group: 'Clientes y Compras', defaultPrice: 2500 },
+
+  { key: 'hasStats', label: 'Estadísticas y Reportes de Ventas', desc: 'Ranking de productos, horas pico, medios de pago y planillas Excel.', group: 'Analítica y Expansión', defaultPrice: 2500 },
+  { key: 'hasFinancialReports', label: 'Reportes Financieros (P&L)', desc: 'Rentabilidad neta, márgenes y flujo de caja consolidado.', group: 'Analítica y Expansión', defaultPrice: 6000 },
+  { key: 'hasLiveDashboard', label: 'Panel en Vivo', desc: 'Monitoreo en tiempo real de ventas, caja y actividad.', group: 'Analítica y Expansión', defaultPrice: 4000 },
+  { key: 'hasMobileApp', label: 'WebApp Móvil (PWA) y Modo Offline', desc: 'Instalable en celular/tablet con operación ante cortes de internet.', group: 'Analítica y Expansión', defaultPrice: 2000 },
+  { key: 'hasWhatsapp', label: 'WhatsApp Automático', desc: 'Envío de facturas PDF y avisos automáticos desde el WhatsApp del local.', group: 'Analítica y Expansión', defaultPrice: 6000 },
+  { key: 'hasAutoPurchases', label: 'Reposición Automática + OCR', desc: 'Pedidos sugeridos por stock bajo y lectura de facturas.', group: 'Analítica y Expansión', defaultPrice: 4000, requires: ['hasSuppliers'] },
+  { key: 'hasNotifications', label: 'Alertas Inteligentes', desc: 'Avisos automáticos de stock crítico y anomalías.', group: 'Analítica y Expansión', defaultPrice: 2500 },
+  { key: 'hasPaymentGateway', label: 'Cobranzas / Mercado Pago QR y Point', desc: 'Integración de cobros digitales, QR dinámico y Point.', group: 'Analítica y Expansión', defaultPrice: 4000 },
+  { key: 'hasEcommerce', label: 'Tienda Online (E-commerce)', desc: 'Tienda pública con carrito, stock sincronizado y envíos.', group: 'Analítica y Expansión', defaultPrice: 4000 },
+  { key: 'hasFranchise', label: 'Multi-Sucursal y Franquicias (HQ)', desc: 'Panel corporativo, catálogo central y royalties.', group: 'Analítica y Expansión', defaultPrice: 7000, requires: ['hasPOS', 'hasFinancialReports'] },
+];
 
 export const DEFAULT_PRICING: PlatformPricingData = {
   plans: {
@@ -22,42 +69,16 @@ export const DEFAULT_PRICING: PlatformPricingData = {
     PRO: 80000,
     CUSTOM_BASE: 8000,
   },
-  modules: {
-    hasPOS: 6000,
-    hasCashRegister: 3000,
-    hasOnlineOrders: 4000,
-    hasTables: 4000,
-    hasHR: 7000,
-    hasBilling: 8000,
-    hasCRM: 4000,
-    hasCreditAccount: 3000,
-    hasAppointments: 4000,
-    hasSuppliers: 4000,
-    hasExpenses: 2500,
-    hasQuotes: 2500,
-    hasExpiry: 2500,
-    hasFinancialReports: 6000,
-    hasLiveDashboard: 4000,
-    hasWhatsapp: 6000,
-    hasAutoPurchases: 4000,
-    hasNotifications: 2500,
-    hasPaymentGateway: 4000,
-    hasEcommerce: 4000,
-    hasFranchise: 7000,
-  },
+  modules: Object.fromEntries(DEFAULT_MODULE_CATALOG.map((m) => [m.key, m.defaultPrice])),
+  moduleCatalog: DEFAULT_MODULE_CATALOG,
 };
 
-export const CUSTOM_MODULE_DEPENDENCIES: Record<string, string[]> = {
-  hasCashRegister: ['hasPOS'],
-  hasTables: ['hasPOS', 'hasOnlineOrders'],
-  hasBilling: ['hasPOS'],
-  hasCreditAccount: ['hasCRM'],
-  hasAutoPurchases: ['hasSuppliers'],
-  hasFranchise: ['hasPOS', 'hasFinancialReports'],
-};
+export const CUSTOM_MODULE_DEPENDENCIES: Record<string, string[]> = Object.fromEntries(
+  DEFAULT_MODULE_CATALOG.filter((m) => m.requires && m.requires.length > 0).map((m) => [m.key, m.requires!]),
+);
 
-export function resolveCustomModulesWithDeps(selected: string[]): string[] {
-  const validKeys = new Set(Object.keys(DEFAULT_PRICING.modules));
+export function resolveCustomModulesWithDeps(selected: string[], validModuleKeys?: Iterable<string>): string[] {
+  const validKeys = new Set(validModuleKeys ?? Object.keys(DEFAULT_PRICING.modules));
   const out = new Set<string>();
   const addWithDeps = (key: string) => {
     if (!validKeys.has(key) || out.has(key)) return;
@@ -68,6 +89,11 @@ export function resolveCustomModulesWithDeps(selected: string[]): string[] {
   };
   for (const k of selected) addWithDeps(k);
   return Array.from(out);
+}
+
+function humanizeModuleKey(key: string): string {
+  const clean = key.replace(/^has/, '').replace(/([A-Z])/g, ' $1').trim();
+  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : key;
 }
 
 export function mergePlatformPricing(raw: unknown): PlatformPricingData {
@@ -84,6 +110,22 @@ export function mergePlatformPricing(raw: unknown): PlatformPricingData {
   for (const [k, defVal] of Object.entries(DEFAULT_PRICING.modules)) {
     modules[k] = safeNum(modsObj[k], defVal);
   }
+  // Preservar automáticamente cualquier módulo nuevo agregado dinámicamente en DB
+  const extraCatalog: ModuleCatalogItem[] = [];
+  for (const [k, rawVal] of Object.entries(modsObj)) {
+    if (k in modules) continue;
+    const price = safeNum(rawVal, -1);
+    if (price >= 0) {
+      modules[k] = price;
+      extraCatalog.push({
+        key: k,
+        label: humanizeModuleKey(k),
+        desc: 'Módulo adicional habilitable en tu plan a medida.',
+        group: 'Otros Módulos',
+        defaultPrice: price,
+      });
+    }
+  }
 
   return {
     plans: {
@@ -94,6 +136,10 @@ export function mergePlatformPricing(raw: unknown): PlatformPricingData {
       CUSTOM_BASE: safeNum(plansObj.CUSTOM_BASE, DEFAULT_PRICING.plans.CUSTOM_BASE),
     },
     modules,
+    moduleCatalog: [
+      ...DEFAULT_MODULE_CATALOG.map((m) => ({ ...m, defaultPrice: modules[m.key] ?? m.defaultPrice })),
+      ...extraCatalog,
+    ],
   };
 }
 
@@ -257,9 +303,10 @@ export function buildSubscriptionFlagsForPlan(
     hasMenu: true,
     hasPOS: set.has('hasPOS'),
     hasCashRegister: set.has('hasCashRegister'),
-    hasReturns: set.has('hasPOS'),
-    hasStats: set.has('hasPOS'),
-    hasMobileApp: set.has('hasPOS'),
+    hasReturns: set.has('hasReturns') || set.has('hasPOS'),
+    hasStats: set.has('hasStats') || set.has('hasPOS'),
+    hasBarcodeScanner: set.has('hasBarcodeScanner') || set.has('hasPOS'),
+    hasMobileApp: set.has('hasMobileApp') || set.has('hasPOS'),
     hasOnlineOrders: set.has('hasOnlineOrders'),
     hasTables: set.has('hasTables'),
     hasHR: set.has('hasHR'),

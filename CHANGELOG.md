@@ -44,6 +44,15 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-25
 
+### `feat(custom-plan-dynamic-modules)` (21:55) — Catálogo de módulos 100% dinámico en Plan Personalizado (API → Landing + Plataforma)
+- **Fuente única de verdad en API (`apps/api/src/lib/pricing-config.ts`):**
+  - Definido `DEFAULT_MODULE_CATALOG` con los **26 módulos completos** del sistema (sumados `hasMenu`, `hasBarcodeScanner`, `hasReturns`, `hasStats` y `hasMobileApp` que faltaban en el configurador).
+  - `mergePlatformPricing` ahora preserva automáticamente cualquier módulo nuevo guardado en DB y expone `moduleCatalog` en el endpoint público de precios.
+- **Plan Personalizado y Precios de Plataforma dinámicos (`plan-catalog.ts`, `CustomPlanBuilder.tsx`, `platform/pricing/page.tsx`):**
+  - Agregado `getDynamicCustomModules(pricing)` que construye la lista y los grupos dinámicamente desde `pricing.moduleCatalog` y `pricing.modules`, por lo que cualquier módulo agregado en el futuro aparece automáticamente sin tocar el frontend.
+  - Sumado buscador rápido dentro de `CustomPlanBuilder` para filtrar entre todos los módulos.
+- **Archivos:** `apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`, `apps/web/src/components/billing/CustomPlanBuilder.tsx`, `apps/web/src/app/platform/pricing/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(landing-smart-search)` (21:40) — Motor semántico de búsqueda de features con stop-words, sinónimos argentinos, fuzzy/typos y sugerencia de rubro
 - **Motor de búsqueda inteligente (`apps/web/src/lib/landing-feature-search.ts`, `apps/web/src/app/page.tsx`):**
   - Filtrado de stop-words en español para entender frases naturales (*"puedo vender por kilo?"*, *"se puede fiar?"*, *"sirve para peluquería?"*, *"hace boletas de AFIP?"*).

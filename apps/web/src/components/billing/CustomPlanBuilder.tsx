@@ -1,24 +1,17 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Sliders, Check, Info, MessageCircle, ArrowRight } from 'lucide-react';
+import { Sliders, Check, Info, MessageCircle, ArrowRight, Search } from 'lucide-react';
 import {
-  CUSTOM_MODULE_OPTIONS,
   DEFAULT_PRICING,
   SUPPORT_WHATSAPP_URL,
+  getDynamicCustomModules,
   resolveCustomDependencies,
   getDependentsOf,
   computeCustomMonthlyPrice,
   fmtARS,
   type PlatformPricingData,
 } from '@/lib/plan-catalog';
-
-const GROUPS = [
-  'Operación y Ventas',
-  'Personal y Fiscal',
-  'Clientes y Compras',
-  'Analítica y Expansión',
-] as const;
 
 interface CustomPlanBuilderProps {
   pricing?: PlatformPricingData;
@@ -35,27 +28,49 @@ export default function CustomPlanBuilder({
   ctaLabel = 'Contratar Plan Personalizado',
   onSelectCustomPlan,
 }: CustomPlanBuilderProps) {
-  const [selected, setSelected] = useState<string[]>(() => resolveCustomDependencies(initialModules).resolved);
+  const dynamicModules = useMemo(() => getDynamicCustomModules(pricing), [pricing]);
+  const [selected, setSelected] = useState<string[]>(() => resolveCustomDependencies(initialModules, dynamicModules).resolved);
   const [depNotice, setDepNotice] = useState<string | null>(null);
+  const [moduleSearch, setModuleSearch] = useState('');
 
   const labelByKey = useMemo(
-    () => new Map(CUSTOM_MODULE_OPTIONS.map((m) => [m.key, m.label])),
-    [],
+    () => new Map(dynamicModules.map((m) => [m.key, m.label])),
+    [dynamicModules],
   );
+
+  const filteredModules = useMemo(() => {
+    const q = moduleSearch.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (!q) return dynamicModules;
+    return dynamicModules.filter((m) => {
+      const hay = `${m.label} ${m.desc} ${m.group}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      return hay.includes(q);
+    });
+  }, [dynamicModules, moduleSearch]);
+
+  const groups = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const m of filteredModules) {
+      if (!seen.has(m.group)) {
+        seen.add(m.group);
+        list.push(m.group);
+      }
+    }
+    return list;
+  }, [filteredModules]);
 
   const toggleModule = (key: string) => {
     setDepNotice(null);
     const isOn = selected.includes(key);
     if (isOn) {
-      const dependents = getDependentsOf(key, selected);
+      const dependents = getDependentsOf(key, selected, dynamicModules);
       if (dependents.length > 0) {
         const depNames = dependents.map((d) => labelByKey.get(d) ?? d).join(', ');
-        // Quitar el módulo y los dependientes en cascada con aviso claro
         const toRemove = new Set<string>([key]);
         let changed = true;
         while (changed) {
           changed = false;
-          for (const opt of CUSTOM_MODULE_OPTIONS) {
+          for (const opt of dynamicModules) {
             if (!toRemove.has(opt.key) && (opt.requires ?? []).some((r) => toRemove.has(r))) {
               if (selected.includes(opt.key)) {
                 toRemove.add(opt.key);
@@ -72,7 +87,7 @@ export default function CustomPlanBuilder({
       return;
     }
 
-    const { resolved, autoAdded } = resolveCustomDependencies([...selected, key]);
+    const { resolved, autoAdded } = resolveCustomDependencies([...selected, key], dynamicModules);
     setSelected(resolved);
     if (autoAdded.length > 0) {
       const addedNames = autoAdded.map((k) => labelByKey.get(k) ?? k).join(', ');
@@ -134,9 +149,20 @@ export default function CustomPlanBuilder({
           </div>
         )}
 
+        <div className="relative">
+          <Search className="w-4 h-4 text-ivory/40 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={moduleSearch}
+            onChange={(e) => setModuleSearch(e.target.value)}
+            placeholder={`Buscar entre ${dynamicModules.length} módulos disponibles (ej: ARCA, balanza, WhatsApp, mesas...)`}
+            className="w-full bg-navy/70 border border-ivory/15 focus:border-gold/50 rounded-xl pl-10 pr-4 py-2 text-xs text-ivory placeholder-ivory/35 outline-none"
+          />
+        </div>
+
         <div className="space-y-4">
-          {GROUPS.map((group) => {
-            const items = CUSTOM_MODULE_OPTIONS.filter((m) => m.group === group);
+          {groups.map((group) => {
+            const items = filteredModules.filter((m) => m.group === group);
             return (
               <div key={group} className="space-y-2">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-gold/80">{group}</p>

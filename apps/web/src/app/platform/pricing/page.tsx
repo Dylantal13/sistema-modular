@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import platformApi from '@/lib/platformApi';
 import {
   DEFAULT_PRICING,
-  CUSTOM_MODULE_OPTIONS,
+  getDynamicCustomModules,
   fmtARS,
   type PlatformPricingData,
 } from '@/lib/plan-catalog';
@@ -151,46 +151,50 @@ export default function PlatformPricingPage() {
           <h2 className="text-sm font-bold text-ivory">Precios por módulo — Plan Personalizado (ARS / mes)</h2>
         </div>
         <div className="p-5 space-y-5">
-          {GROUPS.map((group) => {
-            const items = CUSTOM_MODULE_OPTIONS.filter((m) => m.group === group);
-            return (
-              <div key={group} className="space-y-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-gold/80">{group}</p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  {items.map((mod) => (
-                    <div
-                      key={mod.key}
-                      className="rounded-xl bg-navy/60 border border-ivory/10 px-3.5 py-2.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-ivory truncate">{mod.label}</p>
-                        <p className="text-[10px] text-ivory/45 truncate">{mod.desc}</p>
+          {(() => {
+            const dynamicModules = getDynamicCustomModules(pricing);
+            const dynamicGroups = Array.from(new Set(dynamicModules.map((m) => m.group)));
+            return dynamicGroups.map((group) => {
+              const items = dynamicModules.filter((m) => m.group === group);
+              return (
+                <div key={group} className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gold/80">{group}</p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {items.map((mod) => (
+                      <div
+                        key={mod.key}
+                        className="rounded-xl bg-navy/60 border border-ivory/10 px-3.5 py-2.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-ivory truncate">{mod.label}</p>
+                          <p className="text-[10px] text-ivory/45 truncate">{mod.desc}</p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="text-xs text-ivory/45">+$</span>
+                          <input
+                            type="number"
+                            min={0}
+                            step={500}
+                            value={pricing.modules[mod.key] ?? mod.defaultPrice}
+                            onChange={(e) =>
+                              setPricing((prev) => ({
+                                ...prev,
+                                modules: {
+                                  ...prev.modules,
+                                  [mod.key]: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                                },
+                              }))
+                            }
+                            className="w-24 bg-navy border border-ivory/20 focus:border-gold rounded-lg px-2 py-1.5 text-xs text-gold font-bold font-mono text-right outline-none"
+                          />
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span className="text-xs text-ivory/45">+$</span>
-                        <input
-                          type="number"
-                          min={0}
-                          step={500}
-                          value={pricing.modules[mod.key] ?? mod.defaultPrice}
-                          onChange={(e) =>
-                            setPricing((prev) => ({
-                              ...prev,
-                              modules: {
-                                ...prev.modules,
-                                [mod.key]: Math.max(0, Math.round(Number(e.target.value) || 0)),
-                              },
-                            }))
-                          }
-                          className="w-24 bg-navy border border-ivory/20 focus:border-gold rounded-lg px-2 py-1.5 text-xs text-gold font-bold font-mono text-right outline-none"
-                        />
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            });
+          })()}
         </div>
       </div>
 
