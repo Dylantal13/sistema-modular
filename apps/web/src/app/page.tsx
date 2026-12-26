@@ -10,7 +10,7 @@ import {
   Radio, CreditCard, ClipboardList, RotateCcw,
   Menu, X, Printer, QrCode, UtensilsCrossed, Store,
   Percent, Bell, Building2, Globe, UserCheck, BookOpen,
-  ScanLine, FileSpreadsheet,
+  ScanLine, FileSpreadsheet, Search,
 } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
 import BankTransferModal from '@/components/billing/BankTransferModal';
@@ -343,6 +343,7 @@ export default function LandingPage() {
   const [activeModuleTab, setActiveModuleTab] = useState<number>(0);
   const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
   const [pricingAudience, setPricingAudience] = useState<'GASTRONOMY' | 'RETAIL'>('GASTRONOMY');
+  const [featureQuery, setFeatureQuery] = useState('');
   const [selectedPlanForPay, setSelectedPlanForPay] = useState<PlanTierUI | null>(null);
   const [selectedCustomModules, setSelectedCustomModules] = useState<string[] | undefined>(undefined);
   const [showCustomBuilder, setShowCustomBuilder] = useState(false);
@@ -385,6 +386,50 @@ export default function LandingPage() {
     billing === 'monthly'
       ? livePricing.plans.CUSTOM_BASE
       : Math.round(livePricing.plans.CUSTOM_BASE * 0.8);
+
+  // Buscador inteligente de features con sinónimos cotidianos de Argentina
+  const normText = (s: string) =>
+    s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  const PLAN_SYNONYMS: Record<string, string> = {
+    MENU_ONLY: 'carta digital menu qr catalogo platos agotado fotos celular qr mesas mostrador',
+    BASIC:
+      'pos punto de venta cobrar ventas caja arqueo stock inventario codigo de barras barras balanza peso kg kilo gramos litros metros unidad de medida excel planilla costos lista de precios pdf ticket impresora termica devoluciones clientes crm puntos pedidos online delivery retiro cuotas efectivo tarjeta transferencia pagos mixtos mayorista cajon de dinero carta qr insumos mermas',
+    PLUS:
+      'arca afip factura facturacion electronica cae factura a factura b factura c nota de credito remito empleados vendedores mozos cajeros pin sueldos nomina fichaje mesas salon comanda cocina kds pre cuenta dividir cuenta recetas escandallo modificadores proveedores compras flete envio lotes vencimientos cuenta corriente fiado presupuestos cotizaciones turnos agenda reservas abonos segunda pantalla visor cliente multi caja whatsapp factura',
+    PRO:
+      'tienda online ecommerce web envios mercado pago mercadopago point qr dinamico reportes finanzas rentabilidad p&l ganancia panel en vivo live whatsapp avisos automaticos notificaciones reposicion sucursales multi sucursal franquicia franquicias usuarios ilimitados',
+  };
+
+  const queryTokens = normText(featureQuery).trim().split(/\s+/).filter((t) => t.length >= 2);
+  const hasFeatureSearch = queryTokens.length > 0;
+
+  const tierMatchesQuery = (plan: PlanTierUI): boolean => {
+    if (!hasFeatureSearch) return false;
+    const inheritedKeys: string[] =
+      plan.key === 'PRO'
+        ? ['BASIC', 'PLUS', 'PRO']
+        : plan.key === 'PLUS'
+          ? ['BASIC', 'PLUS']
+          : [plan.key];
+    const haystack = normText(
+      [
+        plan.name,
+        plan.tagline,
+        plan.description,
+        ...plan.features,
+        ...inheritedKeys.map((k) => PLAN_SYNONYMS[k] ?? ''),
+      ].join(' '),
+    );
+    return queryTokens.every((tok) => haystack.includes(tok));
+  };
+
+  const matchingFixedTiers = hasFeatureSearch ? fixedTiers.filter(tierMatchesQuery) : [];
+  const cheapestMatchingTier = matchingFixedTiers[0] ?? null;
+  const quickSearchChips =
+    pricingAudience === 'GASTRONOMY'
+      ? ['Facturación ARCA', 'Mesas y Cocina', 'Carta QR', 'WhatsApp', 'Recetas', 'Balanza / kg', 'Multi-sucursal']
+      : ['Facturación ARCA', 'Balanza / kg', 'Listas Excel / PDF', 'Compras y flete', 'Tienda Online', 'Cuenta corriente', 'Turnos'];
 
   return (
     <div className="min-h-screen bg-[#080c14] text-ivory overflow-x-hidden">
@@ -512,66 +557,10 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ═══ MÓDULOS Y VENTAJAS (GRILLA ARQUITECTÓNICA SIN CAJAS DORADAS) ═══ */}
-      <section id="modulos" className="py-20 bg-[#0b101b] border-b border-white/10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
-          <div className="max-w-2xl">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory tracking-[-0.02em]">
-              Módulos integrados
-            </h2>
-            <p className="mt-2 text-sm text-ivory/50">
-              Cada herramienta comparte el mismo inventario, caja y clientes. Activá solo lo que tu comercio necesita.
-            </p>
-          </div>
-
-          {/* Barra de pestañas minimalista con línea inferior */}
-          <div className="flex items-center gap-6 overflow-x-auto border-b border-white/10">
-            {MODULE_SECTIONS.map((sec, idx) => {
-              const active = activeModuleTab === idx;
-              return (
-                <button
-                  key={sec.area}
-                  type="button"
-                  onClick={() => setActiveModuleTab(idx)}
-                  className={`pb-3 text-xs sm:text-sm font-semibold whitespace-nowrap border-b-2 -mb-px transition-colors ${
-                    active
-                      ? 'border-gold text-ivory'
-                      : 'border-transparent text-ivory/45 hover:text-ivory/80'
-                  }`}
-                >
-                  {sec.area}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Grilla 1px hairline del grupo activo */}
-          {(() => {
-            const currentGroup = MODULE_SECTIONS[activeModuleTab] ?? MODULE_SECTIONS[0];
-            return (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-white/10 border border-white/10 rounded-2xl overflow-hidden">
-                {currentGroup.items.map((m) => (
-                  <div
-                    key={m.title}
-                    className="bg-[#0e1422] hover:bg-[#11192b] p-6 flex items-start gap-4 transition-colors"
-                  >
-                    <m.icon className="w-4 h-4 text-gold mt-1 flex-shrink-0" />
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-ivory mb-1 tracking-tight">{m.title}</h3>
-                      <p className="text-xs text-ivory/55 leading-relaxed">{m.desc}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            );
-          })()}
-        </div>
-      </section>
-
-      {/* ═══ PLANES DINÁMICOS (COMPACTO EN 1 VIEWPORT) ═══ */}
-      <section id="planes" className="py-12 scroll-mt-14 border-t border-white/10">
+      {/* ═══ PLANES DINÁMICOS (JUSTO DEBAJO DE LA PRESENTACIÓN — COMPETIMOS POR PRECIO) ═══ */}
+      <section id="planes" className="py-14 scroll-mt-14 bg-[#0b101b] border-y border-white/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
             <div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory tracking-[-0.02em]">
                 Elegí tu plan y escalá cuando quieras
@@ -612,9 +601,9 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Pestañas por tipo de negocio: Restaurantes/Bares vs Comercio/Servicios */}
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div className="inline-flex rounded-xl bg-[#0e1422] border border-white/10 p-1">
+          {/* Pestañas de rubro + Buscador inteligente de funcionalidades */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3">
+            <div className="inline-flex rounded-xl bg-[#0e1422] border border-white/10 p-1 self-start">
               <button
                 type="button"
                 onClick={() => setPricingAudience('GASTRONOMY')}
@@ -640,40 +629,120 @@ export default function LandingPage() {
                 Comercio y Servicios
               </button>
             </div>
-            <p className="text-[11px] text-ivory/45">
-              {pricingAudience === 'GASTRONOMY'
-                ? 'Planes con Carta Digital QR, mesas, cocina, recetas y pedidos online.'
-                : 'Planes con inventario, balanzas, listas de precios, tienda online y turnos.'}
-            </p>
+
+            {/* Buscador inteligente de features */}
+            <div className="relative flex-1 lg:max-w-md">
+              <Search className="w-4 h-4 text-gold/75 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={featureQuery}
+                onChange={(e) => setFeatureQuery(e.target.value)}
+                placeholder="¿Qué necesitás? Ej: ARCA, balanza, WhatsApp, fiado, Excel..."
+                className="w-full bg-[#0e1422] border border-white/15 focus:border-gold/60 rounded-xl pl-10 pr-8 py-2 text-xs text-ivory placeholder-ivory/35 outline-none transition-colors"
+              />
+              {featureQuery && (
+                <button
+                  type="button"
+                  onClick={() => setFeatureQuery('')}
+                  aria-label="Limpiar búsqueda"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ivory/40 hover:text-ivory"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
+
+          {/* Sugerencias rápidas clickeables */}
+          <div className="flex flex-wrap items-center gap-1.5 mb-4">
+            <span className="text-[11px] text-ivory/40 mr-1">Buscar rápido:</span>
+            {quickSearchChips.map((chip) => {
+              const active = normText(featureQuery) === normText(chip);
+              return (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setFeatureQuery(active ? '' : chip)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                    active
+                      ? 'bg-gold text-navy border-gold font-bold'
+                      : 'bg-white/[0.03] border-white/10 text-ivory/60 hover:text-ivory hover:border-gold/35'
+                  }`}
+                >
+                  {chip}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Resultado inteligente del buscador */}
+          {hasFeatureSearch && (
+            <div className={`mb-4 rounded-xl px-4 py-2.5 border text-xs flex flex-wrap items-center justify-between gap-2 ${
+              cheapestMatchingTier
+                ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
+                : 'bg-amber-500/10 border-amber-500/35 text-amber-200'
+            }`}>
+              {cheapestMatchingTier ? (
+                <span>
+                  <strong className="text-emerald-300">✓ Sí, lo incluye:</strong> disponible desde{' '}
+                  <strong className="text-ivory">Plan {cheapestMatchingTier.name}</strong>{' '}
+                  ({fmtARS(billing === 'monthly' ? cheapestMatchingTier.monthlyPrice : cheapestMatchingTier.annualPrice)}/mes)
+                  {matchingFixedTiers.length > 1 ? ` y planes superiores` : ''}, o armándolo en el Plan Personalizado.
+                </span>
+              ) : (
+                <>
+                  <span>
+                    No encontramos &ldquo;{featureQuery.trim()}&rdquo; en los planes estándar, pero{' '}
+                    <strong className="text-gold">Helm Devs</strong> puede desarrollarlo a medida para tu negocio.
+                  </span>
+                  <a
+                    href={SALES_WA}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-gold text-navy font-bold text-[11px] shrink-0"
+                  >
+                    <MessageCircle className="w-3 h-3" /> Consultar a Helm Devs
+                  </a>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Planes fijos perfectamente balanceados según tipo de negocio */}
           <div className={`grid grid-cols-1 sm:grid-cols-2 ${fixedTiers.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3.5 items-stretch`}>
             {fixedTiers.map((plan, idx) => {
               const featured = Boolean(plan.recommended);
+              const matched = tierMatchesQuery(plan);
+              const dimmed = hasFeatureSearch && !matched;
               const price = billing === 'monthly' ? plan.monthlyPrice : plan.annualPrice;
               return (
                 <motion.div
-                  key={plan.key}
+                  key={`${pricingAudience}-${plan.key}`}
                   variants={fadeUp}
                   initial="hidden"
                   whileInView="visible"
                   viewport={{ once: true }}
-                  transition={{ duration: 0.35, delay: idx * 0.05 }}
-                  className={`relative rounded-xl p-4 flex flex-col justify-between transition-colors ${
-                    featured
-                      ? 'bg-[#101829] border border-gold/70'
-                      : 'bg-[#0e1422] border border-white/10 hover:border-white/20'
-                  }`}
+                  transition={{ duration: 0.3, delay: idx * 0.04 }}
+                  className={`relative rounded-xl p-4 flex flex-col justify-between transition-all ${
+                    matched
+                      ? 'bg-[#10201c] border-2 border-emerald-400/75 shadow-lg shadow-emerald-500/10'
+                      : featured
+                        ? 'bg-[#101829] border border-gold/70'
+                        : 'bg-[#0e1422] border border-white/10 hover:border-white/20'
+                  } ${dimmed ? 'opacity-45' : ''}`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <h3 className="text-sm font-bold text-ivory">Plan {plan.name}</h3>
-                      {featured && (
+                      {matched ? (
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                          ✓ Incluido
+                        </span>
+                      ) : featured ? (
                         <span className="text-[10px] font-bold uppercase tracking-wider text-gold">
                           Recomendado
                         </span>
-                      )}
+                      ) : null}
                     </div>
                     <p className="text-[11px] leading-snug text-ivory/50 min-h-[30px]">{plan.description}</p>
 
@@ -688,12 +757,20 @@ export default function LandingPage() {
                     </div>
 
                     <ul className="space-y-1.5 mb-4">
-                      {plan.features.map((f) => (
-                        <li key={f} className="flex items-start gap-1.5 text-[11px] leading-snug text-ivory/75">
-                          <Check className="w-3 h-3 text-gold flex-shrink-0 mt-0.5" />
-                          <span>{f}</span>
-                        </li>
-                      ))}
+                      {plan.features.map((f) => {
+                        const lineHits = hasFeatureSearch && queryTokens.some((tok) => normText(f).includes(tok));
+                        return (
+                          <li
+                            key={f}
+                            className={`flex items-start gap-1.5 text-[11px] leading-snug ${
+                              lineHits ? 'text-emerald-300 font-semibold' : 'text-ivory/75'
+                            }`}
+                          >
+                            <Check className={`w-3 h-3 flex-shrink-0 mt-0.5 ${lineHits ? 'text-emerald-400' : 'text-gold'}`} />
+                            <span>{f}</span>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
 
@@ -704,7 +781,7 @@ export default function LandingPage() {
                       setSelectedPlanForPay(plan);
                     }}
                     className={`w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors ${
-                      featured
+                      featured || matched
                         ? 'bg-gold hover:bg-gold-light text-navy'
                         : 'bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-ivory'
                     }`}
@@ -784,6 +861,62 @@ export default function LandingPage() {
               <MessageCircle className="w-3.5 h-3.5" /> Consultar a Helm Devs
             </a>
           </div>
+        </div>
+      </section>
+
+      {/* ═══ MÓDULOS Y VENTAJAS (GRILLA ARQUITECTÓNICA SIN CAJAS DORADAS) ═══ */}
+      <section id="modulos" className="py-20 border-b border-white/10">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
+          <div className="max-w-2xl">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory tracking-[-0.02em]">
+              Módulos integrados
+            </h2>
+            <p className="mt-2 text-sm text-ivory/50">
+              Cada herramienta comparte el mismo inventario, caja y clientes. Activá solo lo que tu comercio necesita.
+            </p>
+          </div>
+
+          {/* Barra de pestañas minimalista con línea inferior */}
+          <div className="flex items-center gap-6 overflow-x-auto border-b border-white/10">
+            {MODULE_SECTIONS.map((sec, idx) => {
+              const active = activeModuleTab === idx;
+              return (
+                <button
+                  key={sec.area}
+                  type="button"
+                  onClick={() => setActiveModuleTab(idx)}
+                  className={`pb-3 text-xs sm:text-sm font-semibold whitespace-nowrap border-b-2 -mb-px transition-colors ${
+                    active
+                      ? 'border-gold text-ivory'
+                      : 'border-transparent text-ivory/45 hover:text-ivory/80'
+                  }`}
+                >
+                  {sec.area}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Grilla 1px hairline del grupo activo */}
+          {(() => {
+            const currentGroup = MODULE_SECTIONS[activeModuleTab] ?? MODULE_SECTIONS[0];
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-white/10 border border-white/10 rounded-2xl overflow-hidden">
+                {currentGroup.items.map((m) => (
+                  <div
+                    key={m.title}
+                    className="bg-[#0e1422] hover:bg-[#11192b] p-6 flex items-start gap-4 transition-colors"
+                  >
+                    <m.icon className="w-4 h-4 text-gold mt-1 flex-shrink-0" />
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-ivory mb-1 tracking-tight">{m.title}</h3>
+                      <p className="text-xs text-ivory/55 leading-relaxed">{m.desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
         </div>
       </section>
 

@@ -44,6 +44,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-25
 
+### `feat/ux(landing-pricing-top-search)` (21:34) — Planes arriba debajo del Hero + buscador inteligente de features con sinónimos
+- **Landing Page (`apps/web/src/app/page.tsx`):**
+  - Movida la sección **Planes (`#planes`)** inmediatamente debajo de la presentación principal y capturas del software (antes de *Módulos integrados*, *FAQ* y *CTA final*) para destacar la propuesta de precio desde el primer scroll.
+  - Agregado **buscador inteligente de funcionalidades** con sugerencias rápidas por rubro y sinónimos cotidianos (ej. *fiado* → Cuenta Corriente, *AFIP* → ARCA, *kilo/peso* → Balanzas, *Excel* → Planilla de costos / Listas de precios): resalta con badge **`✓ Incluido`** los planes que contienen la función, marca los ítems coincidentes, indica desde qué plan y precio está disponible, y ofrece consulta directa a **Helm Devs** si busca algo a medida.
+- **Archivos:** `apps/web/src/app/page.tsx`, `CHANGELOG.md`.
+
 ### `feat/ux(landing-pricing-tabs-helm)` (21:30) — Pestañas de rubro en Planes del Landing (Restaurantes/Bares vs Comercio/Servicios) y disponibilidad a medida de Helm Devs
 - **Catálogo de planes segmentado (`apps/web/src/lib/plan-catalog.ts`):**
   - `buildPlanTiers(pricing, audience)` ahora diferencia textos y prestaciones para **`GASTRONOMY`** (Menú QR, Inicial, Plus, Pro) y **`RETAIL`** (Inicial, Plus, Pro enfocados en inventario, balanzas, listas de precios Excel/PDF, compras con costos reales, ARCA, tienda online y turnos).
