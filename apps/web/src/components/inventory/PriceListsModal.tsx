@@ -3,7 +3,7 @@
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 import { useEffect, useState } from 'react';
-import { Layers, Plus, Trash2, X, Loader2, Check } from 'lucide-react';
+import { Layers, Plus, Trash2, X, Loader2, Check, FileSpreadsheet } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 
@@ -22,6 +22,7 @@ export interface PriceListItem {
 interface Props {
   onClose: () => void;
   onChanged?: (lists: PriceListItem[]) => void;
+  onExportClick?: () => void;
 }
 
 const PAYMENT_LABEL: Record<string, string> = {
@@ -30,7 +31,7 @@ const PAYMENT_LABEL: Record<string, string> = {
   CARD: 'Tarjeta',
 };
 
-export default function PriceListsModal({ onClose, onChanged }: Props) {
+export default function PriceListsModal({ onClose, onChanged, onExportClick }: Props) {
   const [lists, setLists] = useState<PriceListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -257,6 +258,21 @@ export default function PriceListsModal({ onClose, onChanged }: Props) {
             })
           )}
         </div>
+        {onExportClick && (
+          <div className="px-5 py-3.5 border-t border-ivory/10 bg-white/[0.02] flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-ivory/45">
+              Exportá 1 o varias listas en columnas lado a lado (Excel o PDF).
+            </p>
+            <button
+              type="button"
+              onClick={onExportClick}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors shrink-0"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Exportar listas de precios
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

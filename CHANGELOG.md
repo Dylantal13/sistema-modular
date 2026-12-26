@@ -44,6 +44,14 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `feat(rutas-accordion-receipt-pos-cod-pricelists-unified)` (15:20) — Rutas desplegables full-width, Remito/Factura WA 1-clic, POS a Pedidos sin cobrar y Listas de Precios / Costos unificados
+- **Rutas desplegables a ancho completo (`rutas/page.tsx`):** eliminada la columna lateral izquierda; pestañas `Activas / Plantillas / Historial` arriba y cada ruta funciona como fila desplegable (acordeón minimizable) aprovechando el 100% del ancho para el timeline y Google Maps.
+- **Sincronización backend de dirección Rutas → Clientes (`routes.routes.ts`):** al cargar o editar la dirección de una parada vinculada a un cliente, el backend actualiza automáticamente `Client.address` tanto para Admin como para empleados/choferes.
+- **Remito / Factura por WhatsApp en 1 clic desde Rutas (`routes.routes.ts`, `rutas/page.tsx`):** `GET /api/routes` enriquece cada parada con el pedido y comprobante emitido (`Factura A/B/C`, `Remito` o `Factura Interna`), mostrando un botón compacto **`Factura WA` / `Remito WA`** listo para enviar el comprobante al cliente en 1 toque.
+- **POS → Pedidos sin cobrar (`sales.routes.ts`, `pos/page.tsx`):** nuevo endpoint `POST /api/sales/pending-order` y opción **`Cobrar al entregar (sin cobrar ahora)`** dentro del toggle de despacho del POS para crear pedidos contra entrega sin registrar movimiento de Caja todavía.
+- **Inventario — Listas de Precios unificadas + Planilla de costos limpia (`PriceListsModal.tsx`, `inventory/page.tsx`):** `PriceListsModal` incorpora el botón **`Exportar listas de precios`** (1 o varias listas en columnas lado a lado en Excel/PDF) como único punto de entrada, y **`Planilla de costos`** en *Importar / Exportar* ahora es una sola opción limpia que abre el selector de formato (**Excel (.xlsx)** o **PDF**).
+- **Archivos:** `apps/api/src/routes/routes.routes.ts`, `apps/api/src/routes/sales.routes.ts`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/components/inventory/PriceListsModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(rutas-timeline-spacing)` (14:55) — Separar burbujas numeradas del timeline respecto a las tarjetas de paradas
 - Ajustado el padding del timeline (`pl-10` con pines en `-left-[40px]` / `-left-[38px]`) en `apps/web/src/app/(dashboard)/rutas/page.tsx` para dejar 16 px de aire entre las burbujas y los contenedores de cada parada.
 - **Archivos:** `apps/web/src/app/(dashboard)/rutas/page.tsx`, `CHANGELOG.md`.

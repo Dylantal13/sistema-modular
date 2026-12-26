@@ -9,6 +9,7 @@ import {
   Trash2, Copy, ArrowUp, ArrowDown, MessageCircle, ShoppingBag,
   Users, Layers, X, Loader2, ExternalLink, Map as MapIcon, ShoppingCart, Package,
   Bookmark, AlertTriangle, Pencil, Check, Search, Play, Bell, Smartphone,
+  ChevronDown, ChevronUp, FileText,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -36,6 +37,13 @@ interface RouteStop {
   amountToCollect?: string | number | null;
   notes?: string | null;
   completedAt?: string | null;
+  orderMeta?: {
+    orderNumber: number;
+    total: number;
+    items: Array<{ name: string; quantity: number; subtotal: number }>;
+    saleId: string | null;
+    document: { id: string; docType: string; invoiceNumber: number | null; cae: string | null } | null;
+  } | null;
 }
 
 interface DeliveryRoute {
@@ -145,14 +153,49 @@ function buildGoogleMapsEmbedUrl(address: string, lat?: number | null, lng?: num
   return `https://maps.google.com/maps?q=${encodeURIComponent(q)}&t=&z=16&ie=UTF8&iwloc=&output=embed`;
 }
 
-function buildWhatsAppStopUrl(stop: RouteStop, tenantName: string): string | null {
+function buildWhatsAppStopUrl(stop: RouteStop, tenantName: string): { url: string; label: string; isReceipt: boolean } | null {
   const digits = (stop.phone ?? '').replace(/\D/g, '');
   if (digits.length < 6) return null;
   const waNum = digits.startsWith('54') ? digits : `549${digits.replace(/^0+/, '')}`;
-  const msg = stop.orderId
-    ? `¡Hola ${stop.label}! Te escribimos de *${tenantName}* para avisarte que estamos en camino con tu pedido${hasValidAddress(stop.address) ? ` hacia ${stop.address}` : ''}.`
-    : `¡Hola ${stop.label}! Te escribimos de *${tenantName}*, estamos pasando por tu zona para visitarte.`;
-  return `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`;
+
+  if (stop.orderMeta) {
+    const doc = stop.orderMeta.document;
+    const docNames: Record<string, string> = {
+      AFIP_A: 'Factura A', AFIP_B: 'Factura B', AFIP_C: 'Factura C',
+      REMITO: 'Remito', MANUAL: 'Factura Interna',
+    };
+    const docTitle = doc
+      ? `${docNames[doc.docType] ?? doc.docType} #${String(doc.invoiceNumber ?? 0).padStart(6, '0')}`
+      : `Remito de Entrega · Pedido #${String(stop.orderMeta.orderNumber).padStart(3, '0')}`;
+    const itemsText = stop.orderMeta.items
+      .slice(0, 12)
+      .map((it) => `• ${it.quantity}× ${it.name} — ${fmtARS(it.subtotal)}`)
+      .join('\n');
+    const lines = [
+      `*${tenantName}*`,
+      `*${docTitle}*`,
+      doc?.cae ? `CAE: ${doc.cae}` : null,
+      `Cliente: ${stop.label}`,
+      hasValidAddress(stop.address) ? `Dirección: ${stop.address}` : null,
+      itemsText ? `\n${itemsText}` : null,
+      `\n*Total: ${fmtARS(stop.orderMeta.total)}*`,
+      Number(stop.amountToCollect ?? 0) > 0 ? `Saldo a abonar contra entrega: ${fmtARS(stop.amountToCollect!)}` : null,
+      '\n¡Gracias por tu compra!',
+    ].filter(Boolean).join('\n');
+
+    return {
+      url: `https://wa.me/${waNum}?text=${encodeURIComponent(lines)}`,
+      label: doc ? 'Factura WA' : 'Remito WA',
+      isReceipt: true,
+    };
+  }
+
+  const msg = `¡Hola ${stop.label}! Te escribimos de *${tenantName}*, estamos pasando por tu zona${hasValidAddress(stop.address) ? ` (${stop.address})` : ''}.`;
+  return {
+    url: `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`,
+    label: 'WhatsApp',
+    isReceipt: false,
+  };
 }
 
 async function sendRouteBarNotification(route: DeliveryRoute, stop: RouteStop | null, stopNumber: number, isIOS: boolean) {
@@ -311,8 +354,8 @@ export default function RutasPage() {
   }, [routes, filterTab]);
 
   const selectedRoute = useMemo(
-    () => routes.find((r) => r.id === selectedId) ?? filteredRoutes[0] ?? null,
-    [routes, selectedId, filteredRoutes],
+    () => (selectedId ? routes.find((r) => r.id === selectedId) ?? null : null),
+    [routes, selectedId],
   );
 
   const nextPendingStop = useMemo(
@@ -966,150 +1009,163 @@ export default function RutasPage() {
         </div>
       )}
 
-      {/* Layout principal: Selector lateral de rutas + Hoja de Ruta Unificada */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        {/* Selector de rutas */}
-        <div className="xl:col-span-3 bg-navy-light border border-ivory/10 rounded-2xl overflow-hidden">
-          <div className="p-2 border-b border-ivory/10 grid grid-cols-3 gap-1">
-            {([
-              { id: 'active' as const, label: 'Activas' },
-              { id: 'templates' as const, label: 'Plantillas' },
-              { id: 'completed' as const, label: 'Historial' },
-            ]).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setFilterTab(t.id)}
-                className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  filterTab === t.id ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory hover:bg-white/5'
+      {/* Pestañas superiores a ancho completo */}
+      <div className="flex flex-wrap items-center gap-2">
+        {([
+          { id: 'active' as const,    label: `Activas (${routes.filter((r) => !r.isTemplate && r.status !== 'COMPLETED' && r.status !== 'CANCELLED').length})` },
+          { id: 'templates' as const, label: `Plantillas (${routes.filter((r) => r.isTemplate).length})` },
+          { id: 'completed' as const, label: `Historial (${routes.filter((r) => !r.isTemplate && (r.status === 'COMPLETED' || r.status === 'CANCELLED')).length})` },
+        ]).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setFilterTab(t.id)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
+              filterTab === t.id
+                ? 'bg-gold text-navy border-gold'
+                : 'bg-navy-light text-ivory/65 border-ivory/10 hover:text-ivory hover:border-ivory/25'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Lista desplegable de Rutas a 100% de ancho (acordeón minimizable) */}
+      {loading ? (
+        <div className="py-14 flex justify-center bg-navy-light border border-ivory/10 rounded-2xl">
+          <Loader2 className="w-6 h-6 text-gold animate-spin" />
+        </div>
+      ) : filteredRoutes.length === 0 ? (
+        <div className="px-5 py-12 text-center space-y-2.5 bg-navy-light border border-ivory/10 rounded-2xl">
+          <RouteIcon className="w-9 h-9 text-ivory/15 mx-auto" />
+          <p className="text-sm text-ivory/45">
+            {filterTab === 'templates' ? 'Sin plantillas guardadas' : 'Sin rutas en esta sección'}
+          </p>
+          <button type="button" onClick={openCreateModal} className="text-xs font-bold text-gold hover:underline">
+            + Crear {filterTab === 'templates' ? 'primera plantilla' : 'primera ruta'}
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredRoutes.map((routeRow) => {
+            const isExpanded = selectedRoute?.id === routeRow.id;
+            const rowDone = routeRow.stops.filter((s) => s.status === 'COMPLETED').length;
+            const rowTotal = routeRow.stops.length;
+            const rowPct = rowTotal > 0 ? Math.round((rowDone / rowTotal) * 100) : 0;
+            const rowCollect = routeRow.stops
+              .filter((s) => s.status !== 'COMPLETED')
+              .reduce((acc, s) => acc + Number(s.amountToCollect ?? 0), 0);
+            const st = ROUTE_STATUS[routeRow.status] ?? ROUTE_STATUS.PLANNED;
+
+            return (
+              <div
+                key={routeRow.id}
+                className={`bg-navy-light border rounded-2xl overflow-hidden transition-colors shadow-sm ${
+                  isExpanded ? 'border-gold/35 shadow-lg' : 'border-ivory/10 hover:border-ivory/25'
                 }`}
               >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          {loading ? (
-            <div className="py-10 flex justify-center">
-              <Loader2 className="w-5 h-5 text-gold animate-spin" />
-            </div>
-          ) : filteredRoutes.length === 0 ? (
-            <div className="px-4 py-8 text-center space-y-2">
-              <RouteIcon className="w-7 h-7 text-ivory/15 mx-auto" />
-              <p className="text-xs text-ivory/45">Sin rutas acá</p>
-              <button type="button" onClick={openCreateModal} className="text-xs font-semibold text-gold hover:underline">
-                + Crear nueva
-              </button>
-            </div>
-          ) : (
-            <div className="divide-y divide-ivory/8 max-h-[70vh] overflow-y-auto">
-              {filteredRoutes.map((r) => {
-                const isSelected = selectedRoute?.id === r.id;
-                const done = r.stops.filter((s) => s.status === 'COMPLETED').length;
-                const st = ROUTE_STATUS[r.status] ?? ROUTE_STATUS.PLANNED;
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => { setSelectedId(r.id); setFocusedStopId(null); setLastOptimizedKm(null); }}
-                    className={`w-full text-left px-3.5 py-3 transition-colors space-y-1 ${
-                      isSelected ? 'bg-gold/10 border-l-2 border-l-gold' : 'hover:bg-white/[0.025]'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-bold text-ivory truncate flex items-center gap-1.5">
-                        {r.isTemplate && <Bookmark className="w-3 h-3 text-gold shrink-0" />}
-                        <span className="truncate">{r.name}</span>
-                      </p>
-                      <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold border ${st.cls}`}>
-                        {r.isTemplate ? 'Plantilla' : st.label}
-                      </span>
+                {/* Fila desplegable (clic para abrir o minimizar) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isExpanded) {
+                      setSelectedId(null);
+                    } else {
+                      setSelectedId(routeRow.id);
+                      setFocusedStopId(null);
+                      setLastOptimizedKm(null);
+                    }
+                  }}
+                  className="w-full px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-white/[0.02] transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                      isExpanded ? 'bg-gold/15 border-gold/40 text-gold' : 'bg-white/5 border-ivory/10 text-ivory/55'
+                    }`}>
+                      {routeRow.isTemplate ? <Bookmark className="w-4 h-4" /> : <RouteIcon className="w-4 h-4" />}
                     </div>
-                    <p className="text-[11px] text-ivory/45 truncate">
-                      {done}/{r.stops.length} paradas{r.assignedName ? ` · ${r.assignedName}` : ''}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* HOJA DE RUTA UNIFICADA (1 solo contenedor limpio: Cabecera + Barra En curso + Timeline izq + Mapa fijo der) */}
-        <div className="xl:col-span-9 bg-navy-light border border-ivory/10 rounded-2xl overflow-hidden shadow-lg">
-          {!selectedRoute ? (
-            <div className="p-12 text-center space-y-3">
-              <RouteIcon className="w-10 h-10 text-ivory/15 mx-auto" />
-              <p className="text-sm text-ivory/50">Seleccioná o creá una ruta para armar el recorrido</p>
-            </div>
-          ) : (
-            <>
-              {/* Barra superior compacta de la Hoja de Ruta */}
-              <div className="px-4 sm:px-5 py-4 border-b border-ivory/10 bg-navy/45 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-base font-bold text-ivory truncate">{selectedRoute.name}</h2>
-                      <span className="text-xs font-semibold text-gold tabular-nums">
-                        {completedStops}/{totalStops} ({progressPct}%)
-                      </span>
-                      {totalToCollect > 0 && (
-                        <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-[11px] font-bold text-amber-300 tabular-nums">
-                          A cobrar: {fmtARS(totalToCollect)}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="text-sm sm:text-base font-bold text-ivory truncate">{routeRow.name}</h2>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${st.cls}`}>
+                          {routeRow.isTemplate ? 'Plantilla' : st.label}
                         </span>
-                      )}
-                      {lastOptimizedKm !== null && (
-                        <span className="text-[11px] font-semibold text-emerald-300 tabular-nums">
-                          ~{lastOptimizedKm} km
+                        <span className="text-xs font-semibold text-gold tabular-nums">
+                          {rowDone}/{rowTotal} ({rowPct}%)
                         </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-ivory/50 mt-0.5">
-                      {selectedRoute.scheduledDate && (
-                        <span>{new Date(selectedRoute.scheduledDate).toLocaleDateString('es-AR')}</span>
-                      )}
-                      {selectedRoute.assignedName && <span>· {selectedRoute.assignedName}</span>}
-                      {selectedRoute.priceListName && selectedRoute.priceListId && (
-                        <button
-                          type="button"
-                          onClick={() => { setPriceListSearch(''); setPriceListPreviewId(selectedRoute.priceListId!); }}
-                          className="inline-flex items-center gap-1 text-gold hover:underline font-semibold"
-                        >
-                          · <Layers className="w-3 h-3" /> {selectedRoute.priceListName}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {!selectedRoute.isTemplate && (
-                      <div className="w-32">
-                        <CustomSelect
-                          value={selectedRoute.status}
-                          onChange={(val) => handleUpdateRouteStatus(selectedRoute.id, val as DeliveryRoute['status'])}
-                          options={Object.entries(ROUTE_STATUS).map(([k, v]) => ({ value: k, label: v.label }))}
-                          buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-xl"
-                        />
+                        {rowCollect > 0 && (
+                          <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-[11px] font-bold text-amber-300 tabular-nums">
+                            A cobrar: {fmtARS(rowCollect)}
+                          </span>
+                        )}
                       </div>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleCloneRoute(selectedRoute)}
-                      title="Copiar esta ruta para hoy"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-gold"
-                    >
-                      <Copy className="w-3.5 h-3.5" /> Usar hoy
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteRoute(selectedRoute)}
-                      className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400"
-                      title="Eliminar ruta"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      <p className="text-xs text-ivory/45 truncate mt-0.5">
+                        {routeRow.scheduledDate ? new Date(routeRow.scheduledDate).toLocaleDateString('es-AR') : 'Sin fecha'}
+                        {routeRow.assignedName ? ` · ${routeRow.assignedName}` : ''}
+                        {routeRow.priceListName ? ` · Lista: ${routeRow.priceListName}` : ''}
+                      </p>
+                    </div>
                   </div>
-                </div>
+                  <div className="flex items-center gap-2 shrink-0 text-ivory/45">
+                    <span className="hidden sm:inline text-[11px] font-medium">
+                      {isExpanded ? 'Minimizar' : 'Ver recorrido'}
+                    </span>
+                    {isExpanded ? <ChevronUp className="w-4 h-4 text-gold" /> : <ChevronDown className="w-4 h-4" />}
+                  </div>
+                </button>
+
+                {/* Contenido desplegado de la Hoja de Ruta */}
+                {isExpanded && selectedRoute && (
+                  <div className="border-t border-ivory/10">
+                    {/* Barra de controles de la ruta */}
+                    <div className="px-4 sm:px-5 py-3.5 border-b border-ivory/10 bg-navy/45 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-ivory/55">
+                          {selectedRoute.priceListName && selectedRoute.priceListId && (
+                            <button
+                              type="button"
+                              onClick={() => { setPriceListSearch(''); setPriceListPreviewId(selectedRoute.priceListId!); }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold/12 border border-gold/35 text-gold font-semibold hover:bg-gold/20"
+                            >
+                              <Layers className="w-3.5 h-3.5" /> {selectedRoute.priceListName} (ver precios)
+                            </button>
+                          )}
+                          {lastOptimizedKm !== null && (
+                            <span className="text-xs font-semibold text-emerald-300 tabular-nums">
+                              Recorrido optimizado: ~{lastOptimizedKm} km
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {!selectedRoute.isTemplate && (
+                            <div className="w-32">
+                              <CustomSelect
+                                value={selectedRoute.status}
+                                onChange={(val) => handleUpdateRouteStatus(selectedRoute.id, val as DeliveryRoute['status'])}
+                                options={Object.entries(ROUTE_STATUS).map(([k, v]) => ({ value: k, label: v.label }))}
+                                buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-xl"
+                              />
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleCloneRoute(selectedRoute)}
+                            title="Copiar esta ruta para hoy"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-gold"
+                          >
+                            <Copy className="w-3.5 h-3.5" /> Usar hoy
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRoute(selectedRoute)}
+                            className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400"
+                            title="Eliminar ruta"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
 
                 {/* Progreso fino integrado */}
                 <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
@@ -1413,12 +1469,14 @@ export default function RutasPage() {
                                   )}
                                   {waUrl && (
                                     <a
-                                      href={waUrl}
+                                      href={waUrl.url}
                                       target="_blank"
                                       rel="noopener noreferrer"
+                                      title={waUrl.isReceipt ? 'Enviar remito / factura por WhatsApp en 1 clic' : 'Escribir por WhatsApp'}
                                       className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-[11px] font-semibold"
                                     >
-                                      <MessageCircle className="w-3 h-3" /> WhatsApp
+                                      {waUrl.isReceipt ? <FileText className="w-3 h-3" /> : <MessageCircle className="w-3 h-3" />}
+                                      {waUrl.label}
                                     </a>
                                   )}
                                   <button
@@ -1495,10 +1553,13 @@ export default function RutasPage() {
                   )}
                 </div>
               </div>
-            </>
-          )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
-      </div>
+      )}
 
       {/* Modal de mapa en mobile (cuando toca "Mapa" en una parada desde celular) */}
       {mobileMapOpen && focusedStop && hasValidAddress(focusedStop.address) && (

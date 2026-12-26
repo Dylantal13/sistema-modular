@@ -553,6 +553,8 @@ export default function POSPage() {
   );
   const isRetailDispatchMode = tenant?.businessProfile !== 'GASTRONOMY';
   const [sendOrderToDispatch, setSendOrderToDispatch] = useState(false);
+  const [dispatchPayOnDelivery, setDispatchPayOnDelivery] = useState(false);
+  const [creatingPendingOrder, setCreatingPendingOrder] = useState(false);
   const [dispatchType, setDispatchType] = useState<'TAKEAWAY' | 'DELIVERY'>('TAKEAWAY');
   const [dispatchAddress, setDispatchAddress] = useState('');
   const [dispatchFee, setDispatchFee] = useState('');
@@ -1576,11 +1578,51 @@ export default function POSPage() {
     }
     if (saleResult) {
       setSendOrderToDispatch(false);
+      setDispatchPayOnDelivery(false);
       setDispatchType('TAKEAWAY');
       setDispatchAddress('');
       setDispatchFee('');
     }
   }, [saleResult, cart.length, selectedTable?.activeSession]);
+
+  const handleSendPendingOrderWithoutCharge = async () => {
+    if (cart.length === 0) return;
+    setCreatingPendingOrder(true);
+    try {
+      const { data } = await api.post<{ id: string; orderNumber: number; total: string }>('/sales/pending-order', {
+        items: cart.map((i) => ({
+          productId: i.productId,
+          quantity: i.weightQuantity !== undefined ? i.weightQuantity * i.qty : i.qty,
+          unitPrice: i.price,
+          name: i.name,
+        })),
+        orderType: dispatchType,
+        deliveryAddress: dispatchType === 'DELIVERY' ? (dispatchAddress.trim() || null) : null,
+        deliveryFee: dispatchType === 'DELIVERY' && parseFloat(dispatchFee) > 0 ? parseFloat(dispatchFee) : 0,
+        discount: discountAmount,
+        clientId: selectedClient?.id ?? null,
+        notes: notes.trim() || null,
+      });
+      toast.success(`Pedido #${String(data.orderNumber).padStart(3, '0')} enviado a Pedidos (pendiente de cobro al entregar)`);
+      setCart([]);
+      setDiscount('');
+      setNotes('');
+      setSelectedClient(null);
+      setSelectedRewardId(null);
+      setSendOrderToDispatch(false);
+      setDispatchPayOnDelivery(false);
+      setDispatchAddress('');
+      setDispatchFee('');
+      setRightPanelTab('ticket');
+    } catch (err: unknown) {
+      toast.error(
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        'No se pudo enviar el pedido sin cobrar',
+      );
+    } finally {
+      setCreatingPendingOrder(false);
+    }
+  };
 
   // Recibir presupuesto enviado desde /cotizaciones ("Enviar al POS")
   useEffect(() => {
@@ -2498,6 +2540,29 @@ export default function POSPage() {
                       className="bg-navy border border-ivory/15 focus:border-sky-400 rounded-lg px-2 py-1.5 text-xs tabular-nums text-ivory placeholder:text-ivory/30 outline-none"
                     />
                   </div>
+                )}
+
+                <label className="flex items-center justify-between gap-2 pt-1 border-t border-ivory/10 cursor-pointer select-none">
+                  <span className="text-[11px] font-semibold text-amber-300">
+                    Cobrar al entregar (sin cobrar ahora)
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={dispatchPayOnDelivery}
+                    onChange={(e) => setDispatchPayOnDelivery(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-gold rounded shrink-0"
+                  />
+                </label>
+
+                {dispatchPayOnDelivery && (
+                  <button
+                    type="button"
+                    disabled={creatingPendingOrder || cart.length === 0}
+                    onClick={handleSendPendingOrderWithoutCharge}
+                    className="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy text-xs font-extrabold transition-colors disabled:opacity-45"
+                  >
+                    {creatingPendingOrder ? 'Enviando pedido...' : 'Enviar a Pedidos sin cobrar (contra entrega)'}
+                  </button>
                 )}
               </div>
             )}

@@ -183,7 +183,7 @@ const updateStopSchema = z.object({
   notes:           z.string().trim().max(400).optional().nullable(),
 });
 
-// GET /api/routes — Listar rutas del comercio
+// GET /api/routes — Listar rutas del comercio (enriqueciendo pedidos/comprobantes vinculados)
 router.get('/', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
@@ -195,7 +195,62 @@ router.get('/', async (req: Request, res: Response) => {
       orderBy: [{ isTemplate: 'desc' }, { createdAt: 'desc' }],
       take: 100,
     });
-    res.json(routes);
+
+    const orderIds = Array.from(
+      new Set(routes.flatMap((r) => r.stops.map((s) => s.orderId).filter(Boolean) as string[])),
+    );
+    const orderMetaMap = new Map<string, {
+      orderNumber: number;
+      total: number;
+      items: Array<{ name: string; quantity: number; subtotal: number }>;
+      saleId: string | null;
+      document: { id: string; docType: string; invoiceNumber: number | null; cae: string | null } | null;
+    }>();
+
+    if (orderIds.length > 0) {
+      const orders = await prisma.menuOrder.findMany({
+        where: { id: { in: orderIds }, tenantId },
+        select: { id: true, orderNumber: true, total: true, items: true, saleId: true },
+      });
+      const saleIds = orders.map((o) => o.saleId).filter(Boolean) as string[];
+      const docsBySale = new Map<string, { id: string; docType: string; invoiceNumber: number | null; cae: string | null }>();
+      if (saleIds.length > 0) {
+        const docs = await prisma.saleDocument.findMany({
+          where: { saleId: { in: saleIds }, tenantId },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, saleId: true, docType: true, invoiceNumber: true, cae: true },
+        });
+        for (const d of docs) {
+          if (!docsBySale.has(d.saleId)) {
+            docsBySale.set(d.saleId, { id: d.id, docType: d.docType, invoiceNumber: d.invoiceNumber, cae: d.cae });
+          }
+        }
+      }
+      for (const o of orders) {
+        const rawItems = Array.isArray(o.items) ? (o.items as Array<{ name?: string; quantity?: number; subtotal?: number }>) : [];
+        orderMetaMap.set(o.id, {
+          orderNumber: o.orderNumber,
+          total: Number(o.total),
+          items: rawItems.map((it) => ({
+            name: String(it.name ?? 'Producto'),
+            quantity: Number(it.quantity ?? 1),
+            subtotal: Number(it.subtotal ?? 0),
+          })),
+          saleId: o.saleId,
+          document: o.saleId ? (docsBySale.get(o.saleId) ?? null) : null,
+        });
+      }
+    }
+
+    const enriched = routes.map((r) => ({
+      ...r,
+      stops: r.stops.map((s) => ({
+        ...s,
+        orderMeta: s.orderId ? (orderMetaMap.get(s.orderId) ?? null) : null,
+      })),
+    }));
+
+    res.json(enriched);
   } catch (err) {
     console.error('[GET /api/routes]', err);
     res.status(500).json({ error: 'Error al cargar las rutas' });
@@ -458,6 +513,20 @@ router.patch('/:id/stops/:stopId', async (req: Request, res: Response) => {
         ...(data.notes !== undefined ? { notes: data.notes } : {}),
       },
     });
+
+    // Sincronizar automáticamente dirección con la ficha del Cliente (funciona para Admin y Empleados/Choferes)
+    if (
+      addressChanged &&
+      stop.clientId &&
+      data.address &&
+      data.address.trim().length >= 5 &&
+      !/^sin direcci/i.test(data.address.trim())
+    ) {
+      await prisma.client.updateMany({
+        where: { id: stop.clientId, tenantId },
+        data: { address: data.address.trim() },
+      }).catch(() => {});
+    }
 
     // Sincronizar automáticamente con Pedidos si la parada estaba vinculada a un MenuOrder
     if (data.status === 'COMPLETED' && stop.orderId) {

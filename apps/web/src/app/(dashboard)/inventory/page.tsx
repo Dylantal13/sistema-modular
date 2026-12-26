@@ -170,6 +170,7 @@ export default function InventoryPage() {
   const [labelsModalOpen, setLabelsModalOpen] = useState(false);
   const [shrinkageModalOpen, setShrinkageModalOpen] = useState(false);
   const [exportListsOpen, setExportListsOpen] = useState(false);
+  const [costExportModalOpen, setCostExportModalOpen] = useState(false);
   const [ioMenuOpen, setIoMenuOpen] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const ioMenuRef = useRef<HTMLDivElement>(null);
@@ -1260,42 +1261,27 @@ tr:nth-child(even) td{background:#fafafa}
                   <div className="absolute right-0 mt-1.5 w-64 rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
                     <button
                       type="button"
-                      onClick={() => { setIoMenuOpen(false); setExportListsOpen(true); }}
+                      onClick={() => { setIoMenuOpen(false); setPriceListsModalOpen(true); }}
                       className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
                     >
                       <Layers className="w-4 h-4 text-gold shrink-0 mt-0.5" />
                       <div>
-                        <p className="text-xs font-bold text-ivory">Exportar listas de precios</p>
-                        <p className="text-[10px] text-ivory/45">Márgenes configurables en Excel o PDF</p>
+                        <p className="text-xs font-bold text-ivory">Listas de precios</p>
+                        <p className="text-[10px] text-ivory/45">Ver, crear y exportar en Excel o PDF</p>
                       </div>
                     </button>
-                    <div className="px-3 py-2 rounded-lg space-y-1.5">
-                      <div className="flex items-start gap-2.5">
-                        <FileSpreadsheet className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-                        <div>
-                          <p className="text-xs font-bold text-ivory">Planilla de costos</p>
-                          <p className="text-[10px] text-ivory/45">Costos, márgenes y valorización total</p>
-                        </div>
+                    <button
+                      type="button"
+                      onClick={() => { setIoMenuOpen(false); setCostExportModalOpen(true); }}
+                      disabled={exportingCosts}
+                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors disabled:opacity-50"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Planilla de costos</p>
+                        <p className="text-[10px] text-ivory/45">Costos, márgenes y valorización total</p>
                       </div>
-                      <div className="grid grid-cols-2 gap-1.5 pl-6">
-                        <button
-                          type="button"
-                          onClick={() => { setIoMenuOpen(false); handleDownloadCostSheet(); }}
-                          disabled={exportingCosts}
-                          className="px-2 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[11px] font-bold text-emerald-300 transition-colors disabled:opacity-50"
-                        >
-                          Excel (.xlsx)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => { setIoMenuOpen(false); handleDownloadCostSheetPdf(); }}
-                          disabled={exportingCosts}
-                          className="px-2 py-1 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-[11px] font-bold text-rose-300 transition-colors disabled:opacity-50"
-                        >
-                          PDF
-                        </button>
-                      </div>
-                    </div>
+                    </button>
                     <div className="my-1 border-t border-ivory/10" />
                     <button
                       type="button"
@@ -1740,7 +1726,69 @@ tr:nth-child(even) td{background:#fafafa}
         <PriceListsModal
           onClose={() => setPriceListsModalOpen(false)}
           onChanged={(next) => setPriceLists(next)}
+          onExportClick={() => {
+            setPriceListsModalOpen(false);
+            setExportListsOpen(true);
+          }}
         />
+      )}
+
+      {/* Modal limpio para elegir formato de Planilla de Costos (Excel o PDF) */}
+      {costExportModalOpen && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          onClick={() => setCostExportModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-navy-light border border-gold/25 shadow-2xl p-5 space-y-4 animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
+                  <FileSpreadsheet className="w-4 h-4 text-sky-400" />
+                  Planilla de costos
+                </h3>
+                <p className="text-xs text-ivory/50 mt-0.5">
+                  Elegí en qué formato querés descargar el reporte de costos, márgenes y valorización.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCostExportModalOpen(false)}
+                className="p-1 text-ivory/45 hover:text-ivory"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={exportingCosts}
+                onClick={() => {
+                  setCostExportModalOpen(false);
+                  handleDownloadCostSheet();
+                }}
+                className="flex flex-col items-center gap-1.5 py-4 px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/35 text-emerald-300 font-bold text-xs transition-colors disabled:opacity-50"
+              >
+                <FileSpreadsheet className="w-5 h-5" />
+                Excel (.xlsx)
+              </button>
+              <button
+                type="button"
+                disabled={exportingCosts}
+                onClick={() => {
+                  setCostExportModalOpen(false);
+                  handleDownloadCostSheetPdf();
+                }}
+                className="flex flex-col items-center gap-1.5 py-4 px-3 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 border border-rose-500/35 text-rose-300 font-bold text-xs transition-colors disabled:opacity-50"
+              >
+                <Download className="w-5 h-5" />
+                PDF
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Visor rápido de foto de producto (lightbox con flecha para cerrar rápido) */}

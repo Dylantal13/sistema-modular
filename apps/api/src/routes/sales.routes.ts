@@ -143,6 +143,101 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/sales/pending-order — Enviar carrito del POS a Pedidos SIN cobrar todavía (pago contra entrega)
+const pendingOrderSchema = z.object({
+  items: z.array(z.object({
+    productId: z.string().min(1),
+    quantity: z.number().positive(),
+    unitPrice: z.number().nonnegative(),
+    name: z.string().optional(),
+  })).min(1),
+  orderType: z.enum(['TAKEAWAY', 'DELIVERY']).default('DELIVERY'),
+  deliveryAddress: z.string().trim().max(240).optional().nullable(),
+  deliveryFee: z.number().min(0).max(1000000).optional().default(0),
+  discount: z.number().min(0).optional().default(0),
+  clientId: z.string().optional().nullable(),
+  notes: z.string().trim().max(400).optional().nullable(),
+});
+
+router.post('/pending-order', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const body = pendingOrderSchema.parse(req.body);
+
+    const productIds = Array.from(new Set(body.items.map((i) => i.productId)));
+    const dbProducts = await prisma.product.findMany({
+      where: { id: { in: productIds }, tenantId, deletedAt: null },
+      select: { id: true, name: true },
+    });
+    const prodMap = new Map(dbProducts.map((p) => [p.id, p.name]));
+
+    const orderItemsJson = body.items.map((it) => {
+      const subtotal = Math.round(it.quantity * it.unitPrice * 100) / 100;
+      return {
+        productId: it.productId,
+        name: prodMap.get(it.productId) ?? it.name ?? 'Producto',
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+        subtotal,
+      };
+    });
+
+    const itemsSum = orderItemsJson.reduce((acc, i) => acc + i.subtotal, 0);
+    const deliveryFee = body.orderType === 'DELIVERY' ? (body.deliveryFee || 0) : 0;
+    const total = Math.max(0, itemsSum + deliveryFee - (body.discount || 0));
+
+    const linkedClient = body.clientId
+      ? await prisma.client.findFirst({
+          where: { id: body.clientId, tenantId },
+          select: { name: true, phone: true, address: true },
+        })
+      : null;
+
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const lastOrder = await prisma.menuOrder.findFirst({
+      where: { tenantId, createdAt: { gte: startOfDay } },
+      orderBy: { orderNumber: 'desc' },
+      select: { orderNumber: true },
+    });
+    const nextNum = (lastOrder?.orderNumber ?? 0) + 1;
+
+    const created = await prisma.menuOrder.create({
+      data: {
+        tenantId,
+        orderNumber: nextNum,
+        orderType: body.orderType,
+        customerName: linkedClient?.name || 'Cliente (POS)',
+        customerPhone: linkedClient?.phone || null,
+        deliveryAddress:
+          body.orderType === 'DELIVERY'
+            ? (body.deliveryAddress?.trim() || linkedClient?.address || null)
+            : null,
+        deliveryFee: deliveryFee > 0 ? deliveryFee : null,
+        clientId: body.clientId || null,
+        status: 'PENDING',
+        items: orderItemsJson,
+        total,
+        notes: body.notes?.trim()
+          ? `Cobrar al entregar · ${body.notes.trim()}`
+          : 'Cobrar al entregar (pendiente de pago)',
+        saleId: null,
+      },
+      select: { id: true, orderNumber: true, total: true },
+    });
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: created.id, actorId: userId });
+    res.status(201).json(created);
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: 'Datos de pedido inválidos' });
+      return;
+    }
+    console.error('[POST /api/sales/pending-order]', err);
+    res.status(500).json({ error: 'No se pudo enviar el pedido sin cobrar' });
+  }
+});
+
 // GET /api/sales/:id
 router.get('/:id', async (req: Request, res: Response) => {
   try {
