@@ -5,7 +5,7 @@ import {
   Building2, RefreshCw, Percent, Lock, Unlock, Store,
   DollarSign, TrendingUp, Layers, X, Loader2, Copy, Check,
   Link2, Unlink, KeyRound, ExternalLink, ShieldCheck,
-  LogIn, ArrowLeftRight, Send, CheckCircle2,
+  LogIn, ArrowLeftRight, Send, CheckCircle2, Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
@@ -150,6 +150,8 @@ export default function FranquiciasPage() {
   const [regenerating, setRegenerating] = useState(false);
 
   // Policies edit
+  const [nameDraft, setNameDraft] = useState('');
+  const [editingHeaderName, setEditingHeaderName] = useState(false);
   const [royaltyDraft, setRoyaltyDraft] = useState('5');
   const [savingPolicy, setSavingPolicy] = useState(false);
 
@@ -171,6 +173,7 @@ export default function FranquiciasPage() {
       setBranches(data.branches ?? []);
       setTotals(data.totals ?? null);
       if (data.franchise) {
+        setNameDraft(data.franchise.name ?? '');
         setRoyaltyDraft(String(Number(data.franchise.royaltyPercent ?? 0)));
       }
     } catch (err: any) {
@@ -286,11 +289,11 @@ export default function FranquiciasPage() {
         allowBranchPriceOverride: hqForm.allowBranchPriceOverride,
         allowBranchStockOverride: true,
       });
-      toast.success('Casa Matriz activada correctamente');
+      toast.success('Red central activada correctamente');
       await refreshSession().catch(() => {});
       load();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'Error al activar Casa Matriz');
+      toast.error(err?.response?.data?.error ?? 'Error al activar la red central');
     } finally {
       setCreatingHq(false);
     }
@@ -350,7 +353,14 @@ export default function FranquiciasPage() {
     try {
       const { data } = await api.patch<FranchiseDTO>('/franchise/settings', patch);
       setFranchise(data);
-      toast.success('Política actualizada');
+      if (typeof patch.name === 'string') {
+        setNameDraft(data.name);
+        setEditingHeaderName(false);
+        await refreshSession().catch(() => {});
+        toast.success(`Nombre actualizado a "${data.name}"`);
+      } else {
+        toast.success('Política actualizada');
+      }
       load();
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'No se pudo actualizar');
@@ -396,17 +406,71 @@ export default function FranquiciasPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-ivory flex items-center gap-2">
-            <Building2 className="w-5 h-5 text-gold" />
-            {franchise
-              ? isHeadquarters
-                ? `${franchise.name} — ${isFranchiseMode ? 'Casa Matriz' : 'Mis Sucursales'}`
-                : `${franchise.name} — Sucursal vinculada`
-              : 'Multi-Sucursal y Franquicias'}
-          </h2>
+          {franchise && isHeadquarters && editingHeaderName ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (nameDraft.trim().length < 2) {
+                  toast.error('El nombre debe tener al menos 2 caracteres');
+                  return;
+                }
+                handleUpdateSettings({ name: nameDraft.trim() });
+              }}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <Building2 className="w-5 h-5 text-gold shrink-0" />
+              <input
+                autoFocus
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                maxLength={100}
+                placeholder="Ej: Depósito Central"
+                className="bg-navy border border-gold/60 rounded-xl px-3 py-1.5 text-sm font-bold text-ivory outline-none min-w-[220px]"
+              />
+              <button
+                type="submit"
+                disabled={savingPolicy || nameDraft.trim().length < 2}
+                className="px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-50"
+              >
+                {savingPolicy ? 'Guardando...' : 'Guardar'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNameDraft(franchise.name);
+                  setEditingHeaderName(false);
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 text-xs"
+              >
+                Cancelar
+              </button>
+            </form>
+          ) : (
+            <h2 className="text-xl font-bold text-ivory flex items-center gap-2 flex-wrap">
+              <Building2 className="w-5 h-5 text-gold" />
+              {franchise
+                ? isHeadquarters
+                  ? `${franchise.name} — ${isFranchiseMode ? 'Red de Franquicias' : 'Mis Sucursales'}`
+                  : `${franchise.name} — Sucursal vinculada`
+                : 'Multi-Sucursal y Franquicias'}
+              {franchise && isHeadquarters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNameDraft(franchise.name);
+                    setEditingHeaderName(true);
+                  }}
+                  title="Renombrar red / central"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-ivory transition-colors"
+                >
+                  <Pencil className="w-3 h-3 text-gold" /> Renombrar
+                </button>
+              )}
+            </h2>
+          )}
           <p className="text-xs text-ivory/55 mt-0.5">
             {franchise && isHeadquarters
-              ? 'Cada sucursal opera con su propia suscripción independiente y reporta en tiempo real a Casa Matriz.'
+              ? `Cada sucursal opera con su propia suscripción independiente y reporta en tiempo real a ${franchise.name}.`
               : 'Administrá varias sucursales propias o una red de franquicias con catálogo sincronizado y reportes consolidados.'}
           </p>
         </div>
@@ -466,7 +530,7 @@ export default function FranquiciasPage() {
               className="lg:col-span-7 rounded-2xl bg-navy-light border border-ivory/10 p-5 space-y-4"
             >
               <div>
-                <h3 className="text-sm font-bold text-ivory">Activar este local como Casa Matriz (HQ)</h3>
+                <h3 className="text-sm font-bold text-ivory">Crear red / local central</h3>
                 <p className="text-xs text-ivory/50 mt-0.5">
                   Vinculá locales ilimitados con su propia suscripción y controlá toda tu red desde acá.
                 </p>
@@ -507,12 +571,12 @@ export default function FranquiciasPage() {
 
               <div className={`grid grid-cols-1 ${hqForm.mode === 'FRANCHISE' ? 'sm:grid-cols-3' : ''} gap-3`}>
                 <div className={hqForm.mode === 'FRANCHISE' ? 'sm:col-span-2' : ''}>
-                  <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Nombre de la Marca *</label>
+                  <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Nombre de tu central o red *</label>
                   <input
                     required
                     value={hqForm.name}
                     onChange={(e) => setHqForm((f) => ({ ...f, name: e.target.value }))}
-                    placeholder="Ej: Café Central"
+                    placeholder="Ej: Depósito Central, Ferretería Centro..."
                     className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3.5 py-2 text-sm text-ivory outline-none"
                   />
                 </div>
@@ -536,7 +600,7 @@ export default function FranquiciasPage() {
                 <div>
                   <p className="text-xs font-semibold text-ivory">Bloquear precios en sucursales</p>
                   <p className="text-[11px] text-ivory/50">
-                    Si está activo, solo Casa Matriz puede cambiar los precios del catálogo sincronizado.
+                    Si está activo, solo el local central ({hqForm.name.trim() || 'tu red'}) puede cambiar los precios del catálogo sincronizado.
                   </p>
                 </div>
                 <input
@@ -553,7 +617,7 @@ export default function FranquiciasPage() {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-50 transition-colors"
               >
                 {creatingHq ? <Loader2 className="w-4 h-4 animate-spin" /> : <Building2 className="w-4 h-4" />}
-                Activar Casa Matriz
+                Activar red central
               </button>
             </form>
           ) : (
@@ -561,17 +625,17 @@ export default function FranquiciasPage() {
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
                   <Lock className="w-4 h-4 text-gold" />
-                  Activar este local como Casa Matriz (HQ)
+                  Crear red / local central
                 </h3>
                 <span className="px-2 py-0.5 rounded-md bg-gold/15 text-gold text-[10px] font-bold uppercase tracking-wider">
                   Plan Pro
                 </span>
               </div>
               <p className="text-xs text-ivory/55 leading-relaxed">
-                Para crear una Casa Matriz, consolidar ventas de múltiples locales, sincronizar catálogo, transferir stock y liquidar regalías necesitás el <strong>Plan Pro</strong> (o el módulo Multi-Sucursal en Plan Personalizado).
+                Para crear una red multi-sucursal, consolidar ventas de múltiples locales, sincronizar catálogo, transferir stock y liquidar regalías necesitás el <strong>Plan Pro</strong> (o el módulo Multi-Sucursal en Plan Personalizado).
               </p>
               <p className="text-xs text-ivory/50">
-                Si este local es una <strong>sucursal</strong> de una Casa Matriz que ya tiene Plan Pro, podés vincularlo directamente con el código de invitación desde el panel de la derecha sin cambiar tu plan actual.
+                Si este local es una <strong>sucursal</strong> de una red que ya tiene Plan Pro, podés vincularlo directamente con el código de invitación desde el panel de la derecha sin cambiar tu plan actual.
               </p>
               <a
                 href="/settings?tab=plan"
@@ -590,10 +654,10 @@ export default function FranquiciasPage() {
             <div>
               <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-gold" />
-                Unirme a una Casa Matriz
+                Unirme a una red existente
               </h3>
               <p className="text-xs text-ivory/50 mt-0.5">
-                Si este local es una sucursal, pegá el código de invitación que te dio Casa Matriz.
+                Si este local es una sucursal, pegá el código de invitación que te dio el local central.
               </p>
             </div>
 
@@ -647,11 +711,11 @@ export default function FranquiciasPage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold">
-                <ShieldCheck className="w-3.5 h-3.5" /> Vinculada a Casa Matriz
+                <ShieldCheck className="w-3.5 h-3.5" /> Vinculada a {franchise.name}
               </span>
               <h3 className="text-base font-bold text-ivory mt-2">{franchise.name}</h3>
               <p className="text-xs text-ivory/55 mt-0.5">
-                Casa Matriz: <strong className="text-ivory">{hqName}</strong>
+                Local central: <strong className="text-ivory">{hqName}</strong>
                 {myBranchCode && (
                   <>
                     {' · '}Código: <span className="font-mono text-gold">{myBranchCode}</span>
@@ -671,7 +735,7 @@ export default function FranquiciasPage() {
                   </>
                 ) : (
                   <>
-                    <Lock className="w-3.5 h-3.5 text-amber-400" /> Bloqueada por Casa Matriz
+                    <Lock className="w-3.5 h-3.5 text-amber-400" /> Bloqueada por {franchise.name}
                   </>
                 )}
               </span>
@@ -799,7 +863,7 @@ export default function FranquiciasPage() {
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-ivory">{b.name}</span>
                             {b.isHeadquarters ? (
-                              <span className="px-1.5 py-0.5 rounded bg-gold/15 text-gold text-[10px] font-bold">HQ</span>
+                              <span className="px-1.5 py-0.5 rounded bg-gold/15 text-gold text-[10px] font-bold">Central</span>
                             ) : b.branchCode ? (
                               <span className="px-1.5 py-0.5 rounded bg-white/5 text-ivory/60 font-mono text-[10px]">
                                 {b.branchCode}
@@ -967,7 +1031,7 @@ export default function FranquiciasPage() {
                   className="lg:col-span-5 rounded-xl bg-navy/50 border border-ivory/10 p-4 space-y-3"
                 >
                   <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
-                    <ArrowLeftRight className="w-3.5 h-3.5 text-gold" /> Enviar mercadería desde Casa Matriz
+                    <ArrowLeftRight className="w-3.5 h-3.5 text-gold" /> Enviar mercadería desde {franchise.name}
                   </p>
                   {branches.filter((b) => !b.isHeadquarters).length === 0 ? (
                     <p className="text-xs text-ivory/45 py-4">
@@ -991,7 +1055,7 @@ export default function FranquiciasPage() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-ivory/55 mb-1">Producto en Casa Matriz *</label>
+                        <label className="block text-[11px] text-ivory/55 mb-1">Producto en {franchise.name} *</label>
                         <CustomSelect
                           value={transferForm.productId}
                           onChange={(v) => setTransferForm((f) => ({ ...f, productId: v }))}
@@ -1076,6 +1140,33 @@ export default function FranquiciasPage() {
 
             {activeTab === 'policies' && (
               <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Nombre de la red / central (ocupa todo el ancho) */}
+                <div className="md:col-span-2 p-4 rounded-xl bg-navy/50 border border-ivory/10 space-y-2">
+                  <div>
+                    <p className="text-xs font-bold text-ivory">Nombre de tu central o red</p>
+                    <p className="text-[11px] text-ivory/50 mt-0.5">
+                      Este nombre aparece en el encabezado, transferencias y en las etiquetas del inventario de tus sucursales vinculadas.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <input
+                      value={nameDraft}
+                      onChange={(e) => setNameDraft(e.target.value)}
+                      maxLength={100}
+                      placeholder="Ej: Depósito Central, Ferretería Centro..."
+                      className="flex-1 min-w-[220px] bg-navy border border-ivory/15 focus:border-gold rounded-lg px-3 py-1.5 text-xs text-ivory outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingPolicy || nameDraft.trim().length < 2 || nameDraft.trim() === franchise.name}
+                      onClick={() => handleUpdateSettings({ name: nameDraft.trim() })}
+                      className="px-3.5 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-45"
+                    >
+                      Guardar nombre
+                    </button>
+                  </div>
+                </div>
+
                 {/* Modo operativo y regalías */}
                 <div className="space-y-3 p-4 rounded-xl bg-navy/50 border border-ivory/10">
                   <p className="text-xs font-bold text-ivory">Modo de la red</p>
@@ -1141,7 +1232,7 @@ export default function FranquiciasPage() {
                       <p className="text-[11px] text-ivory/50 mt-0.5">
                         {franchise.allowBranchPriceOverride
                           ? 'Las sucursales pueden ajustar sus precios localmente.'
-                          : 'Bloqueados: solo Casa Matriz puede modificar precios.'}
+                          : `Bloqueados: solo ${franchise.name} puede modificar precios.`}
                       </p>
                     </div>
                     <button

@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, useDeferredValue } f
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode, ChevronLeft, ChevronRight, Store, Users,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode, ChevronLeft, ChevronRight, Store, Users, Building2, Lock,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -88,6 +88,8 @@ interface Product {
   variants?: PosVariantOption[];
   priceEntries?: Array<{ priceListId: string; price: string }>;
   isActive: boolean;
+  masterProductId?: string | null;
+  priceLockedByHq?: boolean;
   category: { id: string; name: string } | null;
 }
 
@@ -2155,7 +2157,10 @@ export default function POSPage() {
 
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3">
-              {filtered.map((product) => {
+              {(() => {
+                const hasAnyHq = products.some((p) => Boolean(p.masterProductId));
+                const centralLabel = tenant?.franchiseName?.trim() || 'Central';
+                return filtered.map((product) => {
                 const inCart       = cart.find((i) => i.productId === product.id);
                 const isOutOfStock = isProductOutOfStock(product);
                 const isMenuLow    = product.scope === 'MENU' && product.trackMenuStock && !isOutOfStock && (product.menuStock ?? 0) <= (product.menuLowStockThreshold ?? 5);
@@ -2233,9 +2238,33 @@ export default function POSPage() {
                     })()}
 
                     {/* Name */}
-                    <p className="text-sm font-semibold text-ivory leading-snug mb-3 line-clamp-2 min-h-[2.5rem]">
+                    <p className={clsx('text-sm font-semibold text-ivory leading-snug line-clamp-2', hasAnyHq ? 'mb-1.5 min-h-[2.25rem]' : 'mb-3 min-h-[2.5rem]')}>
                       {product.name}
                     </p>
+
+                    {/* Etiqueta de origen (solo visible en locales con productos sincronizados de una red) */}
+                    {hasAnyHq && (
+                      <div className="mb-2.5">
+                        {product.masterProductId ? (
+                          <span
+                            title={
+                              product.priceLockedByHq
+                                ? `Sincronizado desde ${centralLabel} · Precio fijado por ${centralLabel}`
+                                : `Sincronizado desde ${centralLabel}`
+                            }
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-[10px] font-bold text-sky-300 max-w-full"
+                          >
+                            <Building2 className="w-2.5 h-2.5 shrink-0" />
+                            <span className="truncate">{centralLabel}</span>
+                            {product.priceLockedByHq && <Lock className="w-2.5 h-2.5 text-amber-300 shrink-0 ml-0.5" />}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-[10px] font-semibold text-ivory/55">
+                            Propio
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {/* Price + stock */}
                     <div className="flex items-end justify-between mb-3">
@@ -2291,7 +2320,8 @@ export default function POSPage() {
                     </div>
                   </div>
                 );
-              })}
+              });
+              })()}
             </div>
           )}
         </div>

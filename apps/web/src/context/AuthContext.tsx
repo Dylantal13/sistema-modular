@@ -108,6 +108,7 @@ export interface AuthTenant {
   whatsappEverConnected?: boolean;
   showWholesaleInStore?: boolean;
   franchiseId?: string | null;
+  franchiseName?: string | null;
   branchCode?: string | null;
   isHeadquarters?: boolean;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, ChevronDown, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check, Crop, Layers, Link2, Scale, FileSpreadsheet, SlidersHorizontal, Eye, ArrowLeft } from 'lucide-react';
+import { Package, Search, Plus, AlertTriangle, Loader2, X, RefreshCw, Download, Upload, Percent, ChevronLeft, ChevronRight, ChevronDown, Pencil, Trash2, ShoppingBag, Wrench, Tag, Check, Crop, Layers, Link2, Scale, FileSpreadsheet, SlidersHorizontal, Eye, ArrowLeft, Building2, Lock } from 'lucide-react';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
@@ -71,6 +71,7 @@ interface Product {
   sellByWeight?: boolean; unit?: string; scalePlu?: string | null;
   priceDisplayQty?: string | number | null; priceDisplayUnit?: string | null;
   currency?: 'ARS' | 'USD' | 'EUR' | string; foreignPrice?: string | number | null;
+  masterProductId?: string | null; priceLockedByHq?: boolean;
   category: Category | null;
 }
 
@@ -220,6 +221,7 @@ export default function InventoryPage() {
   const [priceLists, setPriceLists] = useState<PriceListItem[]>([]);
   const [suppliers,  setSuppliers]  = useState<SupplierOption[]>([]);
   const [photoPreview, setPhotoPreview] = useState<{ url: string; name: string } | null>(null);
+  const [originFilter, setOriginFilter] = useState<'ALL' | 'HQ' | 'LOCAL'>('ALL');
 
   // ── Borrador automático de producto nuevo (solo local, no visible en tienda/POS) ──
   const productDraftKey = `sm_product_draft_${tenant?.id ?? 'default'}`;
@@ -1416,6 +1418,36 @@ tr:nth-child(even) td{background:#fafafa}
         </div>
       </div>
 
+      {/* Filtro rápido de origen (solo visible cuando el local tiene productos sincronizados de la red) */}
+      {(products.some((p) => Boolean(p.masterProductId)) || originFilter !== 'ALL') && (() => {
+        const centralLabel = tenant?.franchiseName?.trim() || 'Central';
+        return (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-ivory/45 mr-1 inline-flex items-center gap-1">
+              <Building2 className="w-3.5 h-3.5 text-sky-400" /> Origen:
+            </span>
+            {([
+              { id: 'ALL' as const,   label: `Todos (${products.length})` },
+              { id: 'HQ' as const,    label: `${centralLabel} (${products.filter((p) => Boolean(p.masterProductId)).length})` },
+              { id: 'LOCAL' as const, label: `Propios (${products.filter((p) => !p.masterProductId).length})` },
+            ]).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setOriginFilter(opt.id)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                  originFilter === opt.id
+                    ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                    : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+
       {/* Borrador de producto nuevo (solo visible en Inventario, nunca en POS/Tienda) */}
       {productDraft && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/35">
@@ -1484,7 +1516,14 @@ tr:nth-child(even) td{background:#fafafa}
               </tr>
             </thead>
             <tbody className="divide-y divide-gold/5">
-              {products.map((p) => (
+              {(() => {
+                const hasAnyHq = products.some((item) => Boolean(item.masterProductId));
+                const filteredByOrigin = originFilter === 'ALL'
+                  ? products
+                  : originFilter === 'HQ'
+                    ? products.filter((item) => Boolean(item.masterProductId))
+                    : products.filter((item) => !item.masterProductId);
+                return filteredByOrigin.map((p) => (
                 <tr key={p.id} className="hover:bg-white/3 transition-colors group">
                   <td className="px-4 py-3.5 font-mono text-xs text-ivory/40 whitespace-nowrap">{p.sku ?? '—'}</td>
                   <td className="px-4 py-3.5 min-w-[220px]">
@@ -1518,7 +1557,27 @@ tr:nth-child(even) td{background:#fafafa}
                           iconClassName="w-5 h-5"
                         />
                       )}
-                      <span className="font-semibold text-ivory leading-snug">{p.name}</span>
+                      <div className="min-w-0">
+                        <span className="font-semibold text-ivory leading-snug block">{p.name}</span>
+                        {p.masterProductId ? (
+                          <span
+                            title={
+                              p.priceLockedByHq
+                                ? `Sincronizado desde ${tenant?.franchiseName?.trim() || 'Central'} · Precio fijado por ${tenant?.franchiseName?.trim() || 'Central'}`
+                                : `Sincronizado desde ${tenant?.franchiseName?.trim() || 'Central'}`
+                            }
+                            className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-[10px] font-bold text-sky-300"
+                          >
+                            <Building2 className="w-2.5 h-2.5 shrink-0" />
+                            {tenant?.franchiseName?.trim() || 'Central'}
+                            {p.priceLockedByHq && <Lock className="w-2.5 h-2.5 text-amber-300 shrink-0 ml-0.5" />}
+                          </span>
+                        ) : hasAnyHq ? (
+                          <span className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-[10px] font-semibold text-ivory/55">
+                            Propio
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   </td>
                   {!isGastroSuppliesOnly && (
@@ -1619,7 +1678,8 @@ tr:nth-child(even) td{background:#fafafa}
                     </div>
                   </td>
                 </tr>
-              ))}
+              ));
+              })()}
             </tbody>
           </table>
           </div>

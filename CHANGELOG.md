@@ -44,6 +44,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-26
 
+### `feat(franchise-dynamic-name-origin-badges)` (20:17) — Renombrado dinámico de red central y etiquetas de origen en Inventario y POS
+- **Renombrado dinámico de la central (`franquicias/page.tsx`):** reemplazado el texto fijo *"Casa Matriz"* por el nombre dinámico elegido por el dueño de la red, con botón **Renombrar** inline en el encabezado y campo editable en **Políticas y Código** (`PATCH /api/franchise/settings` + refresh inmediato de sesión).
+- **Propagación de `franchiseName` en sesión (`auth.routes.ts`, `AuthContext.tsx`):** `/api/auth/login`, `/api/auth/pin-login` y `/api/auth/me` ahora incluyen `tenant.franchiseName` para que todos los módulos muestren el nombre personalizado sin llamadas extra.
+- **Etiquetas de origen en Inventario y POS (`inventory/page.tsx`, `pos/page.tsx`):** cuando el comercio tiene productos sincronizados de una red, tanto las filas de Inventario (junto con el filtro rápido **Origen**) como las tarjetas del POS muestran el nombre dinámico de la red (con candado si el precio está bloqueado) vs **Propio**, sin agregar ruido visual a comercios independientes.
+- **Archivos:** `apps/api/src/routes/auth.routes.ts`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/app/(dashboard)/franquicias/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(module-bank-franchise-branch-fix-demo-media)` (19:45) — Banco único de módulos (Asistente + Configuración), fix de sucursal Plan Plus en Franquicias y fotos/SKUs en demos
 - **Banco único de módulos (`module-registry.ts`, `BusinessSetupWizard.tsx`, `settings/page.tsx`):** creada fuente única `MODULE_BANK` que alimenta dinámicamente tanto el Asistente Inicial como *Configuración → Módulos visibles* (incluyendo Rutas, Franquicias, Presupuestos, etc. sin listas duplicadas).
 - **Fix crítico de sucursal vinculada en Franquicias (`middleware/auth.ts`, `franquicias/page.tsx`):** `requireFranchiseAdmin` ahora permite a cualquier Admin de sucursal vinculada (Plan Plus/Basic) consultar `/api/franchise/overview` y desvincularse, mientras las acciones corporativas siguen protegidas por `isHeadquarters`. Sumado feedback de error inline en el formulario de vinculación.
