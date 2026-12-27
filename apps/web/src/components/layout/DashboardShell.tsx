@@ -110,7 +110,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     setSidebarOpen(false);
     if (!pathname || !(pathname in KEEP_ALIVE_MODULES)) return;
     setMountedRoutes((prev) => {
-      const maxPool = lowPerf ? 2 : 10;
+      const maxPool = lowPerf ? 2 : 5;
       const withoutCurrent = prev.filter((r) => r !== pathname);
 
       // En modo normal pre-montar el par POS <-> Pedidos para alternancia instantánea

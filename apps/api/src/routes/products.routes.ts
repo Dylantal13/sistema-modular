@@ -189,12 +189,13 @@ router.get('/', async (req: Request, res: Response) => {
     const search   = String(req.query.search   ?? '').trim();
     const category = String(req.query.category ?? '').trim();
     const page     = Math.max(1, Number(req.query.page  ?? 1));
-    const limit    = req.query.limit ? Math.min(200, Math.max(1, Number(req.query.limit))) : undefined; // undefined = no limit
+    const forSale = String(req.query.forSale ?? '').toLowerCase() === 'true';
+    const maxLimit = forSale ? 1500 : 200;
+    const limit    = req.query.limit ? Math.min(maxLimit, Math.max(1, Number(req.query.limit))) : undefined; // undefined = no limit
     const orderBy  = String(req.query.orderBy ?? 'name') as 'name' | 'updatedAt';
 
     const typeFilter = String(req.query.type ?? '').toUpperCase();
     const supplyFilter = String(req.query.supplyFilter ?? '').toUpperCase(); // ALL | SALE | INTERNAL
-    const forSale = String(req.query.forSale ?? '').toLowerCase() === 'true';
     const onlyOwn = String(req.query.onlyOwn ?? '').toLowerCase() === 'true';
 
     const tenant = await prisma.tenant.findUnique({
@@ -280,9 +281,20 @@ router.get('/', async (req: Request, res: Response) => {
       rows: T[],
     ) => {
       if (networkTenantIds.length <= 1 || rows.length === 0) return rows;
-      // Cargar índice liviano de stock en la red para calcular Total Red y desglose por tienda sin duplicar
+      // Acotar la consulta únicamente a los SKUs y nombres presentes en los productos devueltos
+      const skus = Array.from(new Set(rows.map((r) => r.sku).filter((s): s is string => Boolean(s))));
+      const names = Array.from(new Set(rows.map((r) => r.name)));
       const peerProducts = await prisma.product.findMany({
-        where: { tenantId: { in: networkTenantIds }, isActive: true, deletedAt: null, isService: false },
+        where: {
+          tenantId: { in: networkTenantIds },
+          isActive: true,
+          deletedAt: null,
+          isService: false,
+          OR: [
+            ...(skus.length > 0 ? [{ sku: { in: skus } }] : []),
+            { name: { in: names, mode: 'insensitive' } },
+          ],
+        },
         select: { id: true, tenantId: true, name: true, sku: true, stock: true, tenant: { select: { name: true } } },
       });
       const byKey = new Map<string, Array<{ productId: string; tenantId: string; tenantName: string; stock: number }>>();

@@ -737,10 +737,13 @@ export default function InventoryPage() {
 
   const handleSave = async () => {
     const effectiveInternal = isGastroSuppliesOnly ? true : form.isInternalSupply;
-    if (!form.name.trim() || (!effectiveInternal && !form.price)) {
-      setFormError(effectiveInternal ? 'El nombre es obligatorio.' : 'Nombre y precio son obligatorios.');
+    const hasPrice = form.price.trim() !== '' && Number.isFinite(parseFloat(form.price));
+    const hasCost = form.costPrice.trim() !== '' && Number.isFinite(parseFloat(form.costPrice));
+    if (!form.name.trim() || (!effectiveInternal && !hasPrice && !hasCost)) {
+      setFormError(effectiveInternal ? 'El nombre es obligatorio.' : 'Nombre y al menos Costo o Precio de venta son obligatorios.');
       return;
     }
+    const resolvedPrice = hasPrice ? parseFloat(form.price) : (hasCost ? parseFloat(form.costPrice) : 0);
     setSaving(true);
     setFormError(null);
     try {
@@ -777,9 +780,9 @@ export default function InventoryPage() {
         ivaRate:          (form.ivaRate || 'IVA_21') as 'IVA_21' | 'IVA_105' | 'IVA_27' | 'IVA_0',
         description:      form.description.trim() || undefined,
         imageUrl:         form.imageUrl.trim() || null,
-        price:            form.price ? parseFloat(form.price) : 0,
+        price:            resolvedPrice,
         currency:         tenant?.multiCurrencyEnabled ? form.currency : 'ARS',
-        foreignPrice:     tenant?.multiCurrencyEnabled && form.currency !== 'ARS' && form.price ? parseFloat(form.price) : null,
+        foreignPrice:     tenant?.multiCurrencyEnabled && form.currency !== 'ARS' && resolvedPrice > 0 ? resolvedPrice : null,
         ...(form.costPrice !== '' ? { costPrice: parseFloat(form.costPrice) } : {}),
         stock:            form.isService ? 0 : (cleanVariants.length > 0 ? cleanVariants.reduce((a, v) => a + v.stock, 0) : parsedStock),
         minStock:         form.isService ? 0 : parsedMinStock,

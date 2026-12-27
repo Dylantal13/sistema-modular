@@ -2302,8 +2302,10 @@ model PriceList {
   name              String
   /// PERCENTAGE = aplica adjustmentPct sobre precio base (o override puntual) | FIXED = solo precios puntuales
   type              String   @default("PERCENTAGE")
-  /// Porcentaje de ajuste sobre precio base (ej: -10.00 para 10% dto, +15.00 para 15% recargo)
+  /// Porcentaje de ajuste sobre la base elegida (ej: -10.00 para 10% dto, +15.00 para 15% recargo)
   adjustmentPct     Decimal  @default(0) @db.Decimal(6, 2)
+  /// Base sobre la cual se calcula adjustmentPct: PRICE (sobre precio de venta) | COST (sobre costo unitario)
+  baseSource        String   @default("PRICE")
   /// Opcional: sugiere/aplica automáticamente al elegir medio de pago (CASH | TRANSFER | CARD)
   autoPaymentMethod String?
   /// Visibilidad en webs públicas (Tienda, Carta QR, Turnos): INTERNAL | PRIMARY | SECONDARY

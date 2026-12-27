@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Check, ArrowRight, ChevronDown, MessageCircle,
@@ -13,9 +14,13 @@ import {
   ScanLine, FileSpreadsheet, Search,
 } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
-import BankTransferModal from '@/components/billing/BankTransferModal';
-import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
-import ScreenshotsShowcase from '@/components/landing/ScreenshotsShowcase';
+
+const BankTransferModal = dynamic(() => import('@/components/billing/BankTransferModal'), { ssr: false });
+const CustomPlanBuilder = dynamic(() => import('@/components/billing/CustomPlanBuilder'), { ssr: false });
+const ScreenshotsShowcase = dynamic(() => import('@/components/landing/ScreenshotsShowcase'), {
+  ssr: true,
+  loading: () => <div className="h-[360px] rounded-2xl bg-navy-light/60 border border-ivory/10 animate-pulse" />,
+});
 import {
   DEFAULT_PRICING,
   buildPlanTiers,

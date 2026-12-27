@@ -168,6 +168,39 @@ export default function EcommercePage() {
   });
   const [connectingChannel, setConnectingChannel] = useState<string | null>(null);
 
+  // Lista de precios asociada al sitio web (/tienda/[slug])
+  const [webPriceLists, setWebPriceLists] = useState<Array<{ id: string; name: string; adjustmentPct: string | number; baseSource?: 'PRICE' | 'COST'; publicVisibility?: string }>>([]);
+  const [selectedWebPriceListId, setSelectedWebPriceListId] = useState<string>('');
+  const [savingWebPriceList, setSavingWebPriceList] = useState(false);
+
+  useEffect(() => {
+    api.get<Array<{ id: string; name: string; adjustmentPct: string | number; baseSource?: 'PRICE' | 'COST'; publicVisibility?: string }>>('/price-lists')
+      .then(({ data }) => {
+        const arr = Array.isArray(data) ? data : [];
+        setWebPriceLists(arr);
+        const primary = arr.find((l) => l.publicVisibility === 'PRIMARY');
+        setSelectedWebPriceListId(primary?.id ?? '');
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleChangeWebPriceList = async (nextId: string) => {
+    setSelectedWebPriceListId(nextId);
+    setSavingWebPriceList(true);
+    try {
+      await api.patch('/price-lists/web-default', { priceListId: nextId || null });
+      toast.success(
+        nextId
+          ? 'Lista de precios asociada a tu Tienda Online'
+          : 'Tu Tienda Online ahora usa el precio base de cada producto',
+      );
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo actualizar la lista de precios del sitio web');
+    } finally {
+      setSavingWebPriceList(false);
+    }
+  };
+
   const handleConnectOAuth = async (platform: 'tiendanube' | 'mercadolibre') => {
     setConnectingChannel(platform);
     try {
@@ -471,6 +504,37 @@ export default function EcommercePage() {
               </a>
             </>
           )}
+        </div>
+      </div>
+
+      {/* Asociación rápida de Lista de Precios para la Tienda Online */}
+      <div className="rounded-2xl bg-navy-light border border-ivory/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-ivory">Lista de precios del sitio web</p>
+          <p className="text-[11px] text-ivory/50 mt-0.5">
+            Elegí si tu Tienda Online muestra el precio base o aplica automáticamente una de tus listas de precios.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <select
+            value={selectedWebPriceListId}
+            disabled={savingWebPriceList}
+            onChange={(e) => handleChangeWebPriceList(e.target.value)}
+            className="bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-1.5 text-xs font-semibold text-ivory outline-none min-w-[220px]"
+          >
+            <option value="">Precio base del producto</option>
+            {webPriceLists.map((pl) => {
+              const pct = Number(pl.adjustmentPct || 0);
+              const pctTxt = pct > 0 ? `+${pct}%` : pct < 0 ? `${pct}%` : '0%';
+              const baseTxt = pl.baseSource === 'COST' ? 's/ costo' : 's/ precio';
+              return (
+                <option key={pl.id} value={pl.id}>
+                  {pl.name} ({pctTxt} {baseTxt})
+                </option>
+              );
+            })}
+          </select>
+          {savingWebPriceList && <Loader2 className="w-3.5 h-3.5 animate-spin text-gold" />}
         </div>
       </div>
 

@@ -162,6 +162,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           isPromo: true,
           featured: true,
           price: true,
+          costPrice: true,
           stock: true,
           scope: true,
           isService: true,
@@ -200,7 +201,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       prisma.priceList.findMany({
         where: { tenantId: tenant.id, isActive: true, publicVisibility: { in: ['PRIMARY', 'SECONDARY'] } },
         orderBy: [{ publicVisibility: 'asc' }, { name: 'asc' }],
-        select: { id: true, name: true, type: true, adjustmentPct: true, publicVisibility: true, autoPaymentMethod: true },
+        select: { id: true, name: true, type: true, adjustmentPct: true, baseSource: true, publicVisibility: true, autoPaymentMethod: true },
       }),
     ]);
 
@@ -278,10 +279,31 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       !(_disabledMods ?? []).includes('hasAppointments'),
     );
     const allowPublicWholesale = tenant.businessProfile !== 'GASTRONOMY' && Boolean(tenant.showWholesaleInStore);
-    const publicProducts = allowPublicWholesale
-      ? orderedProducts
-      : orderedProducts.map((p) => ({ ...p, wholesalePrice: null, wholesaleMinQty: null }));
+    const primaryWebList = publicPriceLists.find((l) => l.publicVisibility === 'PRIMARY') ?? null;
 
+    const resolvePrimaryWebPrice = (p: (typeof orderedProducts)[number]) => {
+      if (!primaryWebList) return p.price;
+      const override = p.priceEntries?.find((pe) => pe.priceListId === primaryWebList.id);
+      if (override) return override.price;
+      if (primaryWebList.type === 'PERCENTAGE') {
+        const useCost = primaryWebList.baseSource === 'COST' && p.costPrice != null && Number(p.costPrice) > 0;
+        const base = useCost ? Number(p.costPrice) : Number(p.price);
+        const pct = Number(primaryWebList.adjustmentPct ?? 0);
+        return String(Math.max(0, Math.round(base * (1 + pct / 100))));
+      }
+      return p.price;
+    };
+
+    const publicProducts = orderedProducts.map((p) => {
+      const { costPrice: _hiddenCost, ...safeProd } = p;
+      return {
+        ...safeProd,
+        price: resolvePrimaryWebPrice(p),
+        ...(allowPublicWholesale ? {} : { wholesalePrice: null, wholesaleMinQty: null }),
+      };
+    });
+
+    res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
     res.json({
       tenant: {
         ...publicTenant,
@@ -520,43 +542,57 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       orderNetworkCtx.policies.shareInventoryInOnlineStore &&
       tenant.businessProfile !== 'GASTRONOMY';
 
-    const dbProducts = await prisma.product.findMany({
-      where: {
-        tenantId: allowSharedOnlineOrder ? { in: orderNetworkCtx.allPeerTenantIds } : tenant.id,
-        id: { in: productIds },
-        isActive: true,
-        deletedAt: null,
-        ...orderScopeFilter,
-      },
-      select: {
-        id: true, tenantId: true, sku: true, name: true, price: true, scope: true, isService: true, stock: true, categoryId: true,
-        isAvailable: true, trackMenuStock: true, menuStock: true, allowNegativeMenuStock: true,
-        sellByWeight: true, unit: true, modifierGroups: true,
-      },
-    });
+    const [dbProducts, primaryWebList] = await Promise.all([
+      prisma.product.findMany({
+        where: {
+          tenantId: allowSharedOnlineOrder ? { in: orderNetworkCtx.allPeerTenantIds } : tenant.id,
+          id: { in: productIds },
+          isActive: true,
+          deletedAt: null,
+          ...orderScopeFilter,
+        },
+        select: {
+          id: true, tenantId: true, sku: true, name: true, price: true, costPrice: true, scope: true, isService: true, stock: true, categoryId: true,
+          isAvailable: true, trackMenuStock: true, menuStock: true, allowNegativeMenuStock: true,
+          sellByWeight: true, unit: true, modifierGroups: true,
+          priceEntries: { select: { priceListId: true, price: true } },
+        },
+      }),
+      prisma.priceList.findFirst({
+        where: { tenantId: tenant.id, isActive: true, publicVisibility: 'PRIMARY' },
+        select: { id: true, type: true, adjustmentPct: true, baseSource: true },
+      }),
+    ]);
     const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
 
-    // Si la tienda online usa stock compartido, calcular stock combinado en red por producto para validar
+    // Si la tienda online usa stock compartido, calcular stock combinado en red en 1 sola query (sin N+1)
     const combinedStockByProductId = new Map<string, number>();
     if (allowSharedOnlineOrder) {
-      for (const p of dbProducts) {
-        if (p.isService || p.scope !== 'INVENTORY') continue;
-        const peers = await prisma.product.findMany({
+      const invProducts = dbProducts.filter((p) => !p.isService && p.scope === 'INVENTORY');
+      if (invProducts.length > 0) {
+        const skus = Array.from(new Set(invProducts.map((p) => p.sku).filter((s): s is string => Boolean(s))));
+        const names = Array.from(new Set(invProducts.map((p) => p.name)));
+        const allPeers = await prisma.product.findMany({
           where: {
             tenantId: { in: orderNetworkCtx.allPeerTenantIds },
             isActive: true,
             deletedAt: null,
             OR: [
-              ...(p.sku ? [{ sku: p.sku }] : []),
-              { name: { equals: p.name, mode: 'insensitive' } },
+              ...(skus.length > 0 ? [{ sku: { in: skus } }] : []),
+              { name: { in: names, mode: 'insensitive' } },
             ],
           },
-          select: { stock: true },
+          select: { name: true, sku: true, stock: true },
         });
-        combinedStockByProductId.set(
-          p.id,
-          peers.reduce((acc, r) => acc + Math.max(0, r.stock), 0),
-        );
+        const stockByKey = new Map<string, number>();
+        for (const r of allPeers) {
+          const k = normalizeProductMatchKey(r.name, r.sku);
+          stockByKey.set(k, (stockByKey.get(k) ?? 0) + Math.max(0, r.stock));
+        }
+        for (const p of invProducts) {
+          const k = normalizeProductMatchKey(p.name, p.sku);
+          combinedStockByProductId.set(p.id, stockByKey.get(k) ?? Math.max(0, p.stock));
+        }
       }
     }
 
@@ -628,10 +664,21 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       const wMin = (prod as any).wholesaleMinQty !== null && (prod as any).wholesaleMinQty !== undefined
         ? Number((prod as any).wholesaleMinQty)
         : null;
+      let listResolvedPrice = Number(prod.price);
+      if (primaryWebList) {
+        const override = prod.priceEntries?.find((pe) => pe.priceListId === primaryWebList.id);
+        if (override) {
+          listResolvedPrice = Number(override.price);
+        } else if (primaryWebList.type === 'PERCENTAGE') {
+          const useCost = primaryWebList.baseSource === 'COST' && prod.costPrice != null && Number(prod.costPrice) > 0;
+          const base = useCost ? Number(prod.costPrice) : Number(prod.price);
+          listResolvedPrice = Math.max(0, Math.round(base * (1 + Number(primaryWebList.adjustmentPct ?? 0) / 100)));
+        }
+      }
       const basePrice =
         allowWholesale && wPrice !== null && wMin !== null && wMin > 0 && effectiveQty >= wMin
           ? wPrice
-          : Number(prod.price);
+          : listResolvedPrice;
       const pct = getBestPctForProduct(prod);
       const promoUnitPrice = pct > 0 ? Math.round(basePrice * (1 - pct / 100)) : basePrice;
       const modDelta = resolveServerModifierDelta(prod.modifierGroups, item.selectedModifiers);

@@ -42,6 +42,26 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2026-12-27
+
+### `perf(site-optimization-cost-margin-price-lists-web)` (00:15) — Optimización integral de rendimiento (Frontend + API), orden Costo→Margen→Precio, Listas sobre Costo/Precio y Lista de Precios para Tienda Online
+- **Optimización Frontend (`smart-excel-import.ts`, `SmartExcelImportModal.tsx`, `ScreenshotsShowcase.tsx`, `DashboardShell.tsx`, `app/page.tsx`, `pos/page.tsx`):**
+  - Lazy-load dinámico de `xlsx` on-click (**-280 KB** del bundle inicial de Inventario/Carta).
+  - Reemplazado `<img>` por `next/image` (AVIF/WebP + `sizes` + `lazy`) en el showcase de capturas de la landing (**-75% peso**) y `dynamic()` para `BankTransferModal`, `CustomPlanBuilder` y `ScreenshotsShowcase`.
+  - Reducido pool Keep-Alive de `10` a `5` módulos en `DashboardShell` para disminuir consumo de RAM en tablets/PCs de mostrador manteniendo `/pos` y `/pedidos` instantáneos.
+  - Lazy-load (`dynamic()`) de los 6 modales pesados del POS (`VariantPickerModal`, `WalletQrPickerModal`, `PosSplitPaymentModal`, `PosDivideBillModal`, `BranchStockLookupModal`, `ClientFormModal`) + render incremental en la grilla de productos (tandas de 80 + *"Mostrar más productos"*).
+- **Optimización Backend (`products.routes.ts`, `franchise.routes.ts`, `menu.routes.ts`, `plans.routes.ts`):**
+  - Subido el tope de `GET /api/products?forSale=true` de `200` a `1500` y acotado `enrichNetworkStock` únicamente a los SKUs/nombres devueltos.
+  - Eliminado N+1 en `GET /api/franchise/overview` (5 `groupBy` agrupados en paralelo en lugar de `5×N` queries) y en `POST /api/menu/public/:slug/orders` (1 query batch en vez de loop por ítem).
+  - Micro-caché + `Cache-Control` en `/api/plans/public` (30 s) y `/api/menu/public/:slug` (15 s).
+- **Inventario — Orden Costo → Margen → Precio y regla de solo costo (`ProductFormModal.tsx`, `inventory/page.tsx`):**
+  - Reordenados los campos a **1° Costo unitario → 2° Margen de ganancia (%) → 3° Precio de venta**.
+  - Si se carga solo Costo (dejando vacío margen y precio), se guarda y muestra el Costo como precio en todo el sistema (incluido el sitio web); si se carga Margen o Precio de venta, se muestra el Precio de venta.
+- **Listas de Precios sobre Costo o sobre Precio + Asociación a Tienda Online (`schema.prisma`, `20261227001000_price_list_base_source`, `price-lists.routes.ts`, `PriceListsModal.tsx`, `ExportPriceListsModal.tsx`, `ecommerce/page.tsx`, `menu.routes.ts`, `sales.routes.ts`):**
+  - Agregado `PriceList.baseSource` (`PRICE` | `COST`) seleccionable al crear/editar listas (con toggle rápido `s/ Costo` / `s/ Precio`) y al exportar listas de precios (con `onlyOwn=true` para no mezclar stock ajeno).
+  - Nuevo selector **Lista de precios del sitio web** en **Tienda Online (`/ecommerce`)** (`PATCH /api/price-lists/web-default`) que aplica automáticamente la lista elegida (override o `%` sobre Costo/Precio) en `/tienda/[slug]` y al calcular pedidos públicos.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261227001000_price_list_base_source/migration.sql`, `apps/api/src/routes/price-lists.routes.ts`, `apps/api/src/routes/franchise.routes.ts`, `apps/api/src/routes/plans.routes.ts`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/sales.routes.ts`, `apps/web/src/lib/smart-excel-import.ts`, `apps/web/src/components/products/SmartExcelImportModal.tsx`, `apps/web/src/components/landing/ScreenshotsShowcase.tsx`, `apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/app/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/inventory/PriceListsModal.tsx`, `apps/web/src/components/inventory/ExportPriceListsModal.tsx`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `CHANGELOG.md`.
+
 ## 2026-12-26
 
 ### `feat(franchise-policies-movements-pos-alerts-online-shared)` (21:40) — 5 políticas configurables de red, Movimientos unificados (transferencias + ventas cruzadas + confirmación), avisos de stock en POS, Pedidos con inventario compartido y Tienda Online transparente

@@ -78,7 +78,7 @@ export default function SmartExcelImportModal({
   const processFile = async (file: File) => {
     try {
       const buf = await file.arrayBuffer();
-      const parsed = parseWorkbookSheets(buf, mode);
+      const parsed = await parseWorkbookSheets(buf, mode);
       if (parsed.length === 0) {
         toast.error('El archivo no contiene filas con datos');
         return;

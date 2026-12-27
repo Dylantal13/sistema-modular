@@ -80,7 +80,11 @@ export default function ExportPriceListsModal({
   const [savedLists, setSavedLists] = useState<PriceListItem[]>(priceLists);
   const [savingToDb, setSavingToDb] = useState(false);
 
-  const [baseMode, setBaseMode] = useState<'COST' | 'PRICE'>(priceLists.length > 0 ? 'PRICE' : 'COST');
+  const [baseMode, setBaseMode] = useState<'COST' | 'PRICE'>(
+    priceLists.length > 0
+      ? (priceLists[0].baseSource === 'COST' ? 'COST' : 'PRICE')
+      : 'COST',
+  );
   const [noCostBehavior, setNoCostBehavior] = useState<'BLANK' | 'FALLBACK_PRICE' | 'EXCLUDE'>('FALLBACK_PRICE');
   const [roundStep, setRoundStep] = useState<number>(100);
   const [categoryFilter, setCategoryFilter] = useState('');
@@ -130,7 +134,7 @@ export default function ExportPriceListsModal({
     (async () => {
       setLoading(true);
       try {
-        const { data } = await api.get<ExportProduct[]>('/products');
+        const { data } = await api.get<ExportProduct[]>('/products', { params: { onlyOwn: 'true' } });
         if (active && Array.isArray(data)) {
           setProducts(data.filter((p) => !p.isInternalSupply));
         }

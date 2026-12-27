@@ -7,6 +7,7 @@ import {
   Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode, ChevronLeft, ChevronRight, Store, Users, Building2, Lock,
 } from 'lucide-react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
@@ -40,11 +41,9 @@ import {
 import { parseScaleBarcode } from '@/lib/scale-parser';
 import { publishCustomerDisplay } from '@/lib/customer-display';
 import { PosWeightModal, PosModifierPickerModal, PosMpQrModal, type SelectedModifier } from '@/components/pos/PosAdvancedModals';
-import VariantPickerModal, { type PosVariantOption } from '@/components/pos/VariantPickerModal';
-import WalletQrPickerModal, { type ActivePosWallet } from '@/components/pos/WalletQrPickerModal';
-import PosSplitPaymentModal, { type SplitCheckoutConfirmPayload } from '@/components/pos/PosSplitPaymentModal';
-import PosDivideBillModal from '@/components/pos/PosDivideBillModal';
-import BranchStockLookupModal from '@/components/pos/BranchStockLookupModal';
+import type { PosVariantOption } from '@/components/pos/VariantPickerModal';
+import type { ActivePosWallet } from '@/components/pos/WalletQrPickerModal';
+import type { SplitCheckoutConfirmPayload } from '@/components/pos/PosSplitPaymentModal';
 import type { PaymentMethodRuleDTO, InstallmentPlanDTO } from '@/components/settings/PricingRulesCard';
 import type { ModifierGroup } from '@/components/products/RecipeModifiersEditor';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
@@ -52,7 +51,13 @@ import PosClientLoyaltyBox, {
   type PosSelectedClient,
   type PosLoyaltyPreview,
 } from '@/components/pos/PosClientLoyaltyBox';
-import ClientFormModal from '@/components/clients/ClientFormModal';
+
+const VariantPickerModal = dynamic(() => import('@/components/pos/VariantPickerModal'), { ssr: false });
+const WalletQrPickerModal = dynamic(() => import('@/components/pos/WalletQrPickerModal'), { ssr: false });
+const PosSplitPaymentModal = dynamic(() => import('@/components/pos/PosSplitPaymentModal'), { ssr: false });
+const PosDivideBillModal = dynamic(() => import('@/components/pos/PosDivideBillModal'), { ssr: false });
+const BranchStockLookupModal = dynamic(() => import('@/components/pos/BranchStockLookupModal'), { ssr: false });
+const ClientFormModal = dynamic(() => import('@/components/clients/ClientFormModal'), { ssr: false });
 import { triggerVirtualKeyboard } from '@/components/ui/VirtualKeyboard';
 import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
@@ -560,6 +565,7 @@ export default function POSPage() {
   const isRetailDispatchMode = tenant?.businessProfile !== 'GASTRONOMY';
   const [sendOrderToDispatch, setSendOrderToDispatch] = useState(false);
   const [dispatchModalOpen, setDispatchModalOpen] = useState(false);
+  const [posVisibleLimit, setPosVisibleLimit] = useState(80);
   const [creatingPendingOrder, setCreatingPendingOrder] = useState(false);
   const [dispatchType, setDispatchType] = useState<'TAKEAWAY' | 'DELIVERY'>('TAKEAWAY');
   const [dispatchAddress, setDispatchAddress] = useState('');
@@ -2166,11 +2172,12 @@ export default function POSPage() {
             </div>
 
           ) : (
+            <>
             <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3">
               {(() => {
                 const myTenantId = tenant?.id;
                 const hasAnyExternal = products.some((p) => Boolean(p.tenantId && myTenantId && p.tenantId !== myTenantId));
-                return filtered.map((product) => {
+                return filtered.slice(0, posVisibleLimit).map((product) => {
                 const isExternal   = Boolean(product.tenantId && myTenantId && product.tenantId !== myTenantId);
                 const ownerStoreName = product.tenant?.name?.trim() || 'Otra tienda';
                 const allowCrossSale = tenant?.franchisePolicies?.allowCrossBranchPosSales !== false;
@@ -2346,6 +2353,18 @@ export default function POSPage() {
               });
               })()}
             </div>
+            {filtered.length > posVisibleLimit && (
+              <div className="mt-4 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setPosVisibleLimit((n) => n + 80)}
+                  className="px-4 py-2 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory/80 hover:text-gold transition-colors"
+                >
+                  Mostrar más productos ({filtered.length - posVisibleLimit} restantes)
+                </button>
+              </div>
+            )}
+            </>
           )}
         </div>
 

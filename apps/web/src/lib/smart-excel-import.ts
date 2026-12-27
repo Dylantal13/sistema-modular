@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+// xlsx se carga dinámicamente bajo demanda para evitar sumar ~280 KB al bundle inicial de Inventario/Carta
 
 export type ImportMode = 'MENU' | 'INVENTORY';
 
@@ -373,7 +373,8 @@ function parseSingleColumnLine(line: string): { name: string; price: number } | 
   return { name, price };
 }
 
-export function parseWorkbookSheets(buffer: ArrayBuffer, mode: ImportMode): ParsedSheetData[] {
+export async function parseWorkbookSheets(buffer: ArrayBuffer, mode: ImportMode): Promise<ParsedSheetData[]> {
+  const XLSX = await import('xlsx');
   const wb = XLSX.read(buffer, { type: 'array' });
   const results: ParsedSheetData[] = [];
 
@@ -673,7 +674,8 @@ export function buildNormalizedRows(
 }
 
 /** Genera y descarga un Excel modelo listo para completar */
-export function downloadImportTemplate(mode: ImportMode) {
+export async function downloadImportTemplate(mode: ImportMode) {
+  const XLSX = await import('xlsx');
   const rows =
     mode === 'MENU'
       ? [

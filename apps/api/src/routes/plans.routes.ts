@@ -4,8 +4,16 @@ import { getPlatformPricing } from '../lib/pricing-config';
 
 const router = Router();
 
+let publicPlansCache: { data: unknown; expiresAt: number } | null = null;
+const PUBLIC_PLANS_TTL_MS = 30_000;
+
 router.get('/public', async (_req: Request, res: Response) => {
   try {
+    if (publicPlansCache && publicPlansCache.expiresAt > Date.now()) {
+      res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      res.json(publicPlansCache.data);
+      return;
+    }
     const plans = await prisma.plan.findMany({
       where: { isActive: true },
       orderBy: { sortOrder: 'asc' },
@@ -39,6 +47,8 @@ router.get('/public', async (_req: Request, res: Response) => {
         hasExpiry: true,
       },
     });
+    publicPlansCache = { data: plans, expiresAt: Date.now() + PUBLIC_PLANS_TTL_MS };
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
     res.json(plans);
   } catch (err) {
     console.error(err);

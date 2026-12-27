@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import Image from 'next/image';
 import { SITE_DOMAIN } from '@/lib/site-config';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -216,10 +217,13 @@ export default function ScreenshotsShowcase() {
           onClick={() => openLightbox(activeIdx)}
           className="relative group cursor-zoom-in bg-[#080c14] overflow-hidden aspect-[16/10] sm:max-h-[56vh]"
         >
-          <img
+          <Image
             src={current.src}
             alt={current.title}
-            className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.015]"
+            fill
+            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 85vw, 1024px"
+            priority={activeIdx === 0}
+            className="object-cover object-top transition-transform duration-300 group-hover:scale-[1.015]"
           />
           <div className="hidden sm:flex absolute inset-0 bg-gradient-to-t from-navy/85 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity items-end justify-between p-5">
             <div className="text-left">
@@ -247,11 +251,14 @@ export default function ScreenshotsShowcase() {
                 : 'border-ivory/10 opacity-65 hover:opacity-100 hover:border-ivory/25'
             }`}
           >
-            <div className="aspect-[16/10] bg-navy overflow-hidden">
-              <img
+            <div className="relative aspect-[16/10] bg-navy overflow-hidden">
+              <Image
                 src={item.src}
                 alt={item.label}
-                className="w-full h-full object-cover object-top"
+                fill
+                sizes="(max-width: 1024px) 22vw, 140px"
+                loading="lazy"
+                className="object-cover object-top"
               />
             </div>
             <p className="px-2 py-1 text-[10px] font-semibold text-ivory/80 truncate text-center">

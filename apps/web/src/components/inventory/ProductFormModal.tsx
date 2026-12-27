@@ -683,21 +683,64 @@ export default function ProductFormModal({
               <div className="rounded-xl border border-ivory/15 p-3.5 space-y-3 bg-white/[0.025]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-semibold text-ivory">Precio, costo e impuestos</p>
+                    <p className="text-xs font-semibold text-ivory">Costo, margen y precio de venta</p>
                     <p className="text-[11px] text-ivory/45">
                       {itemMode === 'INTERNAL'
                         ? 'Cargá el costo de reposición del insumo.'
-                        : 'Si solo querés cargar el precio de venta, completá ese campo y listo. Costo e impuestos son opcionales.'}
+                        : 'Si cargás solo Costo, se usa ese valor como precio en todo el sistema (incluido el sitio web). Si agregás Margen o Precio de venta, se muestra el Precio de venta.'}
                     </p>
                   </div>
                 </div>
 
                 <div className={`grid grid-cols-1 ${itemMode === 'INTERNAL' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-2.5`}>
+                  {/* 1° Costo unitario */}
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ivory/75 mb-1">
+                      Costo unitario {itemMode === 'INTERNAL' ? '*' : <span className="text-ivory/35 font-normal">(opc.)</span>}
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/40 text-xs">$</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={form.costPrice}
+                        onChange={(e) => setForm((f) => ({ ...f, costPrice: e.target.value }))}
+                        placeholder="0"
+                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm font-semibold tabular-nums rounded-xl pl-7 pr-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 2° Margen de ganancia (%) */}
+                  {itemMode !== 'INTERNAL' && (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-ivory/75 mb-1">
+                        Margen de ganancia <span className="text-ivory/35 font-normal">(calcula precio)</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          min={0}
+                          step="1"
+                          value={desiredMarginPct}
+                          disabled={!hasCost}
+                          onChange={(e) => applyDesiredMargin(e.target.value)}
+                          placeholder={hasCost ? 'Ej: 50' : 'Cargá costo'}
+                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-3 pr-7 py-2 outline-none disabled:opacity-45 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ivory/40 text-xs">%</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 3° Precio de venta */}
                   {itemMode !== 'INTERNAL' && (
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label className="text-[11px] font-semibold text-ivory/80">
-                          {isFractionalUnit ? `Precio de venta / ${unit} *` : 'Precio de venta *'}
+                          {isFractionalUnit ? `Precio de venta / ${unit}` : 'Precio de venta'}
+                          {!hasCost && <span className="text-gold"> *</span>}
                         </label>
                         {tenant?.multiCurrencyEnabled && (
                           <div className="inline-flex rounded bg-white/5 p-0.5">
@@ -730,53 +773,14 @@ export default function ProductFormModal({
                             setDesiredMarginPct('');
                             setForm((f) => ({ ...f, price: e.target.value }));
                           }}
-                          placeholder="0"
-                          className={`w-full bg-navy-light border border-gold/35 focus:border-gold text-ivory placeholder-ivory/25 text-sm font-semibold tabular-nums rounded-xl pl-7 ${isFractionalUnit ? 'pr-10' : 'pr-3'} py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
+                          placeholder={hasCost ? `${costNum} (usa costo)` : '0'}
+                          className={`w-full bg-navy-light border border-gold/35 focus:border-gold text-ivory placeholder-ivory/35 text-sm font-semibold tabular-nums rounded-xl pl-7 ${isFractionalUnit ? 'pr-10' : 'pr-3'} py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
                         />
                         {isFractionalUnit && (
                           <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-gold/80 pointer-events-none">
                             /{unit}
                           </span>
                         )}
-                      </div>
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block text-[11px] font-medium text-ivory/55 mb-1">
-                      Costo unitario <span className="text-ivory/30">(opc.)</span>
-                    </label>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/35 text-xs">$</span>
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={form.costPrice}
-                        onChange={(e) => setForm((f) => ({ ...f, costPrice: e.target.value }))}
-                        placeholder="0"
-                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-7 pr-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                      />
-                    </div>
-                  </div>
-
-                  {itemMode !== 'INTERNAL' && (
-                    <div>
-                      <label className="block text-[11px] font-medium text-ivory/55 mb-1">
-                        Margen deseado <span className="text-ivory/30">(calcula precio)</span>
-                      </label>
-                      <div className="relative">
-                        <input
-                          type="number"
-                          min={0}
-                          step="1"
-                          value={desiredMarginPct}
-                          disabled={!hasCost}
-                          onChange={(e) => applyDesiredMargin(e.target.value)}
-                          placeholder={hasCost ? 'Ej: 50' : 'Cargá costo'}
-                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-3 pr-7 py-2 outline-none disabled:opacity-45 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                        />
-                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ivory/40 text-xs">%</span>
                       </div>
                     </div>
                   )}
@@ -895,15 +899,19 @@ export default function ProductFormModal({
                     <div className="divide-y divide-ivory/10">
                       {priceLists.map((pl) => {
                         const pct = Number(pl.adjustmentPct || 0);
-                        const autoPrice = Number.isFinite(priceNum) && priceNum > 0
-                          ? Math.round(priceNum * (1 + pct / 100) * 100) / 100
+                        const isCostBase = (pl as { baseSource?: string }).baseSource === 'COST';
+                        const effectiveBase = isCostBase && hasCost
+                          ? costNum
+                          : (Number.isFinite(priceNum) && priceNum > 0 ? priceNum : (hasCost ? costNum : 0));
+                        const autoPrice = effectiveBase > 0
+                          ? Math.round(effectiveBase * (1 + pct / 100) * 100) / 100
                           : null;
                         return (
                           <div key={pl.id} className="py-2 flex items-center justify-between gap-3">
                             <div className="min-w-0">
                               <span className="text-xs font-medium text-ivory">{pl.name}</span>
                               <span className="ml-2 text-[11px] text-ivory/45 tabular-nums">
-                                ({pct > 0 ? `+${pct}%` : pct < 0 ? `${pct}%` : 'base'}
+                                ({pct > 0 ? `+${pct}%` : pct < 0 ? `${pct}%` : 'base'} {isCostBase ? 's/ costo' : 's/ precio'}
                                 {autoPrice !== null ? ` · auto ${fmt(autoPrice)}` : ''})
                               </span>
                             </div>

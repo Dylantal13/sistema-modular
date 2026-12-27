@@ -11,6 +11,7 @@ const priceListSchema = z.object({
   name:              z.string().trim().min(1).max(60),
   type:              z.enum(['PERCENTAGE', 'FIXED']).optional().default('PERCENTAGE'),
   adjustmentPct:     z.number().min(-99).max(500).optional().default(0),
+  baseSource:        z.enum(['PRICE', 'COST']).optional().default('PRICE'),
   autoPaymentMethod: z.enum(['CASH', 'TRANSFER', 'CARD']).nullable().optional(),
   publicVisibility:  z.enum(['INTERNAL', 'PRIMARY', 'SECONDARY']).optional().default('INTERNAL'),
   isDefault:         z.boolean().optional().default(false),
@@ -56,6 +57,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
           name: data.name,
           type: data.type,
           adjustmentPct: data.adjustmentPct,
+          baseSource: data.baseSource,
           autoPaymentMethod: data.autoPaymentMethod ?? null,
           publicVisibility: data.publicVisibility,
           isDefault: data.isDefault,
@@ -77,6 +79,38 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     }
     console.error(err);
     res.status(500).json({ error: 'Error al crear la lista de precios' });
+  }
+});
+
+// PATCH /api/price-lists/web-default — Asociar o desasociar la Lista de Precios principal de la Tienda Online
+router.patch('/web-default', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const { priceListId } = z.object({
+      priceListId: z.string().cuid().nullable(),
+    }).parse(req.body);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.priceList.updateMany({
+        where: { tenantId, publicVisibility: 'PRIMARY' },
+        data: { publicVisibility: 'INTERNAL' },
+      });
+      if (priceListId) {
+        const exists = await tx.priceList.findFirst({ where: { id: priceListId, tenantId, isActive: true } });
+        if (!exists) throw new Error('NOT_FOUND');
+        await tx.priceList.update({
+          where: { id: priceListId },
+          data: { publicVisibility: 'PRIMARY' },
+        });
+      }
+    });
+
+    res.json({ ok: true, webPriceListId: priceListId });
+  } catch (err: any) {
+    if (err?.message === 'NOT_FOUND') { res.status(404).json({ error: 'Lista de precios no encontrada' }); return; }
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
+    console.error('[PATCH /api/price-lists/web-default]', err);
+    res.status(500).json({ error: 'No se pudo actualizar la lista de precios de la Tienda Online' });
   }
 });
 
@@ -110,6 +144,7 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
           ...(data.name !== undefined ? { name: data.name } : {}),
           ...(data.type !== undefined ? { type: data.type } : {}),
           ...(data.adjustmentPct !== undefined ? { adjustmentPct: data.adjustmentPct } : {}),
+          ...(data.baseSource !== undefined ? { baseSource: data.baseSource } : {}),
           ...(data.autoPaymentMethod !== undefined ? { autoPaymentMethod: data.autoPaymentMethod } : {}),
           ...(data.publicVisibility !== undefined ? { publicVisibility: data.publicVisibility } : {}),
           ...(data.isDefault !== undefined ? { isDefault: data.isDefault } : {}),

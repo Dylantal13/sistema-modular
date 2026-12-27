@@ -355,7 +355,9 @@ router.post('/', async (req: Request, res: Response) => {
         if (override && !variant?.price) {
           resolvedBasePrice = Number(override.price);
         } else if (activePriceList.type === 'PERCENTAGE') {
-          resolvedBasePrice = Math.max(0, Math.round(resolvedBasePrice * (1 + Number(activePriceList.adjustmentPct) / 100) * 100) / 100);
+          const useCost = activePriceList.baseSource === 'COST' && !variant?.price && product.costPrice != null && Number(product.costPrice) > 0;
+          const pctBase = useCost ? Number(product.costPrice) : resolvedBasePrice;
+          resolvedBasePrice = Math.max(0, Math.round(pctBase * (1 + Number(activePriceList.adjustmentPct) / 100) * 100) / 100);
         }
       }
       const effectiveQty = item.weightQuantity !== undefined ? item.weightQuantity : item.quantity;

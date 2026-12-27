@@ -12,6 +12,7 @@ export interface PriceListItem {
   name: string;
   type: 'PERCENTAGE' | 'FIXED';
   adjustmentPct: string | number;
+  baseSource?: 'PRICE' | 'COST';
   autoPaymentMethod?: 'CASH' | 'TRANSFER' | 'CARD' | null;
   publicVisibility?: 'INTERNAL' | 'PRIMARY' | 'SECONDARY';
   isDefault: boolean;
@@ -38,6 +39,7 @@ export default function PriceListsModal({ onClose, onChanged, onExportClick }: P
 
   const [name, setName] = useState('');
   const [adjustmentPct, setAdjustmentPct] = useState('0');
+  const [baseSource, setBaseSource] = useState<'PRICE' | 'COST'>('PRICE');
   const [autoPaymentMethod, setAutoPaymentMethod] = useState<'' | 'CASH' | 'TRANSFER' | 'CARD'>('');
   const [publicVisibility, setPublicVisibility] = useState<'INTERNAL' | 'PRIMARY' | 'SECONDARY'>('INTERNAL');
 
@@ -67,11 +69,13 @@ export default function PriceListsModal({ onClose, onChanged, onExportClick }: P
         name: clean,
         type: 'PERCENTAGE',
         adjustmentPct: parseFloat(adjustmentPct) || 0,
+        baseSource,
         autoPaymentMethod: autoPaymentMethod || null,
         publicVisibility,
       });
       setName('');
       setAdjustmentPct('0');
+      setBaseSource('PRICE');
       setAutoPaymentMethod('');
       setPublicVisibility('INTERNAL');
       toast.success(`Lista "${clean}" creada`);
@@ -98,6 +102,17 @@ export default function PriceListsModal({ onClose, onChanged, onExportClick }: P
       await load();
     } catch {
       toast.error('No se pudo actualizar la visibilidad');
+    }
+  };
+
+  const handleToggleBaseSource = async (item: PriceListItem) => {
+    const next = item.baseSource === 'COST' ? 'PRICE' : 'COST';
+    try {
+      await api.patch(`/price-lists/${item.id}`, { baseSource: next });
+      toast.success(`"${item.name}" ahora calcula sobre ${next === 'COST' ? 'Costo' : 'Precio de venta'}`);
+      await load();
+    } catch {
+      toast.error('No se pudo actualizar la base de cálculo');
     }
   };
 
@@ -163,16 +178,27 @@ export default function PriceListsModal({ onClose, onChanged, onExportClick }: P
             </select>
           </div>
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <select
-              value={publicVisibility}
-              onChange={(e) => setPublicVisibility(e.target.value as any)}
-              title="Visibilidad en Tienda Online, Carta Pública y Turnos"
-              className="bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-[11px] text-ivory outline-none"
-            >
-              <option value="INTERNAL">Solo interno (POS)</option>
-              <option value="SECONDARY">Visible en web pública</option>
-              <option value="PRIMARY">Precio principal en web</option>
-            </select>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <select
+                value={baseSource}
+                onChange={(e) => setBaseSource(e.target.value as 'PRICE' | 'COST')}
+                title="Base de cálculo del porcentaje"
+                className="bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-[11px] text-ivory outline-none"
+              >
+                <option value="PRICE">Sobre precio de venta</option>
+                <option value="COST">Sobre costo</option>
+              </select>
+              <select
+                value={publicVisibility}
+                onChange={(e) => setPublicVisibility(e.target.value as any)}
+                title="Visibilidad en Tienda Online, Carta Pública y Turnos"
+                className="bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-[11px] text-ivory outline-none"
+              >
+                <option value="INTERNAL">Solo interno (POS)</option>
+                <option value="SECONDARY">Visible en web pública</option>
+                <option value="PRIMARY">Precio principal en web</option>
+              </select>
+            </div>
             <button
               type="submit"
               disabled={saving || !name.trim()}
@@ -210,6 +236,18 @@ export default function PriceListsModal({ onClose, onChanged, onExportClick }: P
                       }`}>
                         {pct > 0 ? `+${pct}%` : pct < 0 ? `${pct}%` : 'Precio base'}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleBaseSource(l)}
+                        title="Clic para alternar entre sobre Precio de venta y sobre Costo"
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border transition-colors ${
+                          l.baseSource === 'COST'
+                            ? 'bg-sky-500/15 border-sky-400/35 text-sky-300'
+                            : 'bg-white/5 border-ivory/15 text-ivory/60 hover:text-ivory'
+                        }`}
+                      >
+                        {l.baseSource === 'COST' ? 's/ Costo' : 's/ Precio'}
+                      </button>
                       {l.autoPaymentMethod && (
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 border border-ivory/10 text-ivory/55">
                           Auto: {PAYMENT_LABEL[l.autoPaymentMethod] || l.autoPaymentMethod}

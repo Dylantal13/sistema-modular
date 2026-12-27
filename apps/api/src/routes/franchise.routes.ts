@@ -177,49 +177,72 @@ router.get('/overview', async (req: Request, res: Response) => {
     const isFranchiseMode = activeFranchise.mode === 'FRANCHISE';
     const royaltyPct = isFranchiseMode ? Number(activeFranchise.royaltyPercent) : 0;
 
-    const branchMetrics = await Promise.all(
-      branches.map(async (b) => {
-        const [salesAgg, expensesAgg, openRegisters, activeUsers, productsCount] = await Promise.all([
-          prisma.sale.aggregate({
-            where: { tenantId: b.id, deletedAt: null, createdAt: { gte: since } },
+    const branchIds = branches.map((b) => b.id);
+    // 5 queries agrupadas en paralelo en lugar de 5*N queries (elimina N+1 al escalar a muchas sucursales)
+    const [salesByTenant, expensesByTenant, openRegsByTenant, usersByTenant, productsByTenant] = branchIds.length > 0
+      ? await Promise.all([
+          prisma.sale.groupBy({
+            by: ['tenantId'],
+            where: { tenantId: { in: branchIds }, deletedAt: null, createdAt: { gte: since } },
             _sum: { total: true },
             _count: { id: true },
           }),
-          prisma.expense.aggregate({
-            where: { tenantId: b.id, deletedAt: null, date: { gte: since } },
+          prisma.expense.groupBy({
+            by: ['tenantId'],
+            where: { tenantId: { in: branchIds }, deletedAt: null, date: { gte: since } },
             _sum: { amount: true },
           }),
-          prisma.cashRegister.count({ where: { tenantId: b.id, status: 'OPEN' } }),
-          prisma.user.count({ where: { tenantId: b.id, isActive: true, deletedAt: null } }),
-          prisma.product.count({ where: { tenantId: b.id, isActive: true, deletedAt: null } }),
-        ]);
+          prisma.cashRegister.groupBy({
+            by: ['tenantId'],
+            where: { tenantId: { in: branchIds }, status: 'OPEN' },
+            _count: { id: true },
+          }),
+          prisma.user.groupBy({
+            by: ['tenantId'],
+            where: { tenantId: { in: branchIds }, isActive: true, deletedAt: null },
+            _count: { id: true },
+          }),
+          prisma.product.groupBy({
+            by: ['tenantId'],
+            where: { tenantId: { in: branchIds }, isActive: true, deletedAt: null },
+            _count: { id: true },
+          }),
+        ])
+      : [[], [], [], [], []];
 
-        const revenue = Number(salesAgg._sum.total ?? 0);
-        const expenses = Number(expensesAgg._sum.amount ?? 0);
-        const royaltyDue = b.isHeadquarters || !isFranchiseMode ? 0 : Math.round((revenue * royaltyPct) / 100);
+    const salesMap = new Map(salesByTenant.map((r) => [r.tenantId, { rev: Number(r._sum.total ?? 0), cnt: r._count.id }]));
+    const expMap = new Map(expensesByTenant.map((r) => [r.tenantId, Number(r._sum.amount ?? 0)]));
+    const regMap = new Map(openRegsByTenant.map((r) => [r.tenantId, r._count.id]));
+    const usrMap = new Map(usersByTenant.map((r) => [r.tenantId, r._count.id]));
+    const prdMap = new Map(productsByTenant.map((r) => [r.tenantId, r._count.id]));
 
-        return {
-          id: b.id,
-          name: b.name,
-          slug: b.slug,
-          branchCode: b.branchCode,
-          isHeadquarters: b.isHeadquarters,
-          address: b.address,
-          phone: b.phone,
-          isActive: b.isActive,
-          subscriptionPlan: b.subscription?.plan ?? null,
-          subscriptionActive: Boolean(b.subscription?.isActive),
-          revenue,
-          salesCount: salesAgg._count.id,
-          expenses,
-          netResult: revenue - expenses,
-          royaltyDue,
-          openRegisters,
-          activeUsers,
-          productsCount,
-        };
-      }),
-    );
+    const branchMetrics = branches.map((b) => {
+      const revenue = salesMap.get(b.id)?.rev ?? 0;
+      const salesCount = salesMap.get(b.id)?.cnt ?? 0;
+      const expenses = expMap.get(b.id) ?? 0;
+      const royaltyDue = b.isHeadquarters || !isFranchiseMode ? 0 : Math.round((revenue * royaltyPct) / 100);
+
+      return {
+        id: b.id,
+        name: b.name,
+        slug: b.slug,
+        branchCode: b.branchCode,
+        isHeadquarters: b.isHeadquarters,
+        address: b.address,
+        phone: b.phone,
+        isActive: b.isActive,
+        subscriptionPlan: b.subscription?.plan ?? null,
+        subscriptionActive: Boolean(b.subscription?.isActive),
+        revenue,
+        salesCount,
+        expenses,
+        netResult: revenue - expenses,
+        royaltyDue,
+        openRegisters: regMap.get(b.id) ?? 0,
+        activeUsers: usrMap.get(b.id) ?? 0,
+        productsCount: prdMap.get(b.id) ?? 0,
+      };
+    });
 
     const totals = branchMetrics.reduce(
       (acc, b) => ({
