@@ -44,6 +44,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `ci(actions-node24)` (17:46) — Actualizar `actions/checkout` y `actions/setup-node` a `v6` en GitHub Actions
+- **Sin warning de Node.js 20 deprecado (`.github/workflows/ci.yml`):** actualizados `actions/checkout@v4` y `actions/setup-node@v4` a `@v6` (runtime nativo Node.js 24) manteniendo `node-version: 20` para el build y los tests del proyecto.
+- **Archivos:** `.github/workflows/ci.yml`, `CHANGELOG.md`.
+
 ### `feat(ui-custom-select-ci-fix)` (17:41) — Migración global de `<select>` nativos a `CustomSelect`, regla permanente en `AGENTS.md` y fix de CI en `FLUJO-03`
 - **Cero `<select>` nativos en todo el sitio (56 selectores en 29 archivos):** reemplazados todos los `<select>` HTML nativos por `CustomSelect` (`@/components/ui/CustomSelect`) en el panel del comercio (`ecommerce`, `pos`, `abonos`, `audit`, `carta`, `compras/scan`, `cuenta-corriente`, `gastos`, `pedidos`, `promociones`), modales y componentes (`PriceListsModal`, `ProductFormModal`, `ExportPriceListsModal`, `BarcodeLabelsModal`, `BusinessSetupWizard`, `PosClientLoyaltyBox`, `PosDivideBillModal`, `PosSplitPaymentModal`, `BulkPriceModal`, `RecipeModifiersEditor`, `PricingRulesCard`, `SupplierAccountModal`, `EntityExcelImportModal`), `/platform` (`logs`, `tenants`, `tenants/[id]`) y páginas públicas (`carta/[slug]`, `tienda/[slug]`, `reservas/[slug]`). Verificado con `git grep -n "<select\b" apps/web/src` (0 coincidencias).
 - **Regla permanente en `AGENTS.md`:** agregada Sección 4 prohibiendo `<select>` / `<option>` nativos y exigiendo `CustomSelect` / `CustomMultiSelect` en todos los chats futuros.
