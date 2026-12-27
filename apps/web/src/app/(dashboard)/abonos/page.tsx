@@ -1183,15 +1183,16 @@ export default function AbonosPage() {
                 </div>
                 <div>
                   <label className="block text-xs text-ivory/50 mb-1">Método de pago</label>
-                  <select
+                  <CustomSelect
                     value={payMethod}
-                    onChange={(e) => setPayMethod(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-                  >
-                    <option value="TRANSFER">Transferencia</option>
-                    <option value="CASH">Efectivo</option>
-                    <option value="CARD">Tarjeta</option>
-                  </select>
+                    onChange={(val) => setPayMethod(val as any)}
+                    options={[
+                      { value: 'TRANSFER', label: 'Transferencia' },
+                      { value: 'CASH', label: 'Efectivo' },
+                      { value: 'CARD', label: 'Tarjeta' },
+                    ]}
+                    buttonClassName="!py-2 !px-3"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs text-ivory/50 mb-1">Nota (opcional)</label>

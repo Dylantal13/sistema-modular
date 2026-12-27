@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export interface PaymentMethodRuleDTO {
   id?: string;
@@ -462,15 +463,16 @@ export default function PricingRulesCard() {
           </div>
           <div className="sm:col-span-2">
             <label className="block text-[11px] text-ivory/55 mb-1">Medio</label>
-            <select
+            <CustomSelect
               value={newMethod}
-              onChange={(e) => setNewMethod(e.target.value as 'CREDIT' | 'QR' | 'TRANSFER')}
-              className="w-full bg-navy border border-ivory/15 rounded-xl px-2.5 py-2 text-xs text-ivory outline-none focus:border-gold/50"
-            >
-              <option value="CREDIT">Crédito</option>
-              <option value="QR">QR</option>
-              <option value="TRANSFER">Transferencia</option>
-            </select>
+              onChange={(v) => setNewMethod(v as 'CREDIT' | 'QR' | 'TRANSFER')}
+              options={[
+                { value: 'CREDIT', label: 'Crédito' },
+                { value: 'QR', label: 'QR' },
+                { value: 'TRANSFER', label: 'Transferencia' },
+              ]}
+              buttonClassName="!py-2 !px-2.5 !text-xs !rounded-xl !bg-navy !border-ivory/15"
+            />
           </div>
           <div className="sm:col-span-2">
             <label className="block text-[11px] text-ivory/55 mb-1">Cuotas</label>
@@ -592,16 +594,16 @@ export default function PricingRulesCard() {
                 <label className="block text-[10px] font-semibold text-ivory/50 uppercase mb-1">
                   Aplicar rápido por categoría
                 </label>
-                <select
+                <CustomSelect
                   value={bulkCatId}
-                  onChange={(e) => setBulkCatId(e.target.value)}
-                  className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none focus:border-gold/50"
-                >
-                  <option value="">Elegí una categoría...</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
+                  onChange={setBulkCatId}
+                  searchable={categories.length > 5}
+                  options={[
+                    { value: '', label: 'Elegí una categoría...' },
+                    ...categories.map((c) => ({ value: c.id, label: c.name })),
+                  ]}
+                  buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg !bg-navy !border-ivory/15"
+                />
               </div>
               <div className="w-24">
                 <label className="block text-[10px] font-semibold text-ivory/50 uppercase mb-1">Mínimo</label>

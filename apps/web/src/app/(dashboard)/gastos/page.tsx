@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { DollarSign, Plus, Trash2, TrendingDown, Calendar, Filter } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import api from '@/lib/api';
 
 const CATEGORIES = [
@@ -115,10 +116,12 @@ export default function GastosPage() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs text-ivory/40 mb-1 block">Categoría</label>
-              <select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                className="w-full bg-white/5 border border-gold/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold/40">
-                {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-              </select>
+              <CustomSelect
+                value={form.category}
+                onChange={(val) => setForm((f) => ({ ...f, category: val }))}
+                options={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))}
+                buttonClassName="!py-2 !px-3"
+              />
             </div>
             <div>
               <label className="text-xs text-ivory/40 mb-1 block">Fecha</label>

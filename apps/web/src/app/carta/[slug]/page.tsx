@@ -11,6 +11,7 @@ import {
   Clock, Bell, Truck, PackageCheck, XCircle, Sun, Moon, QrCode,
 } from 'lucide-react';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { getCategoryBadgeClasses } from '@/lib/color-system';
 import { ProductTagBadge } from '@/components/ui/ProductTagBadge';
 import { computeDisplayPrice, getPublicWeightPresets } from '@/lib/weight-display';
@@ -2068,23 +2069,17 @@ export default function PublicCartaPage() {
                         Tu WhatsApp * (te avisamos cuando esté listo)
                       </label>
                       <div className="flex items-stretch gap-2">
-                        <select
-                          aria-label="Característica del país"
+                        <CustomSelect
                           value={phoneDial}
-                          onChange={(e) => {
-                            const nextDial = e.target.value;
+                          onChange={(nextDial) => {
                             const nextCountry = COUNTRY_CODES.find((c) => c.dial === nextDial) ?? COUNTRY_CODES[0];
                             setPhoneDial(nextDial);
                             setCustomerPhone((prev) => formatLocalPhone(prev, nextDial, nextCountry.maxDigits));
                           }}
-                          className="bg-navy-light border border-ivory/15 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-semibold text-ivory outline-none focus:border-gold shrink-0 cursor-pointer"
-                        >
-                          {COUNTRY_CODES.map((c) => (
-                            <option key={c.iso} value={c.dial} className="bg-navy text-ivory">
-                              {c.label}
-                            </option>
-                          ))}
-                        </select>
+                          options={COUNTRY_CODES.map((c) => ({ value: c.dial, label: c.label }))}
+                          className="w-[112px] sm:w-[122px] shrink-0"
+                          buttonClassName="!px-2.5 !py-2 !text-xs sm:!text-sm font-semibold !border-ivory/15"
+                        />
                         <input
                           required
                           type="tel"
@@ -2141,19 +2136,20 @@ export default function PublicCartaPage() {
                             {deliveryZones.length > 0 ? 'Zona / Barrio *' : 'Barrio / Localidad'}
                           </label>
                           {deliveryZones.length > 0 ? (
-                            <select
-                              required
+                            <CustomSelect
                               value={deliveryZone}
-                              onChange={(e) => setDeliveryZone(e.target.value)}
-                              className="w-full bg-navy-light border border-ivory/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-ivory outline-none focus:border-gold"
-                            >
-                              <option value="">Elegí tu zona...</option>
-                              {deliveryZones.map((z) => (
-                                <option key={z.id} value={z.name} className="bg-navy text-ivory">
-                                  {z.name} ({z.fee > 0 ? fmtARS(z.fee) : 'Gratis'})
-                                </option>
-                              ))}
-                            </select>
+                              onChange={(val) => setDeliveryZone(val)}
+                              placeholder="Elegí tu zona..."
+                              searchable={deliveryZones.length > 6}
+                              options={[
+                                { value: '', label: 'Elegí tu zona...' },
+                                ...deliveryZones.map((z) => ({
+                                  value: z.name,
+                                  label: `${z.name} (${z.fee > 0 ? fmtARS(z.fee) : 'Gratis'})`,
+                                })),
+                              ]}
+                              buttonClassName="!px-3 !py-2 !text-xs sm:!text-sm !border-ivory/15"
+                            />
                           ) : (
                             <input
                               value={deliveryZone}

@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { compressImageFile } from '@/lib/image-compress';
 import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 type StoreTab = 'delivery' | 'design' | 'integrations';
 
@@ -516,24 +517,22 @@ export default function EcommercePage() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <select
+          <CustomSelect
             value={selectedWebPriceListId}
             disabled={savingWebPriceList}
-            onChange={(e) => handleChangeWebPriceList(e.target.value)}
-            className="bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-1.5 text-xs font-semibold text-ivory outline-none min-w-[220px]"
-          >
-            <option value="">Precio base del producto</option>
-            {webPriceLists.map((pl) => {
-              const pct = Number(pl.adjustmentPct || 0);
-              const pctTxt = pct > 0 ? `+${pct}%` : pct < 0 ? `${pct}%` : '0%';
-              const baseTxt = pl.baseSource === 'COST' ? 's/ costo' : 's/ precio';
-              return (
-                <option key={pl.id} value={pl.id}>
-                  {pl.name} ({pctTxt} {baseTxt})
-                </option>
-              );
-            })}
-          </select>
+            onChange={handleChangeWebPriceList}
+            options={[
+              { value: '', label: 'Precio base del producto' },
+              ...webPriceLists.map((pl) => {
+                const pct = Number(pl.adjustmentPct || 0);
+                const pctTxt = pct > 0 ? `+${pct}%` : pct < 0 ? `${pct}%` : '0%';
+                const baseTxt = pl.baseSource === 'COST' ? 's/ costo' : 's/ precio';
+                return { value: pl.id, label: `${pl.name} (${pctTxt} ${baseTxt})` };
+              }),
+            ]}
+            className="min-w-[220px]"
+            buttonClassName="!py-1.5 !px-3 !text-xs !font-semibold !bg-navy"
+          />
           {savingWebPriceList && <Loader2 className="w-3.5 h-3.5 animate-spin text-gold" />}
         </div>
       </div>
@@ -1295,14 +1294,15 @@ export default function EcommercePage() {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <form onSubmit={saveExternalConfig} className="space-y-2.5">
                   <p className="text-xs font-semibold text-ivory/75">Conectar plataforma externa (opcional)</p>
-                  <select
+                  <CustomSelect
                     value={form.platform}
-                    onChange={(e) => setForm({ ...form, platform: e.target.value })}
-                    className="w-full px-3 py-2 bg-navy border border-ivory/15 rounded-xl text-xs text-ivory"
-                  >
-                    <option value="tiendanube">Tiendanube</option>
-                    <option value="mercadolibre">Mercado Libre</option>
-                  </select>
+                    onChange={(val) => setForm({ ...form, platform: val })}
+                    options={[
+                      { value: 'tiendanube', label: 'Tiendanube' },
+                      { value: 'mercadolibre', label: 'Mercado Libre' },
+                    ]}
+                    buttonClassName="!py-2 !px-3 !text-xs !bg-navy"
+                  />
                   <input
                     value={form.apiKey}
                     onChange={(e) => setForm({ ...form, apiKey: e.target.value })}

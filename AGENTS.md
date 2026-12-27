@@ -22,3 +22,8 @@ description: Reglas permanentes del repositorio Sistema Modular (actualización 
 ## 3. Aislamiento de estilos y arquitectura
 - **Nunca** escribir variables CSS personalizadas del comercio (`--color-gold*`) sobre `:root` / `document.documentElement`; siempre aplicarlas únicamente sobre `#tenant-dashboard-root` para no afectar landing, login, registro, carta pública ni platform.
 - Respetar el motor centralizado de colores (`apps/web/src/lib/color-system.ts`) y verificar contraste legible en ambos temas (Claro y Oscuro), incluidos los estados `:hover` y `:active`.
+
+## 4. Listas desplegables (OBLIGATORIO — nunca `<select>` nativo)
+- **Nunca** usar elementos HTML nativos `<select>` / `<option>` en `apps/web` (ni en el panel del comercio, ni en modales, ni en `/platform`, ni en páginas públicas), porque el popup nativo del navegador rompe el diseño del sitio.
+- Usar siempre `CustomSelect` (o `CustomMultiSelect` para selección múltiple) desde `@/components/ui/CustomSelect`, pasando `options: SelectOption[]`, `value`, `onChange` y `buttonClassName` si necesitás ajustar padding/tamaño/ancho compacto.
+- Al revisar o crear cualquier pantalla/modal con selectores, confirmar con `git grep -n "<select\b" apps/web/src` que no queden `<select>` nativos.

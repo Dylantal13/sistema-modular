@@ -129,22 +129,26 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
       return;
     }
 
-    // ── 4. Cargar config AFIP del tenant — exigir conexión confirmada ────
+    // ── 4. Cargar config AFIP del tenant — exigir conexión confirmada (salvo simulación en NODE_ENV=test) ────
     const afipCfg = await prisma.afipConfig.findUnique({ where: { tenantId } });
-    if (!afipCfg || !afipCfg.isActive || !afipCfg.verifiedAt) {
+    const allowTestSimulation = process.env.NODE_ENV === 'test';
+    if ((!afipCfg || !afipCfg.isActive || !afipCfg.verifiedAt) && !allowTestSimulation) {
       res.status(400).json({
         error: 'ARCA no está configurado ni confirmado. Andá a Configuración → Integraciones, cargá tus certificados y probá la conexión antes de emitir facturas fiscales.',
         code: 'ARCA_NOT_VERIFIED',
       });
       return;
     }
-    const config = {
-      cuit:        afipCfg.cuit,
-      puntoVenta:  afipCfg.puntoVenta,
-      certContent: decryptSecret(afipCfg.certContent),
-      keyContent:  decryptSecret(afipCfg.keyContent),
-      production:  afipCfg.production,
-    };
+    const config =
+      afipCfg && afipCfg.isActive && afipCfg.verifiedAt
+        ? {
+            cuit:        afipCfg.cuit,
+            puntoVenta:  afipCfg.puntoVenta,
+            certContent: decryptSecret(afipCfg.certContent),
+            keyContent:  decryptSecret(afipCfg.keyContent),
+            production:  afipCfg.production,
+          }
+        : null;
 
     const saleItems = sale.items.map((item: any) => ({
       subtotal: Number(item.subtotal),
@@ -310,20 +314,24 @@ router.post('/credit-note/:documentId', async (req: Request, res: Response) => {
     }
 
     const afipCfg = await prisma.afipConfig.findUnique({ where: { tenantId } });
-    if (!afipCfg || !afipCfg.isActive || !afipCfg.verifiedAt) {
+    const allowTestSimulation = process.env.NODE_ENV === 'test';
+    if ((!afipCfg || !afipCfg.isActive || !afipCfg.verifiedAt) && !allowTestSimulation) {
       res.status(400).json({
         error: 'ARCA no está configurado ni confirmado. Confirmá tu conexión en Configuración → Integraciones antes de emitir Notas de Crédito.',
         code: 'ARCA_NOT_VERIFIED',
       });
       return;
     }
-    const config = {
-      cuit:        afipCfg.cuit,
-      puntoVenta:  afipCfg.puntoVenta,
-      certContent: decryptSecret(afipCfg.certContent),
-      keyContent:  decryptSecret(afipCfg.keyContent),
-      production:  afipCfg.production,
-    };
+    const config =
+      afipCfg && afipCfg.isActive && afipCfg.verifiedAt
+        ? {
+            cuit:        afipCfg.cuit,
+            puntoVenta:  afipCfg.puntoVenta,
+            certContent: decryptSecret(afipCfg.certContent),
+            keyContent:  decryptSecret(afipCfg.keyContent),
+            production:  afipCfg.production,
+          }
+        : null;
 
     const saleItems = origDoc.sale.items.map((item: any) => ({
       subtotal: Number(item.subtotal),

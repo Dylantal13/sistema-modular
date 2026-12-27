@@ -26,6 +26,7 @@ import {
 import platformApi from '@/lib/platformApi';
 import { getPlanTierMeta } from '@/lib/plan-catalog';
 import { toast } from 'sonner';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface Tenant {
   id: string;
@@ -397,42 +398,45 @@ export default function PlatformTenantsPage() {
         >
           <div>
             <label className="block text-xs text-ivory/50 mb-1.5">Estado</label>
-            <select
+            <CustomSelect
               value={statusFilter}
-              onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-              className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-            >
-              <option value="">Todos</option>
-              <option value="active">Activos</option>
-              <option value="inactive">Bloqueados / Inactivos</option>
-            </select>
+              onChange={(val) => { setStatusFilter(val); setPage(1); }}
+              options={[
+                { value: '', label: 'Todos' },
+                { value: 'active', label: 'Activos' },
+                { value: 'inactive', label: 'Bloqueados / Inactivos' },
+              ]}
+              buttonClassName="!py-2 !bg-navy !border-gold/15"
+            />
           </div>
           <div>
             <label className="block text-xs text-ivory/50 mb-1.5">Nivel de Plan</label>
-            <select
+            <CustomSelect
               value={planFilter}
-              onChange={(e) => { setPlanFilter(e.target.value); setPage(1); }}
-              className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-            >
-              <option value="">Todos</option>
-              <option value="BASIC">Plan Básico</option>
-              <option value="PLUS">Plan Plus</option>
-              <option value="PRO">Plan Pro</option>
-            </select>
+              onChange={(val) => { setPlanFilter(val); setPage(1); }}
+              options={[
+                { value: '', label: 'Todos' },
+                { value: 'BASIC', label: 'Plan Básico' },
+                { value: 'PLUS', label: 'Plan Plus' },
+                { value: 'PRO', label: 'Plan Pro' },
+              ]}
+              buttonClassName="!py-2 !bg-navy !border-gold/15"
+            />
           </div>
           <div>
             <label className="block text-xs text-ivory/50 mb-1.5">Estado de pago</label>
-            <select
+            <CustomSelect
               value={paymentFilter}
-              onChange={(e) => { setPaymentFilter(e.target.value); setPage(1); }}
-              className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-            >
-              <option value="">Todos</option>
-              <option value="paid">Al día</option>
-              <option value="pending">Pendiente</option>
-              <option value="overdue">Vencido</option>
-              <option value="cancelled">Cancelado</option>
-            </select>
+              onChange={(val) => { setPaymentFilter(val); setPage(1); }}
+              options={[
+                { value: '', label: 'Todos' },
+                { value: 'paid', label: 'Al día' },
+                { value: 'pending', label: 'Pendiente' },
+                { value: 'overdue', label: 'Vencido' },
+                { value: 'cancelled', label: 'Cancelado' },
+              ]}
+              buttonClassName="!py-2 !bg-navy !border-gold/15"
+            />
           </div>
         </motion.div>
       )}
@@ -853,36 +857,37 @@ export default function PlatformTenantsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs text-ivory/50 mb-1">Plan del catálogo</label>
-                    <select
+                    <CustomSelect
                       value={newForm.planId}
-                      onChange={(e) => {
-                        const selected = plans.find((p) => p.id === e.target.value);
+                      onChange={(val) => {
+                        const selected = plans.find((p) => p.id === val);
                         setNewForm({
                           ...newForm,
-                          planId: e.target.value,
+                          planId: val,
                           price: selected ? String(selected.monthlyPrice) : newForm.price,
                         });
                       }}
-                      className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-                    >
-                      <option value="">Usar preset rápido...</option>
-                      {plans.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name} (${p.monthlyPrice})</option>
-                      ))}
-                    </select>
+                      searchable={plans.length > 6}
+                      options={[
+                        { value: '', label: 'Usar preset rápido...' },
+                        ...plans.map((p) => ({ value: p.id, label: `${p.name} ($${p.monthlyPrice})` })),
+                      ]}
+                      buttonClassName="!py-2 !bg-navy-light !border-gold/15"
+                    />
                   </div>
                   {!newForm.planId && (
                     <div>
                       <label className="block text-xs text-ivory/50 mb-1">Preset de módulos</label>
-                      <select
+                      <CustomSelect
                         value={newForm.preset}
-                        onChange={(e) => setNewForm({ ...newForm, preset: e.target.value as any })}
-                        className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-                      >
-                        <option value="BASIC_POS">POS + Caja + Stats</option>
-                        <option value="MENU_ONLY">Solo Carta Digital QR</option>
-                        <option value="FULL">Todos los módulos (Full)</option>
-                      </select>
+                        onChange={(val) => setNewForm({ ...newForm, preset: val as 'BASIC_POS' | 'MENU_ONLY' | 'FULL' })}
+                        options={[
+                          { value: 'BASIC_POS', label: 'POS + Caja + Stats' },
+                          { value: 'MENU_ONLY', label: 'Solo Carta Digital QR' },
+                          { value: 'FULL', label: 'Todos los módulos (Full)' },
+                        ]}
+                        buttonClassName="!py-2 !bg-navy-light !border-gold/15"
+                      />
                     </div>
                   )}
                   <div>

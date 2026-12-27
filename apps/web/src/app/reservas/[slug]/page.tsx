@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { SITE_NAME, SITE_URL } from '@/lib/site-config';
 import PublicPriceBlock from '@/components/public/PublicPriceBlock';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import type { PublicPriceList } from '@/lib/public-price-lists';
 
 type DayKey = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
@@ -1041,20 +1042,17 @@ export default function PublicBookingPage() {
                         <div>
                           <label className="block text-xs font-semibold opacity-75 mb-1">Tu WhatsApp *</label>
                           <div className="flex items-stretch gap-1.5">
-                            <select
-                              aria-label="Característica del país"
+                            <CustomSelect
                               value={phoneDial}
-                              onChange={(e) => setPhoneDial(e.target.value)}
-                              className={`rounded-xl px-2 py-2.5 text-xs font-semibold border outline-none ${
+                              onChange={(val) => setPhoneDial(val)}
+                              options={COUNTRY_CODES.map((c) => ({ value: c.dial, label: c.label }))}
+                              className="w-[106px] shrink-0"
+                              buttonClassName={
                                 isLight
-                                  ? 'bg-slate-100 border-slate-300 text-slate-900'
-                                  : 'bg-[#090d16] border-white/15 text-white'
-                              }`}
-                            >
-                              {COUNTRY_CODES.map((c) => (
-                                <option key={c.iso} value={c.dial}>{c.label}</option>
-                              ))}
-                            </select>
+                                  ? '!px-2.5 !py-2.5 !text-xs font-semibold !bg-slate-100 !border-slate-300 !text-slate-900'
+                                  : '!px-2.5 !py-2.5 !text-xs font-semibold !bg-[#090d16] !border-white/15 !text-white'
+                              }
+                            />
                             <input
                               required
                               type="tel"

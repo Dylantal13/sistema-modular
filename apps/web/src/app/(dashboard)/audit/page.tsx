@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -197,17 +198,18 @@ export default function AuditPage() {
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           {/* User filter */}
           <div className="relative lg:col-span-2">
-            <User className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ivory/30 pointer-events-none" />
-            <select
+            <User className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ivory/30 pointer-events-none z-10" />
+            <CustomSelect
               value={userId}
-              onChange={(e) => setUserId(e.target.value)}
-              className={`${selectCls} w-full pl-8`}
-            >
-              <option value="">Todos los usuarios</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>{u.name}</option>
-              ))}
-            </select>
+              onChange={setUserId}
+              searchable
+              searchPlaceholder="Buscar usuario..."
+              options={[
+                { value: '', label: 'Todos los usuarios' },
+                ...users.map((u) => ({ value: u.id, label: u.name })),
+              ]}
+              buttonClassName="!pl-8 !py-2 !pr-3"
+            />
           </div>
 
           {/* Date from */}
@@ -234,30 +236,28 @@ export default function AuditPage() {
 
           {/* Entity */}
           <div className="relative">
-            <select
+            <CustomSelect
               value={entity}
-              onChange={(e) => setEntity(e.target.value)}
-              className={`${selectCls} w-full`}
-            >
-              <option value="">Todas las entidades</option>
-              {ENTITIES.map((e) => (
-                <option key={e} value={e}>{ENTITY_LABELS[e] ?? e}</option>
-              ))}
-            </select>
+              onChange={setEntity}
+              options={[
+                { value: '', label: 'Todas las entidades' },
+                ...ENTITIES.map((e) => ({ value: e, label: ENTITY_LABELS[e] ?? e })),
+              ]}
+              buttonClassName="!py-2 !px-3"
+            />
           </div>
 
           {/* Action */}
           <div className="relative">
-            <select
+            <CustomSelect
               value={action}
-              onChange={(e) => setAction(e.target.value)}
-              className={`${selectCls} w-full`}
-            >
-              <option value="">Todas las acciones</option>
-              {ACTIONS.map((a) => (
-                <option key={a} value={a}>{actionCfg(a).label}</option>
-              ))}
-            </select>
+              onChange={setAction}
+              options={[
+                { value: '', label: 'Todas las acciones' },
+                ...ACTIONS.map((a) => ({ value: a, label: actionCfg(a).label })),
+              ]}
+              buttonClassName="!py-2 !px-3"
+            />
           </div>
         </div>
 

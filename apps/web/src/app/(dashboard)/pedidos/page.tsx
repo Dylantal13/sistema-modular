@@ -14,6 +14,7 @@ import { useRealtime } from '@/context/RealtimeContext';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
 import { MODULE_ICONS } from '@/lib/module-icons';
 import { ACTION_BTN } from '@/lib/color-system';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
 import {
   resolveTicketSettings,
@@ -1408,15 +1409,12 @@ export default function MonitorPedidosPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-ivory/70 mb-1">Correo / Transporte</label>
-                <select
+                <CustomSelect
                   value={trackingCarrier}
-                  onChange={(e) => setTrackingCarrier(e.target.value)}
-                  className="w-full px-3 py-2 bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl text-xs text-ivory outline-none"
-                >
-                  {SHIPPING_CARRIERS.map((c) => (
-                    <option key={c.id} value={c.id}>{c.label}</option>
-                  ))}
-                </select>
+                  onChange={setTrackingCarrier}
+                  options={SHIPPING_CARRIERS.map((c) => ({ value: c.id, label: c.label }))}
+                  buttonClassName="!py-2 !px-3 !text-xs !bg-navy"
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-ivory/70 mb-1">N° de seguimiento / guía</label>

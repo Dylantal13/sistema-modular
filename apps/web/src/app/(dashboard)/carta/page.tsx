@@ -2288,10 +2288,10 @@ export default function CartaAdminPage() {
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Unidad base</label>
-                        <select
+                        <CustomSelect
                           value={dishForm.unit}
-                          onChange={(e) => {
-                            const nextUnit = e.target.value as 'u' | 'kg' | 'g' | 'lt' | 'm';
+                          onChange={(val) => {
+                            const nextUnit = val as 'u' | 'kg' | 'g' | 'lt' | 'm';
                             const compat = getCompatibleDisplayUnits(nextUnit);
                             setDishForm((f) => ({
                               ...f,
@@ -2301,13 +2301,14 @@ export default function CartaAdminPage() {
                                 : getDefaultDisplayUnitForBase(nextUnit),
                             }));
                           }}
-                          className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
-                        >
-                          <option value="kg">Kilogramo (kg)</option>
-                          <option value="g">Gramo (g)</option>
-                          <option value="lt">Litro (lt)</option>
-                          <option value="m">Metro (m)</option>
-                        </select>
+                          options={[
+                            { value: 'kg', label: 'Kilogramo (kg)' },
+                            { value: 'g', label: 'Gramo (g)' },
+                            { value: 'lt', label: 'Litro (lt)' },
+                            { value: 'm', label: 'Metro (m)' },
+                          ]}
+                          buttonClassName="!py-1.5 !px-3 !text-xs !bg-navy"
+                        />
                       </div>
                       <div>
                         <label className="block text-[11px] font-semibold text-ivory/70 mb-1">PLU balanza (5 dígitos)</label>
@@ -2335,15 +2336,15 @@ export default function CartaAdminPage() {
                           placeholder="Ej: 100 (vacío = normal)"
                           className="w-full bg-white/5 border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory placeholder-ivory/30 outline-none focus:border-gold [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         />
-                        <select
+                        <CustomSelect
                           value={dishForm.priceDisplayUnit}
-                          onChange={(e) => setDishForm((f) => ({ ...f, priceDisplayUnit: e.target.value as DisplayWeightUnit }))}
-                          className="w-full bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none focus:border-gold"
-                        >
-                          {getCompatibleDisplayUnits(dishForm.unit).map((opt) => (
-                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                          ))}
-                        </select>
+                          onChange={(val) => setDishForm((f) => ({ ...f, priceDisplayUnit: val as DisplayWeightUnit }))}
+                          options={getCompatibleDisplayUnits(dishForm.unit).map((opt) => ({
+                            value: opt.value,
+                            label: opt.label,
+                          }))}
+                          buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg !bg-navy"
+                        />
                       </div>
                       {(() => {
                         const basePriceNum = parseFloat(dishForm.price);

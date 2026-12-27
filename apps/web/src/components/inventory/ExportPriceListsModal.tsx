@@ -486,15 +486,17 @@ tr:nth-child(even) td{background:#fafafa}
                   <span className="text-amber-300">
                     {missingCostCount} producto{missingCostCount !== 1 ? 's' : ''} no tiene{missingCostCount !== 1 ? 'n' : ''} costo cargado:
                   </span>
-                  <select
+                  <CustomSelect
                     value={noCostBehavior}
-                    onChange={(e) => setNoCostBehavior(e.target.value as 'BLANK' | 'FALLBACK_PRICE' | 'EXCLUDE')}
-                    className="bg-navy-light border border-amber-500/35 rounded-lg px-2.5 py-1 text-xs text-ivory outline-none"
-                  >
-                    <option value="FALLBACK_PRICE">Usar precio actual como base</option>
-                    <option value="BLANK">Dejar celdas en blanco</option>
-                    <option value="EXCLUDE">Excluirlos de la lista</option>
-                  </select>
+                    onChange={(v) => setNoCostBehavior(v as 'BLANK' | 'FALLBACK_PRICE' | 'EXCLUDE')}
+                    options={[
+                      { value: 'FALLBACK_PRICE', label: 'Usar precio actual como base' },
+                      { value: 'BLANK', label: 'Dejar celdas en blanco' },
+                      { value: 'EXCLUDE', label: 'Excluirlos de la lista' },
+                    ]}
+                    className="min-w-[215px]"
+                    buttonClassName="!py-1 !px-2.5 !text-xs !rounded-lg !border-amber-500/35"
+                  />
                 </div>
               )}
 

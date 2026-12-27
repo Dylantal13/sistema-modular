@@ -9,6 +9,7 @@ import {
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface ParsedItem {
   description: string;
@@ -257,16 +258,18 @@ export default function OcrScanPage() {
               <div className="p-5 space-y-3 max-h-[40vh] overflow-y-auto">
                 <div>
                   <label className="text-xs text-ivory/50">Proveedor</label>
-                  <select
+                  <CustomSelect
                     value={selectedSupplierId}
-                    onChange={(e) => setSelectedSupplierId(e.target.value)}
-                    className="w-full bg-white/5 border border-gold/15 rounded-xl px-3 py-2 text-sm text-ivory mt-1"
-                  >
-                    <option value="">Seleccionar proveedor...</option>
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
+                    onChange={setSelectedSupplierId}
+                    searchable
+                    searchPlaceholder="Buscar proveedor..."
+                    options={[
+                      { value: '', label: 'Seleccionar proveedor...' },
+                      ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+                    ]}
+                    className="mt-1"
+                    buttonClassName="!py-2 !px-3"
+                  />
                   {result.parsed.supplierName && (
                     <p className="text-[10px] text-ivory/30 mt-0.5">Detectado: {result.parsed.supplierName}</p>
                   )}
@@ -300,20 +303,22 @@ export default function OcrScanPage() {
             <div className="p-5 space-y-3">
               {reviewItems.map((item, idx) => (
                 <div key={idx} className="flex items-center gap-3 bg-white/3 rounded-xl p-3">
-                  <select
+                  <CustomSelect
                     value={item.productId}
-                    onChange={(e) => {
+                    onChange={(val) => {
                       const updated = [...reviewItems];
-                      updated[idx].productId = e.target.value;
+                      updated[idx].productId = val;
                       setReviewItems(updated);
                     }}
-                    className="flex-1 bg-white/5 border border-gold/15 rounded-lg px-2 py-1.5 text-xs text-ivory"
-                  >
-                    <option value="">Buscar producto...</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
-                    ))}
-                  </select>
+                    searchable
+                    searchPlaceholder="Buscar producto..."
+                    options={[
+                      { value: '', label: 'Buscar producto...' },
+                      ...products.map((p) => ({ value: p.id, label: `${p.name} (${p.sku})` })),
+                    ]}
+                    className="flex-1 min-w-0"
+                    buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg"
+                  />
                   <input
                     type="number"
                     value={item.quantity}

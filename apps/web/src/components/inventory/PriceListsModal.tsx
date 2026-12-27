@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Layers, Plus, Trash2, X, Loader2, Check, FileSpreadsheet } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export interface PriceListItem {
   id: string;
@@ -165,39 +166,42 @@ export default function PriceListsModal({ onClose, onChanged, onExportClick }: P
               />
               <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-ivory/40">%</span>
             </div>
-            <select
+            <CustomSelect
               value={autoPaymentMethod}
-              onChange={(e) => setAutoPaymentMethod(e.target.value as any)}
-              title="Sugerir automáticamente al cobrar con este medio"
-              className="sm:col-span-3 bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-2 text-xs text-ivory outline-none"
-            >
-              <option value="">Manual</option>
-              <option value="CASH">Auto: Efectivo</option>
-              <option value="TRANSFER">Auto: Transf.</option>
-              <option value="CARD">Auto: Tarjeta</option>
-            </select>
+              onChange={(v) => setAutoPaymentMethod(v as '' | 'CASH' | 'TRANSFER' | 'CARD')}
+              options={[
+                { value: '', label: 'Manual' },
+                { value: 'CASH', label: 'Auto: Efectivo' },
+                { value: 'TRANSFER', label: 'Auto: Transf.' },
+                { value: 'CARD', label: 'Auto: Tarjeta' },
+              ]}
+              className="sm:col-span-3"
+              buttonClassName="!py-2 !px-2.5 !text-xs !rounded-xl !border-ivory/15"
+            />
           </div>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <select
+              <CustomSelect
                 value={baseSource}
-                onChange={(e) => setBaseSource(e.target.value as 'PRICE' | 'COST')}
-                title="Base de cálculo del porcentaje"
-                className="bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-[11px] text-ivory outline-none"
-              >
-                <option value="PRICE">Sobre precio de venta</option>
-                <option value="COST">Sobre costo</option>
-              </select>
-              <select
+                onChange={(v) => setBaseSource(v as 'PRICE' | 'COST')}
+                options={[
+                  { value: 'PRICE', label: 'Sobre precio de venta' },
+                  { value: 'COST', label: 'Sobre costo' },
+                ]}
+                className="min-w-[165px]"
+                buttonClassName="!py-1.5 !px-2.5 !text-[11px] !rounded-xl !border-ivory/15"
+              />
+              <CustomSelect
                 value={publicVisibility}
-                onChange={(e) => setPublicVisibility(e.target.value as any)}
-                title="Visibilidad en Tienda Online, Carta Pública y Turnos"
-                className="bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-2.5 py-1.5 text-[11px] text-ivory outline-none"
-              >
-                <option value="INTERNAL">Solo interno (POS)</option>
-                <option value="SECONDARY">Visible en web pública</option>
-                <option value="PRIMARY">Precio principal en web</option>
-              </select>
+                onChange={(v) => setPublicVisibility(v as 'INTERNAL' | 'PRIMARY' | 'SECONDARY')}
+                options={[
+                  { value: 'INTERNAL', label: 'Solo interno (POS)' },
+                  { value: 'SECONDARY', label: 'Visible en web pública' },
+                  { value: 'PRIMARY', label: 'Precio principal en web' },
+                ]}
+                className="min-w-[170px]"
+                buttonClassName="!py-1.5 !px-2.5 !text-[11px] !rounded-xl !border-ivory/15"
+              />
             </div>
             <button
               type="submit"
@@ -259,16 +263,17 @@ export default function PriceListsModal({ onClose, onChanged, onExportClick }: P
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                    <select
+                    <CustomSelect
                       value={l.publicVisibility || 'INTERNAL'}
-                      onChange={(e) => handleChangeVisibility(l, e.target.value as any)}
-                      title="Visibilidad en Tienda, Carta QR y Turnos"
-                      className="bg-navy-light border border-ivory/15 rounded-lg px-2 py-1 text-[11px] text-ivory/80 outline-none focus:border-gold/50"
-                    >
-                      <option value="INTERNAL">Solo POS</option>
-                      <option value="SECONDARY">Web pública</option>
-                      <option value="PRIMARY">Principal web</option>
-                    </select>
+                      onChange={(v) => handleChangeVisibility(l, v as 'INTERNAL' | 'PRIMARY' | 'SECONDARY')}
+                      options={[
+                        { value: 'INTERNAL', label: 'Solo POS' },
+                        { value: 'SECONDARY', label: 'Web pública' },
+                        { value: 'PRIMARY', label: 'Principal web' },
+                      ]}
+                      className="min-w-[125px]"
+                      buttonClassName="!py-1 !px-2 !text-[11px] !rounded-lg !border-ivory/15"
+                    />
                     <button
                       type="button"
                       onClick={() => handleSetDefault(l)}

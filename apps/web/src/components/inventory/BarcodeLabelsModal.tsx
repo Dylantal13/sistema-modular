@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { X, Printer, Barcode, CheckSquare, Square, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { renderCode128Svg } from '@/lib/barcode-svg';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export interface LabelPrintableProduct {
   id: string;
@@ -198,16 +199,18 @@ export default function BarcodeLabelsModal({ open, products, tenantName, onClose
         {/* Controles de formato */}
         <div className="px-5 py-3 border-b border-ivory/10 bg-navy/40 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <CustomSelect
               value={format}
-              onChange={(e) => setFormat(e.target.value as LabelFormat)}
-              className="bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none focus:border-gold/50"
-            >
-              <option value="A4_3x8">Plancha A4 (3×8 · 24/hoja)</option>
-              <option value="A4_4x10">Plancha A4 Compacta (4×10 · 40/hoja)</option>
-              <option value="THERMAL_50x25">Rollo Térmico 50×25 mm</option>
-              <option value="THERMAL_60x40">Rollo Térmico 60×40 mm</option>
-            </select>
+              onChange={(v) => setFormat(v as LabelFormat)}
+              options={[
+                { value: 'A4_3x8', label: 'Plancha A4 (3×8 · 24/hoja)' },
+                { value: 'A4_4x10', label: 'Plancha A4 Compacta (4×10 · 40/hoja)' },
+                { value: 'THERMAL_50x25', label: 'Rollo Térmico 50×25 mm' },
+                { value: 'THERMAL_60x40', label: 'Rollo Térmico 60×40 mm' },
+              ]}
+              className="min-w-[230px]"
+              buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !bg-navy !border-ivory/15"
+            />
 
             <label className="inline-flex items-center gap-1.5 text-xs text-ivory/75 cursor-pointer">
               <input type="checkbox" checked={showPrice} onChange={(e) => setShowPrice(e.target.checked)} className="accent-amber-400" />

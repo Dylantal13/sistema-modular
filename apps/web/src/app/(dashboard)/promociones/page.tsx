@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -459,14 +460,15 @@ export default function PromocionesPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-ivory/75 mb-1">Tipo de descuento</label>
-                    <select
+                    <CustomSelect
                       value={form.type}
-                      onChange={(e) => setForm({ ...form, type: e.target.value as 'PERCENTAGE' | 'FIXED' })}
-                      className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                    >
-                      <option value="PERCENTAGE">Porcentaje (%)</option>
-                      <option value="FIXED">Monto fijo ($)</option>
-                    </select>
+                      onChange={(val) => setForm({ ...form, type: val as 'PERCENTAGE' | 'FIXED' })}
+                      options={[
+                        { value: 'PERCENTAGE', label: 'Porcentaje (%)' },
+                        { value: 'FIXED', label: 'Monto fijo ($)' },
+                      ]}
+                      buttonClassName="!py-2 !px-3 !bg-navy"
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-ivory/75 mb-1">
@@ -487,16 +489,17 @@ export default function PromocionesPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-ivory/75 mb-1">Medio de pago (opcional)</label>
-                    <select
+                    <CustomSelect
                       value={form.paymentMethod}
-                      onChange={(e) => setForm({ ...form, paymentMethod: e.target.value as '' | 'CASH' | 'CARD' | 'TRANSFER' })}
-                      className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                    >
-                      <option value="">Todos los medios</option>
-                      <option value="CASH">Solo Efectivo</option>
-                      <option value="CARD">Solo Tarjeta</option>
-                      <option value="TRANSFER">Solo Transferencia</option>
-                    </select>
+                      onChange={(val) => setForm({ ...form, paymentMethod: val as '' | 'CASH' | 'CARD' | 'TRANSFER' })}
+                      options={[
+                        { value: '', label: 'Todos los medios' },
+                        { value: 'CASH', label: 'Solo Efectivo' },
+                        { value: 'CARD', label: 'Solo Tarjeta' },
+                        { value: 'TRANSFER', label: 'Solo Transferencia' },
+                      ]}
+                      buttonClassName="!py-2 !px-3 !bg-navy"
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-ivory/75 mb-1">Compra mínima ($)</label>
@@ -569,15 +572,14 @@ export default function PromocionesPage() {
                 {form.scope === 'CATEGORY' && (
                   <div>
                     <label className="block text-xs font-semibold text-ivory/75 mb-1">Categoría</label>
-                    <select
+                    <CustomSelect
                       value={form.categoryId}
-                      onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
-                      className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2.5 text-sm text-ivory outline-none focus:border-gold"
-                    >
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                    </select>
+                      onChange={(val) => setForm({ ...form, categoryId: val })}
+                      searchable
+                      searchPlaceholder="Buscar categoría..."
+                      options={categories.map((c) => ({ value: c.id, label: c.name }))}
+                      buttonClassName="!py-2.5 !px-3 !bg-navy"
+                    />
                   </div>
                 )}
 

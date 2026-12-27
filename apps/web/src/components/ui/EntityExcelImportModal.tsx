@@ -4,6 +4,7 @@ import { useState, useRef } from 'react';
 import { X, Upload, Download, Loader2, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 type EntityKind = 'clients' | 'suppliers';
 
@@ -157,14 +158,16 @@ export default function EntityExcelImportModal({ kind, onClose, onImported }: Pr
                 </span>
                 <div className="flex items-center gap-2">
                   <span className="text-ivory/50">Si ya existe:</span>
-                  <select
+                  <CustomSelect
                     value={duplicateMode}
-                    onChange={(e) => setDuplicateMode(e.target.value as any)}
-                    className="bg-navy-light border border-ivory/15 rounded-lg px-2 py-1 text-[11px] text-ivory outline-none"
-                  >
-                    <option value="skip">Omitir</option>
-                    <option value="update">Actualizar datos</option>
-                  </select>
+                    onChange={(v) => setDuplicateMode(v as 'skip' | 'update')}
+                    options={[
+                      { value: 'skip', label: 'Omitir' },
+                      { value: 'update', label: 'Actualizar datos' },
+                    ]}
+                    className="min-w-[140px]"
+                    buttonClassName="!py-1 !px-2 !text-[11px] !rounded-lg !border-ivory/15"
+                  />
                 </div>
               </div>
 

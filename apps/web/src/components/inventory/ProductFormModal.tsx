@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { isProtectedSystemTag } from '@/lib/product-tags';
 import { TagIcon } from '@/components/ui/ProductTagBadge';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { ACTION_BTN } from '@/lib/color-system';
 import {
   computeDisplayPrice,
@@ -419,15 +420,15 @@ export default function ProductFormModal({
                               </button>
                             )}
                           </div>
-                          <select
+                          <CustomSelect
                             value={unit}
-                            onChange={(e) => handleUnitChange(e.target.value)}
-                            className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs font-medium rounded-xl px-2.5 py-1.5 outline-none"
-                          >
-                            {PRODUCT_UNIT_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>{opt.label}</option>
-                            ))}
-                          </select>
+                            onChange={handleUnitChange}
+                            options={PRODUCT_UNIT_OPTIONS.map((opt) => ({
+                              value: opt.value,
+                              label: opt.label,
+                            }))}
+                            buttonClassName="!py-1.5 !px-2.5 !text-xs !font-medium !rounded-xl !border-ivory/15"
+                          />
                         </div>
                       )}
                     </div>
@@ -820,16 +821,17 @@ export default function ProductFormModal({
                       <label className="block text-[11px] font-medium text-ivory/55 mb-1">
                         IVA incluido en precio
                       </label>
-                      <select
+                      <CustomSelect
                         value={form.ivaRate}
-                        onChange={(e) => setForm((f) => ({ ...f, ivaRate: e.target.value }))}
-                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2 outline-none"
-                      >
-                        <option value="IVA_21">21% (General)</option>
-                        <option value="IVA_105">10,5% (Reducida)</option>
-                        <option value="IVA_27">27% (Servicios especiales)</option>
-                        <option value="IVA_0">0% (Exento)</option>
-                      </select>
+                        onChange={(v) => setForm((f) => ({ ...f, ivaRate: v }))}
+                        options={[
+                          { value: 'IVA_21', label: '21% (General)' },
+                          { value: 'IVA_105', label: '10,5% (Reducida)' },
+                          { value: 'IVA_27', label: '27% (Servicios especiales)' },
+                          { value: 'IVA_0', label: '0% (Exento)' },
+                        ]}
+                        buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                      />
                     </div>
                   )}
 
@@ -867,16 +869,16 @@ export default function ProductFormModal({
                           <Plus className="w-3.5 h-3.5" /> Cargar primer proveedor
                         </a>
                       ) : (
-                        <select
+                        <CustomSelect
                           value={form.defaultSupplierId}
-                          onChange={(e) => setForm((f) => ({ ...f, defaultSupplierId: e.target.value }))}
-                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2 outline-none"
-                        >
-                          <option value="">Sin proveedor asignado</option>
-                          {suppliers.map((s) => (
-                            <option key={s.id} value={s.id}>{s.name}</option>
-                          ))}
-                        </select>
+                          onChange={(v) => setForm((f) => ({ ...f, defaultSupplierId: v }))}
+                          searchable={suppliers.length > 5}
+                          options={[
+                            { value: '', label: 'Sin proveedor asignado' },
+                            ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+                          ]}
+                          buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                        />
                       )}
                     </div>
                   )}
@@ -1001,15 +1003,15 @@ export default function ProductFormModal({
                     </div>
                     <div>
                       <label className="block text-[10px] text-ivory/50 mb-1">Unidad vista</label>
-                      <select
+                      <CustomSelect
                         value={form.priceDisplayUnit}
-                        onChange={(e) => setForm((f) => ({ ...f, priceDisplayUnit: e.target.value as DisplayWeightUnit }))}
-                        className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
-                      >
-                        {getCompatibleDisplayUnits(form.unit).map((opt) => (
-                          <option key={opt.value} value={opt.value}>{opt.label}</option>
-                        ))}
-                      </select>
+                        onChange={(v) => setForm((f) => ({ ...f, priceDisplayUnit: v as DisplayWeightUnit }))}
+                        options={getCompatibleDisplayUnits(form.unit).map((opt) => ({
+                          value: opt.value,
+                          label: opt.label,
+                        }))}
+                        buttonClassName="!py-1.5 !px-2 !text-xs !rounded-lg !border-ivory/15"
+                      />
                     </div>
                     {Number.isFinite(priceNum) && priceNum > 0 && form.priceDisplayQty && (
                       <div className="col-span-full text-[11px] text-gold tabular-nums">

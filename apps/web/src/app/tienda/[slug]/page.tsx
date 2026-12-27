@@ -8,6 +8,7 @@ import {
   SlidersHorizontal, Package, ShieldCheck, ArrowRight, Clock, ClipboardList, Award, LogOut,
 } from 'lucide-react';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import PublicPriceBlock from '@/components/public/PublicPriceBlock';
 import type { PublicPriceEntry, PublicPriceList } from '@/lib/public-price-lists';
 import { computeThemeAccentCssVars } from '@/lib/theme-accent';
@@ -944,18 +945,22 @@ export default function OnlineStorePage() {
             <p className="text-xs font-medium opacity-60">
               {filteredProducts.length} {filteredProducts.length === 1 ? 'producto' : 'productos'}
             </p>
-            <select
+            <CustomSelect
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border outline-none ${
-                isLight ? 'bg-white border-slate-200 text-slate-700' : 'bg-[#101624] border-white/15 text-white'
-              }`}
-            >
-              <option value="FEATURED">Ordenar: Destacados</option>
-              <option value="PRICE_ASC">Menor precio</option>
-              <option value="PRICE_DESC">Mayor precio</option>
-              <option value="NAME">Nombre A–Z</option>
-            </select>
+              onChange={(val) => setSortBy(val as 'FEATURED' | 'PRICE_ASC' | 'PRICE_DESC' | 'NAME')}
+              options={[
+                { value: 'FEATURED', label: 'Ordenar: Destacados' },
+                { value: 'PRICE_ASC', label: 'Menor precio' },
+                { value: 'PRICE_DESC', label: 'Mayor precio' },
+                { value: 'NAME', label: 'Nombre A–Z' },
+              ]}
+              className="w-[195px]"
+              buttonClassName={
+                isLight
+                  ? '!px-3 !py-1.5 !text-xs font-semibold !bg-white !border-slate-200 !text-slate-700'
+                  : '!px-3 !py-1.5 !text-xs font-semibold !bg-[#101624] !border-white/15 !text-white'
+              }
+            />
           </div>
 
           {/* Grilla de productos */}
@@ -1367,13 +1372,13 @@ export default function OnlineStorePage() {
                   <div>
                     <label className="block text-[11px] font-semibold opacity-65 mb-1">Tu WhatsApp / Teléfono *</label>
                     <div className="flex gap-1.5">
-                      <select
+                      <CustomSelect
                         value={phoneDial}
-                        onChange={(e) => setPhoneDial(e.target.value)}
-                        className="rounded-xl px-2 py-2 text-xs font-bold border border-slate-300 bg-slate-100 text-slate-900 outline-none"
-                      >
-                        {COUNTRY_CODES.map((c) => <option key={c.iso} value={c.dial}>{c.label}</option>)}
-                      </select>
+                        onChange={(val) => setPhoneDial(val)}
+                        options={COUNTRY_CODES.map((c) => ({ value: c.dial, label: c.label }))}
+                        className="w-[108px] shrink-0"
+                        buttonClassName="!px-2.5 !py-2 !text-xs font-bold !border-slate-300 !bg-slate-100 !text-slate-900"
+                      />
                       <input
                         required
                         type="tel"
@@ -1477,19 +1482,24 @@ export default function OnlineStorePage() {
                         </div>
                       )}
                       {deliveryZones.length > 0 && liveQuotes.length === 0 ? (
-                        <select
-                          required
+                        <CustomSelect
                           value={deliveryZone}
-                          onChange={(e) => setDeliveryZone(e.target.value)}
-                          className={`w-full rounded-xl px-3 py-2 text-xs border outline-none focus:border-gold ${isLight ? 'bg-white border-slate-300' : 'bg-[#101624] border-white/15'}`}
-                        >
-                          <option value="">Elegí tu zona / barrio *</option>
-                          {deliveryZones.map((z) => (
-                            <option key={z.id} value={z.name}>
-                              {z.name} ({z.fee > 0 ? fmtARS(z.fee) : 'Gratis'}{z.estimatedTime ? ` · ${z.estimatedTime}` : ''})
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(val) => setDeliveryZone(val)}
+                          placeholder="Elegí tu zona / barrio *"
+                          searchable={deliveryZones.length > 6}
+                          options={[
+                            { value: '', label: 'Elegí tu zona / barrio *' },
+                            ...deliveryZones.map((z) => ({
+                              value: z.name,
+                              label: `${z.name} (${z.fee > 0 ? fmtARS(z.fee) : 'Gratis'}${z.estimatedTime ? ` · ${z.estimatedTime}` : ''})`,
+                            })),
+                          ]}
+                          buttonClassName={
+                            isLight
+                              ? '!px-3 !py-2 !text-xs !bg-white !border-slate-300 !text-slate-900'
+                              : '!px-3 !py-2 !text-xs !bg-[#101624] !border-white/15 !text-white'
+                          }
+                        />
                       ) : (
                         <input
                           value={deliveryZone}
@@ -1675,16 +1685,13 @@ export default function OnlineStorePage() {
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">Número de teléfono / WhatsApp *</label>
                     <div className="flex gap-1.5">
-                      <select
-                        aria-label="Característica del país"
+                      <CustomSelect
                         value={lookupDial}
-                        onChange={(e) => setLookupDial(e.target.value)}
-                        className="rounded-xl px-2.5 py-2.5 text-xs font-bold bg-slate-100 border border-slate-300 text-slate-900 outline-none"
-                      >
-                        {COUNTRY_CODES.map((c) => (
-                          <option key={c.iso} value={c.dial}>{c.label}</option>
-                        ))}
-                      </select>
+                        onChange={(val) => setLookupDial(val)}
+                        options={COUNTRY_CODES.map((c) => ({ value: c.dial, label: c.label }))}
+                        className="w-[110px] shrink-0"
+                        buttonClassName="!px-2.5 !py-2.5 !text-xs font-bold !bg-slate-100 !border-slate-300 !text-slate-900"
+                      />
                       <input
                         required
                         type="tel"

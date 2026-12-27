@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import platformApi from '@/lib/platformApi';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface AuditLogRow {
   id: string;
@@ -132,37 +133,39 @@ export default function PlatformLogsPage() {
             className="w-full pl-9 pr-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory placeholder:text-ivory/30 focus:outline-none focus:border-gold/50"
           />
         </div>
-        <select
+        <CustomSelect
           value={tenantId}
-          onChange={(e) => { setTenantId(e.target.value); setPage(1); }}
-          className="px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-        >
-          <option value="">Todos los clientes</option>
-          {(data?.filters.tenants ?? []).map((t) => (
-            <option key={t.id} value={t.id}>{t.name}</option>
-          ))}
-        </select>
-        <select
+          onChange={(val) => { setTenantId(val); setPage(1); }}
+          searchable
+          searchPlaceholder="Buscar cliente..."
+          options={[
+            { value: '', label: 'Todos los clientes' },
+            ...(data?.filters.tenants ?? []).map((t) => ({ value: t.id, label: t.name })),
+          ]}
+          buttonClassName="!py-2 !bg-navy !border-gold/15"
+        />
+        <CustomSelect
           value={action}
-          onChange={(e) => { setAction(e.target.value); setPage(1); }}
-          className="px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-        >
-          <option value="">Todas las acciones</option>
-          {(data?.filters.actions ?? []).map((a) => (
-            <option key={a} value={a}>{a}</option>
-          ))}
-        </select>
+          onChange={(val) => { setAction(val); setPage(1); }}
+          searchable={(data?.filters.actions ?? []).length > 6}
+          options={[
+            { value: '', label: 'Todas las acciones' },
+            ...(data?.filters.actions ?? []).map((a) => ({ value: a, label: a })),
+          ]}
+          buttonClassName="!py-2 !bg-navy !border-gold/15"
+        />
         <div className="flex gap-2">
-          <select
+          <CustomSelect
             value={entity}
-            onChange={(e) => { setEntity(e.target.value); setPage(1); }}
-            className="flex-1 px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-          >
-            <option value="">Todas las entidades</option>
-            {(data?.filters.entities ?? []).map((en) => (
-              <option key={en} value={en}>{en}</option>
-            ))}
-          </select>
+            onChange={(val) => { setEntity(val); setPage(1); }}
+            searchable={(data?.filters.entities ?? []).length > 6}
+            className="flex-1 min-w-0"
+            options={[
+              { value: '', label: 'Todas las entidades' },
+              ...(data?.filters.entities ?? []).map((en) => ({ value: en, label: en })),
+            ]}
+            buttonClassName="!py-2 !bg-navy !border-gold/15"
+          />
           {hasFilters && (
             <button
               onClick={clearFilters}

@@ -35,6 +35,7 @@ import {
   type PlatformPricingData,
 } from '@/lib/plan-catalog';
 import { toast } from 'sonner';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface SubscriptionData {
   id: string;
@@ -624,10 +625,10 @@ export default function TenantDetailPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Plan del Cliente</label>
-                <select
+                <CustomSelect
                   value={planEnum}
-                  onChange={(e) => {
-                    const nextTier = normalizePlanKey(e.target.value);
+                  onChange={(val) => {
+                    const nextTier = normalizePlanKey(val);
                     setPlanEnum(nextTier);
                     setSelectedPlanId('');
                     if (nextTier !== 'CUSTOM') {
@@ -639,14 +640,12 @@ export default function TenantDetailPage() {
                       toast.info(`Plan ${tierMeta.name} preseleccionado con sus módulos. Tocá "Guardar Suscripción" para aplicar.`);
                     }
                   }}
-                  className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-                >
-                  {buildPlanTiers(livePricing).map((t) => (
-                    <option key={t.key} value={t.key}>
-                      Plan {t.name} ({formatCurrency(t.monthlyPrice)}/mes)
-                    </option>
-                  ))}
-                </select>
+                  options={buildPlanTiers(livePricing).map((t) => ({
+                    value: t.key,
+                    label: `Plan ${t.name} (${formatCurrency(t.monthlyPrice)}/mes)`,
+                  }))}
+                  buttonClassName="!py-2 !bg-navy !border-gold/15"
+                />
               </div>
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Suscripción</label>
@@ -675,16 +674,17 @@ export default function TenantDetailPage() {
               </div>
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Estado de pago</label>
-                <select
+                <CustomSelect
                   value={paymentStatus}
-                  onChange={(e) => setPaymentStatus(e.target.value)}
-                  className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-                >
-                  <option value="paid">Al día</option>
-                  <option value="pending">Pendiente</option>
-                  <option value="overdue">Vencido</option>
-                  <option value="cancelled">Cancelado</option>
-                </select>
+                  onChange={(val) => setPaymentStatus(val)}
+                  options={[
+                    { value: 'paid', label: 'Al día' },
+                    { value: 'pending', label: 'Pendiente' },
+                    { value: 'overdue', label: 'Vencido' },
+                    { value: 'cancelled', label: 'Cancelado' },
+                  ]}
+                  buttonClassName="!py-2 !bg-navy !border-gold/15"
+                />
               </div>
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Último pago</label>

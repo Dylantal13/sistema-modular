@@ -3661,17 +3661,16 @@ export default function POSPage() {
                     {appliedVoucher ? `Vale -${fmt(voucherDiscountAmount)}` : '+ Vale'}
                   </button>
                   {priceLists.length > 0 && (
-                    <select
+                    <CustomSelect
                       value={selectedPriceListId}
-                      onChange={(e) => setSelectedPriceListId(e.target.value)}
-                      title="Lista de precios activa"
-                      className="py-1 px-2 rounded-lg text-[11px] font-semibold bg-navy border border-ivory/15 text-ivory/80 outline-none focus:border-gold/50"
-                    >
-                      <option value="">Precio base</option>
-                      {priceLists.map((pl) => (
-                        <option key={pl.id} value={pl.id}>{pl.name}</option>
-                      ))}
-                    </select>
+                      onChange={setSelectedPriceListId}
+                      options={[
+                        { value: '', label: 'Precio base' },
+                        ...priceLists.map((pl) => ({ value: pl.id, label: pl.name })),
+                      ]}
+                      className="min-w-[120px]"
+                      buttonClassName="!py-1 !px-2 !text-[11px] !font-semibold !rounded-lg !bg-navy !border-ivory/15 !text-ivory/80"
+                    />
                   )}
                   {subscription?.hasCashRegister && openRegisters.length > 1 && (
                     <div className="ml-auto min-w-[120px]">
@@ -4356,16 +4355,16 @@ export default function POSPage() {
                       {priceLists.length > 0 && (
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] text-ivory/55 shrink-0">Lista de precios</span>
-                          <select
+                          <CustomSelect
                             value={selectedPriceListId}
-                            onChange={(e) => setSelectedPriceListId(e.target.value)}
-                            className="flex-1 bg-white/5 border border-ivory/15 focus:border-gold/40 text-ivory text-xs rounded-lg px-2.5 py-1 outline-none"
-                          >
-                            <option value="">Precio base</option>
-                            {priceLists.map((pl) => (
-                              <option key={pl.id} value={pl.id}>{pl.name}</option>
-                            ))}
-                          </select>
+                            onChange={setSelectedPriceListId}
+                            options={[
+                              { value: '', label: 'Precio base' },
+                              ...priceLists.map((pl) => ({ value: pl.id, label: pl.name })),
+                            ]}
+                            className="flex-1 min-w-0"
+                            buttonClassName="!py-1 !px-2.5 !text-xs !rounded-lg"
+                          />
                         </div>
                       )}
                       <div className="flex items-center gap-1.5">

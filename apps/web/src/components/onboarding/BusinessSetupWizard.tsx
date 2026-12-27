@@ -33,6 +33,7 @@ import {
 import { getOrCreateBrowserDeviceKey } from '@/components/settings/LinkedDevicesCard';
 import { normalizePlanKey, PLAN_TIER_RANK } from '@/lib/plan-catalog';
 import { getLocalDeviceId, detectDefaultDeviceName } from '@/lib/offline-device';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 type ShiftRange = { open: string; close: string };
@@ -1316,14 +1317,15 @@ export default function BusinessSetupWizard({
                 </div>
                 <div>
                   <label className="block text-[11px] text-ivory/55 mb-1">Entorno</label>
-                  <select
+                  <CustomSelect
                     value={arcaProduction ? 'prod' : 'homo'}
-                    onChange={(e) => setArcaProduction(e.target.value === 'prod')}
-                    className="w-full bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
-                  >
-                    <option value="homo">Homologación (pruebas)</option>
-                    <option value="prod">Producción (real)</option>
-                  </select>
+                    onChange={(v) => setArcaProduction(v === 'prod')}
+                    options={[
+                      { value: 'homo', label: 'Homologación (pruebas)' },
+                      { value: 'prod', label: 'Producción (real)' },
+                    ]}
+                    buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !bg-navy !border-ivory/15"
+                  />
                 </div>
               </div>
 

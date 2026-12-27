@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { CreditCard, DollarSign, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface Account {
   id: string; limit: number; balance: number; isActive: boolean;
@@ -123,10 +124,16 @@ export default function CreditAccountPage() {
                 <form onSubmit={handlePayment} className="space-y-2">
                   <input type="number" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} placeholder="Monto"
                     className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-lg text-sm text-ivory" />
-                  <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-lg text-sm text-ivory">
-                    <option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option>
-                  </select>
+                  <CustomSelect
+                    value={paymentMethod}
+                    onChange={setPaymentMethod}
+                    options={[
+                      { value: 'CASH', label: 'Efectivo' },
+                      { value: 'CARD', label: 'Tarjeta' },
+                      { value: 'TRANSFER', label: 'Transferencia' },
+                    ]}
+                    buttonClassName="!py-2 !px-3 !rounded-lg !bg-navy"
+                  />
                   <button type="submit" className="w-full px-4 py-2.5 bg-gold hover:bg-gold-light text-navy font-bold text-sm rounded-xl shadow-sm transition-colors">Confirmar pago</button>
                 </form>
               )}

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, ChefHat, SlidersHorizontal, Loader2, AlertTriangle } from 'lucide-react';
 import api from '@/lib/api';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export interface ModifierOption {
   id: string;
@@ -368,32 +369,35 @@ export default function RecipeModifiersEditor({
                 const lineCost = getRowCost(row);
                 return (
                   <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-navy/60 border border-ivory/10 rounded-xl p-2">
-                    <select
+                    <CustomSelect
                       value={row.ingredientId}
-                      onChange={(e) => {
-                        const ing = ingredientsCatalog.find((c) => c.id === e.target.value);
+                      onChange={(val) => {
+                        const ing = ingredientsCatalog.find((c) => c.id === val);
                         const u = (ing?.unit || 'u').toLowerCase();
                         const defaultInputUnit: RecipeDraftRow['inputUnit'] =
                           u === 'kg' ? 'g' : u === 'lt' ? 'ml' : (u === 'g' || u === 'm' ? u : 'u');
                         const defaultAmt = u === 'kg' || u === 'lt' ? '100' : '1';
                         onChangeRecipeRows(
                           recipeRows.map((r, i) =>
-                            i === idx ? { ...r, ingredientId: e.target.value, inputUnit: defaultInputUnit, amount: defaultAmt, baseUnit: u } : r,
+                            i === idx ? { ...r, ingredientId: val, inputUnit: defaultInputUnit, amount: defaultAmt, baseUnit: u } : r,
                           ),
                         );
                       }}
-                      className="flex-1 min-w-[160px] bg-navy border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
-                    >
-                      <option value="">Elegir insumo del Inventario...</option>
-                      {ingredientsCatalog.map((ing) => {
-                        const c = Number(ing.costPrice ?? ing.price ?? 0);
-                        return (
-                          <option key={ing.id} value={ing.id}>
-                            {ing.name} · {fmtARS(c)}/{ing.unit || 'u'} (stock: {ing.stock})
-                          </option>
-                        );
-                      })}
-                    </select>
+                      searchable
+                      placeholder="Elegir insumo del Inventario..."
+                      options={[
+                        { value: '', label: 'Elegir insumo del Inventario...' },
+                        ...ingredientsCatalog.map((ing) => {
+                          const c = Number(ing.costPrice ?? ing.price ?? 0);
+                          return {
+                            value: ing.id,
+                            label: `${ing.name} · ${fmtARS(c)}/${ing.unit || 'u'} (stock: ${ing.stock})`,
+                          };
+                        }),
+                      ]}
+                      className="flex-1 min-w-[160px]"
+                      buttonClassName="!py-1.5 !px-2 !text-xs !rounded-lg !bg-navy !border-ivory/15"
+                    />
 
                     <input
                       type="number"
@@ -410,31 +414,33 @@ export default function RecipeModifiersEditor({
                     />
 
                     {isWeighted ? (
-                      <select
+                      <CustomSelect
                         value={row.inputUnit}
-                        onChange={(e) =>
+                        onChange={(v) =>
                           onChangeRecipeRows(
                             recipeRows.map((r, i) =>
-                              i === idx ? { ...r, inputUnit: e.target.value as RecipeDraftRow['inputUnit'] } : r,
+                              i === idx ? { ...r, inputUnit: v as RecipeDraftRow['inputUnit'] } : r,
                             ),
                           )
                         }
-                        className="w-16 bg-navy border border-ivory/15 rounded-lg px-1.5 py-1.5 text-xs font-bold text-gold outline-none"
-                      >
-                        {(baseUnit === 'kg' || baseUnit === 'g') && (
-                          <>
-                            <option value="g">g</option>
-                            <option value="kg">kg</option>
-                          </>
-                        )}
-                        {baseUnit === 'lt' && (
-                          <>
-                            <option value="ml">ml</option>
-                            <option value="lt">lt</option>
-                          </>
-                        )}
-                        {baseUnit === 'm' && <option value="m">m</option>}
-                      </select>
+                        options={[
+                          ...((baseUnit === 'kg' || baseUnit === 'g')
+                            ? [
+                                { value: 'g', label: 'g' },
+                                { value: 'kg', label: 'kg' },
+                              ]
+                            : []),
+                          ...(baseUnit === 'lt'
+                            ? [
+                                { value: 'ml', label: 'ml' },
+                                { value: 'lt', label: 'lt' },
+                              ]
+                            : []),
+                          ...(baseUnit === 'm' ? [{ value: 'm', label: 'm' }] : []),
+                        ]}
+                        className="w-16 shrink-0"
+                        buttonClassName="!py-1.5 !px-1.5 !text-xs !font-bold !text-gold !rounded-lg !bg-navy !border-ivory/15"
+                      />
                     ) : (
                       <span className="px-2 text-[11px] font-bold text-ivory/55">u.</span>
                     )}

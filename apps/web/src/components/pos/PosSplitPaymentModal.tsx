@@ -6,6 +6,7 @@ import {
   CheckCircle2, Loader2, HeartHandshake,
 } from 'lucide-react';
 import type { PaymentMethodRuleDTO, InstallmentPlanDTO } from '@/components/settings/PricingRulesCard';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export type SplitPaymentMethod = 'CASH' | 'DEBIT' | 'CREDIT' | 'TRANSFER' | 'QR' | 'CREDIT_ACCOUNT';
 
@@ -225,26 +226,24 @@ export default function PosSplitPaymentModal({
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                   <div className="sm:col-span-5">
                     <label className="block text-[11px] text-ivory/50 mb-1">Medio de pago</label>
-                    <select
+                    <CustomSelect
                       value={line.method}
-                      onChange={(e) => {
-                        const nextM = e.target.value as SplitPaymentMethod;
+                      onChange={(v) => {
+                        const nextM = v as SplitPaymentMethod;
                         setLines((prev) =>
                           prev.map((x) =>
                             x.id === line.id ? { ...x, method: nextM, installmentPlanId: '' } : x,
                           ),
                         );
                       }}
-                      className="w-full bg-navy border border-ivory/15 rounded-xl px-2.5 py-2 text-xs text-ivory outline-none focus:border-gold/50"
-                    >
-                      {METHOD_OPTIONS.filter(
+                      options={METHOD_OPTIONS.filter(
                         (o) => o.key !== 'CREDIT_ACCOUNT' || hasCreditAccountModule,
-                      ).map((opt) => (
-                        <option key={opt.key} value={opt.key}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
+                      ).map((opt) => ({
+                        value: opt.key,
+                        label: opt.label,
+                      }))}
+                      buttonClassName="!py-2 !px-2.5 !text-xs !rounded-xl !bg-navy !border-ivory/15"
+                    />
                   </div>
 
                   <div className="sm:col-span-4">
@@ -275,24 +274,24 @@ export default function PosSplitPaymentModal({
 
                 {plansForMethod.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center pt-1">
-                    <select
+                    <CustomSelect
                       value={line.installmentPlanId}
-                      onChange={(e) =>
+                      onChange={(v) =>
                         setLines((prev) =>
                           prev.map((x) =>
-                            x.id === line.id ? { ...x, installmentPlanId: e.target.value } : x,
+                            x.id === line.id ? { ...x, installmentPlanId: v } : x,
                           ),
                         )
                       }
-                      className="w-full bg-navy border border-ivory/15 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none focus:border-gold/50"
-                    >
-                      <option value="">1 cuota (sin plan adicional)</option>
-                      {plansForMethod.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.isInterestFree || p.surchargePct === 0 ? '0%' : `+${p.surchargePct}%`})
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: '', label: '1 cuota (sin plan adicional)' },
+                        ...plansForMethod.map((p) => ({
+                          value: p.id,
+                          label: `${p.name} (${p.isInterestFree || p.surchargePct === 0 ? '0%' : `+${p.surchargePct}%`})`,
+                        })),
+                      ]}
+                      buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-xl !bg-navy !border-ivory/15"
+                    />
 
                     {calc && calc.installments > 1 && (
                       <p className="text-xs text-ivory/75 tabular-nums text-right">

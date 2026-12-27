@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { X, Wallet, Plus, Loader2, CheckCircle2, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface AccountData {
   supplier: { id: string; name: string; cuit?: string | null };
@@ -177,16 +178,17 @@ export default function SupplierAccountModal({ supplierId, onClose, onUpdated }:
                   </div>
                   <div>
                     <label className="block text-[11px] text-ivory/50 mb-1">Medio de pago</label>
-                    <select
+                    <CustomSelect
                       value={method}
-                      onChange={(e) => setMethod(e.target.value as any)}
-                      className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
-                    >
-                      <option value="TRANSFER">Transferencia</option>
-                      <option value="CASH">Efectivo</option>
-                      <option value="CHECK">Cheque</option>
-                      <option value="CARD">Tarjeta</option>
-                    </select>
+                      onChange={(v) => setMethod(v as 'TRANSFER' | 'CASH' | 'CARD' | 'CHECK')}
+                      options={[
+                        { value: 'TRANSFER', label: 'Transferencia' },
+                        { value: 'CASH', label: 'Efectivo' },
+                        { value: 'CHECK', label: 'Cheque' },
+                        { value: 'CARD', label: 'Tarjeta' },
+                      ]}
+                      buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                    />
                   </div>
                   <div>
                     <label className="block text-[11px] text-ivory/50 mb-1">Referencia / Nota</label>

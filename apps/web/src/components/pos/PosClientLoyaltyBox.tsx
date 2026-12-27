@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import api from '@/lib/api';
 import ClientFormModal from '@/components/clients/ClientFormModal';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export interface PosSelectedClient {
   id: string;
@@ -230,22 +231,24 @@ export default function PosClientLoyaltyBox({
                 <Gift className="w-3 h-3" />
                 Canje voluntario disponible
               </label>
-              <select
+              <CustomSelect
                 value={selectedRewardId ?? ''}
-                onChange={(e) => onSelectRewardId(e.target.value || null)}
-                className="w-full bg-navy border border-emerald-500/35 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-              >
-                <option value="">No canjear (guardar puntos para después)</option>
-                {eligibleRewards.map((rw) => (
-                  <option key={rw.id} value={rw.id} disabled={!rw.applicable}>
-                    {rw.name} (-{rw.pointsCost} pts
-                    {rw.applicable
-                      ? ` · ahorra ${fmtARS(rw.discountAmount)}`
-                      : ` · ${rw.reason || 'no aplica al carrito'}`}
-                    )
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => onSelectRewardId(v || null)}
+                searchable={eligibleRewards.length > 5}
+                options={[
+                  { value: '', label: 'No canjear (guardar puntos para después)' },
+                  ...eligibleRewards.map((rw) => ({
+                    value: rw.id,
+                    label: `${rw.name} (-${rw.pointsCost} pts${
+                      rw.applicable
+                        ? ` · ahorra ${fmtARS(rw.discountAmount)}`
+                        : ` · ${rw.reason || 'no aplica al carrito'}`
+                    })`,
+                    disabled: !rw.applicable,
+                  })),
+                ]}
+                buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg !bg-navy !border-emerald-500/35"
+              />
             </div>
           )}
         </div>

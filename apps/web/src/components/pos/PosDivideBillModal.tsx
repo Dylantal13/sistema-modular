@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { X, Users, CheckCircle2, Loader2, HeartHandshake } from 'lucide-react';
 import type { SplitCheckoutConfirmPayload, SplitPaymentMethod } from '@/components/pos/PosSplitPaymentModal';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface Props {
   open: boolean;
@@ -145,18 +146,16 @@ export default function PosDivideBillModal({
                   <p className="text-xs font-bold text-ivory">Persona {s.index + 1}</p>
                   <p className="text-xs font-extrabold text-gold tabular-nums">{fmtARS(s.amount)}</p>
                 </div>
-                <select
+                <CustomSelect
                   value={s.method}
-                  onChange={(e) => {
-                    const nextM = e.target.value as SplitPaymentMethod;
+                  onChange={(v) => {
+                    const nextM = v as SplitPaymentMethod;
                     setMethods((prev) => prev.map((m, i) => (i === s.index ? nextM : m)));
                   }}
-                  className="bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none focus:border-gold/50"
-                >
-                  {PERSON_METHODS.map((opt) => (
-                    <option key={opt.key} value={opt.key}>{opt.label}</option>
-                  ))}
-                </select>
+                  options={PERSON_METHODS.map((opt) => ({ value: opt.key, label: opt.label }))}
+                  className="w-40 shrink-0"
+                  buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !bg-navy !border-ivory/15"
+                />
               </div>
             ))}
           </div>
