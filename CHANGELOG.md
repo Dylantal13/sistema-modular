@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `fix(plan-catalog-has-routes)` (20:22) — Incluir `hasRoutes` en `PLAN_CATALOG` (`PRO: true`) y destrabar `FLUJO-08` en CI
+- **Bug real detectado por `FLUJO-08` (`apps/api/src/lib/plan-catalog.ts`):** `PLAN_CATALOG.PRO.features` no incluía `hasRoutes: true`, provocando que cuentas/demos creadas desde `PLAN_CATALOG.PRO` recibieran `403 Módulo no disponible en tu plan` al acceder a `/api/routes`. Agregado `hasRoutes` a `PlanTierDefinition`, `BASIC`/`PLUS` (`false`) y `PRO` (`true`).
+- **Archivos:** `apps/api/src/lib/plan-catalog.ts`, `CHANGELOG.md`.
+
 ### `fix(api-logger-pino-http-ci)` (18:59) — Reemplazar `pino-http` por middleware HTTP directo sobre `pino` y destrabar CI (`integration.e2e.test`)
 - **Causa raíz del fallo en CI (`apps/api/src/lib/logger.ts`):** `pino-http` fallaba en runtime con `TypeError: logger[stringifySym] is not a function` por incompatibilidad de símbolos internos con `pino@10` al procesar `customProps` en `res.on('finish')`, disparando `uncaughtException` y terminando el proceso de `integration.e2e.test.js` con `exitCode: 1`.
 - **Fix aplicado (`apps/api/src/lib/logger.ts`, `apps/api/src/index.ts`):** reemplazado `pino-http` por un middleware Express liviano directo sobre `pino` (mismos campos estructurados `requestId`, `tenantId`, `userId`, `role`, método, URL, `statusCode` y `durationMs`, omitiendo `/health`) y agregado `console.error` visible en `NODE_ENV === 'test'` dentro de `uncaughtException`/`unhandledRejection` para que CI nunca oculte trazas de error.

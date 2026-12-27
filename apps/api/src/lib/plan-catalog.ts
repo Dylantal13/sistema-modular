@@ -36,6 +36,7 @@ export interface PlanTierDefinition {
     hasTables: boolean;
     hasHR: boolean;
     hasFranchise: boolean;
+    hasRoutes: boolean;
   };
 }
 
@@ -74,6 +75,7 @@ export const PLAN_CATALOG: Record<PlanTierKey, PlanTierDefinition> = {
       hasWhatsapp: false,
       hasPaymentGateway: false,
       hasEcommerce: false,
+      hasRoutes: false,
     },
   },
   PLUS: {
@@ -110,6 +112,7 @@ export const PLAN_CATALOG: Record<PlanTierKey, PlanTierDefinition> = {
       hasWhatsapp: false,
       hasPaymentGateway: false,
       hasEcommerce: false,
+      hasRoutes: false,
     },
   },
   PRO: {
@@ -146,6 +149,7 @@ export const PLAN_CATALOG: Record<PlanTierKey, PlanTierDefinition> = {
       hasWhatsapp: true,
       hasPaymentGateway: true,
       hasEcommerce: true,
+      hasRoutes: true,
     },
   },
 };
