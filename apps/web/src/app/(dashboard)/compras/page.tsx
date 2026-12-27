@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   ShoppingBag, Plus, ChevronDown, ChevronUp, X, Check,
   Trash2, Package, Camera, Truck, Calendar, Layers, FileText, Upload, Building2, Copy, RotateCw,
@@ -19,6 +19,7 @@ interface Product {
   id: string;
   name: string;
   sku: string | null;
+  barcode?: string | null;
   price: string;
   costPrice: string | null;
   unit?: string;
@@ -32,6 +33,7 @@ interface PurchaseItemDraft {
   productId?: string;
   name: string;
   sku: string;
+  barcode: string;
   categoryId: string;
   unit: BaseWeightUnit;
   quantity: string;
@@ -301,6 +303,7 @@ export default function ComprasPage() {
         productId: it.product.id,
         name: it.product.name,
         sku: it.product.sku ?? '',
+        barcode: '',
         categoryId: '',
         unit: ((it.unit || it.product.unit || 'u') as BaseWeightUnit),
         quantity: String(it.quantity),
@@ -425,7 +428,18 @@ export default function ComprasPage() {
   };
 
   const addExistingItem = (p: Product) => {
-    if (items.some((i) => !i.isNew && i.productId === p.id)) return;
+    const existingIdx = items.findIndex((i) => !i.isNew && i.productId === p.id);
+    if (existingIdx !== -1) {
+      setItems((prev) =>
+        prev.map((it, i) =>
+          i === existingIdx
+            ? { ...it, quantity: String((parseFloat(it.quantity) || 0) + 1) }
+            : it,
+        ),
+      );
+      setProductSearch('');
+      return;
+    }
     setItems((prev) => [
       ...prev,
       {
@@ -434,6 +448,7 @@ export default function ComprasPage() {
         productId: p.id,
         name: p.name,
         sku: p.sku ?? '',
+        barcode: p.barcode ?? '',
         categoryId: p.category?.id ?? '',
         unit: ((p.unit || 'u') as BaseWeightUnit),
         quantity: '1',
@@ -447,14 +462,15 @@ export default function ComprasPage() {
     setProductSearch('');
   };
 
-  const addNewProductItem = () => {
+  const addNewProductItem = (prefillBarcode = '') => {
     setItems((prev) => [
       ...prev,
       {
         key: `new_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         isNew: true,
-        name: productSearch.trim(),
+        name: prefillBarcode ? '' : productSearch.trim(),
         sku: '',
+        barcode: prefillBarcode,
         categoryId: categories[0]?.id ?? '',
         unit: 'u',
         quantity: '1',
@@ -467,6 +483,63 @@ export default function ComprasPage() {
     ]);
     setProductSearch('');
   };
+
+  const handlePurchaseBarcodeScan = (rawCode: string) => {
+    const code = rawCode.trim();
+    if (!code) return;
+    const norm = code.toLowerCase();
+    const match = products.find(
+      (p) =>
+        (p.barcode?.trim().toLowerCase() === norm) ||
+        (p.sku?.trim().toLowerCase() === norm),
+    );
+    if (match) {
+      addExistingItem(match);
+      toast.success(`+1 ${match.name} agregado a la compra`);
+    } else {
+      addNewProductItem(code);
+      toast.info(`Código "${code}" nuevo · completá nombre y costo`);
+    }
+  };
+
+  // Escáner global dentro del modal de Nueva Compra (salvo cuando el cursor está en un campo de código de barras o input)
+  const purchaseScanBufRef = useRef('');
+  const purchaseScanLastRef = useRef(0);
+  useEffect(() => {
+    if (!modal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        target?.dataset?.barcodeField === 'true' ||
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable
+      ) {
+        purchaseScanBufRef.current = '';
+        return;
+      }
+      const now = Date.now();
+      if (now - purchaseScanLastRef.current > 80) purchaseScanBufRef.current = '';
+      purchaseScanLastRef.current = now;
+      if (e.key === 'Enter') {
+        const scanned = purchaseScanBufRef.current.trim();
+        purchaseScanBufRef.current = '';
+        if (scanned.length >= 4) {
+          e.preventDefault();
+          setPurchaseTab('items');
+          handlePurchaseBarcodeScan(scanned);
+        }
+        return;
+      }
+      if (e.key.length === 1) purchaseScanBufRef.current += e.key;
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modal, products, items]);
 
   const updateItemField = <K extends keyof PurchaseItemDraft>(idx: number, field: K, val: PurchaseItemDraft[K]) =>
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, [field]: val } : it)));
@@ -563,6 +636,7 @@ export default function ComprasPage() {
                 newProduct: {
                   name: i.name.trim(),
                   sku: i.sku.trim() || undefined,
+                  barcode: i.barcode.trim() || undefined,
                   categoryId: i.categoryId || null,
                   unit: i.unit,
                   salePrice: i.salePrice.trim() !== '' ? (parseFloat(i.salePrice) || 0) : undefined,
@@ -605,7 +679,8 @@ export default function ComprasPage() {
 
   const filteredProducts = products.filter((p) =>
     (p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
-     p.sku?.toLowerCase().includes(productSearch.toLowerCase())) &&
+     (p.sku?.toLowerCase().includes(productSearch.toLowerCase()) ?? false) ||
+     (p.barcode?.toLowerCase().includes(productSearch.toLowerCase()) ?? false)) &&
     !items.some((i) => !i.isNew && i.productId === p.id)
   ).slice(0, 8);
 
@@ -1138,7 +1213,7 @@ export default function ComprasPage() {
                   <label className="text-xs font-semibold text-ivory">Productos de la compra ({items.length})</label>
                   <button
                     type="button"
-                    onClick={addNewProductItem}
+                    onClick={() => addNewProductItem()}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-semibold text-gold transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" /> Producto nuevo
@@ -1149,7 +1224,13 @@ export default function ComprasPage() {
                   <input
                     value={productSearch}
                     onChange={(e) => setProductSearch(e.target.value)}
-                    placeholder="Buscar producto existente del inventario por nombre o SKU..."
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && productSearch.trim()) {
+                        e.preventDefault();
+                        handlePurchaseBarcodeScan(productSearch);
+                      }
+                    }}
+                    placeholder="Buscar producto existente por nombre, SKU o escanear código de barras..."
                     className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/30 text-xs rounded-xl px-3.5 py-2.5 outline-none"
                   />
                   {productSearch.trim().length > 0 && (
@@ -1179,7 +1260,7 @@ export default function ComprasPage() {
                       ))}
                       <button
                         type="button"
-                        onClick={addNewProductItem}
+                        onClick={() => addNewProductItem()}
                         className="w-full flex items-center gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-gold hover:bg-gold/10 transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" /> Crear producto nuevo &ldquo;{productSearch.trim()}&rdquo;
@@ -1219,22 +1300,41 @@ export default function ComprasPage() {
 
                           <div className="flex-1 min-w-0">
                             {it.isNew ? (
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <input
-                                  value={it.name}
-                                  onChange={(e) => updateItemField(idx, 'name', e.target.value)}
-                                  placeholder="Nombre del producto nuevo *"
-                                  className="sm:col-span-2 bg-navy-light border border-gold/30 focus:border-gold text-ivory placeholder-ivory/30 text-xs font-medium rounded-lg px-2.5 py-1.5 outline-none"
-                                />
-                                <CustomSelect
-                                  value={it.categoryId}
-                                  onChange={(val) => updateItemField(idx, 'categoryId', val)}
-                                  options={[
-                                    { value: '', label: 'Sin categoría' },
-                                    ...categories.map((cat) => ({ value: cat.id, label: cat.name })),
-                                  ]}
-                                  buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg"
-                                />
+                              <div className="space-y-2">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  <input
+                                    value={it.name}
+                                    onChange={(e) => updateItemField(idx, 'name', e.target.value)}
+                                    placeholder="Nombre del producto nuevo *"
+                                    className="sm:col-span-2 bg-navy-light border border-gold/30 focus:border-gold text-ivory placeholder-ivory/30 text-xs font-medium rounded-lg px-2.5 py-1.5 outline-none"
+                                  />
+                                  <CustomSelect
+                                    value={it.categoryId}
+                                    onChange={(val) => updateItemField(idx, 'categoryId', val)}
+                                    options={[
+                                      { value: '', label: 'Sin categoría' },
+                                      ...categories.map((cat) => ({ value: cat.id, label: cat.name })),
+                                    ]}
+                                    buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg"
+                                  />
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  <input
+                                    value={it.sku}
+                                    onChange={(e) => updateItemField(idx, 'sku', e.target.value)}
+                                    placeholder="SKU interno (opc.)"
+                                    className="bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/30 text-xs rounded-lg px-2.5 py-1.5 outline-none"
+                                  />
+                                  <input
+                                    data-barcode-field="true"
+                                    value={it.barcode}
+                                    onChange={(e) => updateItemField(idx, 'barcode', e.target.value)}
+                                    onFocus={(e) => e.currentTarget.select()}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+                                    placeholder="Código de barras EAN-13 (escaneá para cargar/sobreescribir)"
+                                    className="bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/30 text-xs font-mono rounded-lg px-2.5 py-1.5 outline-none"
+                                  />
+                                </div>
                               </div>
                             ) : (
                               <div className="flex items-center gap-2 flex-wrap">

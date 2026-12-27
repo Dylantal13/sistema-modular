@@ -747,6 +747,89 @@ export default function InventoryPage() {
     }
   };
 
+  // Escáner global de código de barras en Inventario:
+  // - Si NO estás en un campo de texto/código de barras y escaneás, te lleva directo al producto (o abre Nuevo producto con el código cargado).
+  // - Si estás parado dentro del campo "Código de barras", el lector sobreescribe ese campo normalmente.
+  const invScanBufRef = useRef('');
+  const invScanLastRef = useRef(0);
+  useEffect(() => {
+    const onInvScanKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        target?.dataset?.barcodeField === 'true' ||
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable
+      ) {
+        invScanBufRef.current = '';
+        return;
+      }
+
+      const now = Date.now();
+      if (now - invScanLastRef.current > 80) {
+        invScanBufRef.current = '';
+      }
+      invScanLastRef.current = now;
+
+      if (e.key === 'Enter') {
+        const scanned = invScanBufRef.current.trim();
+        invScanBufRef.current = '';
+        if (scanned.length >= 4) {
+          e.preventDefault();
+          const norm = scanned.toLowerCase();
+          const localMatch = products.find(
+            (p) =>
+              (p.barcode?.trim().toLowerCase() === norm) ||
+              (p.sku?.trim().toLowerCase() === norm),
+          );
+          if (localMatch) {
+            if (localMatch.tenantId && tenant?.id && localMatch.tenantId !== tenant.id) {
+              toast.info(`"${localMatch.name}" pertenece a ${localMatch.tenant?.name || 'otra tienda'} (solo lectura)`);
+              return;
+            }
+            openEdit(localMatch);
+            toast.success(`Producto encontrado: ${localMatch.name}`);
+            return;
+          }
+          // Si no estaba en la página actual, consultar en el servidor
+          api
+            .get<ProductsResponse | Product[]>('/products', { params: { search: scanned, limit: 10, onlyOwn: 'true' } })
+            .then(({ data }) => {
+              const rows = Array.isArray(data) ? data : (data?.data ?? []);
+              const exact = rows.find(
+                (p) =>
+                  (p.barcode?.trim().toLowerCase() === norm) ||
+                  (p.sku?.trim().toLowerCase() === norm),
+              );
+              if (exact) {
+                openEdit(exact);
+                toast.success(`Producto encontrado: ${exact.name}`);
+              } else {
+                openCreate();
+                setForm((prev) => ({ ...prev, barcode: scanned }));
+                toast.info(`Código "${scanned}" no encontrado · podés darlo de alta ahora`);
+              }
+            })
+            .catch(() => {
+              openCreate();
+              setForm((prev) => ({ ...prev, barcode: scanned }));
+            });
+        }
+        return;
+      }
+
+      if (e.key.length === 1) {
+        invScanBufRef.current += e.key;
+      }
+    };
+    window.addEventListener('keydown', onInvScanKeyDown);
+    return () => window.removeEventListener('keydown', onInvScanKeyDown);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, tenant?.id]);
+
   const handleSave = async () => {
     const effectiveInternal = isGastroSuppliesOnly ? true : form.isInternalSupply;
     const hasPrice = form.price.trim() !== '' && Number.isFinite(parseFloat(form.price));

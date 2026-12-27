@@ -44,6 +44,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `feat(barcode-purchases-inventory-smart-scan)` (02:39) — Campo Código de barras en Compras y escaneo global inteligente en Inventario y Compras (con sobreescritura directa en el campo)
+- **Compras (`compras/page.tsx`):** agregados campos **SKU** y **Código de barras** en *Producto nuevo* dentro de una orden de compra (`newProduct.barcode`), búsqueda por código de barras en el selector de productos y escaneo global dentro del modal (si el producto ya existe suma `+1` a la orden; si es nuevo crea la línea con el código precargado).
+- **Inventario (`inventory/page.tsx`, `ProductFormModal.tsx`):** agregado listener global de código de barras en Inventario que abre directamente el producto escaneado para editarlo (o abre *Nuevo producto* con el código precargado si no existe).
+- **Sobreescritura segura en campos de código de barras:** los inputs de `Código de barras` (en Inventario y Compras) llevan `data-barcode-field="true"`, seleccionan su contenido al hacer foco y bloquean `Enter`, permitiendo escanear adentro del campo para sobreescribir el código sin disparar navegación ni enviar el formulario.
+- **Archivos:** `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(pos-global-barcode-scanner)` (02:27) — Lector de códigos de barras profesional en POS (escucha global, `barcode`/variantes y feedback sonoro)
 - **Escucha global sin foco (`pos/page.tsx`):** el POS detecta ráfagas rápidas de pistolas lectoras USB/Bluetooth (< 80 ms entre teclas + `Enter`) aunque el cursor no esté en el buscador, sumando `+1` unidad si el producto ya está en el carrito o agregando la nueva línea al instante.
 - **Búsqueda completa por `barcode`, `variant.barcode`, `sku` y balanza EAN-13:** agregado `barcode` a `Product`, al filtro del buscador y al procesador unificado `handleBarcodeScan` (si el código corresponde a una variante, la agrega directo sin abrir el selector).

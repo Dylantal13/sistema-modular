@@ -390,9 +390,14 @@ export default function ProductFormModal({
                       <div>
                         <label className="block text-[11px] font-medium text-ivory/55 mb-1">Código de barras <span className="text-ivory/30">(opc.)</span></label>
                         <input
+                          data-barcode-field="true"
                           value={form.barcode}
                           onChange={(e) => setForm((f) => ({ ...f, barcode: e.target.value }))}
-                          placeholder="EAN-13 / UPC"
+                          onFocus={(e) => e.currentTarget.select()}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.preventDefault();
+                          }}
+                          placeholder="EAN-13 / UPC (escaneá para sobreescribir)"
                           className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-xs font-mono rounded-xl px-3 py-1.5 outline-none transition-colors"
                         />
                       </div>
