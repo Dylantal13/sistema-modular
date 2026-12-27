@@ -335,7 +335,7 @@ export default function RutasPage() {
       setClients(Array.isArray(cRes.data?.clients) ? cRes.data.clients : []);
       setPendingOrders(Array.isArray(oRes.data) ? oRes.data : []);
       setProducts(Array.isArray(prRes.data) ? prRes.data : []);
-      setSelectedId((prev) => (prev && list.some((r) => r.id === prev) ? prev : (list[0]?.id ?? null)));
+      setSelectedId((prev) => (prev && list.some((r) => r.id === prev) ? prev : null));
     } catch {
       toast.error('No se pudieron cargar las rutas');
     } finally {

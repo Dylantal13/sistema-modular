@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import * as XLSX from 'xlsx';
+import { exportSheetsToExcel } from '@/lib/excel-io';
 import {
   Calculator, Download, Loader2, RefreshCw, Save, Plus, Trash2,
   AlertTriangle, CheckCircle2, Landmark, TrendingUp, SlidersHorizontal,
@@ -213,7 +213,7 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
     setNewTax({ name: '', ratePercent: '0.8', base: 'GROSS' });
   };
 
-  const exportIvaBook = (kind: 'sales' | 'purchases') => {
+  const exportIvaBook = async (kind: 'sales' | 'purchases') => {
     if (!summary) return;
     if (kind === 'sales') {
       const rows = summary.books.sales.map((r) => ({
@@ -228,10 +228,7 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
         Total: r.total,
       }));
       if (rows.length === 0) { toast.info('No hay ventas en el período seleccionado'); return; }
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Libro IVA Ventas');
-      XLSX.writeFile(wb, `libro-iva-ventas_${from}_a_${to}.xlsx`);
+      await exportSheetsToExcel([{ name: 'Libro IVA Ventas', rows }], `libro-iva-ventas_${from}_a_${to}.xlsx`);
       toast.success('Libro IVA Ventas exportado (.xlsx)');
     } else {
       const rows = summary.books.purchases.map((r) => ({
@@ -244,10 +241,7 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
         Total: r.total,
       }));
       if (rows.length === 0) { toast.info('No hay compras en el período seleccionado'); return; }
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Libro IVA Compras');
-      XLSX.writeFile(wb, `libro-iva-compras_${from}_a_${to}.xlsx`);
+      await exportSheetsToExcel([{ name: 'Libro IVA Compras', rows }], `libro-iva-compras_${from}_a_${to}.xlsx`);
       toast.success('Libro IVA Compras exportado (.xlsx)');
     }
   };

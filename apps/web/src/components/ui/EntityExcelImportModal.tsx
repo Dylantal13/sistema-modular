@@ -53,7 +53,7 @@ export default function EntityExcelImportModal({ kind, onClose, onImported }: Pr
   const [importing, setImporting] = useState(false);
 
   const handleDownloadTemplate = async () => {
-    const XLSX = await import('xlsx');
+    const { exportSheetsToExcel } = await import('@/lib/excel-io');
     const sample = isClients
       ? [
           { Nombre: 'Juan Pérez', Teléfono: '1155443322', 'DNI / CUIT': '34123456', Email: 'juan@ejemplo.com', Dirección: 'Av. Rivadavia 1234', Notas: 'Cliente habitual' },
@@ -63,10 +63,10 @@ export default function EntityExcelImportModal({ kind, onClose, onImported }: Pr
           { Nombre: 'Distribuidora Central', CUIT: '30-71234567-8', Contacto: 'Carlos López', Teléfono: '1144332211', Email: 'ventas@central.com', Dirección: 'Warnes 450, CABA', Notas: 'Cuenta corriente 30 días' },
           { Nombre: 'Textil Sur SRL', CUIT: '30-70987654-3', Contacto: 'Laura', Teléfono: '1155667788', Email: '', Dirección: '', Notas: '' },
         ];
-    const ws = XLSX.utils.json_to_sheet(sample);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, isClients ? 'Clientes' : 'Proveedores');
-    XLSX.writeFile(wb, isClients ? 'plantilla-clientes.xlsx' : 'plantilla-proveedores.xlsx');
+    await exportSheetsToExcel(
+      [{ name: isClients ? 'Clientes' : 'Proveedores', rows: sample }],
+      isClients ? 'plantilla-clientes.xlsx' : 'plantilla-proveedores.xlsx',
+    );
   };
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -74,11 +74,9 @@ export default function EntityExcelImportModal({ kind, onClose, onImported }: Pr
     e.target.value = '';
     if (!file) return;
     try {
-      const XLSX = await import('xlsx');
+      const { readSpreadsheetObjects } = await import('@/lib/excel-io');
       const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
-      const sheet = wb.Sheets[wb.SheetNames[0]];
-      const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+      const json = await readSpreadsheetObjects(buf);
       const parsed = json
         .map((r) => mapRow(kind, r))
         .filter((r): r is NonNullable<typeof r> => Boolean(r));

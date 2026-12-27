@@ -41,8 +41,7 @@ export default function TenantBackupCard() {
     try {
       const backup = await fetchBackup();
       if (!backup) return;
-      const XLSX = await import('xlsx');
-      const wb = XLSX.utils.book_new();
+      const { exportSheetsToExcel } = await import('@/lib/excel-io');
 
       const sheets: Array<[string, Array<Record<string, unknown>>]> = [
         ['Productos', backup.data.products],
@@ -57,21 +56,19 @@ export default function TenantBackupCard() {
         ['Turnos', backup.data.appointments],
       ];
 
-      let added = 0;
-      for (const [sheetName, rows] of sheets) {
-        if (!rows || rows.length === 0) continue;
-        const ws = XLSX.utils.json_to_sheet(rows);
-        XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
-        added++;
-      }
+      const exportList = sheets
+        .filter(([, rows]) => rows && rows.length > 0)
+        .map(([name, rows]) => ({ name, rows }));
 
-      if (added === 0) {
-        const ws = XLSX.utils.json_to_sheet([{ Comercio: backup.tenant.name, Exportado: backup.exportedAt }]);
-        XLSX.utils.book_append_sheet(wb, ws, 'Resumen');
+      if (exportList.length === 0) {
+        exportList.push({
+          name: 'Resumen',
+          rows: [{ Comercio: backup.tenant.name, Exportado: backup.exportedAt }],
+        });
       }
 
       const dateTag = new Date().toISOString().slice(0, 10);
-      XLSX.writeFile(wb, `respaldo-${backup.tenant.slug}-${dateTag}.xlsx`);
+      await exportSheetsToExcel(exportList, `respaldo-${backup.tenant.slug}-${dateTag}.xlsx`);
       toast.success('Respaldo completo en Excel descargado');
     } catch {
       toast.error('No se pudo armar el archivo Excel');

@@ -80,15 +80,12 @@ export default function IvaDigitalExportModal({ onClose }: Props) {
       return;
     }
     try {
-      const XLSX = await import('xlsx');
-      const wb = XLSX.utils.book_new();
-      const wsCbte = XLSX.utils.json_to_sheet(data.excelRows);
-      XLSX.utils.book_append_sheet(wb, wsCbte, 'Comprobantes');
+      const { exportSheetsToExcel } = await import('@/lib/excel-io');
+      const sheets = [{ name: 'Comprobantes', rows: data.excelRows }];
       if (data.alicuotasRows.length > 0) {
-        const wsAli = XLSX.utils.json_to_sheet(data.alicuotasRows);
-        XLSX.utils.book_append_sheet(wb, wsAli, 'Alicuotas');
+        sheets.push({ name: 'Alicuotas', rows: data.alicuotasRows });
       }
-      XLSX.writeFile(wb, `Libro_IVA_${bookType}_${month}.xlsx`);
+      await exportSheetsToExcel(sheets, `Libro_IVA_${bookType}_${month}.xlsx`);
       toast.success(`Excel generado (${data.count} comprobantes)`);
     } catch {
       toast.error('No se pudo generar el archivo Excel');

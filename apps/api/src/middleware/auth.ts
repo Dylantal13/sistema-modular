@@ -4,7 +4,7 @@ import { prisma } from '../lib/prisma';
 
 export interface JwtPayload {
   userId: string;
-  tenantId?: string;
+  tenantId: string;
   homeTenantId?: string;
   role?: string;
   franchiseId?: string;

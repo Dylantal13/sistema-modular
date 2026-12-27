@@ -970,9 +970,9 @@ export default function InventoryPage() {
   const handleDownloadCostSheet = async () => {
     setExportingCosts(true);
     try {
-      const [{ data: allProducts }, XLSX] = await Promise.all([
+      const [{ data: allProducts }, { exportSheetsToExcel }] = await Promise.all([
         api.get<Product[]>('/products'),
-        import('xlsx'),
+        import('@/lib/excel-io'),
       ]);
       const list = Array.isArray(allProducts) ? allProducts : [];
       if (list.length === 0) {
@@ -1037,16 +1037,15 @@ export default function InventoryPage() {
         'Valorización a venta ($)': Math.round(totalValSale * 100) / 100,
       });
 
-      const ws = XLSX.utils.json_to_sheet(rows);
-      ws['!cols'] = [
-        { wch: 30 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 20 },
-        { wch: 14 }, { wch: 8 },  { wch: 10 }, { wch: 12 }, { wch: 16 },
-        { wch: 16 }, { wch: 18 }, { wch: 12 }, { wch: 22 }, { wch: 22 },
-      ];
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Planilla de Costos');
       const today = new Date().toISOString().slice(0, 10);
-      XLSX.writeFile(wb, `planilla-costos-${today}.xlsx`);
+      await exportSheetsToExcel(
+        [{
+          name: 'Planilla de Costos',
+          rows,
+          colWidths: [30, 14, 16, 18, 20, 14, 8, 10, 12, 16, 16, 18, 12, 22, 22],
+        }],
+        `planilla-costos-${today}.xlsx`,
+      );
       toast.success(`Planilla de costos descargada (${list.length} productos)`);
     } catch {
       toast.error('No se pudo generar la planilla de costos.');
@@ -1160,10 +1159,8 @@ tr:nth-child(even) td{background:#fafafa}
     if (!file) return;
     setImporting(true); setImportResult(null);
     try {
-      const [buf, XLSX] = await Promise.all([file.arrayBuffer(), import('xlsx')]);
-      const wb     = XLSX.read(buf);
-      const ws     = wb.Sheets[wb.SheetNames[0]];
-      const rawRows = XLSX.utils.sheet_to_json<Record<string, string | number>>(ws);
+      const [buf, { readSpreadsheetObjects }] = await Promise.all([file.arrayBuffer(), import('@/lib/excel-io')]);
+      const rawRows = await readSpreadsheetObjects(buf);
       const colMap: Record<string, string> = {
         'SKU': 'sku', 'Nombre': 'name', 'Descripción': 'description',
         'Categoría': 'categoryName', 'Precio Venta': 'price',

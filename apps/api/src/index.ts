@@ -5,8 +5,9 @@ dotenvConfig({ path: resolve(__dirname, '../../../.env') });
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
+import { logger, httpLogger } from './lib/logger';
+import { initApiSentry, captureApiException, flushApiSentry } from './lib/sentry';
 
 import authRoutes from './routes/auth.routes';
 import productRoutes from './routes/products.routes';
@@ -70,17 +71,24 @@ import { runHourlyCurrencySync } from './lib/currency-rates';
 import { runAppointmentReminderCheck } from './services/appointment-reminder-cron';
 import { notifyCriticalError } from './services/health-alerts.service';
 
+// ── Sentry / GlitchTip opt-in (activo solo si SENTRY_DSN está definido) ─────
+initApiSentry();
+
 // ── Global error handlers (prevent silent crashes in production) ─────────────
 process.on('uncaughtException', (err) => {
-  console.error('💥 [UNCAUGHT EXCEPTION]', err);
+  logger.fatal({ err }, 'Uncaught Exception');
+  captureApiException(err, { route: 'process:uncaughtException' });
   void notifyCriticalError('process:uncaughtException', `Uncaught Exception: ${err.message}`, err.stack);
-  setTimeout(() => process.exit(1), 400).unref();
+  setTimeout(async () => {
+    await flushApiSentry(1500);
+    process.exit(1);
+  }, 400).unref();
 });
 process.on('unhandledRejection', (reason) => {
-  console.error('💥 [UNHANDLED REJECTION]', reason);
-  const msg = reason instanceof Error ? reason.message : String(reason);
-  const stack = reason instanceof Error ? reason.stack : undefined;
-  void notifyCriticalError('process:unhandledRejection', `Unhandled Rejection: ${msg}`, stack);
+  const err = reason instanceof Error ? reason : new Error(String(reason));
+  logger.error({ err }, 'Unhandled Rejection');
+  captureApiException(err, { route: 'process:unhandledRejection' });
+  void notifyCriticalError('process:unhandledRejection', `Unhandled Rejection: ${err.message}`, err.stack);
 });
 
 // ── Env validation ───────────────────────────────────────────────────────────────────────
@@ -154,7 +162,7 @@ app.use(cors({
   },
   credentials: true,
 }));
-app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+app.use(httpLogger);
 app.use(perfMonitor.middleware);
 app.use(gzipCompression);
 app.use(express.json({ limit: '6mb' }));
@@ -252,7 +260,14 @@ app.use((err: any, req: express.Request, res: express.Response, _next: express.N
     res.status(400).json({ error: 'JSON malformado en la solicitud', requestId });
     return;
   }
-  console.error(`[Unhandled Error] reqId=${requestId ?? '-'} tenant=${req.user?.tenantId ?? '-'}`, err);
+  logger.error({ err, requestId, tenantId: req.user?.tenantId, method: req.method, url: req.originalUrl }, 'Unhandled HTTP 500 error');
+  captureApiException(err, {
+    requestId,
+    tenantId: req.user?.tenantId,
+    userId: req.user?.userId,
+    route: req.originalUrl,
+    method: req.method,
+  });
   void notifyCriticalError(
     `http500:${err?.name || 'Error'}:${String(err?.message || '').slice(0, 60)}`,
     `Error 500 [${requestId ?? '-'}] (${req.method} ${req.originalUrl}): ${err?.message || 'Error interno'}`,
@@ -332,13 +347,14 @@ async function start() {
     });
 
     const shutdown = async (signal: string) => {
-      console.log(`🛑 [${signal}] Cerrando API de forma segura...`);
+      logger.info({ signal }, 'Cerrando API de forma segura...');
       for (const timer of intervals) clearInterval(timer);
       server.close(async () => {
         try {
+          await flushApiSentry(1500);
           await prisma.$disconnect();
         } catch (err) {
-          console.error('[Shutdown] Error desconectando Prisma:', err);
+          logger.error({ err }, 'Error desconectando Prisma en shutdown');
         }
         process.exit(0);
       });

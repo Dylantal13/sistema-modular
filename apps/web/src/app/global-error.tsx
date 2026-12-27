@@ -1,11 +1,18 @@
 'use client';
 
+import { useEffect } from 'react';
+import { captureWebException } from '@/lib/sentry';
+
 export default function GlobalError({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    captureWebException(error, { boundary: 'GlobalError', digest: error?.digest });
+  }, [error]);
   return (
     <html lang="es">
       <body style={{ background: '#0a0d14', color: '#f8fafc', fontFamily: 'sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', padding: 24 }}>

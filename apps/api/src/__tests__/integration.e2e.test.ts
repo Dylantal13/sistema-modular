@@ -700,3 +700,139 @@ test('SEC-IDOR: Cuentas Corrientes bloquea creación y cargos cross-tenant', asy
   const leaked = await prisma.creditAccount.findUnique({ where: { clientId: clientB.id } });
   assert.equal(leaked, null);
 });
+
+test('FLUJO-06: Pagos mixtos (SalePayment CASH + CREDIT_ACCOUNT) + saldo en Cuenta Corriente', async () => {
+  const clientA = await prisma.client.create({
+    data: { tenantId: ctx.tenantAId, name: 'Cliente Cta Cte E2E', phone: '1122334455' },
+  });
+  const accRes = await req('POST', '/api/credit-accounts', {
+    token: ctx.adminAToken,
+    body: { clientId: clientA.id, limit: 50000 },
+  });
+  assert.equal(accRes.status, 201, `Crear cta cte falló: ${JSON.stringify(accRes.data)}`);
+
+  // Reponer 2 unidades de stock para la venta mixta
+  await prisma.product.update({ where: { id: ctx.productAId }, data: { stock: 5 } });
+
+  const mixedSale = await req('POST', '/api/sales', {
+    token: ctx.adminAToken,
+    body: {
+      clientId: clientA.id,
+      paymentMethod: 'CASH',
+      payments: [
+        { method: 'CASH', amount: 400 },
+        { method: 'CREDIT_ACCOUNT', amount: 600 },
+      ],
+      items: [{ productId: ctx.productAId, quantity: 1 }],
+    },
+  });
+  assert.equal(mixedSale.status, 201, `Venta mixta falló: ${JSON.stringify(mixedSale.data)}`);
+  assert.equal(Number(mixedSale.data.total), 1000);
+
+  const payments = await prisma.salePayment.findMany({ where: { saleId: mixedSale.data.id } });
+  assert.equal(payments.length, 2);
+
+  const accAfter = await prisma.creditAccount.findUnique({ where: { clientId: clientA.id } });
+  assert.equal(Number(accAfter?.balance), 600);
+});
+
+test('FLUJO-07: Compras con lotes + descuento automático FEFO (vence primero, sale primero)', async () => {
+  const supplier = await prisma.supplier.create({
+    data: { tenantId: ctx.tenantAId, name: 'Distribuidora FEFO E2E' },
+  });
+  const prodFefo = await prisma.product.create({
+    data: {
+      tenantId: ctx.tenantAId,
+      name: 'Leche Entera FEFO',
+      sku: 'FEFO-001',
+      price: 1500,
+      costPrice: 900,
+      stock: 0,
+      isActive: true,
+    },
+  });
+
+  const soonDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const laterDate = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  // Primero ingresa el lote que vence MÁS TARDE (qty 5)
+  const pLater = await req('POST', '/api/purchases', {
+    token: ctx.adminAToken,
+    body: {
+      supplierId: supplier.id,
+      items: [{ productId: prodFefo.id, quantity: 5, unitCost: 900, lotNumber: 'LOTE-LARGO', expiryDate: laterDate }],
+    },
+  });
+  assert.equal(pLater.status, 201, `Compra lote largo falló: ${JSON.stringify(pLater.data)}`);
+
+  // Luego ingresa el lote que vence PRONTO (qty 2)
+  const pSoon = await req('POST', '/api/purchases', {
+    token: ctx.adminAToken,
+    body: {
+      supplierId: supplier.id,
+      items: [{ productId: prodFefo.id, quantity: 2, unitCost: 950, lotNumber: 'LOTE-CORTO', expiryDate: soonDate }],
+    },
+  });
+  assert.equal(pSoon.status, 201, `Compra lote corto falló: ${JSON.stringify(pSoon.data)}`);
+
+  // Venta de 3 unidades -> debe agotar LOTE-CORTO (2 -> 0) y descontar 1 de LOTE-LARGO (5 -> 4)
+  const fefoSale = await req('POST', '/api/sales', {
+    token: ctx.adminAToken,
+    body: {
+      paymentMethod: 'CASH',
+      items: [{ productId: prodFefo.id, quantity: 3 }],
+    },
+  });
+  assert.equal(fefoSale.status, 201, `Venta FEFO falló: ${JSON.stringify(fefoSale.data)}`);
+
+  const lots = await prisma.purchaseItem.findMany({
+    where: { productId: prodFefo.id },
+    orderBy: { expiryDate: 'asc' },
+  });
+  assert.equal(lots.length, 2);
+  assert.equal(lots[0].lotNumber, 'LOTE-CORTO');
+  assert.equal(Number(lots[0].remainingQuantity), 0);
+  assert.equal(lots[1].lotNumber, 'LOTE-LARGO');
+  assert.equal(Number(lots[1].remainingQuantity), 4);
+});
+
+test('FLUJO-08: Lista de Precios sobre Costo (baseSource: COST) + Rutas de Reparto', async () => {
+  const plRes = await req('POST', '/api/price-lists', {
+    token: ctx.adminAToken,
+    body: {
+      name: 'Mayorista sobre Costo',
+      type: 'PERCENTAGE',
+      adjustmentPct: 35,
+      baseSource: 'COST',
+    },
+  });
+  assert.equal(plRes.status, 201, `Crear lista de precios falló: ${JSON.stringify(plRes.data)}`);
+  assert.equal(plRes.data.baseSource, 'COST');
+
+  const routeRes = await req('POST', '/api/routes', {
+    token: ctx.adminAToken,
+    body: {
+      name: 'Reparto Zona Norte E2E',
+      priceListId: plRes.data.id,
+      priceListName: plRes.data.name,
+      stops: [
+        {
+          stopType: 'DELIVERY',
+          label: 'Kiosco Central',
+          address: 'Av. Santa Fe 2100, CABA',
+          amountToCollect: 4500,
+        },
+      ],
+    },
+  });
+  assert.equal(routeRes.status, 201, `Crear ruta falló: ${JSON.stringify(routeRes.data)}`);
+  assert.equal(routeRes.data.stops.length, 1);
+
+  const stopId = routeRes.data.stops[0].id as string;
+  const completeRes = await req('PATCH', `/api/routes/${routeRes.data.id}/stops/${stopId}`, {
+    token: ctx.adminAToken,
+    body: { status: 'COMPLETED' },
+  });
+  assert.equal(completeRes.status, 200, `Completar parada falló: ${JSON.stringify(completeRes.data)}`);
+  assert.equal(completeRes.data.status, 'COMPLETED');
+});

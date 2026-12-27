@@ -12,10 +12,12 @@ import { PwaProvider } from '@/context/PwaContext';
 import { IosInstallGuideModal } from '@/components/pwa/PwaInstallButton';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import { installOfflineToastGuard } from '@/lib/offline-toast-guard';
+import { initWebSentry } from '@/lib/sentry';
 
 export default function Providers({ children }: { children: ReactNode }) {
   useEffect(() => {
     installOfflineToastGuard();
+    initWebSentry();
   }, []);
   const [queryClient] = useState(
     () =>

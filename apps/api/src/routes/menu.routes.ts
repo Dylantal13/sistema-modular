@@ -942,6 +942,9 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
     if (body.paymentMethod === 'MERCADOPAGO' && tenant.mpAccessTokenEnc && total > 0) {
       try {
         const creds = await getValidTenantMpCredentials(tenant.id);
+        if (!creds) {
+          throw new Error('Credenciales de Mercado Pago no disponibles o desconectadas');
+        }
         const externalReference = `online-order:${order.id}`;
         const qr = await createMpDynamicQrOrder({
           accessToken: creds.accessToken,

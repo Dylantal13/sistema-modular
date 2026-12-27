@@ -347,7 +347,7 @@ router.post('/credit-note/:documentId', async (req: Request, res: Response) => {
       associatedVoucher: {
         tipo:   cbteTypeForInvoice(origDoc.docType as AfipInvoiceType),
         ptoVta: config?.puntoVenta ?? 1,
-        nro:    origDoc.invoiceNumber,
+        nro:    origDoc.invoiceNumber ?? 0,
       },
       config,
       ivaBreakdown,

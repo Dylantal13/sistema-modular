@@ -273,7 +273,7 @@ export default function ExportPriceListsModal({
     }
     setExporting(true);
     try {
-      const XLSX = await import('xlsx');
+      const { exportSheetsToExcel } = await import('@/lib/excel-io');
       const data = rows.map((r) => {
         const obj: Record<string, string | number> = {
           Producto: r.product.name,
@@ -297,16 +297,14 @@ export default function ExportPriceListsModal({
         return obj;
       });
 
-      const ws = XLSX.utils.json_to_sheet(data);
-      const baseCols = clientMode
-        ? [{ wch: 32 }, { wch: 14 }, { wch: 18 }, { wch: 9 }]
-        : [{ wch: 32 }, { wch: 14 }, { wch: 18 }, { wch: 9 }, { wch: 10 }, { wch: 14 }, { wch: 16 }];
-      ws['!cols'] = [...baseCols, ...columns.map(() => ({ wch: 18 }))];
-
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Listas de Precios');
+      const baseWidths = clientMode
+        ? [32, 14, 18, 9]
+        : [32, 14, 18, 9, 10, 14, 16];
       const today = new Date().toISOString().slice(0, 10);
-      XLSX.writeFile(wb, `listas-de-precios-${today}.xlsx`);
+      await exportSheetsToExcel(
+        [{ name: 'Listas de Precios', rows: data, colWidths: [...baseWidths, ...columns.map(() => 18)] }],
+        `listas-de-precios-${today}.xlsx`,
+      );
       toast.success(`Excel descargado (${rows.length} productos · ${columns.length} listas)`);
     } catch {
       toast.error('No se pudo generar el archivo Excel.');

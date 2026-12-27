@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { captureWebException } from '@/lib/sentry';
 
 export default function DashboardError({
   error,
@@ -12,6 +13,7 @@ export default function DashboardError({
 }) {
   useEffect(() => {
     console.error('[DashboardError]', error);
+    captureWebException(error, { boundary: 'DashboardError', digest: error?.digest });
   }, [error]);
 
   return (

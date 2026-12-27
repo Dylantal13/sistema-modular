@@ -34,6 +34,11 @@ export async function tenantGuard(req: Request, res: Response, next: NextFunctio
     return;
   }
 
+  if (!req.user.tenantId) {
+    res.status(401).json({ error: 'Token sin tenant asociado' });
+    return;
+  }
+
   // Si el body incluye un tenantId explícito, debe coincidir con el del JWT
   if (req.body?.tenantId && req.body.tenantId !== req.user.tenantId) {
     res.status(403).json({ error: 'Acceso denegado: tenant incorrecto' });

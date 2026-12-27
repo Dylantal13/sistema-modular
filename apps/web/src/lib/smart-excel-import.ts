@@ -374,23 +374,11 @@ function parseSingleColumnLine(line: string): { name: string; price: number } | 
 }
 
 export async function parseWorkbookSheets(buffer: ArrayBuffer, mode: ImportMode): Promise<ParsedSheetData[]> {
-  const XLSX = await import('xlsx');
-  const wb = XLSX.read(buffer, { type: 'array' });
+  const { readSpreadsheetMatrices } = await import('@/lib/excel-io');
+  const sheets = await readSpreadsheetMatrices(buffer);
   const results: ParsedSheetData[] = [];
 
-  for (const sheetName of wb.SheetNames) {
-    const ws = wb.Sheets[sheetName];
-    const matrix = XLSX.utils.sheet_to_json<unknown[]>(ws, {
-      header: 1,
-      blankrows: false,
-      defval: '',
-      raw: false, // preserva ceros a la izquierda (ej. "00101") y valores evaluados de fórmulas
-    });
-
-    const stringRows: string[][] = matrix
-      .map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? '').trim()) : []))
-      .filter((r) => r.some((c) => c !== ''));
-
+  for (const { sheetName, rows: stringRows } of sheets) {
     if (stringRows.length === 0) continue;
 
     const maxCols = Math.min(24, Math.max(...stringRows.map((r) => r.length), 1));
@@ -675,7 +663,7 @@ export function buildNormalizedRows(
 
 /** Genera y descarga un Excel modelo listo para completar */
 export async function downloadImportTemplate(mode: ImportMode) {
-  const XLSX = await import('xlsx');
+  const { exportSheetsToExcel } = await import('@/lib/excel-io');
   const rows =
     mode === 'MENU'
       ? [
@@ -735,8 +723,8 @@ export async function downloadImportTemplate(mode: ImportMode) {
           },
         ];
 
-  const ws = XLSX.utils.json_to_sheet(rows);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, mode === 'MENU' ? 'Carta QR' : 'Inventario');
-  XLSX.writeFile(wb, mode === 'MENU' ? 'plantilla-carta-qr.xlsx' : 'plantilla-inventario.xlsx');
+  await exportSheetsToExcel(
+    [{ name: mode === 'MENU' ? 'Carta QR' : 'Inventario', rows }],
+    mode === 'MENU' ? 'plantilla-carta-qr.xlsx' : 'plantilla-inventario.xlsx',
+  );
 }
