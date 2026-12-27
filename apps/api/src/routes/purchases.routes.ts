@@ -41,7 +41,8 @@ const purchaseSchema = z.object({
   purchaseDate:        z.string().optional(),
   notes:               z.string().optional(),
   items:               z.array(itemSchema).min(1),
-  updateCostPrice:     z.boolean().default(true),
+  updateCostPrice:              z.boolean().default(true),
+  recalculateSalePriceByMargin: z.boolean().default(false),
   extraCosts:          z.number().nonnegative().optional().default(0),
   extraCostsNotes:     z.string().trim().max(240).optional(),
   extraCostsSplitMode: z.enum(['PROPORTIONAL', 'PER_UNIT']).optional().default('PROPORTIONAL'),
@@ -113,7 +114,7 @@ router.post('/', async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const {
-      supplierId, purchaseDate, notes, items, updateCostPrice,
+      supplierId, purchaseDate, notes, items, updateCostPrice, recalculateSalePriceByMargin,
       extraCosts, extraCostsNotes, extraCostsSplitMode,
       invoiceNumber, invoiceType, invoiceFileUrl, invoiceFileName,
       netAmount, ivaAmount,
@@ -221,11 +222,17 @@ router.post('/', async (req: Request, res: Response) => {
           const prev = existingMap.get(productId);
           unit = raw.unit || prev?.unit || 'u';
           const isFractional = unit !== 'u';
+          let nextPrice: number | undefined = undefined;
+          if (recalculateSalePriceByMargin && prev && prev.costPrice && Number(prev.costPrice) > 0 && Number(prev.price) > 0) {
+            const ratio = Number(prev.price) / Number(prev.costPrice);
+            nextPrice = round2(effectiveCost * ratio);
+          }
           await tx.product.update({
             where: { id: productId },
             data: {
               stock: { increment: qty },
               ...(updateCostPrice ? { costPrice: effectiveCost } : {}),
+              ...(nextPrice !== undefined ? { price: nextPrice } : {}),
               ...(raw.unit && raw.unit !== prev?.unit ? { unit, sellByWeight: isFractional } : {}),
               ...(raw.imageUrl !== undefined && raw.imageUrl ? { imageUrl: raw.imageUrl } : {}),
               ...(!prev?.defaultSupplierId ? { defaultSupplierId: supplierId } : {}),

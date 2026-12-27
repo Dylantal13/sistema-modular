@@ -44,6 +44,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `feat(fefo-lots-purchases-margin-default-cost-list)` (01:52) — Trazabilidad automática de lotes FEFO/FIFO (Compras→Inventario→POS), recálculo de margen en Compras y modo inteligente de Lista por defecto sobre Costo
+- **Descuento automático de lotes FEFO/FIFO (`menu-stock.ts`, `sales.routes.ts`):** al registrar una venta en el POS, `deductPurchaseLotsFefoTx` descuenta automáticamente `PurchaseItem.remainingQuantity` ordenando primero por fecha de vencimiento más próxima (FEFO) y luego por compra más antigua (FIFO), sin requerir pasos manuales del cajero y sin afectar productos sin lotes.
+- **Desglose de lotes activos en Inventario (`products.routes.ts`, `inventory/page.tsx`):** `GET /api/products` adjunta `activeLots` en 1 sola query agrupada (sin N+1). Los productos con lotes activos muestran un badge interactivo **`N lote(s)`** que abre el desglose con nº de lote, cantidad restante, vencimiento (con alerta visual si vence pronto o venció), costo real del lote y fecha de compra.
+- **Recálculo opcional de precio de venta manteniendo margen en Compras (`purchases.routes.ts`, `compras/page.tsx`):** agregado checkbox opcional *"Recalcular automáticamente el precio de venta manteniendo el margen actual"* (`recalculateSalePriceByMargin`) al cargar una compra para actualizar precios manuales cuando sube el costo del proveedor.
+- **Modo inteligente de Lista por defecto sobre Costo (`ProductFormModal.tsx`):** si el comercio tiene una Lista de Precios marcada *Por defecto* con base `Sobre Costo`, el modal de producto muestra el precio calculado en vivo e indica que basta con cargar el Costo (dejando Precio de venta como ajuste manual opcional).
+- **Archivos:** `apps/api/src/lib/menu-stock.ts`, `apps/api/src/routes/sales.routes.ts`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/purchases.routes.ts`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `CHANGELOG.md`.
+
 ### `perf(site-optimization-cost-margin-price-lists-web)` (00:15) — Optimización integral de rendimiento (Frontend + API), orden Costo→Margen→Precio, Listas sobre Costo/Precio y Lista de Precios para Tienda Online
 - **Optimización Frontend (`smart-excel-import.ts`, `SmartExcelImportModal.tsx`, `ScreenshotsShowcase.tsx`, `DashboardShell.tsx`, `app/page.tsx`, `pos/page.tsx`):**
   - Lazy-load dinámico de `xlsx` on-click (**-280 KB** del bundle inicial de Inventario/Carta).

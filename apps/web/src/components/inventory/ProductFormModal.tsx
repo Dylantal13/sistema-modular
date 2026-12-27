@@ -786,6 +786,28 @@ export default function ProductFormModal({
                   )}
                 </div>
 
+                {/* Aviso inteligente si el comercio tiene una Lista de Precios por defecto sobre Costo */}
+                {(() => {
+                  const defaultCostList = itemMode !== 'INTERNAL'
+                    ? priceLists.find((pl) => pl.isDefault && (pl as { baseSource?: string }).baseSource === 'COST')
+                    : undefined;
+                  if (!defaultCostList) return null;
+                  const pct = Number(defaultCostList.adjustmentPct || 0);
+                  const previewVal = hasCost ? Math.round(costNum * (1 + pct / 100) * 100) / 100 : null;
+                  return (
+                    <div className="px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-400/30 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="text-sky-200">
+                        Lista por defecto sobre costo: <strong>{defaultCostList.name}</strong> ({pct >= 0 ? `+${pct}%` : `${pct}%`}) — podés cargar solo Costo y dejar Precio de venta vacío.
+                      </span>
+                      {previewVal !== null && (
+                        <span className="font-bold text-gold tabular-nums shrink-0">
+                          Auto: {fmt(previewVal)}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Impuestos + Proveedor habitual */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                   {isRI && (

@@ -75,6 +75,15 @@ interface Product {
   tenant?: { id: string; name: string; branchCode?: string | null; isHeadquarters?: boolean } | null;
   networkTotalStock?: number;
   networkBreakdown?: Array<{ productId: string; tenantId: string; tenantName: string; stock: number }>;
+  activeLots?: Array<{
+    id: string;
+    lotNumber: string | null;
+    expiryDate: string | null;
+    remainingQuantity: number;
+    effectiveUnitCost: number;
+    unit: string;
+    purchaseDate: string;
+  }>;
   masterProductId?: string | null; priceLockedByHq?: boolean;
   category: Category | null;
 }
@@ -226,6 +235,7 @@ export default function InventoryPage() {
   const [suppliers,  setSuppliers]  = useState<SupplierOption[]>([]);
   const [photoPreview, setPhotoPreview] = useState<{ url: string; name: string } | null>(null);
   const [originFilter, setOriginFilter] = useState<string>('ALL');
+  const [lotsModalProduct, setLotsModalProduct] = useState<Product | null>(null);
 
   // ── Borrador automático de producto nuevo (solo local, no visible en tienda/POS) ──
   const productDraftKey = `sm_product_draft_${tenant?.id ?? 'default'}`;
@@ -1691,6 +1701,16 @@ tr:nth-child(even) td{background:#fafafa}
                             Total red: {formatStockWithUnit(p.networkTotalStock, scaleEnabled ? p.unit : 'u')}
                           </span>
                         )}
+                        {Array.isArray(p.activeLots) && p.activeLots.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setLotsModalProduct(p)}
+                            title="Ver desglose de lotes activos (descuento automático FEFO/FIFO en POS)"
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-[10px] font-bold text-amber-300 transition-colors"
+                          >
+                            {p.activeLots.length} {p.activeLots.length === 1 ? 'lote' : 'lotes'}
+                          </button>
+                        )}
                       </div>
                     )}
                   </td>
@@ -1901,6 +1921,76 @@ tr:nth-child(even) td{background:#fafafa}
                 <Download className="w-5 h-5" />
                 PDF
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal desglose de lotes activos (FEFO/FIFO) */}
+      {lotsModalProduct && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+          onClick={() => setLotsModalProduct(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-navy-light border border-ivory/15 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-ivory/10 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-ivory truncate">Lotes activos · {lotsModalProduct.name}</h3>
+                <p className="text-[11px] text-ivory/50 mt-0.5">
+                  En el POS se descuentan automáticamente por vencimiento más próximo (FEFO) o compra más antigua (FIFO).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLotsModalProduct(null)}
+                className="p-1.5 rounded-lg text-ivory/45 hover:text-ivory hover:bg-white/5 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 max-h-[60vh] overflow-y-auto divide-y divide-ivory/10">
+              {(lotsModalProduct.activeLots ?? []).map((lot) => {
+                const daysToExpiry = lot.expiryDate
+                  ? Math.ceil((new Date(lot.expiryDate).getTime() - Date.now()) / 86_400_000)
+                  : null;
+                const isExpired = daysToExpiry !== null && daysToExpiry <= 0;
+                const isSoon = daysToExpiry !== null && daysToExpiry > 0 && daysToExpiry <= 15;
+                return (
+                  <div key={lot.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-ivory font-mono">
+                          {lot.lotNumber || 'Sin nº de lote'}
+                        </span>
+                        {lot.expiryDate && (
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                              isExpired
+                                ? 'bg-red-500/15 border-red-500/35 text-red-300'
+                                : isSoon
+                                  ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                                  : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                            }`}
+                          >
+                            {isExpired
+                              ? `Vencido (${new Date(lot.expiryDate).toLocaleDateString('es-AR')})`
+                              : `Vence ${new Date(lot.expiryDate).toLocaleDateString('es-AR')}`}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-ivory/45 mt-0.5 tabular-nums">
+                        Compra: {new Date(lot.purchaseDate).toLocaleDateString('es-AR')} · Costo lote: {fmt(lot.effectiveUnitCost)}
+                      </p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-ivory/10 font-bold text-gold tabular-nums">
+                      {formatStockWithUnit(lot.remainingQuantity, scaleEnabled ? lot.unit : 'u')}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

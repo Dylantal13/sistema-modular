@@ -181,3 +181,72 @@ export async function restoreProductStockTx(
     }
   }
 }
+
+/**
+ * Descuenta automáticamente lotes de compra (PurchaseItem.remainingQuantity)
+ * siguiendo orden FEFO (First Expired, First Out — primero el que vence antes)
+ * y FIFO (más antiguo primero) cuando no tienen fecha de vencimiento.
+ * Si el producto no tiene lotes activos, no realiza escrituras.
+ */
+export async function deductPurchaseLotsFefoTx(
+  tx: Prisma.TransactionClient,
+  items: StockDeductItem[],
+): Promise<void> {
+  if (items.length === 0) return;
+
+  const qtyByProduct = new Map<string, number>();
+  for (const it of items) {
+    if (!it.productId || it.quantity <= 0) continue;
+    qtyByProduct.set(it.productId, (qtyByProduct.get(it.productId) ?? 0) + it.quantity);
+  }
+
+  const productIds = Array.from(qtyByProduct.keys());
+  if (productIds.length === 0) return;
+
+  const openLots = await tx.purchaseItem.findMany({
+    where: {
+      productId: { in: productIds },
+      remainingQuantity: { gt: 0 },
+      OR: [{ lotNumber: { not: null } }, { expiryDate: { not: null } }],
+    },
+    select: { id: true, productId: true, remainingQuantity: true, expiryDate: true, purchase: { select: { purchaseDate: true, createdAt: true } } },
+  });
+
+  if (openLots.length === 0) return;
+
+  // Agrupar por producto y ordenar FEFO (expiryDate asc, nulls al final) luego FIFO (purchaseDate asc)
+  const lotsByProduct = new Map<string, typeof openLots>();
+  for (const lot of openLots) {
+    const arr = lotsByProduct.get(lot.productId) ?? [];
+    arr.push(lot);
+    lotsByProduct.set(lot.productId, arr);
+  }
+
+  for (const [productId, totalQty] of qtyByProduct.entries()) {
+    const lots = lotsByProduct.get(productId);
+    if (!lots || lots.length === 0) continue;
+
+    lots.sort((a, b) => {
+      const ea = a.expiryDate ? a.expiryDate.getTime() : Number.POSITIVE_INFINITY;
+      const eb = b.expiryDate ? b.expiryDate.getTime() : Number.POSITIVE_INFINITY;
+      if (ea !== eb) return ea - eb;
+      const da = (a.purchase?.purchaseDate ?? a.purchase?.createdAt)?.getTime() ?? 0;
+      const db = (b.purchase?.purchaseDate ?? b.purchase?.createdAt)?.getTime() ?? 0;
+      return da - db;
+    });
+
+    let remaining = totalQty;
+    for (const lot of lots) {
+      if (remaining <= 0.0001) break;
+      const avail = Number(lot.remainingQuantity ?? 0);
+      if (avail <= 0) continue;
+      const take = Math.min(avail, remaining);
+      const nextRem = Math.max(0, Math.round((avail - take) * 1000) / 1000);
+      await tx.purchaseItem.update({
+        where: { id: lot.id },
+        data: { remainingQuantity: nextRem },
+      });
+      remaining = Math.round((remaining - take) * 1000) / 1000;
+    }
+  }
+}

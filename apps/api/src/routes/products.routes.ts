@@ -318,10 +318,69 @@ router.get('/', async (req: Request, res: Response) => {
       });
     };
 
+    const enrichActiveLots = async <T extends { id: string }>(rows: T[]) => {
+      if (forSale || rows.length === 0) return rows;
+      const ids = rows.map((r) => r.id);
+      const openLots = await prisma.purchaseItem.findMany({
+        where: {
+          productId: { in: ids },
+          remainingQuantity: { gt: 0 },
+          OR: [{ lotNumber: { not: null } }, { expiryDate: { not: null } }],
+        },
+        select: {
+          id: true,
+          productId: true,
+          lotNumber: true,
+          expiryDate: true,
+          remainingQuantity: true,
+          effectiveUnitCost: true,
+          unitCost: true,
+          unit: true,
+          purchase: { select: { purchaseDate: true, createdAt: true } },
+        },
+      });
+      if (openLots.length === 0) return rows;
+
+      const byProd = new Map<string, Array<{
+        id: string;
+        lotNumber: string | null;
+        expiryDate: string | null;
+        remainingQuantity: number;
+        effectiveUnitCost: number;
+        unit: string;
+        purchaseDate: string;
+      }>>();
+      for (const l of openLots) {
+        const arr = byProd.get(l.productId) ?? [];
+        arr.push({
+          id: l.id,
+          lotNumber: l.lotNumber,
+          expiryDate: l.expiryDate ? l.expiryDate.toISOString() : null,
+          remainingQuantity: Number(l.remainingQuantity ?? 0),
+          effectiveUnitCost: Number(l.effectiveUnitCost ?? l.unitCost ?? 0),
+          unit: l.unit || 'u',
+          purchaseDate: (l.purchase?.purchaseDate ?? l.purchase?.createdAt ?? new Date()).toISOString(),
+        });
+        byProd.set(l.productId, arr);
+      }
+      for (const arr of byProd.values()) {
+        arr.sort((a, b) => {
+          const ea = a.expiryDate ? new Date(a.expiryDate).getTime() : Number.POSITIVE_INFINITY;
+          const eb = b.expiryDate ? new Date(b.expiryDate).getTime() : Number.POSITIVE_INFINITY;
+          if (ea !== eb) return ea - eb;
+          return new Date(a.purchaseDate).getTime() - new Date(b.purchaseDate).getTime();
+        });
+      }
+      return rows.map((r) => ({
+        ...r,
+        activeLots: byProd.get(r.id) ?? [],
+      }));
+    };
+
     if (!limit) {
       // Legacy: return array (backward compatible for dashboard preview)
       const products = await prisma.product.findMany({ where, include: productInclude, orderBy: { [orderBy]: 'asc' } });
-      res.json(await enrichNetworkStock(products)); return;
+      res.json(await enrichActiveLots(await enrichNetworkStock(products))); return;
     }
 
     const [total, products] = await prisma.$transaction([
@@ -335,7 +394,7 @@ router.get('/', async (req: Request, res: Response) => {
       }),
     ]);
 
-    res.json({ data: await enrichNetworkStock(products), meta: { total, page, limit, pages: Math.ceil(total / limit) } });
+    res.json({ data: await enrichActiveLots(await enrichNetworkStock(products)), meta: { total, page, limit, pages: Math.ceil(total / limit) } });
   } catch (err) {
     console.error(err); res.status(500).json({ error: 'Error interno' });
   }

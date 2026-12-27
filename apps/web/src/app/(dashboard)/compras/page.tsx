@@ -117,6 +117,7 @@ export default function ComprasPage() {
   const [notes,               setNotes]               = useState('');
   const [items,               setItems]               = useState<PurchaseItemDraft[]>([]);
   const [updateCost,          setUpdateCost]          = useState(true);
+  const [recalcSalePrice,     setRecalcSalePrice]     = useState(false);
   const [extraCosts,          setExtraCosts]          = useState('');
   const [extraCostsNotes,     setExtraCostsNotes]     = useState('');
   const [extraCostsSplitMode, setExtraCostsSplitMode] = useState<'PROPORTIONAL' | 'PER_UNIT'>('PROPORTIONAL');
@@ -579,6 +580,7 @@ export default function ComprasPage() {
           expiryDate: i.expiryDate ? new Date(`${i.expiryDate}T12:00:00`).toISOString() : undefined,
         })),
         updateCostPrice: updateCost,
+        recalculateSalePriceByMargin: recalcSalePrice,
         invoiceType,
         invoiceNumber: invoiceNumber.trim() || undefined,
         invoiceFileUrl: invoiceFileUrl || null,
@@ -1406,16 +1408,27 @@ export default function ComprasPage() {
                 </div>
               </div>
 
-              {/* Checkbox actualizar costo */}
-              <label className="inline-flex items-center gap-2 text-xs text-ivory/75 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={updateCost}
-                  onChange={(e) => setUpdateCost(e.target.checked)}
-                  className="accent-gold rounded"
-                />
-                Actualizar el costo unitario en Inventario con el costo real de esta compra
-              </label>
+              {/* Checkboxes actualizar costo y margen */}
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-xs text-ivory/75 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={updateCost}
+                    onChange={(e) => setUpdateCost(e.target.checked)}
+                    className="accent-gold rounded"
+                  />
+                  Actualizar el costo unitario en Inventario con el costo real de esta compra
+                </label>
+                <label className="flex items-center gap-2 text-xs text-ivory/75 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={recalcSalePrice}
+                    onChange={(e) => setRecalcSalePrice(e.target.checked)}
+                    className="accent-gold rounded"
+                  />
+                  Recalcular automáticamente el precio de venta manteniendo el margen actual de cada producto
+                </label>
+              </div>
 
               {items.length > 0 && extraCostsNum > 0 && (
                 <div className="rounded-xl border border-ivory/10 bg-white/[0.02] p-3 space-y-1.5">

@@ -7,7 +7,7 @@ import { sanitizeTextOrNull } from '../lib/sanitize';
 import { validateIdempotencyKey } from '../lib/idempotency';
 import { realtimeBus } from '../lib/realtime';
 import { getApprovedNetworkTenantIds, publishNetworkRealtime, detectSharedInventoryNeeds } from '../lib/franchise-network';
-import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
+import { deductProductStockTx, deductPurchaseLotsFefoTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
 import { deductRecipeIngredientsTx, RecipeStockError } from '../lib/recipe-stock';
 import { applyLoyaltyForSaleTx, reverseLoyaltyForSaleTx } from '../services/loyalty.service';
 import { requirePermission } from '../lib/permissions';
@@ -437,6 +437,15 @@ router.post('/', async (req: Request, res: Response) => {
         tenantId,
         body.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
         { allowedTenantIds: networkTenantIds },
+      );
+
+      // Descuento automático de lotes de compra por FEFO/FIFO (queserías, alimentos, farmacias, etc.)
+      await deductPurchaseLotsFefoTx(
+        tx,
+        body.items.map((i) => ({
+          productId: i.productId,
+          quantity: i.weightQuantity !== undefined ? i.weightQuantity : i.quantity,
+        })),
       );
 
       // Si el comercio tiene Recetas/Escandallos activos, descontar insumos automáticamente
