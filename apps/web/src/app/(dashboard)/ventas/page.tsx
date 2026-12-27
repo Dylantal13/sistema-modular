@@ -405,7 +405,60 @@ export default function VentasPage() {
           </div>
         ) : (
           <>
-            <div className="overflow-auto flex-1">
+            {/* Vista móvil en tarjetas (0 scroll horizontal) */}
+            <div className="md:hidden divide-y divide-gold/10">
+              {filtered.map((s) => {
+                const fiscal = getFiscalBadge(s);
+                const pm = getSalePaymentBadge(s);
+                return (
+                  <div key={`mob-${s.id}`} className="p-3.5 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-ivory/70">#{s.id.slice(-8).toUpperCase()}</span>
+                          <span className="text-[11px] text-ivory/45">{fmtDate(s.createdAt)}</span>
+                        </div>
+                        {showCashier && (
+                          <p className="text-xs text-ivory/65 mt-0.5 truncate">Cajero: {s.user.name}</p>
+                        )}
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-base font-extrabold text-gold tabular-nums">{fmt(s.total)}</p>
+                        {Number(s.discount) > 0 && (
+                          <p className="text-[10px] text-red-400 tabular-nums">Desc: - {fmt(s.discount)}</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-ivory/8">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`inline-flex px-2 py-0.5 text-[11px] font-medium rounded-lg border whitespace-nowrap ${PM_COLOR[pm.key] ?? PM_COLOR.CASH}`}>
+                          {pm.label}
+                        </span>
+                        {fiscal ? (
+                          <span title={fiscal.detail} className={`inline-flex px-2 py-0.5 text-[10px] font-semibold rounded-lg border whitespace-nowrap ${fiscal.cls}`}>
+                            {fiscal.label}
+                          </span>
+                        ) : (
+                          <span className="inline-flex px-2 py-0.5 text-[10px] font-bold rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-400">
+                            Sin factura
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTicket(s)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/35 text-xs font-bold transition-all"
+                      >
+                        <Receipt className="w-3.5 h-3.5" /> Ver ticket
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Vista escritorio en tabla */}
+            <div className="hidden md:block overflow-auto flex-1">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-gold/10">

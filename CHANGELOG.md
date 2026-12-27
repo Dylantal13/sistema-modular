@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `feat(rutas-0ms-optimistic-mobile-cards-inventory-franchise-sales-expenses)` (20:54) — UI optimista 0 ms en Rutas + vistas móviles en tarjetas para Inventario, Franquicias, Ventas y Gastos
+- **Rutas sin latencia (`rutas/page.tsx`, `routes.routes.ts`):** aplicadas actualizaciones optimistas (0 ms con rollback automático si falla la red) al eliminar paradas, cambiar estado de ruta, iniciar ruta, marcar/reabrir paradas, renombrar ruta, cambiar lista de precios, editar dirección inline y eliminar ruta. En backend, `DELETE /api/routes/:id/stops/:stopId` pasó a 1 sola query atómica (`deleteMany`) y la sincronización de dirección hacia `Client` a fire-and-forget.
+- **Inventario móvil en tarjetas (`inventory/page.tsx`):** agregada vista móvil en tarjetas (`md:hidden`) con foto, nombre, badge de origen (`Propio` / tienda vinculada), SKU, categoría, precio, stock, total de red, botón de lotes y acciones (`Foto`, `Editar`, `Eliminar` / `En vivo`), manteniendo la tabla en escritorio (`hidden md:block`); barra de filtro por tienda con scroll horizontal limpio y paginación responsiva.
+- **Franquicias móvil en tarjetas (`franquicias/page.tsx`):** agregadas tarjetas móviles (`md:hidden`) para *Sucursales* (con badge `Central`/`SUC-02` sin cortes de línea y botón *Entrar a operar*) y *Liquidación de Regalías*, más KPIs compactos sin desbordes.
+- **Ventas y Gastos móviles en tarjetas (`ventas/page.tsx`, `gastos/page.tsx`):** agregadas tarjetas móviles (`md:hidden`) para evitar scroll horizontal en teléfonos en ambas pantallas operativas.
+- **Archivos:** `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/api/src/routes/routes.routes.ts`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/franquicias/page.tsx`, `apps/web/src/app/(dashboard)/ventas/page.tsx`, `apps/web/src/app/(dashboard)/gastos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(rutas-inline-rename-pricelist-end-node-mobile)` (20:35) — Renombrado inline de rutas, cambio de lista de precios en vivo, cierre `Fin del recorrido` y mejoras de responsividad móvil
 - **Renombrado inline (`rutas/page.tsx`):** doble clic en el título de la ruta en cualquier estado (o clic/toque directo cuando está desplegada) abre edición inline con guardado vía `PATCH /api/routes/:id` (`Enter` / blur) y cancelación con `Esc`.
 - **Lista de precios editable en vivo (`rutas/page.tsx`):** selector `CustomSelect` directo en la barra de controles de cada ruta para cambiar entre *Precio base* y cualquier lista de precios del comercio (más botón rápido *Ver precios* o *+ Crear lista de precios*).

@@ -391,39 +391,55 @@ export default function RutasPage() {
   );
 
   const handleStopStatusByIds = useCallback(async (routeId: string, stopId: string, status: RouteStop['status']) => {
+    const prevRoutes = routesRef.current;
+    let updatedRouteSnapshot: DeliveryRoute | null = null;
+    let targetStop: RouteStop | null = null;
+
+    // Actualización optimista 0 ms
+    setRoutes((prev) =>
+      prev.map((r) => {
+        if (r.id !== routeId) return r;
+        const nextStops = r.stops.map((s) => {
+          if (s.id !== stopId) return s;
+          targetStop = s;
+          return { ...s, status, completedAt: status === 'COMPLETED' ? new Date().toISOString() : null };
+        });
+        updatedRouteSnapshot = { ...r, stops: nextStops };
+        return updatedRouteSnapshot;
+      }),
+    );
+
+    // Si la ruta está EN CURSO, actualizar la notificación y el foco al instante
+    const snap = updatedRouteSnapshot as DeliveryRoute | null;
+    const stopSnap = targetStop as RouteStop | null;
+    if (status === 'COMPLETED' && stopSnap?.orderId) {
+      toast.success('Parada completada y Pedido marcado como Entregado');
+    }
+    if (snap && snap.status === 'IN_PROGRESS') {
+      const nextPendingIdx = snap.stops.findIndex((s) => s.status !== 'COMPLETED');
+      if (nextPendingIdx >= 0) {
+        const nextStop = snap.stops[nextPendingIdx];
+        setFocusedStopId(nextStop.id);
+        sendRouteBarNotification(snap, nextStop, nextPendingIdx + 1, isIOS);
+      } else {
+        setRoutes((prev) => prev.map((r) => (r.id === routeId ? { ...r, status: 'COMPLETED' } : r)));
+        api.patch(`/routes/${routeId}`, { status: 'COMPLETED' }).catch(() => {});
+        sendRouteBarNotification(snap, null, snap.stops.length, isIOS);
+        toast.success('¡Todas las paradas completadas! Ruta finalizada.');
+      }
+    }
+
     try {
       const { data } = await api.patch<RouteStop>(`/routes/${routeId}/stops/${stopId}`, { status });
-      let updatedRouteSnapshot: DeliveryRoute | null = null;
       setRoutes((prev) =>
-        prev.map((r) => {
-          if (r.id !== routeId) return r;
-          const nextStops = r.stops.map((s) => (s.id === stopId ? data : s));
-          updatedRouteSnapshot = { ...r, stops: nextStops };
-          return updatedRouteSnapshot;
-        }),
+        prev.map((r) =>
+          r.id === routeId
+            ? { ...r, stops: r.stops.map((s) => (s.id === stopId ? { ...s, ...data } : s)) }
+            : r,
+        ),
       );
-
-      if (status === 'COMPLETED' && data.orderId) {
-        toast.success('Parada completada y Pedido marcado como Entregado');
-      }
-
-      // Si la ruta está EN CURSO, actualizar la notificación de la barra con la siguiente parada pendiente
-      const snap = updatedRouteSnapshot as DeliveryRoute | null;
-      if (snap && snap.status === 'IN_PROGRESS') {
-        const nextPendingIdx = snap.stops.findIndex((s) => s.status !== 'COMPLETED');
-        if (nextPendingIdx >= 0) {
-          const nextStop = snap.stops[nextPendingIdx];
-          setFocusedStopId(nextStop.id);
-          sendRouteBarNotification(snap, nextStop, nextPendingIdx + 1, isIOS);
-        } else {
-          // Todas completadas → marcar ruta como COMPLETED y notificar cierre
-          api.patch(`/routes/${routeId}`, { status: 'COMPLETED' }).catch(() => {});
-          setRoutes((prev) => prev.map((r) => (r.id === routeId ? { ...r, status: 'COMPLETED' } : r)));
-          sendRouteBarNotification(snap, null, snap.stops.length, isIOS);
-          toast.success('¡Todas las paradas completadas! Ruta finalizada.');
-        }
-      }
     } catch {
+      setRoutes(prevRoutes);
       toast.error('No se pudo actualizar la parada');
     }
   }, [isIOS]);
@@ -469,17 +485,16 @@ export default function RutasPage() {
       return;
     }
 
-    // Cambiar estado a IN_PROGRESS
+    // Cambiar estado a IN_PROGRESS de forma optimista (0 ms)
     let activeRoute = selectedRoute;
     if (selectedRoute.status !== 'IN_PROGRESS') {
-      try {
-        const { data } = await api.patch<DeliveryRoute>(`/routes/${selectedRoute.id}`, { status: 'IN_PROGRESS' });
-        activeRoute = data;
-        setRoutes((prev) => prev.map((r) => (r.id === selectedRoute.id ? data : r)));
-      } catch {
+      const prevRoutes = routesRef.current;
+      activeRoute = { ...selectedRoute, status: 'IN_PROGRESS' };
+      setRoutes((prev) => prev.map((r) => (r.id === selectedRoute.id ? activeRoute : r)));
+      api.patch<DeliveryRoute>(`/routes/${selectedRoute.id}`, { status: 'IN_PROGRESS' }).catch(() => {
+        setRoutes(prevRoutes);
         toast.error('No se pudo iniciar la ruta');
-        return;
-      }
+      });
     }
 
     const firstPendingIdx = activeRoute.stops.findIndex((s) => s.status !== 'COMPLETED');
@@ -574,11 +589,13 @@ export default function RutasPage() {
   };
 
   const handleUpdateRouteStatus = async (routeId: string, status: DeliveryRoute['status']) => {
+    const prevRoutes = routesRef.current;
+    // Optimistic 0 ms
+    setRoutes((prev) => prev.map((r) => (r.id === routeId ? { ...r, status } : r)));
     try {
-      const { data } = await api.patch<DeliveryRoute>(`/routes/${routeId}`, { status });
-      setRoutes((prev) => prev.map((r) => (r.id === routeId ? data : r)));
-      toast.success('Estado actualizado');
+      await api.patch<DeliveryRoute>(`/routes/${routeId}`, { status });
     } catch {
+      setRoutes(prevRoutes);
       toast.error('No se pudo actualizar el estado');
     }
   };
@@ -590,17 +607,16 @@ export default function RutasPage() {
 
   const handleSaveRouteName = async (route: DeliveryRoute) => {
     const trimmed = editingNameValue.trim();
-    if (!trimmed || trimmed === route.name) {
-      setEditingNameRouteId(null);
-      return;
-    }
+    setEditingNameRouteId(null);
+    if (!trimmed || trimmed === route.name) return;
+    const prevRoutes = routesRef.current;
+    // Optimistic 0 ms
+    setRoutes((prev) => prev.map((r) => (r.id === route.id ? { ...r, name: trimmed } : r)));
     setSavingRouteName(true);
     try {
-      const { data } = await api.patch<DeliveryRoute>(`/routes/${route.id}`, { name: trimmed });
-      setRoutes((prev) => prev.map((r) => (r.id === route.id ? data : r)));
-      setEditingNameRouteId(null);
-      toast.success('Nombre de la ruta actualizado');
+      await api.patch<DeliveryRoute>(`/routes/${route.id}`, { name: trimmed });
     } catch {
+      setRoutes(prevRoutes);
       toast.error('No se pudo actualizar el nombre');
     } finally {
       setSavingRouteName(false);
@@ -609,14 +625,22 @@ export default function RutasPage() {
 
   const handleUpdateRoutePriceList = async (routeId: string, priceListId: string) => {
     const chosen = priceLists.find((pl) => pl.id === priceListId) ?? null;
+    const prevRoutes = routesRef.current;
+    // Optimistic 0 ms
+    setRoutes((prev) =>
+      prev.map((r) =>
+        r.id === routeId
+          ? { ...r, priceListId: chosen ? chosen.id : null, priceListName: chosen ? chosen.name : null }
+          : r,
+      ),
+    );
     try {
-      const { data } = await api.patch<DeliveryRoute>(`/routes/${routeId}`, {
+      await api.patch<DeliveryRoute>(`/routes/${routeId}`, {
         priceListId: chosen ? chosen.id : null,
         priceListName: chosen ? chosen.name : null,
       });
-      setRoutes((prev) => prev.map((r) => (r.id === routeId ? data : r)));
-      toast.success(chosen ? `Lista actualizada: ${chosen.name}` : 'Ruta sin lista (precio base)');
     } catch {
+      setRoutes(prevRoutes);
       toast.error('No se pudo actualizar la lista de precios');
     }
   };
@@ -629,12 +653,17 @@ export default function RutasPage() {
       variant: 'danger',
     });
     if (!ok) return;
+    const prevRoutes = routesRef.current;
+    const prevSelected = selectedId;
+    // Optimistic 0 ms
+    setRoutes((prev) => prev.filter((r) => r.id !== route.id));
+    if (selectedId === route.id) setSelectedId(null);
+    toast.success('Ruta eliminada');
     try {
       await api.delete(`/routes/${route.id}`);
-      setRoutes((prev) => prev.filter((r) => r.id !== route.id));
-      if (selectedId === route.id) setSelectedId(null);
-      toast.success('Ruta eliminada');
     } catch {
+      setRoutes(prevRoutes);
+      setSelectedId(prevSelected);
       toast.error('No se pudo eliminar la ruta');
     }
   };
@@ -742,26 +771,36 @@ export default function RutasPage() {
       toast.error('Ingresá una dirección válida (calle, altura y localidad)');
       return;
     }
+    const routeId = selectedRoute.id;
+    const prevRoutes = routesRef.current;
+    // Optimistic 0 ms
+    setRoutes((prev) =>
+      prev.map((r) =>
+        r.id === routeId
+          ? { ...r, stops: r.stops.map((s) => (s.id === stop.id ? { ...s, address: clean, lat: null, lng: null } : s)) }
+          : r,
+      ),
+    );
+    if (stop.clientId) {
+      setClients((prev) => prev.map((c) => (c.id === stop.clientId ? { ...c, address: clean } : c)));
+    }
+    setEditingAddrStopId(null);
+    setFocusedStopId(stop.id);
     setSavingAddr(true);
     try {
-      const { data } = await api.patch<RouteStop>(`/routes/${selectedRoute.id}/stops/${stop.id}`, {
+      const { data } = await api.patch<RouteStop>(`/routes/${routeId}/stops/${stop.id}`, {
         address: clean,
       });
-      if (stop.clientId) {
-        api.put(`/clients/${stop.clientId}`, { address: clean }).catch(() => {});
-        setClients((prev) => prev.map((c) => (c.id === stop.clientId ? { ...c, address: clean } : c)));
-      }
       setRoutes((prev) =>
         prev.map((r) =>
-          r.id === selectedRoute.id
-            ? { ...r, stops: r.stops.map((s) => (s.id === stop.id ? data : s)) }
+          r.id === routeId
+            ? { ...r, stops: r.stops.map((s) => (s.id === stop.id ? { ...s, ...data } : s)) }
             : r,
         ),
       );
-      setEditingAddrStopId(null);
-      setFocusedStopId(stop.id);
       toast.success('Dirección actualizada');
     } catch {
+      setRoutes(prevRoutes);
       toast.error('No se pudo guardar la dirección');
     } finally {
       setSavingAddr(false);
@@ -790,16 +829,20 @@ export default function RutasPage() {
 
   const handleDeleteStop = async (stopId: string) => {
     if (!selectedRoute) return;
+    const routeId = selectedRoute.id;
+    const prevRoutes = routesRef.current;
+    // Optimistic 0 ms
+    setRoutes((prev) =>
+      prev.map((r) =>
+        r.id === routeId
+          ? { ...r, stops: r.stops.filter((s) => s.id !== stopId) }
+          : r,
+      ),
+    );
     try {
-      await api.delete(`/routes/${selectedRoute.id}/stops/${stopId}`);
-      setRoutes((prev) =>
-        prev.map((r) =>
-          r.id === selectedRoute.id
-            ? { ...r, stops: r.stops.filter((s) => s.id !== stopId) }
-            : r,
-        ),
-      );
+      await api.delete(`/routes/${routeId}/stops/${stopId}`);
     } catch {
+      setRoutes(prevRoutes);
       toast.error('No se pudo quitar la parada');
     }
   };
@@ -1680,7 +1723,7 @@ export default function RutasPage() {
                                 <p className="text-xs text-ivory/50 truncate">
                                   {allDone
                                     ? `Todas las paradas completadas (${rowDone}/${totalStops})`
-                                    : `${rowDone} de ${totalStops} parada${totalStops !== 1 ? 's' : ''} completada${rowDone !== 1 ? 's' : ''}`}
+                                    : `${rowDone} de ${totalStops} parada${totalStops !== 1 ? 's' : ''} completada${totalStops !== 1 ? 's' : ''}`}
                                   {(selectedRoute.originAddress || tenant?.address) ? ` · Regreso: ${selectedRoute.originAddress || tenant?.address}` : ''}
                                 </p>
                               </div>

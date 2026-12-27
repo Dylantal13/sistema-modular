@@ -199,7 +199,41 @@ export default function GastosPage() {
         ) : !data?.expenses.length ? (
           <div className="px-5 py-8 text-center text-sm text-ivory/30">Sin gastos en el período</div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Vista móvil en tarjetas */}
+          <div className="md:hidden divide-y divide-gold/10">
+            {data.expenses.map((e) => {
+              const cat = catMap[e.category];
+              return (
+                <div key={`mob-${e.id}`} className="p-3.5 flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`px-2 py-0.5 rounded-lg text-[11px] font-medium ${cat?.bg ?? ''} ${cat?.color ?? ''}`}>
+                        {cat?.label ?? e.category}
+                      </span>
+                      <span className="text-[11px] text-ivory/45">{new Date(e.date).toLocaleDateString('es-AR')}</span>
+                    </div>
+                    <p className="text-sm font-medium text-ivory/90 break-words">{e.description}</p>
+                    <p className="text-[11px] text-ivory/40">Por: {e.user.name}</p>
+                  </div>
+                  <div className="flex flex-col items-end gap-2 shrink-0">
+                    <span className="text-sm font-bold text-red-400 tabular-nums">{fmt(Number(e.amount))}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(e.id)}
+                      className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
+                      title="Eliminar gasto"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Vista escritorio en tabla */}
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gold/5">
@@ -238,6 +272,7 @@ export default function GastosPage() {
             </tbody>
           </table>
           </div>
+          </>
         )}
       </div>
     </div>

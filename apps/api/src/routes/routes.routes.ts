@@ -514,7 +514,7 @@ router.patch('/:id/stops/:stopId', async (req: Request, res: Response) => {
       },
     });
 
-    // Sincronizar automáticamente dirección con la ficha del Cliente (funciona para Admin y Empleados/Choferes)
+    // Sincronizar en paralelo dirección con Cliente (fire-and-forget) y estado del Pedido si aplica
     if (
       addressChanged &&
       stop.clientId &&
@@ -522,7 +522,7 @@ router.patch('/:id/stops/:stopId', async (req: Request, res: Response) => {
       data.address.trim().length >= 5 &&
       !/^sin direcci/i.test(data.address.trim())
     ) {
-      await prisma.client.updateMany({
+      void prisma.client.updateMany({
         where: { id: stop.clientId, tenantId },
         data: { address: data.address.trim() },
       }).catch(() => {});
@@ -545,15 +545,14 @@ router.patch('/:id/stops/:stopId', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/routes/:id/stops/:stopId
+// DELETE /api/routes/:id/stops/:stopId (1 sola query atómica sin roundtrip extra)
 router.delete('/:id/stops/:stopId', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
-    const stop = await prisma.deliveryRouteStop.findFirst({
+    const deleted = await prisma.deliveryRouteStop.deleteMany({
       where: { id: req.params.stopId, routeId: req.params.id, tenantId },
     });
-    if (!stop) { res.status(404).json({ error: 'Parada no encontrada' }); return; }
-    await prisma.deliveryRouteStop.delete({ where: { id: stop.id } });
+    if (deleted.count === 0) { res.status(404).json({ error: 'Parada no encontrada' }); return; }
     res.json({ ok: true });
   } catch (err) {
     console.error('[DELETE /api/routes/:id/stops/:stopId]', err);
