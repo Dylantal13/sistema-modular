@@ -28,6 +28,9 @@ export function getDefaultTagsForProfile(businessProfile?: string | null): strin
   return DEFAULT_TAGS_BY_PROFILE[key] ?? DEFAULT_TAGS_BY_PROFILE.GASTRONOMY;
 }
 
+/** Marcador interno cuando el comercio borró explícitamente todas sus etiquetas (evita que reaparezcan las por defecto) */
+export const EMPTY_TAGS_SENTINEL = '__EMPTY__';
+
 export function getTenantProductTags(
   customProductTags?: string[] | null,
   businessProfile?: string | null,
@@ -37,9 +40,19 @@ export function getTenantProductTags(
   const shouldIncludeProtected =
     includeProtectedFoodTags ?? (profile === 'GASTRONOMY' || profile === 'HYBRID');
 
-  const base = Array.isArray(customProductTags) && customProductTags.length > 0
-    ? customProductTags
-    : getDefaultTagsForProfile(businessProfile);
+  const isExplicitlyCleared =
+    Array.isArray(customProductTags) &&
+    customProductTags.includes(EMPTY_TAGS_SENTINEL);
+
+  const cleanedCustom = Array.isArray(customProductTags)
+    ? customProductTags.filter((t) => t && t !== EMPTY_TAGS_SENTINEL)
+    : [];
+
+  const base = isExplicitlyCleared
+    ? cleanedCustom
+    : cleanedCustom.length > 0
+      ? cleanedCustom
+      : getDefaultTagsForProfile(businessProfile);
 
   if (!shouldIncludeProtected) return base;
 

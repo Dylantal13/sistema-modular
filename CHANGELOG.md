@@ -44,6 +44,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `fix(categories-tags-instant-delete)` (02:12) — Eliminación instantánea de categorías y etiquetas sin duplicados ni reapariciones
+- **Categorías propias por defecto (`categories.routes.ts`):** `GET /api/categories` vuelve a devolver por defecto solo las categorías propias del comercio (evitando duplicados y categorías ajenas de otra tienda en *Nuevo/Editar producto* que fallaban con 404 y reaparecían); `?includeNetwork=true` queda disponible deduplicado por nombre para vistas de red. `auditLog` en `DELETE /api/categories/:id` pasa a fire-and-forget para eliminar el delay.
+- **Etiquetas sin reaparición al borrar la última (`product-tags.ts`, `inventory/page.tsx`):** agregado marcador interno `EMPTY_TAGS_SENTINEL` para que, cuando el usuario elimina todas sus etiquetas, no vuelvan a reaparecer las sugeridas por defecto, junto con invalidación inmediata de caché GET en `/categories` (`invalidateApiCache`).
+- **Archivos:** `apps/api/src/routes/categories.routes.ts`, `apps/web/src/lib/product-tags.ts`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(fefo-lots-purchases-margin-default-cost-list)` (01:52) — Trazabilidad automática de lotes FEFO/FIFO (Compras→Inventario→POS), recálculo de margen en Compras y modo inteligente de Lista por defecto sobre Costo
 - **Descuento automático de lotes FEFO/FIFO (`menu-stock.ts`, `sales.routes.ts`):** al registrar una venta en el POS, `deductPurchaseLotsFefoTx` descuenta automáticamente `PurchaseItem.remainingQuantity` ordenando primero por fecha de vencimiento más próxima (FEFO) y luego por compra más antigua (FIFO), sin requerir pasos manuales del cajero y sin afectar productos sin lotes.
 - **Desglose de lotes activos en Inventario (`products.routes.ts`, `inventory/page.tsx`):** `GET /api/products` adjunta `activeLots` en 1 sola query agrupada (sin N+1). Los productos con lotes activos muestran un badge interactivo **`N lote(s)`** que abre el desglose con nº de lote, cantidad restante, vencimiento (con alerta visual si vence pronto o venció), costo real del lote y fecha de compra.

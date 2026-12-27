@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import BarcodeLabelsModal from '@/components/inventory/BarcodeLabelsModal';
 import ShrinkageModal from '@/components/inventory/ShrinkageModal';
-import api from '@/lib/api';
+import api, { invalidateApiCache } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { resolveDomainLabels } from '@/lib/business-profiles';
 import { useUndoRedo } from '@/context/UndoRedoContext';
@@ -22,7 +22,7 @@ const PriceListsModal = dynamic(() => import('@/components/inventory/PriceListsM
 const ProductFormModal = dynamic(() => import('@/components/inventory/ProductFormModal'), { ssr: false });
 const ExportPriceListsModal = dynamic(() => import('@/components/inventory/ExportPriceListsModal'), { ssr: false });
 import type { PriceListItem } from '@/components/inventory/PriceListsModal';
-import { getTenantProductTags, isProtectedSystemTag } from '@/lib/product-tags';
+import { getTenantProductTags, isProtectedSystemTag, EMPTY_TAGS_SENTINEL } from '@/lib/product-tags';
 import { TagIcon } from '@/components/ui/ProductTagBadge';
 import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 import {
@@ -142,14 +142,15 @@ export default function InventoryPage() {
     if (isProtectedSystemTag(tagToRemove)) return;
     const prevTags = availableTags;
     const next = prevTags.filter((t) => t !== tagToRemove);
+    const persistedNext = next.length > 0 ? next : [EMPTY_TAGS_SENTINEL];
     const wasSelected = form.menuTags.includes(tagToRemove);
     // Actualización optimista inmediata (0 ms)
-    patchTenantLocal({ customProductTags: next });
+    patchTenantLocal({ customProductTags: persistedNext });
     if (wasSelected) {
       setForm((f) => ({ ...f, menuTags: f.menuTags.filter((t) => t !== tagToRemove) }));
     }
     try {
-      await api.patch('/auth/tenant', { customProductTags: next });
+      await api.patch('/auth/tenant', { customProductTags: persistedNext });
     } catch {
       patchTenantLocal({ customProductTags: prevTags });
       if (wasSelected) {
@@ -609,6 +610,7 @@ export default function InventoryPage() {
     if (catFilter === c.id) handleCat('');
     try {
       await api.delete(`/categories/${c.id}`);
+      invalidateApiCache('/categories');
       toast.success('Categoría eliminada');
     } catch (err: any) {
       setCategories(prevCategories);

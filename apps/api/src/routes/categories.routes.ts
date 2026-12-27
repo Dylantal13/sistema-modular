@@ -15,6 +15,7 @@ router.get('/', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const forSale = String(req.query.forSale ?? '').toLowerCase() === 'true';
+    const includeNetwork = String(req.query.includeNetwork ?? '').toLowerCase() === 'true';
     let scopes: string[] = ['INVENTORY'];
     if (forSale) {
       const tenant = await prisma.tenant.findUnique({
@@ -28,9 +29,11 @@ router.get('/', async (req: Request, res: Response) => {
       if (source === 'MENU') scopes = ['MENU'];
       else if (source === 'BOTH') scopes = ['MENU', 'INVENTORY'];
     }
-    const { tenantIds: networkTenantIds } = await getApprovedNetworkTenantIds(tenantId);
+    const { tenantIds: networkTenantIds } = includeNetwork
+      ? await getApprovedNetworkTenantIds(tenantId)
+      : { tenantIds: [tenantId] };
     const tenantFilter = networkTenantIds.length > 1 ? { in: networkTenantIds } : tenantId;
-    const categories = await prisma.category.findMany({
+    const rawCategories = await prisma.category.findMany({
       where: { tenantId: tenantFilter, scope: { in: scopes } },
       orderBy: { name: 'asc' },
       include: {
@@ -39,6 +42,21 @@ router.get('/', async (req: Request, res: Response) => {
         },
       },
     });
+    // Si incluye red, deduplicar por nombre priorizando las categorías propias del comercio
+    const categories = networkTenantIds.length > 1
+      ? (() => {
+          const sorted = [...rawCategories].sort((a, b) =>
+            a.tenantId === tenantId ? -1 : b.tenantId === tenantId ? 1 : a.name.localeCompare(b.name),
+          );
+          const seen = new Set<string>();
+          return sorted.filter((c) => {
+            const k = c.name.trim().toLowerCase();
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          }).sort((a, b) => a.name.localeCompare(b.name));
+        })()
+      : rawCategories;
     res.json(categories);
   } catch (err: unknown) {
     console.error(err);
@@ -135,9 +153,9 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
       prisma.category.delete({ where: { id: catId } }),
     ]);
 
-    await prisma.auditLog.create({
+    prisma.auditLog.create({
       data: { tenantId, userId, action: 'DELETE', entity: 'Category', entityId: catId, oldValues: existing as object },
-    });
+    }).catch(() => {});
     res.status(204).send();
   } catch (err: unknown) {
     console.error(err);
