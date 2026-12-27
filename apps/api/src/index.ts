@@ -77,6 +77,7 @@ initApiSentry();
 // ── Global error handlers (prevent silent crashes in production) ─────────────
 process.on('uncaughtException', (err) => {
   logger.fatal({ err }, 'Uncaught Exception');
+  if (process.env.NODE_ENV === 'test') console.error('[UNCAUGHT EXCEPTION]', err);
   captureApiException(err, { route: 'process:uncaughtException' });
   void notifyCriticalError('process:uncaughtException', `Uncaught Exception: ${err.message}`, err.stack);
   setTimeout(async () => {
@@ -87,6 +88,7 @@ process.on('uncaughtException', (err) => {
 process.on('unhandledRejection', (reason) => {
   const err = reason instanceof Error ? reason : new Error(String(reason));
   logger.error({ err }, 'Unhandled Rejection');
+  if (process.env.NODE_ENV === 'test') console.error('[UNHANDLED REJECTION]', err);
   captureApiException(err, { route: 'process:unhandledRejection' });
   void notifyCriticalError('process:unhandledRejection', `Unhandled Rejection: ${err.message}`, err.stack);
 });

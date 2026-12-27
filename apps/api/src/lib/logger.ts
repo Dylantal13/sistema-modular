@@ -1,6 +1,5 @@
 import pino from 'pino';
-import pinoHttp from 'pino-http';
-import type { IncomingMessage, ServerResponse } from 'http';
+import type { Request, Response, NextFunction } from 'express';
 
 const isTest = process.env.NODE_ENV === 'test';
 const level = process.env.LOG_LEVEL || (isTest ? 'silent' : 'info');
@@ -33,37 +32,43 @@ export const logger = pino({
 });
 
 /**
- * Middleware HTTP estructurado: adjunta requestId, tenantId y userId en cada respuesta,
- * y omite logs ruidosos de healthchecks frecuentes.
+ * Middleware HTTP estructurado directo sobre Pino (sin acoplarse a símbolos internos de pino-http).
+ * Adjunta requestId, tenantId, userId, método, ruta, statusCode y duración en ms; omite /health.
  */
-export const httpLogger = pinoHttp({
-  logger: logger as any,
-  genReqId: (req: IncomingMessage) => (req as any).requestId || 'unknown',
-  autoLogging: {
-    ignore: (req: IncomingMessage) => req.url === '/health' || req.url === '/api/health',
-  },
-  customLogLevel: (_req: IncomingMessage, res: ServerResponse, err?: Error): pino.LevelWithSilent => {
-    if (err || res.statusCode >= 500) return 'error';
-    if (res.statusCode >= 400) return 'warn';
-    return 'info';
-  },
-  customProps: (req: IncomingMessage) => {
-    const user = (req as any).user as { tenantId?: string; userId?: string; role?: string } | undefined;
-    return {
-      requestId: (req as any).requestId,
-      tenantId: user?.tenantId,
-      userId: user?.userId,
-      role: user?.role,
+export function httpLogger(req: Request, res: Response, next: NextFunction): void {
+  if (req.url === '/health' || req.url === '/api/health') {
+    next();
+    return;
+  }
+
+  const startMs = Date.now();
+  res.on('finish', () => {
+    const statusCode = res.statusCode;
+    const durationMs = Date.now() - startMs;
+    const payload = {
+      requestId: (req as any).requestId as string | undefined,
+      tenantId: req.user?.tenantId,
+      userId: req.user?.userId,
+      role: req.user?.role,
+      req: {
+        method: req.method,
+        url: req.originalUrl || req.url,
+        remoteAddress: req.ip,
+      },
+      res: {
+        statusCode,
+      },
+      durationMs,
     };
-  },
-  serializers: {
-    req: (req: any) => ({
-      method: req.method,
-      url: req.url,
-      remoteAddress: req.remoteAddress,
-    }),
-    res: (res: any) => ({
-      statusCode: res.statusCode,
-    }),
-  },
-});
+
+    if (statusCode >= 500) {
+      logger.error(payload, 'HTTP request failed');
+    } else if (statusCode >= 400) {
+      logger.warn(payload, 'HTTP client error');
+    } else {
+      logger.info(payload, 'HTTP request completed');
+    }
+  });
+
+  next();
+}

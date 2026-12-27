@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `fix(api-logger-pino-http-ci)` (18:59) — Reemplazar `pino-http` por middleware HTTP directo sobre `pino` y destrabar CI (`integration.e2e.test`)
+- **Causa raíz del fallo en CI (`apps/api/src/lib/logger.ts`):** `pino-http` fallaba en runtime con `TypeError: logger[stringifySym] is not a function` por incompatibilidad de símbolos internos con `pino@10` al procesar `customProps` en `res.on('finish')`, disparando `uncaughtException` y terminando el proceso de `integration.e2e.test.js` con `exitCode: 1`.
+- **Fix aplicado (`apps/api/src/lib/logger.ts`, `apps/api/src/index.ts`):** reemplazado `pino-http` por un middleware Express liviano directo sobre `pino` (mismos campos estructurados `requestId`, `tenantId`, `userId`, `role`, método, URL, `statusCode` y `durationMs`, omitiendo `/health`) y agregado `console.error` visible en `NODE_ENV === 'test'` dentro de `uncaughtException`/`unhandledRejection` para que CI nunca oculte trazas de error.
+- **Archivos:** `apps/api/src/lib/logger.ts`, `apps/api/src/index.ts`, `CHANGELOG.md`.
+
 ### `feat(quality-observability-exceljs-strict-ts-routes-collapsed)` (18:51) — Rutas minimizadas por defecto, TypeScript estricto en API, migración `xlsx`→`exceljs`, ESLint en CI, tests ampliados (API + Playwright) y observabilidad (Pino + Sentry/GlitchTip opt-in)
 - **Rutas minimizadas por defecto (`rutas/page.tsx`):** al cargar el listado de rutas, `selectedId` permanece en `null` para mostrar todas las hojas de ruta colapsadas hasta que el usuario despliegue una (o cree/use plantilla o abra desde notificación).
 - **TypeScript estricto en API (`apps/api/tsconfig.json`, `auth.ts`, `tenant.middleware.ts`, `billing.routes.ts`, `menu.routes.ts`):** activados `strictNullChecks: true` y `noImplicitAny: true`, reforzado el guard de `tenantId` en `tenantGuard` y corregidos 2 posibles crashes por `null` en emisión de notas de crédito (`origDoc.invoiceNumber ?? 0`) y credenciales MP QR.
