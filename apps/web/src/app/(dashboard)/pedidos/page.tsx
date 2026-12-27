@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {
   ChefHat, RefreshCw, CheckCircle2, Bell, DollarSign, XCircle, Loader2,
   Maximize2, Minimize2, Clock, UtensilsCrossed, ShoppingCart, Printer, FileDown, AlertTriangle, X, Package,
-  Search, Truck, Store, ExternalLink, MapPin, MessageCircle,
+  Search, Truck, Store, ExternalLink, MapPin, MessageCircle, Building2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -62,6 +62,15 @@ interface MenuOrder {
   cancelledByName?: string | null;
   cancelReason?: string | null;
   cancelledAt?: string | null;
+  requiresSharedInventory?: boolean;
+  sharedInventoryDetails?: Array<{
+    productId: string;
+    productName: string;
+    missingQty: number;
+    sourceTenantId: string;
+    sourceTenantName: string;
+    availableInSource: number;
+  }> | null;
   createdAt: string;
 }
 
@@ -579,6 +588,32 @@ export default function MonitorPedidosPage() {
         )}
       </div>
 
+      {order.requiresSharedInventory && (
+        <div className="rounded-xl bg-sky-500/15 border border-sky-400/40 px-2.5 py-2 space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-200">
+              <Building2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              Requiere inventario compartido
+            </span>
+            <Link
+              href="/franquicias"
+              className="text-[10px] font-bold text-gold hover:underline shrink-0"
+            >
+              Mover stock →
+            </Link>
+          </div>
+          {Array.isArray(order.sharedInventoryDetails) && order.sharedInventoryDetails.length > 0 && (
+            <ul className="space-y-0.5 text-[11px] text-sky-100/85">
+              {order.sharedInventoryDetails.map((d, i) => (
+                <li key={`${d.productId}-${i}`}>
+                  • Traer <strong className="tabular-nums">{d.missingQty} u.</strong> de <strong>{d.productName}</strong> desde <strong className="text-sky-200">{d.sourceTenantName}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       {order.notes && (
         <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-2.5 py-1.5">
           Nota: {order.notes}
@@ -986,7 +1021,33 @@ export default function MonitorPedidosPage() {
                           )}
                         </div>
 
-                        {order.notes && (
+                        {order.requiresSharedInventory && (
+        <div className="rounded-xl bg-sky-500/15 border border-sky-400/40 px-2.5 py-2 space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-200">
+              <Building2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              Requiere inventario compartido
+            </span>
+            <Link
+              href="/franquicias"
+              className="text-[10px] font-bold text-gold hover:underline shrink-0"
+            >
+              Mover stock →
+            </Link>
+          </div>
+          {Array.isArray(order.sharedInventoryDetails) && order.sharedInventoryDetails.length > 0 && (
+            <ul className="space-y-0.5 text-[11px] text-sky-100/85">
+              {order.sharedInventoryDetails.map((d, i) => (
+                <li key={`${d.productId}-${i}`}>
+                  • Traer <strong className="tabular-nums">{d.missingQty} u.</strong> de <strong>{d.productName}</strong> desde <strong className="text-sky-200">{d.sourceTenantName}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {order.notes && (
                           <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-2.5 py-1.5 inline-block">
                             Nota: {order.notes}
                           </p>

@@ -110,6 +110,13 @@ export interface AuthTenant {
   franchiseId?: string | null;
   franchiseName?: string | null;
   franchiseJoinStatus?: 'PENDING' | 'APPROVED' | string;
+  franchisePolicies?: {
+    shareInventoryBetweenStores: boolean;
+    allowCrossBranchPosSales: boolean;
+    allowBranchStockTransfers: boolean;
+    requireTransferConfirmation: boolean;
+    shareInventoryInOnlineStore: boolean;
+  } | null;
   branchCode?: string | null;
   isHeadquarters?: boolean;
 }

@@ -73,6 +73,8 @@ interface Product {
   currency?: 'ARS' | 'USD' | 'EUR' | string; foreignPrice?: string | number | null;
   tenantId?: string;
   tenant?: { id: string; name: string; branchCode?: string | null; isHeadquarters?: boolean } | null;
+  networkTotalStock?: number;
+  networkBreakdown?: Array<{ productId: string; tenantId: string; tenantName: string; stock: number }>;
   masterProductId?: string | null; priceLockedByHq?: boolean;
   category: Category | null;
 }
@@ -1671,11 +1673,21 @@ tr:nth-child(even) td{background:#fafafa}
                         Servicio{p.durationMin ? ` · ${p.durationMin}m` : ''}
                       </span>
                     ) : (
-                      <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                        {p.stock <= (p.minStock && p.minStock > 0 ? p.minStock : LOW_STOCK) && <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
-                        <span className={`font-semibold tabular-nums ${p.stock === 0 ? 'text-red-400' : p.stock <= (p.minStock && p.minStock > 0 ? p.minStock : LOW_STOCK) ? 'text-amber-400' : 'text-green-400'}`}>
-                          {formatStockWithUnit(p.stock, scaleEnabled ? p.unit : 'u')}
-                        </span>
+                      <div className="flex flex-col items-start gap-0.5 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          {p.stock <= (p.minStock && p.minStock > 0 ? p.minStock : LOW_STOCK) && <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
+                          <span className={`font-semibold tabular-nums ${p.stock === 0 ? 'text-red-400' : p.stock <= (p.minStock && p.minStock > 0 ? p.minStock : LOW_STOCK) ? 'text-amber-400' : 'text-green-400'}`}>
+                            {formatStockWithUnit(p.stock, scaleEnabled ? p.unit : 'u')}
+                          </span>
+                        </div>
+                        {typeof p.networkTotalStock === 'number' && p.networkBreakdown && p.networkBreakdown.length > 1 && (
+                          <span
+                            title={p.networkBreakdown.map((b) => `${b.tenantName}: ${b.stock}`).join(' · ')}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 text-[10px] font-semibold text-sky-300 tabular-nums"
+                          >
+                            Total red: {formatStockWithUnit(p.networkTotalStock, scaleEnabled ? p.unit : 'u')}
+                          </span>
+                        )}
                       </div>
                     )}
                   </td>

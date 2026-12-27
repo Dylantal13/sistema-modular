@@ -115,6 +115,11 @@ router.get('/overview', async (req: Request, res: Response) => {
           royaltyPercent: activeFranchise.royaltyPercent,
           allowBranchPriceOverride: activeFranchise.allowBranchPriceOverride,
           allowBranchStockOverride: activeFranchise.allowBranchStockOverride,
+          shareInventoryBetweenStores: activeFranchise.shareInventoryBetweenStores,
+          allowCrossBranchPosSales: activeFranchise.allowCrossBranchPosSales,
+          allowBranchStockTransfers: activeFranchise.allowBranchStockTransfers,
+          requireTransferConfirmation: activeFranchise.requireTransferConfirmation,
+          shareInventoryInOnlineStore: activeFranchise.shareInventoryInOnlineStore,
           inviteCode: null,
           inviteCodeExpiresAt: null,
         },
@@ -330,6 +335,11 @@ router.patch('/settings', async (req: Request, res: Response) => {
       royaltyPercent: z.number().min(0).max(50).optional(),
       allowBranchPriceOverride: z.boolean().optional(),
       allowBranchStockOverride: z.boolean().optional(),
+      shareInventoryBetweenStores: z.boolean().optional(),
+      allowCrossBranchPosSales: z.boolean().optional(),
+      allowBranchStockTransfers: z.boolean().optional(),
+      requireTransferConfirmation: z.boolean().optional(),
+      shareInventoryInOnlineStore: z.boolean().optional(),
     }).parse(req.body);
 
     const nextMode = data.mode ?? franchise.mode;
@@ -341,21 +351,13 @@ router.patch('/settings', async (req: Request, res: Response) => {
       },
     });
 
-    // Propagar bloqueo/desbloqueo de precios a productos sincronizados en todas las sucursales
-    if (data.allowBranchPriceOverride !== undefined) {
-      const branches = await prisma.tenant.findMany({
-        where: { franchiseId: franchise.id, isHeadquarters: false },
-        select: { id: true },
-      });
-      if (branches.length > 0) {
-        await prisma.product.updateMany({
-          where: {
-            tenantId: { in: branches.map((b) => b.id) },
-            masterProductId: { not: null },
-          },
-          data: { priceLockedByHq: !data.allowBranchPriceOverride },
-        });
-      }
+    // Notificar a todas las tiendas aprobadas de la red para que las nuevas políticas apliquen al instante
+    const peers = await prisma.tenant.findMany({
+      where: { franchiseId: franchise.id, franchiseJoinStatus: 'APPROVED', isActive: true },
+      select: { id: true },
+    });
+    for (const p of peers) {
+      realtimeBus.publish(p.id, 'menu:updated', { entityId: franchise.id });
     }
 
     res.json(updated);
@@ -820,58 +822,182 @@ router.post('/royalties/settle', async (req: Request, res: Response) => {
   }
 });
 
-// ── GET /api/franchise/transfers — Historial de transferencias de stock y productos disponibles ──
+// Helper interno para acreditar stock en destino (usado en transferencia directa o al confirmar recepción)
+async function creditTransferredStockTx(
+  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  toTenantId: string,
+  sourceProduct: {
+    id: string;
+    name: string;
+    sku: string | null;
+    description: string | null;
+    scope: string;
+    showInMenu: boolean;
+    unit: string;
+    imageUrl: string | null;
+    price: any;
+    costPrice: any;
+    minStock: number;
+    category: { name: string; scope: string } | null;
+  },
+  quantity: number,
+) {
+  const destProduct = await tx.product.findFirst({
+    where: {
+      tenantId: toTenantId,
+      deletedAt: null,
+      OR: [
+        ...(sourceProduct.sku ? [{ sku: sourceProduct.sku }] : []),
+        { name: { equals: sourceProduct.name, mode: 'insensitive' } },
+      ],
+    },
+  });
+
+  if (destProduct) {
+    await tx.product.update({
+      where: { id: destProduct.id },
+      data: { stock: { increment: quantity }, isActive: true },
+    });
+    return;
+  }
+
+  const destCat = sourceProduct.category
+    ? await tx.category.upsert({
+        where: {
+          tenantId_name_scope: {
+            tenantId: toTenantId,
+            name: sourceProduct.category.name,
+            scope: sourceProduct.category.scope,
+          },
+        },
+        update: {},
+        create: {
+          tenantId: toTenantId,
+          name: sourceProduct.category.name,
+          scope: sourceProduct.category.scope,
+        },
+      })
+    : null;
+
+  let safeSku: string | null = sourceProduct.sku ?? null;
+  if (safeSku) {
+    const skuConflict = await tx.product.findFirst({
+      where: { tenantId: toTenantId, sku: safeSku },
+      select: { id: true },
+    });
+    if (skuConflict) safeSku = null;
+  }
+
+  await tx.product.create({
+    data: {
+      tenantId: toTenantId,
+      categoryId: destCat?.id ?? null,
+      name: sourceProduct.name,
+      sku: safeSku,
+      description: sourceProduct.description,
+      scope: sourceProduct.scope,
+      showInMenu: sourceProduct.showInMenu,
+      unit: sourceProduct.unit,
+      imageUrl: sourceProduct.imageUrl,
+      price: sourceProduct.price,
+      costPrice: sourceProduct.costPrice,
+      stock: quantity,
+      minStock: sourceProduct.minStock,
+    },
+  });
+}
+
+// ── GET /api/franchise/transfers — Resumen unificado de Movimientos (transferencias + ventas cruzadas) ──
 router.get('/transfers', async (req: Request, res: Response) => {
   try {
     const { tenantId, franchiseId: jwtFranchiseId } = req.user!;
     const { tenant, franchise } = await resolveContext(tenantId, jwtFranchiseId);
-    if (!franchise || !tenant?.isHeadquarters) {
-      res.status(403).json({ error: 'Solo Casa Matriz puede gestionar transferencias de stock' });
+    if (!franchise || !tenant || (!tenant.isHeadquarters && tenant.franchiseJoinStatus !== 'APPROVED')) {
+      res.status(403).json({ error: 'No tenés acceso a los movimientos de la red' });
       return;
     }
 
-    const [transfers, branches, products] = await Promise.all([
+    const isHq = Boolean(tenant.isHeadquarters);
+    const branches = await prisma.tenant.findMany({
+      where: { franchiseId: franchise.id, franchiseJoinStatus: 'APPROVED', isActive: true },
+      select: { id: true, name: true, branchCode: true, isHeadquarters: true },
+      orderBy: [{ isHeadquarters: 'desc' }, { name: 'asc' }],
+    });
+    const branchIds = branches.map((b) => b.id);
+
+    const [transfers, products] = await Promise.all([
       prisma.stockTransfer.findMany({
-        where: { franchiseId: franchise.id },
+        where: {
+          franchiseId: franchise.id,
+          ...(isHq ? {} : { OR: [{ fromTenantId: tenantId }, { toTenantId: tenantId }] }),
+        },
         orderBy: { createdAt: 'desc' },
-        take: 50,
-      }),
-      prisma.tenant.findMany({
-        where: { franchiseId: franchise.id, isActive: true },
-        select: { id: true, name: true, branchCode: true, isHeadquarters: true },
-        orderBy: [{ isHeadquarters: 'desc' }, { name: 'asc' }],
+        take: 120,
       }),
       prisma.product.findMany({
-        where: { tenantId, isActive: true, deletedAt: null, isService: false },
-        select: { id: true, name: true, sku: true, stock: true, unit: true },
+        where: {
+          tenantId: { in: branchIds },
+          isActive: true,
+          deletedAt: null,
+          isService: false,
+          stock: { gt: 0 },
+        },
+        select: { id: true, tenantId: true, name: true, sku: true, stock: true, unit: true },
         orderBy: { name: 'asc' },
-        take: 500,
+        take: 1000,
       }),
     ]);
 
     const branchMap = new Map(branches.map((b) => [b.id, b.name]));
+    const mapped = transfers.map((t) => ({
+      ...t,
+      amount: t.amount !== null && t.amount !== undefined ? Number(t.amount) : null,
+      fromTenantName: branchMap.get(t.fromTenantId) ?? 'Tienda',
+      toTenantName: branchMap.get(t.toTenantId) ?? 'Tienda',
+    }));
+
+    const summary = mapped.reduce(
+      (acc, m) => {
+        if (m.type === 'CROSS_SALE') {
+          acc.crossSalesCount += 1;
+          acc.crossSalesUnits += m.quantity;
+          acc.crossSalesAmount += m.amount ?? 0;
+        } else {
+          acc.totalTransfers += 1;
+          if (m.status === 'IN_TRANSIT') acc.inTransitCount += 1;
+        }
+        return acc;
+      },
+      { totalTransfers: 0, inTransitCount: 0, crossSalesCount: 0, crossSalesUnits: 0, crossSalesAmount: 0 },
+    );
+
     res.json({
       branches,
       products,
-      transfers: transfers.map((t) => ({
-        ...t,
-        fromTenantName: branchMap.get(t.fromTenantId) ?? 'Sucursal',
-        toTenantName: branchMap.get(t.toTenantId) ?? 'Sucursal',
-      })),
+      transfers: mapped,
+      summary,
+      canCreateTransfer: isHq || franchise.allowBranchStockTransfers,
+      requireTransferConfirmation: franchise.requireTransferConfirmation,
     });
   } catch (err) {
     console.error('[Franchise transfers GET]', err);
-    res.status(500).json({ error: 'Error al cargar transferencias de stock' });
+    res.status(500).json({ error: 'Error al cargar movimientos de stock' });
   }
 });
 
-// ── POST /api/franchise/transfers — Enviar mercadería entre sucursales de la red ──
+// ── POST /api/franchise/transfers — Mover mercadería entre tiendas de la red (directa o en tránsito) ──
 router.post('/transfers', async (req: Request, res: Response) => {
   try {
     const { tenantId, userId, franchiseId: jwtFranchiseId } = req.user!;
     const { tenant, franchise } = await resolveContext(tenantId, jwtFranchiseId);
-    if (!franchise || !tenant?.isHeadquarters) {
-      res.status(403).json({ error: 'Solo Casa Matriz puede realizar transferencias de stock' });
+    if (!franchise || !tenant) {
+      res.status(403).json({ error: 'No pertenecés a una red activa' });
+      return;
+    }
+
+    const isHq = Boolean(tenant.isHeadquarters);
+    if (!isHq && (!franchise.allowBranchStockTransfers || tenant.franchiseJoinStatus !== 'APPROVED')) {
+      res.status(403).json({ error: 'Solo el local central puede iniciar transferencias (activá la política para habilitar sucursales)' });
       return;
     }
 
@@ -884,18 +1010,22 @@ router.post('/transfers', async (req: Request, res: Response) => {
     }).parse(req.body);
 
     if (data.fromTenantId === data.toTenantId) {
-      res.status(400).json({ error: 'El origen y el destino deben ser sucursales distintas' });
+      res.status(400).json({ error: 'El origen y el destino deben ser tiendas distintas' });
+      return;
+    }
+    if (!isHq && data.fromTenantId !== tenantId && data.toTenantId !== tenantId) {
+      res.status(403).json({ error: 'Una sucursal solo puede mover stock desde o hacia su propio local' });
       return;
     }
 
     const [fromBranch, toBranch, actor] = await Promise.all([
-      prisma.tenant.findFirst({ where: { id: data.fromTenantId, franchiseId: franchise.id, isActive: true }, select: { id: true, name: true } }),
-      prisma.tenant.findFirst({ where: { id: data.toTenantId, franchiseId: franchise.id, isActive: true }, select: { id: true, name: true } }),
+      prisma.tenant.findFirst({ where: { id: data.fromTenantId, franchiseId: franchise.id, franchiseJoinStatus: 'APPROVED', isActive: true }, select: { id: true, name: true } }),
+      prisma.tenant.findFirst({ where: { id: data.toTenantId, franchiseId: franchise.id, franchiseJoinStatus: 'APPROVED', isActive: true }, select: { id: true, name: true } }),
       prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
     ]);
 
     if (!fromBranch || !toBranch) {
-      res.status(404).json({ error: 'Sucursal de origen o destino no encontrada en tu red' });
+      res.status(404).json({ error: 'Tienda de origen o destino no encontrada en tu red' });
       return;
     }
 
@@ -904,7 +1034,7 @@ router.post('/transfers', async (req: Request, res: Response) => {
       include: { category: { select: { name: true, scope: true } } },
     });
     if (!sourceProduct) {
-      res.status(404).json({ error: 'Producto no encontrado en la sucursal de origen' });
+      res.status(404).json({ error: 'Producto no encontrado en la tienda de origen' });
       return;
     }
     if (sourceProduct.stock < data.quantity) {
@@ -912,10 +1042,10 @@ router.post('/transfers', async (req: Request, res: Response) => {
       return;
     }
 
-    const masterId = sourceProduct.masterProductId ?? sourceProduct.id;
+    const requiresConfirm = Boolean(franchise.requireTransferConfirmation);
 
     const transfer = await prisma.$transaction(async (tx) => {
-      // 1. Descontar stock en origen de forma atómica condicional (evita stock negativo concurrente)
+      // 1. Descontar stock en origen de forma atómica condicional
       const dec = await tx.product.updateMany({
         where: { id: sourceProduct.id, tenantId: fromBranch.id, stock: { gte: data.quantity } },
         data: { stock: { decrement: data.quantity } },
@@ -924,84 +1054,152 @@ router.post('/transfers', async (req: Request, res: Response) => {
         throw new Error(`Stock insuficiente en ${fromBranch.name} para transferir ${data.quantity} u.`);
       }
 
-      // 2. Buscar o crear producto equivalente en destino y sumar stock
-      const destProduct = await tx.product.findFirst({
-        where: {
-          tenantId: toBranch.id,
-          deletedAt: null,
-          OR: [
-            { id: masterId },
-            { masterProductId: masterId },
-            ...(sourceProduct.sku ? [{ sku: sourceProduct.sku }] : []),
-            { name: sourceProduct.name },
-          ],
-        },
-      });
-
-      if (destProduct) {
-        await tx.product.update({
-          where: { id: destProduct.id },
-          data: { stock: { increment: data.quantity } },
-        });
-      } else {
-        const destCat = sourceProduct.category
-          ? await tx.category.upsert({
-              where: {
-                tenantId_name_scope: {
-                  tenantId: toBranch.id,
-                  name: sourceProduct.category.name,
-                  scope: sourceProduct.category.scope,
-                },
-              },
-              update: {},
-              create: {
-                tenantId: toBranch.id,
-                name: sourceProduct.category.name,
-                scope: sourceProduct.category.scope,
-              },
-            })
-          : null;
-
-        await tx.product.create({
-          data: {
-            tenantId: toBranch.id,
-            categoryId: destCat?.id ?? null,
-            name: sourceProduct.name,
-            description: sourceProduct.description,
-            scope: sourceProduct.scope,
-            showInMenu: sourceProduct.showInMenu,
-            unit: sourceProduct.unit,
-            price: sourceProduct.price,
-            costPrice: sourceProduct.costPrice,
-            stock: data.quantity,
-            minStock: sourceProduct.minStock,
-            masterProductId: masterId,
-            priceLockedByHq: !franchise.allowBranchPriceOverride,
-          },
-        });
+      // 2. Si es directa (sin confirmación), sumar en destino al instante
+      if (!requiresConfirm) {
+        await creditTransferredStockTx(tx, toBranch.id, sourceProduct, data.quantity);
       }
 
-      // 3. Registrar remito interno
+      // 3. Registrar movimiento
       return tx.stockTransfer.create({
         data: {
           franchiseId: franchise.id,
           fromTenantId: fromBranch.id,
           toTenantId: toBranch.id,
+          type: 'TRANSFER',
+          status: requiresConfirm ? 'IN_TRANSIT' : 'COMPLETED',
           productName: sourceProduct.name,
-          masterProductId: masterId,
+          sourceProductId: sourceProduct.id,
           sku: sourceProduct.sku,
           quantity: data.quantity,
           notes: data.notes || null,
-          createdByName: actor?.name ?? 'Casa Matriz',
+          createdByName: actor?.name ?? tenant.name,
+          confirmedAt: requiresConfirm ? null : new Date(),
+          confirmedByName: requiresConfirm ? null : (actor?.name ?? tenant.name),
         },
       });
     });
 
+    realtimeBus.publish(fromBranch.id, 'menu:updated', { entityId: transfer.id });
+    realtimeBus.publish(toBranch.id, 'menu:updated', { entityId: transfer.id });
+
     res.status(201).json(transfer);
-  } catch (err) {
+  } catch (err: any) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos de transferencia inválidos' }); return; }
+    if (err instanceof Error && err.message.startsWith('Stock insuficiente')) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
     console.error('[Franchise transfers POST]', err);
-    res.status(500).json({ error: 'Error al registrar transferencia de stock' });
+    res.status(500).json({ error: 'Error al registrar movimiento de stock' });
+  }
+});
+
+// ── POST /api/franchise/transfers/:id/confirm — Confirmar recepción de envío "En tránsito" ──
+router.post('/transfers/:id/confirm', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, franchiseId: jwtFranchiseId } = req.user!;
+    const { tenant, franchise } = await resolveContext(tenantId, jwtFranchiseId);
+    if (!franchise || !tenant) { res.status(403).json({ error: 'No autorizado' }); return; }
+
+    const transfer = await prisma.stockTransfer.findFirst({
+      where: { id: req.params.id, franchiseId: franchise.id, type: 'TRANSFER', status: 'IN_TRANSIT' },
+    });
+    if (!transfer) {
+      res.status(404).json({ error: 'Envío en tránsito no encontrado o ya confirmado' });
+      return;
+    }
+    if (!tenant.isHeadquarters && transfer.toTenantId !== tenantId) {
+      res.status(403).json({ error: 'Solo la tienda destino o el local central pueden confirmar la recepción' });
+      return;
+    }
+
+    const [sourceProduct, actor] = await Promise.all([
+      transfer.sourceProductId
+        ? prisma.product.findUnique({
+            where: { id: transfer.sourceProductId },
+            include: { category: { select: { name: true, scope: true } } },
+          })
+        : null,
+      prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+    ]);
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const claim = await tx.stockTransfer.updateMany({
+        where: { id: transfer.id, status: 'IN_TRANSIT' },
+        data: {
+          status: 'COMPLETED',
+          confirmedAt: new Date(),
+          confirmedByName: actor?.name ?? tenant.name,
+        },
+      });
+      if (claim.count === 0) throw new Error('ALREADY_HANDLED');
+
+      if (sourceProduct) {
+        await creditTransferredStockTx(tx, transfer.toTenantId, sourceProduct, transfer.quantity);
+      } else {
+        const fallback = await tx.product.findFirst({
+          where: { tenantId: transfer.toTenantId, deletedAt: null, name: { equals: transfer.productName, mode: 'insensitive' } },
+        });
+        if (fallback) {
+          await tx.product.update({ where: { id: fallback.id }, data: { stock: { increment: transfer.quantity } } });
+        }
+      }
+      return tx.stockTransfer.findUnique({ where: { id: transfer.id } });
+    });
+
+    realtimeBus.publish(transfer.fromTenantId, 'menu:updated', { entityId: transfer.id });
+    realtimeBus.publish(transfer.toTenantId, 'menu:updated', { entityId: transfer.id });
+
+    res.json(updated);
+  } catch (err: any) {
+    if (err?.message === 'ALREADY_HANDLED') { res.status(409).json({ error: 'Esta transferencia ya fue procesada' }); return; }
+    console.error('[Franchise transfer confirm POST]', err);
+    res.status(500).json({ error: 'Error al confirmar recepción' });
+  }
+});
+
+// ── POST /api/franchise/transfers/:id/cancel — Cancelar envío en tránsito y devolver stock al origen ──
+router.post('/transfers/:id/cancel', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, franchiseId: jwtFranchiseId } = req.user!;
+    const { tenant, franchise } = await resolveContext(tenantId, jwtFranchiseId);
+    if (!franchise || !tenant) { res.status(403).json({ error: 'No autorizado' }); return; }
+
+    const transfer = await prisma.stockTransfer.findFirst({
+      where: { id: req.params.id, franchiseId: franchise.id, type: 'TRANSFER', status: 'IN_TRANSIT' },
+    });
+    if (!transfer) {
+      res.status(404).json({ error: 'Envío en tránsito no encontrado' });
+      return;
+    }
+    if (!tenant.isHeadquarters && transfer.fromTenantId !== tenantId && transfer.toTenantId !== tenantId) {
+      res.status(403).json({ error: 'No tenés permiso para cancelar este envío' });
+      return;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const claim = await tx.stockTransfer.updateMany({
+        where: { id: transfer.id, status: 'IN_TRANSIT' },
+        data: { status: 'CANCELLED' },
+      });
+      if (claim.count === 0) throw new Error('ALREADY_HANDLED');
+
+      if (transfer.sourceProductId) {
+        await tx.product.updateMany({
+          where: { id: transfer.sourceProductId, tenantId: transfer.fromTenantId },
+          data: { stock: { increment: transfer.quantity } },
+        });
+      }
+    });
+
+    realtimeBus.publish(transfer.fromTenantId, 'menu:updated', { entityId: transfer.id });
+    realtimeBus.publish(transfer.toTenantId, 'menu:updated', { entityId: transfer.id });
+
+    res.json({ ok: true });
+  } catch (err: any) {
+    if (err?.message === 'ALREADY_HANDLED') { res.status(409).json({ error: 'Esta transferencia ya fue procesada' }); return; }
+    console.error('[Franchise transfer cancel POST]', err);
+    res.status(500).json({ error: 'Error al cancelar transferencia' });
   }
 });
 

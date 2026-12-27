@@ -6,7 +6,7 @@ import { tenantGuard } from '../middleware/tenant.middleware';
 import { sanitizeTextOrNull } from '../lib/sanitize';
 import { validateIdempotencyKey } from '../lib/idempotency';
 import { realtimeBus } from '../lib/realtime';
-import { getApprovedNetworkTenantIds, publishNetworkRealtime } from '../lib/franchise-network';
+import { getApprovedNetworkTenantIds, publishNetworkRealtime, detectSharedInventoryNeeds } from '../lib/franchise-network';
 import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
 import { deductRecipeIngredientsTx, RecipeStockError } from '../lib/recipe-stock';
 import { applyLoyaltyForSaleTx, reverseLoyaltyForSaleTx } from '../services/loyalty.service';
@@ -204,6 +204,11 @@ router.post('/pending-order', async (req: Request, res: Response) => {
     });
     const nextNum = (lastOrder?.orderNumber ?? 0) + 1;
 
+    const sharedCheck = await detectSharedInventoryNeeds(
+      tenantId,
+      body.items.map((it) => ({ productId: it.productId, quantity: it.quantity, name: it.name })),
+    );
+
     const created = await prisma.menuOrder.create({
       data: {
         tenantId,
@@ -220,12 +225,14 @@ router.post('/pending-order', async (req: Request, res: Response) => {
         status: 'PENDING',
         items: orderItemsJson,
         total,
+        requiresSharedInventory: sharedCheck.requiresSharedInventory,
+        sharedInventoryDetails: sharedCheck.requiresSharedInventory ? (sharedCheck.sharedInventoryDetails as any) : undefined,
         notes: body.notes?.trim()
           ? `Cobrar al entregar · ${body.notes.trim()}`
           : 'Cobrar al entregar (pendiente de pago)',
         saleId: null,
       },
-      select: { id: true, orderNumber: true, total: true },
+      select: { id: true, orderNumber: true, total: true, requiresSharedInventory: true },
     });
 
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: created.id, actorId: userId });
@@ -293,7 +300,8 @@ router.post('/', async (req: Request, res: Response) => {
       }
     }
 
-    const { tenantIds: networkTenantIds } = await getApprovedNetworkTenantIds(tenantId);
+    const networkCtx = await getApprovedNetworkTenantIds(tenantId);
+    const networkTenantIds = networkCtx.tenantIds;
     const productIds = Array.from(new Set(body.items.map((i) => i.productId)));
     const products = await prisma.product.findMany({
       where: { id: { in: productIds }, tenantId: { in: networkTenantIds }, isActive: true, deletedAt: null },
@@ -307,6 +315,21 @@ router.post('/', async (req: Request, res: Response) => {
       res.status(400).json({ error: 'Uno o más productos no existen o no están activos' });
       return;
     }
+
+    const externalItemsInSale = products.filter((p) => p.tenantId !== tenantId);
+    if (externalItemsInSale.length > 0 && !networkCtx.policies.allowCrossBranchPosSales) {
+      res.status(403).json({
+        error: 'La central deshabilitó la venta directa de stock de otras tiendas en el POS. Enviá el pedido a Pedidos o solicitá una transferencia de stock.',
+      });
+      return;
+    }
+
+    const sharedCheckForSaleOrder = body.sendToOrders
+      ? await detectSharedInventoryNeeds(
+          tenantId,
+          body.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+        )
+      : { requiresSharedInventory: false, sharedInventoryDetails: [] };
 
     const activePriceList = body.priceListId
       ? await prisma.priceList.findFirst({ where: { id: body.priceListId, tenantId, isActive: true } })
@@ -704,6 +727,10 @@ router.post('/', async (req: Request, res: Response) => {
             status: 'PENDING',
             items: orderItemsJson,
             total: finalTotal,
+            requiresSharedInventory: sharedCheckForSaleOrder.requiresSharedInventory,
+            sharedInventoryDetails: sharedCheckForSaleOrder.requiresSharedInventory
+              ? (sharedCheckForSaleOrder.sharedInventoryDetails as any)
+              : undefined,
             notes: sanitizedNotes,
             saleId: finalSale.id,
           },
@@ -711,6 +738,34 @@ router.post('/', async (req: Request, res: Response) => {
         });
         orderId = createdOrder.id;
         orderNum = createdOrder.orderNumber;
+      }
+
+      // Registrar automáticamente movimientos de Venta Cruzada si se vendió stock de otra tienda de la red
+      if (networkCtx.franchiseId && externalItemsInSale.length > 0) {
+        const actorUser = await tx.user.findUnique({ where: { id: userId }, select: { name: true } });
+        for (const it of itemsData) {
+          const prod = products.find((p) => p.id === it.productId);
+          if (!prod || prod.tenantId === tenantId) continue;
+          await tx.stockTransfer.create({
+            data: {
+              franchiseId: networkCtx.franchiseId,
+              fromTenantId: prod.tenantId,
+              toTenantId: tenantId,
+              type: 'CROSS_SALE',
+              status: 'COMPLETED',
+              productName: prod.name,
+              sourceProductId: prod.id,
+              sku: prod.sku,
+              quantity: Math.max(1, Math.round(it.quantity)),
+              amount: it.subtotal,
+              saleId: finalSale.id,
+              notes: 'Venta cruzada automática desde POS',
+              createdByName: actorUser?.name ?? 'Cajero POS',
+              confirmedByName: actorUser?.name ?? 'Cajero POS',
+              confirmedAt: new Date(),
+            },
+          });
+        }
       }
 
       return { sale: finalSale, createdOrderId: orderId, createdOrderNumber: orderNum, loyalty: loyaltyResult };

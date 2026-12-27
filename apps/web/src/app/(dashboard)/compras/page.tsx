@@ -239,7 +239,7 @@ export default function ComprasPage() {
       const [pRes, sRes, prRes, cRes] = await Promise.all([
         api.get<Purchase[]>('/purchases'),
         api.get<Supplier[]>('/suppliers'),
-        api.get<Product[]>('/products'),
+        api.get<Product[]>('/products', { params: { onlyOwn: 'true' } }),
         api.get<Category[]>('/categories').catch(() => ({ data: [] })),
       ]);
       setPurchases(Array.isArray(pRes.data) ? pRes.data : []);

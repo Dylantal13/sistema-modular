@@ -7,6 +7,7 @@ import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { sendWhatsAppMessage, isStoreWhatsappUnlocked } from '../services/whatsapp.service';
 import { realtimeBus } from '../lib/realtime';
+import { getApprovedNetworkTenantIds, normalizeProductMatchKey, detectSharedInventoryNeeds } from '../lib/franchise-network';
 import { deductProductStockTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
 import {
   findOrCreateClientByPhoneTx,
@@ -130,12 +131,19 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
               ],
             };
 
-    const [products, promotions, publicPriceLists] = await Promise.all([
+    const networkCtx = await getApprovedNetworkTenantIds(tenant.id);
+    const includeSharedOnline =
+      networkCtx.allPeerTenantIds.length > 1 &&
+      networkCtx.policies.shareInventoryInOnlineStore &&
+      tenant.businessProfile !== 'GASTRONOMY';
+    const onlineTenantScope = includeSharedOnline ? { in: networkCtx.allPeerTenantIds } : tenant.id;
+
+    const [rawProducts, promotions, publicPriceLists] = await Promise.all([
       // En Gastronomía muestra únicamente platos/bebidas de Carta Digital QR (scope=MENU).
       // (Los agotados se devuelven igualmente para mostrarse grisados con badge "Agotado")
       prisma.product.findMany({
         where: {
-          tenantId: tenant.id,
+          tenantId: onlineTenantScope,
           isActive: true,
           isInternalSupply: false,
           deletedAt: null,
@@ -144,6 +152,8 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         orderBy: productOrderBy,
         select: {
           id: true,
+          tenantId: true,
+          sku: true,
           name: true,
           description: true,
           imageUrl: true,
@@ -193,6 +203,30 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         select: { id: true, name: true, type: true, adjustmentPct: true, publicVisibility: true, autoPaymentMethod: true },
       }),
     ]);
+
+    // Si comparte stock en Tienda Online, fusionar productos iguales (mismo SKU o nombre) sumando stock
+    // de forma 100% transparente para el cliente (sin mostrar etiquetas ni nombres de otras sucursales)
+    const products = (() => {
+      if (!includeSharedOnline) return rawProducts;
+      const merged = new Map<string, (typeof rawProducts)[number]>();
+      // Primero procesar los propios para priorizar su id, precio e imagen local
+      const sortedRaw = [...rawProducts].sort((a, b) =>
+        a.tenantId === tenant.id ? -1 : b.tenantId === tenant.id ? 1 : 0,
+      );
+      for (const p of sortedRaw) {
+        const key = normalizeProductMatchKey(p.name, p.sku);
+        const existing = merged.get(key);
+        if (!existing) {
+          merged.set(key, { ...p });
+        } else {
+          merged.set(key, {
+            ...existing,
+            stock: Math.max(0, existing.stock) + Math.max(0, p.stock),
+          });
+        }
+      }
+      return Array.from(merged.values());
+    })();
 
     // Categorías presentes en los productos visibles de la carta (principales + adicionales), ordenadas por sortOrder
     const catMap = new Map<string, { id: string; name: string; sortOrder: number }>();
@@ -480,21 +514,51 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
           ? { OR: [{ scope: 'INVENTORY' as const }, { scope: 'MENU' as const }] }
           : { OR: [{ scope: 'MENU' as const }, { scope: 'INVENTORY' as const, showInMenu: true }] };
 
+    const orderNetworkCtx = await getApprovedNetworkTenantIds(tenant.id);
+    const allowSharedOnlineOrder =
+      orderNetworkCtx.allPeerTenantIds.length > 1 &&
+      orderNetworkCtx.policies.shareInventoryInOnlineStore &&
+      tenant.businessProfile !== 'GASTRONOMY';
+
     const dbProducts = await prisma.product.findMany({
       where: {
-        tenantId: tenant.id,
+        tenantId: allowSharedOnlineOrder ? { in: orderNetworkCtx.allPeerTenantIds } : tenant.id,
         id: { in: productIds },
         isActive: true,
         deletedAt: null,
         ...orderScopeFilter,
       },
       select: {
-        id: true, name: true, price: true, scope: true, isService: true, stock: true, categoryId: true,
+        id: true, tenantId: true, sku: true, name: true, price: true, scope: true, isService: true, stock: true, categoryId: true,
         isAvailable: true, trackMenuStock: true, menuStock: true, allowNegativeMenuStock: true,
         sellByWeight: true, unit: true, modifierGroups: true,
       },
     });
     const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+    // Si la tienda online usa stock compartido, calcular stock combinado en red por producto para validar
+    const combinedStockByProductId = new Map<string, number>();
+    if (allowSharedOnlineOrder) {
+      for (const p of dbProducts) {
+        if (p.isService || p.scope !== 'INVENTORY') continue;
+        const peers = await prisma.product.findMany({
+          where: {
+            tenantId: { in: orderNetworkCtx.allPeerTenantIds },
+            isActive: true,
+            deletedAt: null,
+            OR: [
+              ...(p.sku ? [{ sku: p.sku }] : []),
+              { name: { equals: p.name, mode: 'insensitive' } },
+            ],
+          },
+          select: { stock: true },
+        });
+        combinedStockByProductId.set(
+          p.id,
+          peers.reduce((acc, r) => acc + Math.max(0, r.stock), 0),
+        );
+      }
+    }
 
     // Cargar promociones automáticas vigentes (porcentuales sin restricción de pago ni compra mínima)
     const nowPromo = new Date();
@@ -546,9 +610,14 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
           res.status(400).json({ error: `Sin stock suficiente de "${prod.name}" (disponible: ${prod.menuStock ?? 0})` });
           return;
         }
-      } else if (prod.scope === 'INVENTORY' && !prod.isService && prod.stock < item.quantity) {
-        res.status(400).json({ error: `Sin stock suficiente de "${prod.name}"` });
-        return;
+      } else if (prod.scope === 'INVENTORY' && !prod.isService) {
+        const availableStock = allowSharedOnlineOrder
+          ? (combinedStockByProductId.get(prod.id) ?? prod.stock)
+          : prod.stock;
+        if (availableStock < item.quantity) {
+          res.status(400).json({ error: `Sin stock suficiente de "${prod.name}"` });
+          return;
+        }
       }
       const allowWholesale = tenant.businessProfile !== 'GASTRONOMY' && Boolean(tenant.showWholesaleInStore);
       const wQty = prod.sellByWeight && item.weightQuantity ? item.weightQuantity : null;
@@ -644,12 +713,34 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       }
     }
 
+    const onlineSharedNeeds = allowSharedOnlineOrder
+      ? await detectSharedInventoryNeeds(
+          tenant.id,
+          orderItems.map((i) => ({ productId: i.productId, quantity: i.quantity, name: i.name })),
+        )
+      : { requiresSharedInventory: false, sharedInventoryDetails: [] };
+
     const order = await prisma.$transaction(async (tx) => {
-      // Descontar atómicamente stock de Carta (trackMenuStock) o Inventario al confirmar pedido QR
+      // Descontar atómicamente stock disponible (en pedidos con inventario compartido descontamos solo lo disponible localmente;
+      // el faltante queda marcado internamente en `requiresSharedInventory` para traer de la otra tienda)
+      const itemsToDeduct = orderItems
+        .map((i) => {
+          const p = prodMap.get(i.productId);
+          if (!p) return null;
+          if (onlineSharedNeeds.requiresSharedInventory) {
+            if (p.tenantId !== tenant.id) return null;
+            const localAvail = Math.max(0, p.stock);
+            const qty = Math.min(i.quantity, localAvail);
+            return qty > 0 ? { productId: i.productId, quantity: qty } : null;
+          }
+          return { productId: i.productId, quantity: i.quantity };
+        })
+        .filter((x): x is { productId: string; quantity: number } => Boolean(x));
+
       await deductProductStockTx(
         tx,
         tenant.id,
-        orderItems.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+        itemsToDeduct,
       );
 
       const todayStart = new Date();
@@ -688,6 +779,10 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
           tableSessionId:  matchedSessionId,
           clientId:        linkedClient?.id ?? null,
           customerName:    body.customerName || null,
+          requiresSharedInventory: onlineSharedNeeds.requiresSharedInventory,
+          sharedInventoryDetails: onlineSharedNeeds.requiresSharedInventory
+            ? (onlineSharedNeeds.sharedInventoryDetails as any)
+            : undefined,
           customerPhone:   body.customerPhone || null,
           deliveryAddress: body.deliveryAddress || null,
           deliveryFee,

@@ -1587,6 +1587,10 @@ model MenuOrder {
   clientId          String?
   pointsEarned      Int       @default(0)
   pointsAwarded     Boolean   @default(false)
+  /// Indica si el pedido requiere traer stock de otra tienda vinculada en la red
+  requiresSharedInventory Boolean @default(false)
+  /// Detalle interno de ítems que requieren inventario compartido [{ productId, productName, missingQty, sourceTenantId, sourceTenantName, availableInSource }]
+  sharedInventoryDetails  Json?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -1786,10 +1790,20 @@ model Franchise {
   /// Porcentaje de regalías/royalties sobre facturación bruta de sucursales
   royaltyPercent           Decimal  @default(0) @db.Decimal(5, 2)
   /// Si false, las sucursales no pueden modificar precios de productos sincronizados desde HQ
-  allowBranchPriceOverride Boolean  @default(false)
+  allowBranchPriceOverride    Boolean   @default(false)
   /// Si true, cada sucursal gestiona su propio stock local
-  allowBranchStockOverride Boolean  @default(true)
-  isActive                 Boolean  @default(true)
+  allowBranchStockOverride    Boolean   @default(true)
+  /// Si true, todas las tiendas aprobadas de la red ven en vivo el inventario de las demás
+  shareInventoryBetweenStores Boolean   @default(true)
+  /// Si true, el POS permite cobrar productos de otra tienda (descontando en vivo + registrando venta cruzada)
+  allowCrossBranchPosSales    Boolean   @default(true)
+  /// Si true, las sucursales también pueden iniciar transferencias/pedidos de stock entre tiendas
+  allowBranchStockTransfers   Boolean   @default(false)
+  /// Si true, las transferencias quedan "En tránsito" hasta que la tienda destino confirme recepción
+  requireTransferConfirmation Boolean   @default(false)
+  /// Si true, la Tienda Online suma/incluye de forma transparente el stock de otras tiendas vinculadas
+  shareInventoryInOnlineStore Boolean   @default(false)
+  isActive                    Boolean   @default(true)
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 
@@ -1825,21 +1839,32 @@ model RoyaltySettlement {
 }
 
 model StockTransfer {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   franchiseId     String
   fromTenantId    String
   toTenantId      String
+  /// Tipo de movimiento: TRANSFER (traslado de stock) o CROSS_SALE (venta cruzada desde POS)
+  type            String    @default("TRANSFER")
+  /// Estado: COMPLETED | IN_TRANSIT | CANCELLED
+  status          String    @default("COMPLETED")
   productName     String
+  sourceProductId String?
   masterProductId String?
   sku             String?
   quantity        Int
+  /// Monto total (usado en ventas cruzadas para resumen económico)
+  amount          Decimal?  @db.Decimal(12, 2)
+  saleId          String?
   notes           String?
   createdByName   String
-  createdAt       DateTime @default(now())
+  confirmedByName String?
+  confirmedAt     DateTime?
+  createdAt       DateTime  @default(now())
 
   franchise Franchise @relation(fields: [franchiseId], references: [id], onDelete: Cascade)
 
   @@index([franchiseId, createdAt])
+  @@index([franchiseId, status])
   @@map("stock_transfers")
 }
 

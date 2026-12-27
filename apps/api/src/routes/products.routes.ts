@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { realtimeBus } from '../lib/realtime';
-import { getApprovedNetworkTenantIds, publishNetworkRealtime } from '../lib/franchise-network';
+import { getApprovedNetworkTenantIds, publishNetworkRealtime, normalizeProductMatchKey } from '../lib/franchise-network';
 import { recalculateRecipeCostsForIngredientsTx } from '../lib/recipe-stock';
 import { syncInventoryProductToService } from '../lib/service-sync';
 import { convertForeignToArs, syncTenantCurrencyRates, type SupportedCurrency } from '../lib/currency-rates';
@@ -195,6 +195,7 @@ router.get('/', async (req: Request, res: Response) => {
     const typeFilter = String(req.query.type ?? '').toUpperCase();
     const supplyFilter = String(req.query.supplyFilter ?? '').toUpperCase(); // ALL | SALE | INTERNAL
     const forSale = String(req.query.forSale ?? '').toLowerCase() === 'true';
+    const onlyOwn = String(req.query.onlyOwn ?? '').toLowerCase() === 'true';
 
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
@@ -246,7 +247,10 @@ router.get('/', async (req: Request, res: Response) => {
       andFilters.push({ OR: [{ categoryId: category }, { extraCategoryIds: { has: category } }] });
     }
 
-    const { tenantIds: networkTenantIds } = await getApprovedNetworkTenantIds(tenantId);
+    const networkCtx = onlyOwn
+      ? { tenantIds: [tenantId], allPeerTenantIds: [tenantId], franchiseId: null }
+      : await getApprovedNetworkTenantIds(tenantId);
+    const networkTenantIds = networkCtx.tenantIds;
 
     const where: Record<string, unknown> = {
       tenantId: networkTenantIds.length > 1 ? { in: networkTenantIds } : tenantId,
@@ -272,10 +276,40 @@ router.get('/', async (req: Request, res: Response) => {
       priceEntries: { select: { priceListId: true, price: true } },
     };
 
+    const enrichNetworkStock = async <T extends { id: string; tenantId: string; name: string; sku: string | null; stock: number; isService?: boolean }>(
+      rows: T[],
+    ) => {
+      if (networkTenantIds.length <= 1 || rows.length === 0) return rows;
+      // Cargar índice liviano de stock en la red para calcular Total Red y desglose por tienda sin duplicar
+      const peerProducts = await prisma.product.findMany({
+        where: { tenantId: { in: networkTenantIds }, isActive: true, deletedAt: null, isService: false },
+        select: { id: true, tenantId: true, name: true, sku: true, stock: true, tenant: { select: { name: true } } },
+      });
+      const byKey = new Map<string, Array<{ productId: string; tenantId: string; tenantName: string; stock: number }>>();
+      for (const pp of peerProducts) {
+        const key = normalizeProductMatchKey(pp.name, pp.sku);
+        const arr = byKey.get(key) ?? [];
+        arr.push({ productId: pp.id, tenantId: pp.tenantId, tenantName: pp.tenant?.name ?? 'Tienda', stock: pp.stock });
+        byKey.set(key, arr);
+      }
+      return rows.map((row) => {
+        if (row.isService) return row;
+        const key = normalizeProductMatchKey(row.name, row.sku);
+        const matches = byKey.get(key) ?? [];
+        const totalStock = matches.reduce((sum, m) => sum + Math.max(0, m.stock), 0);
+        const distinctTenants = new Set(matches.map((m) => m.tenantId));
+        return {
+          ...row,
+          networkTotalStock: distinctTenants.size > 1 ? totalStock : row.stock,
+          networkBreakdown: distinctTenants.size > 1 ? matches : [],
+        };
+      });
+    };
+
     if (!limit) {
       // Legacy: return array (backward compatible for dashboard preview)
       const products = await prisma.product.findMany({ where, include: productInclude, orderBy: { [orderBy]: 'asc' } });
-      res.json(products); return;
+      res.json(await enrichNetworkStock(products)); return;
     }
 
     const [total, products] = await prisma.$transaction([
@@ -289,7 +323,7 @@ router.get('/', async (req: Request, res: Response) => {
       }),
     ]);
 
-    res.json({ data: products, meta: { total, page, limit, pages: Math.ceil(total / limit) } });
+    res.json({ data: await enrichNetworkStock(products), meta: { total, page, limit, pages: Math.ceil(total / limit) } });
   } catch (err) {
     console.error(err); res.status(500).json({ error: 'Error interno' });
   }

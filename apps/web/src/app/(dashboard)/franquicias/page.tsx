@@ -23,6 +23,11 @@ interface FranchiseDTO {
   royaltyPercent: string;
   allowBranchPriceOverride: boolean;
   allowBranchStockOverride: boolean;
+  shareInventoryBetweenStores?: boolean;
+  allowCrossBranchPosSales?: boolean;
+  allowBranchStockTransfers?: boolean;
+  requireTransferConfirmation?: boolean;
+  shareInventoryInOnlineStore?: boolean;
 }
 
 interface PendingRequestDTO {
@@ -91,6 +96,7 @@ interface RoyaltyRowDTO {
 
 interface TransferProductDTO {
   id: string;
+  tenantId?: string;
   name: string;
   sku: string | null;
   stock: number;
@@ -103,12 +109,25 @@ interface StockTransferDTO {
   toTenantId: string;
   fromTenantName: string;
   toTenantName: string;
+  type?: 'TRANSFER' | 'CROSS_SALE' | string;
+  status?: 'COMPLETED' | 'IN_TRANSIT' | 'CANCELLED' | string;
   productName: string;
   sku: string | null;
   quantity: number;
+  amount?: number | null;
   notes: string | null;
   createdByName: string;
+  confirmedByName?: string | null;
+  confirmedAt?: string | null;
   createdAt: string;
+}
+
+interface MovementsSummaryDTO {
+  totalTransfers: number;
+  inTransitCount: number;
+  crossSalesCount: number;
+  crossSalesUnits: number;
+  crossSalesAmount: number;
 }
 
 const fmtARS = (n: number) =>
@@ -141,12 +160,24 @@ export default function FranquiciasPage() {
   const [loadingRoyalties, setLoadingRoyalties] = useState(false);
   const [settlingId, setSettlingId] = useState<string | null>(null);
 
-  // Fase 3: Transferencias de stock
+  // Fase 3: Movimientos de stock (Transferencias + Ventas cruzadas)
+  const [transferBranches, setTransferBranches] = useState<ConnectedStoreDTO[]>([]);
   const [transferProducts, setTransferProducts] = useState<TransferProductDTO[]>([]);
   const [transfers, setTransfers] = useState<StockTransferDTO[]>([]);
+  const [movementsSummary, setMovementsSummary] = useState<MovementsSummaryDTO>({
+    totalTransfers: 0,
+    inTransitCount: 0,
+    crossSalesCount: 0,
+    crossSalesUnits: 0,
+    crossSalesAmount: 0,
+  });
+  const [movementFilter, setMovementFilter] = useState<'ALL' | 'TRANSFER' | 'CROSS_SALE' | 'IN_TRANSIT'>('ALL');
+  const [canCreateTransfer, setCanCreateTransfer] = useState(false);
+  const [handlingTransferId, setHandlingTransferId] = useState<string | null>(null);
   const [loadingTransfers, setLoadingTransfers] = useState(false);
   const [sendingTransfer, setSendingTransfer] = useState(false);
   const [transferForm, setTransferForm] = useState({
+    fromTenantId: '',
     toTenantId: '',
     productId: '',
     quantity: '1',
@@ -252,21 +283,38 @@ export default function FranquiciasPage() {
   const loadTransfers = useCallback(async () => {
     setLoadingTransfers(true);
     try {
-      const { data } = await api.get<{ products: TransferProductDTO[]; transfers: StockTransferDTO[] }>('/franchise/transfers');
+      const { data } = await api.get<{
+        branches?: ConnectedStoreDTO[];
+        products: TransferProductDTO[];
+        transfers: StockTransferDTO[];
+        summary?: MovementsSummaryDTO;
+        canCreateTransfer?: boolean;
+      }>('/franchise/transfers');
+      setTransferBranches(data.branches ?? []);
       setTransferProducts(data.products ?? []);
       setTransfers(data.transfers ?? []);
+      if (data.summary) setMovementsSummary(data.summary);
+      setCanCreateTransfer(Boolean(data.canCreateTransfer));
+      setTransferForm((prev) => ({
+        ...prev,
+        fromTenantId: prev.fromTenantId || tenant?.id || data.branches?.[0]?.id || '',
+      }));
     } catch {
-      toast.error('Error al cargar transferencias de stock');
+      toast.error('Error al cargar movimientos de stock');
     } finally {
       setLoadingTransfers(false);
     }
-  }, []);
+  }, [tenant?.id]);
 
   useEffect(() => {
-    if (!franchise || !isHeadquarters) return;
-    if (activeTab === 'royalties') loadRoyalties(royaltyPeriod);
-    if (activeTab === 'transfers') loadTransfers();
-  }, [activeTab, royaltyPeriod, franchise, isHeadquarters, loadRoyalties, loadTransfers]);
+    if (!franchise) return;
+    if (isHeadquarters) {
+      if (activeTab === 'royalties') loadRoyalties(royaltyPeriod);
+      if (activeTab === 'transfers') loadTransfers();
+    } else if (joinStatus === 'APPROVED') {
+      loadTransfers();
+    }
+  }, [activeTab, royaltyPeriod, franchise, isHeadquarters, joinStatus, loadRoyalties, loadTransfers]);
 
   const handleSwitchBranch = async (branchId: string) => {
     setSwitchingId(branchId);
@@ -302,7 +350,8 @@ export default function FranquiciasPage() {
 
   const handleCreateTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tenant?.id || !transferForm.toTenantId || !transferForm.productId) return;
+    const fromId = transferForm.fromTenantId || tenant?.id;
+    if (!fromId || !transferForm.toTenantId || !transferForm.productId) return;
     const qty = Math.floor(Number(transferForm.quantity) || 0);
     if (qty <= 0) {
       toast.error('Ingresá una cantidad mayor a 0');
@@ -310,20 +359,57 @@ export default function FranquiciasPage() {
     }
     setSendingTransfer(true);
     try {
-      await api.post('/franchise/transfers', {
-        fromTenantId: tenant.id,
+      const { data } = await api.post<{ status?: string }>('/franchise/transfers', {
+        fromTenantId: fromId,
         toTenantId: transferForm.toTenantId,
         productId: transferForm.productId,
         quantity: qty,
         notes: transferForm.notes.trim() || undefined,
       });
-      toast.success('Transferencia de stock registrada');
-      setTransferForm((f) => ({ ...f, quantity: '1', notes: '' }));
+      toast.success(
+        data?.status === 'IN_TRANSIT'
+          ? 'Envío registrado en tránsito · aguardando confirmación de recepción'
+          : 'Movimiento de stock aplicado al instante',
+      );
+      setTransferForm((f) => ({ ...f, productId: '', quantity: '1', notes: '' }));
       loadTransfers();
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'No se pudo transferir el stock');
     } finally {
       setSendingTransfer(false);
+    }
+  };
+
+  const handleConfirmTransfer = async (transferId: string) => {
+    setHandlingTransferId(transferId);
+    try {
+      await api.post(`/franchise/transfers/${transferId}/confirm`);
+      toast.success('Recepción confirmada · stock acreditado en destino');
+      loadTransfers();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo confirmar la recepción');
+    } finally {
+      setHandlingTransferId(null);
+    }
+  };
+
+  const handleCancelTransfer = async (transferId: string) => {
+    const ok = await confirmDialog({
+      title: 'Cancelar envío en tránsito',
+      message: '¿Cancelar este envío y devolver las unidades a la tienda de origen?',
+      confirmLabel: 'Cancelar y devolver stock',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    setHandlingTransferId(transferId);
+    try {
+      await api.post(`/franchise/transfers/${transferId}/cancel`);
+      toast.success('Envío cancelado · stock devuelto al origen');
+      loadTransfers();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo cancelar el envío');
+    } finally {
+      setHandlingTransferId(null);
     }
   };
 
@@ -443,13 +529,13 @@ export default function FranquiciasPage() {
     try {
       const { data } = await api.patch<FranchiseDTO>('/franchise/settings', patch);
       setFranchise(data);
+      await refreshSession().catch(() => {});
       if (typeof patch.name === 'string') {
         setNameDraft(data.name);
         setEditingHeaderName(false);
-        await refreshSession().catch(() => {});
         toast.success(`Nombre actualizado a "${data.name}"`);
       } else {
-        toast.success('Política actualizada');
+        toast.success('Política actualizada en tiempo real');
       }
       load();
     } catch (err: any) {
@@ -810,63 +896,206 @@ export default function FranquiciasPage() {
         </div>
       ) : !isHeadquarters ? (
         /* ── VISTA PARA SUCURSAL VINCULADA Y APROBADA (no HQ) ── */
-        <div className="max-w-xl rounded-2xl bg-navy-light border border-ivory/10 p-5 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold">
-                <ShieldCheck className="w-3.5 h-3.5" /> Conectada a {franchise.name}
-              </span>
-              <h3 className="text-base font-bold text-ivory mt-2">{franchise.name}</h3>
-              <p className="text-xs text-ivory/55 mt-0.5">
-                Local central: <strong className="text-ivory">{hqName}</strong>
-                {myBranchCode && (
-                  <>
-                    {' · '}Código: <span className="font-mono text-gold">{myBranchCode}</span>
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-xl bg-navy/60 border border-ivory/10 divide-y divide-ivory/10 text-xs">
-            <div className="px-3.5 py-2.5 flex items-center justify-between">
-              <span className="text-ivory/55">Inventario compartido</span>
-              <span className="font-semibold text-emerald-300 inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Activo en tiempo real
-              </span>
-            </div>
-            {connectedStores.length > 0 && (
-              <div className="px-3.5 py-2.5 space-y-1.5">
-                <span className="text-ivory/55 block">Tiendas conectadas ({connectedStores.length})</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {connectedStores.map((st) => (
-                    <span
-                      key={st.id}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 border border-ivory/10 text-[11px] font-semibold text-ivory"
-                    >
-                      <Store className="w-3 h-3 text-gold" />
-                      {st.name}
-                    </span>
-                  ))}
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-5 rounded-2xl bg-navy-light border border-ivory/10 p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold">
+                    <ShieldCheck className="w-3.5 h-3.5" /> Conectada a {franchise.name}
+                  </span>
+                  <h3 className="text-base font-bold text-ivory mt-2">{franchise.name}</h3>
+                  <p className="text-xs text-ivory/55 mt-0.5">
+                    Local central: <strong className="text-ivory">{hqName}</strong>
+                    {myBranchCode && (
+                      <>
+                        {' · '}Código: <span className="font-mono text-gold">{myBranchCode}</span>
+                      </>
+                    )}
+                  </p>
                 </div>
               </div>
-            )}
-            {franchise.mode === 'FRANCHISE' && (
-              <div className="px-3.5 py-2.5 flex items-center justify-between">
-                <span className="text-ivory/55">Regalías configuradas</span>
-                <span className="font-bold text-gold">{Number(franchise.royaltyPercent)}% sobre ventas</span>
-              </div>
-            )}
-          </div>
 
-          <div className="pt-1 flex justify-end">
-            <button
-              type="button"
-              onClick={() => tenant?.id && handleUnlinkBranch(tenant.id, tenant.name)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-semibold transition-colors"
-            >
-              <Unlink className="w-3.5 h-3.5" /> Desvincular este local
-            </button>
+              <div className="rounded-xl bg-navy/60 border border-ivory/10 divide-y divide-ivory/10 text-xs">
+                <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-ivory/55">Inventario compartido</span>
+                  <span className={`font-semibold inline-flex items-center gap-1.5 ${franchise.shareInventoryBetweenStores !== false ? 'text-emerald-300' : 'text-ivory/50'}`}>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    {franchise.shareInventoryBetweenStores !== false ? 'Activo en tiempo real' : 'Desactivado'}
+                  </span>
+                </div>
+                <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-ivory/55">Venta cruzada en POS</span>
+                  <span className={`font-semibold ${franchise.allowCrossBranchPosSales !== false ? 'text-emerald-300' : 'text-amber-300'}`}>
+                    {franchise.allowCrossBranchPosSales !== false ? 'Permitida' : 'Solo vía Pedidos'}
+                  </span>
+                </div>
+                {connectedStores.length > 0 && (
+                  <div className="px-3.5 py-2.5 space-y-1.5">
+                    <span className="text-ivory/55 block">Tiendas conectadas ({connectedStores.length})</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {connectedStores.map((st) => (
+                        <span
+                          key={st.id}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 border border-ivory/10 text-[11px] font-semibold text-ivory"
+                        >
+                          <Store className="w-3 h-3 text-gold" />
+                          {st.name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {franchise.mode === 'FRANCHISE' && (
+                  <div className="px-3.5 py-2.5 flex items-center justify-between">
+                    <span className="text-ivory/55">Regalías configuradas</span>
+                    <span className="font-bold text-gold">{Number(franchise.royaltyPercent)}% sobre ventas</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-1 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => tenant?.id && handleUnlinkBranch(tenant.id, tenant.name)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-semibold transition-colors"
+                >
+                  <Unlink className="w-3.5 h-3.5" /> Desvincular este local
+                </button>
+              </div>
+            </div>
+
+            {/* Movimientos de esta sucursal (confirmar recepciones + solicitar/mover stock si está habilitado) */}
+            <div className="lg:col-span-7 rounded-2xl bg-navy-light border border-ivory/10 p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-ivory flex items-center gap-2">
+                  <ArrowLeftRight className="w-4 h-4 text-gold" /> Movimientos de stock
+                </h3>
+                {movementsSummary.inTransitCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[11px] font-bold">
+                    {movementsSummary.inTransitCount} envío(s) en tránsito
+                  </span>
+                )}
+              </div>
+
+              {canCreateTransfer && transferBranches.length >= 2 && (
+                <form
+                  onSubmit={handleCreateTransfer}
+                  className="rounded-xl bg-navy/50 border border-ivory/10 p-3.5 space-y-2.5"
+                >
+                  <p className="text-xs font-bold text-ivory">Mover stock desde / hacia este local</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <CustomSelect
+                      value={transferForm.fromTenantId}
+                      onChange={(v) => setTransferForm((f) => ({ ...f, fromTenantId: v, productId: '', toTenantId: v === tenant?.id ? '' : (tenant?.id ?? '') }))}
+                      placeholder="Tienda origen..."
+                      buttonClassName="py-2 text-xs bg-navy border-ivory/15"
+                      options={transferBranches.map((b) => ({ value: b.id, label: b.name }))}
+                    />
+                    <CustomSelect
+                      value={transferForm.toTenantId}
+                      onChange={(v) => setTransferForm((f) => ({ ...f, toTenantId: v }))}
+                      placeholder="Tienda destino..."
+                      buttonClassName="py-2 text-xs bg-navy border-ivory/15"
+                      options={transferBranches
+                        .filter((b) => b.id !== transferForm.fromTenantId && (transferForm.fromTenantId === tenant?.id || b.id === tenant?.id))
+                        .map((b) => ({ value: b.id, label: b.name }))}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div className="sm:col-span-7">
+                      <CustomSelect
+                        value={transferForm.productId}
+                        onChange={(v) => setTransferForm((f) => ({ ...f, productId: v }))}
+                        placeholder="Producto disponible en origen..."
+                        buttonClassName="py-2 text-xs bg-navy border-ivory/15"
+                        options={transferProducts
+                          .filter((p) => !transferForm.fromTenantId || p.tenantId === transferForm.fromTenantId)
+                          .map((p) => ({ value: p.id, label: `${p.name} (Stock: ${p.stock})` }))}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={transferForm.quantity}
+                        onChange={(e) => setTransferForm((f) => ({ ...f, quantity: e.target.value }))}
+                        className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-2.5 py-2 text-xs text-ivory tabular-nums outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <button
+                        type="submit"
+                        disabled={sendingTransfer || !transferForm.fromTenantId || !transferForm.toTenantId || !transferForm.productId}
+                        className="w-full py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-45"
+                      >
+                        {sendingTransfer ? '...' : 'Mover'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+
+              {loadingTransfers ? (
+                <div className="flex justify-center py-8">
+                  <Loader2 className="w-5 h-5 animate-spin text-gold" />
+                </div>
+              ) : transfers.length === 0 ? (
+                <p className="text-xs text-ivory/45 text-center py-6">
+                  Todavía no hay transferencias ni ventas cruzadas registradas para tu local.
+                </p>
+              ) : (
+                <div className="rounded-xl border border-ivory/10 divide-y divide-ivory/8 max-h-[340px] overflow-y-auto">
+                  {transfers.map((t) => {
+                    const isCross = t.type === 'CROSS_SALE';
+                    const isInTransit = t.status === 'IN_TRANSIT';
+                    const isReceiver = t.toTenantId === tenant?.id;
+                    return (
+                      <div key={t.id} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                isCross
+                                  ? 'bg-sky-500/15 text-sky-300'
+                                  : isInTransit
+                                    ? 'bg-amber-500/15 text-amber-300'
+                                    : 'bg-emerald-500/15 text-emerald-300'
+                              }`}
+                            >
+                              {isCross ? 'Venta cruzada' : isInTransit ? 'En tránsito' : 'Completada'}
+                            </span>
+                            <span className="font-bold text-ivory truncate">{t.productName}</span>
+                            <span className="text-gold font-extrabold tabular-nums">×{t.quantity}</span>
+                          </div>
+                          <p className="text-[11px] text-ivory/55 mt-0.5 truncate">
+                            {isCross
+                              ? `${t.toTenantName} vendió stock de ${t.fromTenantName}`
+                              : `${t.fromTenantName} → ${t.toTenantName}`}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {isInTransit && isReceiver && (
+                            <button
+                              type="button"
+                              disabled={handlingTransferId === t.id}
+                              onClick={() => handleConfirmTransfer(t.id)}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-navy font-bold text-[10px]"
+                            >
+                              Confirmar recepción
+                            </button>
+                          )}
+                          <span className="text-[10px] text-ivory/40 tabular-nums">
+                            {new Date(t.createdAt).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       ) : (
@@ -1014,7 +1243,7 @@ export default function FranquiciasPage() {
             <div className="px-4 pt-2 border-b border-ivory/10 flex items-center gap-5 overflow-x-auto">
               {([
                 { id: 'branches' as const, label: `Sucursales (${branches.length})`, show: true },
-                { id: 'transfers' as const, label: 'Transferencias de Stock', show: true },
+                { id: 'transfers' as const, label: `Movimientos${movementsSummary.inTransitCount > 0 ? ` (${movementsSummary.inTransitCount})` : ''}`, show: true },
                 { id: 'royalties' as const, label: 'Liquidación de Regalías', show: isFranchiseMode },
                 { id: 'policies' as const, label: 'Políticas y Código', show: true },
               ].filter((t) => t.show)).map((t) => (
@@ -1215,116 +1444,243 @@ export default function FranquiciasPage() {
             )}
 
             {activeTab === 'transfers' && (
-              <div className="p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                {/* Formulario de envío de stock */}
-                <form
-                  onSubmit={handleCreateTransfer}
-                  className="lg:col-span-5 rounded-xl bg-navy/50 border border-ivory/10 p-4 space-y-3"
-                >
-                  <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
-                    <ArrowLeftRight className="w-3.5 h-3.5 text-gold" /> Enviar mercadería desde {franchise.name}
-                  </p>
-                  {branches.filter((b) => !b.isHeadquarters).length === 0 ? (
-                    <p className="text-xs text-ivory/45 py-4">
-                      Vinculá al menos una sucursal para transferir stock entre locales.
+              <div className="p-4 space-y-4">
+                {/* Resumen rápido de movimientos */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-xl bg-navy/60 border border-ivory/10 p-3">
+                    <p className="text-[11px] text-ivory/50">Transferencias</p>
+                    <p className="text-lg font-extrabold text-ivory tabular-nums mt-0.5">{movementsSummary.totalTransfers}</p>
+                  </div>
+                  <div className="rounded-xl bg-navy/60 border border-amber-500/25 p-3">
+                    <p className="text-[11px] text-amber-200/75">En tránsito</p>
+                    <p className="text-lg font-extrabold text-amber-300 tabular-nums mt-0.5">{movementsSummary.inTransitCount}</p>
+                  </div>
+                  <div className="rounded-xl bg-navy/60 border border-sky-500/25 p-3">
+                    <p className="text-[11px] text-sky-200/75">Ventas cruzadas</p>
+                    <p className="text-lg font-extrabold text-sky-300 tabular-nums mt-0.5">
+                      {movementsSummary.crossSalesCount}{' '}
+                      <span className="text-xs font-semibold text-ivory/50">({movementsSummary.crossSalesUnits} u.)</span>
                     </p>
-                  ) : (
-                    <>
-                      <div>
-                        <label className="block text-[11px] text-ivory/55 mb-1">Sucursal destino *</label>
-                        <CustomSelect
-                          value={transferForm.toTenantId}
-                          onChange={(v) => setTransferForm((f) => ({ ...f, toTenantId: v }))}
-                          placeholder="Elegir sucursal..."
-                          buttonClassName="py-2 text-xs bg-navy border-ivory/15"
-                          options={branches
-                            .filter((b) => !b.isHeadquarters)
-                            .map((b) => ({
-                              value: b.id,
-                              label: `${b.name}${b.branchCode ? ` (${b.branchCode})` : ''}`,
-                            }))}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-ivory/55 mb-1">Producto en {franchise.name} *</label>
-                        <CustomSelect
-                          value={transferForm.productId}
-                          onChange={(v) => setTransferForm((f) => ({ ...f, productId: v }))}
-                          placeholder="Elegir producto..."
-                          buttonClassName="py-2 text-xs bg-navy border-ivory/15"
-                          options={transferProducts.map((p) => ({
-                            value: p.id,
-                            label: `${p.name} (Stock: ${p.stock})`,
-                          }))}
-                        />
-                      </div>
-                      <div className="grid grid-cols-3 gap-2">
-                        <div>
-                          <label className="block text-[11px] text-ivory/55 mb-1">Cantidad *</label>
-                          <input
-                            type="number"
-                            min="1"
-                            required
-                            value={transferForm.quantity}
-                            onChange={(e) => setTransferForm((f) => ({ ...f, quantity: e.target.value }))}
-                            className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-1.5 text-xs text-ivory tabular-nums outline-none"
-                          />
-                        </div>
-                        <div className="col-span-2">
-                          <label className="block text-[11px] text-ivory/55 mb-1">Nota / Remito (opcional)</label>
-                          <input
-                            type="text"
-                            value={transferForm.notes}
-                            onChange={(e) => setTransferForm((f) => ({ ...f, notes: e.target.value }))}
-                            placeholder="Ej: Reposición semanal"
-                            className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
-                          />
-                        </div>
-                      </div>
-                      <button
-                        type="submit"
-                        disabled={sendingTransfer || !transferForm.toTenantId || !transferForm.productId}
-                        className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-45 transition-colors"
-                      >
-                        {sendingTransfer ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                        Transferir stock
-                      </button>
-                    </>
-                  )}
-                </form>
+                  </div>
+                  <div className="rounded-xl bg-navy/60 border border-emerald-500/25 p-3">
+                    <p className="text-[11px] text-emerald-200/75">Monto cruzado</p>
+                    <p className="text-lg font-extrabold text-emerald-300 tabular-nums mt-0.5">{fmtARS(movementsSummary.crossSalesAmount)}</p>
+                  </div>
+                </div>
 
-                {/* Historial de remitos internos */}
-                <div className="lg:col-span-7 space-y-2">
-                  <p className="text-xs font-bold text-ivory">Historial de transferencias recientes</p>
-                  {loadingTransfers ? (
-                    <div className="flex justify-center py-10">
-                      <Loader2 className="w-5 h-5 animate-spin text-gold" />
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                  {/* Formulario de movimiento entre cualquier par de tiendas */}
+                  <form
+                    onSubmit={handleCreateTransfer}
+                    className="lg:col-span-5 rounded-xl bg-navy/50 border border-ivory/10 p-4 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
+                        <ArrowLeftRight className="w-3.5 h-3.5 text-gold" /> Mover stock entre tiendas
+                      </p>
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white/5 text-ivory/60">
+                        {franchise.requireTransferConfirmation ? 'Con confirmación' : 'Directa'}
+                      </span>
                     </div>
-                  ) : transfers.length === 0 ? (
-                    <div className="rounded-xl bg-navy/40 border border-ivory/10 p-6 text-center text-xs text-ivory/45">
-                      Todavía no registraste transferencias de mercadería entre sucursales.
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-ivory/10 divide-y divide-ivory/8 max-h-[300px] overflow-y-auto">
-                      {transfers.map((t) => (
-                        <div key={t.id} className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
-                          <div className="min-w-0">
-                            <p className="font-bold text-ivory truncate">
-                              {t.productName}{' '}
-                              <span className="text-gold font-extrabold">×{t.quantity}</span>
-                            </p>
-                            <p className="text-[11px] text-ivory/50 truncate">
-                              {t.fromTenantName} → {t.toTenantName}
-                              {t.notes ? ` · ${t.notes}` : ''}
-                            </p>
+                    {transferBranches.length < 2 ? (
+                      <p className="text-xs text-ivory/45 py-4">
+                        Vinculá al menos una sucursal aprobada para mover stock entre tiendas.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[11px] text-ivory/55 mb-1">Tienda origen *</label>
+                            <CustomSelect
+                              value={transferForm.fromTenantId}
+                              onChange={(v) => setTransferForm((f) => ({ ...f, fromTenantId: v, productId: '', toTenantId: f.toTenantId === v ? '' : f.toTenantId }))}
+                              placeholder="Elegir origen..."
+                              buttonClassName="py-2 text-xs bg-navy border-ivory/15"
+                              options={transferBranches.map((b) => ({
+                                value: b.id,
+                                label: b.name,
+                              }))}
+                            />
                           </div>
-                          <span className="text-[10px] text-ivory/40 shrink-0 tabular-nums">
-                            {new Date(t.createdAt).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                          </span>
+                          <div>
+                            <label className="block text-[11px] text-ivory/55 mb-1">Tienda destino *</label>
+                            <CustomSelect
+                              value={transferForm.toTenantId}
+                              onChange={(v) => setTransferForm((f) => ({ ...f, toTenantId: v }))}
+                              placeholder="Elegir destino..."
+                              buttonClassName="py-2 text-xs bg-navy border-ivory/15"
+                              options={transferBranches
+                                .filter((b) => b.id !== transferForm.fromTenantId)
+                                .map((b) => ({
+                                  value: b.id,
+                                  label: b.name,
+                                }))}
+                            />
+                          </div>
                         </div>
-                      ))}
+                        <div>
+                          <label className="block text-[11px] text-ivory/55 mb-1">Producto disponible en origen *</label>
+                          <CustomSelect
+                            value={transferForm.productId}
+                            onChange={(v) => setTransferForm((f) => ({ ...f, productId: v }))}
+                            placeholder="Elegir producto..."
+                            buttonClassName="py-2 text-xs bg-navy border-ivory/15"
+                            options={transferProducts
+                              .filter((p) => !transferForm.fromTenantId || p.tenantId === transferForm.fromTenantId)
+                              .map((p) => ({
+                                value: p.id,
+                                label: `${p.name} (Stock: ${p.stock})`,
+                              }))}
+                          />
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <label className="block text-[11px] text-ivory/55 mb-1">Cantidad *</label>
+                            <input
+                              type="number"
+                              min="1"
+                              required
+                              value={transferForm.quantity}
+                              onChange={(e) => setTransferForm((f) => ({ ...f, quantity: e.target.value }))}
+                              className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-1.5 text-xs text-ivory tabular-nums outline-none"
+                            />
+                          </div>
+                          <div className="col-span-2">
+                            <label className="block text-[11px] text-ivory/55 mb-1">Nota / Remito (opcional)</label>
+                            <input
+                              type="text"
+                              value={transferForm.notes}
+                              onChange={(e) => setTransferForm((f) => ({ ...f, notes: e.target.value }))}
+                              placeholder="Ej: Reposición semanal"
+                              className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                            />
+                          </div>
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={sendingTransfer || !transferForm.fromTenantId || !transferForm.toTenantId || !transferForm.productId}
+                          className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs disabled:opacity-45 transition-colors"
+                        >
+                          {sendingTransfer ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                          {franchise.requireTransferConfirmation ? 'Despachar (En tránsito)' : 'Transferir stock ahora'}
+                        </button>
+                      </>
+                    )}
+                  </form>
+
+                  {/* Historial unificado de movimientos */}
+                  <div className="lg:col-span-7 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-ivory">Historial de movimientos</p>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {([
+                          { id: 'ALL' as const, label: 'Todos' },
+                          { id: 'TRANSFER' as const, label: 'Transferencias' },
+                          { id: 'CROSS_SALE' as const, label: 'Ventas cruzadas' },
+                          { id: 'IN_TRANSIT' as const, label: 'En tránsito' },
+                        ]).map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setMovementFilter(f.id)}
+                            className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                              movementFilter === f.id
+                                ? 'bg-gold/15 border-gold text-gold'
+                                : 'bg-navy/50 border-ivory/10 text-ivory/55 hover:text-ivory'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  )}
+
+                    {loadingTransfers ? (
+                      <div className="flex justify-center py-10">
+                        <Loader2 className="w-5 h-5 animate-spin text-gold" />
+                      </div>
+                    ) : (() => {
+                      const filteredMovements = transfers.filter((t) => {
+                        if (movementFilter === 'ALL') return true;
+                        if (movementFilter === 'IN_TRANSIT') return t.status === 'IN_TRANSIT';
+                        if (movementFilter === 'CROSS_SALE') return t.type === 'CROSS_SALE';
+                        return t.type !== 'CROSS_SALE';
+                      });
+                      if (filteredMovements.length === 0) {
+                        return (
+                          <div className="rounded-xl bg-navy/40 border border-ivory/10 p-6 text-center text-xs text-ivory/45">
+                            No hay movimientos registrados para este filtro todavía.
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="rounded-xl border border-ivory/10 divide-y divide-ivory/8 max-h-[380px] overflow-y-auto">
+                          {filteredMovements.map((t) => {
+                            const isCross = t.type === 'CROSS_SALE';
+                            const isInTransit = t.status === 'IN_TRANSIT';
+                            const isCancelled = t.status === 'CANCELLED';
+                            return (
+                              <div key={t.id} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                        isCross
+                                          ? 'bg-sky-500/15 text-sky-300'
+                                          : isInTransit
+                                            ? 'bg-amber-500/15 text-amber-300'
+                                            : isCancelled
+                                              ? 'bg-rose-500/15 text-rose-300'
+                                              : 'bg-emerald-500/15 text-emerald-300'
+                                      }`}
+                                    >
+                                      {isCross ? 'Venta cruzada' : isInTransit ? 'En tránsito' : isCancelled ? 'Cancelada' : 'Transferencia'}
+                                    </span>
+                                    <span className="font-bold text-ivory truncate">{t.productName}</span>
+                                    <span className="text-gold font-extrabold tabular-nums">×{t.quantity}</span>
+                                    {typeof t.amount === 'number' && t.amount > 0 && (
+                                      <span className="text-emerald-300 font-bold tabular-nums">{fmtARS(t.amount)}</span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] text-ivory/55 mt-0.5 truncate">
+                                    {isCross
+                                      ? `${t.toTenantName} vendió stock de ${t.fromTenantName}`
+                                      : `${t.fromTenantName} → ${t.toTenantName}`}
+                                    {t.notes ? ` · ${t.notes}` : ''}
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {isInTransit && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={handlingTransferId === t.id}
+                                        onClick={() => handleConfirmTransfer(t.id)}
+                                        className="px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-navy font-bold text-[10px] disabled:opacity-50"
+                                      >
+                                        Confirmar recepción
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={handlingTransferId === t.id}
+                                        onClick={() => handleCancelTransfer(t.id)}
+                                        className="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-semibold text-[10px] disabled:opacity-50"
+                                      >
+                                        Cancelar
+                                      </button>
+                                    </>
+                                  )}
+                                  <span className="text-[10px] text-ivory/40 tabular-nums">
+                                    {new Date(t.createdAt).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
               </div>
             )}
@@ -1336,7 +1692,7 @@ export default function FranquiciasPage() {
                   <div>
                     <p className="text-xs font-bold text-ivory">Nombre de tu central o red</p>
                     <p className="text-[11px] text-ivory/50 mt-0.5">
-                      Este nombre aparece en el encabezado, transferencias y en las etiquetas del inventario de tus sucursales vinculadas.
+                      Identifica a tu red en el panel de Franquicias y solicitudes de ingreso. En Inventario y POS cada producto muestra el nombre de su tienda dueña.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -1355,6 +1711,72 @@ export default function FranquiciasPage() {
                     >
                       Guardar nombre
                     </button>
+                  </div>
+                </div>
+
+                {/* 5 Políticas configurables de inventario compartido y movimientos */}
+                <div className="md:col-span-2 p-4 rounded-xl bg-navy/50 border border-ivory/10 space-y-3">
+                  <div>
+                    <p className="text-xs font-bold text-ivory">Reglas de inventario compartido y movimientos</p>
+                    <p className="text-[11px] text-ivory/50 mt-0.5">
+                      Configurá cómo interactúan las tiendas conectadas. Cada cambio aplica en tiempo real en toda la red.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {([
+                      {
+                        key: 'shareInventoryBetweenStores' as const,
+                        title: 'Compartir inventario entre tiendas',
+                        desc: 'Las tiendas aprobadas ven en vivo los productos y stock real de las demás.',
+                        value: franchise.shareInventoryBetweenStores !== false,
+                      },
+                      {
+                        key: 'allowCrossBranchPosSales' as const,
+                        title: 'Permitir vender stock de otra tienda en POS',
+                        desc: 'Si está activo, cobra directo y registra Venta Cruzada; si no, lo manda a Pedidos.',
+                        value: franchise.allowCrossBranchPosSales !== false,
+                      },
+                      {
+                        key: 'allowBranchStockTransfers' as const,
+                        title: 'Permitir que sucursales muevan stock',
+                        desc: 'Habilita a las tiendas vinculadas a iniciar transferencias desde/hacia su local.',
+                        value: Boolean(franchise.allowBranchStockTransfers),
+                      },
+                      {
+                        key: 'requireTransferConfirmation' as const,
+                        title: 'Confirmar recepción en transferencias',
+                        desc: 'Los envíos quedan "En tránsito" hasta que el destino confirme la llegada.',
+                        value: Boolean(franchise.requireTransferConfirmation),
+                      },
+                      {
+                        key: 'shareInventoryInOnlineStore' as const,
+                        title: 'Incluir stock compartido en Tienda Online',
+                        desc: 'Transparente para el cliente (suma stock); en Pedidos avisa qué traer de otra tienda.',
+                        value: Boolean(franchise.shareInventoryInOnlineStore),
+                      },
+                    ]).map((pol) => (
+                      <div
+                        key={pol.key}
+                        className="flex items-center justify-between gap-3 p-3 rounded-xl bg-navy border border-ivory/10"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-ivory">{pol.title}</p>
+                          <p className="text-[11px] text-ivory/50 mt-0.5 leading-snug">{pol.desc}</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingPolicy}
+                          onClick={() => handleUpdateSettings({ [pol.key]: !pol.value })}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold shrink-0 border transition-colors ${
+                            pol.value
+                              ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                              : 'bg-white/5 border-ivory/15 text-ivory/55 hover:text-ivory'
+                          }`}
+                        >
+                          {pol.value ? 'Activo' : 'Desactivado'}
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 </div>
 
