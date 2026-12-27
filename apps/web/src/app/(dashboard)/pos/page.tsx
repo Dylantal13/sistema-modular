@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, useDeferredValue } f
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   Loader2, Tag, Banknote, CreditCard, ArrowLeftRight,
-  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode, ChevronLeft, ChevronRight, Store, Users, Building2, Lock,
+  Receipt, RefreshCw, AlertCircle, WifiOff, Wifi, Share2, Percent, Wallet, X, Maximize2, Minimize2, ChefHat, LayoutGrid, Hash, ArrowRight, Settings, CalendarCheck, Calculator, StickyNote, Printer, FileDown, Monitor, QrCode, ChevronLeft, ChevronRight, Store, Users, Building2, Lock, Clock,
 } from 'lucide-react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -324,8 +324,9 @@ export default function POSPage() {
   );
 
   // ── Estado de conectividad y política de Equipo Principal sin conexión ──
-  const { isOnline, pendingSales } = useConnectivityStatus();
+  const { isOnline, pendingSales, pendingInvoices } = useConnectivityStatus();
   const [syncingOfflineSales, setSyncingOfflineSales] = useState(false);
+  const [offlineBannerDismissed, setOfflineBannerDismissed] = useState(false);
   const [emergencyTick, setEmergencyTick] = useState(0);
   const offlinePermission = useMemo(
     () => evaluateOfflinePermission(tenant),
@@ -342,6 +343,7 @@ export default function POSPage() {
   useEffect(() => {
     if (isOnline) {
       clearOfflineEmergencyMode();
+      setOfflineBannerDismissed(false);
     }
   }, [isOnline]);
 
@@ -1075,6 +1077,18 @@ export default function POSPage() {
           unitPrice: i.price,
         }));
         const provisionalNumber = `OFF-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+        const defaultOfflineInvoiceType: 'AFIP_B' | 'AFIP_C' =
+          (tenant as { taxCondition?: string } | null)?.taxCondition === 'RESPONSABLE_INSCRIPTO'
+            ? 'AFIP_B'
+            : 'AFIP_C';
+        const offlineBilling =
+          billingEnabled && autoInvoiceArca
+            ? {
+                invoiceType: defaultOfflineInvoiceType,
+                recipientName: selectedClient?.name || undefined,
+                recipientDocType: 99,
+              }
+            : undefined;
 
         await syncManager.saveSaleOffline({
           tenantId: tenant?.id,
@@ -1084,6 +1098,7 @@ export default function POSPage() {
           notes: notes || '',
           cashRegisterId: selectedCashRegisterId || null,
           provisionalNumber,
+          billing: offlineBilling,
           items: saleItems,
           total,
           createdAt: new Date().toISOString(),
@@ -1126,8 +1141,58 @@ export default function POSPage() {
           }),
         );
 
-        setSaleResult({ id: provisionalNumber, total, items: [...cart], paymentMethod });
-        toast.success(`Venta provisoria ${provisionalNumber} guardada offline. Se sincronizará al reconectar.`);
+        const provisionalInvoice: PrintableInvoiceData | null = offlineBilling
+          ? {
+              documentId: provisionalNumber,
+              invoiceType: offlineBilling.invoiceType,
+              docNumber: provisionalNumber,
+              storeName: tenant?.name ?? 'Comercio',
+              storeAddress: tenant?.address ?? null,
+              storePhone: tenant?.phone ?? null,
+              emitterCuit: null,
+              puntoVenta: null,
+              dateLabel: new Date().toLocaleString('es-AR'),
+              createdAt: new Date(),
+              recipientName: offlineBilling.recipientName || 'Consumidor Final',
+              recipientDoc: null,
+              paymentMethodLabel:
+                effectivePaymentLabel ||
+                (PAYMENT_OPTIONS.find((p) => p.value === effectivePaymentMethod)?.label ?? effectivePaymentMethod),
+              items: cart.map((i) => ({
+                name: i.name,
+                qty: i.qty,
+                unitPrice: i.price,
+                subtotal: i.price * i.qty,
+              })),
+              total,
+              cae: null,
+              caeExpiry: null,
+              afipQrUrl: null,
+              pendingArca: true,
+            }
+          : null;
+
+        setPosReprintConfirm(false);
+        setArcaPanelOpen(false);
+        setArcaName('');
+        setArcaDoc('');
+        setSaleResult({
+          id: provisionalNumber,
+          total,
+          items: [...cart],
+          paymentMethod: effectivePaymentMethod,
+          paymentMethodLabel: effectivePaymentLabel,
+          customerName: selectedClient?.name ?? null,
+          pdfSaved: false,
+          printCount: 0,
+          emittedInvoice: provisionalInvoice,
+          invoicePdfSaved: false,
+        });
+        toast.success(
+          offlineBilling
+            ? `Venta ${provisionalNumber} guardada offline · Factura pendiente de envío a ARCA (lista para imprimir).`
+            : `Venta provisoria ${provisionalNumber} guardada offline. Se sincronizará al reconectar.`,
+        );
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Error al guardar la venta offline';
         setSubmitError(msg);
@@ -1264,6 +1329,18 @@ export default function POSPage() {
       if (!axiosErr?.response && offlinePermission.canSellOffline) {
         try {
           const provisionalNumber = `OFF-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+          const defaultOfflineInvoiceType: 'AFIP_B' | 'AFIP_C' =
+            (tenant as { taxCondition?: string } | null)?.taxCondition === 'RESPONSABLE_INSCRIPTO'
+              ? 'AFIP_B'
+              : 'AFIP_C';
+          const offlineBilling =
+            billingEnabled && autoInvoiceArca
+              ? {
+                  invoiceType: defaultOfflineInvoiceType,
+                  recipientName: selectedClient?.name || undefined,
+                  recipientDocType: 99,
+                }
+              : undefined;
           await syncManager.saveSaleOffline({
             tenantId: tenant?.id,
             idempotencyKey,
@@ -1272,6 +1349,7 @@ export default function POSPage() {
             notes: notes || '',
             cashRegisterId: selectedCashRegisterId || null,
             provisionalNumber,
+            billing: offlineBilling,
             items: cart.map((i) => ({ productId: i.productId, quantity: i.qty, unitPrice: i.price })),
             total,
             createdAt: new Date().toISOString(),
@@ -1309,6 +1387,54 @@ export default function POSPage() {
     setEmittingArca(true);
     try {
       const cleanDoc = opts.recipientDoc?.replace(/\D/g, '') || undefined;
+      const docTypeNum = cleanDoc ? (cleanDoc.length === 11 ? 80 : 96) : 99;
+
+      // Modo sin conexión (o venta generada offline): encolar en IndexedDB y generar comprobante provisorio imprimible
+      if (!navigator.onLine || targetSale.id.startsWith('OFF-')) {
+        await syncManager.attachBillingToOfflineSale(targetSale.id, {
+          invoiceType: opts.invoiceType,
+          recipientName: opts.recipientName?.trim() || undefined,
+          recipientCuit: cleanDoc,
+          recipientDocType: docTypeNum,
+        });
+
+        const invData: PrintableInvoiceData = {
+          documentId: targetSale.id,
+          invoiceType: opts.invoiceType,
+          docNumber: targetSale.id,
+          storeName: tenant?.name ?? 'Comercio',
+          storeAddress: tenant?.address ?? null,
+          storePhone: tenant?.phone ?? null,
+          emitterCuit: null,
+          puntoVenta: null,
+          dateLabel: new Date().toLocaleString('es-AR'),
+          createdAt: new Date(),
+          recipientName: opts.recipientName?.trim() || 'Consumidor Final',
+          recipientDoc: cleanDoc ?? null,
+          paymentMethodLabel:
+            targetSale.paymentMethodLabel ||
+            (PAYMENT_OPTIONS.find((p) => p.value === targetSale.paymentMethod)?.label ?? targetSale.paymentMethod),
+          items: targetSale.items.map((i) => ({
+            name: i.name,
+            qty: i.qty,
+            unitPrice: i.price,
+            subtotal: i.price * i.qty,
+          })),
+          total: targetSale.total,
+          cae: null,
+          caeExpiry: null,
+          afipQrUrl: null,
+          pendingArca: true,
+        };
+
+        setSaleResult((prev) =>
+          prev && prev.id === targetSale.id ? { ...prev, emittedInvoice: invData } : prev,
+        );
+        setArcaPanelOpen(false);
+        toast.info(`Factura provisoria ${targetSale.id} lista para imprimir · Pendiente de envío a ARCA al volver internet.`);
+        return;
+      }
+
       const { data } = await api.post<{
         queued?: boolean;
         message?: string;
@@ -1991,7 +2117,7 @@ export default function POSPage() {
       <div className="px-3 pt-2 empty:hidden flex-shrink-0">
         <TicketFolderHealthBanner />
       </div>
-      {!isOnline && (
+      {!isOnline && !offlineBannerDismissed && (
         <div
           className={clsx(
             'flex-shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-2 text-xs border-b',
@@ -2002,7 +2128,7 @@ export default function POSPage() {
                 : 'bg-amber-500/15 border-amber-500/30 text-amber-200',
           )}
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <WifiOff className="w-3.5 h-3.5 flex-shrink-0" />
             <span className="leading-snug">
               {offlinePermission.mode === 'blocked' ? (
@@ -2013,40 +2139,62 @@ export default function POSPage() {
               ) : offlinePermission.mode === 'emergency' ? (
                 <>
                   <strong>Modo Emergencia sin conexión activo.</strong> Asegurate de que{' '}
-                  <strong>{offlinePermission.primaryDeviceName || 'el equipo principal'}</strong> esté apagado para evitar diferencias de stock. ARCA y QR Mercado Pago requieren internet.
+                  <strong>{offlinePermission.primaryDeviceName || 'el equipo principal'}</strong> esté apagado para evitar diferencias de stock. Las facturas ARCA quedan pendientes de envío · QR Mercado Pago requiere internet.
                 </>
               ) : offlinePermission.mode === 'primary' ? (
                 <>
-                  <strong>Sin conexión — Equipo Principal activo.</strong> Las ventas se guardan en este equipo y se suben al volver internet. ARCA y QR Mercado Pago requieren conexión.
+                  <strong>Sin conexión — Equipo Principal activo.</strong> Las ventas se guardan en este equipo y se suben al volver internet. Las facturas ARCA quedan pendientes de envío · QR Mercado Pago requiere conexión.
                 </>
               ) : (
                 <>
-                  <strong>Sin conexión — Ventas guardadas localmente.</strong> Se recomienda mantener solo un equipo activo hasta recuperar internet para evitar errores de sincronización.
+                  <strong>Sin conexión — Ventas guardadas localmente.</strong> Las facturas ARCA quedan pendientes de envío hasta recuperar internet. Se recomienda mantener solo un equipo activo.
                 </>
               )}
             </span>
           </div>
 
-          {offlinePermission.mode === 'blocked' && (
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {offlinePermission.mode === 'blocked' && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const confirmed = await confirmDialog({
+                    title: 'Activar Modo Emergencia',
+                    message: `¿Confirmás que "${offlinePermission.primaryDeviceName || 'el equipo principal'}" está apagado o sin operar?\n\nActivar el Modo Emergencia te permite seguir vendiendo desde este dispositivo hasta que vuelva internet.`,
+                    confirmLabel: 'Activar Modo Emergencia',
+                    variant: 'default',
+                  });
+                  if (confirmed) {
+                    enableOfflineEmergencyMode();
+                    toast.warning('Modo Emergencia activado en este dispositivo');
+                  }
+                }}
+                className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs whitespace-nowrap transition-colors"
+              >
+                Activar Modo Emergencia
+              </button>
+            )}
             <button
               type="button"
-              onClick={async () => {
-                const confirmed = await confirmDialog({
-                  title: 'Activar Modo Emergencia',
-                  message: `¿Confirmás que "${offlinePermission.primaryDeviceName || 'el equipo principal'}" está apagado o sin operar?\n\nActivar el Modo Emergencia te permite seguir vendiendo desde este dispositivo hasta que vuelva internet.`,
-                  confirmLabel: 'Activar Modo Emergencia',
-                  variant: 'default',
-                });
-                if (confirmed) {
-                  enableOfflineEmergencyMode();
-                  toast.warning('Modo Emergencia activado en este dispositivo');
-                }
-              }}
-              className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs whitespace-nowrap transition-colors"
+              onClick={() => setOfflineBannerDismissed(true)}
+              aria-label="Cerrar aviso sin conexión"
+              title="Cerrar aviso"
+              className="p-1 rounded-md opacity-75 hover:opacity-100 hover:bg-white/10 transition-colors"
             >
-              Activar Modo Emergencia
+              <X className="w-3.5 h-3.5" />
             </button>
-          )}
+          </div>
+        </div>
+      )}
+
+      {!isOnline && pendingInvoices > 0 && (
+        <div className="flex-shrink-0 flex items-center justify-between gap-2 bg-amber-500/12 border-b border-amber-500/30 px-4 sm:px-5 py-1.5 text-xs text-amber-200">
+          <div className="flex items-center gap-2">
+            <Clock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+            <span>
+              <strong>Pendiente de facturar en ARCA:</strong> tenés <strong>{pendingInvoices} factura(s)</strong> esperando conexión para obtener CAE y QR oficial.
+            </span>
+          </div>
         </div>
       )}
 
@@ -2055,7 +2203,13 @@ export default function POSPage() {
           <div className="flex items-center gap-2">
             <Wifi className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
             <span>
-              Tenés <strong>{pendingSales} venta(s)</strong> realizadas sin conexión pendientes de sincronizar.
+              Tenés <strong>{pendingSales} venta(s)</strong> realizadas sin conexión pendientes de sincronizar
+              {pendingInvoices > 0 && (
+                <>
+                  {' '}· <strong className="text-amber-300">{pendingInvoices} pendiente(s) de facturar en ARCA</strong>
+                </>
+              )}
+              .
             </span>
           </div>
           <button
@@ -3204,17 +3358,36 @@ export default function POSPage() {
             {billingEnabled && (
               <div className="w-full pt-3 border-t border-ivory/10 space-y-2.5">
                 {saleResult.emittedInvoice ? (
-                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 text-left space-y-2">
+                  <div
+                    className={clsx(
+                      'rounded-xl border p-3 text-left space-y-2',
+                      saleResult.emittedInvoice.pendingArca
+                        ? 'bg-amber-500/10 border-amber-500/35'
+                        : 'bg-emerald-500/10 border-emerald-500/30',
+                    )}
+                  >
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-xs font-extrabold text-emerald-300">
-                        ✓ Factura ARCA {saleResult.emittedInvoice.docNumber}
-                      </span>
+                      {saleResult.emittedInvoice.pendingArca ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-300">
+                          <Clock className="w-3.5 h-3.5" />
+                          Pendiente de facturar en ARCA · {saleResult.emittedInvoice.docNumber}
+                        </span>
+                      ) : (
+                        <span className="text-xs font-extrabold text-emerald-300">
+                          ✓ Factura ARCA {saleResult.emittedInvoice.docNumber}
+                        </span>
+                      )}
                       {saleResult.emittedInvoice.cae && (
                         <span className="text-[11px] font-mono text-emerald-200/80">
                           CAE: {saleResult.emittedInvoice.cae}
                         </span>
                       )}
                     </div>
+                    {saleResult.emittedInvoice.pendingArca && (
+                      <p className="text-[11px] text-amber-200/80 leading-snug">
+                        Comprobante provisorio sin CAE. Se enviará automáticamente a ARCA al volver internet para obtener CAE y QR oficial. Podés imprimirlo ahora.
+                      </p>
+                    )}
                     <div className="flex items-center gap-2 flex-wrap">
                       <button
                         type="button"
@@ -3222,9 +3395,15 @@ export default function POSPage() {
                           const ok = openBrowserPrintInvoice(saleResult.emittedInvoice!, resolveTicketSettings(tenant));
                           if (!ok) toast.error('Habilitá las ventanas emergentes para imprimir la factura');
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-xs font-bold"
+                        className={clsx(
+                          'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold',
+                          saleResult.emittedInvoice.pendingArca
+                            ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/40 text-amber-200'
+                            : 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-400/35 text-emerald-200',
+                        )}
                       >
-                        <Printer className="w-3.5 h-3.5" /> Imprimir Factura
+                        <Printer className="w-3.5 h-3.5" />{' '}
+                        {saleResult.emittedInvoice.pendingArca ? 'Imprimir Factura Provisoria' : 'Imprimir Factura'}
                       </button>
                       {!saleResult.invoicePdfSaved && (
                         <button
@@ -3256,12 +3435,20 @@ export default function POSPage() {
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-bold transition-colors"
                   >
                     <Receipt className="w-3.5 h-3.5" />
-                    {emittingArca ? 'Emitiendo Factura ARCA...' : '¿El cliente pidió factura? Emitir Factura ARCA'}
+                    {emittingArca
+                      ? 'Emitiendo Factura ARCA...'
+                      : !isOnline || saleResult.id.startsWith('OFF-')
+                        ? '¿El cliente pidió factura? Emitir Factura (Pendiente ARCA)'
+                        : '¿El cliente pidió factura? Emitir Factura ARCA'}
                   </button>
                 ) : (
                   <div className="rounded-xl bg-navy/80 border border-sky-400/30 p-3 text-left space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-sky-300">Emitir Factura Electrónica ARCA</span>
+                      <span className="text-xs font-bold text-sky-300">
+                        {!isOnline || saleResult.id.startsWith('OFF-')
+                          ? 'Generar Factura (Pendiente ARCA)'
+                          : 'Emitir Factura Electrónica ARCA'}
+                      </span>
                       <button
                         type="button"
                         onClick={() => setArcaPanelOpen(false)}
@@ -3270,6 +3457,11 @@ export default function POSPage() {
                         Cerrar
                       </button>
                     </div>
+                    {(!isOnline || saleResult.id.startsWith('OFF-')) && (
+                      <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5 leading-snug">
+                        Sin conexión: se generará un comprobante provisorio imprimible (sin CAE) y se enviará automáticamente a ARCA apenas vuelva internet.
+                      </p>
+                    )}
                     <div className="grid grid-cols-3 gap-1.5">
                       {([
                         { id: 'AFIP_C' as const, label: 'Factura C' },
@@ -3316,7 +3508,11 @@ export default function POSPage() {
                       }
                       className="w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-navy font-extrabold text-xs disabled:opacity-45 transition-colors"
                     >
-                      {emittingArca ? 'Conectando con ARCA...' : 'Emitir Factura y guardar PDF'}
+                      {emittingArca
+                        ? 'Conectando con ARCA...'
+                        : !isOnline || saleResult.id.startsWith('OFF-')
+                          ? 'Generar factura provisoria (Pendiente ARCA)'
+                          : 'Emitir Factura y guardar PDF'}
                     </button>
                   </div>
                 )}

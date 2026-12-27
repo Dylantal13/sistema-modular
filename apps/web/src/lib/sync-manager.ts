@@ -1,5 +1,5 @@
 import api from './api';
-import { db, type PendingSale } from './offline-db';
+import { db, type OfflineBillingIntent, type PendingSale } from './offline-db';
 
 type SyncCallback = (status: 'syncing' | 'done' | 'error', details?: string) => void;
 
@@ -31,6 +31,12 @@ class SyncManager {
 
   private notify(status: 'syncing' | 'done' | 'error', details?: string): void {
     this.listeners.forEach((cb) => cb(status, details));
+  }
+
+  private emitPendingChanged(): void {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sm:offline-pending-changed'));
+    }
   }
 
   async syncCatalog(): Promise<void> {
@@ -145,6 +151,7 @@ class SyncManager {
     }
 
     this.isSyncing = false;
+    this.emitPendingChanged();
 
     if (failCount > 0) {
       this.notify('error', `${successCount} sincronizadas, ${failCount} fallaron. Se reintentarán.`);
@@ -155,15 +162,41 @@ class SyncManager {
     }
   }
 
-  async saveSaleOffline(sale: Omit<PendingSale, 'localId' | 'syncStatus'>): Promise<void> {
-    await db.pendingSales.add({
+  async saveSaleOffline(sale: Omit<PendingSale, 'localId' | 'syncStatus'>): Promise<number | undefined> {
+    const localId = await db.pendingSales.add({
       ...sale,
       syncStatus: 'pending',
     });
+    this.emitPendingChanged();
+    return localId;
+  }
+
+  async attachBillingToOfflineSale(
+    provisionalNumber: string,
+    billing: OfflineBillingIntent,
+  ): Promise<boolean> {
+    const rows = await db.pendingSales
+      .where('syncStatus')
+      .anyOf('pending', 'failed')
+      .toArray();
+    const target = rows.find((r) => r.provisionalNumber === provisionalNumber);
+    if (!target || target.localId == null) return false;
+    await db.pendingSales.update(target.localId, { billing });
+    this.emitPendingChanged();
+    return true;
   }
 
   async getPendingCount(): Promise<number> {
     return db.pendingSales.where('syncStatus').anyOf('pending', 'syncing', 'failed').count();
+  }
+
+  async getPendingCounts(): Promise<{ sales: number; invoices: number }> {
+    const rows = await db.pendingSales
+      .where('syncStatus')
+      .anyOf('pending', 'syncing', 'failed')
+      .toArray();
+    const invoices = rows.filter((r) => Boolean(r.billing)).length;
+    return { sales: rows.length, invoices };
   }
 }
 

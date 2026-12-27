@@ -1,6 +1,6 @@
 'use client';
 
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
@@ -11,8 +11,12 @@ import { UiModeProvider } from '@/context/UiModeContext';
 import { PwaProvider } from '@/context/PwaContext';
 import { IosInstallGuideModal } from '@/components/pwa/PwaInstallButton';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
+import { installOfflineToastGuard } from '@/lib/offline-toast-guard';
 
 export default function Providers({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    installOfflineToastGuard();
+  }, []);
   const [queryClient] = useState(
     () =>
       new QueryClient({

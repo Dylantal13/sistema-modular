@@ -1323,6 +1323,7 @@ export interface PrintableInvoiceData {
   caeExpiry?: string | null;
   afipQrUrl?: string | null;
   simulated?: boolean;
+  pendingArca?: boolean;
 }
 
 function getInvoiceLetterAndMeta(type: string): { letter: string; code: string; title: string; isCreditNote: boolean } {
@@ -1373,7 +1374,10 @@ export function buildInvoicePdfBlob(inv: PrintableInvoiceData, settings: TicketP
   push(eqSep, 'F2');
   push(centerLine(`${meta.title} (${meta.code})`, maxChars), 'F2', fontSize + 1.5);
   push(centerLine(`Nro: ${inv.docNumber}`, maxChars), 'F2');
-  if (inv.simulated) {
+  if (inv.pendingArca) {
+    push(centerLine('[PENDIENTE DE FACTURAR EN ARCA]', maxChars), 'F2');
+    push(centerLine('COMPROBANTE PROVISORIO - SIN CAE', maxChars), 'F2');
+  } else if (inv.simulated) {
     push(centerLine('[COMPROBANTE DE PRUEBA / SIN VALIDEZ FISCAL]', maxChars), 'F2');
   }
   push(eqSep, 'F2');
@@ -1412,11 +1416,16 @@ export function buildInvoicePdfBlob(inv: PrintableInvoiceData, settings: TicketP
   pushWrapped(`Pago: ${inv.paymentMethodLabel}`);
   push(sep);
 
-  if (inv.cae) {
-    pushWrapped(`CAE: ${inv.cae}`, 'F2');
-    if (inv.caeExpiry) pushWrapped(`Vto. CAE: ${inv.caeExpiry}`);
+  if (inv.pendingArca) {
+    push(centerLine('PENDIENTE DE FACTURAR EN ARCA', maxChars), 'F2');
+    push(centerLine('Se enviara automaticamente al volver internet', maxChars), 'F1');
+  } else {
+    if (inv.cae) {
+      pushWrapped(`CAE: ${inv.cae}`, 'F2');
+      if (inv.caeExpiry) pushWrapped(`Vto. CAE: ${inv.caeExpiry}`);
+    }
+    push(centerLine('Comprobante Autorizado ARCA / AFIP', maxChars), 'F2');
   }
-  push(centerLine('Comprobante Autorizado ARCA / AFIP', maxChars), 'F2');
 
   const hasQr = Boolean(inv.afipQrUrl);
   const qrSizePt = settings.paperSize === '58mm' ? 76 : settings.paperSize === 'A4' ? 96 : 86;
@@ -1577,7 +1586,7 @@ export function openBrowserPrintInvoice(inv: PrintableInvoiceData, settings = ge
       <div class="letter-box">${esc(meta.letter)}</div>
       <div style="font-size:10px;font-weight:bold;">${esc(meta.code)} · ${esc(meta.title)}</div>
       <div style="font-weight:bold;margin-top:2px;">Nro: ${esc(inv.docNumber)}</div>
-      ${inv.simulated ? '<div style="font-size:10px;border:1px solid #000;padding:2px;margin-top:4px;">COMPROBANTE DE PRUEBA</div>' : ''}
+      ${inv.pendingArca ? '<div style="font-size:10px;font-weight:bold;border:1px solid #000;padding:3px 4px;margin-top:4px;">PENDIENTE DE FACTURAR EN ARCA<br/>COMPROBANTE PROVISORIO (SIN CAE)</div>' : inv.simulated ? '<div style="font-size:10px;border:1px solid #000;padding:2px;margin-top:4px;">COMPROBANTE DE PRUEBA</div>' : ''}
     </div>
     <div class="sep"></div>
     <div style="font-weight:bold;text-align:center;">${esc(inv.storeName)}</div>
@@ -1594,10 +1603,7 @@ export function openBrowserPrintInvoice(inv: PrintableInvoiceData, settings = ge
     <table><tr class="tot"><td>TOTAL</td><td style="text-align:right;">${esc(fmtARS(inv.total))}</td></tr></table>
     <div style="margin-top:4px;">Pago: ${esc(inv.paymentMethodLabel)}</div>
     <div class="sep"></div>
-    ${inv.cae ? `<div><strong>CAE:</strong> ${esc(inv.cae)}</div>` : ''}
-    ${inv.caeExpiry ? `<div><strong>Vto. CAE:</strong> ${esc(inv.caeExpiry)}</div>` : ''}
-    ${qrImgHtml}
-    <div class="c" style="font-size:10px;font-weight:bold;">Comprobante Autorizado ARCA / AFIP</div>
+    ${inv.pendingArca ? '<div class="c" style="font-size:10px;font-weight:bold;border:1px dashed #000;padding:4px;margin-top:4px;">PENDIENTE DE FACTURAR EN ARCA<br/>Se enviará automáticamente al recuperar conexión</div>' : `${inv.cae ? `<div><strong>CAE:</strong> ${esc(inv.cae)}</div>` : ''}${inv.caeExpiry ? `<div><strong>Vto. CAE:</strong> ${esc(inv.caeExpiry)}</div>` : ''}${qrImgHtml}<div class="c" style="font-size:10px;font-weight:bold;">Comprobante Autorizado ARCA / AFIP</div>`}
     <script>window.onload=function(){window.print();setTimeout(function(){window.close();},450);};</script>
   </body></html>`);
   win.document.close();

@@ -13,6 +13,8 @@ import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAuth } from '@/context/AuthContext';
+import { useConnectivityStatus } from '@/hooks/useConnectivityStatus';
+import { syncManager } from '@/lib/sync-manager';
 import api from '@/lib/api';
 import {
   resolveTicketSettings,
@@ -378,6 +380,7 @@ function printDoc(sale: Sale, doc: SaleDocument, tenantName: string) {
 
 export default function BillingPage() {
   const { subscription, tenant } = useAuth();
+  const { isOnline, pendingInvoices } = useConnectivityStatus();
   const [billingTab, setBillingTab] = useState<'docs' | 'fiscal' | 'config'>('docs');
   const [ivaExportOpen, setIvaExportOpen] = useState(false);
 
@@ -699,6 +702,7 @@ export default function BillingPage() {
   const meta    = result?.meta;
   const issued  = sales.filter((s) => (s.documents?.length ?? 0) > 0 || s.cae).length;
   const pending = sales.filter((s) => (s.documents?.length ?? 0) === 0 && !s.cae).length;
+  const pendingArcaQueueCount = sales.filter((s) => s.invoiceStatus === 'PENDING' && !s.cae).length;
 
   return (
     <div className="space-y-5 w-full">
@@ -733,6 +737,41 @@ export default function BillingPage() {
           )}
         </div>
       </div>
+
+      {/* ── Banner de facturas pendientes de envío a ARCA ──────── */}
+      {(pendingInvoices > 0 || pendingArcaQueueCount > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-500/12 border border-amber-500/35 px-4 py-2.5 text-xs text-amber-200">
+          <div className="flex items-center gap-2 min-w-0">
+            <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="leading-snug">
+              <strong>Pendiente de facturar en ARCA:</strong>{' '}
+              {pendingInvoices > 0 && (
+                <>
+                  tenés <strong>{pendingInvoices} factura(s)</strong> guardada(s) sin conexión esperando internet
+                  {pendingArcaQueueCount > 0 ? ' y ' : '.'}
+                </>
+              )}
+              {pendingArcaQueueCount > 0 && (
+                <>
+                  <strong>{pendingArcaQueueCount} comprobante(s)</strong> en cola esperando autorización CAE de ARCA.
+                </>
+              )}
+            </span>
+          </div>
+          {isOnline && pendingInvoices > 0 && (
+            <button
+              type="button"
+              onClick={async () => {
+                await syncManager.syncPendingSales();
+                load(page);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs transition-colors shrink-0"
+            >
+              <RefreshCw className="w-3 h-3" /> Enviar a ARCA ahora
+            </button>
+          )}
+        </div>
+      )}
 
       {/* ── 3 Pestañas unificadas ──────────────────────────────── */}
       <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
@@ -907,9 +946,15 @@ export default function BillingPage() {
                     {/* Comprobantes emitidos */}
                     <div className="space-y-1.5">
                       {docs.length === 0 ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border bg-amber-500/12 text-amber-400 border-amber-500/35">
-                          <Clock className="w-3 h-3" /> Sin comprobante
-                        </span>
+                        sale.invoiceStatus === 'PENDING' ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-amber-500/15 text-amber-300 border-amber-500/40">
+                            <Clock className="w-3 h-3" /> Pendiente de facturar en ARCA
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border bg-amber-500/12 text-amber-400 border-amber-500/35">
+                            <Clock className="w-3 h-3" /> Sin comprobante
+                          </span>
+                        )
                       ) : (
                         docs.map((doc) => {
                           const isAfipInvoice = doc.docType === 'AFIP_A' || doc.docType === 'AFIP_B' || doc.docType === 'AFIP_C';
