@@ -44,6 +44,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `feat(pos-global-barcode-scanner)` (02:27) — Lector de códigos de barras profesional en POS (escucha global, `barcode`/variantes y feedback sonoro)
+- **Escucha global sin foco (`pos/page.tsx`):** el POS detecta ráfagas rápidas de pistolas lectoras USB/Bluetooth (< 80 ms entre teclas + `Enter`) aunque el cursor no esté en el buscador, sumando `+1` unidad si el producto ya está en el carrito o agregando la nueva línea al instante.
+- **Búsqueda completa por `barcode`, `variant.barcode`, `sku` y balanza EAN-13:** agregado `barcode` a `Product`, al filtro del buscador y al procesador unificado `handleBarcodeScan` (si el código corresponde a una variante, la agrega directo sin abrir el selector).
+- **Feedback sonoro y visual:** beep corto con Web Audio API + toast discreto (`+1 Producto (×2)`), y beep grave + aviso si el código no existe o el producto está agotado.
+- **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(categories-tags-instant-delete)` (02:12) — Eliminación instantánea de categorías y etiquetas sin duplicados ni reapariciones
 - **Categorías propias por defecto (`categories.routes.ts`):** `GET /api/categories` vuelve a devolver por defecto solo las categorías propias del comercio (evitando duplicados y categorías ajenas de otra tienda en *Nuevo/Editar producto* que fallaban con 404 y reaparecían); `?includeNetwork=true` queda disponible deduplicado por nombre para vistas de red. `auditLog` en `DELETE /api/categories/:id` pasa a fire-and-forget para eliminar el delay.
 - **Etiquetas sin reaparición al borrar la última (`product-tags.ts`, `inventory/page.tsx`):** agregado marcador interno `EMPTY_TAGS_SENTINEL` para que, cuando el usuario elimina todas sus etiquetas, no vuelvan a reaparecer las sugeridas por defecto, junto con invalidación inmediata de caché GET en `/categories` (`invalidateApiCache`).

@@ -69,6 +69,7 @@ interface Product {
   id: string;
   name: string;
   sku: string | null;
+  barcode?: string | null;
   price: string;           // Decimal → string desde Prisma
   stock: number;
   scope?: 'INVENTORY' | 'MENU';
@@ -778,10 +779,19 @@ export default function POSPage() {
   // ── Derived: filtered product list (deferred para <100ms al tipear/escanear) ──
   const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
-    const q = deferredSearch.toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return products.filter((p) => {
-      const matchSearch = p.name.toLowerCase().includes(q) || (p.sku?.toLowerCase().includes(q) ?? false);
-      const matchCat    = activeCategoryId === 'all' || p.category?.id === activeCategoryId;
+      const matchSearch =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        (p.sku?.toLowerCase().includes(q) ?? false) ||
+        (p.barcode?.toLowerCase().includes(q) ?? false) ||
+        (p.variants?.some(
+          (v) =>
+            (v.barcode?.toLowerCase().includes(q) ?? false) ||
+            (v.sku?.toLowerCase().includes(q) ?? false),
+        ) ?? false);
+      const matchCat = activeCategoryId === 'all' || p.category?.id === activeCategoryId;
       return matchSearch && matchCat && p.isActive;
     });
   }, [products, deferredSearch, activeCategoryId]);
@@ -1556,6 +1566,141 @@ export default function POSPage() {
     });
   }, [tenant?.customerDisplayEnabled, tenant?.name, cart, subtotal, discountAmount, total, paymentMethod, saleResult]);
 
+  // Beep sintético liviano (Web Audio API) para feedback inmediato del lector de códigos de barras
+  const playScannerBeep = useCallback((kind: 'ok' | 'error') => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = kind === 'ok' ? 'sine' : 'sawtooth';
+      osc.frequency.value = kind === 'ok' ? 1040 : 240;
+      gain.gain.value = kind === 'ok' ? 0.08 : 0.1;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + (kind === 'ok' ? 0.075 : 0.18));
+      setTimeout(() => { ctx.close().catch(() => {}); }, 260);
+    } catch {
+      // Silencioso si el navegador bloquea audio antes de interacción
+    }
+  }, []);
+
+  // Procesador unificado de escaneo de código de barras (pistola USB/Bluetooth o Enter en el buscador)
+  const handleBarcodeScan = useCallback((rawCode: string, allowSingleFilteredFallback = false): boolean => {
+    const code = rawCode.trim();
+    if (!code) return false;
+    const norm = code.toLowerCase();
+
+    // 1) Etiqueta de balanza EAN-13 (20xxxxx / 21xxxxx)
+    if (tenant?.weighingScaleEnabled && code.length === 13 && /^(20|21)\d{11}$/.test(code)) {
+      const parsed = parseScaleBarcode(code);
+      if (parsed) {
+        const matched = products.find((p) => p.scalePlu && p.scalePlu.padStart(5, '0') === parsed.plu);
+        if (matched) {
+          const unitPrice = parseFloat(matched.price) || 0;
+          const weightKg = parsed.mode === 'WEIGHT'
+            ? parsed.weightKg!
+            : (unitPrice > 0 ? Math.round(((parsed.totalPrice ?? 0) / unitPrice) * 1000) / 1000 : 1);
+          pushProductToCart(matched, { weightQuantity: weightKg });
+          playScannerBeep('ok');
+          toast.success(`Balanza: ${matched.name} (${weightKg} ${matched.unit || 'kg'})`);
+          return true;
+        }
+      }
+    }
+
+    // 2) Coincidencia exacta por código de barras de variante o SKU de variante
+    for (const p of products) {
+      if (!p.isActive || !Array.isArray(p.variants) || p.variants.length === 0) continue;
+      const matchedVar = p.variants.find(
+        (v) =>
+          (v.barcode?.trim().toLowerCase() === norm) ||
+          (v.sku?.trim().toLowerCase() === norm),
+      );
+      if (matchedVar) {
+        if (matchedVar.stock <= 0) {
+          playScannerBeep('error');
+          toast.error(`"${p.name} · ${matchedVar.name}" sin stock disponible`);
+          return true;
+        }
+        const prevQty = cart.find((i) => i.productId === p.id && i.variantId === matchedVar.id)?.qty ?? 0;
+        pushVariantToCart(p, matchedVar);
+        playScannerBeep('ok');
+        toast.success(`+1 ${p.name} · ${matchedVar.name}${prevQty > 0 ? ` (×${prevQty + 1})` : ''}`);
+        return true;
+      }
+    }
+
+    // 3) Coincidencia exacta por barcode o SKU del producto
+    const exact = products.find(
+      (p) =>
+        p.isActive && (
+          (p.barcode?.trim().toLowerCase() === norm) ||
+          (p.sku?.trim().toLowerCase() === norm)
+        ),
+    );
+    const match = exact ?? (allowSingleFilteredFallback && filtered.length === 1 ? filtered[0] : null);
+
+    if (!match) {
+      playScannerBeep('error');
+      toast.error(`Código "${code}" no encontrado en el catálogo`);
+      return false;
+    }
+
+    if (isProductOutOfStock(match)) {
+      playScannerBeep('error');
+      toast.error(`"${match.name}" está agotado`);
+      return true;
+    }
+
+    const prevQty = cart.find((i) => i.productId === match.id && !i.variantId)?.qty ?? 0;
+    addToCart(match);
+    playScannerBeep('ok');
+    toast.success(`+1 ${match.name}${prevQty > 0 ? ` (×${prevQty + 1})` : ''}`);
+    return true;
+  }, [tenant?.weighingScaleEnabled, products, filtered, cart, pushProductToCart, pushVariantToCart, addToCart, isProductOutOfStock, playScannerBeep]);
+
+  // Listener global de pistola lectora de códigos de barras (USB / Bluetooth) — funciona sin tener foco en el buscador
+  const scanBufRef = useRef('');
+  const scanLastKeyRef = useRef(0);
+  useEffect(() => {
+    if (pathname !== '/pos' || saleResult) return;
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      // Si el usuario está escribiendo dentro de un input/textarea/select, dejamos que ese campo lo maneje
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        scanBufRef.current = '';
+        return;
+      }
+
+      const now = Date.now();
+      if (now - scanLastKeyRef.current > 80) {
+        scanBufRef.current = '';
+      }
+      scanLastKeyRef.current = now;
+
+      if (e.key === 'Enter') {
+        const scanned = scanBufRef.current.trim();
+        scanBufRef.current = '';
+        if (scanned.length >= 4) {
+          e.preventDefault();
+          handleBarcodeScan(scanned, false);
+        }
+        return;
+      }
+
+      if (e.key.length === 1) {
+        scanBufRef.current += e.key;
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, [pathname, saleResult, handleBarcodeScan]);
+
   // Detectar etiquetas EAN-13 de balanza (20xxxxx / 21xxxxx) automáticamente en el buscador del POS
   useEffect(() => {
     if (!tenant?.weighingScaleEnabled) return;
@@ -1956,19 +2101,14 @@ export default function POSPage() {
                     setSearch('');
                     e.currentTarget.blur();
                   } else if (e.key === 'Enter') {
-                    const q = search.trim().toLowerCase();
+                    const q = search.trim();
                     if (!q) return;
-                    // Lector de código de barras EAN-13 / SKU: coincidencia exacta o único resultado
-                    const exact = products.find((p) => (p.sku ?? '').trim().toLowerCase() === q);
-                    const match = exact ?? (filtered.length === 1 ? filtered[0] : null);
-                    if (match) {
-                      e.preventDefault();
-                      addToCart(match);
-                      setSearch('');
-                    }
+                    e.preventDefault();
+                    handleBarcodeScan(q, true);
+                    setSearch('');
                   }
                 }}
-                placeholder="Buscar por nombre o SKU... (atajo: /)"
+                placeholder="Buscar por nombre, SKU o escanear código de barras... (/)"
                 className={clsx(
                   'w-full bg-navy-light border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-sm rounded-xl pl-10 pr-4 outline-none transition-colors',
                   isTabletMode ? 'min-h-[48px] text-base' : 'py-2.5',
