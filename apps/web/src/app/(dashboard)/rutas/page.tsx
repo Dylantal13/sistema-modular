@@ -9,7 +9,7 @@ import {
   Trash2, Copy, ArrowUp, ArrowDown, MessageCircle, ShoppingBag,
   Users, Layers, X, Loader2, ExternalLink, Map as MapIcon, ShoppingCart, Package,
   Bookmark, AlertTriangle, Pencil, Check, Search, Play, Bell, Smartphone,
-  ChevronDown, ChevronUp, FileText,
+  ChevronDown, ChevronUp, FileText, Flag,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -300,6 +300,11 @@ export default function RutasPage() {
   const [editingAddrValue, setEditingAddrValue] = useState('');
   const [savingAddr, setSavingAddr] = useState(false);
 
+  // Inline route name editor
+  const [editingNameRouteId, setEditingNameRouteId] = useState<string | null>(null);
+  const [editingNameValue, setEditingNameValue] = useState('');
+  const [savingRouteName, setSavingRouteName] = useState(false);
+
   // Optimizer + Price List preview
   const [optimizing, setOptimizing] = useState(false);
   const [lastOptimizedKm, setLastOptimizedKm] = useState<number | null>(null);
@@ -575,6 +580,44 @@ export default function RutasPage() {
       toast.success('Estado actualizado');
     } catch {
       toast.error('No se pudo actualizar el estado');
+    }
+  };
+
+  const startEditingRouteName = (route: DeliveryRoute) => {
+    setEditingNameRouteId(route.id);
+    setEditingNameValue(route.name);
+  };
+
+  const handleSaveRouteName = async (route: DeliveryRoute) => {
+    const trimmed = editingNameValue.trim();
+    if (!trimmed || trimmed === route.name) {
+      setEditingNameRouteId(null);
+      return;
+    }
+    setSavingRouteName(true);
+    try {
+      const { data } = await api.patch<DeliveryRoute>(`/routes/${route.id}`, { name: trimmed });
+      setRoutes((prev) => prev.map((r) => (r.id === route.id ? data : r)));
+      setEditingNameRouteId(null);
+      toast.success('Nombre de la ruta actualizado');
+    } catch {
+      toast.error('No se pudo actualizar el nombre');
+    } finally {
+      setSavingRouteName(false);
+    }
+  };
+
+  const handleUpdateRoutePriceList = async (routeId: string, priceListId: string) => {
+    const chosen = priceLists.find((pl) => pl.id === priceListId) ?? null;
+    try {
+      const { data } = await api.patch<DeliveryRoute>(`/routes/${routeId}`, {
+        priceListId: chosen ? chosen.id : null,
+        priceListName: chosen ? chosen.name : null,
+      });
+      setRoutes((prev) => prev.map((r) => (r.id === routeId ? data : r)));
+      toast.success(chosen ? `Lista actualizada: ${chosen.name}` : 'Ruta sin lista (precio base)');
+    } catch {
+      toast.error('No se pudo actualizar la lista de precios');
     }
   };
 
@@ -1010,7 +1053,7 @@ export default function RutasPage() {
       )}
 
       {/* Pestañas superiores a ancho completo */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-3 sm:inline-flex items-center gap-2 w-full sm:w-auto">
         {([
           { id: 'active' as const,    label: `Activas (${routes.filter((r) => !r.isTemplate && r.status !== 'COMPLETED' && r.status !== 'CANCELLED').length})` },
           { id: 'templates' as const, label: `Plantillas (${routes.filter((r) => r.isTemplate).length})` },
@@ -1020,7 +1063,7 @@ export default function RutasPage() {
             key={t.id}
             type="button"
             onClick={() => setFilterTab(t.id)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
+            className={`px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold border transition-colors text-center truncate ${
               filterTab === t.id
                 ? 'bg-gold text-navy border-gold'
                 : 'bg-navy-light text-ivory/65 border-ivory/10 hover:text-ivory hover:border-ivory/25'
@@ -1065,10 +1108,12 @@ export default function RutasPage() {
                   isExpanded ? 'border-gold/35 shadow-lg' : 'border-ivory/10 hover:border-ivory/25'
                 }`}
               >
-                {/* Fila desplegable (clic para abrir o minimizar) */}
-                <button
-                  type="button"
+                {/* Fila desplegable (clic para abrir o minimizar; doble clic / toque en nombre para renombrar) */}
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => {
+                    if (editingNameRouteId === routeRow.id) return;
                     if (isExpanded) {
                       setSelectedId(null);
                     } else {
@@ -1077,17 +1122,88 @@ export default function RutasPage() {
                       setLastOptimizedKm(null);
                     }
                   }}
-                  className="w-full px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-white/[0.02] transition-colors"
+                  onKeyDown={(e) => {
+                    if (editingNameRouteId === routeRow.id) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (isExpanded) {
+                        setSelectedId(null);
+                      } else {
+                        setSelectedId(routeRow.id);
+                        setFocusedStopId(null);
+                        setLastOptimizedKm(null);
+                      }
+                    }
+                  }}
+                  className="w-full px-3.5 sm:px-5 py-3.5 flex items-center justify-between gap-2.5 sm:gap-3 text-left hover:bg-white/[0.02] transition-colors cursor-pointer"
                 >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                     <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                       isExpanded ? 'bg-gold/15 border-gold/40 text-gold' : 'bg-white/5 border-ivory/10 text-ivory/55'
                     }`}>
                       {routeRow.isTemplate ? <Bookmark className="w-4 h-4" /> : <RouteIcon className="w-4 h-4" />}
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-sm sm:text-base font-bold text-ivory truncate">{routeRow.name}</h2>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                        {editingNameRouteId === routeRow.id ? (
+                          <div className="flex items-center gap-1.5 flex-1 min-w-[180px] max-w-sm" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              value={editingNameValue}
+                              onChange={(e) => setEditingNameValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                e.stopPropagation();
+                                if (e.key === 'Enter') handleSaveRouteName(routeRow);
+                                if (e.key === 'Escape') setEditingNameRouteId(null);
+                              }}
+                              onBlur={() => handleSaveRouteName(routeRow)}
+                              disabled={savingRouteName}
+                              autoFocus
+                              maxLength={120}
+                              className="flex-1 min-w-0 px-2.5 py-1 bg-navy border border-gold/60 rounded-lg text-sm font-bold text-ivory outline-none"
+                            />
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => handleSaveRouteName(routeRow)}
+                              disabled={savingRouteName}
+                              className="p-1 rounded-lg bg-gold text-navy hover:bg-gold-light"
+                              title="Guardar nombre"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => setEditingNameRouteId(null)}
+                              className="p-1 rounded-lg bg-white/10 text-ivory/70 hover:text-ivory"
+                              title="Cancelar"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <h2
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              startEditingRouteName(routeRow);
+                            }}
+                            onClick={(e) => {
+                              if (isExpanded) {
+                                e.stopPropagation();
+                                startEditingRouteName(routeRow);
+                              }
+                            }}
+                            title={isExpanded ? 'Tocá para editar el nombre' : 'Doble clic para editar el nombre'}
+                            className={`group/rname inline-flex items-center gap-1.5 text-sm sm:text-base font-bold text-ivory truncate max-w-full rounded-md transition-colors ${
+                              isExpanded ? 'hover:text-gold cursor-text px-1 -mx-1 hover:bg-white/5' : ''
+                            }`}
+                          >
+                            <span className="truncate">{routeRow.name}</span>
+                            {isExpanded && (
+                              <Pencil className="w-3 h-3 shrink-0 text-ivory/40 group-hover/rname:text-gold transition-colors" />
+                            )}
+                          </h2>
+                        )}
                         <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${st.cls}`}>
                           {routeRow.isTemplate ? 'Plantilla' : st.label}
                         </span>
@@ -1113,33 +1229,64 @@ export default function RutasPage() {
                     </span>
                     {isExpanded ? <ChevronUp className="w-4 h-4 text-gold" /> : <ChevronDown className="w-4 h-4" />}
                   </div>
-                </button>
+                </div>
 
                 {/* Contenido desplegado de la Hoja de Ruta */}
                 {isExpanded && selectedRoute && (
                   <div className="border-t border-ivory/10">
                     {/* Barra de controles de la ruta */}
-                    <div className="px-4 sm:px-5 py-3.5 border-b border-ivory/10 bg-navy/45 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-ivory/55">
-                          {selectedRoute.priceListName && selectedRoute.priceListId && (
+                    <div className="px-3.5 sm:px-5 py-3.5 border-b border-ivory/10 bg-navy/45 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                        {/* Selector de Lista de Precios editable + acceso rápido a precios */}
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                          {priceLists.length > 0 ? (
+                            <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
+                              <div className="w-full sm:w-52">
+                                <CustomSelect
+                                  value={selectedRoute.priceListId ?? ''}
+                                  onChange={(val) => handleUpdateRoutePriceList(selectedRoute.id, val)}
+                                  options={[
+                                    { value: '', label: 'Lista: Precio base' },
+                                    ...priceLists.map((pl) => ({
+                                      value: pl.id,
+                                      label: `Lista: ${pl.name}`,
+                                    })),
+                                  ]}
+                                  buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-xl"
+                                />
+                              </div>
+                              {selectedRoute.priceListId && (
+                                <button
+                                  type="button"
+                                  onClick={() => { setPriceListSearch(''); setPriceListPreviewId(selectedRoute.priceListId!); }}
+                                  title="Consultar precios de esta lista"
+                                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gold/12 border border-gold/35 text-gold text-xs font-semibold hover:bg-gold/20"
+                                >
+                                  <Layers className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">Ver precios</span>
+                                </button>
+                              )}
+                            </div>
+                          ) : (
                             <button
                               type="button"
-                              onClick={() => { setPriceListSearch(''); setPriceListPreviewId(selectedRoute.priceListId!); }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold/12 border border-gold/35 text-gold font-semibold hover:bg-gold/20"
+                              onClick={() => setPriceListsModalOpen(true)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/70 hover:text-gold"
                             >
-                              <Layers className="w-3.5 h-3.5" /> {selectedRoute.priceListName} (ver precios)
+                              <Layers className="w-3.5 h-3.5" /> + Crear lista de precios
                             </button>
                           )}
                           {lastOptimizedKm !== null && (
                             <span className="text-xs font-semibold text-emerald-300 tabular-nums">
-                              Recorrido optimizado: ~{lastOptimizedKm} km
+                              ~{lastOptimizedKm} km
                             </span>
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
+
+                        {/* Estado + Usar hoy + Eliminar */}
+                        <div className="flex items-center gap-1.5 w-full sm:w-auto">
                           {!selectedRoute.isTemplate && (
-                            <div className="w-32">
+                            <div className="flex-1 sm:flex-none sm:w-32">
                               <CustomSelect
                                 value={selectedRoute.status}
                                 onChange={(val) => handleUpdateRouteStatus(selectedRoute.id, val as DeliveryRoute['status'])}
@@ -1152,14 +1299,14 @@ export default function RutasPage() {
                             type="button"
                             onClick={() => handleCloneRoute(selectedRoute)}
                             title="Copiar esta ruta para hoy"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-gold"
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-gold shrink-0"
                           >
                             <Copy className="w-3.5 h-3.5" /> Usar hoy
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteRoute(selectedRoute)}
-                            className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400"
+                            className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 shrink-0"
                             title="Eliminar ruta"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1173,15 +1320,15 @@ export default function RutasPage() {
                 </div>
 
                 {/* Acciones de la ruta */}
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                   {!selectedRoute.isTemplate && totalStops > 0 && nextPendingStop && (
                     <button
                       type="button"
                       onClick={handleStartRoute}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shadow-sm"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shadow-sm"
                     >
                       {selectedRoute.status === 'IN_PROGRESS' ? (
-                        <><Bell className="w-3.5 h-3.5" /> Actualizar notificación</>
+                        <><Bell className="w-3.5 h-3.5" /> Notificar</>
                       ) : (
                         <><Play className="w-3.5 h-3.5" /> Iniciar ruta</>
                       )}
@@ -1191,7 +1338,7 @@ export default function RutasPage() {
                   <button
                     type="button"
                     onClick={() => { setPendingClientPrompt(null); setAddStopTab(pendingOrders.length > 0 ? 'orders' : 'clients'); setAddStopOpen(true); }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" /> Agregar parada
                   </button>
@@ -1200,7 +1347,7 @@ export default function RutasPage() {
                     type="button"
                     onClick={handleOptimizeRoute}
                     disabled={optimizing || totalStops < 2 || missingAddressStops.length > 0}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     title={
                       missingAddressStops.length > 0
                         ? 'Cargá la dirección de todas las paradas antes de optimizar'
@@ -1216,11 +1363,11 @@ export default function RutasPage() {
                       href={fullMapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/85 hover:text-gold text-xs font-semibold transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/85 hover:text-gold text-xs font-semibold transition-colors"
                     >
                       <Navigation className="w-3.5 h-3.5 text-emerald-400" />
-                      Abrir todo en Google Maps
-                      <ExternalLink className="w-3 h-3 opacity-60" />
+                      <span className="truncate">Google Maps</span>
+                      <ExternalLink className="w-3 h-3 opacity-60 shrink-0" />
                     </a>
                   )}
                 </div>
@@ -1290,13 +1437,13 @@ export default function RutasPage() {
                       </p>
                     </div>
                   ) : (
-                    <div className="relative pl-10 space-y-0">
-                      {/* Línea vertical continua del recorrido */}
-                      <div className="absolute left-[11px] top-3 bottom-4 w-0.5 bg-gradient-to-b from-gold/55 via-ivory/15 to-ivory/10" />
+                    <div className="relative pl-9 sm:pl-10 space-y-0">
+                      {/* Línea vertical continua del recorrido (de Salida a Fin sin sobresalir) */}
+                      <div className="absolute left-[11px] top-3 bottom-5 w-0.5 bg-gradient-to-b from-gold/55 via-ivory/15 to-emerald-500/40" />
 
                       {/* Punto de salida */}
                       <div className="relative pb-4">
-                        <span className="absolute -left-[38px] top-0.5 w-5 h-5 rounded-full bg-gold/20 border-2 border-gold flex items-center justify-center">
+                        <span className="absolute -left-[34px] sm:-left-[38px] top-0.5 w-5 h-5 rounded-full bg-gold/20 border-2 border-gold flex items-center justify-center">
                           <span className="w-1.5 h-1.5 rounded-full bg-gold" />
                         </span>
                         <p className="text-[11px] font-bold uppercase tracking-wider text-gold/85">Salida</p>
@@ -1314,12 +1461,12 @@ export default function RutasPage() {
                         const waUrl = buildWhatsAppStopUrl(stop, tenant?.name ?? 'Mi Comercio');
 
                         return (
-                          <div key={stop.id} className="relative pb-3 last:pb-0">
+                          <div key={stop.id} className="relative pb-3">
                             {/* Pin numerado sobre la línea */}
                             <button
                               type="button"
                               onClick={() => { setFocusedStopId(stop.id); if (addrOk) setMobileMapOpen(true); }}
-                              className={`absolute -left-[40px] top-2.5 w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center tabular-nums border-2 transition-colors ${
+                              className={`absolute -left-[36px] sm:-left-[40px] top-2.5 w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center tabular-nums border-2 transition-colors ${
                                 isDone
                                   ? 'bg-emerald-500 border-emerald-400 text-navy'
                                   : isFocused
@@ -1445,8 +1592,8 @@ export default function RutasPage() {
                                 </div>
                               </div>
 
-                              {/* Acciones compactas en 1 línea */}
-                              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-ivory/8" onClick={(e) => e.stopPropagation()}>
+                              {/* Acciones compactas responsivas */}
+                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2 border-t border-ivory/8" onClick={(e) => e.stopPropagation()}>
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {addrOk && (
                                     <a
@@ -1492,7 +1639,7 @@ export default function RutasPage() {
                                   <button
                                     type="button"
                                     onClick={() => handleStopStatusByIds(selectedRoute.id, stop.id, 'COMPLETED')}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-1.5 sm:py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5" /> Completada
                                   </button>
@@ -1500,7 +1647,7 @@ export default function RutasPage() {
                                   <button
                                     type="button"
                                     onClick={() => handleStopStatusByIds(selectedRoute.id, stop.id, 'PENDING')}
-                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-ivory/60 hover:text-ivory text-[11px] font-semibold"
+                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-lg bg-white/5 text-ivory/60 hover:text-ivory text-[11px] font-semibold"
                                   >
                                     <Clock className="w-3 h-3" /> Reabrir
                                   </button>
@@ -1510,6 +1657,46 @@ export default function RutasPage() {
                           </div>
                         );
                       })}
+
+                      {/* Punto de cierre: Fin del recorrido */}
+                      {(() => {
+                        const allDone = totalStops > 0 && rowDone === totalStops;
+                        return (
+                          <div className="relative pt-1">
+                            <span
+                              className={`absolute -left-[34px] sm:-left-[38px] top-1.5 w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                                allDone
+                                  ? 'bg-emerald-500 border-emerald-400 text-navy'
+                                  : 'bg-navy border-ivory/35 text-ivory/70'
+                              }`}
+                            >
+                              {allDone ? <Check className="w-3 h-3 stroke-[3]" /> : <Flag className="w-2.5 h-2.5" />}
+                            </span>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className={`text-[11px] font-bold uppercase tracking-wider ${allDone ? 'text-emerald-400' : 'text-ivory/65'}`}>
+                                  Fin del recorrido
+                                </p>
+                                <p className="text-xs text-ivory/50 truncate">
+                                  {allDone
+                                    ? `Todas las paradas completadas (${rowDone}/${totalStops})`
+                                    : `${rowDone} de ${totalStops} parada${totalStops !== 1 ? 's' : ''} completada${rowDone !== 1 ? 's' : ''}`}
+                                  {(selectedRoute.originAddress || tenant?.address) ? ` · Regreso: ${selectedRoute.originAddress || tenant?.address}` : ''}
+                                </p>
+                              </div>
+                              {!selectedRoute.isTemplate && selectedRoute.status === 'IN_PROGRESS' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateRouteStatus(selectedRoute.id, 'COMPLETED')}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" /> Finalizar ruta
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

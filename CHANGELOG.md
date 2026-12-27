@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `feat(rutas-inline-rename-pricelist-end-node-mobile)` (20:35) — Renombrado inline de rutas, cambio de lista de precios en vivo, cierre `Fin del recorrido` y mejoras de responsividad móvil
+- **Renombrado inline (`rutas/page.tsx`):** doble clic en el título de la ruta en cualquier estado (o clic/toque directo cuando está desplegada) abre edición inline con guardado vía `PATCH /api/routes/:id` (`Enter` / blur) y cancelación con `Esc`.
+- **Lista de precios editable en vivo (`rutas/page.tsx`):** selector `CustomSelect` directo en la barra de controles de cada ruta para cambiar entre *Precio base* y cualquier lista de precios del comercio (más botón rápido *Ver precios* o *+ Crear lista de precios*).
+- **Nodo de cierre `Fin del recorrido` (`rutas/page.tsx`):** la línea vertical del timeline ahora cierra exactamente en el pin final (sin sobresalir), muestra el resumen de paradas completadas + regreso al local, pasa a verde al completar el 100% e incluye botón *Finalizar ruta* cuando está *En curso*.
+- **Responsividad móvil (`rutas/page.tsx`):** pestañas superiores en grilla simétrica de 3 columnas, barra de controles sin espacios vacíos, acciones principales en grilla de 2 columnas y botón *Completada* a ancho completo en móvil.
+- **Archivos:** `apps/web/src/app/(dashboard)/rutas/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(plan-catalog-has-routes)` (20:22) — Incluir `hasRoutes` en `PLAN_CATALOG` (`PRO: true`) y destrabar `FLUJO-08` en CI
 - **Bug real detectado por `FLUJO-08` (`apps/api/src/lib/plan-catalog.ts`):** `PLAN_CATALOG.PRO.features` no incluía `hasRoutes: true`, provocando que cuentas/demos creadas desde `PLAN_CATALOG.PRO` recibieran `403 Módulo no disponible en tu plan` al acceder a `/api/routes`. Agregado `hasRoutes` a `PlanTierDefinition`, `BASIC`/`PLUS` (`false`) y `PRO` (`true`).
 - **Archivos:** `apps/api/src/lib/plan-catalog.ts`, `CHANGELOG.md`.
