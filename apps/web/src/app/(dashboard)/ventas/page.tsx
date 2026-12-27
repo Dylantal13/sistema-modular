@@ -1,10 +1,13 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef, useDeferredValue, useMemo } from 'react';
-import { Receipt, Search, X, Printer, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Receipt, Search, X, Printer, RefreshCw, ChevronLeft, ChevronRight, WifiOff, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { useConnectivityStatus } from '@/hooks/useConnectivityStatus';
+import { syncManager } from '@/lib/sync-manager';
+import type { PendingSale } from '@/lib/offline-db';
 
 interface SaleItem {
   id: string;
@@ -243,13 +246,30 @@ function printTicket(sale: Sale, tenantName: string) {
 export default function VentasPage() {
   const { tenant, subscription } = useAuth();
   const showCashier = Boolean(subscription?.hasHR);
+  const { isOnline } = useConnectivityStatus();
 
   const [sales,     setSales]     = useState<Sale[]>([]);
+  const [offlineSales, setOfflineSales] = useState<PendingSale[]>([]);
+  const [syncingOffline, setSyncingOffline] = useState(false);
   const [meta,      setMeta]      = useState({ total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [search,    setSearch]    = useState('');
   const [page,      setPage]      = useState(1);
   const [ticket,    setTicket]    = useState<Sale | null>(null);
+
+  const loadOfflineSales = useCallback(() => {
+    syncManager
+      .listPendingSales(tenant?.id)
+      .then(setOfflineSales)
+      .catch(() => setOfflineSales([]));
+  }, [tenant?.id]);
+
+  useEffect(() => {
+    loadOfflineSales();
+    const onChanged = () => loadOfflineSales();
+    window.addEventListener('sm:offline-pending-changed', onChanged);
+    return () => window.removeEventListener('sm:offline-pending-changed', onChanged);
+  }, [loadOfflineSales]);
 
   const hasLoadedRef = useRef(false);
   const load = useCallback(async (p = 1) => {
@@ -259,6 +279,8 @@ export default function VentasPage() {
       setSales(res.data.data);
       setMeta({ total: res.data.meta.total, page: res.data.meta.page, pages: res.data.meta.pages });
       hasLoadedRef.current = true;
+    } catch {
+      // En modo offline se muestran las ventas locales guardadas en IndexedDB sin romper la vista
     } finally { setIsLoading(false); }
   }, []);
 
@@ -307,6 +329,68 @@ export default function VentasPage() {
           placeholder="Buscar por cajero, método o producto..."
           className="w-full bg-navy-light border border-gold/15 text-ivory placeholder-ivory/25 text-sm rounded-xl pl-10 pr-4 py-2 outline-none focus:border-gold/40 transition-colors" />
       </div>
+
+      {/* ── Ventas locales guardadas sin conexión ── */}
+      {offlineSales.length > 0 && (
+        <div className="rounded-2xl bg-amber-500/10 border border-amber-500/35 p-3.5 sm:p-4 space-y-2.5 flex-shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
+              <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>Ventas guardadas sin conexión en este equipo ({offlineSales.length})</span>
+            </div>
+            {isOnline && (
+              <button
+                type="button"
+                disabled={syncingOffline}
+                onClick={async () => {
+                  setSyncingOffline(true);
+                  try {
+                    await syncManager.syncPendingSales();
+                    loadOfflineSales();
+                    await load(page);
+                  } finally {
+                    setSyncingOffline(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs disabled:opacity-60 transition-colors"
+              >
+                <RefreshCw className={`w-3 h-3 ${syncingOffline ? 'animate-spin' : ''}`} />
+                {syncingOffline ? 'Sincronizando…' : 'Sincronizar ahora'}
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {offlineSales.map((os) => (
+              <div
+                key={os.localId ?? os.idempotencyKey}
+                className="rounded-xl bg-navy/75 border border-amber-500/25 px-3 py-2 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-mono text-xs font-bold text-ivory">
+                      {os.provisionalNumber || `LOCAL-${os.localId}`}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-semibold">
+                      Offline · Pendiente
+                    </span>
+                    {os.billing && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[10px] font-semibold">
+                        <Clock className="w-2.5 h-2.5" /> Pendiente ARCA
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-ivory/50 truncate">
+                    {fmtDate(os.createdAt)} · {PM_LABEL[os.paymentMethod] ?? os.paymentMethod} · {os.items.reduce((a, i) => a + i.quantity, 0)} u.
+                  </p>
+                </div>
+                <span className="text-sm font-extrabold text-gold tabular-nums shrink-0">
+                  {fmt(os.total)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ── Table ── */}
       <div className="flex-1 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden flex flex-col">

@@ -108,6 +108,7 @@ class SyncManager {
 
     let successCount = 0;
     let failCount = 0;
+    let billedCount = 0;
 
     for (const sale of pendingSales) {
       try {
@@ -131,6 +132,7 @@ class SyncManager {
 
         const result = response.data.results?.[0];
         if (result?.status === 'created' || result?.status === 'duplicate') {
+          if (result?.billingQueued) billedCount++;
           await db.pendingSales.delete(sale.localId!);
           successCount++;
         } else {
@@ -152,6 +154,14 @@ class SyncManager {
 
     this.isSyncing = false;
     this.emitPendingChanged();
+
+    if (typeof window !== 'undefined' && successCount > 0 && billedCount > 0) {
+      window.dispatchEvent(
+        new CustomEvent('sm:offline-arca-synced', {
+          detail: { billedCount, salesCount: successCount },
+        }),
+      );
+    }
 
     if (failCount > 0) {
       this.notify('error', `${successCount} sincronizadas, ${failCount} fallaron. Se reintentarán.`);
@@ -197,6 +207,20 @@ class SyncManager {
       .toArray();
     const invoices = rows.filter((r) => Boolean(r.billing)).length;
     return { sales: rows.length, invoices };
+  }
+
+  async listPendingSales(tenantId?: string): Promise<PendingSale[]> {
+    const rows = await db.pendingSales
+      .where('syncStatus')
+      .anyOf('pending', 'syncing', 'failed')
+      .reverse()
+      .sortBy('localId');
+    return tenantId ? rows.filter((r) => !r.tenantId || r.tenantId === tenantId) : rows;
+  }
+
+  async deletePendingSale(localId: number): Promise<void> {
+    await db.pendingSales.delete(localId);
+    this.emitPendingChanged();
   }
 }
 

@@ -382,7 +382,16 @@ export default function BillingPage() {
   const { subscription, tenant } = useAuth();
   const { isOnline, pendingInvoices } = useConnectivityStatus();
   const [billingTab, setBillingTab] = useState<'docs' | 'fiscal' | 'config'>('docs');
+  const [billingFilter, setBillingFilter] = useState<'all' | 'issued' | 'pending-arca' | 'unbilled'>('all');
   const [ivaExportOpen, setIvaExportOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const f = new URLSearchParams(window.location.search).get('filter');
+    if (f === 'pending-arca' || f === 'issued' || f === 'unbilled') {
+      setBillingFilter(f);
+    }
+  }, []);
 
   // ── Remote data ───────────────────────────────────────────────────────
   const [result,    setResult]    = useState<SalesResponse | null>(null);
@@ -703,6 +712,12 @@ export default function BillingPage() {
   const issued  = sales.filter((s) => (s.documents?.length ?? 0) > 0 || s.cae).length;
   const pending = sales.filter((s) => (s.documents?.length ?? 0) === 0 && !s.cae).length;
   const pendingArcaQueueCount = sales.filter((s) => s.invoiceStatus === 'PENDING' && !s.cae).length;
+  const filteredSales = sales.filter((s) => {
+    if (billingFilter === 'issued') return (s.documents?.length ?? 0) > 0 || Boolean(s.cae);
+    if (billingFilter === 'pending-arca') return s.invoiceStatus === 'PENDING' && !s.cae;
+    if (billingFilter === 'unbilled') return (s.documents?.length ?? 0) === 0 && !s.cae && s.invoiceStatus !== 'PENDING';
+    return true;
+  });
 
   return (
     <div className="space-y-5 w-full">
@@ -871,8 +886,34 @@ export default function BillingPage() {
 
       {/* ── Table (lg+) & Cards (< lg) ─────────────────────────── */}
       <div className="bg-navy-light border border-ivory/15 rounded-2xl overflow-hidden shadow-sm">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-gold/10 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-ivory">Historial de ventas</h3>
+        <div className="px-4 sm:px-5 py-3.5 border-b border-gold/10 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="text-sm font-semibold text-ivory">Historial de ventas</h3>
+            <div className="flex items-center gap-1 flex-wrap">
+              {([
+                { id: 'all', label: 'Todos' },
+                { id: 'issued', label: `Facturadas (${issued})` },
+                { id: 'pending-arca', label: `Pendientes ARCA (${pendingArcaQueueCount})` },
+                { id: 'unbilled', label: 'Sin comprobante' },
+              ] as const).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setBillingFilter(f.id)}
+                  className={clsx(
+                    'px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors',
+                    billingFilter === f.id
+                      ? f.id === 'pending-arca'
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/45'
+                        : 'bg-gold/15 text-gold border-gold/40'
+                      : 'bg-white/[0.03] text-ivory/55 border-ivory/10 hover:text-ivory hover:border-ivory/25',
+                  )}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
           {meta && (
             <span className="text-xs text-ivory/60 tabular-nums">{meta.total.toLocaleString('es-AR')} ventas en total</span>
           )}
@@ -892,17 +933,21 @@ export default function BillingPage() {
             </button>
           </div>
 
-        ) : sales.length === 0 ? (
+        ) : filteredSales.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-48 gap-2">
             <Receipt className="w-8 h-8 text-ivory/15" />
-            <p className="text-sm text-ivory/30">Sin ventas registradas</p>
+            <p className="text-sm text-ivory/30">
+              {billingFilter === 'pending-arca'
+                ? 'No hay comprobantes pendientes en ARCA en esta página'
+                : 'Sin ventas para este filtro'}
+            </p>
           </div>
 
         ) : (
           <>
             {/* ── Vista Mobile / Tablet (< xl): Tarjetas sin scroll horizontal ── */}
             <div className="xl:hidden divide-y divide-ivory/10">
-              {sales.map((sale) => {
+              {filteredSales.map((sale) => {
                 const PayIcon  = PAYMENT_ICON[sale.paymentMethod];
                 const docs     = sale.documents ?? [];
                 const afipDocs = docs.filter((d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C');
@@ -1112,7 +1157,7 @@ export default function BillingPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ivory/10">
-                  {sales.map((sale) => {
+                  {filteredSales.map((sale) => {
                     const PayIcon  = PAYMENT_ICON[sale.paymentMethod];
                     const docs     = sale.documents ?? [];
                     const afipDocs = docs.filter((d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C');

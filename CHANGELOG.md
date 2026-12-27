@@ -44,6 +44,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `feat(offline-queue-drawer-billing-filter-ci-select-guard)` (18:02) — Visor de cola offline, aviso ARCA post-sync con filtro rápido, ventas offline en `/ventas` y guardia de `<select>` en CI
+- **Visor de cola offline (`ConnectivityIndicator.tsx`, `sync-manager.ts`):** la pastilla superior ahora es interactiva y abre un modal con el detalle de las ventas/facturas guardadas en IndexedDB (`OFF-...`, fecha, método, unidades, total, badge *"Pendiente ARCA"*, estado de sincronización, errores y botón *"Sincronizar ahora"* / descarte seguro de fallidas).
+- **Cierre del ciclo ARCA post-offline (`sync-manager.ts`, `ConnectivityIndicator.tsx`, `billing/page.tsx`):** al sincronizar ventas offline que tenían factura solicitada, se dispara `sm:offline-arca-synced` y aparece un toast con acción directa **"Ir a Facturación"** (`/billing?filter=pending-arca`). En `/billing` se sumaron filtros rápidos (*Todos*, *Facturadas*, *Pendientes ARCA*, *Sin comprobante*).
+- **Ventas offline visibles en `/ventas` (`ventas/page.tsx`):** muestra arriba del historial las ventas locales pendientes en IndexedDB con etiquetas *"Offline · Pendiente"* y *"Pendiente ARCA"*, más botón de sincronización directa al recuperar señal.
+- **Guardia anti-`<select>` nativo en CI (`.github/workflows/ci.yml`):** paso automático `Forbid native <select> elements in Web` que falla el workflow si se introduce cualquier `<select>` nativo en `apps/web/src`.
+- **Archivos:** `.github/workflows/ci.yml`, `apps/web/src/lib/sync-manager.ts`, `apps/web/src/components/layout/ConnectivityIndicator.tsx`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `apps/web/src/app/(dashboard)/ventas/page.tsx`, `CHANGELOG.md`.
+
 ### `ci(actions-node24)` (17:46) — Actualizar `actions/checkout` y `actions/setup-node` a `v6` en GitHub Actions
 - **Sin warning de Node.js 20 deprecado (`.github/workflows/ci.yml`):** actualizados `actions/checkout@v4` y `actions/setup-node@v4` a `@v6` (runtime nativo Node.js 24) manteniendo `node-version: 20` para el build y los tests del proyecto.
 - **Archivos:** `.github/workflows/ci.yml`, `CHANGELOG.md`.
