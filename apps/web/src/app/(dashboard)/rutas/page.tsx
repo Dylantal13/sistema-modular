@@ -9,7 +9,7 @@ import {
   Trash2, Copy, ArrowUp, ArrowDown, MessageCircle, ShoppingBag,
   Users, Layers, X, Loader2, ExternalLink, Map as MapIcon, ShoppingCart, Package,
   Bookmark, AlertTriangle, Pencil, Check, Search, Play, Bell, Smartphone,
-  ChevronDown, ChevronUp, FileText, Flag,
+  ChevronDown, ChevronUp, FileText, Flag, HelpCircle, Minus, Building2, ArrowRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -100,6 +100,8 @@ interface ProductOpt {
   price: string;
   unit?: string;
   stock?: number;
+  tenantId?: string;
+  tenant?: { name: string } | null;
 }
 
 interface PresaleCartItem {
@@ -319,6 +321,8 @@ export default function RutasPage() {
   const [presaleCart, setPresaleCart] = useState<PresaleCartItem[]>([]);
   const [presaleNotes, setPresaleNotes] = useState('');
   const [savingPresale, setSavingPresale] = useState(false);
+  const [presaleMobileTab, setPresaleMobileTab] = useState<'catalog' | 'cart'>('catalog');
+  const [presaleHelpOpen, setPresaleHelpOpen] = useState(false);
 
   const routesRef = useRef<DeliveryRoute[]>([]);
   routesRef.current = routes;
@@ -2264,82 +2268,151 @@ export default function RutasPage() {
         </div>
       )}
 
-      {/* Modal: Preventa / Tomar pedido en cualquier parada sin salir de Rutas */}
+      {/* Modal: Preventa / Mini-POS en 1 viewport (2 cols en PC/tablet, 2 pestañas en móvil) */}
       {presaleStop && (
         <div
           className="fixed inset-0 z-[85] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm"
-          onClick={() => setPresaleStop(null)}
+          onClick={() => { setPresaleStop(null); setPresaleHelpOpen(false); }}
         >
           <div
-            className="w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[90vh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-navy-light border border-gold/30 shadow-2xl overflow-hidden animate-scale-in"
+            className="w-full sm:max-w-4xl h-[92dvh] sm:h-[82vh] sm:max-h-[680px] flex flex-col rounded-t-2xl sm:rounded-2xl bg-navy-light border border-gold/30 shadow-2xl overflow-hidden animate-scale-in"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-ivory/10 flex items-center justify-between gap-3 bg-navy/60 shrink-0">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-1.5 py-0.5 rounded bg-gold/15 border border-gold/35 text-[10px] font-extrabold uppercase tracking-wider text-gold shrink-0">
-                    Preventa
-                  </span>
-                  <h3 className="text-sm sm:text-base font-bold text-ivory truncate">
-                    {presaleStop.label}
-                  </h3>
+            {/* Cabecera compacta: Cliente + Lista de precios inline + botón ayuda (?) + cerrar */}
+            <div className="px-4 sm:px-5 py-3 border-b border-ivory/10 bg-navy/70 shrink-0 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="px-1.5 py-0.5 rounded bg-gold/15 border border-gold/35 text-[10px] font-extrabold uppercase tracking-wider text-gold shrink-0">
+                      Preventa
+                    </span>
+                    <h3 className="text-sm sm:text-base font-bold text-ivory truncate">
+                      {presaleStop.label}
+                    </h3>
+                  </div>
+                  <p className="text-[11px] text-ivory/50 truncate mt-0.5">
+                    {hasValidAddress(presaleStop.address) ? presaleStop.address : 'Sin dirección cargada'}
+                    {presaleStop.phone ? ` · ${presaleStop.phone}` : ''}
+                  </p>
                 </div>
-                <p className="text-[11px] sm:text-xs text-ivory/50 truncate mt-0.5">
-                  {hasValidAddress(presaleStop.address) ? presaleStop.address : 'Sin dirección cargada'}
-                  {presaleStop.phone ? ` · ${presaleStop.phone}` : ''}
-                </p>
-              </div>
-              <button type="button" onClick={() => setPresaleStop(null)} className="p-1.5 rounded-lg text-ivory/45 hover:text-ivory hover:bg-white/5 shrink-0">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5 sm:space-y-4">
-              {/* Explicación breve del flujo de Preventa */}
-              <div className="rounded-xl bg-sky-500/[0.07] border border-sky-500/25 px-3 py-2 text-[11px] text-ivory/75 leading-relaxed">
-                <strong className="text-sky-300">¿Cómo funciona la preventa?</strong> Armá el pedido con los precios de la lista elegida:
-                {' '}<strong className="text-ivory">Crear Pedido</strong> lo envía a <em>Pedidos</em> para armar y entregar luego (sin cobrar todavía) y marca esta parada completada;
-                {' '}<strong className="text-ivory">Cobrar ahora en POS</strong> lo pasa directo a caja.
-              </div>
+                {/* Lista de precios inline en escritorio + ayuda + cerrar */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="hidden md:flex items-center gap-1.5">
+                    {priceLists.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setPriceListsModalOpen(true)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/40 text-ivory/75 hover:text-gold text-[11px] font-semibold transition-colors whitespace-nowrap"
+                      >
+                        <Layers className="w-3.5 h-3.5 text-gold" /> + Lista de precios
+                      </button>
+                    ) : (
+                      <div className="w-48">
+                        <CustomSelect
+                          value={presalePriceListId}
+                          onChange={setPresalePriceListId}
+                          allowClear
+                          placeholder="Precio estándar"
+                          options={priceLists.map((pl) => ({
+                            value: pl.id,
+                            label: `${pl.name} (${Number(pl.adjustmentPct) >= 0 ? `+${pl.adjustmentPct}%` : `${pl.adjustmentPct}%`})`,
+                          }))}
+                          buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-xl"
+                        />
+                      </div>
+                    )}
+                  </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-[11px] font-semibold text-ivory/60">Lista de precios</label>
-                  {priceLists.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setPriceListsModalOpen(true)}
-                      className="text-[10px] font-semibold text-gold hover:underline"
-                    >
-                      + Crear lista
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPresaleHelpOpen((v) => !v)}
+                    title="¿Cómo funciona la preventa?"
+                    className={`p-1.5 rounded-lg border transition-colors ${
+                      presaleHelpOpen
+                        ? 'bg-sky-500/20 border-sky-400/50 text-sky-300'
+                        : 'bg-white/5 border-ivory/10 text-ivory/55 hover:text-sky-300'
+                    }`}
+                  >
+                    <HelpCircle className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setPresaleStop(null); setPresaleHelpOpen(false); }}
+                    className="p-1.5 rounded-lg text-ivory/45 hover:text-ivory hover:bg-white/5"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
+              </div>
+
+              {/* Lista de precios compacta en móvil/tablet chica */}
+              <div className="md:hidden">
                 {priceLists.length === 0 ? (
                   <button
                     type="button"
                     onClick={() => setPriceListsModalOpen(true)}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/12 hover:bg-gold/20 border border-gold/40 text-gold text-xs font-bold"
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/15 text-ivory/75 hover:text-gold text-[11px] font-semibold"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Crear lista de precios (opcional · hoy usa precio base)
+                    <Layers className="w-3.5 h-3.5 text-gold" /> + Crear lista de precios (opcional · hoy usa precio base)
                   </button>
                 ) : (
                   <CustomSelect
                     value={presalePriceListId}
                     onChange={setPresalePriceListId}
                     allowClear
-                    placeholder="Precio estándar"
+                    placeholder="Lista: Precio estándar"
                     options={priceLists.map((pl) => ({
                       value: pl.id,
-                      label: `${pl.name} (${Number(pl.adjustmentPct) >= 0 ? `+${pl.adjustmentPct}%` : `${pl.adjustmentPct}%`})`,
+                      label: `Lista: ${pl.name} (${Number(pl.adjustmentPct) >= 0 ? `+${pl.adjustmentPct}%` : `${pl.adjustmentPct}%`})`,
                     }))}
-                    buttonClassName="!py-2 !text-xs !rounded-xl"
+                    buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-xl"
                   />
                 )}
               </div>
 
-              <div className="space-y-2">
-                <div className="relative">
+              {/* Explicación desplegable al tocar (?) */}
+              {presaleHelpOpen && (
+                <div className="rounded-xl bg-sky-500/10 border border-sky-500/30 px-3 py-2 text-[11px] text-ivory/80 leading-relaxed">
+                  <strong className="text-sky-300">Preventa:</strong> levantá el pedido con los precios de la lista elegida.
+                  {' '}<strong className="text-ivory">Crear Pedido</strong> lo manda a <em>Pedidos</em> para preparar y entregar luego (sin cobrar todavía) y marca la visita completada.
+                  {' '}<strong className="text-ivory">Cobrar en POS</strong> lo pasa directo a caja para cobrar y facturar ahora.
+                </div>
+              )}
+
+              {/* Pestañas móviles: Catálogo | Pedido (N) */}
+              <div className="grid grid-cols-2 gap-1.5 md:hidden pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPresaleMobileTab('catalog')}
+                  className={`py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                    presaleMobileTab === 'catalog'
+                      ? 'bg-gold text-navy border-gold'
+                      : 'bg-white/5 text-ivory/65 border-ivory/10'
+                  }`}
+                >
+                  Catálogo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPresaleMobileTab('cart')}
+                  className={`py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center justify-center gap-1.5 ${
+                    presaleMobileTab === 'cart'
+                      ? 'bg-gold text-navy border-gold'
+                      : 'bg-white/5 text-ivory/65 border-ivory/10'
+                  }`}
+                >
+                  <ShoppingCart className="w-3.5 h-3.5" />
+                  Pedido ({presaleCart.reduce((s, i) => s + i.quantity, 0)})
+                </button>
+              </div>
+            </div>
+
+            {/* Cuerpo principal: 2 columnas fijas en md+ (cero scroll del modal entero) */}
+            <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 md:divide-x divide-ivory/10 overflow-hidden">
+              {/* Columna Izquierda: Catálogo (siempre visible en md+, o pestaña 'catalog' en móvil) */}
+              <div className={`md:col-span-7 flex flex-col min-h-0 p-3.5 sm:p-4 gap-2.5 ${presaleMobileTab === 'catalog' ? 'flex' : 'hidden md:flex'}`}>
+                <div className="relative shrink-0">
                   <Search className="w-4 h-4 text-ivory/35 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     value={presaleQuery}
@@ -2348,151 +2421,236 @@ export default function RutasPage() {
                     className="w-full pl-9 pr-3 py-2 bg-navy border border-gold/25 focus:border-gold rounded-xl text-xs text-ivory outline-none"
                   />
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-0.5">
-                  {products
-                    .filter((p) => {
-                      const q = presaleQuery.trim().toLowerCase();
-                      if (!q) return true;
-                      return p.name.toLowerCase().includes(q) || (p.sku ?? '').toLowerCase().includes(q);
-                    })
-                    .slice(0, 12)
-                    .map((p) => {
-                      const unitPrice = computePresalePrice(Number(p.price) || 0);
-                      const inCart = presaleCart.find((i) => i.productId === p.id);
+
+                <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1.5">
+                  {(() => {
+                    const q = presaleQuery.trim().toLowerCase();
+                    const filtered = products
+                      .filter((p) => !q || p.name.toLowerCase().includes(q) || (p.sku ?? '').toLowerCase().includes(q))
+                      .slice(0, 40);
+                    if (filtered.length === 0) {
                       return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => addProductToPresale(p)}
-                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs border transition-colors ${
-                            inCart
-                              ? 'bg-gold/15 border-gold/45 text-gold font-semibold'
-                              : 'bg-white/[0.03] hover:bg-gold/10 border-ivory/10 text-ivory/85'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                            <Plus className="w-3.5 h-3.5 shrink-0 text-gold" />
-                            <div className="min-w-0">
-                              <p className="truncate leading-tight">{p.name}</p>
-                              {p.sku && <p className="text-[10px] text-ivory/40 font-mono truncate">{p.sku}</p>}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <span className="text-[11px] font-bold text-gold tabular-nums">{fmtARS(unitPrice)}</span>
-                            {inCart && (
-                              <span className="px-1.5 py-0.5 rounded bg-gold text-navy text-[10px] font-extrabold tabular-nums">
-                                ×{inCart.quantity}
-                              </span>
-                            )}
-                          </div>
-                        </button>
+                        <div className="py-10 text-center text-xs text-ivory/40">
+                          No se encontraron productos para “{presaleQuery}”.
+                        </div>
                       );
-                    })}
+                    }
+                    return (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {filtered.map((p) => {
+                          const unitPrice = computePresalePrice(Number(p.price) || 0);
+                          const inCart = presaleCart.find((i) => i.productId === p.id);
+                          const isExternal = Boolean(p.tenantId && tenant?.id && p.tenantId !== tenant.id);
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => addProductToPresale(p)}
+                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left border transition-colors ${
+                                inCart
+                                  ? 'bg-gold/15 border-gold/50 text-gold'
+                                  : 'bg-navy/60 hover:bg-gold/10 border-ivory/10 text-ivory'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-semibold truncate leading-tight">{p.name}</p>
+                                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                  {p.sku && <span className="text-[10px] text-ivory/40 font-mono">{p.sku}</span>}
+                                  {typeof p.stock === 'number' && (
+                                    <span className={`text-[10px] font-semibold tabular-nums ${p.stock <= 0 ? 'text-red-400' : 'text-emerald-400/80'}`}>
+                                      Stock: {p.stock}
+                                    </span>
+                                  )}
+                                  {isExternal && p.tenant?.name && (
+                                    <span className="inline-flex items-center gap-0.5 px-1 rounded bg-sky-500/15 text-sky-300 text-[9px] font-bold max-w-[110px] truncate">
+                                      <Building2 className="w-2.5 h-2.5 shrink-0" />
+                                      <span className="truncate">{p.tenant.name}</span>
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex flex-col items-end gap-0.5 shrink-0">
+                                <span className="text-xs font-extrabold text-gold tabular-nums">{fmtARS(unitPrice)}</span>
+                                {inCart ? (
+                                  <span className="px-1.5 py-0.5 rounded bg-gold text-navy text-[10px] font-extrabold tabular-nums">
+                                    ×{inCart.quantity}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-ivory/40 inline-flex items-center gap-0.5">
+                                    <Plus className="w-2.5 h-2.5" /> Sumar
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
-              {presaleCart.length === 0 ? (
-                <div className="py-5 text-center text-xs text-ivory/40 border border-dashed border-ivory/10 rounded-xl">
-                  Tocá los productos de arriba para armar el pedido.
+              {/* Columna Derecha: Pedido actual + Observaciones + Total/Botones */}
+              <div className={`md:col-span-5 flex flex-col min-h-0 bg-navy/35 ${presaleMobileTab === 'cart' ? 'flex' : 'hidden md:flex'}`}>
+                <div className="px-3.5 sm:px-4 py-2.5 border-b border-ivory/10 hidden md:flex items-center justify-between shrink-0">
+                  <span className="text-xs font-bold text-ivory flex items-center gap-1.5">
+                    <ShoppingCart className="w-3.5 h-3.5 text-gold" />
+                    Pedido ({presaleCart.reduce((s, i) => s + i.quantity, 0)} u.)
+                  </span>
+                  {presaleCart.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPresaleCart([])}
+                      className="text-[10px] text-ivory/45 hover:text-red-400"
+                    >
+                      Vaciar
+                    </button>
+                  )}
                 </div>
-              ) : (
-                <div className="space-y-2">
-                  <p className="text-[11px] font-semibold text-ivory/55">Detalle del pedido ({presaleCart.length})</p>
-                  {presaleCart.map((it, idx) => (
-                    <div key={it.productId} className="bg-navy/70 border border-ivory/10 rounded-xl p-2.5 space-y-2 sm:space-y-0 sm:grid sm:grid-cols-12 sm:gap-2 sm:items-center">
-                      <div className="flex items-center justify-between gap-2 sm:col-span-5 min-w-0">
-                        <p className="text-xs font-semibold text-ivory truncate">{it.name}</p>
-                        <button
-                          type="button"
-                          onClick={() => setPresaleCart((prev) => prev.filter((_, i) => i !== idx))}
-                          className="sm:hidden p-1 text-ivory/40 hover:text-red-400 shrink-0"
-                          title="Quitar producto"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-12 gap-2 items-center sm:col-span-7">
-                        <div className="col-span-4 sm:col-span-3">
-                          <label className="block sm:hidden text-[10px] text-ivory/40 mb-0.5">Cant.</label>
-                          <input
-                            type="number"
-                            min={1}
-                            value={it.quantity}
-                            onChange={(e) => {
-                              const q = Math.max(1, parseInt(e.target.value) || 1);
-                              setPresaleCart((prev) => prev.map((x, i) => (i === idx ? { ...x, quantity: q } : x)));
-                            }}
-                            className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1 text-xs text-center tabular-nums text-ivory outline-none"
-                          />
-                        </div>
-                        <div className="col-span-5 sm:col-span-5">
-                          <label className="block sm:hidden text-[10px] text-ivory/40 mb-0.5">Precio unit.</label>
-                          <input
-                            type="number"
-                            min={0}
-                            step="any"
-                            value={it.unitPrice}
-                            onChange={(e) => {
-                              const pr = Math.max(0, parseFloat(e.target.value) || 0);
-                              setPresaleCart((prev) => prev.map((x, i) => (i === idx ? { ...x, unitPrice: pr } : x)));
-                            }}
-                            className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1 text-xs tabular-nums text-ivory outline-none"
-                          />
-                        </div>
-                        <div className="col-span-3 sm:col-span-4 flex items-center justify-end gap-1.5 pt-3.5 sm:pt-0">
-                          <span className="text-xs font-bold text-gold tabular-nums">{fmtARS(it.quantity * it.unitPrice)}</span>
+
+                {/* Lista de ítems del carrito */}
+                <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-4 space-y-2">
+                  {presaleCart.length === 0 ? (
+                    <div className="h-full min-h-[120px] flex flex-col items-center justify-center text-center px-4 text-xs text-ivory/40 border border-dashed border-ivory/10 rounded-xl">
+                      <ShoppingCart className="w-6 h-6 text-ivory/20 mb-1.5" />
+                      <p>Tocá los productos {presaleMobileTab === 'cart' ? 'en Catálogo' : 'de la izquierda'} para armar el pedido.</p>
+                    </div>
+                  ) : (
+                    presaleCart.map((it, idx) => (
+                      <div key={it.productId} className="bg-navy/80 border border-ivory/10 rounded-xl p-2.5 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-semibold text-ivory leading-snug line-clamp-1">{it.name}</p>
                           <button
                             type="button"
                             onClick={() => setPresaleCart((prev) => prev.filter((_, i) => i !== idx))}
-                            className="hidden sm:inline-flex p-1 text-ivory/35 hover:text-red-400"
-                            title="Quitar producto"
+                            className="p-0.5 text-ivory/35 hover:text-red-400 shrink-0"
+                            title="Quitar"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
+                        <div className="flex items-center justify-between gap-2">
+                          {/* Stepper rápido - / qty / + */}
+                          <div className="inline-flex items-center rounded-lg border border-ivory/15 bg-navy-light overflow-hidden">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPresaleCart((prev) =>
+                                  it.quantity <= 1
+                                    ? prev.filter((_, i) => i !== idx)
+                                    : prev.map((x, i) => (i === idx ? { ...x, quantity: x.quantity - 1 } : x)),
+                                )
+                              }
+                              className="px-2 py-1 text-ivory/70 hover:bg-white/10"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <input
+                              type="number"
+                              min={1}
+                              value={it.quantity}
+                              onChange={(e) => {
+                                const q = Math.max(1, parseInt(e.target.value) || 1);
+                                setPresaleCart((prev) => prev.map((x, i) => (i === idx ? { ...x, quantity: q } : x)));
+                              }}
+                              className="w-9 bg-transparent text-xs font-bold text-center tabular-nums text-ivory outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPresaleCart((prev) =>
+                                  prev.map((x, i) => (i === idx ? { ...x, quantity: x.quantity + 1 } : x)),
+                                )
+                              }
+                              className="px-2 py-1 text-ivory/70 hover:bg-white/10"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+
+                          {/* Precio unitario editable + subtotal */}
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] text-ivory/40">$</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              value={it.unitPrice}
+                              onChange={(e) => {
+                                const pr = Math.max(0, parseFloat(e.target.value) || 0);
+                                setPresaleCart((prev) => prev.map((x, i) => (i === idx ? { ...x, unitPrice: pr } : x)));
+                              }}
+                              className="w-20 bg-navy-light border border-ivory/15 rounded-lg px-2 py-1 text-xs tabular-nums text-ivory text-right outline-none"
+                              title="Precio unitario"
+                            />
+                            <span className="text-xs font-extrabold text-gold tabular-nums min-w-[68px] text-right">
+                              {fmtARS(it.quantity * it.unitPrice)}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
-              )}
 
-              <div>
-                <label className="block text-[11px] text-ivory/55 mb-1">Observaciones (opcional)</label>
-                <input
-                  value={presaleNotes}
-                  onChange={(e) => setPresaleNotes(e.target.value)}
-                  placeholder="Ej: Entregar mañana por la mañana..."
-                  className="w-full px-3 py-2 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
-                />
+                {/* Observaciones + Total + Acciones fijos al pie de la columna derecha */}
+                <div className="p-3.5 sm:p-4 border-t border-ivory/10 bg-navy/70 space-y-2.5 shrink-0">
+                  <input
+                    value={presaleNotes}
+                    onChange={(e) => setPresaleNotes(e.target.value)}
+                    placeholder="Observaciones (ej: Entregar mañana a la mañana)..."
+                    className="w-full px-3 py-1.5 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
+                  />
+                  <div className="flex items-baseline justify-between tabular-nums">
+                    <span className="text-xs text-ivory/50">
+                      {presaleCart.length} ítem{presaleCart.length !== 1 ? 's' : ''}
+                    </span>
+                    <span className="text-lg font-extrabold text-gold">
+                      Total: {fmtARS(presaleTotal)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={presaleCart.length === 0}
+                      onClick={handleSendPresaleToPos}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory disabled:opacity-40"
+                    >
+                      <ShoppingCart className="w-3.5 h-3.5 text-gold shrink-0" />
+                      <span className="truncate">Cobrar en POS</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingPresale || presaleCart.length === 0}
+                      onClick={handleSavePresaleAsOrder}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-40"
+                    >
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>{savingPresale ? 'Creando...' : 'Crear Pedido'}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="px-4 sm:px-5 py-3 border-t border-ivory/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-navy/60 shrink-0">
-              <div className="flex items-baseline justify-between sm:block tabular-nums">
-                <p className="text-[11px] text-ivory/45">{presaleCart.length} producto{presaleCart.length !== 1 ? 's' : ''}</p>
-                <p className="text-base font-bold text-gold">Total: {fmtARS(presaleTotal)}</p>
-              </div>
-              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+            {/* Barra inferior rápida solo en móvil cuando estás en la pestaña Catálogo */}
+            {presaleMobileTab === 'catalog' && (
+              <div className="md:hidden px-4 py-2.5 border-t border-ivory/10 bg-navy/80 flex items-center justify-between gap-3 shrink-0">
+                <div className="tabular-nums">
+                  <p className="text-[10px] text-ivory/50">
+                    {presaleCart.reduce((s, i) => s + i.quantity, 0)} unidad{presaleCart.reduce((s, i) => s + i.quantity, 0) !== 1 ? 'es' : ''}
+                  </p>
+                  <p className="text-sm font-extrabold text-gold">{fmtARS(presaleTotal)}</p>
+                </div>
                 <button
                   type="button"
-                  disabled={presaleCart.length === 0}
-                  onClick={handleSendPresaleToPos}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory disabled:opacity-40"
+                  onClick={() => setPresaleMobileTab('cart')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
                 >
-                  <ShoppingCart className="w-3.5 h-3.5 text-gold shrink-0" />
-                  <span className="truncate">Cobrar en POS</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={savingPresale || presaleCart.length === 0}
-                  onClick={handleSavePresaleAsOrder}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-40"
-                >
-                  <Check className="w-4 h-4 shrink-0" />
-                  <span>{savingPresale ? 'Creando...' : 'Crear Pedido'}</span>
+                  Ver pedido ({presaleCart.length}) <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-            </div>
+            )}
           </div>
         </div>
       )}

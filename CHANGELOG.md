@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `feat(rutas-presale-minipos-1viewport)` (10:53) — Rediseño del modal de Preventa en Rutas estilo Mini-POS en 1 viewport (2 cols en PC/tablet + 2 pestañas en móvil)
+- **Layout 1 viewport sin desbordes (`rutas/page.tsx`):**
+  - Cabecera compacta con cliente, selector de **Lista de precios** inline y botón de ayuda **`?`** desplegable (evitando ocupar altura fija en cada apertura).
+  - **Escritorio / Tablet (`md+`, `max-w-4xl`):** 2 columnas fijas lado a lado — **Catálogo** (izquierda, con buscador, stock y etiqueta de tienda si es producto de red) y **Pedido actual** (derecha, con stepper rápido `− 1 +`, precio unitario editable, observaciones, total y botones *Cobrar en POS* / *Crear Pedido*).
+  - **Móvil (`< md`):** 2 pestañas limpias (**`Catálogo`** | **`Pedido (N)`**) con barra inferior rápida *Ver pedido* y total en vivo.
+- **Archivos:** `apps/web/src/app/(dashboard)/rutas/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(rutas-presale-modal-responsive-pricelists-zindex)` (10:41) — Modal de Preventa responsive con explicación en Rutas y fix de `z-index` en `PriceListsModal`
 - **Modal de Preventa / Tomar pedido (`rutas/page.tsx`):** agregado badge `PREVENTA`, recuadro breve explicando *Crear Pedido* vs *Cobrar en POS*, eliminación del botón duplicado de crear lista, grilla scrolleable de productos (`1` col móvil / `2` cols escritorio), bottom-sheet móvil (`max-h-[92dvh]`), etiquetas `Cant.`/`Precio unit.` en móvil y botones finales simétricos.
 - **Fix de superposición de modales (`PriceListsModal.tsx`, `ExportPriceListsModal.tsx`):** subidos a `z-[95]` y `z-[96]` respectivamente para que al abrir *Crear lista de precios* desde el modal de Preventa (`z-[85]`) aparezca siempre por encima y nunca quede oculto detrás del backdrop.
