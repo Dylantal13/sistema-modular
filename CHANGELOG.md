@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `fix(sw-bypass-api-no-response)` (12:27) — Evitar que el Service Worker intercepte APIs/orígenes externos y eliminar errores `FetchEvent` / `no-response`
+- **Service Worker (`apps/web/src/sw.ts`):** envuelto `defaultCache` en `safeDefaultCache` para retornar `false` en cualquier request de distinto origen (`url.origin !== self.location.origin`), `/api/` o `/backend-api/`. Así las llamadas a la API pasan directo al navegador sin que Serwist `NetworkOnly` dispare `The FetchEvent ... resulted in a network error response` ni `Uncaught (in promise) no-response` cuando la red o un deploy devuelve error.
+- **Archivos:** `apps/web/src/sw.ts`, `CHANGELOG.md`.
+
 ### `fix(brave-safari-same-origin-api-proxy-samesite-lax)` (12:15) — Compatibilidad total con Brave Shields, Safari ITP y Firefox Strict vía proxy same-origin `/backend-api` y cookies `SameSite=Lax`
 - **Causa raíz en Brave:** las llamadas cross-origin desde `pos.crmprisma.com.ar` hacia `api-pos.crmprisma.com.ar` con cookies `SameSite=None` eran bloqueadas por Brave Shields (cookies de terceros).
 - **Proxy same-origin en Next.js (`next.config.mjs`, `Dockerfile.web`, `docker-compose.prod.yml`):** agregado rewrite `/backend-api/:path*` hacia `http://api:4000/api/:path*` en red interna de Docker (fallback automático a `NEXT_PUBLIC_API_URL` en otros entornos), eliminando preflights CORS y habilitando `frame-src` para Google Maps y `geolocation=(self)` en `Permissions-Policy`.

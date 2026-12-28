@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { defaultCache } from '@serwist/next/worker';
-import { NetworkOnly, Serwist } from 'serwist';
+import { Serwist } from 'serwist';
 import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist';
 
 declare global {
@@ -21,22 +21,31 @@ declare const self: ServiceWorkerGlobalScope;
  * - Espera confirmación (`SKIP_WAITING`) antes de reemplazar una versión activa para no
  *   interrumpir una venta en curso en el mostrador.
  */
+// Envolver defaultCache para que el Service Worker NUNCA intercepte llamadas a APIs
+// ni orígenes externos (evita cachear datos multi-tenant y elimina errores "no-response" de FetchEvent).
+const safeDefaultCache = defaultCache.map((entry) => ({
+  ...entry,
+  matcher: (options) => {
+    const { url } = options;
+    if (
+      url.origin !== self.location.origin ||
+      url.pathname.startsWith('/api/') ||
+      url.pathname.startsWith('/backend-api/')
+    ) {
+      return false;
+    }
+    return typeof entry.matcher === 'function'
+      ? entry.matcher(options)
+      : entry.matcher.test(url.href);
+  },
+}));
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  runtimeCaching: [
-    // Nunca cachear API ni eventos SSE (multi-tenant seguro)
-    {
-      matcher: ({ url }) =>
-        url.pathname.startsWith('/api/') ||
-        url.pathname.startsWith('/backend-api/') ||
-        url.hostname.startsWith('api-'),
-      handler: new NetworkOnly(),
-    },
-    ...defaultCache,
-  ],
+  runtimeCaching: safeDefaultCache,
   fallbacks: {
     entries: [
       {
