@@ -120,8 +120,8 @@ export default function CustomPlanBuilder({
   );
 
   return (
-    <div className="rounded-2xl bg-navy-light border border-gold/25 overflow-hidden">
-      <div className="px-5 py-4 border-b border-gold/15 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-gold/10 to-transparent">
+    <div className="rounded-2xl bg-navy-light border border-gold/25">
+      <div className="px-5 py-4 rounded-t-2xl border-b border-gold/15 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-gold/10 to-transparent">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center text-gold shrink-0">
             <Sliders className="w-4 h-4" />
@@ -243,25 +243,47 @@ export default function CustomPlanBuilder({
           })}
         </div>
 
-        {/* Footer de contratación + WhatsApp */}
-        <div className="pt-4 border-t border-ivory/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <a
-            href={`${SUPPORT_WHATSAPP_URL}?text=${whatsappText}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold transition-colors"
-          >
-            <MessageCircle className="w-4 h-4" />
-            ¿Tenés dudas? Escribinos por WhatsApp
-          </a>
-          <button
-            type="button"
-            onClick={() => onSelectCustomPlan(selected, monthlyTotal)}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-sm shadow-lg shadow-gold/20 transition-colors"
-          >
-            {ctaLabel} ({fmtARS(effectiveMonthly)}/mes)
-            <ArrowRight className="w-4 h-4" />
-          </button>
+        {/* Barra sticky flotante con total en vivo mientras scrolleás */}
+        <div className="sticky bottom-3 z-30 mt-4 rounded-xl bg-[#0d1424]/95 backdrop-blur-md border border-gold/40 shadow-2xl shadow-black/50 px-3.5 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center justify-between sm:justify-start gap-3">
+            <div>
+              <p className="text-[10px] uppercase tracking-wider font-semibold text-ivory/50">
+                Total estimado · {selected.length === 0 ? 'Solo base' : `Base + ${selected.length} ${selected.length === 1 ? 'módulo' : 'módulos'}`}
+              </p>
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <p className="text-xl sm:text-2xl font-extrabold text-gold tabular-nums leading-tight">
+                  {fmtARS(effectiveMonthly)}
+                  <span className="text-xs font-normal text-ivory/50">/mes</span>
+                </p>
+                {betterPlanHint && (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/35 text-amber-200">
+                    Tip: Plan {betterPlanHint.name} ({fmtARS(betterPlanHint.price)}/mes) incluye todo
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <a
+              href={`${SUPPORT_WHATSAPP_URL}?text=${whatsappText}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="¿Tenés dudas? Escribinos por WhatsApp"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold transition-colors shrink-0"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span className="hidden md:inline">WhatsApp</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => onSelectCustomPlan(selected, monthlyTotal)}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-extrabold text-xs sm:text-sm shadow-lg shadow-gold/20 transition-colors"
+            >
+              <span>{ctaLabel}</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

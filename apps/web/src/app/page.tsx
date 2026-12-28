@@ -11,7 +11,7 @@ import {
   Radio, CreditCard, ClipboardList, RotateCcw,
   Menu, X, Printer, QrCode, UtensilsCrossed, Store,
   Percent, Bell, Building2, Globe, UserCheck, BookOpen,
-  ScanLine, FileSpreadsheet, Search,
+  ScanLine, FileSpreadsheet, Search, Route, Layers,
 } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
 
@@ -68,28 +68,28 @@ const MODULE_SECTIONS = [
     items: [
       {
         icon: ShoppingCart,
-        title: 'Punto de Venta (POS) y Turnos',
-        desc: 'Cobrá con efectivo, tarjeta o transferencia en pantalla completa, calculá el vuelto al instante, generá turnos diarios y adaptá la pantalla a tu rubro.',
+        title: 'Punto de Venta (POS), Pagos Mixtos y Modo Offline',
+        desc: 'Cobrá combinando efectivo, débito, crédito, transferencia, QR, vales o cuenta corriente. Lector global de códigos de barras sin foco, envío a Pedidos/Despacho y operación offline con cola de sincronización automática.',
       },
       {
         icon: Printer,
         title: 'Tickets PDF e Impresión Térmica',
-        desc: 'Imprimí en 58mm, 80mm o A4 y guardá los tickets automáticamente en carpetas por fecha (DD-MM-YYYY), con control de cancelaciones y reimpresiones.',
+        desc: 'Imprimí en 58mm, 80mm o A4 y guardá los tickets automáticamente por fecha, con soporte de comprobantes provisorios offline, control de cancelaciones y reimpresiones.',
       },
       {
         icon: Wallet,
         title: 'Control de Caja y Horarios Automáticos',
-        desc: 'Apertura y cierre de turno con arqueo automático, registro de ingresos/retiros, soporte multi-caja y apertura/cierre automático según tus horarios.',
+        desc: 'Apertura y cierre de turno con arqueo automático, registro de ingresos/retiros con auditoría, soporte multi-caja y apertura/cierre automático según tus horarios.',
       },
       {
         icon: QrCode,
-        title: 'Carta Digital QR y Pedidos Online',
-        desc: 'Publicá tu menú con fotos recortables, switch de "Agotado" en vivo, horarios visibles y recepción de pedidos online con corte automático antes del cierre.',
+        title: 'Carta Digital QR y Tienda Online Propia',
+        desc: 'Publicá tu menú o tienda online sin comisiones con lista de precios propia, fotos recortables, switch de "Agotado" en vivo, horarios visibles e inventario compartido entre sucursales.',
       },
       {
         icon: Receipt,
-        title: 'Pedidos en Vivo (Monitor / KDS)',
-        desc: 'Tablero de cocina y despacho en tiempo real (Nuevos, En preparación y Listos), con cambio instantáneo desde el POS sin recargar ni salir de pantalla completa.',
+        title: 'Pedidos en Vivo (Monitor / KDS) y Despacho',
+        desc: 'Tablero de cocina y despacho en tiempo real (Nuevos, En preparación y Listos), alertas de inventario compartido entre tiendas y cobro contra entrega desde el POS.',
       },
       {
         icon: UtensilsCrossed,
@@ -98,18 +98,23 @@ const MODULE_SECTIONS = [
       },
       {
         icon: Printer,
-        title: 'Hardware de Mostrador y Visor Cliente',
-        desc: 'Impresoras térmicas ESC/POS, apertura automática de cajón de dinero, balanzas electrónicas (kg/g/lt/m y etiquetas EAN-13), segunda pantalla cliente y cobro QR dinámico.',
+        title: 'Hardware de Mostrador, Visor Cliente y PWA',
+        desc: 'Impresoras térmicas ESC/POS WebUSB, cajón de dinero automático, balanzas (kg/g/lt/m y etiquetas EAN-13), segunda pantalla cliente, cobro QR dinámico y WebApp instalable en Android, iOS y PC.',
       },
     ],
   },
   {
-    area: 'Stock, Compras y Promos',
+    area: 'Stock, Compras y Precios',
     items: [
       {
         icon: Package,
         title: 'Inventario, Insumos y Recetas / Escandallos',
-        desc: 'Controlá stock por SKU o por peso (kg/g/lt/m), vinculá platos con insumos para calcular costo/margen real y descontar stock de cocina automáticamente al vender.',
+        desc: 'Controlá stock por SKU, código de barras o peso (kg/g/lt/m), orden Costo → Margen → Precio, vinculá platos con insumos para calcular costo real y descontar stock automáticamente al vender.',
+      },
+      {
+        icon: Layers,
+        title: 'Listas de Precios Dinámicas (s/ Precio o s/ Costo)',
+        desc: 'Creá listas mayoristas, minoristas o por medio de pago sobre Precio o sobre Costo, asigná una lista a tu Tienda Online o Rutas y exportá varias listas lado a lado en Excel y PDF.',
       },
       {
         icon: Percent,
@@ -118,38 +123,38 @@ const MODULE_SECTIONS = [
       },
       {
         icon: RotateCcw,
-        title: 'Devoluciones y Presupuestos',
-        desc: 'Registrá devoluciones reponiendo el stock al instante y armá cotizaciones formales imprimibles listas para convertir en venta.',
+        title: 'Devoluciones y Presupuestos Proforma',
+        desc: 'Registrá devoluciones reponiendo el stock y egresando caja al instante, y armá Presupuestos en PDF con flete/envío listos para enviar por WhatsApp o pasar al POS en 1 clic.',
       },
       {
         icon: Truck,
-        title: 'Proveedores y Órdenes de Compra',
-        desc: 'Administrá tu cartera de proveedores, historial de costos, órdenes de compra y recepción de mercadería con actualización automática de stock.',
-      },
-      {
-        icon: ScanLine,
-        title: 'Reposición Automática + Escáner OCR',
-        desc: 'Generá pedidos sugeridos cuando un producto llega al stock mínimo y escaneá facturas de proveedores con OCR para cargar compras en segundos.',
+        title: 'Proveedores, Órdenes de Compra y Escáner OCR',
+        desc: 'Cargá compras escaneando códigos de barras o facturas con OCR, prorrateá fletes, recalculá precios de venta manteniendo tu margen y generá reposición automática por stock mínimo.',
       },
       {
         icon: Calendar,
-        title: 'Control de Vencimientos y Lotes (FIFO)',
-        desc: 'Seguimiento de lotes por fecha de vencimiento con alertas anticipadas para vender primero lo próximo a vencer y evitar pérdidas de mercadería.',
+        title: 'Trazabilidad de Lotes y Vencimientos (FEFO / FIFO)',
+        desc: 'Descuento automático de lotes al vender en el POS priorizando el vencimiento más próximo (FEFO), con desglose de lotes activos, costos reales y alertas anticipadas.',
       },
     ],
   },
   {
-    area: 'Clientes, Agenda y Abonos',
+    area: 'Clientes, Rutas y Agenda',
     items: [
       {
+        icon: Route,
+        title: 'Rutas de Reparto y Preventa (con Google Maps)',
+        desc: 'Armá hojas de ruta diarias o plantillas reutilizables, optimizá el recorrido más corto gratis, tomá pedidos de preventa con lista de precios, mandá remito/factura por WhatsApp y recibí alertas en la barra del celular.',
+      },
+      {
         icon: Users,
-        title: 'Clientes (CRM)',
-        desc: 'Guardá ficha de contacto, historial completo de compras, preferencias y seguimiento comercial de cada cliente.',
+        title: 'Clientes (CRM) y Fidelización por Puntos',
+        desc: 'Ficha completa con historial de compras, direcciones sincronizadas con Rutas, programa de acumulación y canje de puntos, vales y gift cards.',
       },
       {
         icon: BookOpen,
         title: 'Cuenta Corriente (Fiado)',
-        desc: 'Definí límites de crédito, controlá saldos pendientes, registrá pagos parciales y llevá el estado de cuenta ordenado por cliente.',
+        desc: 'Definí límites de crédito, cobrá directo a cuenta corriente desde el POS (incluso en pagos mixtos), registrá pagos parciales y llevá el estado de cuenta ordenado por cliente.',
       },
       {
         icon: ClipboardList,
@@ -159,7 +164,7 @@ const MODULE_SECTIONS = [
       {
         icon: Calendar,
         title: 'Turnos y Agenda de Servicios',
-        desc: 'Calendario visual diario y semanal con franjas libres y ocupadas para agendar cliente, servicio, duración y profesional.',
+        desc: 'Calendario visual diario y semanal con reservas públicas online, recordatorios automáticos 24h antes por WhatsApp y cobro integrado en POS.',
       },
     ],
   },
@@ -168,28 +173,28 @@ const MODULE_SECTIONS = [
     items: [
       {
         icon: FileText,
-        title: 'Facturación Electrónica ARCA / AFIP',
-        desc: 'Emití Facturas A, B, C y Notas de Crédito con CAE oficial y QR directamente desde el POS, con guardado automático en la carpeta de facturas y reintento ante demoras.',
+        title: 'Facturación Electrónica ARCA / AFIP + Libro IVA',
+        desc: 'Emití Facturas A, B, C y Notas de Crédito con CAE oficial y QR (incluso provisorias offline con cola automática al volver internet), exportá Libro IVA Digital (.txt / Excel), enviá por WhatsApp y seguí la guía paso a paso integrada.',
       },
       {
         icon: UserCheck,
         title: 'Administración de Vendedores y Personal',
-        desc: 'Cuentas individuales con PIN de 4 dígitos, permisos configurables por módulo, fichajes, nómina y trazabilidad completa de quién realizó cada venta.',
+        desc: 'Cuentas individuales con PIN de 4 dígitos, permisos granulares antifraude, fichajes, liquidación de nómina y trazabilidad completa de quién realizó cada venta.',
       },
       {
         icon: FileSpreadsheet,
-        title: 'Gastos Operativos',
-        desc: 'Registrá egresos fijos y variables del local categorizados (alquiler, servicios, sueldos, insumos) para conocer tus costos reales.',
+        title: 'Gastos Operativos y Planilla de Costos',
+        desc: 'Registrá egresos fijos y variables categorizados (alquiler, servicios, sueldos, insumos) y exportá planillas de costos y valorización total del stock en Excel o PDF.',
       },
       {
         icon: TrendingUp,
         title: 'Estadísticas y Reportes Financieros (P&L)',
-        desc: 'Consultá rentabilidad neta, márgenes reales, flujo de caja, productos más vendidos y exportá reportes completos a Excel.',
+        desc: 'Consultá rentabilidad neta, márgenes reales, flujo de caja, productos más vendidos y descargá respaldos completos de tu negocio en Excel o JSON.',
       },
       {
         icon: ShieldCheck,
-        title: 'Auditoría Completa',
-        desc: 'Historial detallado de cada acción, venta, anulación, cambio de precio o ajuste de stock realizado por cualquier usuario del equipo.',
+        title: 'Auditoría Completa y Seguridad Multi-Tenant',
+        desc: 'Historial detallado de cada acción, venta, anulación, cambio de precio, apertura de cajón o ajuste de stock realizado por cualquier usuario del equipo.',
       },
     ],
   },
@@ -197,34 +202,34 @@ const MODULE_SECTIONS = [
     area: 'Automatización y Expansión',
     items: [
       {
+        icon: Building2,
+        title: 'Multi-Sucursal y Franquicias (Red en Vivo)',
+        desc: 'Inventario compartido 100% dinámico en tiempo real entre tiendas, 5 políticas configurables, transferencias con confirmación en tránsito, ventas cruzadas, vinculación segura con código de 2 min + aprobación y liquidación de regalías.',
+      },
+      {
         icon: Radio,
         title: 'Panel en Vivo (Dueños)',
-        desc: 'Monitoreá en tiempo real las ventas del día, estado de cajas y movimiento del comercio desde tu celular o computadora.',
+        desc: 'Monitoreá en tiempo real las ventas del día, estado de cajas y movimiento del comercio desde tu celular o computadora sin recargar la pantalla.',
       },
       {
         icon: MessageCircle,
         title: 'Notificaciones por WhatsApp',
-        desc: 'Enviá avisos automáticos cuando un pedido está listo, recordatorios de abonos por vencer y comprobantes por WhatsApp.',
+        desc: 'Enviá avisos automáticos cuando un pedido está listo, recordatorios de turnos/abonos por vencer y facturas o remitos en 1 clic por WhatsApp.',
       },
       {
         icon: Bell,
         title: 'Alertas Inteligentes',
-        desc: 'Recibí notificaciones automáticas ante stock crítico, productos próximos a vencer y eventos relevantes de tu operación.',
+        desc: 'Recibí notificaciones automáticas ante stock crítico, vencimiento de certificados ARCA, productos próximos a vencer y eventos relevantes de tu operación.',
       },
       {
         icon: CreditCard,
-        title: 'Cobranzas / MercadoPago y E-commerce',
-        desc: 'Integrá cobros digitales con links de pago de MercadoPago y sincronizá tu catálogo de productos con tu tienda online.',
-      },
-      {
-        icon: Building2,
-        title: 'Multi-Sucursal y Franquicias (HQ)',
-        desc: 'Panel corporativo para administrar varias sucursales, catálogo centralizado, comparativas de ventas y control de royalties.',
+        title: 'Cobranzas Mercado Pago y Canales Online',
+        desc: 'Integrá Mercado Pago Point y QR dinámico en mostrador y Tienda Online, más conexión con canales externos y cotizadores de envío.',
       },
       {
         icon: Globe,
-        title: 'Personalización, Puestos y Modo Simplificado',
-        desc: 'Adaptá la paleta de colores de todo el sistema, configurá impresoras por puesto de trabajo y alterná entre vista completa y modo simplificado.',
+        title: 'Personalización, Tema Claro/Oscuro y Modo Simplificado',
+        desc: 'Adaptá la paleta de colores de tu panel, elegí Tema Claro u Oscuro por comercio, configurá impresoras por puesto y alterná entre vista completa y modo simplificado.',
       },
     ],
   },
@@ -410,7 +415,7 @@ export default function LandingPage() {
       : ['Facturación ARCA', 'Balanza / kg', 'Listas Excel / PDF', 'Compras y flete', 'Tienda Online', 'Cuenta corriente', 'Turnos'];
 
   return (
-    <div className="min-h-screen bg-[#080c14] text-ivory overflow-x-hidden">
+    <div className="min-h-screen bg-[#080c14] text-ivory overflow-x-clip">
       {/* ═══ NAVBAR ═══ */}
       <header
         className={`sticky top-0 z-50 bg-[#080c14]/85 backdrop-blur-md border-b border-white/10 transition-transform duration-300 ease-out ${
@@ -901,18 +906,21 @@ export default function LandingPage() {
             const currentGroup = MODULE_SECTIONS[activeModuleTab] ?? MODULE_SECTIONS[0];
             return (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-white/10 border border-white/10 rounded-2xl overflow-hidden">
-                {currentGroup.items.map((m) => (
-                  <div
-                    key={m.title}
-                    className="bg-[#0e1422] hover:bg-[#11192b] p-6 flex items-start gap-4 transition-colors"
-                  >
-                    <m.icon className="w-4 h-4 text-gold mt-1 flex-shrink-0" />
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-ivory mb-1 tracking-tight">{m.title}</h3>
-                      <p className="text-xs text-ivory/55 leading-relaxed">{m.desc}</p>
+                {currentGroup.items.map((m, idx) => {
+                  const isLastOdd = currentGroup.items.length % 2 === 1 && idx === currentGroup.items.length - 1;
+                  return (
+                    <div
+                      key={m.title}
+                      className={`bg-[#0e1422] hover:bg-[#11192b] p-6 flex items-start gap-4 transition-colors ${isLastOdd ? 'md:col-span-2' : ''}`}
+                    >
+                      <m.icon className="w-4 h-4 text-gold mt-1 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-ivory mb-1 tracking-tight">{m.title}</h3>
+                        <p className="text-xs text-ivory/55 leading-relaxed">{m.desc}</p>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             );
           })()}

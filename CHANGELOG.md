@@ -43,6 +43,14 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2026-12-28
+
+### `feat(landing-modules-sticky-custom-plan-no-empty-cell)` (10:17) — Módulos actualizados en landing, eliminación de huecos grises y barra sticky con total en vivo en Plan Personalizado
+- **Módulos explicativos actualizados (`page.tsx`, `landing-feature-search.ts`):** sumados *Rutas de Reparto y Preventa (con Google Maps)* y *Listas de Precios Dinámicas (s/ Precio o s/ Costo)* en `#modulos` y en el buscador inteligente de funciones; actualizadas las descripciones de POS (pagos mixtos + modo offline), Lotes FEFO/FIFO, Presupuestos Proforma, ARCA offline + Libro IVA + guía paso a paso, Fidelización, Tienda Online y Multi-Sucursal/Franquicias (red dinámica en vivo).
+- **Cero bloques grises vacíos (`page.tsx`):** en la grilla `gap-px` de `#modulos`, cuando una pestaña tiene cantidad impar de tarjetas, la última ocupa automáticamente 2 columnas (`md:col-span-2`).
+- **Total en vivo sticky en Plan Personalizado (`CustomPlanBuilder.tsx`, `page.tsx`):** agregada barra flotante `sticky bottom-3` con total estimado en tiempo real (`Base + N módulos`), tip de ahorro, WhatsApp y CTA *Contratar* mientras se scrollea; migrado `overflow-x-hidden` → `overflow-x-clip` en el root de la landing para soporte nativo de `position: sticky`.
+- **Archivos:** `apps/web/src/app/page.tsx`, `apps/web/src/lib/landing-feature-search.ts`, `apps/web/src/components/billing/CustomPlanBuilder.tsx`, `CHANGELOG.md`.
+
 ## 2026-12-27
 
 ### `feat(arca-setup-tutorial-file-upload)` (22:22) — Tutorial paso a paso para configurar ARCA (ex AFIP) y carga directa de archivos `.crt` / `.key`

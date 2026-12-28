@@ -179,13 +179,23 @@ export const FEATURE_CATALOG: FeatureCatalogEntry[] = [
   },
   {
     id: 'compras-proveedores-lotes',
-    label: 'Proveedores, Compras con flete/lotes y Vencimientos',
+    label: 'Proveedores, Compras con flete, Lotes FEFO/FIFO y Listas de Precios',
     minPlan: 'PLUS',
     audience: 'BOTH',
     keywords: [
       'proveedores', 'proveedor', 'compras', 'compra', 'orden', 'flete', 'envio', 'prorrateo',
-      'lote', 'lotes', 'vencimiento', 'vencimientos', 'vence', 'caducidad', 'fifo', 'farmacia',
-      'gastos', 'egresos', 'pagos', 'facturas',
+      'lote', 'lotes', 'vencimiento', 'vencimientos', 'vence', 'caducidad', 'fifo', 'fefo', 'farmacia',
+      'gastos', 'egresos', 'pagos', 'facturas', 'listas', 'lista', 'mayorista', 'minorista', 'costo', 'margen',
+    ],
+  },
+  {
+    id: 'rutas-reparto-preventa',
+    label: 'Rutas de Reparto, Preventa y Optimización con Google Maps',
+    minPlan: 'PRO',
+    audience: 'RETAIL',
+    keywords: [
+      'ruta', 'rutas', 'reparto', 'repartos', 'preventa', 'preventas', 'distribuidora', 'distribucion',
+      'hoja', 'recorrido', 'chofer', 'camioneta', 'delivery', 'entregas', 'maps', 'google', 'gps', 'visitas',
     ],
   },
   {
