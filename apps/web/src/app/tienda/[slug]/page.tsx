@@ -27,6 +27,10 @@ interface StoreProduct {
   categoryId: string | null;
   category: { id: string; name: string } | null;
   unit?: string;
+  sellByWeight?: boolean;
+  sellByPieceVariableWeight?: boolean;
+  estimatedPieceWeight?: string | number | null;
+  maxWeightMarginGrams?: number | null;
   wholesalePrice?: string | number | null;
   wholesaleMinQty?: string | number | null;
   priceEntries?: PublicPriceEntry[];
@@ -1058,6 +1062,25 @@ export default function OnlineStorePage() {
                               Últimas {p.stock} u.
                             </p>
                           )}
+                          {(p.sellByWeight || p.sellByPieceVariableWeight) && (() => {
+                            const basePriceNum = promo ? promo.finalPrice : Number(p.price);
+                            const baseKg = p.sellByPieceVariableWeight && Number(p.estimatedPieceWeight) > 0 ? Number(p.estimatedPieceWeight) : 1;
+                            const marginG = Number(p.maxWeightMarginGrams) > 0 ? Number(p.maxWeightMarginGrams) : 0;
+                            const maxPrice = marginG > 0 ? Math.round(basePriceNum * (baseKg + marginG / 1000)) : null;
+                            return (
+                              <div className="mt-1 rounded-lg px-2 py-1 text-[10px] leading-snug bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300">
+                                <span className="font-semibold">Precio aprox.</span> según peso real
+                                {p.sellByPieceVariableWeight && Number(p.estimatedPieceWeight) > 0 && (
+                                  <span> (~{Number(p.estimatedPieceWeight)} {p.unit || 'kg'}/pieza)</span>
+                                )}
+                                {maxPrice !== null && (
+                                  <span className="block font-bold">
+                                    Máximo estimado (+{marginG}g): {fmtARS(maxPrice)}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                       </button>
 

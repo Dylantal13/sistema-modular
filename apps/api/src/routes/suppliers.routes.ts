@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { randomBytes, createHash } from 'crypto';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
@@ -6,6 +7,147 @@ import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
 
 const router = Router();
+
+function hashPortalPin(pin: string): string {
+  return createHash('sha256').update(`supplier-portal:${pin}`).digest('hex');
+}
+
+// ── GET /api/suppliers/public/:token — Portal público en vivo para proveedor (sin sesión) ──
+router.get('/public/:token', async (req: Request, res: Response) => {
+  try {
+    const token = String(req.params.token || '').trim();
+    if (!token || token.length < 8) { res.status(404).json({ error: 'Portal no encontrado' }); return; }
+
+    const supplier = await prisma.supplier.findFirst({
+      where: { portalToken: token, portalEnabled: true, deletedAt: null },
+      include: { tenant: { select: { id: true, name: true, phone: true, logoUrl: true } } },
+    });
+    if (!supplier) { res.status(404).json({ error: 'Enlace inválido o portal desactivado' }); return; }
+
+    if (supplier.portalPinHash) {
+      const pin = typeof req.query.pin === 'string' ? req.query.pin.trim() : '';
+      if (!pin) {
+        res.status(401).json({ pinRequired: true, supplierName: supplier.name, storeName: supplier.tenant.name });
+        return;
+      }
+      if (hashPortalPin(pin) !== supplier.portalPinHash) {
+        res.status(401).json({ pinRequired: true, error: 'PIN incorrecto', supplierName: supplier.name, storeName: supplier.tenant.name });
+        return;
+      }
+    }
+
+    const fromRaw = typeof req.query.from === 'string' && req.query.from.trim() ? req.query.from.trim() : undefined;
+    const toRaw = typeof req.query.to === 'string' && req.query.to.trim() ? req.query.to.trim() : undefined;
+    const now = new Date();
+    const defaultFrom = new Date(now.getFullYear(), now.getMonth(), 1);
+    const fromDate = fromRaw ? new Date(fromRaw.length === 10 ? `${fromRaw}T00:00:00.000-03:00` : fromRaw) : defaultFrom;
+    const toDate = toRaw ? new Date(toRaw.length === 10 ? `${toRaw}T23:59:59.999-03:00` : toRaw) : now;
+
+    const purchases = await prisma.purchase.findMany({
+      where: {
+        tenantId: supplier.tenantId,
+        supplierId: supplier.id,
+        deletedAt: null,
+        createdAt: { gte: fromDate, lte: toDate },
+      },
+      include: {
+        items: {
+          include: {
+            product: { select: { id: true, name: true, sku: true, unit: true, storageLocation: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    type RowAcc = {
+      productId: string;
+      name: string;
+      sku: string | null;
+      unit: string;
+      takenQty: number;
+      takenCostTotal: number;
+      avgUnitCost: number;
+      soldQty: number;
+      soldRevenue: number;
+    };
+    const byProd = new Map<string, RowAcc>();
+    for (const p of purchases) {
+      for (const it of p.items) {
+        const prev = byProd.get(it.productId) ?? {
+          productId: it.productId,
+          name: it.product?.name ?? 'Producto',
+          sku: it.product?.sku ?? null,
+          unit: it.product?.unit ?? 'u',
+          takenQty: 0,
+          takenCostTotal: 0,
+          avgUnitCost: 0,
+          soldQty: 0,
+          soldRevenue: 0,
+        };
+        const qty = Number(it.quantity);
+        const sub = Number(it.subtotal);
+        prev.takenQty += qty;
+        prev.takenCostTotal += sub;
+        byProd.set(it.productId, prev);
+      }
+    }
+
+    // Columna extra opcional: cantidad vendida en el mismo período de esos productos
+    if (supplier.portalShowSoldColumn && byProd.size > 0) {
+      const prodIds = Array.from(byProd.keys());
+      const soldItems = await prisma.saleItem.findMany({
+        where: {
+          productId: { in: prodIds },
+          sale: {
+            tenantId: supplier.tenantId,
+            deletedAt: null,
+            createdAt: { gte: fromDate, lte: toDate },
+          },
+        },
+        select: { productId: true, quantity: true, subtotal: true },
+      });
+      for (const si of soldItems) {
+        const row = byProd.get(si.productId);
+        if (row) {
+          row.soldQty += Number(si.quantity);
+          row.soldRevenue += Number(si.subtotal);
+        }
+      }
+    }
+
+    const items = Array.from(byProd.values())
+      .map((r) => ({
+        ...r,
+        takenQty: Math.round(r.takenQty * 1000) / 1000,
+        takenCostTotal: Math.round(r.takenCostTotal * 100) / 100,
+        avgUnitCost: r.takenQty > 0 ? Math.round((r.takenCostTotal / r.takenQty) * 100) / 100 : 0,
+        soldQty: Math.round(r.soldQty * 1000) / 1000,
+        soldRevenue: Math.round(r.soldRevenue * 100) / 100,
+      }))
+      .sort((a, b) => b.takenCostTotal - a.takenCostTotal);
+
+    const totalCost = Math.round(items.reduce((s, r) => s + r.takenCostTotal, 0) * 100) / 100;
+    const totalSoldRevenue = Math.round(items.reduce((s, r) => s + r.soldRevenue, 0) * 100) / 100;
+
+    res.json({
+      supplier: { id: supplier.id, name: supplier.name, cuit: supplier.cuit },
+      store: { name: supplier.tenant.name, phone: supplier.tenant.phone, logoUrl: supplier.tenant.logoUrl },
+      showSoldColumn: supplier.portalShowSoldColumn,
+      period: { from: fromDate.toISOString(), to: toDate.toISOString() },
+      totals: {
+        purchaseCount: purchases.length,
+        totalCost,
+        totalSoldRevenue,
+      },
+      items,
+    });
+  } catch (err) {
+    console.error('[GET /api/suppliers/public/:token]', err);
+    res.status(500).json({ error: 'Error al cargar el portal del proveedor' });
+  }
+});
+
 router.use(authenticate, tenantGuard);
 router.use(checkFeature('hasSuppliers'));
 
@@ -434,6 +576,58 @@ router.post('/:id/restore', requireAdmin, async (req: Request, res: Response) =>
   } catch (err: unknown) {
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// PATCH /api/suppliers/:id/portal — Activar/configurar portal compartible en vivo para proveedor
+router.patch('/:id/portal', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const existing = await prisma.supplier.findFirst({
+      where: { id: req.params.id, tenantId, deletedAt: null },
+    });
+    if (!existing) { res.status(404).json({ error: 'Proveedor no encontrado' }); return; }
+
+    const body = z.object({
+      portalEnabled: z.boolean().optional(),
+      portalShowSoldColumn: z.boolean().optional(),
+      rotateToken: z.boolean().optional(),
+      pin: z.string().regex(/^\d{4,6}$/, 'El PIN debe tener entre 4 y 6 dígitos').nullable().optional(),
+    }).parse(req.body);
+
+    const nextEnabled = body.portalEnabled ?? existing.portalEnabled;
+    const nextToken =
+      body.rotateToken || (nextEnabled && !existing.portalToken)
+        ? randomBytes(16).toString('hex')
+        : existing.portalToken;
+
+    const updated = await prisma.supplier.update({
+      where: { id: existing.id },
+      data: {
+        portalEnabled: nextEnabled,
+        portalToken: nextToken,
+        ...(body.portalShowSoldColumn !== undefined ? { portalShowSoldColumn: body.portalShowSoldColumn } : {}),
+        ...(body.pin !== undefined ? { portalPinHash: body.pin ? hashPortalPin(body.pin) : null } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        portalEnabled: true,
+        portalToken: true,
+        portalShowSoldColumn: true,
+        portalPinHash: true,
+      },
+    });
+
+    res.json({
+      ...updated,
+      hasPin: Boolean(updated.portalPinHash),
+      portalPinHash: undefined,
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' }); return; }
+    console.error('[PATCH /api/suppliers/:id/portal]', err);
+    res.status(500).json({ error: 'No se pudo actualizar el portal del proveedor' });
   }
 });
 

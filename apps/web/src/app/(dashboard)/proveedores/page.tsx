@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Truck, Plus, Pencil, Trash2, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp, Loader2, Wallet, Upload, MessageCircle } from 'lucide-react';
+import { Truck, Plus, Pencil, Trash2, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp, Loader2, Wallet, Upload, MessageCircle, Link2, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -22,6 +22,9 @@ interface Supplier {
   address: string | null;
   notes: string | null;
   isActive: boolean;
+  portalEnabled?: boolean;
+  portalToken?: string | null;
+  portalShowSoldColumn?: boolean;
   createdAt: string;
   balanceOwed?: number;
   lastPurchase: LastPurchase | null;
@@ -61,6 +64,32 @@ export default function ProveedoresPage() {
   const [form, setForm]             = useState<SupplierForm>(EMPTY);
   const [saving, setSaving]         = useState(false);
   const [formError, setFormError]   = useState<string | null>(null);
+  const [portalBusyId, setPortalBusyId] = useState<string | null>(null);
+
+  const handleToggleOrCopyPortal = async (s: Supplier) => {
+    if (!isAdmin) return;
+    setPortalBusyId(s.id);
+    try {
+      let token = s.portalToken;
+      if (!s.portalEnabled || !token) {
+        const { data } = await api.patch<{ portalToken: string }>(`/suppliers/${s.id}/portal`, {
+          portalEnabled: true,
+          portalShowSoldColumn: true,
+        });
+        token = data.portalToken;
+        await load();
+      }
+      if (token && typeof window !== 'undefined') {
+        const url = `${window.location.origin}/proveedor/${token}`;
+        await navigator.clipboard?.writeText(url).catch(() => {});
+        toast.success(`Link del portal de "${s.name}" copiado al portapapeles`);
+      }
+    } catch {
+      toast.error('No se pudo activar el portal del proveedor');
+    } finally {
+      setPortalBusyId(null);
+    }
+  };
 
   const load = useCallback(async () => {
     setIsLoading(true); setError(null);
@@ -282,6 +311,26 @@ export default function ProveedoresPage() {
                       </a>
                     );
                   })()}
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      disabled={portalBusyId === s.id}
+                      onClick={() => handleToggleOrCopyPortal(s)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                        s.portalEnabled
+                          ? 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/35 text-sky-300'
+                          : 'bg-white/5 hover:bg-sky-500/15 border-ivory/10 text-ivory/70 hover:text-sky-300'
+                      }`}
+                      title={
+                        s.portalEnabled
+                          ? 'Copiar link del portal en vivo del proveedor (con retiros y columna de vendidos)'
+                          : 'Activar y copiar link del portal en vivo para este proveedor'
+                      }
+                    >
+                      {portalBusyId === s.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : s.portalEnabled ? <Copy className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                      {s.portalEnabled ? 'Copiar Portal' : 'Portal Link'}
+                    </button>
+                  )}
                   <button onClick={() => setAccountModalId(s.id)}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 rounded-lg transition-colors"
                     title="Cuenta corriente y pagos">

@@ -71,7 +71,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/inventory',    label: 'Inventario',       icon: MODULE_ICONS['mod:inventory'],   flag: null,              moduleKey: 'mod:inventory', group: 'catalogo' },
   { href: '/carta',        label: 'Carta Digital QR', icon: MODULE_ICONS.hasMenu,            flag: 'hasMenu',         group: 'catalogo' },
   { href: '/proveedores',  label: 'Proveedores',      icon: MODULE_ICONS.hasSuppliers,       flag: 'hasSuppliers',    adminOnly: true, group: 'catalogo' },
-  { href: '/compras',      label: 'Compras',          icon: MODULE_ICONS['mod:compras'],     flag: 'hasSuppliers',    adminOnly: true, group: 'catalogo' },
+  { href: '/compras',      label: 'Compras',          icon: MODULE_ICONS['mod:compras'],     flag: 'hasSuppliers',    moduleKey: 'mod:compras', group: 'catalogo' },
   { href: '/pedidos-auto', label: 'Reposición',       icon: MODULE_ICONS.hasAutoPurchases,   flag: 'hasAutoPurchases',adminOnly: true, group: 'catalogo' },
   { href: '/expiry',       label: 'Vencimientos',     icon: MODULE_ICONS.hasExpiry,          flag: 'hasExpiry',       group: 'catalogo' },
 
@@ -79,7 +79,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/billing',          label: 'Facturación ARCA', icon: MODULE_ICONS.hasBilling,          flag: 'hasBilling',          group: 'finanzas' },
   { href: '/clientes',         label: 'Clientes',         icon: MODULE_ICONS.hasCRM,              flag: 'hasCRM',              group: 'finanzas' },
   { href: '/abonos',           label: 'Abonos / Cuotas',  icon: MODULE_ICONS['mod:abonos'],       flag: 'hasCRM',              moduleKey: 'mod:abonos', group: 'finanzas' },
-  { href: '/cuenta-corriente', label: 'Cta. Corriente',   icon: MODULE_ICONS.hasCreditAccount,    flag: 'hasCreditAccount',    adminOnly: true, group: 'finanzas' },
+  { href: '/cuenta-corriente', label: 'Cta. Corriente',   icon: MODULE_ICONS.hasCreditAccount,    flag: 'hasCreditAccount',    group: 'finanzas' },
   { href: '/cotizaciones',     label: 'Presupuestos',     icon: MODULE_ICONS.hasQuotes,           flag: 'hasQuotes',           group: 'finanzas' },
   { href: '/rutas',            label: 'Rutas',            icon: MODULE_ICONS.hasRoutes,           flag: 'hasRoutes',           group: 'operacion' },
   { href: '/devoluciones',     label: 'Devoluciones',     icon: MODULE_ICONS.hasReturns,          flag: 'hasReturns',          group: 'finanzas' },

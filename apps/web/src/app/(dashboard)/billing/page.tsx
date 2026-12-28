@@ -26,6 +26,7 @@ import {
 } from '@/lib/ticket-printer';
 
 const FiscalPositionPanel = dynamic(() => import('@/components/billing/FiscalPositionPanel'), { ssr: false });
+const AccountantPackModal = dynamic(() => import('@/components/billing/AccountantPackModal'), { ssr: false });
 const IvaDigitalExportModal = dynamic(() => import('@/components/billing/IvaDigitalExportModal'), { ssr: false });
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -382,6 +383,7 @@ export default function BillingPage() {
   const { subscription, tenant } = useAuth();
   const { isOnline, pendingInvoices } = useConnectivityStatus();
   const [billingTab, setBillingTab] = useState<'docs' | 'fiscal' | 'config'>('docs');
+  const [accountantModal, setAccountantModal] = useState<'pack' | 'manual' | null>(null);
   const [billingFilter, setBillingFilter] = useState<'all' | 'issued' | 'pending-arca' | 'unbilled'>('all');
   const [ivaExportOpen, setIvaExportOpen] = useState(false);
 
@@ -810,7 +812,31 @@ export default function BillingPage() {
             {t.label}
           </button>
         ))}
+        <div className="ml-auto flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setAccountantModal('manual')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-xs font-bold text-ivory hover:text-gold transition-colors"
+          >
+            <FilePenLine className="w-3.5 h-3.5 text-gold" /> Factura Manual
+          </button>
+          <button
+            type="button"
+            onClick={() => setAccountantModal('pack')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 transition-colors"
+          >
+            <FileDown className="w-3.5 h-3.5" /> Paquete Contador (IVA / IIBB)
+          </button>
+        </div>
       </div>
+
+      {accountantModal && (
+        <AccountantPackModal
+          initialTab={accountantModal}
+          onClose={() => setAccountantModal(null)}
+          onInvoiceCreated={() => load(page)}
+        />
+      )}
 
       {billingTab === 'fiscal' && (
         <FiscalPositionPanel mode="position" onGoToConfig={() => setBillingTab('config')} />

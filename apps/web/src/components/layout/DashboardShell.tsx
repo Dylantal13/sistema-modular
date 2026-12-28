@@ -45,6 +45,9 @@ const ROUTE_MODULE_GUARD: Record<string, string> = {
   '/clientes':         'hasCRM',
   '/devoluciones':     'hasReturns',
   '/franquicias':      'mod:franquicias',
+  '/rutas':            'hasRoutes',
+  '/cuenta-corriente': 'hasCreditAccount',
+  '/compras':          'mod:compras',
 };
 
 const ADMIN_ONLY_ROUTES = new Set([
@@ -57,9 +60,7 @@ const ADMIN_ONLY_ROUTES = new Set([
   '/gastos',
   '/financiero',
   '/proveedores',
-  '/compras',
   '/pedidos-auto',
-  '/cuenta-corriente',
   '/stats',
   '/live',
 ]);

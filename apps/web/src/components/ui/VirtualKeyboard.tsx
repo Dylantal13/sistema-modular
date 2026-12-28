@@ -92,7 +92,7 @@ const QWERTY_ROWS = [
   ['z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '-'],
 ];
 
-const BLOCK_MOBILE_NATIVE_KEY = 'sm_vk_block_mobile_native_v2';
+const BLOCK_MOBILE_NATIVE_KEY = 'sm_vk_block_mobile_native_v3';
 
 function isAndroidDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -105,8 +105,31 @@ function isIosDevice(): boolean {
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
+function isSafariBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  return /safari/i.test(ua) && !/chrome|crios|android|fxios|edg/i.test(ua);
+}
+
 function isMobileTouchDevice(): boolean {
   return isAndroidDevice() || isIosDevice();
+}
+
+export function getVirtualKeyboardAutoReplace(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem(BLOCK_MOBILE_NATIVE_KEY);
+    if (raw !== null) return raw === '1';
+  } catch {}
+  // En iOS / Safari usar teclado nativo por defecto para evitar bloqueos y desfasajes táctiles
+  return isAndroidDevice() && !isIosDevice() && !isSafariBrowser();
+}
+
+export function setVirtualKeyboardAutoReplace(enabled: boolean): void {
+  try {
+    localStorage.setItem(BLOCK_MOBILE_NATIVE_KEY, enabled ? '1' : '0');
+    window.dispatchEvent(new CustomEvent('virtual-keyboard:config-changed', { detail: { enabled } }));
+  } catch {}
 }
 
 export default function VirtualKeyboard() {
@@ -121,15 +144,31 @@ export default function VirtualKeyboard() {
   const [portalTarget, setPortalTarget] = useState<Element | null>(null);
   const [panelPos, setPanelPos] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [blockAndroidText, setBlockAndroidText] = useState(true);
+  const [blockAndroidText, setBlockAndroidText] = useState(false);
 
   const activeElRef = useRef<EditableEl | null>(null);
   const pendingDecimalRef = useRef(false);
-  const blockAndroidTextRef = useRef(true);
+  const blockAndroidTextRef = useRef(false);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const savedInputModeRef = useRef<WeakMap<EditableEl, string | null>>(new WeakMap());
-  const savedReadOnlyRef = useRef<WeakMap<EditableEl, boolean>>(new WeakMap());
+  const lastTouchActionRef = useRef<number>(0);
   const dragStateRef = useRef<{ startX: number; startY: number; origX: number; origY: number; width: number; height: number } | null>(null);
+
+  const restoreInputMode = useCallback((el: EditableEl | null) => {
+    if (!el) return;
+    if (savedInputModeRef.current.has(el)) {
+      const orig = savedInputModeRef.current.get(el);
+      if (orig === null || orig === undefined) el.removeAttribute('inputmode');
+      else el.setAttribute('inputmode', orig);
+      el.removeAttribute('data-vk-orig-inputmode');
+      savedInputModeRef.current.delete(el);
+    }
+  }, []);
+
+  const closeKeyboard = useCallback(() => {
+    restoreInputMode(activeElRef.current);
+    setOpen(false);
+  }, [restoreInputMode]);
 
   const clampPanelPos = useCallback((x: number, y: number, width: number, height: number) => {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
@@ -232,76 +271,47 @@ export default function VirtualKeyboard() {
     setBlockAndroidText((prev) => {
       const next = !prev;
       blockAndroidTextRef.current = next;
-      try { localStorage.setItem(BLOCK_MOBILE_NATIVE_KEY, next ? '1' : '0'); } catch {}
+      setVirtualKeyboardAutoReplace(next);
       const el = activeElRef.current;
       if (el && isMobileTouchDevice()) {
         if (next) {
-          if (isIosDevice()) {
-            if (!savedReadOnlyRef.current.has(el)) savedReadOnlyRef.current.set(el, el.readOnly);
-            el.readOnly = true;
-          } else {
-            if (!savedInputModeRef.current.has(el)) {
-              const origIm = el.getAttribute('inputmode');
-              savedInputModeRef.current.set(el, origIm);
-              if (origIm) el.setAttribute('data-vk-orig-inputmode', origIm);
-            }
-            el.setAttribute('inputmode', 'none');
+          if (!savedInputModeRef.current.has(el)) {
+            const origIm = el.getAttribute('inputmode');
+            savedInputModeRef.current.set(el, origIm);
+            if (origIm) el.setAttribute('data-vk-orig-inputmode', origIm);
           }
+          el.setAttribute('inputmode', 'none');
         } else {
-          if (savedInputModeRef.current.has(el)) {
-            const orig = savedInputModeRef.current.get(el);
-            if (orig === null || orig === undefined) el.removeAttribute('inputmode');
-            else el.setAttribute('inputmode', orig);
-            el.removeAttribute('data-vk-orig-inputmode');
-            savedInputModeRef.current.delete(el);
-          }
-          if (savedReadOnlyRef.current.has(el)) {
-            el.readOnly = savedReadOnlyRef.current.get(el) ?? false;
-            savedReadOnlyRef.current.delete(el);
-          }
+          restoreInputMode(el);
         }
       }
       return next;
     });
-  }, []);
+  }, [restoreInputMode]);
 
   useEffect(() => {
     setMounted(true);
     syncPortalTarget();
-    try {
-      const raw = localStorage.getItem(BLOCK_MOBILE_NATIVE_KEY);
-      const saved = raw === null ? true : raw === '1';
-      setBlockAndroidText(saved);
-      blockAndroidTextRef.current = saved;
-    } catch {}
+    const initialAuto = getVirtualKeyboardAutoReplace();
+    setBlockAndroidText(initialAuto);
+    blockAndroidTextRef.current = initialAuto;
 
+    // Nunca usar el.readOnly = true en iOS/Safari (causa bloqueos y desfasajes de foco)
     const suppressNativeMobile = (el: EditableEl) => {
-      if (isIosDevice()) {
-        if (!savedReadOnlyRef.current.has(el)) {
-          savedReadOnlyRef.current.set(el, el.readOnly);
-        }
-        el.readOnly = true;
-      } else {
-        if (!savedInputModeRef.current.has(el)) {
-          const origIm = el.getAttribute('inputmode');
-          savedInputModeRef.current.set(el, origIm);
-          if (origIm) el.setAttribute('data-vk-orig-inputmode', origIm);
-        }
-        el.setAttribute('inputmode', 'none');
+      if (!savedInputModeRef.current.has(el)) {
+        const origIm = el.getAttribute('inputmode');
+        savedInputModeRef.current.set(el, origIm);
+        if (origIm) el.setAttribute('data-vk-orig-inputmode', origIm);
       }
+      el.setAttribute('inputmode', 'none');
     };
 
-    const restoreNativeMobile = (el: EditableEl) => {
-      if (savedInputModeRef.current.has(el)) {
-        const orig = savedInputModeRef.current.get(el);
-        if (orig === null || orig === undefined) el.removeAttribute('inputmode');
-        else el.setAttribute('inputmode', orig);
-        el.removeAttribute('data-vk-orig-inputmode');
-        savedInputModeRef.current.delete(el);
-      }
-      if (savedReadOnlyRef.current.has(el)) {
-        el.readOnly = savedReadOnlyRef.current.get(el) ?? false;
-        savedReadOnlyRef.current.delete(el);
+    const onConfigChanged = (e: Event) => {
+      const enabled = Boolean((e as CustomEvent<{ enabled?: boolean }>).detail?.enabled);
+      setBlockAndroidText(enabled);
+      blockAndroidTextRef.current = enabled;
+      if (!enabled) {
+        restoreInputMode(activeElRef.current);
       }
     };
 
@@ -317,7 +327,7 @@ export default function VirtualKeyboard() {
         setPreviewVal(target.value);
         setTriggerPos(null);
 
-        // En Android / iOS: reemplaza el teclado nativo directamente por el nuestro
+        // Solo reemplaza teclado nativo si está explícitamente habilitado (apagado por defecto en iOS/Safari)
         if (isMobileTouchDevice() && blockAndroidTextRef.current) {
           suppressNativeMobile(target);
           setOpen(true);
@@ -328,7 +338,7 @@ export default function VirtualKeyboard() {
     const onFocusOut = (e: FocusEvent) => {
       const prev = e.target as Element | null;
       if (isEditableField(prev)) {
-        restoreNativeMobile(prev);
+        restoreInputMode(prev);
       }
       setTimeout(() => {
         if (!isEditableField(document.activeElement)) {
@@ -377,7 +387,7 @@ export default function VirtualKeyboard() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') closeKeyboard();
     };
 
     document.addEventListener('focusin', onFocusIn, true);
@@ -385,26 +395,44 @@ export default function VirtualKeyboard() {
     document.addEventListener('input', onInput, true);
     document.addEventListener('fullscreenchange', onViewportChange);
     window.addEventListener('virtual-keyboard:open', onCustomOpen);
+    window.addEventListener('virtual-keyboard:config-changed', onConfigChanged);
     window.addEventListener('scroll', onViewportChange, true);
     window.addEventListener('resize', onViewportChange);
     document.addEventListener('keydown', onKeyDown);
 
     return () => {
+      restoreInputMode(activeElRef.current);
       document.removeEventListener('focusin', onFocusIn, true);
       document.removeEventListener('focusout', onFocusOut, true);
       document.removeEventListener('input', onInput, true);
       document.removeEventListener('fullscreenchange', onViewportChange);
       window.removeEventListener('virtual-keyboard:open', onCustomOpen);
+      window.removeEventListener('virtual-keyboard:config-changed', onConfigChanged);
       window.removeEventListener('scroll', onViewportChange, true);
       window.removeEventListener('resize', onViewportChange);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [syncPortalTarget, updateTriggerPos]);
+  }, [syncPortalTarget, updateTriggerPos, restoreInputMode, closeKeyboard]);
+
+  const guardKeyTap = (): boolean => {
+    const now = performance.now();
+    if (now - lastTouchActionRef.current < 35) return false;
+    lastTouchActionRef.current = now;
+    return true;
+  };
+
+  const focusSafely = (el: EditableEl) => {
+    // En iOS/Safari no forzar focus() en cada tecla para evitar saltos de viewport y apertura del teclado nativo
+    if (!isIosDevice() && !isSafariBrowser() && document.activeElement !== el) {
+      try { el.focus({ preventScroll: true }); } catch { el.focus(); }
+    }
+  };
 
   const appendChar = (char: string) => {
+    if (!guardKeyTap()) return;
     const el = activeElRef.current;
     if (!el) return;
-    el.focus();
+    focusSafely(el);
 
     const isNumberInput = el instanceof HTMLInputElement && el.type.toLowerCase() === 'number';
     const current = el.value ?? '';
@@ -457,9 +485,10 @@ export default function VirtualKeyboard() {
   };
 
   const handleBackspace = () => {
+    if (!guardKeyTap()) return;
     const el = activeElRef.current;
     if (!el) return;
-    el.focus();
+    focusSafely(el);
 
     if (pendingDecimalRef.current) {
       pendingDecimalRef.current = false;
@@ -499,9 +528,10 @@ export default function VirtualKeyboard() {
   };
 
   const handleClear = () => {
+    if (!guardKeyTap()) return;
     const el = activeElRef.current;
     if (!el) return;
-    el.focus();
+    focusSafely(el);
     pendingDecimalRef.current = false;
     setPendingDecimal(false);
     setNativeReactValue(el, '');
@@ -523,7 +553,7 @@ export default function VirtualKeyboard() {
         <div
           ref={panelRef}
           onMouseDown={(e) => e.preventDefault()}
-          className={`fixed z-[10000] w-[calc(100vw-1.5rem)] bg-navy-light border border-gold/35 rounded-2xl shadow-2xl shadow-black/70 overflow-hidden ${
+          className={`fixed z-[10000] w-[calc(100vw-1.5rem)] bg-navy-light border border-gold/35 rounded-2xl shadow-2xl shadow-black/70 overflow-hidden touch-manipulation select-none ${
             panelPos ? '' : 'bottom-3 left-1/2 -translate-x-1/2 animate-scale-in'
           } ${isDragging ? 'ring-2 ring-gold/50' : ''}`}
           style={{
@@ -583,7 +613,7 @@ export default function VirtualKeyboard() {
               )}
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={closeKeyboard}
                 className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10"
                 title="Cerrar teclado"
               >
@@ -667,7 +697,7 @@ export default function VirtualKeyboard() {
               </button>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={closeKeyboard}
                 className="col-span-2 h-12 rounded-xl bg-gold hover:bg-gold-light active:scale-95 text-navy text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all shadow-md shadow-gold/20"
               >
                 <Check className="w-4 h-4" />
@@ -737,7 +767,7 @@ export default function VirtualKeyboard() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
+                  onClick={closeKeyboard}
                   className="col-span-2 h-10 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold inline-flex items-center justify-center gap-1"
                 >
                   <CornerDownLeft className="w-3.5 h-3.5" />

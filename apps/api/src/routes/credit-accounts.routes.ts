@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
+import { requireEmployeeModule } from '../middleware/employee-module.middleware';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
 
@@ -137,7 +138,7 @@ const paymentSchema = z.object({
   notes: z.string().optional(),
 });
 
-router.post('/:clientId/payment', requireAdmin, async (req: Request, res: Response) => {
+router.post('/:clientId/payment', requireEmployeeModule('hasCreditAccount'), async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const { clientId } = req.params;

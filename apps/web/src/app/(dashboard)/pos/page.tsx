@@ -378,6 +378,24 @@ export default function POSPage() {
   const [splitModalOpen, setSplitModalOpen] = useState(false);
   const [divideBillOpen, setDivideBillOpen] = useState(false);
   const [branchStockOpen, setBranchStockOpen] = useState(false);
+  const disabledPaymentSet = useMemo(
+    () => new Set(tenant?.disabledPaymentMethods ?? []),
+    [tenant?.disabledPaymentMethods],
+  );
+  const enabledPaymentOptions = useMemo(() => {
+    const list = PAYMENT_OPTIONS.filter((p) => !disabledPaymentSet.has(p.value));
+    return list.length > 0 ? list : PAYMENT_OPTIONS;
+  }, [disabledPaymentSet]);
+  const creditAccountPaymentEnabled = Boolean(
+    subscription?.hasCreditAccount && !disabledPaymentSet.has('CREDIT_ACCOUNT'),
+  );
+
+  useEffect(() => {
+    if (!enabledPaymentOptions.some((p) => p.value === paymentMethod)) {
+      setPaymentMethod(enabledPaymentOptions[0].value);
+    }
+  }, [enabledPaymentOptions, paymentMethod]);
+
   const [paymentRules, setPaymentRules] = useState<PaymentMethodRuleDTO[]>([]);
   const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlanDTO[]>([]);
 
@@ -3915,7 +3933,7 @@ export default function POSPage() {
 
                 {/* Medio de pago en 1 sola fila compacta */}
                 <div className={clsx('grid gap-1.5', tenant?.mpPointEnabled ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3')}>
-                  {PAYMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
+                  {enabledPaymentOptions.map(({ value, label, icon: Icon }) => (
                     <button
                       key={value}
                       type="button"
@@ -4731,7 +4749,7 @@ export default function POSPage() {
 
                 {/* Medio de pago compacto */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                  {PAYMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
+                  {enabledPaymentOptions.map(({ value, label, icon: Icon }) => (
                     <button
                       key={value}
                       type="button"
@@ -4759,7 +4777,7 @@ export default function POSPage() {
                       <span className="truncate">{posQrLabel}</span>
                     </button>
                   )}
-                  {subscription?.hasCreditAccount && (
+                  {creditAccountPaymentEnabled && (
                     <button
                       type="button"
                       disabled={(cart.length === 0 && !selectedTable?.activeSession) || isProcessing}

@@ -978,4 +978,207 @@ router.post('/send-whatsapp/:docId', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/billing/manual-invoice — Emitir factura / comprobante manual independiente de las ventas POS (sin descontar stock)
+router.post('/manual-invoice', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const body = z.object({
+      docType: z.enum(['AFIP_A', 'AFIP_B', 'AFIP_C', 'REMITO', 'INTERNAL']).default('AFIP_C'),
+      recipientName: z.string().trim().min(1).max(160),
+      recipientDoc: z.string().trim().max(30).optional().nullable(),
+      recipientIva: z.string().trim().max(40).optional().default('CONSUMIDOR_FINAL'),
+      concept: z.string().trim().min(1).max(240),
+      amount: z.number().positive(),
+      ivaRate: z.enum(['IVA_21', 'IVA_105', 'IVA_27', 'IVA_0']).optional().default('IVA_21'),
+      notes: z.string().trim().max(400).optional().nullable(),
+    }).parse(req.body);
+
+    const afipCfg = await prisma.afipConfig.findUnique({ where: { tenantId } });
+    const puntoVenta = afipCfg?.puntoVenta ?? 1;
+
+    const result = await prisma.$transaction(async (tx) => {
+      const seq = await tx.invoiceSequence.upsert({
+        where: { tenantId_docType: { tenantId, docType: body.docType } },
+        update: { lastNumber: { increment: 1 } },
+        create: { tenantId, docType: body.docType, lastNumber: 1 },
+      });
+
+      const sale = await tx.sale.create({
+        data: {
+          tenantId,
+          userId,
+          recipientName: body.recipientName,
+          recipientDoc: body.recipientDoc || null,
+          paymentMethod: 'TRANSFER',
+          total: body.amount,
+          notes: `Facturación manual independiente · ${body.concept}${body.notes ? ` · ${body.notes}` : ''}`.slice(0, 480),
+        },
+      });
+
+      const doc = await tx.saleDocument.create({
+        data: {
+          tenantId,
+          saleId: sale.id,
+          docType: body.docType,
+          invoiceNumber: seq.lastNumber,
+          recipientName: body.recipientName,
+          recipientDoc: body.recipientDoc || null,
+        },
+      });
+
+      return { sale, doc };
+    });
+
+    res.status(201).json({
+      ok: true,
+      document: { ...result.doc, puntoVenta, total: Number(result.sale.total) },
+      saleId: result.sale.id,
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' }); return; }
+    console.error('[POST /api/billing/manual-invoice]', err);
+    res.status(500).json({ error: 'No se pudo emitir el comprobante manual' });
+  }
+});
+
+// GET /api/billing/accountant-pack — Paquete contable completo: Libro IVA Ventas/Compras, IIBB, Medios de Pago, Resultados y TXT Libro IVA Digital
+router.get('/accountant-pack', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const now = new Date();
+    const fromRaw = typeof req.query.from === 'string' && req.query.from.trim() ? req.query.from.trim() : undefined;
+    const toRaw = typeof req.query.to === 'string' && req.query.to.trim() ? req.query.to.trim() : undefined;
+    const fromDate = fromRaw
+      ? new Date(fromRaw.length === 10 ? `${fromRaw}T00:00:00.000-03:00` : fromRaw)
+      : new Date(now.getFullYear(), now.getMonth(), 1);
+    const toDate = toRaw
+      ? new Date(toRaw.length === 10 ? `${toRaw}T23:59:59.999-03:00` : toRaw)
+      : now;
+
+    const [tenant, afipCfg, sales, documents, purchases, expenses] = await Promise.all([
+      prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { name: true, taxCondition: true, defaultIvaRate: true, iibbRate: true },
+      }),
+      prisma.afipConfig.findUnique({ where: { tenantId }, select: { puntoVenta: true } }),
+      prisma.sale.findMany({
+        where: { tenantId, deletedAt: null, createdAt: { gte: fromDate, lte: toDate } },
+        select: { id: true, total: true, paymentMethod: true, createdAt: true, recipientName: true, recipientDoc: true },
+      }),
+      prisma.saleDocument.findMany({
+        where: { tenantId, createdAt: { gte: fromDate, lte: toDate } },
+        include: { sale: { select: { total: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.purchase.findMany({
+        where: { tenantId, deletedAt: null, createdAt: { gte: fromDate, lte: toDate } },
+        include: { supplier: { select: { name: true, cuit: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.expense.findMany({
+        where: { tenantId, deletedAt: null, date: { gte: fromDate, lte: toDate } },
+        select: { id: true, category: true, amount: true, description: true, date: true },
+      }),
+    ]);
+
+    const ivaPct = tenant?.defaultIvaRate === 'IVA_105' ? 10.5 : tenant?.defaultIvaRate === 'IVA_27' ? 27 : tenant?.defaultIvaRate === 'IVA_0' ? 0 : 21;
+    const iibbPct = Number(tenant?.iibbRate ?? 3);
+
+    const totalSalesGross = sales.reduce((s, x) => s + Number(x.total), 0);
+    const totalSalesNet = ivaPct > 0 ? totalSalesGross / (1 + ivaPct / 100) : totalSalesGross;
+    const ivaDebito = totalSalesGross - totalSalesNet;
+
+    const totalPurchasesGross = purchases.reduce((s, x) => s + Number(x.total), 0);
+    const totalPurchasesNet = ivaPct > 0 ? totalPurchasesGross / (1 + ivaPct / 100) : totalPurchasesGross;
+    const ivaCredito = totalPurchasesGross - totalPurchasesNet;
+
+    const totalExpenses = expenses.reduce((s, x) => s + Number(x.amount), 0);
+    const iibbEstimated = Math.round(totalSalesNet * (iibbPct / 100) * 100) / 100;
+
+    const paymentMap = new Map<string, { method: string; count: number; total: number }>();
+    for (const s of sales) {
+      const m = s.paymentMethod || 'CASH';
+      const prev = paymentMap.get(m) ?? { method: m, count: 0, total: 0 };
+      prev.count += 1;
+      prev.total += Number(s.total);
+      paymentMap.set(m, prev);
+    }
+
+    // Líneas compatibles con importación Libro IVA Digital Ventas (RG 4597)
+    const defaultPv = afipCfg?.puntoVenta ?? 1;
+    const padNum = (v: number | string, len: number) => String(v).replace(/\D/g, '').padStart(len, '0').slice(-len);
+    const padStr = (v: string, len: number) => v.slice(0, len).padEnd(len, ' ');
+    const ivaDigitalLines = documents.map((d) => {
+      const dt = new Date(d.createdAt);
+      const ymd = `${dt.getFullYear()}${String(dt.getMonth() + 1).padStart(2, '0')}${String(dt.getDate()).padStart(2, '0')}`;
+      const cbteTipo = d.docType === 'AFIP_A' ? '001' : d.docType === 'AFIP_B' ? '006' : d.docType === 'AFIP_C' ? '011' : '099';
+      const pv = padNum(defaultPv, 5);
+      const nro = padNum(d.invoiceNumber ?? 0, 20);
+      const docNum = padNum(d.recipientDoc || '0', 20);
+      const nombre = padStr((d.recipientName || 'CONSUMIDOR FINAL').toUpperCase(), 30);
+      const impTotal = padNum(Math.round(Number(d.sale?.total ?? 0) * 100), 15);
+      return `${ymd}${cbteTipo}${pv}${nro}${nro}99${docNum}${nombre}${impTotal}PES000100000010`;
+    });
+
+    res.json({
+      period: { from: fromDate.toISOString(), to: toDate.toISOString() },
+      tenant: {
+        name: tenant?.name ?? '',
+        taxCondition: tenant?.taxCondition ?? 'MONOTRIBUTO',
+        ivaPct,
+        iibbPct,
+      },
+      ivaSummary: {
+        salesCount: sales.length,
+        salesGross: Math.round(totalSalesGross * 100) / 100,
+        salesNet: Math.round(totalSalesNet * 100) / 100,
+        ivaDebito: Math.round(ivaDebito * 100) / 100,
+        purchasesCount: purchases.length,
+        purchasesGross: Math.round(totalPurchasesGross * 100) / 100,
+        purchasesNet: Math.round(totalPurchasesNet * 100) / 100,
+        ivaCredito: Math.round(ivaCredito * 100) / 100,
+        ivaBalance: Math.round((ivaDebito - ivaCredito) * 100) / 100,
+      },
+      iibbSummary: {
+        taxableBase: Math.round(totalSalesNet * 100) / 100,
+        ratePct: iibbPct,
+        estimatedTax: iibbEstimated,
+      },
+      paymentMethods: Array.from(paymentMap.values()).map((p) => ({
+        ...p,
+        total: Math.round(p.total * 100) / 100,
+      })),
+      incomeStatement: {
+        netRevenue: Math.round(totalSalesNet * 100) / 100,
+        purchasesCost: Math.round(totalPurchasesNet * 100) / 100,
+        operatingExpenses: Math.round(totalExpenses * 100) / 100,
+        netResult: Math.round((totalSalesNet - totalPurchasesNet - totalExpenses) * 100) / 100,
+      },
+      documents: documents.map((d) => ({
+        id: d.id,
+        date: d.createdAt,
+        docType: d.docType,
+        puntoVenta: defaultPv,
+        invoiceNumber: d.invoiceNumber,
+        recipientName: d.recipientName,
+        recipientDoc: d.recipientDoc,
+        total: Number(d.sale?.total ?? 0),
+        cae: d.cae,
+      })),
+      purchasesBook: purchases.map((p) => ({
+        id: p.id,
+        date: p.createdAt,
+        supplierName: p.supplier?.name ?? 'Proveedor',
+        supplierCuit: p.supplier?.cuit ?? null,
+        total: Number(p.total),
+        paymentStatus: p.paymentStatus,
+      })),
+      ivaDigitalTxt: ivaDigitalLines.join('\r\n'),
+    });
+  } catch (err) {
+    console.error('[GET /api/billing/accountant-pack]', err);
+    res.status(500).json({ error: 'Error al generar el paquete contable' });
+  }
+});
+
 export default router;

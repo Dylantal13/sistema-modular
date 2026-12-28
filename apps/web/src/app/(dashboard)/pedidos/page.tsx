@@ -43,6 +43,9 @@ interface MenuOrder {
   deliveryAddress?: string | null;
   deliveryFee?: string | number | null;
   deliveryZone?: string | null;
+  routeId?: string | null;
+  routeName?: string | null;
+  weighingStatus?: string | null;
   deliveryNotes?: string | null;
   shippingCarrier?: string | null;
   shippingServiceName?: string | null;
@@ -212,11 +215,49 @@ export default function MonitorPedidosPage() {
       return b.orderNumber - a.orderNumber;
     });
 
+  const [datePreset, setDatePreset] = useState<'ALL' | 'TODAY' | '7D' | '30D' | 'CUSTOM'>('ALL');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [routeFilter, setRouteFilter] = useState('');
+  const [availableRoutes, setAvailableRoutes] = useState<Array<{ id: string; name: string }>>([]);
+
+  useEffect(() => {
+    if (!subscription?.hasRoutes) return;
+    api.get<Array<{ id: string; name: string }>>('/routes')
+      .then(({ data }) => {
+        if (Array.isArray(data)) {
+          setAvailableRoutes(data.map((r) => ({ id: r.id, name: r.name })));
+        }
+      })
+      .catch(() => {});
+  }, [subscription?.hasRoutes]);
+
   const loadOrders = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
+      const params = new URLSearchParams();
+      if (routeFilter) params.set('routeId', routeFilter);
+      const todayIso = new Date().toLocaleDateString('en-CA');
+      if (datePreset === 'TODAY') {
+        params.set('from', todayIso);
+        params.set('to', todayIso);
+      } else if (datePreset === '7D') {
+        const d = new Date();
+        d.setDate(d.getDate() - 6);
+        params.set('from', d.toLocaleDateString('en-CA'));
+        params.set('to', todayIso);
+      } else if (datePreset === '30D') {
+        const d = new Date();
+        d.setDate(d.getDate() - 29);
+        params.set('from', d.toLocaleDateString('en-CA'));
+        params.set('to', todayIso);
+      } else if (datePreset === 'CUSTOM') {
+        if (dateFrom) params.set('from', dateFrom);
+        if (dateTo) params.set('to', dateTo);
+      }
+      const qs = params.toString();
       const [ordRes, menuRes] = await Promise.all([
-        api.get<MenuOrder[]>('/menu/orders'),
+        api.get<MenuOrder[]>(`/menu/orders${qs ? `?${qs}` : ''}`),
         api.get<{ items: QuickMenuItem[] }>('/menu/items').catch(() => ({ data: { items: [] } })),
       ]);
       const rawOrders = Array.isArray(ordRes.data) ? ordRes.data : [];
@@ -227,7 +268,7 @@ export default function MonitorPedidosPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, []);
+  }, [datePreset, dateFrom, dateTo, routeFilter]);
 
   const toggleQuickAvailable = async (item: QuickMenuItem) => {
     const next = !item.isAvailable;
@@ -845,6 +886,60 @@ export default function MonitorPedidosPage() {
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* Filtros temporales + Filtro por Zona / Ruta */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="inline-flex items-center gap-1 bg-navy border border-ivory/15 rounded-xl p-1">
+                {([
+                  { id: 'ALL' as const, label: 'Todo' },
+                  { id: 'TODAY' as const, label: 'Hoy' },
+                  { id: '7D' as const, label: '7 días' },
+                  { id: '30D' as const, label: '30 días' },
+                  { id: 'CUSTOM' as const, label: 'Rango' },
+                ]).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setDatePreset(p.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                      datePreset === p.id ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              {datePreset === 'CUSTOM' && (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                    className="bg-navy border border-ivory/15 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none"
+                  />
+                  <span className="text-xs text-ivory/40">a</span>
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={(e) => setDateTo(e.target.value)}
+                    className="bg-navy border border-ivory/15 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none"
+                  />
+                </div>
+              )}
+              {subscription?.hasRoutes && availableRoutes.length > 0 && (
+                <div className="min-w-[190px]">
+                  <CustomSelect
+                    value={routeFilter}
+                    onChange={setRouteFilter}
+                    options={[
+                      { value: '', label: 'Todas las rutas / zonas' },
+                      ...availableRoutes.map((r) => ({ value: r.id, label: r.name })),
+                    ]}
+                    buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                  />
+                </div>
+              )}
             </div>
           </div>
 

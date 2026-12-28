@@ -51,6 +51,10 @@ export interface ProductFormState {
   sellByWeight: boolean;
   unit: string;
   scalePlu: string;
+  sellByPieceVariableWeight: boolean;
+  estimatedPieceWeight: string;
+  maxWeightMarginGrams: string;
+  storageLocation: string;
   priceDisplayQty: string;
   priceDisplayUnit: DisplayWeightUnit;
   currency: 'ARS' | 'USD' | 'EUR';
@@ -162,7 +166,7 @@ export default function ProductFormModal({
       priceDisplayUnit: compat.some((c) => c.value === f.priceDisplayUnit)
         ? f.priceDisplayUnit
         : getDefaultDisplayUnitForBase(nextUnit),
-      ...(fractional ? {} : { scalePlu: '', priceDisplayQty: '' }),
+      ...(fractional ? {} : { scalePlu: '', priceDisplayQty: '', sellByPieceVariableWeight: false, estimatedPieceWeight: '', maxWeightMarginGrams: '' }),
     }));
   };
 
@@ -1054,6 +1058,89 @@ export default function ProductFormModal({
                       </div>
                     )}
                   </div>
+
+                  {/* Modo dual: se pide por pieza/unidad y se cobra por peso real + cota máxima en Tienda Online */}
+                  <div className="pt-2.5 border-t border-ivory/10 space-y-2.5">
+                    <label className="flex items-start justify-between gap-3 cursor-pointer">
+                      <div>
+                        <span className="text-xs font-semibold text-ivory">Por pieza / unidad con peso variable</span>
+                        <p className="text-[10px] text-ivory/45 mt-0.5">
+                          Ideal para quesos, hormas o cortes: el cliente pide por pieza y en depósito se carga el peso real.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setForm((f) => ({ ...f, sellByPieceVariableWeight: !f.sellByPieceVariableWeight }))}
+                        className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 mt-0.5 ${
+                          form.sellByPieceVariableWeight ? 'bg-gold' : 'bg-white/15'
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-navy shadow transition-transform ${
+                            form.sellByPieceVariableWeight ? 'translate-x-5' : ''
+                          }`}
+                        />
+                      </button>
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {form.sellByPieceVariableWeight && (
+                        <div>
+                          <label className="block text-[10px] text-ivory/50 mb-1">Peso estimado por pieza ({unit})</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={form.estimatedPieceWeight}
+                            onChange={(e) => setForm((f) => ({ ...f, estimatedPieceWeight: e.target.value }))}
+                            placeholder="Ej: 1.0"
+                            className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                          />
+                        </div>
+                      )}
+                      <div>
+                        <label className="block text-[10px] text-ivory/50 mb-1">Margen máximo superior en Tienda Online (g)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="10"
+                          value={form.maxWeightMarginGrams}
+                          onChange={(e) => setForm((f) => ({ ...f, maxWeightMarginGrams: e.target.value.replace(/\D/g, '') }))}
+                          placeholder="Ej: 300 (+300g máx.)"
+                          className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                        />
+                      </div>
+                    </div>
+                    {Number.isFinite(priceNum) && priceNum > 0 && Number(form.maxWeightMarginGrams) > 0 && (
+                      <div className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1.5 tabular-nums">
+                        {(() => {
+                          const baseKg = form.sellByPieceVariableWeight && Number(form.estimatedPieceWeight) > 0 ? Number(form.estimatedPieceWeight) : 1;
+                          const maxKg = baseKg + Number(form.maxWeightMarginGrams) / 1000;
+                          const estPrice = Math.round(priceNum * baseKg);
+                          const maxPrice = Math.round(priceNum * maxKg);
+                          return `En Tienda Online: Precio aprox. ${fmt(estPrice)} · Máximo estimado (+${form.maxWeightMarginGrams}g): ${fmt(maxPrice)}`;
+                        })()}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Ubicación física dentro del local/depósito (opt-in si hay ubicaciones cargadas en Configuración) */}
+              {Array.isArray(tenant?.storageLocations) && tenant.storageLocations.length > 0 && itemMode !== 'SERVICE' && (
+                <div className="rounded-xl border border-ivory/10 p-3.5 bg-white/[0.02] space-y-1.5">
+                  <label className="block text-xs font-semibold text-ivory">Ubicación en local / depósito</label>
+                  <CustomSelect
+                    value={form.storageLocation || ''}
+                    onChange={(v) => setForm((f) => ({ ...f, storageLocation: v }))}
+                    options={[
+                      { value: '', label: 'Sin ubicación asignada' },
+                      ...tenant.storageLocations.map((loc: string) => ({ value: loc, label: loc })),
+                    ]}
+                    buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                  />
+                  <p className="text-[10px] text-ivory/45">
+                    Se usa para agrupar y ordenar la Hoja de Carga en el depósito.
+                  </p>
                 </div>
               )}
             </div>

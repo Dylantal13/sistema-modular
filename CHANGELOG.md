@@ -45,6 +45,28 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `feat(blocks-1-5-distributor-enterprise-pack)` (17:45) — Pack integral configurable (iOS/Safari, Tickets dobles, Pagos/POS ocultable, Pesables duales, Hojas de Carga/Ruta, Clientes 360°, Contabilidad, Portal Proveedor y Multi-Offline)
+- **Bloque 1 (iOS/Safari y Configuración Base):**
+  - Corregido `VirtualKeyboard.tsx` para iOS/Safari: eliminado el bloqueo `readOnly = true`, desactivado auto-reemplazo por defecto en iOS/Safari, agregado guard táctil y restauración garantizada de `inputmode` + switch en *Ajustes*.
+  - Agregada impresión doble de tickets (`Tenant.ticketCopies: 1 | 2`: Original Cliente + Duplicado Comercio) en `ticket-printer.ts` y `PrintingSettingsCard.tsx`.
+  - Agregados switches para activar/desactivar medios de pago (`Tenant.disabledPaymentMethods`), toggle **"Modo sin mostrador (ocultar POS)"** y **Perfiles rápidos de acceso para empleados** (*Cajero, Depósito, Repartidor, Encargado*) + acceso opcional a Rutas/Cta. Cte./Compras.
+- **Bloque 2 (Inventario, Pesables Duales y Tienda Online):**
+  - Agregadas **Ubicaciones de depósito opt-in** (`Tenant.storageLocations`, `Product.storageLocation`, preset *Secos · Cámara · Camión*).
+  - Agregado modo dual **"Por pieza — peso variable"** (`Product.sellByPieceVariableWeight`, `estimatedPieceWeight`, `maxWeightMarginGrams`).
+  - En `tienda/[slug]/page.tsx`, los productos pesables muestran aviso de *"Precio aproximado según peso real"* y cota superior *"Máximo estimado (+Xg): $Y"*.
+- **Bloque 3 (Logística Cero Papel — Depósito, Pedidos y Rutas):**
+  - Filtros temporales (`Hoy`, `7 días`, `30 días`, rango) y filtro por **Ruta / Zona** en `GET /api/menu/orders` y `pedidos/page.tsx`.
+  - Nuevo `RouteLogisticsModal.tsx` + endpoints `GET /routes/:id/load-sheet`, `PATCH /routes/:id/orders/:orderId/weigh` y `POST /routes/:id/confirm-load`: **Hoja de Carga solo pesables interactiva** (carga peso real y recalcula monto en vivo), **Hoja de Carga completa por ubicación**, **Confirmación Admin**, **Hoja de Ruta completa**, **Etiquetas de bandeja/caja** e **Historial trazable**.
+- **Bloque 4 (Clientes 360°, Venta Directa sin POS, Cuenta Corriente y Morosidad):**
+  - Integrada **Cuenta Corriente**, alertas automáticas de morosidad (`Tenant.creditAlertDays`, `Tenant.creditAlertMaxAmount`), historial de tickets y **pagos parciales** directamente en `ClientHistoryDrawer.tsx` y en `RouteLogisticsModal.tsx`.
+  - Nuevo compositor `ClientQuickOrderModal.tsx` + `POST /api/clients/:id/direct-order` para crear Pedidos o Ventas Directas + **Proforma** desde Clientes sin entrar al POS.
+- **Bloque 5 (Contabilidad, Portal Proveedor, Rentabilidad y Multi-Offline):**
+  - Nuevo `AccountantPackModal.tsx` + `POST /api/billing/manual-invoice` (facturación libre independiente sin stock) y `GET /api/billing/accountant-pack` (**Libro IVA Ventas/Compras, IIBB, Medios de Pago, Cuadro de Resultados, Excel multi-hoja y TXT Libro IVA Digital RG 4597**).
+  - Nuevo **Portal en vivo para Proveedores** (`/proveedor/[token]`, público en `middleware.ts`, PIN opcional, filtros de fecha, exportación CSV, retiros al costo + columna **"Vendido en el período"**) activable desde `proveedores/page.tsx`.
+  - Agregado `GET /api/stats/profitability` y tarjetas de **Ganancia neta por producto** y **Rentabilidad por zona/ruta** en `stats/page.tsx`.
+  - Agregado toggle opt-in **"Múltiples dispositivos offline en simultáneo"** (`Tenant.multiOfflineEnabled`) respetado por `evaluateOfflinePermission`.
+- **Migración:** `packages/database/prisma/migrations/20261228170500_distributor_enterprise_pack/migration.sql` (100% idempotente y retrocompatible).
+
 ### `fix(docker-dns-unique-api-alias)` (12:58) — Corregir colisión DNS de `api` en `dokploy-network` usando alias privado `prisma-pos-api`
 - **Causa raíz confirmada en producción:** tanto Prisma POS como otro proyecto en el mismo servidor Dokploy (`trama-api`) tenían un servicio llamado `api` conectado a la red externa compartida `dokploy-network`. Al resolver `http://api:4000/api` desde el proxy `/backend-api` de `web`, Docker DNS redirigía el tráfico al otro contenedor (`trama-api`), devolviendo 404 y pantalla en blanco al entrar a las demos/panel.
 - **Fix definitivo (`docker-compose.prod.yml`):** agregado alias DNS exclusivo `prisma-pos-api` en la red privada `default` del servicio `api` y actualizado `INTERNAL_API_URL` (`build.args` y `environment` de `web`) a `http://prisma-pos-api:4000/api`, eliminando de raíz cualquier colisión con otros proyectos de Dokploy.

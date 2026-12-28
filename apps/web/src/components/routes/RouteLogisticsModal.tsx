@@ -1,0 +1,724 @@
+'use client';
+
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  X, Scale, Package, Printer, CheckCircle2, ClipboardList, Tag,
+  Loader2, History, AlertTriangle, MapPin, Save, DollarSign,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import api from '@/lib/api';
+
+interface LoadSheetItem {
+  index: number;
+  productId: string | null;
+  name: string;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  subtotal: number;
+  isWeighable: boolean;
+  sellByPieceVariableWeight: boolean;
+  pieceCount: number | null;
+  estimatedWeight: number | null;
+  actualWeight: number | null;
+  storageLocation: string;
+  weighingNotes: string | null;
+}
+
+interface ClientCreditSummary {
+  creditAccountId: string;
+  balance: number;
+  creditLimit: number | null;
+  lastActivityAt: string;
+  recentMovements: Array<{
+    id: string;
+    type?: string;
+    amount: number;
+    description?: string | null;
+    saleId?: string | null;
+    createdAt: string;
+  }>;
+}
+
+interface LoadSheetOrder {
+  id: string;
+  orderNumber: number;
+  customerName: string | null;
+  customerPhone: string | null;
+  deliveryAddress: string | null;
+  clientId: string | null;
+  status: string;
+  weighingStatus: string;
+  weighedAt: string | null;
+  weighedByName: string | null;
+  confirmedAt: string | null;
+  confirmedByName: string | null;
+  auditHistory: Array<{ at: string; action: string; actor: string; detail: string }>;
+  notes: string | null;
+  total: number;
+  createdAt: string;
+  items: LoadSheetItem[];
+  clientCredit: ClientCreditSummary | null;
+}
+
+interface SummaryRow {
+  productId: string;
+  name: string;
+  unit: string;
+  storageLocation: string;
+  isWeighable: boolean;
+  sellByPieceVariableWeight: boolean;
+  totalQty: number;
+  totalEstimatedWeight: number;
+  totalActualWeight: number;
+  weighedCount: number;
+  orderCount: number;
+}
+
+interface LoadSheetPayload {
+  route: {
+    id: string;
+    name: string;
+    scheduledDate: string | null;
+    assignedName: string | null;
+    status: string;
+    stops: Array<{
+      id: string;
+      sortOrder: number;
+      label: string;
+      address: string;
+      phone: string | null;
+      orderId: string | null;
+      amountToCollect: number | null;
+      notes: string | null;
+      clientId: string | null;
+      clientCredit: ClientCreditSummary | null;
+    }>;
+  };
+  orders: LoadSheetOrder[];
+  weighableSummary: SummaryRow[];
+  fullSummary: SummaryRow[];
+}
+
+interface Props {
+  routeId: string;
+  routeName: string;
+  storeName: string;
+  isAdmin: boolean;
+  onClose: () => void;
+  onUpdated?: () => void;
+}
+
+const fmtARS = (n: number) =>
+  new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
+
+const esc = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export default function RouteLogisticsModal({
+  routeId,
+  routeName,
+  storeName,
+  isAdmin,
+  onClose,
+  onUpdated,
+}: Props) {
+  const [tab, setTab] = useState<'weigh' | 'full' | 'route'>('weigh');
+  const [data, setData] = useState<LoadSheetPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [weightDrafts, setWeightDrafts] = useState<Record<string, Record<number, string>>>({});
+  const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+  const [payingClientId, setPayingClientId] = useState<string | null>(null);
+  const [partialPayAmount, setPartialPayAmount] = useState('');
+  const [partialPayMethod, setPartialPayMethod] = useState<'CASH' | 'TRANSFER' | 'CARD'>('CASH');
+  const [savingPartialPay, setSavingPartialPay] = useState(false);
+
+  const handleRegisterRoutePayment = async (clientId: string, customerName: string) => {
+    const amount = parseFloat(partialPayAmount.replace(',', '.'));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.warning('Ingresá un monto válido mayor a 0');
+      return;
+    }
+    setSavingPartialPay(true);
+    try {
+      await api.post(`/credit-accounts/${clientId}/payment`, {
+        amount,
+        method: partialPayMethod,
+        notes: `Cobro en ruta "${routeName}"`,
+      });
+      toast.success(`Pago de ${fmtARS(amount)} registrado para ${customerName}`);
+      setPayingClientId(null);
+      setPartialPayAmount('');
+      await load();
+      onUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo registrar el pago');
+    } finally {
+      setSavingPartialPay(false);
+    }
+  };
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data: res } = await api.get<LoadSheetPayload>(`/routes/${routeId}/load-sheet`);
+      setData(res);
+      const nextDrafts: Record<string, Record<number, string>> = {};
+      for (const o of res.orders) {
+        nextDrafts[o.id] = {};
+        for (const it of o.items) {
+          if (it.isWeighable) {
+            nextDrafts[o.id][it.index] =
+              it.actualWeight != null
+                ? String(it.actualWeight)
+                : it.estimatedWeight != null
+                  ? String(it.estimatedWeight)
+                  : '';
+          }
+        }
+      }
+      setWeightDrafts(nextDrafts);
+    } catch {
+      toast.error('No se pudo cargar la hoja de carga');
+    } finally {
+      setLoading(false);
+    }
+  }, [routeId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const groupedFull = useMemo(() => {
+    const groups = new Map<string, SummaryRow[]>();
+    for (const row of data?.fullSummary ?? []) {
+      const arr = groups.get(row.storageLocation) ?? [];
+      arr.push(row);
+      groups.set(row.storageLocation, arr);
+    }
+    return Array.from(groups.entries());
+  }, [data?.fullSummary]);
+
+  const groupedWeighable = useMemo(() => {
+    const groups = new Map<string, SummaryRow[]>();
+    for (const row of data?.weighableSummary ?? []) {
+      const arr = groups.get(row.storageLocation) ?? [];
+      arr.push(row);
+      groups.set(row.storageLocation, arr);
+    }
+    return Array.from(groups.entries());
+  }, [data?.weighableSummary]);
+
+  const handleSaveWeights = async (order: LoadSheetOrder) => {
+    const drafts = weightDrafts[order.id] ?? {};
+    const itemsPayload: Array<{ index: number; actualWeight: number }> = [];
+    for (const it of order.items) {
+      if (!it.isWeighable) continue;
+      const raw = (drafts[it.index] ?? '').replace(',', '.').trim();
+      const num = parseFloat(raw);
+      if (Number.isFinite(num) && num > 0) {
+        itemsPayload.push({ index: it.index, actualWeight: num });
+      }
+    }
+    if (itemsPayload.length === 0) {
+      toast.warning('Ingresá al menos un peso real válido mayor a 0');
+      return;
+    }
+    setSavingOrderId(order.id);
+    try {
+      await api.patch(`/routes/${routeId}/orders/${order.id}/weigh`, { items: itemsPayload });
+      toast.success(`Pesos guardados para Pedido #${String(order.orderNumber).padStart(3, '0')}`);
+      await load();
+      onUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al guardar los pesos');
+    } finally {
+      setSavingOrderId(null);
+    }
+  };
+
+  const handleConfirmLoad = async () => {
+    setConfirming(true);
+    try {
+      const { data: res } = await api.post<{ confirmedCount: number }>(`/routes/${routeId}/confirm-load`);
+      toast.success(`Carga confirmada (${res.confirmedCount} pedido/s listos para Hoja de Ruta y Facturación)`);
+      await load();
+      onUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo confirmar la carga');
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  const printHtml = (title: string, bodyHtml: string, pageCss = 'A4 portrait') => {
+    const win = window.open('', '_blank', 'width=900,height=700');
+    if (!win) {
+      toast.error('Permití ventanas emergentes para imprimir');
+      return;
+    }
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>${esc(title)}</title><style>
+      body{font-family:system-ui,-apple-system,sans-serif;font-size:12px;color:#111;margin:0;padding:16px;}
+      h1{font-size:18px;margin:0 0 4px;} h2{font-size:14px;margin:14px 0 6px;border-bottom:1.5px solid #222;padding-bottom:3px;}
+      .meta{color:#444;font-size:11px;margin-bottom:12px;}
+      table{width:100%;border-collapse:collapse;margin-bottom:12px;}
+      th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;}
+      th{background:#f3f4f6;font-size:11px;text-transform:uppercase;}
+      .num{text-align:right;font-variant-numeric:tabular-nums;}
+      .box{border:1.5px dashed #333;padding:10px;margin-bottom:10px;page-break-inside:avoid;}
+      .label-card{border:2px solid #000;border-radius:6px;padding:10px 12px;margin-bottom:10px;page-break-inside:avoid;}
+      @media print{@page{size:${pageCss};margin:10mm;}}
+    </style></head><body>${bodyHtml}<script>window.onload=function(){window.print();};</script></body></html>`);
+    win.document.close();
+  };
+
+  const handlePrintLoadSheet = (onlyWeighable: boolean) => {
+    if (!data) return;
+    const groups = onlyWeighable ? groupedWeighable : groupedFull;
+    const title = onlyWeighable
+      ? `Hoja de Carga (Solo Pesables) — ${routeName}`
+      : `Hoja de Carga Completa — ${routeName}`;
+    const sections = groups.map(([loc, rows]) => {
+      const trs = rows
+        .map(
+          (r) => `<tr>
+            <td><strong>${esc(r.name)}</strong>${r.sellByPieceVariableWeight ? ' <small>(por pieza)</small>' : ''}</td>
+            <td class="num">${r.totalQty} ${esc(r.sellByPieceVariableWeight ? 'pz' : r.unit)}</td>
+            <td class="num">${r.isWeighable ? `${r.totalEstimatedWeight.toFixed(3)} ${esc(r.unit)}` : '—'}</td>
+            <td class="num">${r.totalActualWeight > 0 ? `<strong>${r.totalActualWeight.toFixed(3)} ${esc(r.unit)}</strong>` : '<span style="color:#888">_________</span>'}</td>
+          </tr>`,
+        )
+        .join('');
+      return `<h2>Sector: ${esc(loc)}</h2><table><thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Peso Est.</th><th class="num">Peso Real</th></tr></thead><tbody>${trs}</tbody></table>`;
+    }).join('');
+    printHtml(
+      title,
+      `<h1>${esc(title)}</h1><div class="meta">${esc(storeName)} · Fecha: ${new Date().toLocaleDateString('es-AR')} · Pedidos: ${data.orders.length}</div>${sections || '<p>No hay ítems para mostrar.</p>'}`,
+    );
+  };
+
+  const handlePrintFullRouteSheet = () => {
+    if (!data) return;
+    const blocks = data.orders.map((o) => {
+      const rows = o.items
+        .map(
+          (it) => `<tr>
+            <td>${esc(it.name)} <small style="color:#666">[${esc(it.storageLocation)}]</small></td>
+            <td class="num">${it.quantity} ${esc(it.sellByPieceVariableWeight ? 'pz' : it.unit)}</td>
+            <td class="num">${it.actualWeight != null ? `${it.actualWeight} ${esc(it.unit)}` : it.estimatedWeight != null ? `~${it.estimatedWeight} ${esc(it.unit)}` : '—'}</td>
+            <td class="num">${fmtARS(it.subtotal)}</td>
+          </tr>`,
+        )
+        .join('');
+      const debtLine = o.clientCredit && o.clientCredit.balance > 0
+        ? `<div style="margin-top:6px;padding:6px;background:#fff7ed;border:1px solid #f59e0b;"><strong>Deuda acumulada en Cta. Cte.:</strong> ${fmtARS(o.clientCredit.balance)}</div>`
+        : '';
+      return `<div class="box">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">
+          <div><strong>Pedido #${String(o.orderNumber).padStart(3, '0')} · ${esc(o.customerName || 'Cliente')}</strong><br/><small>${esc(o.deliveryAddress || 'Sin dirección')} ${o.customerPhone ? `· Tel: ${esc(o.customerPhone)}` : ''}</small></div>
+          <div style="font-size:15px;font-weight:800;">Total: ${fmtARS(o.total)}</div>
+        </div>
+        <table><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Peso</th><th class="num">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
+        ${o.notes ? `<div style="font-size:11px;color:#444;">Obs: ${esc(o.notes)}</div>` : ''}
+        ${debtLine}
+      </div>`;
+    }).join('');
+    const grandTotal = data.orders.reduce((s, o) => s + o.total, 0);
+    printHtml(
+      `Hoja de Ruta — ${routeName}`,
+      `<h1>Hoja de Ruta Completa — ${esc(routeName)}</h1><div class="meta">${esc(storeName)} · Fecha: ${new Date().toLocaleDateString('es-AR')} · Repartidor: ${esc(data.route.assignedName || 'Sin asignar')} · Total Ruta: <strong>${fmtARS(grandTotal)}</strong></div>${blocks || '<p>No hay pedidos cargados en esta ruta.</p>'}`,
+    );
+  };
+
+  const handlePrintBoxLabels = () => {
+    if (!data || data.orders.length === 0) {
+      toast.warning('No hay pedidos en esta ruta para generar etiquetas');
+      return;
+    }
+    const labels = data.orders
+      .map(
+        (o) => `<div class="label-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid #000;padding-bottom:4px;margin-bottom:6px;">
+            <span style="font-size:11px;font-weight:700;text-transform:uppercase;">ZONA / RUTA: ${esc(routeName)}</span>
+            <span style="font-size:14px;font-weight:900;">TICKET #${String(o.orderNumber).padStart(3, '0')}</span>
+          </div>
+          <div style="font-size:18px;font-weight:900;margin-bottom:4px;">${esc(o.customerName || 'Cliente')}</div>
+          ${o.deliveryAddress ? `<div style="font-size:12px;margin-bottom:4px;">${esc(o.deliveryAddress)}</div>` : ''}
+          <div style="font-size:11px;color:#333;display:flex;justify-content:space-between;">
+            <span>Ítems: ${o.items.length} · Total: <strong>${fmtARS(o.total)}</strong></span>
+            <span>${new Date(o.createdAt).toLocaleDateString('es-AR')}</span>
+          </div>
+        </div>`,
+      )
+      .join('');
+    printHtml(`Etiquetas de Bandeja / Caja — ${routeName}`, labels);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+      <div className="w-full max-w-4xl max-h-[92vh] bg-navy-light border border-gold/25 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="px-4 sm:px-5 py-3.5 border-b border-gold/15 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-[10px] font-bold text-gold uppercase">
+                Depósito y Logística
+              </span>
+              <h2 className="text-sm sm:text-base font-bold text-ivory truncate">{routeName}</h2>
+            </div>
+            <p className="text-[11px] text-ivory/50 mt-0.5">
+              Hojas de carga, pesaje real digital, confirmación de salida y etiquetas para bandeja/caja.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Tabs */}
+        <div className="px-4 sm:px-5 pt-2.5 border-b border-ivory/10 flex flex-wrap gap-1.5 bg-navy/40">
+          {([
+            { id: 'weigh' as const, label: 'Pesaje Depósito (Solo Pesables)', icon: Scale },
+            { id: 'full' as const, label: 'Hoja de Carga Completa', icon: Package },
+            { id: 'route' as const, label: 'Hoja de Ruta y Etiquetas', icon: ClipboardList },
+          ]).map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors ${
+                  active
+                    ? 'border-gold text-gold'
+                    : 'border-transparent text-ivory/55 hover:text-ivory'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {loading ? (
+            <div className="py-16 flex items-center justify-center gap-2 text-ivory/50 text-sm">
+              <Loader2 className="w-5 h-5 animate-spin text-gold" /> Cargando pedidos de la ruta...
+            </div>
+          ) : !data || data.orders.length === 0 ? (
+            <div className="py-12 text-center space-y-2">
+              <Package className="w-8 h-8 text-ivory/25 mx-auto" />
+              <p className="text-sm font-semibold text-ivory/70">Todavía no hay pedidos vinculados a esta ruta</p>
+              <p className="text-xs text-ivory/45">
+                Usá &ldquo;Tomar pedido&rdquo; en las paradas de la ruta para que aparezcan automáticamente en la Hoja de Carga.
+              </p>
+            </div>
+          ) : tab === 'weigh' ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-ivory/60">
+                  Cargá el peso real de cada producto pesable: el sistema recalcula el total del pedido automáticamente.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handlePrintLoadSheet(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
+                >
+                  <Printer className="w-3.5 h-3.5 text-gold" /> Imprimir solo pesables
+                </button>
+              </div>
+
+              {data.orders.map((order) => {
+                const weighableItems = order.items.filter((i) => i.isWeighable);
+                if (weighableItems.length === 0) return null;
+                return (
+                  <div key={order.id} className="rounded-xl border border-ivory/15 bg-navy/50 p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-bold text-gold">Pedido #{String(order.orderNumber).padStart(3, '0')}</span>
+                        <span className="text-sm font-bold text-ivory ml-2">{order.customerName || 'Cliente'}</span>
+                        <span
+                          className={`ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            order.weighingStatus === 'CONFIRMED'
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : order.weighingStatus === 'WEIGHED'
+                                ? 'bg-sky-500/20 text-sky-300'
+                                : 'bg-amber-500/20 text-amber-300'
+                          }`}
+                        >
+                          {order.weighingStatus === 'CONFIRMED'
+                            ? 'Confirmado'
+                            : order.weighingStatus === 'WEIGHED'
+                              ? `Pesado${order.weighedByName ? ` (${order.weighedByName})` : ''}`
+                              : 'Falta pesar'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingOrderId === order.id}
+                        onClick={() => handleSaveWeights(order)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                      >
+                        {savingOrderId === order.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                        Guardar pesos
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {weighableItems.map((it) => {
+                        const draftVal = weightDrafts[order.id]?.[it.index] ?? '';
+                        const parsed = parseFloat(draftVal.replace(',', '.'));
+                        const liveSub = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * it.unitPrice) : it.subtotal;
+                        return (
+                          <div key={it.index} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-navy-light/60 border border-ivory/10 rounded-lg px-3 py-2">
+                            <div className="sm:col-span-5 min-w-0">
+                              <p className="text-xs font-semibold text-ivory truncate">{it.name}</p>
+                              <p className="text-[10px] text-ivory/45">
+                                {it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pieza/s · ` : ''}
+                                Est.: {it.estimatedWeight ?? it.quantity} {it.unit} · Sector: {it.storageLocation}
+                              </p>
+                            </div>
+                            <div className="sm:col-span-4 flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.005"
+                                value={draftVal}
+                                onChange={(e) =>
+                                  setWeightDrafts((prev) => ({
+                                    ...prev,
+                                    [order.id]: { ...(prev[order.id] ?? {}), [it.index]: e.target.value },
+                                  }))
+                                }
+                                placeholder="Peso real"
+                                className="w-full bg-navy border border-gold/30 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none"
+                              />
+                              <span className="text-xs text-ivory/60 font-semibold">{it.unit}</span>
+                            </div>
+                            <div className="sm:col-span-3 text-right">
+                              <p className="text-xs font-bold text-gold tabular-nums">{fmtARS(liveSub)}</p>
+                              <p className="text-[10px] text-ivory/40 tabular-nums">{fmtARS(it.unitPrice)}/{it.unit}</p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {data.weighableSummary.length === 0 && (
+                <div className="p-6 rounded-xl border border-ivory/10 bg-navy/40 text-center text-xs text-ivory/55">
+                  Ninguno de los pedidos de esta ruta contiene productos pesables. Pasá a &ldquo;Hoja de Carga Completa&rdquo;.
+                </div>
+              )}
+            </div>
+          ) : tab === 'full' ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-ivory/60">
+                  Consolidado de todos los productos de la ruta agrupados por ubicación de depósito.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handlePrintLoadSheet(false)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold"
+                >
+                  <Printer className="w-3.5 h-3.5" /> Imprimir Hoja Completa
+                </button>
+              </div>
+              {groupedFull.map(([loc, rows]) => (
+                <div key={loc} className="rounded-xl border border-ivory/15 bg-navy/50 overflow-hidden">
+                  <div className="px-3.5 py-2 bg-white/[0.03] border-b border-ivory/10 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-gold" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-gold">{loc}</span>
+                  </div>
+                  <div className="divide-y divide-ivory/10">
+                    {rows.map((r) => (
+                      <div key={`${r.productId}-${r.storageLocation}`} className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-ivory truncate">{r.name}</p>
+                          <p className="text-[10px] text-ivory/45">{r.orderCount} pedido/s</p>
+                        </div>
+                        <div className="text-right tabular-nums shrink-0">
+                          <p className="font-bold text-ivory">
+                            {r.totalQty} {r.sellByPieceVariableWeight ? 'pz' : r.unit}
+                          </p>
+                          {r.isWeighable && (
+                            <p className="text-[10px] text-gold">
+                              {r.totalActualWeight > 0
+                                ? `Real: ${r.totalActualWeight.toFixed(3)} ${r.unit}`
+                                : `Est.: ${r.totalEstimatedWeight.toFixed(3)} ${r.unit}`}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* Acciones principales de salida */}
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-navy/60 border border-gold/20">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handlePrintFullRouteSheet}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-ivory"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-gold" /> Hoja de Ruta Completa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintBoxLabels}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-bold text-sky-300"
+                  >
+                    <Tag className="w-3.5 h-3.5" /> Etiquetas Bandeja / Caja
+                  </button>
+                </div>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    disabled={confirming}
+                    onClick={handleConfirmLoad}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-navy text-xs font-extrabold disabled:opacity-50"
+                  >
+                    {confirming ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                    Confirmar Carga Final (Admin)
+                  </button>
+                )}
+              </div>
+
+              {/* Revisión pedido por pedido + deuda + historial */}
+              {data.orders.map((order) => (
+                <div key={order.id} className="rounded-xl border border-ivory/15 bg-navy/50 p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-ivory">
+                        <span className="text-gold">Pedido #{String(order.orderNumber).padStart(3, '0')}</span> · {order.customerName || 'Cliente'}
+                      </p>
+                      <p className="text-[11px] text-ivory/45">{order.deliveryAddress || 'Sin dirección'}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-extrabold text-gold tabular-nums">{fmtARS(order.total)}</p>
+                      {order.clientCredit && order.clientCredit.balance > 0 && (
+                        <div className="flex flex-col items-end gap-1 mt-0.5">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-300">
+                            <AlertTriangle className="w-3 h-3" /> Debe {fmtARS(order.clientCredit.balance)} en Cta. Cte.
+                          </span>
+                          {order.clientId && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPayingClientId((prev) => (prev === order.clientId ? null : order.clientId));
+                                setPartialPayAmount(String(Math.round(order.clientCredit!.balance)));
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[10px] font-bold text-emerald-300"
+                            >
+                              <DollarSign className="w-3 h-3" /> Cobrar / Pago parcial
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  {order.clientId && payingClientId === order.clientId && order.clientCredit && (
+                    <div className="p-2.5 rounded-lg bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
+                      <p className="text-[11px] font-bold text-emerald-300">
+                        Registrar entrega parcial o total · Saldo actual: {fmtARS(order.clientCredit.balance)}
+                      </p>
+                      {order.clientCredit.recentMovements.filter((m) => m.type === 'CHARGE').length > 0 && (
+                        <div className="text-[10px] text-ivory/60 space-y-0.5 max-h-20 overflow-y-auto">
+                          {order.clientCredit.recentMovements.filter((m) => m.type === 'CHARGE').slice(0, 5).map((m) => (
+                            <div key={m.id} className="flex justify-between">
+                              <span className="truncate">{m.description || 'Ticket impago'} ({new Date(m.createdAt).toLocaleDateString('es-AR')})</span>
+                              <span className="tabular-nums font-semibold text-amber-300 shrink-0">{fmtARS(m.amount)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="1"
+                          value={partialPayAmount}
+                          onChange={(e) => setPartialPayAmount(e.target.value)}
+                          placeholder="Monto entregado"
+                          className="w-32 bg-navy border border-ivory/20 rounded-lg px-2.5 py-1 text-xs text-ivory outline-none"
+                        />
+                        {(['CASH', 'TRANSFER', 'CARD'] as const).map((pm) => (
+                          <button
+                            key={pm}
+                            type="button"
+                            onClick={() => setPartialPayMethod(pm)}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                              partialPayMethod === pm ? 'bg-gold text-navy border-gold' : 'bg-navy border-ivory/15 text-ivory/70'
+                            }`}
+                          >
+                            {pm === 'CASH' ? 'Efectivo' : pm === 'TRANSFER' ? 'Transf.' : 'Tarjeta'}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          disabled={savingPartialPay}
+                          onClick={() => handleRegisterRoutePayment(order.clientId!, order.customerName || 'Cliente')}
+                          className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-navy text-xs font-extrabold disabled:opacity-50"
+                        >
+                          {savingPartialPay ? '...' : 'Registrar pago'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="text-[11px] text-ivory/70 space-y-0.5">
+                    {order.items.map((it) => (
+                      <div key={it.index} className="flex items-center justify-between gap-2">
+                        <span className="truncate">
+                          {it.quantity} {it.sellByPieceVariableWeight ? 'pz' : it.unit} · {it.name}
+                          {it.actualWeight != null && (
+                            <span className="text-emerald-300 ml-1">(Real: {it.actualWeight} {it.unit})</span>
+                          )}
+                        </span>
+                        <span className="tabular-nums font-semibold shrink-0">{fmtARS(it.subtotal)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {order.auditHistory.length > 0 && (
+                    <div className="pt-1.5 border-t border-ivory/10">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedHistoryId((prev) => (prev === order.id ? null : order.id))}
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-ivory/50 hover:text-gold"
+                      >
+                        <History className="w-3 h-3" />
+                        Historial trazable ({order.auditHistory.length})
+                      </button>
+                      {expandedHistoryId === order.id && (
+                        <div className="mt-1.5 space-y-1 pl-2 border-l border-gold/25">
+                          {order.auditHistory.map((h, i) => (
+                            <p key={i} className="text-[10px] text-ivory/60">
+                              <span className="text-ivory/40">{new Date(h.at).toLocaleString('es-AR')}</span> · <strong>{h.actor}</strong>: {h.detail}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

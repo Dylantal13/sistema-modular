@@ -195,6 +195,186 @@ router.get('/:id', async (req: Request, res: Response) => {
   } catch (err) { console.error(err); res.status(500).json({ error: 'Error interno' }); }
 });
 
+// POST /api/clients/:id/direct-order — Crear Pedido a Depósito o Venta Directa desde la ficha del Cliente (sin entrar al POS)
+router.post('/:id/direct-order', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const client = await prisma.client.findFirst({
+      where: { id: req.params.id, tenantId, deletedAt: null },
+    });
+    if (!client) { res.status(404).json({ error: 'Cliente no encontrado' }); return; }
+
+    const parsed = z.object({
+      mode: z.enum(['ORDER', 'SALE']).default('ORDER'),
+      paymentMethod: z.enum(['CASH', 'CARD', 'TRANSFER', 'CREDIT_ACCOUNT']).default('CASH'),
+      paidAmount: z.number().min(0).optional(),
+      routeId: z.string().cuid().optional().nullable(),
+      notes: z.string().trim().max(400).optional().nullable(),
+      items: z.array(z.object({
+        productId: z.string().cuid(),
+        quantity: z.number().positive(),
+        unitPrice: z.number().nonnegative(),
+      })).min(1),
+    }).parse(req.body);
+
+    const productIds = parsed.items.map((i) => i.productId);
+    const [dbProducts, actor, route] = await Promise.all([
+      prisma.product.findMany({
+        where: { id: { in: productIds }, tenantId, deletedAt: null },
+        select: {
+          id: true, name: true, unit: true, sellByWeight: true,
+          sellByPieceVariableWeight: true, estimatedPieceWeight: true, storageLocation: true,
+        },
+      }),
+      prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+      parsed.routeId
+        ? prisma.deliveryRoute.findFirst({ where: { id: parsed.routeId, tenantId, deletedAt: null }, select: { id: true, name: true } })
+        : Promise.resolve(null),
+    ]);
+    const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+    let hasWeighable = false;
+    const orderItemsJson = parsed.items.map((it) => {
+      const prod = prodMap.get(it.productId);
+      const isWeighable = Boolean(prod?.sellByWeight || prod?.sellByPieceVariableWeight);
+      if (isWeighable) hasWeighable = true;
+      const estKg = prod?.sellByPieceVariableWeight && prod.estimatedPieceWeight
+        ? Math.round(it.quantity * Number(prod.estimatedPieceWeight) * 1000) / 1000
+        : prod?.sellByWeight
+          ? it.quantity
+          : null;
+      const effectiveQty = prod?.sellByPieceVariableWeight && estKg ? estKg : it.quantity;
+      return {
+        productId: it.productId,
+        name: prod?.name ?? 'Producto',
+        quantity: it.quantity,
+        unit: prod?.unit ?? 'u',
+        unitPrice: it.unitPrice,
+        subtotal: Math.round(effectiveQty * it.unitPrice * 100) / 100,
+        sellByWeight: Boolean(prod?.sellByWeight),
+        sellByPieceVariableWeight: Boolean(prod?.sellByPieceVariableWeight),
+        pieceCount: prod?.sellByPieceVariableWeight ? Math.round(it.quantity) : null,
+        estimatedWeight: estKg,
+        actualWeight: null as number | null,
+        storageLocation: prod?.storageLocation ?? null,
+      };
+    });
+    const total = Math.round(orderItemsJson.reduce((acc, it) => acc + it.subtotal, 0) * 100) / 100;
+
+    if (parsed.mode === 'ORDER') {
+      const createdOrder = await prisma.$transaction(async (tx) => {
+        const startOfDay = new Date();
+        startOfDay.setHours(0, 0, 0, 0);
+        const lastOrder = await tx.menuOrder.findFirst({
+          where: { tenantId, createdAt: { gte: startOfDay } },
+          orderBy: { orderNumber: 'desc' },
+          select: { orderNumber: true },
+        });
+        const nextNum = (lastOrder?.orderNumber ?? 0) + 1;
+        return tx.menuOrder.create({
+          data: {
+            tenantId,
+            orderNumber: nextNum,
+            orderType: 'DELIVERY',
+            customerName: client.name,
+            customerPhone: client.phone || null,
+            deliveryAddress: client.address || null,
+            clientId: client.id,
+            routeId: route?.id ?? null,
+            routeName: route?.name ?? null,
+            weighingStatus: hasWeighable ? 'PENDING' : 'NONE',
+            auditHistory: [{
+              at: new Date().toISOString(),
+              action: 'CREATED',
+              actor: actor?.name ?? 'Operador',
+              detail: `Pedido creado desde ficha de cliente${route ? ` (Ruta: ${route.name})` : ''}`,
+            }],
+            status: 'PENDING',
+            items: orderItemsJson,
+            total,
+            notes: parsed.notes || null,
+          },
+        });
+      });
+      res.status(201).json({ mode: 'ORDER', order: { ...createdOrder, total: Number(createdOrder.total) } });
+      return;
+    }
+
+    // mode === 'SALE' — Venta directa sin pasar por POS (con soporte de Cuenta Corriente / pago parcial)
+    const saleResult = await prisma.$transaction(async (tx) => {
+      const pmForSale = parsed.paymentMethod === 'CREDIT_ACCOUNT' ? 'CASH' : parsed.paymentMethod;
+      const sale = await tx.sale.create({
+        data: {
+          tenantId,
+          userId,
+          clientId: client.id,
+          recipientName: client.name,
+          recipientDoc: client.document || null,
+          paymentMethod: pmForSale,
+          total,
+          notes: parsed.notes ? `Venta directa cliente · ${parsed.notes}` : 'Venta directa desde Clientes',
+          items: {
+            create: orderItemsJson.map((it) => ({
+              productId: it.productId,
+              quantity: it.quantity,
+              unitPrice: it.unitPrice,
+              subtotal: it.subtotal,
+            })),
+          },
+        },
+        include: { items: true },
+      });
+
+      // Descontar stock
+      for (const it of orderItemsJson) {
+        await tx.product.updateMany({
+          where: { id: it.productId, tenantId, isService: false },
+          data: { stock: { decrement: it.quantity } },
+        });
+      }
+
+      // Si es Cuenta Corriente o pago parcial, imputar saldo pendiente a la Cuenta Corriente del cliente
+      const paidNow = parsed.paymentMethod === 'CREDIT_ACCOUNT'
+        ? Math.min(total, Math.max(0, parsed.paidAmount ?? 0))
+        : total;
+      const pendingCredit = Math.round((total - paidNow) * 100) / 100;
+
+      if (pendingCredit > 0) {
+        let ca = await tx.creditAccount.findFirst({ where: { tenantId, clientId: client.id } });
+        if (!ca) {
+          ca = await tx.creditAccount.create({
+            data: { tenantId, clientId: client.id, limit: 0, balance: 0 } as any,
+          });
+        }
+        const nextBalance = Math.round((Number(ca.balance) + pendingCredit) * 100) / 100;
+        await tx.creditAccount.update({ where: { id: ca.id }, data: { balance: nextBalance } as any });
+        await tx.creditMovement.create({
+          data: {
+            creditAccountId: ca.id,
+            type: 'CHARGE',
+            amount: pendingCredit,
+            description: `Venta directa #${sale.id.slice(-6).toUpperCase()}${paidNow > 0 ? ` (entregó $${Math.round(paidNow).toLocaleString('es-AR')})` : ''}`,
+            saleId: sale.id,
+          } as any,
+        });
+      }
+
+      return { sale, pendingCredit, paidNow };
+    });
+
+    res.status(201).json({
+      mode: 'SALE',
+      sale: { ...saleResult.sale, total: Number(saleResult.sale.total) },
+      pendingCredit: saleResult.pendingCredit,
+      paidNow: saleResult.paidNow,
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }
+    console.error('[POST /api/clients/:id/direct-order]', err);
+    res.status(500).json({ error: 'No se pudo registrar la operación' });
+  }
+});
+
 // POST /api/clients
 router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {

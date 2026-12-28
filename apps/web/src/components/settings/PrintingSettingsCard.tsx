@@ -109,6 +109,7 @@ export default function PrintingSettingsCard() {
     ticketPaperSize?: TicketPaperSize;
     ticketFooterText?: string;
     ticketAutoSavePdf?: boolean;
+    ticketCopies?: 1 | 2;
   }, successMsg?: string) => {
     if (!isAdmin) return;
     setSavingShared(true);
@@ -118,6 +119,7 @@ export default function PrintingSettingsCard() {
         ...(patch.ticketPaperSize !== undefined ? { paperSize: patch.ticketPaperSize } : {}),
         ...(patch.ticketFooterText !== undefined ? { footerText: patch.ticketFooterText } : {}),
         ...(patch.ticketAutoSavePdf !== undefined ? { autoSavePdf: patch.ticketAutoSavePdf } : {}),
+        ...(patch.ticketCopies !== undefined ? { copies: patch.ticketCopies } : {}),
       });
       await refreshSession();
       if (successMsg) toast.success(successMsg);
@@ -411,6 +413,41 @@ export default function PrintingSettingsCard() {
                 </button>
               );
             })}
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-ivory/70">Copias por impresión de ticket</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {([
+                { copies: 1 as const, title: '1 copia (Estándar)', desc: 'Un solo ticket para el cliente' },
+                { copies: 2 as const, title: '2 copias (Cliente + Comercio)', desc: 'Imprime Original Cliente y Duplicado Comercio' },
+              ]).map((opt) => {
+                const active = settings.copies === opt.copies;
+                return (
+                  <button
+                    key={opt.copies}
+                    type="button"
+                    disabled={!isAdmin || savingShared}
+                    onClick={() =>
+                      updateSharedTenantSettings(
+                        { ticketCopies: opt.copies },
+                        opt.copies === 2
+                          ? 'Impresión doble activada: Original Cliente + Duplicado Comercio'
+                          : 'Impresión estándar (1 copia) activada',
+                      )
+                    }
+                    className={`text-left rounded-xl p-3 border transition-all disabled:opacity-60 ${
+                      active
+                        ? 'bg-gold/15 border-gold text-ivory'
+                        : 'bg-navy/50 border-ivory/10 text-ivory/70 hover:border-gold/35'
+                    }`}
+                  >
+                    <p className={`text-xs font-bold ${active ? 'text-gold' : 'text-ivory'}`}>{opt.title}</p>
+                    <p className="text-[11px] text-ivory/50 mt-0.5">{opt.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="space-y-1.5">

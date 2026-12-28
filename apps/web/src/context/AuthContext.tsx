@@ -62,6 +62,12 @@ export interface AuthTenant {
   ticketPaperSize?: '58mm' | '80mm' | 'A4';
   ticketFooterText?: string | null;
   ticketAutoSavePdf?: boolean;
+  ticketCopies?: number;
+  disabledPaymentMethods?: string[];
+  storageLocations?: string[];
+  creditAlertDays?: number | null;
+  creditAlertMaxAmount?: number | string | null;
+  multiOfflineEnabled?: boolean;
   cashDrawerEnabled?: boolean;
   cashDrawerAutoOpen?: boolean;
   customerDisplayEnabled?: boolean;

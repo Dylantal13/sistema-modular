@@ -270,4 +270,127 @@ router.get('/trends', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/stats/profitability — Ganancia neta por Producto y por Zona / Ruta
+router.get('/profitability', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const now = new Date();
+    const fromRaw = typeof req.query.from === 'string' && req.query.from.trim() ? req.query.from.trim() : undefined;
+    const toRaw = typeof req.query.to === 'string' && req.query.to.trim() ? req.query.to.trim() : undefined;
+    const fromDate = fromRaw
+      ? new Date(fromRaw.length === 10 ? `${fromRaw}T00:00:00.000-03:00` : fromRaw)
+      : new Date(now.getFullYear(), now.getMonth(), 1);
+    const toDate = toRaw
+      ? new Date(toRaw.length === 10 ? `${toRaw}T23:59:59.999-03:00` : toRaw)
+      : now;
+
+    const [saleItems, routeOrders] = await Promise.all([
+      prisma.saleItem.findMany({
+        where: {
+          sale: { tenantId, deletedAt: null, createdAt: { gte: fromDate, lte: toDate } },
+        },
+        include: {
+          product: { select: { id: true, name: true, unit: true, costPrice: true } },
+        },
+      }),
+      prisma.menuOrder.findMany({
+        where: {
+          tenantId,
+          status: { not: 'CANCELLED' },
+          routeId: { not: null },
+          createdAt: { gte: fromDate, lte: toDate },
+        },
+        select: { id: true, routeId: true, routeName: true, total: true, items: true },
+      }),
+    ]);
+
+    const prodCostMap = new Map<string, number>();
+    const prodAgg = new Map<string, {
+      productId: string;
+      name: string;
+      unit: string;
+      qtySold: number;
+      revenue: number;
+      cost: number;
+      profit: number;
+      marginPct: number;
+    }>();
+
+    for (const si of saleItems) {
+      const unitCost = Number(si.product?.costPrice ?? 0);
+      prodCostMap.set(si.productId, unitCost);
+      const rev = Number(si.subtotal);
+      const qty = Number(si.quantity);
+      const cost = unitCost * qty;
+      const prev = prodAgg.get(si.productId) ?? {
+        productId: si.productId,
+        name: si.product?.name ?? 'Producto',
+        unit: si.product?.unit ?? 'u',
+        qtySold: 0,
+        revenue: 0,
+        cost: 0,
+        profit: 0,
+        marginPct: 0,
+      };
+      prev.qtySold += qty;
+      prev.revenue += rev;
+      prev.cost += cost;
+      prev.profit += rev - cost;
+      prodAgg.set(si.productId, prev);
+    }
+
+    const byProduct = Array.from(prodAgg.values())
+      .map((p) => ({
+        ...p,
+        qtySold: Math.round(p.qtySold * 1000) / 1000,
+        revenue: Math.round(p.revenue * 100) / 100,
+        cost: Math.round(p.cost * 100) / 100,
+        profit: Math.round(p.profit * 100) / 100,
+        marginPct: p.revenue > 0 ? Math.round((p.profit / p.revenue) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.profit - a.profit)
+      .slice(0, 40);
+
+    // Ganancia estimada por Zona / Ruta a partir de los pedidos de cada ruta
+    const routeAgg = new Map<string, { routeId: string; routeName: string; orderCount: number; revenue: number; estimatedCost: number; profit: number; marginPct: number }>();
+    for (const o of routeOrders) {
+      const rid = o.routeId || 'sin-ruta';
+      const rname = o.routeName || 'Ruta sin nombre';
+      const prev = routeAgg.get(rid) ?? { routeId: rid, routeName: rname, orderCount: 0, revenue: 0, estimatedCost: 0, profit: 0, marginPct: 0 };
+      const rev = Number(o.total);
+      let estCost = 0;
+      const items = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
+      for (const it of items) {
+        const c = typeof it.productId === 'string' ? (prodCostMap.get(it.productId) ?? 0) : 0;
+        const q = Number(it.actualWeight ?? it.estimatedWeight ?? it.quantity ?? 0);
+        estCost += c * q;
+      }
+      prev.orderCount += 1;
+      prev.revenue += rev;
+      prev.estimatedCost += estCost;
+      prev.profit += rev - estCost;
+      routeAgg.set(rid, prev);
+    }
+
+    const byRoute = Array.from(routeAgg.values())
+      .map((r) => ({
+        ...r,
+        revenue: Math.round(r.revenue * 100) / 100,
+        estimatedCost: Math.round(r.estimatedCost * 100) / 100,
+        profit: Math.round(r.profit * 100) / 100,
+        marginPct: r.revenue > 0 ? Math.round((r.profit / r.revenue) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.revenue - a.revenue);
+
+    res.json({
+      period: { from: fromDate.toISOString(), to: toDate.toISOString() },
+      byProduct,
+      byRoute,
+    });
+  } catch (err: unknown) {
+    console.error('[GET /api/stats/profitability]', err);
+    res.status(500).json({ error: 'Error al calcular rentabilidad' });
+  }
+});
+
 export default router;

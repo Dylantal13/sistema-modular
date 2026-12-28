@@ -35,6 +35,7 @@ import LoyaltySettingsCard from '@/components/settings/LoyaltySettingsCard';
 import ArcaSetupTutorial from '@/components/settings/ArcaSetupTutorial';
 import BusinessSetupWizard, { type StepId as WizardStepId } from '@/components/onboarding/BusinessSetupWizard';
 import { resolveTicketSettings } from '@/lib/ticket-printer';
+import { getVirtualKeyboardAutoReplace, setVirtualKeyboardAutoReplace } from '@/components/ui/VirtualKeyboard';
 import {
   DEFAULT_PRICING,
   buildPlanTiers,
@@ -740,6 +741,23 @@ export default function SettingsPage() {
   const currentTierRank = PLAN_TIER_RANK[currentTier.key];
   const planLabel = currentTier.name;
 
+  const [vkAutoReplace, setVkAutoReplace] = useState(false);
+  const [savingPaymentMethods, setSavingPaymentMethods] = useState(false);
+  const [newStorageLoc, setNewStorageLoc] = useState('');
+  const [savingStorageLocs, setSavingStorageLocs] = useState(false);
+  const [creditAlertDaysInput, setCreditAlertDaysInput] = useState(() =>
+    tenant?.creditAlertDays != null ? String(tenant.creditAlertDays) : '',
+  );
+  const [creditAlertMaxInput, setCreditAlertMaxInput] = useState(() =>
+    tenant?.creditAlertMaxAmount != null ? String(tenant.creditAlertMaxAmount) : '',
+  );
+  const [savingCreditAlerts, setSavingCreditAlerts] = useState(false);
+  const [savingMultiOffline, setSavingMultiOffline] = useState(false);
+
+  useEffect(() => {
+    setVkAutoReplace(getVirtualKeyboardAutoReplace());
+  }, []);
+
   const disabledSet = new Set(tenant?.disabledModules ?? []);
   const employeeAllowedSet = new Set(tenant?.employeeAllowedModules ?? ['hasPOS', 'mod:inventory', 'hasMenu']);
 
@@ -752,14 +770,102 @@ export default function SettingsPage() {
     'hasCashRegister',
     'hasReturns',
     'mod:inventory',
+    'mod:compras',
     'hasMenu',
     'hasExpiry',
     'hasCRM',
+    'hasCreditAccount',
     'mod:abonos',
     'hasAppointments',
     'hasQuotes',
     'hasBilling',
+    'hasRoutes',
   ]);
+
+  const EMPLOYEE_PRESETS: Array<{ id: string; label: string; desc: string; modules: string[] }> = [
+    {
+      id: 'cajero',
+      label: 'Cajero / Mostrador',
+      desc: 'POS, Caja, Ventas, Pedidos y Clientes',
+      modules: ['hasPOS', 'hasCashRegister', 'mod:ventas', 'mod:pedidos', 'hasCRM', 'hasMenu'],
+    },
+    {
+      id: 'deposito',
+      label: 'Depósito / Armado',
+      desc: 'Inventario, Pedidos, Rutas (Hojas de Carga) y Vencimientos',
+      modules: ['mod:inventory', 'mod:pedidos', 'hasRoutes', 'hasExpiry', 'mod:compras'],
+    },
+    {
+      id: 'repartidor',
+      label: 'Repartidor / Preventa',
+      desc: 'Rutas, Pedidos, Clientes y Cuenta Corriente',
+      modules: ['hasRoutes', 'mod:pedidos', 'hasCRM', 'hasCreditAccount'],
+    },
+    {
+      id: 'encargado',
+      label: 'Encargado General',
+      desc: 'Operación completa sin configuración del sistema',
+      modules: [
+        'hasPOS', 'hasCashRegister', 'mod:ventas', 'mod:pedidos', 'mod:inventory',
+        'mod:compras', 'hasCRM', 'hasCreditAccount', 'hasRoutes', 'hasQuotes',
+        'hasBilling', 'hasReturns', 'hasExpiry', 'hasMenu', 'mod:promociones',
+      ],
+    },
+  ];
+
+  const handleApplyEmployeePreset = async (preset: { id: string; label: string; modules: string[] }) => {
+    if (user?.role !== 'ADMIN') return;
+    setTogglingMod(`preset:${preset.id}`);
+    try {
+      await api.patch('/auth/tenant', { employeeAllowedModules: preset.modules });
+      await refreshSession();
+      toast.success(`Perfil de empleados "${preset.label}" aplicado`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al aplicar perfil');
+    } finally {
+      setTogglingMod(null);
+    }
+  };
+
+  const handleSaveStorageLocations = async (nextLocations: string[]) => {
+    if (user?.role !== 'ADMIN') return;
+    setSavingStorageLocs(true);
+    try {
+      await api.patch('/auth/tenant', { storageLocations: nextLocations });
+      await refreshSession();
+      toast.success('Ubicaciones de depósito actualizadas');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo guardar las ubicaciones');
+    } finally {
+      setSavingStorageLocs(false);
+    }
+  };
+
+  const handleTogglePaymentMethod = async (methodKey: 'CASH' | 'CARD' | 'TRANSFER' | 'CREDIT_ACCOUNT', label: string) => {
+    if (user?.role !== 'ADMIN') return;
+    const currentDisabled = new Set(tenant?.disabledPaymentMethods ?? []);
+    const coreMethods = ['CASH', 'CARD', 'TRANSFER'];
+    const willDisable = !currentDisabled.has(methodKey);
+    if (willDisable && coreMethods.includes(methodKey)) {
+      const remainingCore = coreMethods.filter((m) => m !== methodKey && !currentDisabled.has(m));
+      if (remainingCore.length === 0) {
+        toast.warning('Debe quedar al menos un medio de pago principal activo (Efectivo, Tarjeta o Transferencia).');
+        return;
+      }
+    }
+    if (willDisable) currentDisabled.add(methodKey);
+    else currentDisabled.delete(methodKey);
+    setSavingPaymentMethods(true);
+    try {
+      await api.patch('/auth/tenant', { disabledPaymentMethods: Array.from(currentDisabled) });
+      await refreshSession();
+      toast.success(willDisable ? `${label} desactivado en POS y cobranzas` : `${label} activado`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo actualizar los medios de pago');
+    } finally {
+      setSavingPaymentMethods(false);
+    }
+  };
 
   const handleToggleEmployeeModule = async (flagKey: string, label: string) => {
     if (user?.role !== 'ADMIN') return;
@@ -1954,7 +2060,61 @@ export default function SettingsPage() {
             Activá o desactivá módulos por grupo y elegí cuáles pueden ver tus empleados (se actualiza al instante)
           </p>
         </div>
-        <div className="px-5 py-4 space-y-2.5">
+        <div className="px-5 py-4 space-y-3">
+          {user?.role === 'ADMIN' && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {/* Modo sin mostrador (ocultar POS) */}
+              {subscription?.hasPOS && (
+                <div className="rounded-xl border border-gold/20 bg-navy/50 p-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ivory">Modo sin mostrador (ocultar POS)</p>
+                    <p className="text-[11px] text-ivory/50 mt-0.5 leading-snug">
+                      Oculta &ldquo;Punto de Venta&rdquo; del menú y el botón &ldquo;Abrir POS&rdquo; para operar 100% desde Clientes, Pedidos y Rutas.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={togglingMod === 'hasPOS'}
+                    onClick={() => handleToggleModule('hasPOS')}
+                    aria-label="Alternar modo sin mostrador"
+                    className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                      disabledSet.has('hasPOS') ? 'bg-gold' : 'bg-white/15'
+                    } disabled:opacity-50`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
+                        disabledSet.has('hasPOS') ? 'translate-x-5' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
+
+              {/* Perfiles rápidos de permisos para empleados */}
+              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-3.5 space-y-2">
+                <div>
+                  <p className="text-xs font-bold text-emerald-300">Perfiles rápidos de acceso para empleados</p>
+                  <p className="text-[11px] text-ivory/50">Aplicá un conjunto de módulos con 1 clic y ajustalo abajo.</p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {EMPLOYEE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={togglingMod !== null}
+                      onClick={() => handleApplyEmployeePreset(preset)}
+                      title={preset.desc}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-navy border border-emerald-500/30 hover:border-emerald-400 hover:bg-emerald-500/15 text-[11px] font-semibold text-emerald-200 transition-colors disabled:opacity-50"
+                    >
+                      {togglingMod === `preset:${preset.id}` && <Loader2 className="w-3 h-3 animate-spin" />}
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
           {moduleGroups.map((group) => {
             const includedKeys = group.items.filter((m) => m.active).map((m) => m.key);
             const enabledCount = includedKeys.filter((k) => !disabledSet.has(k)).length;
@@ -2103,13 +2263,283 @@ export default function SettingsPage() {
 
       {/* ── Funciones del POS y Carta ─────────────────────────────────────── */}
       {activeSection === 'pos_features' && user?.role === 'ADMIN' && (
-        <HardwareOperationsCard
-          mode="pos"
-          onOpenWizard={() => {
-            setWizardInitialStep('hardware');
-            setShowSetupWizard(true);
-          }}
-        />
+        <div className="space-y-6">
+          {/* Medios de pago habilitados */}
+          <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
+              <CreditCard className="w-4 h-4 text-gold" />
+              <div>
+                <h3 className="text-sm font-semibold text-ivory">Medios de pago habilitados</h3>
+                <p className="text-[11px] text-ivory/45">
+                  Elegí qué medios de pago se muestran en el POS, pedidos y cobranzas. Todos vienen activos por defecto.
+                </p>
+              </div>
+            </div>
+            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {([
+                { key: 'CASH' as const, label: 'Efectivo', desc: 'Pagos en billetes y cálculo de vuelto' },
+                { key: 'CARD' as const, label: 'Tarjeta (Débito / Crédito)', desc: 'Posnet, cuotas y planes con recargo' },
+                { key: 'TRANSFER' as const, label: 'Transferencia / Billeteras QR', desc: 'CBU, Alias, Mercado Pago y billeteras' },
+                ...(subscription?.hasCreditAccount
+                  ? [{ key: 'CREDIT_ACCOUNT' as const, label: 'Cuenta Corriente (Fiado)', desc: 'Dejar saldo pendiente al cliente' }]
+                  : []),
+              ]).map((pm) => {
+                const enabled = !(tenant?.disabledPaymentMethods ?? []).includes(pm.key);
+                return (
+                  <div
+                    key={pm.key}
+                    className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border transition-colors ${
+                      enabled ? 'bg-gold/5 border-gold/25' : 'bg-navy/40 border-ivory/10 opacity-70'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-ivory">{pm.label}</p>
+                      <p className="text-[11px] text-ivory/45">{pm.desc}</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingPaymentMethods}
+                      onClick={() => handleTogglePaymentMethod(pm.key, pm.label)}
+                      className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                        enabled ? 'bg-gold' : 'bg-white/15'
+                      } disabled:opacity-50`}
+                    >
+                      <span
+                        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
+                          enabled ? 'translate-x-5' : ''
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Teclado táctil en pantalla (móviles / iOS / Safari) */}
+          <div className="bg-navy-light border border-gold/15 rounded-2xl p-5 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-ivory">Teclado táctil propio en móviles y tablets (este equipo)</h3>
+              <p className="text-[11px] text-ivory/50 mt-0.5 leading-snug">
+                Reemplaza el teclado nativo del dispositivo por el teclado numérico/digital de Prisma POS. En iPhone/iPad (iOS/Safari) se recomienda mantenerlo desactivado para usar el teclado nativo sin desfasajes.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !vkAutoReplace;
+                setVkAutoReplace(next);
+                setVirtualKeyboardAutoReplace(next);
+                toast.success(
+                  next
+                    ? 'Teclado propio activado automáticamente en este dispositivo'
+                    : 'Teclado nativo del dispositivo restaurado en este equipo',
+                );
+              }}
+              className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                vkAutoReplace ? 'bg-gold' : 'bg-white/15'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
+                  vkAutoReplace ? 'translate-x-5' : ''
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Ubicaciones dentro del local / depósito (opt-in) */}
+          <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-gold" />
+              <div>
+                <h3 className="text-sm font-semibold text-ivory">Ubicaciones dentro del local / depósito</h3>
+                <p className="text-[11px] text-ivory/45">
+                  Opcional. Si cargás sectores (ej. Secos, Cámara, Camión), vas a poder asignar cada producto y agrupar las Hojas de Carga por sector.
+                </p>
+              </div>
+            </div>
+            <div className="p-5 space-y-3">
+              <div className="flex flex-wrap gap-1.5">
+                {(tenant?.storageLocations ?? []).length === 0 ? (
+                  <span className="text-xs text-ivory/40">Sin ubicaciones cargadas (el campo permanece oculto en Inventario).</span>
+                ) : (
+                  (tenant?.storageLocations ?? []).map((loc) => (
+                    <span
+                      key={loc}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gold/15 border border-gold/30 text-xs font-semibold text-gold"
+                    >
+                      {loc}
+                      <button
+                        type="button"
+                        disabled={savingStorageLocs}
+                        onClick={() =>
+                          handleSaveStorageLocations((tenant?.storageLocations ?? []).filter((x) => x !== loc))
+                        }
+                        className="hover:text-red-300"
+                        aria-label={`Quitar ${loc}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={newStorageLoc}
+                  onChange={(e) => setNewStorageLoc(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newStorageLoc.trim()) {
+                      e.preventDefault();
+                      const clean = newStorageLoc.trim();
+                      const next = Array.from(new Set([...(tenant?.storageLocations ?? []), clean]));
+                      setNewStorageLoc('');
+                      handleSaveStorageLocations(next);
+                    }
+                  }}
+                  placeholder="Ej: Productos secos, Cámara, Camión..."
+                  maxLength={40}
+                  className="flex-1 min-w-[200px] bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory placeholder:text-ivory/35 outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={savingStorageLocs || !newStorageLoc.trim()}
+                  onClick={() => {
+                    const clean = newStorageLoc.trim();
+                    if (!clean) return;
+                    const next = Array.from(new Set([...(tenant?.storageLocations ?? []), clean]));
+                    setNewStorageLoc('');
+                    handleSaveStorageLocations(next);
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Agregar
+                </button>
+                {(tenant?.storageLocations ?? []).length === 0 && (
+                  <button
+                    type="button"
+                    disabled={savingStorageLocs}
+                    onClick={() => handleSaveStorageLocations(['Productos secos', 'Cámara', 'Camión'])}
+                    className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
+                  >
+                    Usar preset: Secos · Cámara · Camión
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <HardwareOperationsCard
+            mode="pos"
+            onOpenWizard={() => {
+              setWizardInitialStep('hardware');
+              setShowSetupWizard(true);
+            }}
+          />
+
+          {/* Alertas automáticas de morosidad (Cuenta Corriente, opt-in) */}
+          {subscription?.hasCreditAccount && (
+            <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400" />
+                <div>
+                  <h3 className="text-sm font-semibold text-ivory">Alertas automáticas de morosidad (Cuenta Corriente)</h3>
+                  <p className="text-[11px] text-ivory/45">
+                    Opcional. Muestra alertas en Clientes y Rutas cuando un cliente lleva muchos días sin pagar o supera el tope de deuda.
+                  </p>
+                </div>
+              </div>
+              <div className="p-5 flex flex-wrap items-end gap-3">
+                <div className="w-44">
+                  <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Días de atraso para alertar</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="365"
+                    value={creditAlertDaysInput}
+                    onChange={(e) => setCreditAlertDaysInput(e.target.value)}
+                    placeholder="Ej: 15 días"
+                    className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                  />
+                </div>
+                <div className="w-52">
+                  <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Monto máximo de deuda ($)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={creditAlertMaxInput}
+                    onChange={(e) => setCreditAlertMaxInput(e.target.value)}
+                    placeholder="Ej: 150000"
+                    className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={savingCreditAlerts}
+                  onClick={async () => {
+                    setSavingCreditAlerts(true);
+                    try {
+                      await api.patch('/auth/tenant', {
+                        creditAlertDays: creditAlertDaysInput.trim() ? Number(creditAlertDaysInput) : null,
+                        creditAlertMaxAmount: creditAlertMaxInput.trim() ? Number(creditAlertMaxInput) : null,
+                      });
+                      await refreshSession();
+                      toast.success('Reglas de morosidad actualizadas');
+                    } catch {
+                      toast.error('No se pudo guardar las reglas de morosidad');
+                    } finally {
+                      setSavingCreditAlerts(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" /> Guardar reglas
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Operación Offline Multi-dispositivo (opt-in) */}
+          <div className="bg-navy-light border border-gold/15 rounded-2xl p-5 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-ivory">Permitir múltiples dispositivos offline en simultáneo</h3>
+              <p className="text-[11px] text-ivory/50 mt-0.5 leading-snug">
+                Ideal si tenés varios repartidores o cajas trabajando sin internet a la vez. Cada equipo guarda sus operaciones por movimiento y se sincroniza automáticamente al recuperar señal.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={savingMultiOffline}
+              onClick={async () => {
+                setSavingMultiOffline(true);
+                try {
+                  const next = !Boolean(tenant?.multiOfflineEnabled);
+                  await api.patch('/auth/tenant', { multiOfflineEnabled: next });
+                  await refreshSession();
+                  toast.success(
+                    next
+                      ? 'Modo offline multi-dispositivo activado para todo el comercio'
+                      : 'Modo offline restringido al equipo principal',
+                  );
+                } catch {
+                  toast.error('No se pudo actualizar la configuración offline');
+                } finally {
+                  setSavingMultiOffline(false);
+                }
+              }}
+              className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                tenant?.multiOfflineEnabled ? 'bg-gold' : 'bg-white/15'
+              } disabled:opacity-50`}
+            >
+              <span
+                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
+                  tenant?.multiOfflineEnabled ? 'translate-x-5' : ''
+                }`}
+              />
+            </button>
+          </div>
+        </div>
       )}
 
       {/* ── Hardware e Impresión (Impresoras + Tickets + Periféricos físicos) ─ */}

@@ -69,10 +69,12 @@ export function middleware(request: NextRequest) {
   const isPublicTienda   = pathname.startsWith('/tienda/') && pathname.length > 8;
   const isPublicReservas = pathname.startsWith('/reservas/') && pathname.length > 10;
   const isPublicClaim    = pathname.startsWith('/pedido-rapido/') && pathname.length > 15;
+  const isPublicProveedor = pathname.startsWith('/proveedor/') && pathname.length > 11;
   const isPublicVisor    = pathname === '/visor-cliente' || pathname.startsWith('/visor-cliente/');
   const isPublic =
     isRubroMarketing ||
     isPublicCarta ||
+    isPublicProveedor ||
     isPublicTienda ||
     isPublicReservas ||
     isPublicClaim ||

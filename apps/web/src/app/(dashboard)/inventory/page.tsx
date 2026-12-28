@@ -69,6 +69,8 @@ interface Product {
   isActive: boolean; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean; durationMin?: number | null;
   extraCategoryIds?: string[]; menuTags?: string[]; isPromo?: boolean;
   sellByWeight?: boolean; unit?: string; scalePlu?: string | null;
+  sellByPieceVariableWeight?: boolean; estimatedPieceWeight?: string | number | null;
+  maxWeightMarginGrams?: number | null; storageLocation?: string | null;
   priceDisplayQty?: string | number | null; priceDisplayUnit?: string | null;
   currency?: 'ARS' | 'USD' | 'EUR' | string; foreignPrice?: string | number | null;
   tenantId?: string;
@@ -94,6 +96,7 @@ const EMPTY_FORM = {
   isService: false, isInternalSupply: false, showInMenu: false, durationMin: '',
   hasVariants: false, variants: [] as VariantDraft[], priceOverrides: {} as Record<string, string>, priceOverrideMargins: {} as Record<string, string>,
   sellByWeight: false, unit: 'u', scalePlu: '',
+  sellByPieceVariableWeight: false, estimatedPieceWeight: '', maxWeightMarginGrams: '', storageLocation: '',
   priceDisplayQty: '', priceDisplayUnit: 'g' as DisplayWeightUnit,
   currency: 'ARS' as 'ARS' | 'USD' | 'EUR',
 };
@@ -746,6 +749,10 @@ export default function InventoryPage() {
       sellByWeight: Boolean(p.sellByWeight),
       unit: p.unit || 'u',
       scalePlu: p.scalePlu ?? '',
+      sellByPieceVariableWeight: Boolean(p.sellByPieceVariableWeight),
+      estimatedPieceWeight: p.estimatedPieceWeight !== null && p.estimatedPieceWeight !== undefined ? String(Number(p.estimatedPieceWeight)) : '',
+      maxWeightMarginGrams: p.maxWeightMarginGrams !== null && p.maxWeightMarginGrams !== undefined ? String(p.maxWeightMarginGrams) : '',
+      storageLocation: p.storageLocation ?? '',
       priceDisplayQty: p.priceDisplayQty !== null && p.priceDisplayQty !== undefined ? String(Number(p.priceDisplayQty)) : '',
       priceDisplayUnit: (p.priceDisplayUnit || getDefaultDisplayUnitForBase(p.unit || 'kg')) as DisplayWeightUnit,
       currency: (p.currency === 'USD' || p.currency === 'EUR' ? p.currency : 'ARS') as 'ARS' | 'USD' | 'EUR',
@@ -940,6 +947,16 @@ export default function InventoryPage() {
         sellByWeight:     isFractional,
         unit,
         scalePlu:         isFractional ? (form.scalePlu.trim() || null) : null,
+        sellByPieceVariableWeight: isFractional && Boolean(form.sellByPieceVariableWeight),
+        estimatedPieceWeight:
+          isFractional && form.sellByPieceVariableWeight && form.estimatedPieceWeight.trim() !== '' && Number(form.estimatedPieceWeight) > 0
+            ? Number(form.estimatedPieceWeight)
+            : null,
+        maxWeightMarginGrams:
+          isFractional && form.maxWeightMarginGrams.trim() !== '' && Number(form.maxWeightMarginGrams) > 0
+            ? Math.round(Number(form.maxWeightMarginGrams))
+            : null,
+        storageLocation: form.storageLocation.trim() || null,
         priceDisplayQty:
           isFractional && form.priceDisplayQty.trim() !== '' && Number(form.priceDisplayQty) > 0
             ? Number(form.priceDisplayQty)

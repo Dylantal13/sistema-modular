@@ -18,6 +18,27 @@ import api from '@/lib/api';
 interface DayStat   { date: string; count: number; total: number }
 interface Top5Item  { name: string; qty: number; revenue: number }
 
+interface ProfitProductRow {
+  productId: string;
+  name: string;
+  unit: string;
+  qtySold: number;
+  revenue: number;
+  cost: number;
+  profit: number;
+  marginPct: number;
+}
+
+interface ProfitRouteRow {
+  routeId: string;
+  routeName: string;
+  orderCount: number;
+  revenue: number;
+  estimatedCost: number;
+  profit: number;
+  marginPct: number;
+}
+
 interface StatsOverview {
   todaySales:     { count: number; total: number };
   monthSales:     { count: number; total: number };
@@ -74,6 +95,7 @@ export default function StatsPage() {
   const isLight = theme === 'light';
 
   const [data,      setData]      = useState<StatsOverview | null>(null);
+  const [profitability, setProfitability] = useState<{ byProduct: ProfitProductRow[]; byRoute: ProfitRouteRow[] } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error,     setError]     = useState<string | null>(null);
 
@@ -82,8 +104,12 @@ export default function StatsPage() {
     if (!hasLoadedRef.current) setIsLoading(true);
     setError(null);
     try {
-      const { data: overview } = await api.get<StatsOverview>('/stats/overview');
-      setData(overview);
+      const [overviewRes, profRes] = await Promise.all([
+        api.get<StatsOverview>('/stats/overview'),
+        api.get<{ byProduct: ProfitProductRow[]; byRoute: ProfitRouteRow[] }>('/stats/profitability').catch(() => ({ data: null })),
+      ]);
+      setData(overviewRes.data);
+      if (profRes.data) setProfitability(profRes.data);
       hasLoadedRef.current = true;
     } catch {
       setError('No se pudo cargar las estadísticas. Verificá la conexión con la API.');
@@ -337,6 +363,65 @@ export default function StatsPage() {
           )}
         </div>
       </div>
+
+      {/* Ganancia por Producto y por Zona / Ruta */}
+      {profitability && (profitability.byProduct.length > 0 || profitability.byRoute.length > 0) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="bg-navy-light border border-gold/10 rounded-2xl p-5 space-y-3">
+            <div>
+              <h2 className="text-sm font-bold text-ivory">Ganancia neta por producto (mes en curso)</h2>
+              <p className="text-xs text-ivory/45">Facturación menos costo cargado en inventario</p>
+            </div>
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+              {profitability.byProduct.slice(0, 15).map((p) => (
+                <div key={p.productId} className="flex items-center justify-between gap-2 bg-navy/50 border border-ivory/10 rounded-xl px-3 py-2 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ivory truncate">{p.name}</p>
+                    <p className="text-[10px] text-ivory/45 tabular-nums">
+                      {p.qtySold} {p.unit} · Venta {fmt(p.revenue)} · Costo {fmt(p.cost)}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0 tabular-nums">
+                    <p className={`font-extrabold ${p.profit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{fmt(p.profit)}</p>
+                    <p className="text-[10px] text-gold">{p.marginPct}% margen</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {subscription?.hasRoutes && (
+            <div className="bg-navy-light border border-gold/10 rounded-2xl p-5 space-y-3">
+              <div>
+                <h2 className="text-sm font-bold text-ivory">Rentabilidad por zona / ruta (mes en curso)</h2>
+                <p className="text-xs text-ivory/45">Pedidos y ganancia estimada por recorrido</p>
+              </div>
+              {profitability.byRoute.length === 0 ? (
+                <p className="text-xs text-ivory/40 py-8 text-center">
+                  Todavía no hay pedidos asignados a rutas este mes.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                  {profitability.byRoute.map((r) => (
+                    <div key={r.routeId} className="flex items-center justify-between gap-2 bg-navy/50 border border-ivory/10 rounded-xl px-3 py-2.5 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-ivory truncate">{r.routeName}</p>
+                        <p className="text-[10px] text-ivory/45 tabular-nums">
+                          {r.orderCount} pedido/s · Facturado {fmt(r.revenue)}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0 tabular-nums">
+                        <p className={`font-extrabold ${r.profit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{fmt(r.profit)}</p>
+                        <p className="text-[10px] text-gold">{r.marginPct}% margen</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

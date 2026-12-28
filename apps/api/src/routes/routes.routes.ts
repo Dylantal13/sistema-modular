@@ -698,32 +698,68 @@ router.post('/:id/stops/:stopId/presale', async (req: Request, res: Response) =>
     const { tenantId, userId } = req.user!;
     const stop = await prisma.deliveryRouteStop.findFirst({
       where: { id: req.params.stopId, routeId: req.params.id, tenantId },
+      include: { route: { select: { id: true, name: true } } },
     });
     if (!stop) { res.status(404).json({ error: 'Parada no encontrada' }); return; }
 
     const parsed = z.object({
       items: z.array(z.object({
         productId: z.string().cuid(),
-        quantity: z.number().int().positive(),
+        quantity: z.number().positive(),
         unitPrice: z.number().nonnegative(),
       })).min(1),
       notes: z.string().trim().max(400).optional(),
     }).parse(req.body);
 
     const productIds = parsed.items.map((i) => i.productId);
-    const dbProducts = await prisma.product.findMany({
-      where: { id: { in: productIds }, tenantId, deletedAt: null },
-      select: { id: true, name: true },
-    });
-    const prodMap = new Map(dbProducts.map((p) => [p.id, p.name]));
+    const [dbProducts, actor] = await Promise.all([
+      prisma.product.findMany({
+        where: { id: { in: productIds }, tenantId, deletedAt: null },
+        select: {
+          id: true,
+          name: true,
+          unit: true,
+          sellByWeight: true,
+          sellByPieceVariableWeight: true,
+          estimatedPieceWeight: true,
+          storageLocation: true,
+        },
+      }),
+      prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+    ]);
+    const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
 
-    const orderItemsJson = parsed.items.map((it) => ({
-      productId: it.productId,
-      name: prodMap.get(it.productId) ?? 'Producto',
-      quantity: it.quantity,
-      unitPrice: it.unitPrice,
-      subtotal: Math.round(it.quantity * it.unitPrice * 100) / 100,
-    }));
+    let hasWeighable = false;
+    const orderItemsJson = parsed.items.map((it) => {
+      const prod = prodMap.get(it.productId);
+      const isWeighable = Boolean(prod?.sellByWeight || prod?.sellByPieceVariableWeight);
+      if (isWeighable) hasWeighable = true;
+      const estPieceKg = prod?.sellByPieceVariableWeight && prod.estimatedPieceWeight
+        ? Number(prod.estimatedPieceWeight)
+        : null;
+      const estimatedWeight = prod?.sellByPieceVariableWeight && estPieceKg
+        ? Math.round(it.quantity * estPieceKg * 1000) / 1000
+        : prod?.sellByWeight
+          ? it.quantity
+          : null;
+      const effectiveQtyForPrice = prod?.sellByPieceVariableWeight && estimatedWeight
+        ? estimatedWeight
+        : it.quantity;
+      return {
+        productId: it.productId,
+        name: prod?.name ?? 'Producto',
+        quantity: it.quantity,
+        unit: prod?.unit ?? 'u',
+        unitPrice: it.unitPrice,
+        subtotal: Math.round(effectiveQtyForPrice * it.unitPrice * 100) / 100,
+        sellByWeight: Boolean(prod?.sellByWeight),
+        sellByPieceVariableWeight: Boolean(prod?.sellByPieceVariableWeight),
+        pieceCount: prod?.sellByPieceVariableWeight ? Math.round(it.quantity) : null,
+        estimatedWeight,
+        actualWeight: null as number | null,
+        storageLocation: prod?.storageLocation ?? null,
+      };
+    });
     const total = orderItemsJson.reduce((acc, it) => acc + it.subtotal, 0);
 
     const { order, updatedStop } = await prisma.$transaction(async (tx) => {
@@ -745,12 +781,23 @@ router.post('/:id/stops/:stopId/presale', async (req: Request, res: Response) =>
           customerPhone: stop.phone || null,
           deliveryAddress: /^sin direcci/i.test(stop.address.trim()) ? null : stop.address,
           clientId: stop.clientId || null,
+          routeId: stop.route.id,
+          routeName: stop.route.name,
+          weighingStatus: hasWeighable ? 'PENDING' : 'NONE',
+          auditHistory: [
+            {
+              at: new Date().toISOString(),
+              action: 'CREATED',
+              actor: actor?.name ?? 'Operador',
+              detail: `Preventa tomada en ruta "${stop.route.name}"`,
+            },
+          ],
           status: 'PENDING',
           items: orderItemsJson,
           total,
           notes: parsed.notes ? `Preventa en ruta · ${parsed.notes}` : 'Preventa tomada en ruta',
         },
-        select: { id: true, orderNumber: true, total: true },
+        select: { id: true, orderNumber: true, total: true, weighingStatus: true },
       });
 
       const presaleSummary = `Pedido #${String(createdOrder.orderNumber).padStart(3, '0')} ($${Math.round(total).toLocaleString('es-AR')})`;
@@ -776,6 +823,351 @@ router.post('/:id/stops/:stopId/presale', async (req: Request, res: Response) =>
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos de preventa inválidos' }); return; }
     console.error('[POST /api/routes/:id/stops/:stopId/presale]', err);
     res.status(500).json({ error: 'No se pudo registrar el pedido de preventa' });
+  }
+});
+
+// GET /api/routes/:id/load-sheet — Hoja de Carga (solo pesables + completa), Hoja de Ruta y deuda por cliente
+router.get('/:id/load-sheet', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const route = await prisma.deliveryRoute.findFirst({
+      where: { id: req.params.id, tenantId, deletedAt: null },
+      include: { stops: { orderBy: { sortOrder: 'asc' } } },
+    });
+    if (!route) { res.status(404).json({ error: 'Ruta no encontrada' }); return; }
+
+    const stopOrderIds = route.stops.map((s) => s.orderId).filter((id): id is string => Boolean(id));
+    const orders = await prisma.menuOrder.findMany({
+      where: {
+        tenantId,
+        status: { not: 'CANCELLED' },
+        OR: [
+          { routeId: route.id },
+          ...(stopOrderIds.length > 0 ? [{ id: { in: stopOrderIds } }] : []),
+        ],
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    // Enriquecer productos con ubicación y configuración de peso
+    const allProdIds = new Set<string>();
+    for (const o of orders) {
+      const items = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
+      for (const it of items) {
+        if (typeof it.productId === 'string') allProdIds.add(it.productId);
+      }
+    }
+    const dbProducts = allProdIds.size > 0
+      ? await prisma.product.findMany({
+          where: { tenantId, id: { in: Array.from(allProdIds) } },
+          select: {
+            id: true,
+            name: true,
+            unit: true,
+            sellByWeight: true,
+            sellByPieceVariableWeight: true,
+            estimatedPieceWeight: true,
+            storageLocation: true,
+          },
+        })
+      : [];
+    const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+    // Deuda actual + tickets impagos de todos los clientes de la ruta
+    const clientIds = Array.from(
+      new Set([
+        ...route.stops.map((s) => s.clientId).filter((id): id is string => Boolean(id)),
+        ...orders.map((o) => o.clientId).filter((id): id is string => Boolean(id)),
+      ]),
+    );
+    const creditAccounts = clientIds.length > 0
+      ? await prisma.creditAccount.findMany({
+          where: { tenantId, clientId: { in: clientIds } },
+          include: {
+            movements: {
+              orderBy: { createdAt: 'desc' },
+              take: 25,
+            },
+          },
+        })
+      : [];
+    const creditByClient = new Map(
+      creditAccounts.map((ca) => [
+        ca.clientId,
+        {
+          creditAccountId: ca.id,
+          balance: Number(ca.balance),
+          creditLimit: ca.limit != null ? Number(ca.limit) : null,
+          lastActivityAt: ca.updatedAt,
+          recentMovements: ca.movements.map((m) => ({
+            id: m.id,
+            type: m.type,
+            amount: Number(m.amount),
+            description: m.description,
+            saleId: m.saleId,
+            createdAt: m.createdAt,
+          })),
+        },
+      ]),
+    );
+
+    type SummaryRow = {
+      productId: string;
+      name: string;
+      unit: string;
+      storageLocation: string;
+      isWeighable: boolean;
+      sellByPieceVariableWeight: boolean;
+      totalQty: number;
+      totalEstimatedWeight: number;
+      totalActualWeight: number;
+      weighedCount: number;
+      orderCount: number;
+    };
+    const fullMap = new Map<string, SummaryRow>();
+    const weighableMap = new Map<string, SummaryRow>();
+
+    const enrichedOrders = orders.map((o) => {
+      const rawItems = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
+      const items = rawItems.map((it, idx) => {
+        const prod = typeof it.productId === 'string' ? prodMap.get(it.productId) : undefined;
+        const isWeighable = Boolean(it.sellByWeight || it.sellByPieceVariableWeight || prod?.sellByWeight || prod?.sellByPieceVariableWeight);
+        const isPieceVar = Boolean(it.sellByPieceVariableWeight || prod?.sellByPieceVariableWeight);
+        const loc = (it.storageLocation || prod?.storageLocation || 'General') as string;
+        const qty = Number(it.quantity ?? 0);
+        const estWeight = it.estimatedWeight != null
+          ? Number(it.estimatedWeight)
+          : isPieceVar && prod?.estimatedPieceWeight
+            ? Math.round(qty * Number(prod.estimatedPieceWeight) * 1000) / 1000
+            : isWeighable
+              ? qty
+              : null;
+        const actWeight = it.actualWeight != null ? Number(it.actualWeight) : null;
+
+        const key = `${it.productId ?? it.name}::${loc}`;
+        const bump = (map: Map<string, SummaryRow>) => {
+          const prev = map.get(key) ?? {
+            productId: String(it.productId ?? ''),
+            name: String(it.name ?? prod?.name ?? 'Producto'),
+            unit: String(it.unit ?? prod?.unit ?? 'u'),
+            storageLocation: loc,
+            isWeighable,
+            sellByPieceVariableWeight: isPieceVar,
+            totalQty: 0,
+            totalEstimatedWeight: 0,
+            totalActualWeight: 0,
+            weighedCount: 0,
+            orderCount: 0,
+          };
+          prev.totalQty += qty;
+          if (estWeight != null) prev.totalEstimatedWeight += estWeight;
+          if (actWeight != null) {
+            prev.totalActualWeight += actWeight;
+            prev.weighedCount += 1;
+          }
+          prev.orderCount += 1;
+          map.set(key, prev);
+        };
+        bump(fullMap);
+        if (isWeighable) bump(weighableMap);
+
+        return {
+          index: idx,
+          productId: it.productId ?? null,
+          name: String(it.name ?? prod?.name ?? 'Producto'),
+          quantity: qty,
+          unit: String(it.unit ?? prod?.unit ?? 'u'),
+          unitPrice: Number(it.unitPrice ?? 0),
+          subtotal: Number(it.subtotal ?? 0),
+          isWeighable,
+          sellByPieceVariableWeight: isPieceVar,
+          pieceCount: it.pieceCount != null ? Number(it.pieceCount) : (isPieceVar ? Math.round(qty) : null),
+          estimatedWeight: estWeight,
+          actualWeight: actWeight,
+          storageLocation: loc,
+          weighingNotes: typeof it.weighingNotes === 'string' ? it.weighingNotes : null,
+        };
+      });
+
+      return {
+        id: o.id,
+        orderNumber: o.orderNumber,
+        customerName: o.customerName,
+        customerPhone: o.customerPhone,
+        deliveryAddress: o.deliveryAddress,
+        clientId: o.clientId,
+        status: o.status,
+        weighingStatus: o.weighingStatus,
+        weighedAt: o.weighedAt,
+        weighedByName: o.weighedByName,
+        confirmedAt: o.confirmedAt,
+        confirmedByName: o.confirmedByName,
+        auditHistory: Array.isArray(o.auditHistory) ? o.auditHistory : [],
+        notes: o.notes,
+        total: Number(o.total),
+        createdAt: o.createdAt,
+        items,
+        clientCredit: o.clientId ? (creditByClient.get(o.clientId) ?? null) : null,
+      };
+    });
+
+    const sortByLocation = (a: SummaryRow, b: SummaryRow) =>
+      a.storageLocation.localeCompare(b.storageLocation, 'es') || a.name.localeCompare(b.name, 'es');
+
+    res.json({
+      route: {
+        ...route,
+        stops: route.stops.map((s) => ({
+          ...s,
+          amountToCollect: s.amountToCollect != null ? Number(s.amountToCollect) : null,
+          clientCredit: s.clientId ? (creditByClient.get(s.clientId) ?? null) : null,
+        })),
+      },
+      orders: enrichedOrders,
+      weighableSummary: Array.from(weighableMap.values()).sort(sortByLocation),
+      fullSummary: Array.from(fullMap.values()).sort(sortByLocation),
+    });
+  } catch (err) {
+    console.error('[GET /api/routes/:id/load-sheet]', err);
+    res.status(500).json({ error: 'Error al generar la hoja de carga' });
+  }
+});
+
+// PATCH /api/routes/:id/orders/:orderId/weigh — Cargar pesos reales en depósito y recalcular total en vivo
+router.patch('/:id/orders/:orderId/weigh', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const parsed = z.object({
+      items: z.array(z.object({
+        index: z.number().int().min(0),
+        actualWeight: z.number().positive().max(100000),
+        notes: z.string().trim().max(160).optional().nullable(),
+      })).min(1),
+    }).parse(req.body);
+
+    const [order, actor] = await Promise.all([
+      prisma.menuOrder.findFirst({ where: { id: req.params.orderId, tenantId } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+    ]);
+    if (!order) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+
+    const rawItems = Array.isArray(order.items) ? [...(order.items as Array<Record<string, any>>)] : [];
+    const weightMap = new Map(parsed.items.map((w) => [w.index, w]));
+    const updatedItems = rawItems.map((it, idx) => {
+      const w = weightMap.get(idx);
+      if (!w) return it;
+      const unitPrice = Number(it.unitPrice ?? 0);
+      const nextSubtotal = Math.round(unitPrice * w.actualWeight * 100) / 100;
+      return {
+        ...it,
+        actualWeight: Math.round(w.actualWeight * 1000) / 1000,
+        subtotal: nextSubtotal,
+        ...(w.notes !== undefined ? { weighingNotes: w.notes || null } : {}),
+      };
+    });
+
+    const nextTotal = Math.round(
+      updatedItems.reduce((acc, it) => acc + Number(it.subtotal ?? 0), 0) * 100,
+    ) / 100;
+
+    const prevHistory = Array.isArray(order.auditHistory) ? (order.auditHistory as Array<Record<string, any>>) : [];
+    const nextHistory = [
+      ...prevHistory,
+      {
+        at: new Date().toISOString(),
+        action: 'WEIGHED',
+        actor: actor?.name ?? 'Depósito',
+        detail: `Pesos reales cargados (${parsed.items.length} ítem/s) · Total actualizado: $${Math.round(nextTotal).toLocaleString('es-AR')}`,
+      },
+    ];
+
+    const updatedOrder = await prisma.$transaction(async (tx) => {
+      const o = await tx.menuOrder.update({
+        where: { id: order.id },
+        data: {
+          items: updatedItems as any,
+          total: nextTotal,
+          weighingStatus: 'WEIGHED',
+          weighedAt: new Date(),
+          weighedByName: actor?.name ?? 'Depósito',
+          auditHistory: nextHistory as any,
+        },
+      });
+      await tx.deliveryRouteStop.updateMany({
+        where: { tenantId, routeId: req.params.id, orderId: order.id },
+        data: { amountToCollect: nextTotal },
+      });
+      return o;
+    });
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: order.id, actorId: userId });
+    res.json({ order: { ...updatedOrder, total: Number(updatedOrder.total) } });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Pesos inválidos' }); return; }
+    console.error('[PATCH /api/routes/:id/orders/:orderId/weigh]', err);
+    res.status(500).json({ error: 'No se pudieron guardar los pesos reales' });
+  }
+});
+
+// POST /api/routes/:id/confirm-load — Admin confirma los pesos y habilita Hoja de Ruta definitiva y proformas
+router.post('/:id/confirm-load', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    if (role !== 'ADMIN' && role !== 'FRANCHISE_ADMIN') {
+      res.status(403).json({ error: 'Solo administradores pueden confirmar la carga de la ruta' });
+      return;
+    }
+    const route = await prisma.deliveryRoute.findFirst({
+      where: { id: req.params.id, tenantId, deletedAt: null },
+      include: { stops: { select: { orderId: true } } },
+    });
+    if (!route) { res.status(404).json({ error: 'Ruta no encontrada' }); return; }
+
+    const stopOrderIds = route.stops.map((s) => s.orderId).filter((id): id is string => Boolean(id));
+    const [orders, actor] = await Promise.all([
+      prisma.menuOrder.findMany({
+        where: {
+          tenantId,
+          status: { not: 'CANCELLED' },
+          OR: [
+            { routeId: route.id },
+            ...(stopOrderIds.length > 0 ? [{ id: { in: stopOrderIds } }] : []),
+          ],
+        },
+      }),
+      prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+    ]);
+
+    const now = new Date();
+    const actorName = actor?.name ?? 'Administrador';
+    await prisma.$transaction(
+      orders.map((o) => {
+        const prevHistory = Array.isArray(o.auditHistory) ? (o.auditHistory as Array<Record<string, any>>) : [];
+        return prisma.menuOrder.update({
+          where: { id: o.id },
+          data: {
+            weighingStatus: 'CONFIRMED',
+            confirmedAt: now,
+            confirmedByName: actorName,
+            auditHistory: [
+              ...prevHistory,
+              {
+                at: now.toISOString(),
+                action: 'CONFIRMED',
+                actor: actorName,
+                detail: `Carga confirmada para salida en ruta "${route.name}"`,
+              },
+            ] as any,
+          },
+        });
+      }),
+    );
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: route.id, actorId: userId });
+    res.json({ ok: true, confirmedCount: orders.length });
+  } catch (err) {
+    console.error('[POST /api/routes/:id/confirm-load]', err);
+    res.status(500).json({ error: 'No se pudo confirmar la carga' });
   }
 });
 

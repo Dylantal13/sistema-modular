@@ -131,6 +131,17 @@ model Tenant {
   ticketPaperSize    String   @default("80mm")
   ticketFooterText   String?  @default("¡Gracias por tu compra!")
   ticketAutoSavePdf  Boolean  @default(false)
+  /// Cantidad de copias al imprimir ticket (1 = estándar, 2 = Original Cliente + Duplicado Comercio)
+  ticketCopies       Int      @default(1)
+  /// Medios de pago desactivados en POS y cobranzas (ej: ["CARD", "TRANSFER"])
+  disabledPaymentMethods String[] @default([])
+  /// Ubicaciones físicas configurables del local/depósito (ej: ["Secos", "Cámara", "Camión"])
+  storageLocations   String[] @default([])
+  /// Reglas opt-in de alerta de morosidad en Cuenta Corriente
+  creditAlertDays      Int?
+  creditAlertMaxAmount Decimal? @db.Decimal(12, 2)
+  /// Habilita operación offline simultánea en múltiples dispositivos con sync por deltas
+  multiOfflineEnabled  Boolean  @default(false)
   /// Hardware y operativa avanzada (100% opt-in desde Asistente Inicial o Configuración)
   cashDrawerEnabled        Boolean  @default(false)
   cashDrawerAutoOpen       Boolean  @default(true)
@@ -498,6 +509,14 @@ model Product {
   sellByWeight     Boolean  @default(false)
   unit             String   @default("u")
   scalePlu         String?
+  /// Modo dual: se pide por pieza/unidad y se cobra por peso real (ej: hormas/trozos de queso)
+  sellByPieceVariableWeight Boolean  @default(false)
+  /// Peso promedio estimado por pieza en kg (ej: 1.000)
+  estimatedPieceWeight      Decimal? @db.Decimal(10, 3)
+  /// Margen máximo superior en gramos para mostrar cota máxima en Tienda Online (ej: 300)
+  maxWeightMarginGrams      Int?
+  /// Ubicación física dentro del local/depósito (ej: "Secos", "Cámara", "Camión")
+  storageLocation           String?
   /// Unidad de exhibición del precio en Carta (ej: 100 + "g" cuando el precio base está cargado por "kg")
   priceDisplayQty  Decimal? @db.Decimal(10, 3)
   priceDisplayUnit String?
@@ -570,6 +589,11 @@ model Supplier {
   phone     String?
   address   String?
   notes     String?
+  /// Portal compartible en vivo para proveedor (link /proveedor/[token])
+  portalEnabled        Boolean @default(false)
+  portalToken          String? @unique
+  portalPinHash        String?
+  portalShowSoldColumn Boolean @default(true)
   isActive  Boolean   @default(true)
   deletedAt DateTime?
   createdAt DateTime  @default(now())
@@ -1592,6 +1616,17 @@ model MenuOrder {
   requiresSharedInventory Boolean @default(false)
   /// Detalle interno de ítems que requieren inventario compartido [{ productId, productName, missingQty, sourceTenantId, sourceTenantName, availableInSource }]
   sharedInventoryDetails  Json?
+  /// Ruta/zona asignada para logística, filtro por zona y Hoja de Carga
+  routeId         String?
+  routeName       String?
+  /// Estado de pesaje en depósito: NONE | PENDING | WEIGHED | CONFIRMED
+  weighingStatus  String    @default("NONE")
+  weighedAt       DateTime?
+  weighedByName   String?
+  confirmedAt     DateTime?
+  confirmedByName String?
+  /// Historial de eventos del pedido [{ at, action, actor, detail }]
+  auditHistory    Json?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

@@ -175,6 +175,10 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           sellByWeight: true,
           unit: true,
           scalePlu: true,
+          sellByPieceVariableWeight: true,
+          estimatedPieceWeight: true,
+          maxWeightMarginGrams: true,
+          storageLocation: true,
           priceDisplayQty: true,
           priceDisplayUnit: true,
           wholesalePrice: true,
@@ -1912,13 +1916,31 @@ router.get('/orders', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const routeId = typeof req.query.routeId === 'string' && req.query.routeId.trim() ? req.query.routeId.trim() : undefined;
+    const weighingStatus = typeof req.query.weighingStatus === 'string' && req.query.weighingStatus.trim() ? req.query.weighingStatus.trim() : undefined;
+    const fromRaw = typeof req.query.from === 'string' && req.query.from.trim() ? req.query.from.trim() : undefined;
+    const toRaw = typeof req.query.to === 'string' && req.query.to.trim() ? req.query.to.trim() : undefined;
+
     const where: any = { tenantId };
     if (status && status !== 'ALL') where.status = status;
+    if (routeId) where.routeId = routeId;
+    if (weighingStatus && weighingStatus !== 'ALL') where.weighingStatus = weighingStatus;
+    if (fromRaw || toRaw) {
+      where.createdAt = {};
+      if (fromRaw) {
+        const dFrom = new Date(fromRaw.length === 10 ? `${fromRaw}T00:00:00.000-03:00` : fromRaw);
+        if (!isNaN(dFrom.getTime())) where.createdAt.gte = dFrom;
+      }
+      if (toRaw) {
+        const dTo = new Date(toRaw.length === 10 ? `${toRaw}T23:59:59.999-03:00` : toRaw);
+        if (!isNaN(dTo.getTime())) where.createdAt.lte = dTo;
+      }
+    }
 
     const orders = await prisma.menuOrder.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      take: 100,
+      take: 250,
     });
     res.json(orders);
   } catch (err) {

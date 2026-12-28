@@ -19,6 +19,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 const PriceListsModal = dynamic(() => import('@/components/inventory/PriceListsModal'), { ssr: false });
+const RouteLogisticsModal = dynamic(() => import('@/components/routes/RouteLogisticsModal'), { ssr: false });
 
 interface RouteStop {
   id: string;
@@ -258,7 +259,7 @@ async function sendRouteBarNotification(route: DeliveryRoute, stop: RouteStop | 
 
 export default function RutasPage() {
   const router = useRouter();
-  const { subscription, tenant } = useAuth();
+  const { subscription, tenant, user } = useAuth();
   const { isInstalled, isIOS, promptInstall, setShowIosGuide } = usePwa();
 
   const [routes, setRoutes] = useState<DeliveryRoute[]>([]);
@@ -280,6 +281,7 @@ export default function RutasPage() {
   // Create route modal + PriceListsModal shortcut
   const [createOpen, setCreateOpen] = useState(false);
   const [priceListsModalOpen, setPriceListsModalOpen] = useState(false);
+  const [logisticsModalOpen, setLogisticsModalOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDate, setNewDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [newIsTemplate, setNewIsTemplate] = useState(false);
@@ -1523,6 +1525,16 @@ export default function RutasPage() {
                   >
                     {optimizing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Compass className="w-3.5 h-3.5" />}
                     Optimizar
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setLogisticsModalOpen(true)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold transition-colors"
+                    title="Hojas de carga, pesaje real en depósito, Hoja de Ruta y etiquetas de caja"
+                  >
+                    <Package className="w-3.5 h-3.5" />
+                    <span>Depósito / Hojas</span>
                   </button>
 
                   {fullMapsUrl && (
@@ -2832,6 +2844,20 @@ export default function RutasPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modal de Depósito: Hojas de Carga, Pesaje Real, Hoja de Ruta y Etiquetas */}
+      {logisticsModalOpen && selectedRoute && (
+        <RouteLogisticsModal
+          routeId={selectedRoute.id}
+          routeName={selectedRoute.name}
+          storeName={tenant?.name ?? 'Comercio'}
+          isAdmin={user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN'}
+          onClose={() => setLogisticsModalOpen(false)}
+          onUpdated={() => {
+            loadAll(true);
+          }}
+        />
       )}
 
       {/* Modal rápido para crear Listas de Precios sin salir de Rutas */}

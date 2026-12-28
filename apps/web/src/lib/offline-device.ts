@@ -116,12 +116,13 @@ export function clearOfflineEmergencyMode(): void {
 export function evaluateOfflinePermission(tenant?: {
   offlinePrimaryDeviceId?: string | null;
   offlinePrimaryDeviceName?: string | null;
+  multiOfflineEnabled?: boolean | null;
 } | null): OfflinePermissionState {
   const thisDeviceId = getLocalDeviceId();
   const primaryDeviceId = tenant?.offlinePrimaryDeviceId || null;
   const primaryDeviceName = tenant?.offlinePrimaryDeviceName || null;
 
-  if (!primaryDeviceId) {
+  if (tenant?.multiOfflineEnabled || !primaryDeviceId) {
     return {
       mode: 'unrestricted',
       canSellOffline: true,

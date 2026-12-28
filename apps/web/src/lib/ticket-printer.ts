@@ -54,6 +54,7 @@ export type TicketPaperSize = '58mm' | '80mm' | 'A4';
 export interface TicketPrintSettings {
   paperSize: TicketPaperSize;
   footerText: string;
+  copies?: 1 | 2;
   autoSavePdf: boolean;
   autoPrint: boolean;
   folderName: string | null;
@@ -98,6 +99,7 @@ const IDB_DIR_KEY = 'tickets_dir';
 const DEFAULT_SETTINGS: TicketPrintSettings = {
   paperSize: '80mm',
   footerText: '¡Gracias por tu compra!',
+  copies: 1,
   autoSavePdf: false,
   autoPrint: false,
   folderName: null,
@@ -207,6 +209,7 @@ export function getTicketSettings(): TicketPrintSettings {
     return {
       paperSize: parsed.paperSize === '58mm' || parsed.paperSize === 'A4' ? parsed.paperSize : '80mm',
       footerText: typeof parsed.footerText === 'string' ? parsed.footerText : DEFAULT_SETTINGS.footerText,
+      copies: parsed.copies === 2 ? 2 : 1,
       autoSavePdf: Boolean(parsed.autoSavePdf),
       autoPrint: Boolean(parsed.autoPrint),
       folderName: typeof parsed.folderName === 'string' ? parsed.folderName : null,
@@ -225,6 +228,7 @@ export function resolveTicketSettings(tenant?: {
   ticketPaperSize?: '58mm' | '80mm' | 'A4' | string | null;
   ticketFooterText?: string | null;
   ticketAutoSavePdf?: boolean | null;
+  ticketCopies?: number | null;
 } | null): TicketPrintSettings {
   const local = getTicketSettings();
   const dbPaper = tenant?.ticketPaperSize;
@@ -232,6 +236,7 @@ export function resolveTicketSettings(tenant?: {
     ...local,
     paperSize: dbPaper === '58mm' || dbPaper === 'A4' || dbPaper === '80mm' ? dbPaper : local.paperSize,
     footerText: tenant?.ticketFooterText !== undefined && tenant.ticketFooterText !== null ? tenant.ticketFooterText : local.footerText,
+    copies: tenant?.ticketCopies === 2 ? 2 : tenant?.ticketCopies === 1 ? 1 : local.copies,
     autoSavePdf: typeof tenant?.ticketAutoSavePdf === 'boolean' ? tenant.ticketAutoSavePdf : local.autoSavePdf,
   };
 }
@@ -1257,17 +1262,13 @@ export function openBrowserPrintTicket(ticket: PrintableTicketData, settings = g
        ${ticket.cancelReason ? `<div>Motivo: ${esc(ticket.cancelReason)}</div>` : ''}`
     : '';
 
-  win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Ticket #${esc(ticket.ticketNumber)}${ticket.isCancelled ? ' - CANCELADO' : ''}</title><style>
-    body{font-family:monospace;font-size:${fontSizeCss};width:${pageWidthCss};margin:0 auto;padding:8px;color:#000;}
-    h2{margin:0 0 4px;font-size:15px;text-align:center;}
-    .c{text-align:center;} .sep{border-top:1px dashed #000;margin:8px 0;}
-    table{width:100%;border-collapse:collapse;}
-    .tot{font-size:15px;font-weight:bold;}
-    .cancel-banner{border:3px solid #000;background:#000;color:#fff;font-size:22px;font-weight:900;text-align:center;letter-spacing:2px;padding:6px 4px;margin-bottom:10px;}
-    .reprint-banner{border:2px dashed #000;font-size:12px;font-weight:900;text-align:center;padding:4px;margin-bottom:8px;}
-    @media print{@page{margin:0;size:${pageSizeCss};}}
-  </style></head><body>
+  const copyLabels = settings.copies === 2 && !ticket.isCancelled
+    ? ['ORIGINAL — CLIENTE', 'DUPLICADO — COMERCIO']
+    : [null];
+
+  const buildTicketBody = (copyLabel: string | null) => `
     ${topBannerHtml}
+    ${copyLabel ? `<div class="copy-banner">${esc(copyLabel)}</div>` : ''}
     <h2>${esc(ticket.storeName)}</h2>
     ${ticket.storeAddress ? `<div class="c">${esc(ticket.storeAddress)}</div>` : ''}
     ${ticket.storePhone ? `<div class="c">Tel: ${esc(ticket.storePhone)}</div>` : ''}
@@ -1289,6 +1290,25 @@ export function openBrowserPrintTicket(ticket: PrintableTicketData, settings = g
       <div><strong>Nuevo saldo: ${ticket.loyaltySummary.newBalance} ${esc(ticket.loyaltySummary.pointsLabel || 'pts')}</strong></div>` : ''}
     <div class="sep"></div>
     <div class="c">${ticket.isCancelled ? '<strong>COMPROBANTE DE ANULACIÓN</strong>' : `<div style="font-size:10px;font-weight:bold;margin-bottom:4px;">DOCUMENTO NO VÁLIDO COMO FACTURA</div>${esc(settings.footerText || '¡Gracias por tu compra!')}`}</div>
+  `;
+
+  const allCopiesHtml = copyLabels
+    .map((lbl, idx) => `<div class="${idx < copyLabels.length - 1 ? 'ticket-copy-break' : ''}">${buildTicketBody(lbl)}</div>`)
+    .join('');
+
+  win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Ticket #${esc(ticket.ticketNumber)}${ticket.isCancelled ? ' - CANCELADO' : ''}</title><style>
+    body{font-family:monospace;font-size:${fontSizeCss};width:${pageWidthCss};margin:0 auto;padding:8px;color:#000;}
+    h2{margin:0 0 4px;font-size:15px;text-align:center;}
+    .c{text-align:center;} .sep{border-top:1px dashed #000;margin:8px 0;}
+    table{width:100%;border-collapse:collapse;}
+    .tot{font-size:15px;font-weight:bold;}
+    .cancel-banner{border:3px solid #000;background:#000;color:#fff;font-size:22px;font-weight:900;text-align:center;letter-spacing:2px;padding:6px 4px;margin-bottom:10px;}
+    .reprint-banner{border:2px dashed #000;font-size:12px;font-weight:900;text-align:center;padding:4px;margin-bottom:8px;}
+    .copy-banner{border:1px solid #000;font-size:10px;font-weight:900;text-align:center;padding:2px 4px;margin-bottom:6px;letter-spacing:0.5px;}
+    .ticket-copy-break{page-break-after:always;break-after:page;margin-bottom:16px;padding-bottom:12px;border-bottom:2px dotted #999;}
+    @media print{@page{margin:0;size:${pageSizeCss};}.ticket-copy-break{border-bottom:none;margin-bottom:0;padding-bottom:0;}}
+  </style></head><body>
+    ${allCopiesHtml}
     <script>window.onload=function(){window.print();setTimeout(function(){window.close();},400);};</script>
   </body></html>`);
   win.document.close();
