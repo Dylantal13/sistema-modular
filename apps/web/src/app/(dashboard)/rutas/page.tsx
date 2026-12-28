@@ -258,6 +258,7 @@ export default function RutasPage() {
   const [routes, setRoutes] = useState<DeliveryRoute[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusedStopId, setFocusedStopId] = useState<string | null>(null);
+  const [expandedStopId, setExpandedStopId] = useState<string | null>(null);
   const [mobileMapOpen, setMobileMapOpen] = useState(false);
   const [filterTab, setFilterTab] = useState<'active' | 'templates' | 'completed'>('active');
   const [loading, setLoading] = useState(true);
@@ -1501,14 +1502,19 @@ export default function RutasPage() {
                         const isFocused = focusedStop?.id === stop.id;
                         const addrOk = hasValidAddress(stop.address);
                         const isEditingAddr = editingAddrStopId === stop.id;
+                        const isStopExpanded = expandedStopId === stop.id || isEditingAddr;
                         const waUrl = buildWhatsAppStopUrl(stop, tenant?.name ?? 'Mi Comercio');
 
                         return (
-                          <div key={stop.id} className="relative pb-3">
+                          <div key={stop.id} className="relative pb-2.5 sm:pb-3">
                             {/* Pin numerado sobre la línea */}
                             <button
                               type="button"
-                              onClick={() => { setFocusedStopId(stop.id); if (addrOk) setMobileMapOpen(true); }}
+                              onClick={() => {
+                                setFocusedStopId(stop.id);
+                                setExpandedStopId((prev) => (prev === stop.id ? null : stop.id));
+                                if (addrOk) setMobileMapOpen(true);
+                              }}
                               className={`absolute -left-[36px] sm:-left-[40px] top-2.5 w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center tabular-nums border-2 transition-colors ${
                                 isDone
                                   ? 'bg-emerald-500 border-emerald-400 text-navy'
@@ -1521,8 +1527,11 @@ export default function RutasPage() {
                             </button>
 
                             <div
-                              onClick={() => setFocusedStopId(stop.id)}
-                              className={`rounded-xl p-3 border transition-colors cursor-pointer space-y-2 ${
+                              onClick={() => {
+                                setFocusedStopId(stop.id);
+                                setExpandedStopId((prev) => (prev === stop.id ? null : stop.id));
+                              }}
+                              className={`rounded-xl p-2.5 sm:p-3 border transition-colors cursor-pointer space-y-2 ${
                                 isFocused
                                   ? 'bg-white/[0.045] border-gold/45'
                                   : !addrOk
@@ -1532,10 +1541,11 @@ export default function RutasPage() {
                                       : 'bg-white/[0.02] border-ivory/10 hover:border-ivory/25'
                               }`}
                             >
+                              {/* Cabecera siempre visible (en móvil toca para desplegar/minimizar) */}
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <p className={`text-sm font-bold leading-snug ${isDone ? 'line-through text-ivory/50' : 'text-ivory'}`}>
+                                  <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                                    <p className={`text-[13px] sm:text-sm font-bold leading-snug ${isDone ? 'line-through text-ivory/50' : 'text-ivory'}`}>
                                       {stop.label}
                                     </p>
                                     {stop.orderId && (
@@ -1550,45 +1560,20 @@ export default function RutasPage() {
                                     )}
                                   </div>
 
-                                  {isEditingAddr ? (
-                                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5" onClick={(e) => e.stopPropagation()}>
-                                      <input
-                                        value={editingAddrValue}
-                                        onChange={(e) => setEditingAddrValue(e.target.value)}
-                                        onKeyDown={(e) => { if (e.key === 'Enter') handleSaveInlineAddress(stop); }}
-                                        placeholder="Ej: Av. Rivadavia 4500, CABA"
-                                        autoFocus
-                                        className="flex-1 min-w-[180px] px-2.5 py-1 bg-navy border border-gold/50 rounded-lg text-xs text-ivory outline-none"
-                                      />
-                                      <button
-                                        type="button"
-                                        disabled={savingAddr}
-                                        onClick={() => handleSaveInlineAddress(stop)}
-                                        className="px-2.5 py-1 rounded-lg bg-gold text-navy text-xs font-bold"
-                                      >
-                                        Guardar
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setEditingAddrStopId(null)}
-                                        className="px-2 py-1 rounded-lg bg-white/5 text-ivory/60 text-xs"
-                                      >
-                                        Cancelar
-                                      </button>
-                                    </div>
-                                  ) : (
+                                  {!isEditingAddr && (
                                     <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                                      <p className={`text-xs truncate ${addrOk ? 'text-ivory/60' : 'text-amber-300 font-semibold'}`}>
+                                      <p className={`text-xs truncate max-w-full ${addrOk ? 'text-ivory/60' : 'text-amber-300 font-semibold'}`}>
                                         {addrOk ? stop.address : 'Sin dirección cargada'}
                                       </p>
                                       <button
                                         type="button"
                                         onClick={(e) => {
                                           e.stopPropagation();
+                                          setExpandedStopId(stop.id);
                                           setEditingAddrStopId(stop.id);
                                           setEditingAddrValue(addrOk ? stop.address : '');
                                         }}
-                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                        className={`${isStopExpanded ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
                                           addrOk
                                             ? 'bg-white/5 text-ivory/45 hover:text-gold border-ivory/10'
                                             : 'bg-amber-500/20 text-amber-200 border-amber-500/45'
@@ -1599,13 +1584,15 @@ export default function RutasPage() {
                                       </button>
                                     </div>
                                   )}
-                                  {stop.notes && (
-                                    <p className="text-[11px] text-ivory/45 italic mt-0.5 truncate">“{stop.notes}”</p>
-                                  )}
                                 </div>
 
-                                {/* Orden / quitar */}
-                                <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                {/* Indicador desplegable en móvil */}
+                                <span className="sm:hidden p-1 text-ivory/45 shrink-0">
+                                  {isStopExpanded ? <ChevronUp className="w-4 h-4 text-gold" /> : <ChevronDown className="w-4 h-4" />}
+                                </span>
+
+                                {/* Orden / quitar en escritorio */}
+                                <div className="hidden sm:flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
                                   <button
                                     type="button"
                                     onClick={() => handleMoveStop(stop.id, -1)}
@@ -1635,8 +1622,71 @@ export default function RutasPage() {
                                 </div>
                               </div>
 
-                              {/* Acciones compactas responsivas */}
-                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2 border-t border-ivory/8" onClick={(e) => e.stopPropagation()}>
+                              {/* Cuerpo desplegable en móvil (siempre visible en sm+) */}
+                              <div className={isStopExpanded ? 'space-y-2' : 'hidden sm:block sm:space-y-2'} onClick={(e) => e.stopPropagation()}>
+                                {isEditingAddr && (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <input
+                                      value={editingAddrValue}
+                                      onChange={(e) => setEditingAddrValue(e.target.value)}
+                                      onKeyDown={(e) => { if (e.key === 'Enter') handleSaveInlineAddress(stop); }}
+                                      placeholder="Ej: Av. Rivadavia 4500, CABA"
+                                      autoFocus
+                                      className="flex-1 min-w-[180px] px-2.5 py-1 bg-navy border border-gold/50 rounded-lg text-xs text-ivory outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={savingAddr}
+                                      onClick={() => handleSaveInlineAddress(stop)}
+                                      className="px-2.5 py-1 rounded-lg bg-gold text-navy text-xs font-bold"
+                                    >
+                                      Guardar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingAddrStopId(null)}
+                                      className="px-2 py-1 rounded-lg bg-white/5 text-ivory/60 text-xs"
+                                    >
+                                      Cancelar
+                                    </button>
+                                  </div>
+                                )}
+
+                                {stop.notes && (
+                                  <p className="text-[11px] text-ivory/45 italic truncate">“{stop.notes}”</p>
+                                )}
+
+                                {/* Orden / quitar compacto en móvil */}
+                                <div className="flex sm:hidden items-center justify-between gap-2 pt-1 border-t border-ivory/8">
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMoveStop(stop.id, -1)}
+                                      disabled={idx === 0}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-ivory/65 text-[11px] disabled:opacity-25"
+                                    >
+                                      <ArrowUp className="w-3 h-3" /> Subir
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMoveStop(stop.id, 1)}
+                                      disabled={idx === selectedRoute.stops.length - 1}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-ivory/65 text-[11px] disabled:opacity-25"
+                                    >
+                                      <ArrowDown className="w-3 h-3" /> Bajar
+                                    </button>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteStop(stop.id)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-500/10 text-red-400 text-[11px] font-semibold"
+                                  >
+                                    <Trash2 className="w-3 h-3" /> Quitar
+                                  </button>
+                                </div>
+
+                                {/* Acciones compactas responsivas */}
+                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2 border-t border-ivory/8">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {addrOk && (
                                     <a
@@ -1695,6 +1745,7 @@ export default function RutasPage() {
                                     <Clock className="w-3 h-3" /> Reabrir
                                   </button>
                                 )}
+                                </div>
                               </div>
                             </div>
                           </div>

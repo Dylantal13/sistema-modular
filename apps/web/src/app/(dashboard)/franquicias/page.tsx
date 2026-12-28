@@ -1264,8 +1264,8 @@ export default function FranquiciasPage() {
 
             {activeTab === 'branches' && (
               <>
-                {/* Vista móvil en tarjetas (0 scroll horizontal) */}
-                <div className="md:hidden divide-y divide-ivory/10">
+                {/* Vista móvil / tablet en tarjetas (0 scroll horizontal) */}
+                <div className="xl:hidden divide-y divide-ivory/10">
                   {branches.map((b) => (
                     <div key={`mob-${b.id}`} className="p-3.5 space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
@@ -1347,8 +1347,8 @@ export default function FranquiciasPage() {
                   ))}
                 </div>
 
-                {/* Vista escritorio en tabla */}
-                <div className="hidden md:block overflow-x-auto">
+                {/* Vista escritorio en tabla (xl+) */}
+                <div className="hidden xl:block overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-ivory/10 text-ivory/45 text-left">

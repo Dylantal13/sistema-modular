@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `feat(rutas-collapsible-stops-tablet-xl-cards)` (21:23) — Paradas desplegables en móvil en Rutas y tarjetas responsivas hasta `xl` (tablets/laptops chicas) en Inventario y Franquicias
+- **Paradas desplegables en móvil (`rutas/page.tsx`):** en pantallas `< sm` las paradas de una ruta arrancan minimizadas mostrando solo nombre, monto/badge, dirección en 1 línea y flechita; al tocar una parada se despliegan sus acciones y controles (editar dirección, notas, subir/bajar/quitar, WhatsApp, Tomar pedido, Ir/Mapa y Completada). En `sm+` permanecen siempre visibles.
+- **Breakpoint `xl` para tablas anchas (`inventory/page.tsx`, `franquicias/page.tsx`):** en tablets y laptops chicas (`768px–1279px` con Sidebar abierto), las tablas de 6–7 columnas se reemplazaron por tarjetas compactas (en Inventario, grilla de 2 columnas en `sm–lg` y 1 columna en móvil), reservando la tabla completa para `xl+` (`1280px+`).
+- **Archivos:** `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/franquicias/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(inventory-mobile-compact-cards-store-arrows)` (21:09) — Tarjetas móviles compactas individuales y flechitas `<`/`>` en filtro de Tiendas en Inventario
 - **Flechitas `<` / `>` en filtro de Tiendas (`inventory/page.tsx`):** reemplazada la barra de scroll visible en la tira de tiendas por `no-scrollbar` + botones `<` / `>` automáticos (mismo patrón que la tira de categorías).
 - **Tarjetas móviles individuales y compactas (`inventory/page.tsx`):** cada producto pasa a renderizarse como tarjeta separada (`space-y-2`, borde propio) en 2 filas compactas (~50% menos altura), con foto + nombre/SKU/categoría y precio/stock en la fila 1, y origen/lotes/red + acciones en la fila 2.

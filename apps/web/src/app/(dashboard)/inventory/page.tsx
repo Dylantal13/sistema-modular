@@ -1679,16 +1679,16 @@ tr:nth-child(even) td{background:#fafafa}
         </div>
       )}
 
-      {/* Lista responsiva: Tarjetas individuales compactas en móvil (<md) + Tabla completa en escritorio (md+) */}
-      <div data-tour="inventory-table" className="md:bg-navy-light md:border md:border-gold/10 md:rounded-2xl md:overflow-hidden">
+      {/* Lista responsiva: Tarjetas individuales compactas (<xl: 1 col móvil, 2 cols tablet) + Tabla completa en escritorio (xl+) */}
+      <div data-tour="inventory-table" className="xl:bg-navy-light xl:border xl:border-gold/10 xl:rounded-2xl xl:overflow-hidden">
         {isLoading ? (
-          <div className="flex items-center justify-center py-16 bg-navy-light border border-gold/10 rounded-2xl md:border-0 md:rounded-none">
+          <div className="flex items-center justify-center py-16 bg-navy-light border border-gold/10 rounded-2xl xl:border-0 xl:rounded-none">
             <Loader2 className="w-6 h-6 text-gold animate-spin" />
           </div>
         ) : (
           <>
-          {/* Vista móvil: tarjetas individuales compactas con separación clara */}
-          <div className="md:hidden space-y-2">
+          {/* Vista móvil / tablet: tarjetas individuales compactas (1 col móvil, 2 cols en tablet/laptop chica) */}
+          <div className="xl:hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {(() => {
               const myTenantId = tenant?.id;
               const hasAnyExternal = products.some((item) => Boolean(item.tenantId && myTenantId && item.tenantId !== myTenantId));
@@ -1827,8 +1827,8 @@ tr:nth-child(even) td{background:#fafafa}
             })()}
           </div>
 
-          {/* Vista escritorio en tabla */}
-          <div className="hidden md:block overflow-x-auto">
+          {/* Vista escritorio en tabla (xl+) */}
+          <div className="hidden xl:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gold/10">
