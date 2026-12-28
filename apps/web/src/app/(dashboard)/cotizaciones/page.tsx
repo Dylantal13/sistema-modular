@@ -247,7 +247,7 @@ export default function PresupuestosPage() {
     try {
       const [qRes, pRes, cRes] = await Promise.all([
         api.get<Quote[]>('/quotes'),
-        api.get<ProductOption[]>('/products'),
+        api.get<ProductOption[]>('/products?lite=true'),
         api.get<{ clients?: ClientOption[] }>('/clients?limit=50').catch(() => ({ data: { clients: [] } })),
       ]);
       setQuotes(Array.isArray(qRes.data) ? qRes.data : []);

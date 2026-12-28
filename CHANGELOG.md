@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `perf(api-db-web-lite-products-fefo-index-expiry-ocr-debounce)` (11:43) — Optimización integral de rendimiento (índice FEFO, `/products?lite=true`, OCR sin Base64, cron sin N+1 y debounce de borradores)
+- **Índice compuesto FEFO/FIFO (`schema.prisma`, `20261228114500_purchase_item_fefo_index`):** agregado índice idempotente `purchase_items(productId, isDepleted, expiryDate)` para acelerar el descuento automático FEFO en ventas POS y el desglose de lotes en Inventario.
+- **Payloads livianos en API (`products.routes.ts`, `ocr.routes.ts`, `rutas/page.tsx`, `cotizaciones/page.tsx`):** agregado `GET /api/products?lite=true` (omite `imageUrl` Base64, descripción, modificadores y lotes; usado ahora por Rutas/Preventa y Presupuestos para reducir ~80–95% el payload) y excluido `imageBase64`/`rawOcrText` del listado `GET /api/ocr/history`.
+- **Cron de vencimientos sin N+1 (`expiry-cron.ts`):** reemplazadas las 4 ventanas solapadas + N+1 `findFirst`/`create` por 3 queries agrupadas (`findMany` 60d + existentes + `createMany`), filtrando únicamente comercios con `hasExpiry: true`.
+- **Frontend más fluido (`pos/page.tsx`, `rutas/page.tsx`):** debounce de `250 ms` + flush inmediato en `beforeunload` para los borradores en `localStorage`, memoización de `filteredPresaleProducts` y conteo en 1 pasada de pestañas de Rutas.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261228114500_purchase_item_fefo_index/migration.sql`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/ocr.routes.ts`, `apps/api/src/services/expiry-cron.ts`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/app/(dashboard)/cotizaciones/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(product-list-margin-pct-persistent-pos-route-drafts)` (11:25) — Porcentaje puntual por producto/lista (`ProductPrice.marginPct`), borradores persistentes en POS y Preventa (Rutas) y responsividad móvil de paradas
 - **Porcentaje puntual por producto por lista (`schema.prisma`, `20261228113000_product_price_margin_pct`, `products.routes.ts`, `sales.routes.ts`, `menu.routes.ts`, `ProductFormModal.tsx`, `inventory/page.tsx`, `pos/page.tsx`, `rutas/page.tsx`):**
   - Agregada columna idempotente `product_prices.marginPct` (`DECIMAL(6,2)`).

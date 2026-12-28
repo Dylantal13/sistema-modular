@@ -632,37 +632,47 @@ export default function POSPage() {
       !sendOrderToDispatch &&
       !arcaName.trim() &&
       !arcaDoc.trim();
-    try {
-      if (isEmpty) {
-        window.localStorage.removeItem(posDraftKey);
-      } else {
-        window.localStorage.setItem(
-          posDraftKey,
-          JSON.stringify({
-            cart,
-            selectedClient,
-            selectedRewardId,
-            selectedPriceListId,
-            discount,
-            paymentMethod,
-            notes,
-            cashReceived,
-            appliedPromoIds,
-            appliedVoucher,
-            autoInvoiceArca,
-            arcaType,
-            arcaName,
-            arcaDoc,
-            sendOrderToDispatch,
-            dispatchType,
-            dispatchAddress,
-            dispatchFee,
-            selectedTableId,
-            updatedAt: Date.now(),
-          }),
-        );
-      }
-    } catch { /* ignore quota */ }
+
+    const flushDraft = () => {
+      try {
+        if (isEmpty) {
+          window.localStorage.removeItem(posDraftKey);
+        } else {
+          window.localStorage.setItem(
+            posDraftKey,
+            JSON.stringify({
+              cart,
+              selectedClient,
+              selectedRewardId,
+              selectedPriceListId,
+              discount,
+              paymentMethod,
+              notes,
+              cashReceived,
+              appliedPromoIds,
+              appliedVoucher,
+              autoInvoiceArca,
+              arcaType,
+              arcaName,
+              arcaDoc,
+              sendOrderToDispatch,
+              dispatchType,
+              dispatchAddress,
+              dispatchFee,
+              selectedTableId,
+              updatedAt: Date.now(),
+            }),
+          );
+        }
+      } catch { /* ignore quota */ }
+    };
+
+    const timer = window.setTimeout(flushDraft, 250);
+    window.addEventListener('beforeunload', flushDraft);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('beforeunload', flushDraft);
+    };
   }, [
     posDraftKey,
     cart,

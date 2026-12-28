@@ -1,62 +1,63 @@
 import { prisma } from '../lib/prisma';
 
-const EXPIRY_WINDOWS = [7, 15, 30, 60];
+export const EXPIRY_WINDOWS = [7, 15, 30, 60];
+const MAX_EXPIRY_WINDOW_DAYS = 60;
 
 export async function generateExpiryAlerts(tenantId: string): Promise<{
   generated: number;
   resolved: number;
 }> {
-  const sub = await prisma.subscription.findUnique({ where: { tenantId } });
+  const sub = await prisma.subscription.findUnique({ where: { tenantId }, select: { hasExpiry: true } });
   if (!sub?.hasExpiry) return { generated: 0, resolved: 0 };
 
   const today = new Date();
+  const maxDate = new Date(today);
+  maxDate.setDate(maxDate.getDate() + MAX_EXPIRY_WINDOW_DAYS);
+
+  // 1 sola query para la ventana completa de 60 días (en vez de 4 ventanas solapadas + N+1)
+  const batches = await prisma.purchaseItem.findMany({
+    where: {
+      purchase: { tenantId, deletedAt: null },
+      expiryDate: { not: null, lte: maxDate, gte: today },
+      remainingQuantity: { gt: 0 },
+      isDepleted: false,
+    },
+    select: {
+      id: true,
+      productId: true,
+      expiryDate: true,
+    },
+  });
+
   let generated = 0;
-
-  for (const days of EXPIRY_WINDOWS) {
-    const maxDate = new Date(today);
-    maxDate.setDate(maxDate.getDate() + days);
-
-    const batches = await prisma.purchaseItem.findMany({
+  if (batches.length > 0) {
+    const batchIds = batches.map((b) => b.id);
+    const existingAlerts = await prisma.expiryAlert.findMany({
       where: {
-        purchase: { tenantId, deletedAt: null },
-        expiryDate: { not: null, lte: maxDate, gte: today },
-        remainingQuantity: { gt: 0 },
-        isDepleted: false,
+        tenantId,
+        status: 'active',
+        batchId: { in: batchIds },
       },
-      select: {
-        id: true,
-        productId: true,
-        expiryDate: true,
-        remainingQuantity: true,
-        purchase: { select: { tenantId: true } },
-      },
+      select: { batchId: true },
     });
+    const existingBatchSet = new Set(existingAlerts.map((a) => a.batchId));
 
-    for (const batch of batches) {
-      if (!batch.expiryDate) continue;
+    const toCreate = batches
+      .filter((b) => b.expiryDate && !existingBatchSet.has(b.id))
+      .map((b) => ({
+        tenantId,
+        productId: b.productId,
+        batchId: b.id,
+        expiryDate: b.expiryDate!,
+        status: 'active' as const,
+      }));
 
-      const existing = await prisma.expiryAlert.findFirst({
-        where: {
-          tenantId,
-          productId: batch.productId,
-          batchId: batch.id,
-          expiryDate: batch.expiryDate,
-          status: 'active',
-        },
+    if (toCreate.length > 0) {
+      const created = await prisma.expiryAlert.createMany({
+        data: toCreate,
+        skipDuplicates: true,
       });
-
-      if (!existing) {
-        await prisma.expiryAlert.create({
-          data: {
-            tenantId: batch.purchase.tenantId,
-            productId: batch.productId,
-            batchId: batch.id,
-            expiryDate: batch.expiryDate,
-            status: 'active',
-          },
-        });
-        generated++;
-      }
+      generated = created.count;
     }
   }
 
@@ -76,7 +77,7 @@ export async function runExpiryCheck(): Promise<void> {
   console.log('[ExpiryCron] Iniciando chequeo de vencimientos...');
   try {
     const tenants = await prisma.tenant.findMany({
-      where: { isActive: true },
+      where: { isActive: true, subscription: { hasExpiry: true } },
       select: { id: true },
     });
 
@@ -89,10 +90,10 @@ export async function runExpiryCheck(): Promise<void> {
       totalResolved += result.resolved;
     }
 
-    console.log(`[ExpiryCron] Chequeo completado: ${totalGenerated} alertas nuevas, ${totalResolved} resueltas`);
+    if (totalGenerated > 0 || totalResolved > 0) {
+      console.log(`[ExpiryCron] ${totalGenerated} alertas generadas, ${totalResolved} resueltas (${tenants.length} tenants).`);
+    }
   } catch (err) {
     console.error('[ExpiryCron] Error:', err);
   }
 }
-
-export { EXPIRY_WINDOWS };

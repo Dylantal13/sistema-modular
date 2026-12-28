@@ -378,6 +378,32 @@ router.get('/', async (req: Request, res: Response) => {
       }));
     };
 
+    if (req.query.lite === 'true') {
+      // Modo liviano para selectores (Rutas/Preventa, Presupuestos): omite imageUrl Base64, descripción y lotes
+      const liteProducts = await prisma.product.findMany({
+        where,
+        orderBy: { [orderBy]: 'asc' },
+        take: limit ? Math.min(limit, 1500) : 1500,
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          barcode: true,
+          price: true,
+          costPrice: true,
+          unit: true,
+          stock: true,
+          isService: true,
+          isInternalSupply: true,
+          tenantId: true,
+          tenant: { select: { id: true, name: true, branchCode: true, isHeadquarters: true } },
+          priceEntries: { select: { priceListId: true, price: true, marginPct: true } },
+        },
+      });
+      res.json(liteProducts);
+      return;
+    }
+
     if (!limit) {
       // Legacy: return array (backward compatible for dashboard preview)
       const products = await prisma.product.findMany({ where, include: productInclude, orderBy: { [orderBy]: 'asc' } });

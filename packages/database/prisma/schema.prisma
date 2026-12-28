@@ -735,6 +735,7 @@ model PurchaseItem {
 
   @@index([purchaseId])
   @@index([productId])
+  @@index([productId, isDepleted, expiryDate])
   @@map("purchase_items")
 }
 

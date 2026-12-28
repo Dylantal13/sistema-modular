@@ -180,7 +180,16 @@ router.get('/history', async (req: Request, res: Response) => {
 
     const invoices = await prisma.scannedInvoice.findMany({
       where: { tenantId },
-      include: {
+      select: {
+        id: true,
+        tenantId: true,
+        supplierId: true,
+        purchaseId: true,
+        status: true,
+        parsedData: true,
+        errorMessage: true,
+        createdAt: true,
+        updatedAt: true,
         supplier: { select: { name: true } },
         purchase: { select: { id: true, total: true } },
       },

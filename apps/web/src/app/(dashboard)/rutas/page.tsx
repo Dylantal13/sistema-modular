@@ -386,7 +386,7 @@ export default function RutasPage() {
         api.get<PriceListOpt[]>('/price-lists').catch(() => ({ data: [] })),
         api.get<{ clients?: ClientOpt[] }>('/clients?limit=100').catch(() => ({ data: { clients: [] } })),
         api.get<PendingOrder[]>('/routes/pending-orders').catch(() => ({ data: [] })),
-        api.get<ProductOpt[]>('/products').catch(() => ({ data: [] })),
+        api.get<ProductOpt[]>('/products?lite=true').catch(() => ({ data: [] })),
       ]);
       const list = Array.isArray(rRes.data) ? rRes.data : [];
       setRoutes(list);
@@ -968,25 +968,47 @@ export default function RutasPage() {
     }
   };
 
-  // Auto-guardar borrador en localStorage ante cualquier cambio dentro del modal de Preventa
+  // Auto-guardar borrador en localStorage con debounce (250ms) para no frenar el tipeo
   useEffect(() => {
     if (!presaleStop) return;
-    if (presaleCart.length === 0 && presaleNotes.trim() === '') {
-      clearStopDraft(presaleStop.id);
-      return;
-    }
-    const next = {
-      ...presaleDrafts,
-      [presaleStop.id]: {
-        cart: presaleCart,
-        priceListId: presalePriceListId,
-        notes: presaleNotes,
-        updatedAt: Date.now(),
-      },
-    };
-    persistPresaleDrafts(next);
+    const stopId = presaleStop.id;
+    const timer = window.setTimeout(() => {
+      if (presaleCart.length === 0 && presaleNotes.trim() === '') {
+        clearStopDraft(stopId);
+        return;
+      }
+      persistPresaleDrafts({
+        ...presaleDrafts,
+        [stopId]: {
+          cart: presaleCart,
+          priceListId: presalePriceListId,
+          notes: presaleNotes,
+          updatedAt: Date.now(),
+        },
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presaleStop?.id, presaleCart, presalePriceListId, presaleNotes]);
+
+  const filteredPresaleProducts = useMemo(() => {
+    const q = presaleQuery.trim().toLowerCase();
+    return products
+      .filter((p) => !q || p.name.toLowerCase().includes(q) || (p.sku ?? '').toLowerCase().includes(q))
+      .slice(0, 40);
+  }, [products, presaleQuery]);
+
+  const routeTabCounts = useMemo(() => {
+    let active = 0;
+    let templates = 0;
+    let completed = 0;
+    for (const r of routes) {
+      if (r.isTemplate) templates++;
+      else if (r.status === 'COMPLETED' || r.status === 'CANCELLED') completed++;
+      else active++;
+    }
+    return { active, templates, completed };
+  }, [routes]);
 
   const activePresaleList = useMemo(
     () => priceLists.find((p) => p.id === presalePriceListId) ?? null,
@@ -1200,9 +1222,9 @@ export default function RutasPage() {
       {/* Pestañas superiores a ancho completo */}
       <div className="grid grid-cols-3 sm:inline-flex items-center gap-2 w-full sm:w-auto">
         {([
-          { id: 'active' as const,    label: `Activas (${routes.filter((r) => !r.isTemplate && r.status !== 'COMPLETED' && r.status !== 'CANCELLED').length})` },
-          { id: 'templates' as const, label: `Plantillas (${routes.filter((r) => r.isTemplate).length})` },
-          { id: 'completed' as const, label: `Historial (${routes.filter((r) => !r.isTemplate && (r.status === 'COMPLETED' || r.status === 'CANCELLED')).length})` },
+          { id: 'active' as const,    label: `Activas (${routeTabCounts.active})` },
+          { id: 'templates' as const, label: `Plantillas (${routeTabCounts.templates})` },
+          { id: 'completed' as const, label: `Historial (${routeTabCounts.completed})` },
         ]).map((t) => (
           <button
             key={t.id}
@@ -2536,21 +2558,13 @@ export default function RutasPage() {
                 </div>
 
                 <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1.5">
-                  {(() => {
-                    const q = presaleQuery.trim().toLowerCase();
-                    const filtered = products
-                      .filter((p) => !q || p.name.toLowerCase().includes(q) || (p.sku ?? '').toLowerCase().includes(q))
-                      .slice(0, 40);
-                    if (filtered.length === 0) {
-                      return (
-                        <div className="py-10 text-center text-xs text-ivory/40">
-                          No se encontraron productos para “{presaleQuery}”.
-                        </div>
-                      );
-                    }
-                    return (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        {filtered.map((p) => {
+                  {filteredPresaleProducts.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-ivory/40">
+                      No se encontraron productos para “{presaleQuery}”.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {filteredPresaleProducts.map((p) => {
                           const unitPrice = computePresalePrice(p);
                           const inCart = presaleCart.find((i) => i.productId === p.id);
                           const isExternal = Boolean(p.tenantId && tenant?.id && p.tenantId !== tenant.id);
@@ -2598,8 +2612,7 @@ export default function RutasPage() {
                           );
                         })}
                       </div>
-                    );
-                  })()}
+                  )}
                 </div>
               </div>
 
