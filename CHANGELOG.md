@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `fix(middleware-allow-backend-api)` (12:35) — Excluir `/backend-api/*` de `middleware.ts` para destrabar login, demos y endpoints públicos same-origin
+- **Causa raíz (`apps/web/src/middleware.ts`):** `/backend-api` no figuraba en `ALWAYS_ALLOWED` ni en la exclusión de `config.matcher`, por lo que Next.js redirigía `POST /backend-api/auth/demo-login` y `POST /backend-api/auth/login` hacia `/login` antes de llegar al proxy de la API.
+- **Fix aplicado:** agregado `'/backend-api'` a `ALWAYS_ALLOWED` y excluido `backend-api/` en `config.matcher`.
+- **Archivos:** `apps/web/src/middleware.ts`, `CHANGELOG.md`.
+
 ### `fix(sw-bypass-api-no-response)` (12:27) — Evitar que el Service Worker intercepte APIs/orígenes externos y eliminar errores `FetchEvent` / `no-response`
 - **Service Worker (`apps/web/src/sw.ts`):** envuelto `defaultCache` en `safeDefaultCache` para retornar `false` en cualquier request de distinto origen (`url.origin !== self.location.origin`), `/api/` o `/backend-api/`. Así las llamadas a la API pasan directo al navegador sin que Serwist `NetworkOnly` dispare `The FetchEvent ... resulted in a network error response` ni `Uncaught (in promise) no-response` cuando la red o un deploy devuelve error.
 - **Archivos:** `apps/web/src/sw.ts`, `CHANGELOG.md`.
