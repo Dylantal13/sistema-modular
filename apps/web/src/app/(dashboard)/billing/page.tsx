@@ -204,7 +204,8 @@ function printArcaDoc(
 <title>Factura ${letter} ${numFmt}</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#000;background:#fff;padding:24px;max-width:210mm;margin:0 auto}
+body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#000;background:#fff;padding:16px;width:100%;max-width:210mm;margin:0 auto}
+@media print{@page{size:A4 portrait;margin:8mm;}body{padding:0;max-width:100%;width:100%;}}
 .outer{border:1px solid #000}
 .hdr{display:grid;grid-template-columns:1fr 96px 1fr;border-bottom:1px solid #000}
 .hl{padding:12px 14px;border-right:1px solid #000}

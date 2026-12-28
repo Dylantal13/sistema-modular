@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `fix(print-responsive-paper-size)` (19:35) — Adaptar impresión de Tickets y Facturas ARCA al 100% del ancho de la hoja real (58mm, 80mm y A4)
+- **CSS `@media print` adaptable (`ticket-printer.ts`, `billing/page.tsx`):** reemplazado el `width: 72mm` fijo que dejaba el comprobante angosto sobre hojas A4 o desalineado en térmicas; ahora usa `box-sizing: border-box` y `width: 100%; max-width: 100%` en `@media print` con `@page` adaptado a 58mm, 80mm o A4.
+- **Archivos:** `apps/web/src/lib/ticket-printer.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(ux-settings-6-cards-arca-1click-proforma-supplier-filters)` (19:22) — Reordenar Configuración en 6 tarjetas, ARCA real + generador `.key`/`.csr` 1-clic + guardado parcial, Proformas desde POS/Inventario, Pedidos desde Clientes + alerta sin ruta, Unidad dual pieza/kg y filtro por proveedor
 - **Configuración simplificada a 6 tarjetas (`settings/page.tsx`, `offline-device.ts`):** eliminadas *Rubro*, *Dispositivos vinculados* y los switches de teclado táctil y multi-offline (ahora todos los dispositivos operan offline por defecto). **Operación y Cobros** organiza sus opciones en **4 pestañas limpias** con ninguna seleccionada al entrar (*Operativa*, *Depósito y Morosidad*, *Medios de Pago y Billeteras*, *Precios y Cuotas*). *Mi Comercio y Apariencia* agrupa Colores y Horarios opcionales en acordeones.
 - **Facturación ARCA completa + Contabilidad por archivo (`billing.routes.ts`, `afip-config.routes.ts`, `billing/page.tsx`, `AccountantPackModal.tsx`, `ArcaSetupTutorial.tsx`):**

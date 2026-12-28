@@ -1297,7 +1297,9 @@ export function openBrowserPrintTicket(ticket: PrintableTicketData, settings = g
     .join('');
 
   win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Ticket #${esc(ticket.ticketNumber)}${ticket.isCancelled ? ' - CANCELADO' : ''}</title><style>
-    body{font-family:monospace;font-size:${fontSizeCss};width:${pageWidthCss};margin:0 auto;padding:8px;color:#000;}
+    *{box-sizing:border-box;}
+    html,body{margin:0;padding:0;background:#fff;color:#000;}
+    body{font-family:monospace;font-size:${fontSizeCss};width:100%;max-width:${pageWidthCss};margin:0 auto;padding:${settings.paperSize === 'A4' ? '12mm' : '3mm'};}
     h2{margin:0 0 4px;font-size:15px;text-align:center;}
     .c{text-align:center;} .sep{border-top:1px dashed #000;margin:8px 0;}
     table{width:100%;border-collapse:collapse;}
@@ -1306,7 +1308,11 @@ export function openBrowserPrintTicket(ticket: PrintableTicketData, settings = g
     .reprint-banner{border:2px dashed #000;font-size:12px;font-weight:900;text-align:center;padding:4px;margin-bottom:8px;}
     .copy-banner{border:1px solid #000;font-size:10px;font-weight:900;text-align:center;padding:2px 4px;margin-bottom:6px;letter-spacing:0.5px;}
     .ticket-copy-break{page-break-after:always;break-after:page;margin-bottom:16px;padding-bottom:12px;border-bottom:2px dotted #999;}
-    @media print{@page{margin:0;size:${pageSizeCss};}.ticket-copy-break{border-bottom:none;margin-bottom:0;padding-bottom:0;}}
+    @media print{
+      @page{margin:${settings.paperSize === 'A4' ? '10mm' : '0'};size:${pageSizeCss};}
+      body{width:100%;max-width:100%;margin:0;padding:${settings.paperSize === 'A4' ? '0' : '2mm'};}
+      .ticket-copy-break{border-bottom:none;margin-bottom:0;padding-bottom:0;}
+    }
   </style></head><body>
     ${allCopiesHtml}
     <script>window.onload=function(){window.print();setTimeout(function(){window.close();},400);};</script>
@@ -1595,12 +1601,17 @@ export function openBrowserPrintInvoice(inv: PrintableInvoiceData, settings = ge
     .join('');
 
   win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>${esc(meta.title)} ${esc(inv.docNumber)}</title><style>
-    body{font-family:monospace;font-size:${fontSizeCss};width:${pageWidthCss};margin:0 auto;padding:8px;color:#000;}
+    *{box-sizing:border-box;}
+    html,body{margin:0;padding:0;background:#fff;color:#000;}
+    body{font-family:monospace;font-size:${fontSizeCss};width:100%;max-width:${pageWidthCss};margin:0 auto;padding:${settings.paperSize === 'A4' ? '12mm' : '3mm'};}
     .c{text-align:center;} .sep{border-top:1px dashed #000;margin:8px 0;}
     .letter-box{display:inline-block;border:2px solid #000;font-size:22px;font-weight:900;padding:2px 10px;margin-bottom:4px;}
     table{width:100%;border-collapse:collapse;}
     .tot{font-size:15px;font-weight:bold;}
-    @media print{@page{margin:0;size:${pageSizeCss};}}
+    @media print{
+      @page{margin:${settings.paperSize === 'A4' ? '10mm' : '0'};size:${pageSizeCss};}
+      body{width:100%;max-width:100%;margin:0;padding:${settings.paperSize === 'A4' ? '0' : '2mm'};}
+    }
   </style></head><body>
     <div class="c">
       <div class="letter-box">${esc(meta.letter)}</div>
