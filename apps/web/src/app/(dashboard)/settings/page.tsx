@@ -32,6 +32,7 @@ import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
 import LinkedDevicesCard from '@/components/settings/LinkedDevicesCard';
 import HardwareOperationsCard from '@/components/settings/HardwareOperationsCard';
 import LoyaltySettingsCard from '@/components/settings/LoyaltySettingsCard';
+import ArcaSetupTutorial from '@/components/settings/ArcaSetupTutorial';
 import BusinessSetupWizard, { type StepId as WizardStepId } from '@/components/onboarding/BusinessSetupWizard';
 import { resolveTicketSettings } from '@/lib/ticket-printer';
 import {
@@ -2384,6 +2385,9 @@ export default function SettingsPage() {
                 </div>
               )}
 
+              {/* Tutorial paso a paso para obtener credenciales ARCA */}
+              <ArcaSetupTutorial cuit={afipForm.cuit || afipConfig?.cuit} storeName={tenant?.name} />
+
               {/* Form */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2 sm:col-span-1">
@@ -2406,7 +2410,25 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-xs text-ivory/50 mb-1">Certificado X.509 (PEM) <span className="text-red-400">*</span></label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs text-ivory/50">Certificado X.509 (PEM) <span className="text-red-400">*</span></label>
+                    <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-gold cursor-pointer transition-colors">
+                      <Upload className="w-3 h-3" /> Subir archivo .crt / .pem
+                      <input
+                        type="file"
+                        accept=".crt,.pem,.cer,.txt"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          const text = (await file.text()).trim();
+                          setAfipForm((f) => ({ ...f, certContent: text }));
+                          toast.success(`Certificado "${file.name}" cargado`);
+                        }}
+                      />
+                    </label>
+                  </div>
                   <textarea
                     value={afipForm.certContent}
                     onChange={(e) => setAfipForm((f) => ({ ...f, certContent: e.target.value }))}
@@ -2416,7 +2438,25 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-xs text-ivory/50 mb-1">Clave privada (PEM) <span className="text-red-400">*</span></label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs text-ivory/50">Clave privada (PEM) <span className="text-red-400">*</span></label>
+                    <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-gold cursor-pointer transition-colors">
+                      <Upload className="w-3 h-3" /> Subir archivo .key / .pem
+                      <input
+                        type="file"
+                        accept=".key,.pem,.txt"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          const text = (await file.text()).trim();
+                          setAfipForm((f) => ({ ...f, keyContent: text }));
+                          toast.success(`Clave privada "${file.name}" cargada`);
+                        }}
+                      />
+                    </label>
+                  </div>
                   <textarea
                     value={afipForm.keyContent}
                     onChange={(e) => setAfipForm((f) => ({ ...f, keyContent: e.target.value }))}

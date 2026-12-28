@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `feat(arca-setup-tutorial-file-upload)` (22:22) — Tutorial paso a paso para configurar ARCA (ex AFIP) y carga directa de archivos `.crt` / `.key`
+- **Guía desplegable paso a paso (`ArcaSetupTutorial.tsx`):** agregado tutorial integrado en *Configuración → Facturación ARCA* con los 5 pasos para operar en producción (alta de Punto de Venta Web Services, comandos OpenSSL copiables precargados con el CUIT/nombre del comercio, descarga del Certificado X.509 `.crt`, autorización obligatoria de `wsfe` en Administrador de Relaciones y prueba de conexión).
+- **Carga directa de archivos PEM (`settings/page.tsx`):** agregados botones *Subir archivo `.crt` / `.pem`* y *Subir archivo `.key` / `.pem`* para leer y cargar automáticamente el contenido de los archivos sin abrirlos manualmente.
+- **Archivos:** `apps/web/src/components/settings/ArcaSetupTutorial.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(inventory-mobile-header-buttons-dropdown)` (21:40) — Limpieza del header de Inventario en móvil (sin botón recargar, grilla simétrica y dropdown `Herramientas` alineado)
 - **Header de Inventario (`inventory/page.tsx`):** eliminado el botón de recargar (`RefreshCw`), reordenados los botones en móvil (`Herramientas` + `Importar / Exportar` en 2 columnas parejas y `+ Nuevo producto` a ancho completo) y corregida la alineación del menú desplegable de `Herramientas` (`left-0 sm:left-auto sm:right-0`) para que no se pegue ni se corte contra el borde izquierdo en teléfonos.
 - **Archivos:** `apps/web/src/app/(dashboard)/inventory/page.tsx`, `CHANGELOG.md`.
