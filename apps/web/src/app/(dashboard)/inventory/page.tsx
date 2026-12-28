@@ -193,12 +193,22 @@ export default function InventoryPage() {
   const catScrollRef = useRef<HTMLDivElement>(null);
   const [catCanScrollLeft, setCatCanScrollLeft] = useState(false);
   const [catCanScrollRight, setCatCanScrollRight] = useState(false);
+  const storeScrollRef = useRef<HTMLDivElement>(null);
+  const [storeCanScrollLeft, setStoreCanScrollLeft] = useState(false);
+  const [storeCanScrollRight, setStoreCanScrollRight] = useState(false);
 
   const updateCatScrollArrows = useCallback(() => {
     const el = catScrollRef.current;
     if (!el) return;
     setCatCanScrollLeft(el.scrollLeft > 4);
     setCatCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  const updateStoreScrollArrows = useCallback(() => {
+    const el = storeScrollRef.current;
+    if (!el) return;
+    setStoreCanScrollLeft(el.scrollLeft > 4);
+    setStoreCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
   }, []);
 
   useEffect(() => {
@@ -231,6 +241,21 @@ export default function InventoryPage() {
     const el = catScrollRef.current;
     if (!el) return;
     el.scrollBy({ left: dir * 240, behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    updateStoreScrollArrows();
+    const el = storeScrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(updateStoreScrollArrows);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [products.length, updateStoreScrollArrows]);
+
+  const scrollStores = (dir: -1 | 1) => {
+    const el = storeScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * 220, behavior: 'smooth' });
   };
   const [priceLists, setPriceLists] = useState<PriceListItem[]>([]);
   const [suppliers,  setSuppliers]  = useState<SupplierOption[]>([]);
@@ -1536,46 +1561,72 @@ tr:nth-child(even) td{background:#fafafa}
         if (externalStores.length === 0 && originFilter === 'ALL') return null;
 
         return (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
-            <span className="text-[11px] font-semibold text-ivory/45 mr-1 inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+          <div className="relative flex items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-ivory/45 inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
               <Building2 className="w-3.5 h-3.5 text-sky-400" /> Tienda:
             </span>
-            <button
-              type="button"
-              onClick={() => setOriginFilter('ALL')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors shrink-0 whitespace-nowrap ${
-                originFilter === 'ALL'
-                  ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
-                  : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
-              }`}
-            >
-              Todos ({products.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setOriginFilter('LOCAL')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors shrink-0 whitespace-nowrap ${
-                originFilter === 'LOCAL'
-                  ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
-                  : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
-              }`}
-            >
-              Propios ({ownCount})
-            </button>
-            {externalStores.map((st) => (
+            {storeCanScrollLeft && (
               <button
-                key={st.id}
                 type="button"
-                onClick={() => setOriginFilter(st.id)}
+                onClick={() => scrollStores(-1)}
+                aria-label="Ver tiendas anteriores"
+                className="shrink-0 w-7 h-7 rounded-lg bg-navy-light hover:bg-white/10 border border-ivory/15 text-ivory/75 hover:text-gold flex items-center justify-center transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            )}
+            <div
+              ref={storeScrollRef}
+              onScroll={updateStoreScrollArrows}
+              className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth py-0.5"
+            >
+              <button
+                type="button"
+                onClick={() => setOriginFilter('ALL')}
                 className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors shrink-0 whitespace-nowrap ${
-                  originFilter === st.id
+                  originFilter === 'ALL'
                     ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
                     : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
                 }`}
               >
-                {st.name} ({st.count})
+                Todos ({products.length})
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => setOriginFilter('LOCAL')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors shrink-0 whitespace-nowrap ${
+                  originFilter === 'LOCAL'
+                    ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                    : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
+                }`}
+              >
+                Propios ({ownCount})
+              </button>
+              {externalStores.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setOriginFilter(st.id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors shrink-0 whitespace-nowrap ${
+                    originFilter === st.id
+                      ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                      : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
+                  }`}
+                >
+                  {st.name} ({st.count})
+                </button>
+              ))}
+            </div>
+            {storeCanScrollRight && (
+              <button
+                type="button"
+                onClick={() => scrollStores(1)}
+                aria-label="Ver más tiendas"
+                className="shrink-0 w-7 h-7 rounded-lg bg-navy-light hover:bg-white/10 border border-ivory/15 text-ivory/75 hover:text-gold flex items-center justify-center transition-colors"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
           </div>
         );
       })()}
@@ -1628,16 +1679,16 @@ tr:nth-child(even) td{background:#fafafa}
         </div>
       )}
 
-      {/* Lista responsiva: Tarjetas en móvil (<md) + Tabla completa en escritorio (md+) */}
-      <div data-tour="inventory-table" className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
+      {/* Lista responsiva: Tarjetas individuales compactas en móvil (<md) + Tabla completa en escritorio (md+) */}
+      <div data-tour="inventory-table" className="md:bg-navy-light md:border md:border-gold/10 md:rounded-2xl md:overflow-hidden">
         {isLoading ? (
-          <div className="flex items-center justify-center py-16">
+          <div className="flex items-center justify-center py-16 bg-navy-light border border-gold/10 rounded-2xl md:border-0 md:rounded-none">
             <Loader2 className="w-6 h-6 text-gold animate-spin" />
           </div>
         ) : (
           <>
-          {/* Vista móvil en tarjetas (0 scroll horizontal) */}
-          <div className="md:hidden divide-y divide-gold/10">
+          {/* Vista móvil: tarjetas individuales compactas con separación clara */}
+          <div className="md:hidden space-y-2">
             {(() => {
               const myTenantId = tenant?.id;
               const hasAnyExternal = products.some((item) => Boolean(item.tenantId && myTenantId && item.tenantId !== myTenantId));
@@ -1653,21 +1704,24 @@ tr:nth-child(even) td{background:#fafafa}
                 const lowThreshold = p.minStock && p.minStock > 0 ? p.minStock : LOW_STOCK;
 
                 return (
-                  <div key={`mob-${p.id}`} className="p-3.5 space-y-2.5">
-                    {/* Fila superior: foto + nombre + origen + categoría */}
-                    <div className="flex items-start gap-3">
+                  <div
+                    key={`mob-${p.id}`}
+                    className="bg-navy-light border border-ivory/15 rounded-xl px-3 py-2.5 space-y-2 shadow-sm"
+                  >
+                    {/* Fila 1: foto + nombre/meta a la izquierda | precio + stock a la derecha */}
+                    <div className="flex items-center gap-2.5">
                       {p.imageUrl ? (
                         <button
                           type="button"
                           onClick={() => setPhotoPreview({ url: p.imageUrl!, name: p.name })}
-                          className="shrink-0 rounded-xl overflow-hidden focus:outline-none focus:ring-2 focus:ring-gold"
+                          className="shrink-0 rounded-lg overflow-hidden focus:outline-none focus:ring-2 focus:ring-gold"
                         >
                           <MediaThumbnail
                             src={p.imageUrl}
                             alt={p.name}
                             kind="product"
                             aspect="4/3"
-                            className="w-14 rounded-xl"
+                            className="w-11 rounded-lg"
                             iconClassName="w-4 h-4"
                           />
                         </button>
@@ -1677,132 +1731,95 @@ tr:nth-child(even) td{background:#fafafa}
                           alt={p.name}
                           kind="product"
                           aspect="4/3"
-                          className="w-14 rounded-xl shrink-0"
+                          className="w-11 rounded-lg shrink-0"
                           iconClassName="w-4 h-4"
                         />
                       )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold text-ivory leading-snug">{p.name}</p>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                          {p.sku && (
-                            <span className="font-mono text-[10px] text-ivory/45">{p.sku}</span>
-                          )}
-                          {isExternal ? (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-[10px] font-bold text-sky-300 max-w-full">
-                              <Building2 className="w-2.5 h-2.5 shrink-0" />
-                              <span className="truncate">{ownerStoreName}</span>
-                            </span>
-                          ) : hasAnyExternal ? (
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-[10px] font-semibold text-ivory/55">
-                              Propio
-                            </span>
-                          ) : null}
-                          {!isGastroSuppliesOnly && (
-                            p.isInternalSupply ? (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/25">
-                                <Wrench className="w-2.5 h-2.5" /> Insumo
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
-                                <ShoppingBag className="w-2.5 h-2.5" /> Venta
-                              </span>
-                            )
-                          )}
-                          {p.category && (
-                            <span className={`inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold rounded-md border ${getCategoryBadgeClasses(p.category.name)}`}>
-                              {p.category.name}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
 
-                    {/* Fila media: Precio y Stock */}
-                    <div className="flex items-center justify-between gap-3 pt-2 border-t border-ivory/8">
-                      <div>
-                        <p className="text-[10px] uppercase tracking-wider text-ivory/40">
-                          {isGastroSuppliesOnly ? 'Costo' : 'Precio'}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13px] font-bold text-ivory leading-tight truncate">{p.name}</p>
+                        <p className="text-[11px] text-ivory/45 truncate mt-0.5">
+                          {[p.sku, p.category?.name, p.isInternalSupply ? 'Insumo' : null].filter(Boolean).join(' · ') || 'Sin categoría'}
                         </p>
-                        <p className="text-base font-extrabold text-gold tabular-nums">
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <p className="text-sm font-extrabold text-gold tabular-nums leading-tight">
                           {isGastroSuppliesOnly
                             ? (p.costPrice ? fmt(parseFloat(p.costPrice)) : '—')
                             : fmt(parseFloat(p.price))}
                           {scaleEnabled && p.unit && p.unit !== 'u' && (
-                            <span className="text-[11px] font-medium text-ivory/50"> / {p.unit}</span>
+                            <span className="text-[10px] font-medium text-ivory/50">/{p.unit}</span>
                           )}
                         </p>
-                        {!isGastroSuppliesOnly && p.currency && p.currency !== 'ARS' && p.foreignPrice != null && (
-                          <p className="text-[10px] font-semibold text-emerald-400">
-                            {p.currency} {Number(p.foreignPrice).toLocaleString('es-AR', { maximumFractionDigits: 2 })}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="text-right">
-                        <p className="text-[10px] uppercase tracking-wider text-ivory/40">Stock</p>
                         {p.isService ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/25">
+                          <span className="text-[10px] font-semibold text-purple-300">
                             Servicio{p.durationMin ? ` · ${p.durationMin}m` : ''}
                           </span>
                         ) : (
-                          <div className="flex flex-col items-end gap-0.5">
-                            <span className={`inline-flex items-center gap-1 text-sm font-bold tabular-nums ${p.stock === 0 ? 'text-red-400' : p.stock <= lowThreshold ? 'text-amber-400' : 'text-green-400'}`}>
-                              {p.stock <= lowThreshold && <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />}
-                              {formatStockWithUnit(p.stock, scaleEnabled ? p.unit : 'u')}
-                            </span>
-                            {typeof p.networkTotalStock === 'number' && p.networkBreakdown && p.networkBreakdown.length > 1 && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 text-[10px] font-semibold text-sky-300 tabular-nums">
-                                Red: {formatStockWithUnit(p.networkTotalStock, scaleEnabled ? p.unit : 'u')}
-                              </span>
-                            )}
-                            {Array.isArray(p.activeLots) && p.activeLots.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setLotsModalProduct(p)}
-                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-300"
-                              >
-                                {p.activeLots.length} {p.activeLots.length === 1 ? 'lote' : 'lotes'}
-                              </button>
-                            )}
-                          </div>
+                          <span className={`inline-flex items-center gap-0.5 text-[11px] font-bold tabular-nums ${p.stock === 0 ? 'text-red-400' : p.stock <= lowThreshold ? 'text-amber-400' : 'text-green-400'}`}>
+                            {p.stock <= lowThreshold && <AlertTriangle className="w-3 h-3 text-amber-400" />}
+                            {formatStockWithUnit(p.stock, scaleEnabled ? p.unit : 'u')}
+                          </span>
                         )}
                       </div>
                     </div>
 
-                    {/* Acciones */}
-                    <div className="flex items-center justify-end gap-1.5 pt-1">
-                      {p.imageUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setPhotoPreview({ url: p.imageUrl!, name: p.name })}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-ivory/75 bg-white/5 border border-ivory/10"
-                        >
-                          <Eye className="w-3.5 h-3.5" /> Foto
-                        </button>
-                      )}
-                      {isAdmin && !isExternal && (
-                        <>
+                    {/* Fila 2 compacta: origen/lotes/red a la izquierda | acciones a la derecha */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        {isExternal ? (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-[10px] font-bold text-sky-300 max-w-[170px]">
+                            <Building2 className="w-2.5 h-2.5 shrink-0" />
+                            <span className="truncate">{ownerStoreName}</span>
+                          </span>
+                        ) : hasAnyExternal ? (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-white/5 border border-ivory/15 text-[10px] font-semibold text-ivory/55">
+                            Propio
+                          </span>
+                        ) : null}
+                        {typeof p.networkTotalStock === 'number' && p.networkBreakdown && p.networkBreakdown.length > 1 && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 text-[10px] font-semibold text-sky-300 tabular-nums">
+                            Red: {formatStockWithUnit(p.networkTotalStock, scaleEnabled ? p.unit : 'u')}
+                          </span>
+                        )}
+                        {Array.isArray(p.activeLots) && p.activeLots.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => openEdit(p)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-ivory/80 bg-white/5 border border-ivory/10"
+                            onClick={() => setLotsModalProduct(p)}
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-300"
                           >
-                            <Pencil className="w-3.5 h-3.5" /> Editar
+                            {p.activeLots.length} {p.activeLots.length === 1 ? 'lote' : 'lotes'}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(p)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-400 bg-red-500/10 border border-red-500/20"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" /> Eliminar
-                          </button>
-                        </>
-                      )}
-                      {isExternal && (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-sky-300/80 bg-sky-500/10 border border-sky-500/20">
-                          <Lock className="w-3 h-3" /> En vivo
-                        </span>
-                      )}
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {isAdmin && !isExternal && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEdit(p)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-ivory/80 bg-white/5 border border-ivory/10"
+                            >
+                              <Pencil className="w-3 h-3" /> Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(p)}
+                              aria-label="Eliminar producto"
+                              className="p-1.5 rounded-lg text-red-400 bg-red-500/10 border border-red-500/20"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                        {isExternal && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium text-sky-300/80 bg-sky-500/10 border border-sky-500/20">
+                            <Lock className="w-2.5 h-2.5" /> En vivo
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );

@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `feat(inventory-mobile-compact-cards-store-arrows)` (21:09) — Tarjetas móviles compactas individuales y flechitas `<`/`>` en filtro de Tiendas en Inventario
+- **Flechitas `<` / `>` en filtro de Tiendas (`inventory/page.tsx`):** reemplazada la barra de scroll visible en la tira de tiendas por `no-scrollbar` + botones `<` / `>` automáticos (mismo patrón que la tira de categorías).
+- **Tarjetas móviles individuales y compactas (`inventory/page.tsx`):** cada producto pasa a renderizarse como tarjeta separada (`space-y-2`, borde propio) en 2 filas compactas (~50% menos altura), con foto + nombre/SKU/categoría y precio/stock en la fila 1, y origen/lotes/red + acciones en la fila 2.
+- **Archivos:** `apps/web/src/app/(dashboard)/inventory/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(rutas-0ms-optimistic-mobile-cards-inventory-franchise-sales-expenses)` (20:54) — UI optimista 0 ms en Rutas + vistas móviles en tarjetas para Inventario, Franquicias, Ventas y Gastos
 - **Rutas sin latencia (`rutas/page.tsx`, `routes.routes.ts`):** aplicadas actualizaciones optimistas (0 ms con rollback automático si falla la red) al eliminar paradas, cambiar estado de ruta, iniciar ruta, marcar/reabrir paradas, renombrar ruta, cambiar lista de precios, editar dirección inline y eliminar ruta. En backend, `DELETE /api/routes/:id/stops/:stopId` pasó a 1 sola query atómica (`deleteMany`) y la sincronización de dirección hacia `Client` a fire-and-forget.
 - **Inventario móvil en tarjetas (`inventory/page.tsx`):** agregada vista móvil en tarjetas (`md:hidden`) con foto, nombre, badge de origen (`Propio` / tienda vinculada), SKU, categoría, precio, stock, total de red, botón de lotes y acciones (`Foto`, `Editar`, `Eliminar` / `En vivo`), manteniendo la tabla en escritorio (`hidden md:block`); barra de filtro por tienda con scroll horizontal limpio y paginación responsiva.
