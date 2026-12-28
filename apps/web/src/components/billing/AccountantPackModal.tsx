@@ -3,7 +3,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   X, Download, FileText, Loader2, Calculator, CreditCard, TrendingUp,
-  Plus, Trash2, CheckCircle2, ShieldCheck, Printer,
+  Plus, Trash2, CheckCircle2, ShieldCheck, Printer, MessageCircle,
+  CheckSquare, Square, ChevronDown, ChevronUp, Receipt,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -50,6 +51,17 @@ interface AccountantPackData {
   ivaDigitalTxt: string;
 }
 
+interface RecentSaleOption {
+  id: string;
+  total: string | number;
+  paymentMethod: string;
+  createdAt: string;
+  recipientName?: string | null;
+  recipientDoc?: string | null;
+  client?: { name: string; phone?: string | null } | null;
+  items?: Array<{ quantity: number; product?: { name: string } }>;
+}
+
 interface ManualItemDraft {
   id: string;
   description: string;
@@ -91,6 +103,7 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
   const [recipientName, setRecipientName] = useState('');
   const [recipientDoc, setRecipientDoc] = useState('');
   const [recipientAddress, setRecipientAddress] = useState('');
+  const [recipientPhone, setRecipientPhone] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'TRANSFER' | 'CASH' | 'CARD'>('TRANSFER');
   const [conceptType, setConceptType] = useState<'PRODUCTS' | 'SERVICES' | 'BOTH'>('PRODUCTS');
   const [serviceFrom, setServiceFrom] = useState('');
@@ -101,6 +114,120 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
     { id: '1', description: '', quantity: '1', unitPrice: '', ivaRate: 'IVA_21' },
   ]);
   const [emitting, setEmitting] = useState(false);
+
+  // Selector de últimos movimientos para sumar en Factura Manual
+  const [recentSales, setRecentSales] = useState<RecentSaleOption[]>([]);
+  const [loadingRecent, setLoadingRecent] = useState(false);
+  const [recentLoaded, setRecentLoaded] = useState(false);
+  const [showRecentPicker, setShowRecentPicker] = useState(true);
+  const [selectedSaleIds, setSelectedSaleIds] = useState<string[]>([]);
+  const [groupAsVarios, setGroupAsVarios] = useState(true);
+
+  const loadRecentSales = useCallback(async () => {
+    setLoadingRecent(true);
+    try {
+      const { data } = await api.get<{ data?: RecentSaleOption[] }>('/billing/sales?page=1&limit=20');
+      setRecentSales(Array.isArray(data?.data) ? data.data : []);
+      setRecentLoaded(true);
+    } catch {
+      setRecentSales([]);
+    } finally {
+      setLoadingRecent(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab === 'manual' && !recentLoaded) loadRecentSales();
+  }, [tab, recentLoaded, loadRecentSales]);
+
+  const applySelectedSalesToItems = useCallback(
+    (ids: string[], asVarios: boolean, salesList: RecentSaleOption[]) => {
+      const chosen = salesList.filter((s) => ids.includes(s.id));
+      if (chosen.length === 0) return;
+      const sum = Math.round(chosen.reduce((acc, s) => acc + (Number(s.total) || 0), 0) * 100) / 100;
+      if (asVarios) {
+        setItems([
+          {
+            id: 'varios-sum',
+            description: 'Varios',
+            quantity: '1',
+            unitPrice: String(sum),
+            ivaRate: 'IVA_21',
+          },
+        ]);
+      } else {
+        setItems(
+          chosen.map((s) => {
+            const label =
+              s.client?.name ||
+              s.recipientName ||
+              (s.items?.length ? s.items.slice(0, 2).map((i) => `${i.quantity}x ${i.product?.name ?? 'Prod.'}`).join(', ') : `Venta #${s.id.slice(-6).toUpperCase()}`);
+            return {
+              id: `sale-${s.id}`,
+              description: `Mov. #${s.id.slice(-6).toUpperCase()} - ${label}`.slice(0, 120),
+              quantity: '1',
+              unitPrice: String(Math.round((Number(s.total) || 0) * 100) / 100),
+              ivaRate: 'IVA_21',
+            };
+          }),
+        );
+      }
+      // Completar cliente / WhatsApp si están vacíos y el movimiento tiene datos
+      const firstWithClient = chosen.find((s) => s.client?.name || s.recipientName);
+      if (firstWithClient) {
+        setRecipientName((prev) => prev.trim() ? prev : (firstWithClient.client?.name || firstWithClient.recipientName || 'Consumidor Final'));
+        if (firstWithClient.recipientDoc) {
+          setRecipientDoc((prev) => prev.trim() ? prev : (firstWithClient.recipientDoc ?? ''));
+        }
+        if (firstWithClient.client?.phone) {
+          setRecipientPhone((prev) => prev.trim() ? prev : (firstWithClient.client?.phone ?? ''));
+        }
+      } else {
+        setRecipientName((prev) => (prev.trim() ? prev : 'Consumidor Final'));
+      }
+    },
+    [],
+  );
+
+  const toggleSaleSelection = (saleId: string) => {
+    setSelectedSaleIds((prev) => {
+      const next = prev.includes(saleId) ? prev.filter((id) => id !== saleId) : [...prev, saleId];
+      if (next.length > 0) {
+        applySelectedSalesToItems(next, groupAsVarios, recentSales);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleGroupAsVarios = (nextVal: boolean) => {
+    setGroupAsVarios(nextVal);
+    if (selectedSaleIds.length > 0) {
+      applySelectedSalesToItems(selectedSaleIds, nextVal, recentSales);
+    } else if (nextVal) {
+      setItems((prev) => {
+        const currentTotal = Math.round(
+          prev.reduce((acc, it) => acc + (parseFloat(it.quantity.replace(',', '.')) || 0) * (parseFloat(it.unitPrice.replace(',', '.')) || 0), 0) * 100,
+        ) / 100;
+        return [
+          {
+            id: 'varios-sum',
+            description: 'Varios',
+            quantity: '1',
+            unitPrice: currentTotal > 0 ? String(currentTotal) : (prev[0]?.unitPrice ?? ''),
+            ivaRate: 'IVA_21',
+          },
+        ];
+      });
+    }
+  };
+
+  const selectedSalesTotal = useMemo(
+    () =>
+      recentSales
+        .filter((s) => selectedSaleIds.includes(s.id))
+        .reduce((acc, s) => acc + (Number(s.total) || 0), 0),
+    [recentSales, selectedSaleIds],
+  );
 
   const loadPack = useCallback(async () => {
     setLoading(true);
@@ -352,7 +479,39 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
     win.document.close();
   };
 
-  const handleEmitManual = async (e: React.FormEvent, alsoPrint = false) => {
+  const openManualWhatsApp = (
+    nro: string,
+    cae: string | null | undefined,
+    cleanItems: Array<{ description: string; quantity: number; unitPrice: number }>,
+  ) => {
+    const labelMap: Record<typeof docType, string> = {
+      AFIP_A: 'Factura A',
+      AFIP_B: 'Factura B',
+      AFIP_C: 'Factura C',
+      REMITO: 'Remito',
+      INTERNAL: 'Comprobante Interno',
+    };
+    const itemsText = cleanItems
+      .slice(0, 8)
+      .map((i) => `• ${i.quantity}x ${i.description} (${fmtARS(i.quantity * i.unitPrice)})`)
+      .join('\n');
+    const msg = [
+      `*${pack?.tenant.name || 'Comprobante'}*`,
+      `${labelMap[docType]} N° ${nro}`,
+      `Cliente: ${recipientName.trim() || 'Consumidor Final'}`,
+      `Total: *${fmtARS(totalsBreakdown.gross)}*`,
+      cae ? `CAE: ${cae}` : null,
+      itemsText ? `\n${itemsText}` : null,
+      '\n¡Gracias!',
+    ].filter(Boolean).join('\n');
+    const digits = recipientPhone.replace(/\D/g, '');
+    const waUrl = digits.length >= 6
+      ? `https://wa.me/${digits.startsWith('54') ? digits : `549${digits}`}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleEmitManual = async (e: React.FormEvent, postAction: 'none' | 'print' | 'whatsapp' = 'none') => {
     e.preventDefault();
     const cleanItems = items
       .map((it) => ({
@@ -394,8 +553,10 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
             ? `Factura ${nro} autorizada${data?.isSimulated ? ' (Simulación)' : ' por ARCA'} · CAE: ${cae}`
             : `Comprobante ${nro} emitido correctamente`,
         );
-        if (alsoPrint) {
+        if (postAction === 'print') {
           printManualVoucher(nro, cae, data?.document?.caeExpiry, data?.qrUrl, cleanItems);
+        } else if (postAction === 'whatsapp') {
+          openManualWhatsApp(nro, cae, cleanItems);
         }
       }
       onInvoiceCreated?.();
@@ -673,7 +834,7 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                     className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
                   />
                 </div>
-                <div className="sm:col-span-7">
+                <div className="sm:col-span-5">
                   <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Cliente / Razón Social *</label>
                   <input
                     required
@@ -683,7 +844,7 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                     className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
                   />
                 </div>
-                <div className="sm:col-span-5">
+                <div className="sm:col-span-4">
                   <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Domicilio comercial (opcional)</label>
                   <input
                     value={recipientAddress}
@@ -692,6 +853,120 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                     className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
                   />
                 </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">WhatsApp (opcional)</label>
+                  <input
+                    type="tel"
+                    value={recipientPhone}
+                    onChange={(e) => setRecipientPhone(e.target.value)}
+                    placeholder="Ej: 11 5555-1234"
+                    className="w-full bg-navy border border-ivory/15 focus:border-emerald-400 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Sumar desde últimos movimientos / ventas */}
+              <div className="rounded-xl border border-gold/25 bg-navy/55 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowRecentPicker((v) => !v)}
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Receipt className="w-3.5 h-3.5 text-gold shrink-0" />
+                    <span className="text-xs font-bold text-ivory truncate">
+                      Sumar desde últimos movimientos
+                    </span>
+                    {selectedSaleIds.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-gold/20 border border-gold/40 text-[10px] font-extrabold text-gold tabular-nums">
+                        {selectedSaleIds.length} · {fmtARS(selectedSalesTotal)}
+                      </span>
+                    )}
+                  </div>
+                  {showRecentPicker ? (
+                    <ChevronUp className="w-4 h-4 text-ivory/50 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-ivory/50 shrink-0" />
+                  )}
+                </button>
+
+                {showRecentPicker && (
+                  <div className="px-3.5 pb-3 pt-1 border-t border-ivory/10 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="inline-flex items-center gap-2 text-[11px] text-ivory/80 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={groupAsVarios}
+                          onChange={(e) => handleToggleGroupAsVarios(e.target.checked)}
+                          className="accent-emerald-400 w-3.5 h-3.5 rounded"
+                        />
+                        <span>
+                          Usar motivo <strong className="text-gold">“Varios”</strong> con el total sumado en un solo renglón
+                        </span>
+                      </label>
+                      {selectedSaleIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSaleIds([])}
+                          className="text-[11px] font-semibold text-ivory/50 hover:text-ivory underline"
+                        >
+                          Limpiar selección
+                        </button>
+                      )}
+                    </div>
+
+                    {loadingRecent ? (
+                      <div className="py-4 flex items-center justify-center gap-2 text-xs text-ivory/45">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-gold" /> Cargando últimos movimientos...
+                      </div>
+                    ) : recentSales.length === 0 ? (
+                      <p className="text-[11px] text-ivory/45 py-2">No hay movimientos recientes para seleccionar.</p>
+                    ) : (
+                      <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                        {recentSales.map((s) => {
+                          const checked = selectedSaleIds.includes(s.id);
+                          const dateStr = new Date(s.createdAt).toLocaleString('es-AR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          });
+                          const desc =
+                            s.client?.name ||
+                            s.recipientName ||
+                            (s.items?.length
+                              ? s.items.slice(0, 2).map((i) => `${i.quantity}× ${i.product?.name ?? 'Prod.'}`).join(', ')
+                              : `Venta #${s.id.slice(-6).toUpperCase()}`);
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => toggleSaleSelection(s.id)}
+                              className={`w-full px-2.5 py-1.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors ${
+                                checked
+                                  ? 'bg-gold/15 border-gold/45 text-ivory'
+                                  : 'bg-navy/70 border-ivory/10 text-ivory/75 hover:border-ivory/25'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                {checked ? (
+                                  <CheckSquare className="w-3.5 h-3.5 text-gold shrink-0" />
+                                ) : (
+                                  <Square className="w-3.5 h-3.5 text-ivory/35 shrink-0" />
+                                )}
+                                <span className="text-[10px] font-mono text-ivory/45 shrink-0">{dateStr}</span>
+                                <span className="text-xs truncate">{desc}</span>
+                              </div>
+                              <span className="text-xs font-bold text-gold tabular-nums shrink-0">
+                                {fmtARS(Number(s.total) || 0)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Renglones / ítems de la factura */}
@@ -788,7 +1063,7 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                   )}
                   <div><span className="text-ivory/50">Total: </span><strong className="text-gold text-base">{fmtARS(totalsBreakdown.gross)}</strong></div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="submit"
                     disabled={emitting || totalsBreakdown.gross <= 0}
@@ -800,7 +1075,16 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                   <button
                     type="button"
                     disabled={emitting || totalsBreakdown.gross <= 0}
-                    onClick={(e) => handleEmitManual(e, true)}
+                    onClick={(e) => handleEmitManual(e, 'whatsapp')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    {emitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MessageCircle className="w-3.5 h-3.5" />}
+                    Emitir y WhatsApp
+                  </button>
+                  <button
+                    type="button"
+                    disabled={emitting || totalsBreakdown.gross <= 0}
+                    onClick={(e) => handleEmitManual(e, 'print')}
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-50"
                   >
                     {emitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}

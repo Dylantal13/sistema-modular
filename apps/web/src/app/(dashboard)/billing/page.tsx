@@ -29,6 +29,7 @@ import {
 const FiscalPositionPanel = dynamic(() => import('@/components/billing/FiscalPositionPanel'), { ssr: false });
 const AccountantPackModal = dynamic(() => import('@/components/billing/AccountantPackModal'), { ssr: false });
 const IvaDigitalExportModal = dynamic(() => import('@/components/billing/IvaDigitalExportModal'), { ssr: false });
+const QuickProformaModal = dynamic(() => import('@/components/billing/QuickProformaModal'), { ssr: false });
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -497,6 +498,10 @@ export default function BillingPage() {
   const [waPhone,   setWaPhone]   = useState('');
   const [waSending, setWaSending] = useState(false);
 
+  // ── Proforma modal (desde venta o nueva) ────────────────────────────────
+  const [proformaOpen, setProformaOpen] = useState(false);
+  const [proformaSale, setProformaSale] = useState<Sale | null>(null);
+
   // ── Load sales ────────────────────────────────────────────────────────
   const load = useCallback(async (p = page) => {
     setIsLoading(true);
@@ -571,7 +576,7 @@ export default function BillingPage() {
   };
 
   // ── Emit AFIP invoice ──────────────────────────────────────────────────
-  const handleEmitAfip = async (autoPrint = false) => {
+  const handleEmitAfip = async (postAction: 'none' | 'print' | 'whatsapp' = 'none') => {
     if (!afipModal) return;
     setAfipSaving(true);
     try {
@@ -619,11 +624,17 @@ export default function BillingPage() {
       } else {
         toast.success(`${label} emitida y registrada en ARCA correctamente`);
       }
-      if (autoPrint) {
-        handlePrintArcaRespectingPaper(mergedSale, newDoc, meta, updated.simulated);
-      }
-      handlePrintArcaRespectingPaper(mergedSale, newDoc, meta, updated.simulated);
       setAfipModal(null);
+      if (postAction === 'print') {
+        handlePrintArcaRespectingPaper(mergedSale, newDoc, meta, updated.simulated);
+      } else if (postAction === 'whatsapp') {
+        const phone = mergedSale.client?.phone?.trim() ?? '';
+        if (phone.replace(/\D/g, '').length >= 6) {
+          void sendWhatsAppDocInternal(mergedSale, newDoc, phone, false);
+        } else {
+          openWaModal(mergedSale, newDoc);
+        }
+      }
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al emitir';
       toast.error(msg);
@@ -658,7 +669,28 @@ export default function BillingPage() {
   };
 
   const openAfipModal = (sale: Sale) => {
-    setAfipModal({ sale }); setAfipInvoiceType('AFIP_C'); setAfipRecipientName(''); setAfipRecipientDoc('');
+    setAfipModal({ sale });
+    setAfipInvoiceType('AFIP_C');
+    setAfipRecipientName(sale.recipientName ?? sale.client?.name ?? '');
+    setAfipRecipientDoc(sale.recipientDoc ?? '');
+  };
+
+  const handleRowAction = (sale: Sale, action: string) => {
+    if (!action) return;
+    if (action === 'AFIP') {
+      if (!afipMeta.verified) {
+        toast.warning('Configurá y confirmá ARCA en Configuración → Integraciones para emitir facturas electrónicas');
+        return;
+      }
+      openAfipModal(sale);
+    } else if (action === 'PROFORMA') {
+      setProformaSale(sale);
+      setProformaOpen(true);
+    } else if (action === 'REMITO') {
+      openDocModal(sale, 'REMITO');
+    } else if (action === 'MANUAL') {
+      openDocModal(sale, 'MANUAL');
+    }
   };
 
   // ── Open WhatsApp send modal / 1-click quick send ──────────────────────
@@ -754,7 +786,7 @@ export default function BillingPage() {
   };
 
   // ── Issue doc (REMITO / MANUAL) ───────────────────────────────────
-  const handleIssueDoc = async () => {
+  const handleIssueDoc = async (postAction: 'none' | 'print' | 'whatsapp' = 'print') => {
     if (!docModal) return;
     setDocSaving(true);
     const endpoint = docModal.type === 'REMITO' ? 'remito' : 'manual';
@@ -779,10 +811,19 @@ export default function BillingPage() {
           ),
         };
       });
+      const mergedSale = { ...docModal.sale, ...updated };
       toast.success(`${docModal.type === 'REMITO' ? 'Remito' : 'Factura interna'} emitida correctamente`);
-      // Auto-print the new document
-      printDoc({ ...docModal.sale, ...updated }, newDoc, tenant?.name ?? 'Mi Comercio');
       setDocModal(null);
+      if (postAction === 'print') {
+        printDoc(mergedSale, newDoc, tenant?.name ?? 'Mi Comercio');
+      } else if (postAction === 'whatsapp') {
+        const phone = mergedSale.client?.phone?.trim() ?? '';
+        if (phone.replace(/\D/g, '').length >= 6) {
+          void sendWhatsAppDocInternal(mergedSale, newDoc, phone, false);
+        } else {
+          openWaModal(mergedSale, newDoc);
+        }
+      }
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al emitir';
       toast.error(msg);
@@ -921,6 +962,16 @@ export default function BillingPage() {
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-ivory transition-colors"
           >
             <Truck className="w-3.5 h-3.5 text-ivory/60" /> Probar Remito
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setProformaSale(null);
+              setProformaOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-sky-500/15 border border-ivory/15 hover:border-sky-500/35 text-xs font-bold text-ivory hover:text-sky-300 transition-colors"
+          >
+            <FileText className="w-3.5 h-3.5 text-sky-400" /> Proforma
           </button>
           <button
             type="button"
@@ -1245,34 +1296,26 @@ export default function BillingPage() {
                       )}
                     </div>
 
-                    {/* 3 botones de acción en horizontal (adaptados a pantallas chicas) */}
-                    <div className="grid grid-cols-3 gap-1.5 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => openDocModal(sale, 'REMITO')}
-                        className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/35 transition-colors whitespace-nowrap"
-                      >
-                        <Truck className="w-3.5 h-3.5 shrink-0" />
-                        <span>Remito</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openDocModal(sale, 'MANUAL')}
-                        className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl text-[11px] font-semibold bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-500/35 transition-colors whitespace-nowrap"
-                      >
-                        <FilePenLine className="w-3.5 h-3.5 shrink-0" />
-                        <span>Fact. int.</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openAfipModal(sale)}
-                        disabled={!afipMeta.verified}
-                        title={afipMeta.verified ? 'Emitir Factura ARCA' : 'Configurá y confirmá ARCA en Configuración → Integraciones'}
-                        className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white border border-emerald-600 shadow-xs transition-colors whitespace-nowrap disabled:opacity-35 disabled:cursor-not-allowed"
-                      >
-                        <Send className="w-3.5 h-3.5 shrink-0" />
-                        <span>{afipDocs.length > 0 ? '+ ARCA' : 'ARCA'}</span>
-                      </button>
+                    {/* Desplegable unificado para emitir cualquier comprobante */}
+                    <div className="pt-1">
+                      <CustomSelect
+                        value=""
+                        placeholder="Emitir comprobante..."
+                        onChange={(action) => handleRowAction(sale, action)}
+                        options={[
+                          {
+                            value: 'AFIP',
+                            label: afipMeta.verified
+                              ? (afipDocs.length > 0 ? 'Nueva Factura ARCA (A/B/C)' : 'Factura ARCA (A/B/C)')
+                              : 'Factura ARCA (configurar primero)',
+                            disabled: !afipMeta.verified,
+                          },
+                          { value: 'PROFORMA', label: 'Proforma / Presupuesto' },
+                          { value: 'REMITO', label: 'Remito' },
+                          { value: 'MANUAL', label: 'Factura Interna' },
+                        ]}
+                        buttonClassName="!py-2 !px-3 !text-xs !font-bold !rounded-xl !border-gold/30 !bg-gold/10 hover:!bg-gold/15 !text-gold"
+                      />
                     </div>
                   </div>
                 );
@@ -1450,32 +1493,27 @@ export default function BillingPage() {
                           </div>
                         </td>
 
-                        {/* Acción — 3 botones compactos en una sola fila horizontal */}
+                        {/* Acción — Lista desplegable unificada */}
                         <td className="px-4 py-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openDocModal(sale, 'REMITO')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/35 transition-colors"
-                            >
-                              <Truck className="w-3 h-3" /> Remito
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openDocModal(sale, 'MANUAL')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-500/35 transition-colors"
-                            >
-                              <FilePenLine className="w-3 h-3" /> Fact. int.
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openAfipModal(sale)}
-                              disabled={!afipMeta.verified}
-                              title={afipMeta.verified ? 'Emitir Factura ARCA' : 'Configurá y confirmá ARCA en Configuración → Integraciones'}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white border border-emerald-600 shadow-xs transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
-                            >
-                              <Send className="w-3 h-3" /> {afipDocs.length > 0 ? 'Nueva ARCA' : 'Factura ARCA'}
-                            </button>
+                          <div className="inline-block w-48 text-left">
+                            <CustomSelect
+                              value=""
+                              placeholder="Emitir comprobante..."
+                              onChange={(action) => handleRowAction(sale, action)}
+                              options={[
+                                {
+                                  value: 'AFIP',
+                                  label: afipMeta.verified
+                                    ? (afipDocs.length > 0 ? 'Nueva Factura ARCA' : 'Factura ARCA (A/B/C)')
+                                    : 'Factura ARCA (sin configurar)',
+                                  disabled: !afipMeta.verified,
+                                },
+                                { value: 'PROFORMA', label: 'Proforma / Presupuesto' },
+                                { value: 'REMITO', label: 'Remito' },
+                                { value: 'MANUAL', label: 'Factura Interna' },
+                              ]}
+                              buttonClassName="!py-1.5 !px-3 !text-xs !font-bold !rounded-lg !border-gold/30 !bg-gold/10 hover:!bg-gold/15 !text-gold"
+                            />
                           </div>
                         </td>
                       </tr>
@@ -1606,31 +1644,33 @@ export default function BillingPage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setAfipModal(null)}
-                className="px-3.5 py-2.5 text-xs font-semibold text-ivory/60 hover:text-ivory bg-white/5 border border-white/10 rounded-xl transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => handleEmitAfip(false)}
+                onClick={() => handleEmitAfip('none')}
                 disabled={afipSaving}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold bg-white/10 hover:bg-white/15 text-ivory rounded-xl transition-colors disabled:opacity-50"
+                className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold bg-white/10 hover:bg-white/15 text-ivory rounded-xl transition-colors disabled:opacity-50"
               >
                 {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                 Solo emitir
               </button>
               <button
                 type="button"
-                onClick={() => handleEmitAfip(true)}
+                onClick={() => handleEmitAfip('whatsapp')}
                 disabled={afipSaving}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-extrabold bg-gold hover:bg-gold-light text-navy rounded-xl transition-colors disabled:opacity-50"
+                className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-colors disabled:opacity-50"
+              >
+                {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MessageCircle className="w-3.5 h-3.5" />}
+                WhatsApp
+              </button>
+              <button
+                type="button"
+                onClick={() => handleEmitAfip('print')}
+                disabled={afipSaving}
+                className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-extrabold bg-gold hover:bg-gold-light text-navy rounded-xl transition-colors disabled:opacity-50"
               >
                 {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
-                Emitir e imprimir
+                Imprimir
               </button>
             </div>
           </div>
@@ -1779,22 +1819,38 @@ export default function BillingPage() {
               </div>
             </div>
 
-            <div className="flex gap-2">
-              <button onClick={() => setDocModal(null)}
-                className="flex-1 py-2.5 text-sm text-ivory/50 hover:text-ivory bg-white/5 border border-white/10 rounded-xl transition-colors">
-                Cancelar
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => handleIssueDoc('none')}
+                disabled={docSaving}
+                className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold bg-white/10 hover:bg-white/15 text-ivory rounded-xl transition-colors disabled:opacity-50"
+              >
+                {docSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />}
+                Solo emitir
               </button>
-              <button onClick={handleIssueDoc} disabled={docSaving}
+              <button
+                type="button"
+                onClick={() => handleIssueDoc('whatsapp')}
+                disabled={docSaving}
+                className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-colors disabled:opacity-50"
+              >
+                {docSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MessageCircle className="w-3.5 h-3.5" />}
+                WhatsApp
+              </button>
+              <button
+                type="button"
+                onClick={() => handleIssueDoc('print')}
+                disabled={docSaving}
                 className={clsx(
-                  'flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-xl transition-colors disabled:opacity-50',
+                  'flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold rounded-xl transition-colors disabled:opacity-50',
                   docModal.type === 'REMITO'
                     ? 'bg-blue-500 hover:bg-blue-600 text-white'
                     : 'bg-purple-500 hover:bg-purple-600 text-white',
-                )}>
-                {docSaving
-                  ? <Loader2 className="w-4 h-4 animate-spin" />
-                  : docModal.type === 'REMITO' ? <Truck className="w-4 h-4" /> : <FilePenLine className="w-4 h-4" />}
-                Emitir e imprimir
+                )}
+              >
+                {docSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
+                Imprimir
               </button>
             </div>
           </div>
@@ -1845,6 +1901,28 @@ export default function BillingPage() {
       </>)}
       {ivaExportOpen && (
         <IvaDigitalExportModal onClose={() => setIvaExportOpen(false)} />
+      )}
+      {proformaOpen && (
+        <QuickProformaModal
+          initialItems={
+            proformaSale
+              ? proformaSale.items.map((it) => ({
+                  productId: (it as { productId?: string }).productId ?? it.id,
+                  name: it.product.name,
+                  quantity: it.quantity,
+                  unitPrice: Number(it.unitPrice),
+                }))
+              : []
+          }
+          initialClientName={proformaSale?.recipientName ?? proformaSale?.client?.name ?? ''}
+          initialClientDoc={proformaSale?.recipientDoc ?? ''}
+          initialClientPhone={proformaSale?.client?.phone ?? ''}
+          onClose={() => {
+            setProformaOpen(false);
+            setProformaSale(null);
+          }}
+          onSaved={() => load(page)}
+        />
       )}
     </div>
   );

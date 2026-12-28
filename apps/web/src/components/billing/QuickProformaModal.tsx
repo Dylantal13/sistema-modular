@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { X, Search, Plus, Minus, Trash2, Printer, FileText, Loader2, CheckCircle2 } from 'lucide-react';
+import { X, Search, Plus, Minus, Trash2, Printer, FileText, Loader2, CheckCircle2, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -167,7 +167,30 @@ export default function QuickProformaModal({
     win.document.close();
   };
 
-  const handleSave = async (alsoPrint: boolean) => {
+  const openWhatsAppProforma = (title: string, docNumber: string) => {
+    const days = Math.max(1, parseInt(validDays, 10) || 7);
+    const validUntil = new Date(Date.now() + days * 86_400_000).toLocaleDateString('es-AR');
+    const itemsText = items
+      .slice(0, 12)
+      .map((it) => `• ${it.quantity} ${it.unit || 'u'} ${it.name} — ${fmtARS(it.quantity * it.unitPrice)}`)
+      .join('\n');
+    const msg = [
+      `*${tenant?.name || 'Comercio'}*`,
+      `${title} N° ${docNumber}`,
+      clientName.trim() ? `Cliente: ${clientName.trim()}` : null,
+      docType === 'PROFORMA' ? `Válido hasta: ${validUntil}` : null,
+      itemsText ? `\n${itemsText}` : null,
+      `\nTotal: *${fmtARS(total)}*`,
+      notes.trim() ? `Obs: ${notes.trim()}` : null,
+    ].filter(Boolean).join('\n');
+    const digits = clientPhone.replace(/\D/g, '');
+    const waUrl = digits.length >= 6
+      ? `https://wa.me/${digits.startsWith('54') ? digits : `549${digits}`}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleSave = async (postAction: 'none' | 'print' | 'whatsapp') => {
     if (items.length === 0) {
       toast.warning('Agregá al menos un producto');
       return;
@@ -202,7 +225,8 @@ export default function QuickProformaModal({
         });
         const ref = String(data?.quoteNumber ?? data?.id?.slice(-6) ?? '001').padStart(4, '0');
         toast.success(`Proforma / Presupuesto #${ref} guardado`);
-        if (alsoPrint) printDocument('PRESUPUESTO / PROFORMA', ref);
+        if (postAction === 'print') printDocument('PRESUPUESTO / PROFORMA', ref);
+        else if (postAction === 'whatsapp') openWhatsAppProforma('PRESUPUESTO / PROFORMA', ref);
       } else {
         const { data } = await api.post<{ document?: { invoiceNumber?: number; puntoVenta?: number } }>(
           '/billing/manual-invoice',
@@ -218,7 +242,8 @@ export default function QuickProformaModal({
         const pv = String(data?.document?.puntoVenta ?? 1).padStart(4, '0');
         const nro = String(data?.document?.invoiceNumber ?? 1).padStart(8, '0');
         toast.success(`Comprobante ${docType.replace('_', ' ')} ${pv}-${nro} emitido y guardado en Facturación`);
-        if (alsoPrint) printDocument(docType.replace('_', ' '), `${pv}-${nro}`);
+        if (postAction === 'print') printDocument(docType.replace('_', ' '), `${pv}-${nro}`);
+        else if (postAction === 'whatsapp') openWhatsAppProforma(docType.replace('_', ' '), `${pv}-${nro}`);
       }
       onSaved?.();
       onClose();
@@ -321,7 +346,7 @@ export default function QuickProformaModal({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input
                 value={clientName}
                 onChange={(e) => setClientName(e.target.value)}
@@ -333,6 +358,13 @@ export default function QuickProformaModal({
                 onChange={(e) => setClientDoc(e.target.value)}
                 placeholder="CUIT / DNI (opcional)"
                 className="bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+              />
+              <input
+                type="tel"
+                value={clientPhone}
+                onChange={(e) => setClientPhone(e.target.value)}
+                placeholder="WhatsApp (opcional)"
+                className="bg-navy border border-ivory/15 focus:border-emerald-400 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
               />
             </div>
 
@@ -397,23 +429,32 @@ export default function QuickProformaModal({
                 <span className="text-xs text-ivory/60">Total</span>
                 <span className="text-lg font-extrabold text-gold tabular-nums">{fmtARS(total)}</span>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   disabled={saving || items.length === 0}
-                  onClick={() => handleSave(false)}
-                  className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-ivory disabled:opacity-40"
+                  onClick={() => handleSave('none')}
+                  className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-ivory disabled:opacity-40"
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Solo guardar
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> Guardar
                 </button>
                 <button
                   type="button"
                   disabled={saving || items.length === 0}
-                  onClick={() => handleSave(true)}
-                  className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-40"
+                  onClick={() => handleSave('whatsapp')}
+                  className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-40"
                 >
-                  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
-                  Guardar e Imprimir
+                  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <MessageCircle className="w-3.5 h-3.5 shrink-0" />}
+                  WhatsApp
+                </button>
+                <button
+                  type="button"
+                  disabled={saving || items.length === 0}
+                  onClick={() => handleSave('print')}
+                  className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-40"
+                >
+                  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Printer className="w-3.5 h-3.5 shrink-0" />}
+                  Imprimir
                 </button>
               </div>
             </div>

@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `feat(billing-manual-multi-select-proforma-dropdown-whatsapp)` (19:45) — Sumar movimientos con motivo "Varios" en Factura Manual, desplegable unificado con Proforma en Facturación ARCA y envío directo por WhatsApp
+- **Factura Manual con selector de últimos movimientos (`AccountantPackModal.tsx`):** nuevo panel **"Sumar desde últimos movimientos"** que permite tildar varias ventas recientes, acumula el monto en vivo y ofrece la opción **"Usar motivo 'Varios' con el total sumado en un solo renglón"** (o desglosar cada movimiento), además del campo **WhatsApp (opcional)** y botón **"Emitir y WhatsApp"**.
+- **Desplegable unificado + Proforma en Facturación ARCA (`billing/page.tsx`, `QuickProformaModal.tsx`):** reemplazados los 3 botones sueltos (`Remito`, `Fact. int.`, `Factura ARCA`) por una lista desplegable `CustomSelect` (**"Emitir comprobante..."**) en vista mobile y escritorio con las 4 opciones (**Factura ARCA A/B/C**, **Proforma / Presupuesto**, **Remito** y **Factura Interna**), más acceso directo **Proforma** en la barra superior.
+- **Envío directo por WhatsApp al emitir cualquier comprobante (`billing/page.tsx`, `QuickProformaModal.tsx`, `AccountantPackModal.tsx`):** agregada la acción **WhatsApp** en los modales de **Factura ARCA**, **Remito**, **Factura Interna**, **Proforma** y **Factura Manual** (envía el PDF vía WhatsApp vinculado o abre WhatsApp directo con el detalle si no está vinculado). También se corrigió un bug donde *"Solo emitir"* en Factura ARCA abría igualmente la ventana de impresión.
+- **Archivos:** `apps/web/src/components/billing/AccountantPackModal.tsx`, `apps/web/src/components/billing/QuickProformaModal.tsx`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(sidebar-employees-hr-tab-switch)` (19:38) — Corregir estado activo y cambio instantáneo entre Personal y Usuarios y Nómina y RRHH en el Sidebar
 - **Sincronización con Keep-Alive (`Sidebar.tsx`, `employees/page.tsx`):** al hacer clic en **Personal y Usuarios** o **Nómina y RRHH**, ahora solo se resalta el ítem activo y se cambia de pestaña (`team` ↔ `attendance`) al instante vía evento `sm:employees-tab` aunque `/employees` esté montado en Keep-Alive.
 - **Archivos:** `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/app/(dashboard)/employees/page.tsx`, `CHANGELOG.md`.
