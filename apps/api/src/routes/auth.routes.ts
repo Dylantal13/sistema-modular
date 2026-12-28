@@ -26,12 +26,27 @@ import {
 
 const router = Router();
 
+function resolveCookieSameSite(req?: Request): 'lax' | 'none' {
+  if (process.env.NODE_ENV !== 'production') return 'lax';
+  const origin = req?.headers?.origin;
+  if (!origin) return 'lax';
+  const forwardedHost = (req?.headers?.['x-forwarded-host'] as string | undefined) || req?.headers?.host || '';
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const reqHost = forwardedHost.split(',')[0].trim().toLowerCase();
+    // Same-origin (vía /backend-api proxy): usar 'lax' para 100% compatibilidad con Brave Shields y Safari ITP
+    if (originHost && reqHost && originHost === reqHost) return 'lax';
+  } catch { /* ignore */ }
+  return 'none';
+}
+
 function setSessionCookie(res: Response, token: string, rememberMe = true) {
   const isProd = process.env.NODE_ENV === 'production';
+  const sameSite = resolveCookieSameSite(res.req);
   res.cookie('sm_session', token, {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? 'none' : 'lax',
+    sameSite,
     path: '/',
     ...(rememberMe ? { maxAge: 30 * 24 * 60 * 60 * 1000 } : {}),
   });
@@ -51,10 +66,11 @@ router.post('/logout', (req: Request, res: Response) => {
     } catch { /* token ya expirado o inválido */ }
   }
   const isProd = process.env.NODE_ENV === 'production';
+  const sameSite = resolveCookieSameSite(req);
   res.clearCookie('sm_session', {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? 'none' : 'lax',
+    sameSite,
     path: '/',
   });
   res.json({ ok: true });

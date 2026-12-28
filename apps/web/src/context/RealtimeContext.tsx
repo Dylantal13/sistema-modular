@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 import { invalidateApiCache } from '@/lib/api';
+import { getApiBaseUrl } from '@/lib/api-base';
 
 export type RealtimeEventType =
   | 'table:updated'
@@ -35,7 +36,7 @@ const RealtimeContext = createContext<RealtimeContextValue>({
   subscribe: () => () => {},
 });
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api').replace(/\/$/, '');
+const API_BASE = getApiBaseUrl();
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated, tenant } = useAuth();

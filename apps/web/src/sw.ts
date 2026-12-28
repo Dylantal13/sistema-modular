@@ -30,7 +30,9 @@ const serwist = new Serwist({
     // Nunca cachear API ni eventos SSE (multi-tenant seguro)
     {
       matcher: ({ url }) =>
-        url.pathname.startsWith('/api/') || url.hostname.startsWith('api-'),
+        url.pathname.startsWith('/api/') ||
+        url.pathname.startsWith('/backend-api/') ||
+        url.hostname.startsWith('api-'),
       handler: new NetworkOnly(),
     },
     ...defaultCache,

@@ -105,6 +105,7 @@ services:
       dockerfile: Dockerfile.web
       args:
         NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:?Definir NEXT_PUBLIC_API_URL}"
+        INTERNAL_API_URL: "http://api:4000/api"
         ALLOWED_ORIGIN: "${ALLOWED_ORIGIN:-}"
         NEXT_PUBLIC_SENTRY_DSN: "${NEXT_PUBLIC_SENTRY_DSN:-}"
         NEXT_PUBLIC_SENTRY_ENVIRONMENT: "${NEXT_PUBLIC_SENTRY_ENVIRONMENT:-production}"
@@ -118,6 +119,7 @@ services:
       NODE_ENV: production
       PORT: "3001"
       HOSTNAME: "0.0.0.0"
+      INTERNAL_API_URL: "http://api:4000/api"
       NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:?Definir NEXT_PUBLIC_API_URL}"
       ALLOWED_ORIGIN: "${ALLOWED_ORIGIN:-}"
     logging:

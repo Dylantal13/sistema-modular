@@ -48,6 +48,7 @@ const cspHeader = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https://fonts.gstatic.com",
   `connect-src ${connectSources}`,
+  "frame-src 'self' https://maps.google.com https://www.google.com",
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "base-uri 'self'",
@@ -61,9 +62,15 @@ const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), display-capture=(self), geolocation=()' },
+  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), display-capture=(self), geolocation=(self)' },
   { key: 'Content-Security-Policy', value: cspHeader },
 ];
+
+const internalApiBase = (
+  process.env.INTERNAL_API_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  'http://localhost:4000/api'
+).replace(/\/+$/, '');
 
 const nextConfig = {
   output: 'standalone',
@@ -80,6 +87,14 @@ const nextConfig = {
     serverActions: {
       allowedOrigins: ['localhost:3001', '127.0.0.1', ...extraOrigins],
     },
+  },
+  async rewrites() {
+    return [
+      {
+        source: '/backend-api/:path*',
+        destination: `${internalApiBase}/:path*`,
+      },
+    ];
   },
   async headers() {
     return [

@@ -1,3 +1,5 @@
+import { getApiBaseUrl } from './api-base';
+
 export type PlanTierKey = 'MENU_ONLY' | 'BASIC' | 'PLUS' | 'PRO' | 'CUSTOM';
 
 export interface PlatformPricingData {
@@ -425,7 +427,7 @@ export function fmtARS(n: number): string {
 /** Obtiene los precios editables desde la API pública (con fallback seguro a DEFAULT_PRICING) */
 export async function fetchLivePricing(): Promise<PlatformPricingData> {
   try {
-    const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
+    const base = getApiBaseUrl();
     const res = await fetch(`${base}/plans/pricing`, { cache: 'no-store' });
     if (!res.ok) return DEFAULT_PRICING;
     const json = await res.json();

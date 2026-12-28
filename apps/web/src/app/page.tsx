@@ -386,7 +386,7 @@ export default function LandingPage() {
 
   useEffect(() => {
     fetchLivePricing().then(setLivePricing);
-    const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
+    const apiBase = typeof window !== 'undefined' ? '/backend-api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
     fetch(`${apiBase}/plans/public`)
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => {

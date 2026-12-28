@@ -186,7 +186,7 @@ export default function BankTransferModal({
     setSubmitting(true);
     setError(null);
     try {
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
+      const apiBase = typeof window !== 'undefined' ? '/backend-api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
       const res = await fetch(`${apiBase}/tenants/signup`, {
         method: 'POST',
         credentials: 'include',

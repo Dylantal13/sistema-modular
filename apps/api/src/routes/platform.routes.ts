@@ -140,10 +140,20 @@ router.post('/login', platformLoginLimiter, async (req: Request, res: Response) 
     );
 
     const isProd = process.env.NODE_ENV === 'production';
+    const originHeader = req.headers.origin;
+    const reqHost = ((req.headers['x-forwarded-host'] as string | undefined) || req.headers.host || '').split(',')[0].trim().toLowerCase();
+    let sameSite: 'lax' | 'none' = isProd ? 'none' : 'lax';
+    if (!originHeader) {
+      sameSite = 'lax';
+    } else {
+      try {
+        if (new URL(originHeader).host.toLowerCase() === reqHost) sameSite = 'lax';
+      } catch { /* ignore */ }
+    }
     res.cookie('sm_platform_session', token, {
       httpOnly: true,
       secure: isProd,
-      sameSite: isProd ? 'none' : 'lax',
+      sameSite,
       path: '/',
       maxAge: 8 * 60 * 60 * 1000,
     });

@@ -996,7 +996,7 @@ export default function InventoryPage() {
   const handleExport = async () => {
     try {
       const token = localStorage.getItem('token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
+      const apiBase = typeof window !== 'undefined' ? '/backend-api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
       const res = await fetch(`${apiBase}/products/export`, {
         headers: { Authorization: `Bearer ${token}` },
       });
