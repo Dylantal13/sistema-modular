@@ -2,7 +2,7 @@
 
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Wallet, Monitor, Scale, Plus, ChefHat, QrCode, Printer,
   Save, Loader2, ExternalLink, Trash2, CheckCircle2, Info, DollarSign, RefreshCw, Globe, Gauge, X, ChevronRight, SlidersHorizontal, Users,
@@ -15,7 +15,7 @@ import { normalizePlanKey, PLAN_TIER_RANK } from '@/lib/plan-catalog';
 import { openCashDrawerWebUsb } from '@/lib/ticket-printer';
 import { parseScaleBarcode } from '@/lib/scale-parser';
 import OfflineDeviceCard from './OfflineDeviceCard';
-import LoyaltySettingsCard from './LoyaltySettingsCard';
+import LoyaltySettingsCard, { type LoyaltySettingsCardHandle } from './LoyaltySettingsCard';
 import {
   detectLegacyDevice,
   getPerfModePreference,
@@ -85,6 +85,7 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
   );
   const [newSectorName, setNewSectorName] = useState('');
   const [testBarcode, setTestBarcode] = useState('2000123002504');
+  const loyaltyRef = useRef<LoyaltySettingsCardHandle | null>(null);
   const [saving, setSaving] = useState(false);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [testingDrawer, setTestingDrawer] = useState(false);
@@ -1147,25 +1148,43 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
 
               {activePosModal === 'clients' && (
                 <div className="space-y-4">
-                  <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-navy/70 border border-ivory/10 cursor-pointer">
-                    <div>
-                      <p className="text-sm font-bold text-ivory">Activar Seguimiento de clientes</p>
+                  <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-navy/70 border border-ivory/10">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-ivory">Seguimiento de clientes (CRM y Cuenta Corriente)</p>
                       <p className="text-xs text-ivory/55 mt-0.5">
-                        Si lo desactivás, se oculta el módulo <strong>Clientes</strong> del menú lateral y la selección de cliente en el POS (tus datos guardados no se borran).
+                        Activá el módulo <strong>Clientes</strong> para llevar historial, ventas directas y Cuenta Corriente. Es independiente del sistema de puntos.
                       </p>
                     </div>
-                    <input
-                      type="checkbox"
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={canClientTracking && clientTrackingEnabled}
                       disabled={!canClientTracking}
-                      checked={canClientTracking && clientTrackingEnabled}
-                      onChange={(e) => setClientTrackingEnabled(e.target.checked)}
-                      className="w-4 h-4 accent-gold cursor-pointer flex-shrink-0 disabled:opacity-40"
-                    />
-                  </label>
+                      onClick={() => setClientTrackingEnabled((v) => !v)}
+                      className="inline-flex items-center gap-2.5 select-none shrink-0 disabled:opacity-40"
+                    >
+                      <span className={`text-xs font-bold ${canClientTracking && clientTrackingEnabled ? 'text-emerald-300' : 'text-ivory/45'}`}>
+                        {canClientTracking && clientTrackingEnabled ? 'Activado' : 'Desactivado'}
+                      </span>
+                      <span
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors border ${
+                          canClientTracking && clientTrackingEnabled
+                            ? 'bg-emerald-500 border-emerald-400'
+                            : 'bg-white/10 border-ivory/20'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                            canClientTracking && clientTrackingEnabled ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  </div>
 
                   {canClientTracking && clientTrackingEnabled && (
                     <div className="pt-1">
-                      <LoyaltySettingsCard />
+                      <LoyaltySettingsCard ref={loyaltyRef} embedded />
                     </div>
                   )}
                 </div>
@@ -1184,6 +1203,10 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                   type="button"
                   disabled={saving}
                   onClick={async () => {
+                    if (activePosModal === 'clients' && canClientTracking && clientTrackingEnabled && loyaltyRef.current) {
+                      const ok = await loyaltyRef.current.save();
+                      if (!ok) return;
+                    }
                     await handleSave();
                     setActivePosModal(null);
                   }}

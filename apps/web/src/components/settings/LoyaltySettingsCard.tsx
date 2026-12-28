@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import {
   Gift, Plus, Trash2, Save, Loader2, Award, CheckCircle2,
   ChevronDown, DollarSign, Tag, Package,
@@ -38,7 +38,16 @@ interface SimpleOption {
 let uidCounter = 1;
 const nextUid = (prefix: string) => `${prefix}-${Date.now()}-${uidCounter++}`;
 
-export default function LoyaltySettingsCard() {
+export interface LoyaltySettingsCardHandle {
+  save: () => Promise<boolean>;
+}
+
+interface LoyaltySettingsCardProps {
+  embedded?: boolean;
+}
+
+const LoyaltySettingsCard = forwardRef<LoyaltySettingsCardHandle, LoyaltySettingsCardProps>(
+function LoyaltySettingsCard({ embedded = false }, ref) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -166,17 +175,19 @@ export default function LoyaltySettingsCard() {
     setOpenRewardId(id);
   };
 
-  const handleSave = async () => {
-    for (const rw of rewards) {
-      if (rw.name.trim().length < 2) {
-        toast.error('Cada premio debe tener un nombre (ej: 1 Sándwich gratis)');
-        setOpenRewardId(rw.id);
-        return;
-      }
-      if (rw.pointsCost < 1) {
-        toast.error('El costo en puntos de cada premio debe ser al menos 1');
-        setOpenRewardId(rw.id);
-        return;
+  const handleSave = async (): Promise<boolean> => {
+    if (isEnabled) {
+      for (const rw of rewards) {
+        if (rw.name.trim().length < 2) {
+          toast.error('Cada premio debe tener un nombre (ej: 1 Sándwich gratis)');
+          setOpenRewardId(rw.id);
+          return false;
+        }
+        if (rw.pointsCost < 1) {
+          toast.error('El costo en puntos de cada premio debe ser al menos 1');
+          setOpenRewardId(rw.id);
+          return false;
+        }
       }
     }
 
@@ -220,13 +231,17 @@ export default function LoyaltySettingsCard() {
           isActive: true,
         })),
       });
-      toast.success('Programa de Puntos y Recompensas guardado');
+      if (!embedded) toast.success('Programa de Puntos y Recompensas guardado');
+      return true;
     } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'Error al guardar la configuración');
+      toast.error(err?.response?.data?.error ?? 'Error al guardar la configuración de Puntos');
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  useImperativeHandle(ref, () => ({ save: handleSave }));
 
   if (loading) {
     return (
@@ -265,47 +280,62 @@ export default function LoyaltySettingsCard() {
 
   return (
     <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
-      {/* Cabecera */}
+      {/* Cabecera con switch ON/OFF claro */}
       <div className="px-5 py-4 border-b border-gold/10 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <Award className="w-4 h-4 text-gold shrink-0" />
+          <Award className={`w-4 h-4 shrink-0 ${isEnabled ? 'text-gold' : 'text-ivory/35'}`} />
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-ivory">Programa de Puntos y Recompensas</h3>
+            <h3 className="text-sm font-semibold text-ivory">Programa de Puntos y Recompensas (opcional)</h3>
             <p className="text-[11px] text-ivory/45">
-              Creá todas las reglas de acumulación y premios que necesites. Tocá cada fila para desplegar y editar.
+              {isEnabled
+                ? 'Creá las reglas de acumulación y premios. Tocá cada fila para editar.'
+                : 'Desactivado: podés usar Seguimiento de clientes y Cuenta Corriente sin mostrar puntos en el sistema.'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] text-ivory/50">Nombre:</span>
-            <input
-              value={pointsLabel}
-              onChange={(e) => setPointsLabel(e.target.value)}
-              maxLength={30}
-              placeholder="Puntos"
-              className="w-28 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1 text-xs font-semibold text-ivory outline-none"
-            />
-          </div>
+        <div className="flex items-center gap-3 flex-wrap">
+          {isEnabled && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] text-ivory/50">Nombre:</span>
+              <input
+                value={pointsLabel}
+                onChange={(e) => setPointsLabel(e.target.value)}
+                maxLength={30}
+                placeholder="Puntos"
+                className="w-28 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1 text-xs font-semibold text-ivory outline-none"
+              />
+            </div>
+          )}
 
           <button
             type="button"
             role="switch"
             aria-checked={isEnabled}
             onClick={() => setIsEnabled((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors shrink-0 ${
-              isEnabled
-                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                : 'bg-white/5 border-ivory/15 text-ivory/50 hover:text-ivory'
-            }`}
+            className="inline-flex items-center gap-2.5 select-none shrink-0"
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            {isEnabled ? 'Activo' : 'Desactivado'}
+            <span className={`text-xs font-bold ${isEnabled ? 'text-emerald-300' : 'text-ivory/45'}`}>
+              {isEnabled ? 'Activado' : 'Desactivado'}
+            </span>
+            <span
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors border ${
+                isEnabled
+                  ? 'bg-emerald-500 border-emerald-400'
+                  : 'bg-white/10 border-ivory/20'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                  isEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </span>
           </button>
         </div>
       </div>
 
+      {isEnabled && (
       <div className="p-5 grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* ═══ COLUMNA 1: REGLAS DE ACUMULACIÓN (ACORDEÓN) ═══ */}
         <div className="space-y-3">
@@ -763,29 +793,40 @@ export default function LoyaltySettingsCard() {
           )}
         </div>
       </div>
+      )}
 
-      {/* Pie unificado */}
-      <div className="px-5 py-3.5 border-t border-ivory/10 bg-navy/40 flex flex-wrap items-center justify-between gap-3">
-        <label className="inline-flex items-center gap-2 text-xs text-ivory/75 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={awardOnQrMenu}
-            onChange={(e) => setAwardOnQrMenu(e.target.checked)}
-            className="w-4 h-4 accent-gold cursor-pointer"
-          />
-          <span>Acreditar automáticamente en pedidos de <b>Carta Digital QR</b></span>
-        </label>
+      {/* Pie unificado (si está embebido en modal padre, el botón Guardar y cerrar del modal guarda todo junto) */}
+      {(isEnabled || !embedded) && (
+        <div className="px-5 py-3.5 border-t border-ivory/10 bg-navy/40 flex flex-wrap items-center justify-between gap-3">
+          {isEnabled ? (
+            <label className="inline-flex items-center gap-2 text-xs text-ivory/75 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={awardOnQrMenu}
+                onChange={(e) => setAwardOnQrMenu(e.target.checked)}
+                className="w-4 h-4 accent-gold cursor-pointer"
+              />
+              <span>Acreditar automáticamente en pedidos de <b>Carta Digital QR</b></span>
+            </label>
+          ) : (
+            <span className="text-xs text-ivory/45">El programa de puntos está desactivado.</span>
+          )}
 
-        <button
-          type="button"
-          disabled={saving}
-          onClick={handleSave}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50 transition-colors"
-        >
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          Guardar configuración
-        </button>
-      </div>
+          {!embedded && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSave}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-sm disabled:opacity-50 transition-colors"
+            >
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              Guardar configuración
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
-}
+});
+
+export default LoyaltySettingsCard;

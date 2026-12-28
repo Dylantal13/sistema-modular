@@ -107,6 +107,9 @@ export default function ClientHistoryDrawer({ clientId, onClose, onPointsChanged
         api.get<any>(`/clients/${clientId}`).catch(() => ({ data: null })),
       ]);
       setData(ledgerRes.data);
+      if (!ledgerRes.data.programEnabled) {
+        setTab('purchases');
+      }
       const ca = clientRes.data?.creditAccount;
       if (ca) {
         setCreditData({
@@ -339,7 +342,9 @@ export default function ClientHistoryDrawer({ clientId, onClose, onPointsChanged
               </div>
             )}
 
-            {/* Tarjeta de saldo + recompensas disponibles */}
+            {/* Tarjeta de saldo + recompensas disponibles (solo si el Programa de Puntos está activo) */}
+            {data.programEnabled && (
+            <>
             <div className="rounded-2xl bg-gradient-to-br from-gold/12 via-navy-light to-navy-light border border-gold/25 p-4 space-y-3">
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-3">
@@ -434,21 +439,25 @@ export default function ClientHistoryDrawer({ clientId, onClose, onPointsChanged
                 </div>
               </form>
             )}
+            </>
+            )}
 
             {/* Tabs Historial de Puntos vs Compras/Pedidos */}
             <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setTab('ledger')}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
-                  tab === 'ledger'
-                    ? 'bg-gold/15 border-gold/40 text-gold'
-                    : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
-                }`}
-              >
-                <History className="w-3.5 h-3.5" />
-                Movimientos de puntos ({data.ledger.length})
-              </button>
+              {data.programEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setTab('ledger')}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
+                    tab === 'ledger'
+                      ? 'bg-gold/15 border-gold/40 text-gold'
+                      : 'bg-navy-light border-ivory/10 text-ivory/55 hover:text-ivory'
+                  }`}
+                >
+                  <History className="w-3.5 h-3.5" />
+                  Movimientos de puntos ({data.ledger.length})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setTab('purchases')}

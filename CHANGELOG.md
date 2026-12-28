@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `fix(clients-loyalty-decouple-switches-unified-save)` (18:25) — Desacoplar Seguimiento de Clientes del Programa de Puntos con switches ON/OFF claros y guardado único
+- **Guardado unificado (`HardwareOperationsCard.tsx`, `LoyaltySettingsCard.tsx`):** eliminado el botón duplicado `"Guardar configuración"` cuando el Programa de Puntos está dentro del modal de Clientes; ahora **"Guardar y cerrar"** persiste ambos estados (Seguimiento de clientes + Programa de Puntos/Reglas) en una sola acción vía `forwardRef`.
+- **Switches visuales claros ON/OFF:** tanto **Seguimiento de clientes** como **Programa de Puntos y Recompensas** ahora usan switches reales (`Activado` / `Desactivado`); cuando Puntos está apagado se colapsa toda la configuración de reglas y premios.
+- **UI limpia sin Puntos (`clientes/page.tsx`, `ClientHistoryDrawer.tsx`):** cuando el Programa de Puntos está desactivado, se ocultan la columna/badges de puntos, el botón *"Configurar Puntos"*, la tarjeta de saldo y el ajuste manual de puntos, dejando visible solo CRM, Cuenta Corriente, Ventas directas e historial de compras/pedidos.
+- **Archivos:** `apps/web/src/components/settings/LoyaltySettingsCard.tsx`, `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `apps/web/src/app/(dashboard)/clientes/page.tsx`, `apps/web/src/components/clients/ClientHistoryDrawer.tsx`, `CHANGELOG.md`.
+
 ### `feat(blocks-1-5-distributor-enterprise-pack)` (17:45) — Pack integral configurable (iOS/Safari, Tickets dobles, Pagos/POS ocultable, Pesables duales, Hojas de Carga/Ruta, Clientes 360°, Contabilidad, Portal Proveedor y Multi-Offline)
 - **Bloque 1 (iOS/Safari y Configuración Base):**
   - Corregido `VirtualKeyboard.tsx` para iOS/Safari: eliminado el bloqueo `readOnly = true`, desactivado auto-reemplazo por defecto en iOS/Safari, agregado guard táctil y restauración garantizada de `inputmode` + switch en *Ajustes*.
