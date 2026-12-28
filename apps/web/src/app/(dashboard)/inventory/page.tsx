@@ -1258,24 +1258,14 @@ tr:nth-child(even) td{background:#fafafa}
                 : `${total} productos · ${lowStockCount} con stock bajo en esta página`}
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => load(page, search, catFilter)}
-            title="Actualizar inventario"
-            aria-label="Actualizar inventario"
-            className="p-2 text-ivory/40 hover:text-ivory hover:bg-white/5 border border-transparent hover:border-ivory/10 rounded-xl transition-colors"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
           {/* Indicador en vivo si la balanza está conectada */}
           {isAdmin && scaleEnabled && !isGastroSuppliesOnly && scaleConnected && (
             <button
               type="button"
               onClick={handleToggleScaleConnection}
               title="Balanza conectada (clic para desconectar)"
-              className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/20 transition-colors"
+              className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/20 transition-colors"
             >
               <Scale className="w-3.5 h-3.5 shrink-0" />
               <span className="tabular-nums">
@@ -1291,18 +1281,18 @@ tr:nth-child(even) td{background:#fafafa}
                 <button
                   type="button"
                   onClick={() => { setToolsMenuOpen((v) => !v); setIoMenuOpen(false); }}
-                  className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border transition-colors ${
+                  className={`w-full sm:w-auto flex items-center justify-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border transition-colors ${
                     toolsMenuOpen
                       ? 'bg-gold/15 border-gold/40 text-gold'
                       : 'text-ivory/75 hover:text-ivory bg-white/5 hover:bg-white/10 border-ivory/15'
                   }`}
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-gold" />
-                  Herramientas
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${toolsMenuOpen ? 'rotate-180' : ''}`} />
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-gold shrink-0" />
+                  <span className="truncate">Herramientas</span>
+                  <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${toolsMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {toolsMenuOpen && (
-                  <div className="absolute right-0 mt-1.5 w-60 rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
+                  <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-60 max-w-[calc(100vw-2rem)] rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
                     <button
                       type="button"
                       onClick={() => { setToolsMenuOpen(false); reloadCategories(); setCatModalOpen(true); }}
@@ -1373,18 +1363,18 @@ tr:nth-child(even) td{background:#fafafa}
                 <button
                   type="button"
                   onClick={() => { setIoMenuOpen((v) => !v); setToolsMenuOpen(false); }}
-                  className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border transition-colors ${
+                  className={`w-full sm:w-auto flex items-center justify-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border transition-colors ${
                     ioMenuOpen
                       ? 'bg-gold/15 border-gold/40 text-gold'
                       : 'text-ivory/75 hover:text-ivory bg-white/5 hover:bg-white/10 border-ivory/15'
                   }`}
                 >
-                  <Upload className="w-3.5 h-3.5 text-gold" />
-                  Importar / Exportar
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${ioMenuOpen ? 'rotate-180' : ''}`} />
+                  <Upload className="w-3.5 h-3.5 text-gold shrink-0" />
+                  <span className="truncate">Importar / Exportar</span>
+                  <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${ioMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {ioMenuOpen && (
-                  <div className="absolute right-0 mt-1.5 w-64 rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
+                  <div className="absolute right-0 mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
                     <button
                       type="button"
                       onClick={() => { setIoMenuOpen(false); setPriceListsModalOpen(true); }}
@@ -1439,7 +1429,7 @@ tr:nth-child(even) td{background:#fafafa}
               <button
                 type="button"
                 onClick={openCreate}
-                className={`flex items-center gap-2 text-xs sm:text-sm font-bold px-4 py-2 rounded-xl transition-colors ${ACTION_BTN.primary}`}
+                className={`col-span-2 sm:col-span-1 w-full sm:w-auto flex items-center justify-center gap-2 text-xs sm:text-sm font-bold px-4 py-2 rounded-xl transition-colors ${ACTION_BTN.primary}`}
               >
                 <Plus className="w-4 h-4" /> Nuevo {isGastroSuppliesOnly ? 'insumo' : domainLabels.inventorySingular.toLowerCase()}
               </button>

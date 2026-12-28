@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-27
 
+### `fix(inventory-mobile-header-buttons-dropdown)` (21:40) — Limpieza del header de Inventario en móvil (sin botón recargar, grilla simétrica y dropdown `Herramientas` alineado)
+- **Header de Inventario (`inventory/page.tsx`):** eliminado el botón de recargar (`RefreshCw`), reordenados los botones en móvil (`Herramientas` + `Importar / Exportar` en 2 columnas parejas y `+ Nuevo producto` a ancho completo) y corregida la alineación del menú desplegable de `Herramientas` (`left-0 sm:left-auto sm:right-0`) para que no se pegue ni se corte contra el borde izquierdo en teléfonos.
+- **Archivos:** `apps/web/src/app/(dashboard)/inventory/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(rutas-collapsible-stops-tablet-xl-cards)` (21:23) — Paradas desplegables en móvil en Rutas y tarjetas responsivas hasta `xl` (tablets/laptops chicas) en Inventario y Franquicias
 - **Paradas desplegables en móvil (`rutas/page.tsx`):** en pantallas `< sm` las paradas de una ruta arrancan minimizadas mostrando solo nombre, monto/badge, dirección en 1 línea y flechita; al tocar una parada se despliegan sus acciones y controles (editar dirección, notas, subir/bajar/quitar, WhatsApp, Tomar pedido, Ir/Mapa y Completada). En `sm+` permanecen siempre visibles.
 - **Breakpoint `xl` para tablas anchas (`inventory/page.tsx`, `franquicias/page.tsx`):** en tablets y laptops chicas (`768px–1279px` con Sidebar abierto), las tablas de 6–7 columnas se reemplazaron por tarjetas compactas (en Inventario, grilla de 2 columnas en `sm–lg` y 1 columna en móvil), reservando la tabla completa para `xl+` (`1280px+`).
