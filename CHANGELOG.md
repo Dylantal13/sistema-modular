@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `fix(pre-demo-public-routes-samesite-internal-proxy)` (12:42) — Habilitar `/tienda`, `/reservas` y `/visor-cliente` públicos en middleware, `SameSite=Lax` garantizado vía proxy Docker y storefronts same-origin
+- **Rutas públicas en middleware (`apps/web/src/middleware.ts`):** agregados `/tienda/[slug]`, `/reservas/[slug]` y `/visor-cliente` a `isPublic` para que visitantes sin sesión puedan abrir la Tienda Online, Reservas o Visor Cliente sin ser redirigidos a `/login`.
+- **Cookie `SameSite=Lax` garantizada en proxy interno Docker (`auth.routes.ts`, `platform.routes.ts`):** reconocido el host interno `api:4000` / `localhost` / `127.0.0.1` proveniente del proxy `/backend-api` de Next.js para emitir siempre cookies first-party `SameSite=Lax` en Brave Shields y Safari ITP.
+- **Storefronts 100% same-origin (`carta/[slug]/page.tsx`, `tienda/[slug]/page.tsx`, `reservas/[slug]/page.tsx`, `pedido-rapido/[token]/page.tsx`):** en navegador ahora usan `/backend-api` para evitar bloqueos cross-origin en Brave.
+- **Archivos:** `apps/web/src/middleware.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/platform.routes.ts`, `apps/web/src/app/carta/[slug]/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/web/src/app/reservas/[slug]/page.tsx`, `apps/web/src/app/pedido-rapido/[token]/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(middleware-allow-backend-api)` (12:35) — Excluir `/backend-api/*` de `middleware.ts` para destrabar login, demos y endpoints públicos same-origin
 - **Causa raíz (`apps/web/src/middleware.ts`):** `/backend-api` no figuraba en `ALWAYS_ALLOWED` ni en la exclusión de `config.matcher`, por lo que Next.js redirigía `POST /backend-api/auth/demo-login` y `POST /backend-api/auth/login` hacia `/login` antes de llegar al proxy de la API.
 - **Fix aplicado:** agregado `'/backend-api'` a `ALWAYS_ALLOWED` y excluido `backend-api/` en `config.matcher`.

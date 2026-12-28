@@ -63,11 +63,21 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/dashboard', request.url));
   }
 
-  // Rutas protegidas: requieren sesión (/pos/<rubro>, /carta/<slug> y /pedido-rapido/<token> son públicas)
+  // Rutas protegidas: requieren sesión (/pos/<rubro>, /carta/<slug>, /tienda/<slug>, /reservas/<slug>, /visor-cliente y /pedido-rapido/<token> son públicas)
   const isRubroMarketing = pathname.startsWith('/pos/') && pathname.length > 5;
   const isPublicCarta    = pathname.startsWith('/carta/') && pathname.length > 7;
+  const isPublicTienda   = pathname.startsWith('/tienda/') && pathname.length > 8;
+  const isPublicReservas = pathname.startsWith('/reservas/') && pathname.length > 10;
   const isPublicClaim    = pathname.startsWith('/pedido-rapido/') && pathname.length > 15;
-  const isPublic = isRubroMarketing || isPublicCarta || isPublicClaim || PUBLIC_PATHS.some((p) => pathname.startsWith(p));
+  const isPublicVisor    = pathname === '/visor-cliente' || pathname.startsWith('/visor-cliente/');
+  const isPublic =
+    isRubroMarketing ||
+    isPublicCarta ||
+    isPublicTienda ||
+    isPublicReservas ||
+    isPublicClaim ||
+    isPublicVisor ||
+    PUBLIC_PATHS.some((p) => pathname.startsWith(p));
   if (!isPublic && !hasSession) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('from', pathname);

@@ -28,9 +28,14 @@ const router = Router();
 
 function resolveCookieSameSite(req?: Request): 'lax' | 'none' {
   if (process.env.NODE_ENV !== 'production') return 'lax';
+  const rawHost = (req?.headers?.host || '').toLowerCase();
+  // Tráfico interno desde el proxy same-origin de Next.js (/backend-api -> http://api:4000)
+  if (rawHost.startsWith('api:') || rawHost === 'api' || rawHost.startsWith('localhost') || rawHost.startsWith('127.0.0.1')) {
+    return 'lax';
+  }
   const origin = req?.headers?.origin;
   if (!origin) return 'lax';
-  const forwardedHost = (req?.headers?.['x-forwarded-host'] as string | undefined) || req?.headers?.host || '';
+  const forwardedHost = (req?.headers?.['x-forwarded-host'] as string | undefined) || rawHost;
   try {
     const originHost = new URL(origin).host.toLowerCase();
     const reqHost = forwardedHost.split(',')[0].trim().toLowerCase();

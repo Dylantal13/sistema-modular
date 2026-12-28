@@ -122,7 +122,7 @@ type BookingStep = 1 | 2 | 3 | 4;
 export default function PublicBookingPage() {
   const params = useParams();
   const slug = String(params?.slug || '');
-  const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
+  const apiBase = typeof window !== 'undefined' ? '/backend-api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
 
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);

@@ -407,7 +407,7 @@ export default function PublicCartaPage() {
     if (!activeOrder?.claimToken) return;
     if (activeOrder.status === 'DELIVERED' || activeOrder.status === 'CANCELLED') return;
 
-    const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
+    const apiBase = typeof window !== 'undefined' ? '/backend-api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
     let cancelled = false;
 
     const pollStatus = async () => {
@@ -458,7 +458,7 @@ export default function PublicCartaPage() {
 
   useEffect(() => {
     if (!slug) return;
-    const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
+    const apiBase = typeof window !== 'undefined' ? '/backend-api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
     fetch(`${apiBase}/menu/public/${encodeURIComponent(slug)}`)
       .then(async (r) => {
         if (!r.ok) throw new Error('Carta no disponible');
@@ -656,7 +656,7 @@ export default function PublicCartaPage() {
   useEffect(() => {
     if (!mpQrModal || mpQrModal.status === 'APPROVED' || !mpQrModal.qrData) return;
     let cancelled = false;
-    const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
+    const apiBase = typeof window !== 'undefined' ? '/backend-api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
     const checkStatus = async () => {
       try {
         const res = await fetch(`${apiBase}/menu/public/${encodeURIComponent(slug)}/orders/${encodeURIComponent(mpQrModal.orderId)}/mp-status`);
@@ -749,7 +749,7 @@ export default function PublicCartaPage() {
 
     setSubmitting(true);
     try {
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
+      const apiBase = typeof window !== 'undefined' ? '/backend-api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
       const res = await fetch(`${apiBase}/menu/public/${encodeURIComponent(slug)}/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

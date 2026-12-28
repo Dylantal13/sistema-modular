@@ -140,10 +140,17 @@ router.post('/login', platformLoginLimiter, async (req: Request, res: Response) 
     );
 
     const isProd = process.env.NODE_ENV === 'production';
+    const rawHost = (req.headers.host || '').toLowerCase();
     const originHeader = req.headers.origin;
-    const reqHost = ((req.headers['x-forwarded-host'] as string | undefined) || req.headers.host || '').split(',')[0].trim().toLowerCase();
+    const reqHost = ((req.headers['x-forwarded-host'] as string | undefined) || rawHost).split(',')[0].trim().toLowerCase();
     let sameSite: 'lax' | 'none' = isProd ? 'none' : 'lax';
-    if (!originHeader) {
+    if (
+      !originHeader ||
+      rawHost.startsWith('api:') ||
+      rawHost === 'api' ||
+      rawHost.startsWith('localhost') ||
+      rawHost.startsWith('127.0.0.1')
+    ) {
       sameSite = 'lax';
     } else {
       try {
