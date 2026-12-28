@@ -47,6 +47,7 @@ export interface ProductFormState {
   hasVariants: boolean;
   variants: VariantDraft[];
   priceOverrides: Record<string, string>;
+  priceOverrideMargins: Record<string, string>;
   sellByWeight: boolean;
   unit: string;
   scalePlu: string;
@@ -932,34 +933,68 @@ export default function ProductFormModal({
                         const effectiveBase = isCostBase && hasCost
                           ? costNum
                           : (Number.isFinite(priceNum) && priceNum > 0 ? priceNum : (hasCost ? costNum : 0));
+                        const customMarginStr = form.priceOverrideMargins?.[pl.id] ?? '';
+                        const customMarginNum = customMarginStr.trim() !== '' && Number.isFinite(Number(customMarginStr))
+                          ? Number(customMarginStr)
+                          : null;
+                        const activePct = customMarginNum !== null ? customMarginNum : pct;
                         const autoPrice = effectiveBase > 0
-                          ? Math.round(effectiveBase * (1 + pct / 100) * 100) / 100
+                          ? Math.round(effectiveBase * (1 + activePct / 100) * 100) / 100
                           : null;
                         return (
-                          <div key={pl.id} className="py-2 flex items-center justify-between gap-3">
+                          <div key={pl.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div className="min-w-0">
                               <span className="text-xs font-medium text-ivory">{pl.name}</span>
                               <span className="ml-2 text-[11px] text-ivory/45 tabular-nums">
-                                ({pct > 0 ? `+${pct}%` : pct < 0 ? `${pct}%` : 'base'} {isCostBase ? 's/ costo' : 's/ precio'}
-                                {autoPrice !== null ? ` · auto ${fmt(autoPrice)}` : ''})
+                                ({customMarginNum !== null
+                                  ? `${customMarginNum >= 0 ? `+${customMarginNum}%` : `${customMarginNum}%`} puntual`
+                                  : pct > 0 ? `+${pct}%` : pct < 0 ? `${pct}%` : 'base'} {isCostBase ? 's/ costo' : 's/ precio'}
+                                {autoPrice !== null ? ` · ${fmt(autoPrice)}` : ''})
                               </span>
                             </div>
-                            <div className="relative w-28 shrink-0">
-                              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-ivory/35">$</span>
-                              <input
-                                type="number"
-                                min={0}
-                                step="any"
-                                value={form.priceOverrides[pl.id] ?? ''}
-                                onChange={(e) =>
-                                  setForm((f) => ({
-                                    ...f,
-                                    priceOverrides: { ...f.priceOverrides, [pl.id]: e.target.value },
-                                  }))
-                                }
-                                placeholder={autoPrice !== null ? String(autoPrice) : 'Auto'}
-                                className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg pl-6 pr-2 py-1 text-xs tabular-nums text-ivory placeholder-ivory/30 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                              />
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="relative w-24">
+                                <input
+                                  type="number"
+                                  min={-99}
+                                  max={1000}
+                                  step="any"
+                                  value={customMarginStr}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setForm((f) => ({
+                                      ...f,
+                                      priceOverrideMargins: { ...(f.priceOverrideMargins ?? {}), [pl.id]: val },
+                                      ...(val.trim() !== '' ? { priceOverrides: { ...f.priceOverrides, [pl.id]: '' } } : {}),
+                                    }));
+                                  }}
+                                  placeholder={`${pct}%`}
+                                  title="Porcentaje/margen puntual para este producto en esta lista"
+                                  className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg pl-2 pr-6 py-1 text-xs tabular-nums text-ivory placeholder-ivory/30 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                />
+                                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-ivory/35">%</span>
+                              </div>
+                              <span className="text-[10px] text-ivory/30">o</span>
+                              <div className="relative w-28">
+                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-ivory/35">$</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="any"
+                                  value={form.priceOverrides[pl.id] ?? ''}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setForm((f) => ({
+                                      ...f,
+                                      priceOverrides: { ...f.priceOverrides, [pl.id]: val },
+                                      ...(val.trim() !== '' ? { priceOverrideMargins: { ...(f.priceOverrideMargins ?? {}), [pl.id]: '' } } : {}),
+                                    }));
+                                  }}
+                                  placeholder={autoPrice !== null ? String(autoPrice) : 'Auto'}
+                                  title="Precio fijo puntual en pesos para este producto en esta lista"
+                                  className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg pl-6 pr-2 py-1 text-xs tabular-nums text-ivory placeholder-ivory/30 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                />
+                              </div>
                             </div>
                           </div>
                         );

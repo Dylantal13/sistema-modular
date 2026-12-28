@@ -45,6 +45,14 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `feat(product-list-margin-pct-persistent-pos-route-drafts)` (11:25) — Porcentaje puntual por producto/lista (`ProductPrice.marginPct`), borradores persistentes en POS y Preventa (Rutas) y responsividad móvil de paradas
+- **Porcentaje puntual por producto por lista (`schema.prisma`, `20261228113000_product_price_margin_pct`, `products.routes.ts`, `sales.routes.ts`, `menu.routes.ts`, `ProductFormModal.tsx`, `inventory/page.tsx`, `pos/page.tsx`, `rutas/page.tsx`):**
+  - Agregada columna idempotente `product_prices.marginPct` (`DECIMAL(6,2)`).
+  - En *Inventario → Precios*, cada lista ahora permite cargar **`% puntual`** (calculado en vivo sobre Costo o Precio según `baseSource` de la lista) **o** **`$ fijo`**, respetado de forma unificada en **POS**, **Tienda Online**, **API de ventas** y **Rutas (Preventa)**.
+- **Borrador persistente completo en POS (`pos/page.tsx`):** auto-guardado en `localStorage` aislado por comercio (`sm_pos_draft:${tenantId}`) de carrito, cliente, recompensa/puntos, lista de precios, descuento, medio de pago, notas, efectivo recibido, promociones, vales, datos ARCA, despacho/envío y mesa; se restaura automáticamente al volver o reabrir la pestaña y se limpia al concretar o vaciar la venta.
+- **Borrador persistente en Preventa + responsividad móvil de paradas (`rutas/page.tsx`):** auto-guardado por parada (`sm_route_presale_drafts:${tenantId}`) con indicador **`Seguir pedido (N)`** en la tarjeta cuando hay una preventa a medias; ocultados *Subir/Bajar* en paradas únicas y alineados *WhatsApp* + *Tomar pedido* en grilla simétrica de 2 columnas en móvil.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261228113000_product_price_margin_pct/migration.sql`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/sales.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(rutas-presale-minipos-1viewport)` (10:53) — Rediseño del modal de Preventa en Rutas estilo Mini-POS en 1 viewport (2 cols en PC/tablet + 2 pestañas en móvil)
 - **Layout 1 viewport sin desbordes (`rutas/page.tsx`):**
   - Cabecera compacta con cliente, selector de **Lista de precios** inline y botón de ayuda **`?`** desplegable (evitando ocupar altura fija en cada apertura).

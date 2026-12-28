@@ -352,11 +352,13 @@ router.post('/', async (req: Request, res: Response) => {
         const override = Array.isArray((product as any).priceEntries)
           ? (product as any).priceEntries.find((pe: any) => pe.priceListId === activePriceList.id)
           : null;
-        if (override && !variant?.price) {
+        const useCost = activePriceList.baseSource === 'COST' && !variant?.price && product.costPrice != null && Number(product.costPrice) > 0;
+        const pctBase = useCost ? Number(product.costPrice) : resolvedBasePrice;
+        if (override && !variant?.price && override.marginPct !== null && override.marginPct !== undefined) {
+          resolvedBasePrice = Math.max(0, Math.round(pctBase * (1 + Number(override.marginPct) / 100) * 100) / 100);
+        } else if (override && !variant?.price && Number(override.price) > 0) {
           resolvedBasePrice = Number(override.price);
         } else if (activePriceList.type === 'PERCENTAGE') {
-          const useCost = activePriceList.baseSource === 'COST' && !variant?.price && product.costPrice != null && Number(product.costPrice) > 0;
-          const pctBase = useCost ? Number(product.costPrice) : resolvedBasePrice;
           resolvedBasePrice = Math.max(0, Math.round(pctBase * (1 + Number(activePriceList.adjustmentPct) / 100) * 100) / 100);
         }
       }

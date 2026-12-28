@@ -92,7 +92,8 @@ interface Product {
   modifierGroups?: ModifierGroup[] | null;
   hasVariants?: boolean;
   variants?: PosVariantOption[];
-  priceEntries?: Array<{ priceListId: string; price: string }>;
+  priceEntries?: Array<{ priceListId: string; price: string; marginPct?: string | number | null }>;
+  costPrice?: string | null;
   isActive: boolean;
   tenantId?: string;
   tenant?: { id: string; name: string; branchCode?: string | null; isHeadquarters?: boolean } | null;
@@ -397,7 +398,7 @@ export default function POSPage() {
 
   // ── Variantes, Listas de Precios y Vales / Gift Cards ────────────────
   const [variantModalProduct, setVariantModalProduct] = useState<Product | null>(null);
-  const [priceLists, setPriceLists] = useState<Array<{ id: string; name: string; type: string; adjustmentPct: string | number; isDefault: boolean; autoPaymentMethod?: string | null }>>([]);
+  const [priceLists, setPriceLists] = useState<Array<{ id: string; name: string; type: string; adjustmentPct: string | number; baseSource?: 'PRICE' | 'COST'; isDefault: boolean; autoPaymentMethod?: string | null }>>([]);
   const [selectedPriceListId, setSelectedPriceListId] = useState<string>('');
   const [voucherInput, setVoucherInput] = useState('');
   const [voucherChecking, setVoucherChecking] = useState(false);
@@ -453,7 +454,7 @@ export default function POSPage() {
       if (Array.isArray(data)) {
         setPriceLists(data);
         const def = data.find((l: any) => l.isDefault);
-        if (def) setSelectedPriceListId(def.id);
+        if (def) setSelectedPriceListId((prev) => prev || def.id);
       }
     }).catch(() => {});
   }, []);
@@ -465,13 +466,18 @@ export default function POSPage() {
 
   const resolvePriceWithList = useCallback((product: Product, rawPrice: number, hasVariantPrice = false) => {
     if (!activePriceList) return rawPrice;
+    const useCost = activePriceList.baseSource === 'COST' && !hasVariantPrice && product.costPrice != null && Number(product.costPrice) > 0;
+    const pctBase = useCost ? Number(product.costPrice) : rawPrice;
     if (!hasVariantPrice && product.priceEntries) {
       const ov = product.priceEntries.find((pe) => pe.priceListId === activePriceList.id);
-      if (ov) return Number(ov.price);
+      if (ov && ov.marginPct !== null && ov.marginPct !== undefined && String(ov.marginPct).trim() !== '') {
+        return Math.max(0, Math.round(pctBase * (1 + Number(ov.marginPct) / 100) * 100) / 100);
+      }
+      if (ov && Number(ov.price) > 0) return Number(ov.price);
     }
     if (activePriceList.type === 'PERCENTAGE') {
       const pct = Number(activePriceList.adjustmentPct || 0);
-      return Math.max(0, Math.round(rawPrice * (1 + pct / 100) * 100) / 100);
+      return Math.max(0, Math.round(pctBase * (1 + pct / 100) * 100) / 100);
     }
     return rawPrice;
   }, [activePriceList]);
@@ -573,6 +579,112 @@ export default function POSPage() {
   const [dispatchType, setDispatchType] = useState<'TAKEAWAY' | 'DELIVERY'>('TAKEAWAY');
   const [dispatchAddress, setDispatchAddress] = useState('');
   const [dispatchFee, setDispatchFee] = useState('');
+
+  // ── Borrador persistente completo del POS en localStorage (aislado por tenantId) ──
+  const posDraftKey = tenant?.id ? `sm_pos_draft:${tenant.id}` : null;
+  const posDraftHydratedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!posDraftKey || typeof window === 'undefined') return;
+    if (posDraftHydratedRef.current === posDraftKey) return;
+    posDraftHydratedRef.current = posDraftKey;
+    // Si viene un presupuesto o preventa desde Rutas/Presupuestos, priorizar ese handoff
+    try {
+      if (window.sessionStorage.getItem('sm_pos_pending_quote')) return;
+    } catch { /* ignore */ }
+    try {
+      const raw = window.localStorage.getItem(posDraftKey);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (!d || typeof d !== 'object') return;
+      if (Array.isArray(d.cart) && d.cart.length > 0) setCart(d.cart);
+      if (d.selectedClient && typeof d.selectedClient === 'object') setSelectedClient(d.selectedClient);
+      if (typeof d.selectedRewardId === 'string') setSelectedRewardId(d.selectedRewardId);
+      if (typeof d.selectedPriceListId === 'string' && d.selectedPriceListId) setSelectedPriceListId(d.selectedPriceListId);
+      if (typeof d.discount === 'string') setDiscount(d.discount);
+      if (d.paymentMethod === 'CASH' || d.paymentMethod === 'CARD' || d.paymentMethod === 'TRANSFER') setPaymentMethod(d.paymentMethod);
+      if (typeof d.notes === 'string') setNotes(d.notes);
+      if (typeof d.cashReceived === 'string') setCashReceived(d.cashReceived);
+      if (Array.isArray(d.appliedPromoIds)) setAppliedPromoIds(d.appliedPromoIds);
+      if (d.appliedVoucher && typeof d.appliedVoucher === 'object') setAppliedVoucher(d.appliedVoucher);
+      if (typeof d.autoInvoiceArca === 'boolean') setAutoInvoiceArca(d.autoInvoiceArca);
+      if (d.arcaType === 'AFIP_A' || d.arcaType === 'AFIP_B' || d.arcaType === 'AFIP_C') setArcaType(d.arcaType);
+      if (typeof d.arcaName === 'string') setArcaName(d.arcaName);
+      if (typeof d.arcaDoc === 'string') setArcaDoc(d.arcaDoc);
+      if (typeof d.sendOrderToDispatch === 'boolean') setSendOrderToDispatch(d.sendOrderToDispatch);
+      if (d.dispatchType === 'TAKEAWAY' || d.dispatchType === 'DELIVERY') setDispatchType(d.dispatchType);
+      if (typeof d.dispatchAddress === 'string') setDispatchAddress(d.dispatchAddress);
+      if (typeof d.dispatchFee === 'string') setDispatchFee(d.dispatchFee);
+      if (typeof d.selectedTableId === 'string') setSelectedTableId(d.selectedTableId);
+    } catch { /* ignore corrupt draft */ }
+  }, [posDraftKey]);
+
+  useEffect(() => {
+    if (!posDraftKey || typeof window === 'undefined') return;
+    if (posDraftHydratedRef.current !== posDraftKey) return;
+    const isEmpty =
+      cart.length === 0 &&
+      !selectedClient &&
+      !discount.trim() &&
+      !notes.trim() &&
+      !cashReceived.trim() &&
+      !appliedVoucher &&
+      !sendOrderToDispatch &&
+      !arcaName.trim() &&
+      !arcaDoc.trim();
+    try {
+      if (isEmpty) {
+        window.localStorage.removeItem(posDraftKey);
+      } else {
+        window.localStorage.setItem(
+          posDraftKey,
+          JSON.stringify({
+            cart,
+            selectedClient,
+            selectedRewardId,
+            selectedPriceListId,
+            discount,
+            paymentMethod,
+            notes,
+            cashReceived,
+            appliedPromoIds,
+            appliedVoucher,
+            autoInvoiceArca,
+            arcaType,
+            arcaName,
+            arcaDoc,
+            sendOrderToDispatch,
+            dispatchType,
+            dispatchAddress,
+            dispatchFee,
+            selectedTableId,
+            updatedAt: Date.now(),
+          }),
+        );
+      }
+    } catch { /* ignore quota */ }
+  }, [
+    posDraftKey,
+    cart,
+    selectedClient,
+    selectedRewardId,
+    selectedPriceListId,
+    discount,
+    paymentMethod,
+    notes,
+    cashReceived,
+    appliedPromoIds,
+    appliedVoucher,
+    autoInvoiceArca,
+    arcaType,
+    arcaName,
+    arcaDoc,
+    sendOrderToDispatch,
+    dispatchType,
+    dispatchAddress,
+    dispatchFee,
+    selectedTableId,
+  ]);
   const [assignTurn, setAssignTurn] = useState(true);
   const [turnsModalOpen, setTurnsModalOpen] = useState(false);
   const [advancingTurn, setAdvancingTurn] = useState(false);

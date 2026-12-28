@@ -90,7 +90,9 @@ interface EmployeeOpt {
 interface PriceListOpt {
   id: string;
   name: string;
+  type?: string;
   adjustmentPct: string | number;
+  baseSource?: 'PRICE' | 'COST';
 }
 
 interface ProductOpt {
@@ -98,10 +100,12 @@ interface ProductOpt {
   name: string;
   sku?: string | null;
   price: string;
+  costPrice?: string | null;
   unit?: string;
   stock?: number;
   tenantId?: string;
   tenant?: { name: string } | null;
+  priceEntries?: Array<{ priceListId: string; price: string; marginPct?: string | number | null }>;
 }
 
 interface PresaleCartItem {
@@ -314,7 +318,7 @@ export default function RutasPage() {
   const [priceListPreviewId, setPriceListPreviewId] = useState<string | null>(null);
   const [priceListSearch, setPriceListSearch] = useState('');
 
-  // Modal de Preventa (tomar pedido en cualquier parada)
+  // Modal de Preventa (tomar pedido en cualquier parada) + borradores persistentes en localStorage
   const [presaleStop, setPresaleStop] = useState<RouteStop | null>(null);
   const [presalePriceListId, setPresalePriceListId] = useState('');
   const [presaleQuery, setPresaleQuery] = useState('');
@@ -323,6 +327,52 @@ export default function RutasPage() {
   const [savingPresale, setSavingPresale] = useState(false);
   const [presaleMobileTab, setPresaleMobileTab] = useState<'catalog' | 'cart'>('catalog');
   const [presaleHelpOpen, setPresaleHelpOpen] = useState(false);
+  const [presaleDrafts, setPresaleDrafts] = useState<
+    Record<string, { cart: PresaleCartItem[]; priceListId: string; notes: string; updatedAt: number }>
+  >({});
+
+  const presaleDraftStorageKey = tenant?.id ? `sm_route_presale_drafts:${tenant.id}` : null;
+
+  useEffect(() => {
+    if (!presaleDraftStorageKey || typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(presaleDraftStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') setPresaleDrafts(parsed);
+      }
+    } catch { /* ignore corrupt draft */ }
+  }, [presaleDraftStorageKey]);
+
+  const persistPresaleDrafts = useCallback(
+    (next: Record<string, { cart: PresaleCartItem[]; priceListId: string; notes: string; updatedAt: number }>) => {
+      setPresaleDrafts(next);
+      if (!presaleDraftStorageKey || typeof window === 'undefined') return;
+      try {
+        if (Object.keys(next).length === 0) window.localStorage.removeItem(presaleDraftStorageKey);
+        else window.localStorage.setItem(presaleDraftStorageKey, JSON.stringify(next));
+      } catch { /* ignore quota */ }
+    },
+    [presaleDraftStorageKey],
+  );
+
+  const clearStopDraft = useCallback(
+    (stopId: string) => {
+      setPresaleDrafts((prev) => {
+        if (!(stopId in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[stopId];
+        if (presaleDraftStorageKey && typeof window !== 'undefined') {
+          try {
+            if (Object.keys(copy).length === 0) window.localStorage.removeItem(presaleDraftStorageKey);
+            else window.localStorage.setItem(presaleDraftStorageKey, JSON.stringify(copy));
+          } catch { /* ignore */ }
+        }
+        return copy;
+      });
+    },
+    [presaleDraftStorageKey],
+  );
 
   const routesRef = useRef<DeliveryRoute[]>([]);
   routesRef.current = routes;
@@ -900,23 +950,68 @@ export default function RutasPage() {
     }
   };
 
-  // ── Preventa en cualquier parada ──────────────────────────────────────────
+  // ── Preventa en cualquier parada (con borrador persistente por parada) ──
   const openPresaleModal = (stop: RouteStop) => {
+    const saved = presaleDrafts[stop.id];
     setPresaleStop(stop);
-    setPresalePriceListId(stop.priceListId || selectedRoute?.priceListId || '');
     setPresaleQuery('');
-    setPresaleCart([]);
-    setPresaleNotes('');
+    setPresaleMobileTab('catalog');
+    setPresaleHelpOpen(false);
+    if (saved && (saved.cart.length > 0 || saved.notes.trim().length > 0)) {
+      setPresalePriceListId(saved.priceListId || stop.priceListId || selectedRoute?.priceListId || '');
+      setPresaleCart(saved.cart);
+      setPresaleNotes(saved.notes);
+    } else {
+      setPresalePriceListId(stop.priceListId || selectedRoute?.priceListId || '');
+      setPresaleCart([]);
+      setPresaleNotes('');
+    }
   };
 
-  const activePresalePct = useMemo(() => {
-    const pl = priceLists.find((p) => p.id === presalePriceListId);
-    return pl ? Number(pl.adjustmentPct || 0) : 0;
-  }, [priceLists, presalePriceListId]);
+  // Auto-guardar borrador en localStorage ante cualquier cambio dentro del modal de Preventa
+  useEffect(() => {
+    if (!presaleStop) return;
+    if (presaleCart.length === 0 && presaleNotes.trim() === '') {
+      clearStopDraft(presaleStop.id);
+      return;
+    }
+    const next = {
+      ...presaleDrafts,
+      [presaleStop.id]: {
+        cart: presaleCart,
+        priceListId: presalePriceListId,
+        notes: presaleNotes,
+        updatedAt: Date.now(),
+      },
+    };
+    persistPresaleDrafts(next);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presaleStop?.id, presaleCart, presalePriceListId, presaleNotes]);
+
+  const activePresaleList = useMemo(
+    () => priceLists.find((p) => p.id === presalePriceListId) ?? null,
+    [priceLists, presalePriceListId],
+  );
+
+  const computePriceForList = useCallback((prod: ProductOpt, pl: PriceListOpt | null) => {
+    const rawPrice = Number(prod.price) || 0;
+    if (!pl) return rawPrice;
+    const useCost = pl.baseSource === 'COST' && prod.costPrice != null && Number(prod.costPrice) > 0;
+    const base = useCost ? Number(prod.costPrice) : rawPrice;
+    const ov = prod.priceEntries?.find((pe) => pe.priceListId === pl.id);
+    if (ov && ov.marginPct !== null && ov.marginPct !== undefined && String(ov.marginPct).trim() !== '') {
+      return Math.max(0, Math.round(base * (1 + Number(ov.marginPct) / 100)));
+    }
+    if (ov && Number(ov.price) > 0) {
+      return Math.max(0, Math.round(Number(ov.price)));
+    }
+    const pct = Number(pl.adjustmentPct || 0);
+    return Math.max(0, Math.round(base * (1 + pct / 100)));
+  }, []);
 
   const computePresalePrice = useCallback(
-    (basePrice: number) => Math.max(0, Math.round(basePrice * (1 + activePresalePct / 100))),
-    [activePresalePct],
+    (prod: ProductOpt) => computePriceForList(prod, activePresaleList),
+    [activePresaleList, computePriceForList],
   );
 
   useEffect(() => {
@@ -925,14 +1020,14 @@ export default function RutasPage() {
       prev.map((item) => {
         const prod = products.find((p) => p.id === item.productId);
         if (!prod) return item;
-        return { ...item, unitPrice: computePresalePrice(Number(prod.price) || 0) };
+        return { ...item, unitPrice: computePresalePrice(prod) };
       }),
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presalePriceListId]);
 
   const addProductToPresale = (prod: ProductOpt) => {
-    const unitPrice = computePresalePrice(Number(prod.price) || 0);
+    const unitPrice = computePresalePrice(prod);
     setPresaleCart((prev) => {
       const idx = prev.findIndex((i) => i.productId === prod.id);
       if (idx >= 0) {
@@ -967,6 +1062,7 @@ export default function RutasPage() {
             : r,
         ),
       );
+      clearStopDraft(presaleStop.id);
       setPresaleStop(null);
       toast.success(`Pedido #${String(data.order.orderNumber).padStart(3, '0')} creado y parada completada`);
     } catch (err: unknown) {
@@ -1000,6 +1096,7 @@ export default function RutasPage() {
       sessionStorage.setItem('sm_pos_pending_quote', JSON.stringify(payload));
       window.dispatchEvent(new CustomEvent('sm-load-quote-to-pos'));
     } catch { /* noop */ }
+    clearStopDraft(presaleStop.id);
     setPresaleStop(null);
     toast.success(`Pedido de ${presaleStop.label} enviado al POS`);
     router.push('/pos');
@@ -1661,29 +1758,33 @@ export default function RutasPage() {
                                 )}
 
                                 {/* Orden / quitar compacto en móvil */}
-                                <div className="flex sm:hidden items-center justify-between gap-2 pt-1 border-t border-ivory/8">
-                                  <div className="flex items-center gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleMoveStop(stop.id, -1)}
-                                      disabled={idx === 0}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-ivory/65 text-[11px] disabled:opacity-25"
-                                    >
-                                      <ArrowUp className="w-3 h-3" /> Subir
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleMoveStop(stop.id, 1)}
-                                      disabled={idx === selectedRoute.stops.length - 1}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-ivory/65 text-[11px] disabled:opacity-25"
-                                    >
-                                      <ArrowDown className="w-3 h-3" /> Bajar
-                                    </button>
-                                  </div>
+                                <div className="flex sm:hidden items-center justify-between gap-2 pt-1.5 border-t border-ivory/8">
+                                  {selectedRoute.stops.length > 1 ? (
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleMoveStop(stop.id, -1)}
+                                        disabled={idx === 0}
+                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-ivory/75 text-[11px] disabled:opacity-30"
+                                      >
+                                        <ArrowUp className="w-3 h-3" /> Subir
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleMoveStop(stop.id, 1)}
+                                        disabled={idx === selectedRoute.stops.length - 1}
+                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-ivory/75 text-[11px] disabled:opacity-30"
+                                      >
+                                        <ArrowDown className="w-3 h-3" /> Bajar
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span className="text-[10px] text-ivory/40">Parada única</span>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteStop(stop.id)}
-                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-500/10 text-red-400 text-[11px] font-semibold"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/10 text-red-400 text-[11px] font-semibold"
                                   >
                                     <Trash2 className="w-3 h-3" /> Quitar
                                   </button>
@@ -1691,13 +1792,13 @@ export default function RutasPage() {
 
                                 {/* Acciones compactas responsivas */}
                                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2 border-t border-ivory/8">
-                                <div className="flex flex-wrap items-center gap-1.5">
+                                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
                                   {addrOk && (
                                     <a
                                       href={buildGoogleMapsStopUrl(stop.address, stop.lat, stop.lng)}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[11px] font-semibold"
+                                      className="inline-flex items-center justify-center gap-1 px-2 py-1.5 sm:py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[11px] font-semibold"
                                     >
                                       <Navigation className="w-3 h-3" /> Ir
                                     </a>
@@ -1706,7 +1807,7 @@ export default function RutasPage() {
                                     <button
                                       type="button"
                                       onClick={() => { setFocusedStopId(stop.id); setMobileMapOpen(true); }}
-                                      className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 border border-ivory/15 text-ivory/75 text-[11px] font-semibold"
+                                      className="lg:hidden inline-flex items-center justify-center gap-1 px-2 py-1.5 sm:py-1 rounded-lg bg-white/5 border border-ivory/15 text-ivory/75 text-[11px] font-semibold"
                                     >
                                       <MapIcon className="w-3 h-3" /> Mapa
                                     </button>
@@ -1717,19 +1818,31 @@ export default function RutasPage() {
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       title={waUrl.isReceipt ? 'Enviar remito / factura por WhatsApp en 1 clic' : 'Escribir por WhatsApp'}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-[11px] font-semibold"
+                                      className="inline-flex items-center justify-center gap-1 px-2 py-1.5 sm:py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-[11px] font-semibold"
                                     >
                                       {waUrl.isReceipt ? <FileText className="w-3 h-3" /> : <MessageCircle className="w-3 h-3" />}
                                       {waUrl.label}
                                     </a>
                                   )}
-                                  <button
-                                    type="button"
-                                    onClick={() => openPresaleModal(stop)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/40 text-gold text-[11px] font-bold"
-                                  >
-                                    <ShoppingCart className="w-3 h-3" /> Tomar pedido
-                                  </button>
+                                  {(() => {
+                                    const draftUnits = (presaleDrafts[stop.id]?.cart ?? []).reduce((s, i) => s + i.quantity, 0);
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() => openPresaleModal(stop)}
+                                        className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-lg border text-[11px] font-bold ${
+                                          draftUnits > 0
+                                            ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/55 text-amber-200'
+                                            : 'bg-gold/15 hover:bg-gold/25 border-gold/40 text-gold'
+                                        }`}
+                                      >
+                                        <ShoppingCart className="w-3 h-3 shrink-0" />
+                                        <span className="truncate">
+                                          {draftUnits > 0 ? `Seguir pedido (${draftUnits})` : 'Tomar pedido'}
+                                        </span>
+                                      </button>
+                                    );
+                                  })()}
                                 </div>
 
                                 {!isDone ? (
@@ -2438,7 +2551,7 @@ export default function RutasPage() {
                     return (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                         {filtered.map((p) => {
-                          const unitPrice = computePresalePrice(Number(p.price) || 0);
+                          const unitPrice = computePresalePrice(p);
                           const inCart = presaleCart.find((i) => i.productId === p.id);
                           const isExternal = Boolean(p.tenantId && tenant?.id && p.tenantId !== tenant.id);
                           return (

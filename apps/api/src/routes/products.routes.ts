@@ -48,7 +48,8 @@ const variantInputSchema = z.object({
 
 const priceOverrideInputSchema = z.object({
   priceListId: z.string().cuid(),
-  price:       z.number().nonnegative(),
+  price:       z.number().nonnegative().optional().default(0),
+  marginPct:   z.number().min(-99).max(1000).nullable().optional(),
 });
 
 const productSchema = z.object({
@@ -274,7 +275,7 @@ router.get('/', async (req: Request, res: Response) => {
       category: true,
       tenant: { select: { id: true, name: true, branchCode: true, isHeadquarters: true } },
       variants: { where: { isActive: true }, orderBy: { createdAt: 'asc' as const } },
-      priceEntries: { select: { priceListId: true, price: true } },
+      priceEntries: { select: { priceListId: true, price: true, marginPct: true } },
     };
 
     const enrichNetworkStock = async <T extends { id: string; tenantId: string; name: string; sku: string | null; stock: number; isService?: boolean }>(
@@ -409,7 +410,7 @@ router.get('/:id', async (req: Request, res: Response) => {
       include: {
         category: true,
         variants: { where: { isActive: true }, orderBy: { createdAt: 'asc' } },
-        priceEntries: { select: { priceListId: true, price: true } },
+        priceEntries: { select: { priceListId: true, price: true, marginPct: true } },
       },
     });
     if (!product) { res.status(404).json({ error: 'Producto no encontrado' }); return; }
@@ -664,7 +665,8 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
               tenantId,
               productId: created.id,
               priceListId: o.priceListId,
-              price: o.price,
+              price: o.price ?? 0,
+              marginPct: o.marginPct ?? null,
             })),
           });
         }
@@ -675,7 +677,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
         include: {
           category: true,
           variants: { where: { isActive: true }, orderBy: { createdAt: 'asc' } },
-          priceEntries: { select: { priceListId: true, price: true } },
+          priceEntries: { select: { priceListId: true, price: true, marginPct: true } },
         },
       });
     });
@@ -964,7 +966,8 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
                 tenantId,
                 productId: req.params.id,
                 priceListId: o.priceListId,
-                price: o.price,
+                price: o.price ?? 0,
+                marginPct: o.marginPct ?? null,
               })),
             });
           }
@@ -976,7 +979,7 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
         include: {
           category: true,
           variants: { where: { isActive: true }, orderBy: { createdAt: 'asc' } },
-          priceEntries: { select: { priceListId: true, price: true } },
+          priceEntries: { select: { priceListId: true, price: true, marginPct: true } },
         },
       });
     });

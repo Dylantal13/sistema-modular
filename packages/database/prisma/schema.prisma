@@ -2330,6 +2330,8 @@ model ProductPrice {
   productId   String
   priceListId String
   price       Decimal  @db.Decimal(10, 2)
+  /// Porcentaje puntual opcional para este producto en esta lista (si existe, calcula sobre costo/precio según baseSource)
+  marginPct   Decimal? @db.Decimal(6, 2)
   updatedAt   DateTime @updatedAt
 
   tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)

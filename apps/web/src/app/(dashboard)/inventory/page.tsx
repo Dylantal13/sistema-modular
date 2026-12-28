@@ -65,7 +65,7 @@ interface Product {
   price: string; costPrice?: string | null; stock: number; minStock?: number; defaultSupplierId?: string | null; ivaRate?: string | null;
   hasVariants?: boolean;
   variants?: Array<{ id: string; name: string; attributes?: Record<string, string> | null; sku?: string | null; barcode?: string | null; price?: string | null; stock: number; minStock?: number }>;
-  priceEntries?: Array<{ priceListId: string; price: string }>;
+  priceEntries?: Array<{ priceListId: string; price: string; marginPct?: string | number | null }>;
   isActive: boolean; isService?: boolean; isInternalSupply?: boolean; showInMenu?: boolean; durationMin?: number | null;
   extraCategoryIds?: string[]; menuTags?: string[]; isPromo?: boolean;
   sellByWeight?: boolean; unit?: string; scalePlu?: string | null;
@@ -92,7 +92,7 @@ const EMPTY_FORM = {
   name: '', sku: '', barcode: '', description: '', imageUrl: '', price: '', costPrice: '', stock: '0', minStock: '0', defaultSupplierId: '', ivaRate: 'IVA_21',
   categoryId: '', extraCategoryIds: [] as string[], menuTags: [] as string[], isPromo: false,
   isService: false, isInternalSupply: false, showInMenu: false, durationMin: '',
-  hasVariants: false, variants: [] as VariantDraft[], priceOverrides: {} as Record<string, string>,
+  hasVariants: false, variants: [] as VariantDraft[], priceOverrides: {} as Record<string, string>, priceOverrideMargins: {} as Record<string, string>,
   sellByWeight: false, unit: 'u', scalePlu: '',
   priceDisplayQty: '', priceDisplayUnit: 'g' as DisplayWeightUnit,
   currency: 'ARS' as 'ARS' | 'USD' | 'EUR',
@@ -710,7 +710,14 @@ export default function InventoryPage() {
     setScaleNotice(null);
     setAutoFocusName(false);
     const overrides: Record<string, string> = {};
-    (p.priceEntries ?? []).forEach((pe) => { overrides[pe.priceListId] = String(parseFloat(pe.price)); });
+    const overrideMargins: Record<string, string> = {};
+    (p.priceEntries ?? []).forEach((pe) => {
+      if (pe.marginPct !== null && pe.marginPct !== undefined && String(pe.marginPct).trim() !== '') {
+        overrideMargins[pe.priceListId] = String(Number(pe.marginPct));
+      } else if (Number(pe.price) > 0) {
+        overrides[pe.priceListId] = String(parseFloat(pe.price));
+      }
+    });
     setForm({
       name: p.name, sku: p.sku ?? '', barcode: p.barcode ?? '', description: p.description ?? '', imageUrl: p.imageUrl ?? '',
       price:
@@ -735,6 +742,7 @@ export default function InventoryPage() {
         stock: String(v.stock ?? 0),
       })),
       priceOverrides: overrides,
+      priceOverrideMargins: overrideMargins,
       sellByWeight: Boolean(p.sellByWeight),
       unit: p.unit || 'u',
       scalePlu: p.scalePlu ?? '',
@@ -880,9 +888,20 @@ export default function InventoryPage() {
               stock: Math.max(0, parseInt(v.stock) || 0),
             }))
         : [];
-      const cleanOverrides = Object.entries(form.priceOverrides)
-        .filter(([, val]) => val.trim() !== '' && Number.isFinite(Number(val)) && Number(val) >= 0)
-        .map(([priceListId, val]) => ({ priceListId, price: Number(val) }));
+      const allOverrideListIds = new Set([
+        ...Object.keys(form.priceOverrides),
+        ...Object.keys(form.priceOverrideMargins ?? {}),
+      ]);
+      const cleanOverrides: Array<{ priceListId: string; price: number; marginPct?: number | null }> = [];
+      for (const priceListId of allOverrideListIds) {
+        const marginRaw = (form.priceOverrideMargins?.[priceListId] ?? '').trim();
+        const priceRaw = (form.priceOverrides[priceListId] ?? '').trim();
+        if (marginRaw !== '' && Number.isFinite(Number(marginRaw))) {
+          cleanOverrides.push({ priceListId, price: 0, marginPct: Number(marginRaw) });
+        } else if (priceRaw !== '' && Number.isFinite(Number(priceRaw)) && Number(priceRaw) >= 0) {
+          cleanOverrides.push({ priceListId, price: Number(priceRaw), marginPct: null });
+        }
+      }
 
       const unit = (form.unit || 'u') as 'u' | 'kg' | 'g' | 'lt' | 'ml' | 'm' | 'cm';
       const isFractional = unit !== 'u';

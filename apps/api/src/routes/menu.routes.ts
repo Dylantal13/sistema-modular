@@ -182,7 +182,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
           currency: true,
           foreignPrice: true,
           modifierGroups: true,
-          priceEntries: { select: { priceListId: true, price: true } },
+          priceEntries: { select: { priceListId: true, price: true, marginPct: true } },
           categoryId: true,
           category: { select: { id: true, name: true, sortOrder: true } },
         },
@@ -284,10 +284,13 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     const resolvePrimaryWebPrice = (p: (typeof orderedProducts)[number]) => {
       if (!primaryWebList) return p.price;
       const override = p.priceEntries?.find((pe) => pe.priceListId === primaryWebList.id);
-      if (override) return override.price;
+      const useCost = primaryWebList.baseSource === 'COST' && p.costPrice != null && Number(p.costPrice) > 0;
+      const base = useCost ? Number(p.costPrice) : Number(p.price);
+      if (override && override.marginPct !== null && override.marginPct !== undefined) {
+        return String(Math.max(0, Math.round(base * (1 + Number(override.marginPct) / 100))));
+      }
+      if (override && Number(override.price) > 0) return override.price;
       if (primaryWebList.type === 'PERCENTAGE') {
-        const useCost = primaryWebList.baseSource === 'COST' && p.costPrice != null && Number(p.costPrice) > 0;
-        const base = useCost ? Number(p.costPrice) : Number(p.price);
         const pct = Number(primaryWebList.adjustmentPct ?? 0);
         return String(Math.max(0, Math.round(base * (1 + pct / 100))));
       }
@@ -555,7 +558,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
           id: true, tenantId: true, sku: true, name: true, price: true, costPrice: true, scope: true, isService: true, stock: true, categoryId: true,
           isAvailable: true, trackMenuStock: true, menuStock: true, allowNegativeMenuStock: true,
           sellByWeight: true, unit: true, modifierGroups: true,
-          priceEntries: { select: { priceListId: true, price: true } },
+          priceEntries: { select: { priceListId: true, price: true, marginPct: true } },
         },
       }),
       prisma.priceList.findFirst({
@@ -667,11 +670,13 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       let listResolvedPrice = Number(prod.price);
       if (primaryWebList) {
         const override = prod.priceEntries?.find((pe) => pe.priceListId === primaryWebList.id);
-        if (override) {
+        const useCost = primaryWebList.baseSource === 'COST' && prod.costPrice != null && Number(prod.costPrice) > 0;
+        const base = useCost ? Number(prod.costPrice) : Number(prod.price);
+        if (override && override.marginPct !== null && override.marginPct !== undefined) {
+          listResolvedPrice = Math.max(0, Math.round(base * (1 + Number(override.marginPct) / 100)));
+        } else if (override && Number(override.price) > 0) {
           listResolvedPrice = Number(override.price);
         } else if (primaryWebList.type === 'PERCENTAGE') {
-          const useCost = primaryWebList.baseSource === 'COST' && prod.costPrice != null && Number(prod.costPrice) > 0;
-          const base = useCost ? Number(prod.costPrice) : Number(prod.price);
           listResolvedPrice = Math.max(0, Math.round(base * (1 + Number(primaryWebList.adjustmentPct ?? 0) / 100)));
         }
       }
