@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `fix(billing-header-tabs-hierarchy)` (19:55) — Separar barra de pestañas y ordenar acciones en Facturación e Impuestos
+- **Jerarquía visual limpia (`billing/page.tsx`):** separadas las 3 pestañas principales (*Comprobantes y ARCA*, *Posición Fiscal e Impuestos*, *Configuración Fiscal*) en una barra de pestañas dedicada con subrayado activo (`border-b-2`), evitando que se mezclen o envuelvan con los botones de acción.
+- **Acciones agrupadas en el encabezado:** dejados los 3 accesos principales (*Proforma*, *Factura Manual*, *Paquete Contador*) + menú compacto **Herramientas...** (`Probar Factura + QR`, `Probar Remito`, `Libro IVA Digital .txt / Excel`), eliminando el botón duplicado de Libro IVA y el botón redundante de recargar.
+- **Archivos:** `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(billing-manual-multi-select-proforma-dropdown-whatsapp)` (19:45) — Sumar movimientos con motivo "Varios" en Factura Manual, desplegable unificado con Proforma en Facturación ARCA y envío directo por WhatsApp
 - **Factura Manual con selector de últimos movimientos (`AccountantPackModal.tsx`):** nuevo panel **"Sumar desde últimos movimientos"** que permite tildar varias ventas recientes, acumula el monto en vivo y ofrece la opción **"Usar motivo 'Varios' con el total sumado en un solo renglón"** (o desglosar cada movimiento), además del campo **WhatsApp (opcional)** y botón **"Emitir y WhatsApp"**.
 - **Desplegable unificado + Proforma en Facturación ARCA (`billing/page.tsx`, `QuickProformaModal.tsx`):** reemplazados los 3 botones sueltos (`Remito`, `Fact. int.`, `Factura ARCA`) por una lista desplegable `CustomSelect` (**"Emitir comprobante..."**) en vista mobile y escritorio con las 4 opciones (**Factura ARCA A/B/C**, **Proforma / Presupuesto**, **Remito** y **Factura Interna**), más acceso directo **Proforma** en la barra superior.

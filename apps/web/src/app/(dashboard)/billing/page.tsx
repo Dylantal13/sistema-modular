@@ -858,34 +858,59 @@ export default function BillingPage() {
   return (
     <div className="space-y-5 w-full">
 
-      {/* ── Header ──────────────────────────────────────────────── */}
+      {/* ── Header con acciones principales ─────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-base font-semibold text-ivory flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-gold" />
+            <Receipt className="w-4 h-4 text-gold shrink-0" />
             Facturación e Impuestos
           </h2>
-          <p className="text-sm text-ivory/40 mt-0.5">
+          <p className="text-xs sm:text-sm text-ivory/45 mt-0.5">
             Comprobantes ARCA/AFIP, posición mensual de IVA, Ingresos Brutos y Libro IVA
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setIvaExportOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-medium text-ivory/80 hover:text-ivory transition-colors"
+            onClick={() => {
+              setProformaSale(null);
+              setProformaOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-sky-500/15 border border-ivory/15 hover:border-sky-500/35 text-xs font-semibold text-ivory hover:text-sky-300 transition-colors"
           >
-            <FileDown className="w-3.5 h-3.5 text-gold" /> Libro IVA Digital (.txt / Excel)
+            <FileText className="w-3.5 h-3.5 text-sky-400" /> Proforma
           </button>
-          {billingTab === 'docs' && (
-            <button
-              onClick={() => load(page)}
-              className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl transition-colors"
-              title="Actualizar"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setAccountantModal('manual')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors shadow-sm"
+          >
+            <FilePenLine className="w-3.5 h-3.5" /> Factura Manual
+          </button>
+          <button
+            type="button"
+            onClick={() => setAccountantModal('pack')}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 transition-colors"
+          >
+            <FileDown className="w-3.5 h-3.5" /> Paquete Contador
+          </button>
+          <div className="w-40">
+            <CustomSelect
+              value=""
+              placeholder="Herramientas..."
+              onChange={(action) => {
+                if (action === 'TEST_ARCA') handlePrintSampleInvoice('AFIP_C');
+                else if (action === 'TEST_REMITO') handlePrintSampleInvoice('REMITO');
+                else if (action === 'IVA_TXT') setIvaExportOpen(true);
+              }}
+              options={[
+                { value: 'TEST_ARCA', label: 'Probar Factura + QR' },
+                { value: 'TEST_REMITO', label: 'Probar Remito' },
+                { value: 'IVA_TXT', label: 'Libro IVA Digital (.txt / Excel)' },
+              ]}
+              buttonClassName="!py-2 !px-3 !text-xs !font-semibold !rounded-xl !border-ivory/15 !bg-white/5 hover:!bg-white/10 !text-ivory/80"
+            />
+          </div>
         </div>
       </div>
 
@@ -924,70 +949,31 @@ export default function BillingPage() {
         </div>
       )}
 
-      {/* ── 3 Pestañas unificadas ──────────────────────────────── */}
-      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+      {/* ── Barra de pestañas dedicada (separada de las acciones) ── */}
+      <div className="border-b border-ivory/10 flex items-center gap-1 overflow-x-auto no-scrollbar">
         {([
           { id: 'docs',   label: 'Comprobantes y ARCA',         icon: Receipt },
           { id: 'fiscal', label: 'Posición Fiscal e Impuestos', icon: Calculator },
           { id: 'config', label: 'Configuración Fiscal',        icon: SlidersHorizontal },
-        ] as const).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setBillingTab(t.id)}
-            className={clsx(
-              'inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all whitespace-nowrap shrink-0',
-              billingTab === t.id
-                ? 'bg-gold text-navy border-gold shadow-sm'
-                : 'bg-navy-light text-ivory/70 border-ivory/15 hover:text-ivory hover:border-gold/35',
-            )}
-          >
-            <t.icon className="w-4 h-4" />
-            {t.label}
-          </button>
-        ))}
-        <div className="ml-auto flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => handlePrintSampleInvoice('AFIP_C')}
-            title="Imprimir o previsualizar una Factura ARCA de prueba con QR oficial (sin emitir ante ARCA)"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-sky-500/15 border border-ivory/15 hover:border-sky-500/35 text-xs font-semibold text-ivory/80 hover:text-sky-300 transition-colors"
-          >
-            <Printer className="w-3.5 h-3.5 text-sky-400" /> Probar Factura + QR
-          </button>
-          <button
-            type="button"
-            onClick={() => handlePrintSampleInvoice('REMITO')}
-            title="Imprimir o previsualizar un Remito de prueba (sin guardar ni descontar stock)"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-ivory transition-colors"
-          >
-            <Truck className="w-3.5 h-3.5 text-ivory/60" /> Probar Remito
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setProformaSale(null);
-              setProformaOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-sky-500/15 border border-ivory/15 hover:border-sky-500/35 text-xs font-bold text-ivory hover:text-sky-300 transition-colors"
-          >
-            <FileText className="w-3.5 h-3.5 text-sky-400" /> Proforma
-          </button>
-          <button
-            type="button"
-            onClick={() => setAccountantModal('manual')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-xs font-bold text-ivory hover:text-gold transition-colors"
-          >
-            <FilePenLine className="w-3.5 h-3.5 text-gold" /> Factura Manual
-          </button>
-          <button
-            type="button"
-            onClick={() => setAccountantModal('pack')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 transition-colors"
-          >
-            <FileDown className="w-3.5 h-3.5" /> Paquete Contador (IVA / IIBB)
-          </button>
-        </div>
+        ] as const).map((t) => {
+          const active = billingTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setBillingTab(t.id)}
+              className={clsx(
+                'inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-all whitespace-nowrap shrink-0',
+                active
+                  ? 'border-gold text-gold bg-gold/[0.08]'
+                  : 'border-transparent text-ivory/55 hover:text-ivory hover:bg-white/[0.03]',
+              )}
+            >
+              <t.icon className="w-4 h-4 shrink-0" />
+              {t.label}
+            </button>
+          );
+        })}
       </div>
 
       {accountantModal && (
