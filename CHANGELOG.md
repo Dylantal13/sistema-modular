@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `fix(sidebar-employees-hr-tab-switch)` (19:38) — Corregir estado activo y cambio instantáneo entre Personal y Usuarios y Nómina y RRHH en el Sidebar
+- **Sincronización con Keep-Alive (`Sidebar.tsx`, `employees/page.tsx`):** al hacer clic en **Personal y Usuarios** o **Nómina y RRHH**, ahora solo se resalta el ítem activo y se cambia de pestaña (`team` ↔ `attendance`) al instante vía evento `sm:employees-tab` aunque `/employees` esté montado en Keep-Alive.
+- **Archivos:** `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/app/(dashboard)/employees/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(print-responsive-paper-size)` (19:35) — Adaptar impresión de Tickets y Facturas ARCA al 100% del ancho de la hoja real (58mm, 80mm y A4)
 - **CSS `@media print` adaptable (`ticket-printer.ts`, `billing/page.tsx`):** reemplazado el `width: 72mm` fijo que dejaba el comprobante angosto sobre hojas A4 o desalineado en térmicas; ahora usa `box-sizing: border-box` y `width: 100%; max-width: 100%` en `@media print` con `@page` adaptado a 58mm, 80mm o A4.
 - **Archivos:** `apps/web/src/lib/ticket-printer.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.

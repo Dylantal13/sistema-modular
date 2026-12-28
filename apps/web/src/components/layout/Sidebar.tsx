@@ -101,6 +101,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const [upgradeModal, setUpgradeModal] = useState<{ feature: string; planName: string } | null>(null);
   const [showLocked, setShowLocked] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [activeEmpTab, setActiveEmpTab] = useState<'team' | 'attendance'>('team');
 
   // ── Drag & Drop ordering for groups and items within each group ──────────
   type GroupKey = NavItem['group'];
@@ -433,10 +434,10 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                 <div className="space-y-0.5">
                   {items.map((item) => {
                     const [baseHref, queryHref] = item.href.split('?');
-                    const currentSearch = typeof window !== 'undefined' ? window.location.search.replace(/^\?/, '') : '';
-                    const isActive = queryHref
-                      ? pathname === baseHref && currentSearch === queryHref
-                      : pathname === item.href || (item.href !== '/dashboard' && !currentSearch && pathname.startsWith(item.href));
+                    const isActive =
+                      baseHref === '/employees'
+                        ? pathname === '/employees' && (queryHref ? activeEmpTab === 'attendance' : activeEmpTab === 'team')
+                        : pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
                     const Icon = item.icon;
                     const isItemDragging =
                       dragState?.type === 'item' &&
@@ -489,7 +490,14 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                       >
                         <Link
                           href={item.href}
-                          onClick={onClose}
+                          onClick={() => {
+                            if (baseHref === '/employees') {
+                              const nextTab = queryHref ? 'attendance' : 'team';
+                              setActiveEmpTab(nextTab);
+                              window.dispatchEvent(new CustomEvent('sm:employees-tab', { detail: nextTab }));
+                            }
+                            onClose();
+                          }}
                           onMouseEnter={() => preloadModuleRoute(item.href)}
                           onFocus={() => preloadModuleRoute(item.href)}
                           draggable={false}

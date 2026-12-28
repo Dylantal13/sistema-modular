@@ -112,8 +112,18 @@ export default function EmployeesPage() {
       if (t === 'attendance' || t === 'payroll') setActiveTab(t);
       else if (t === null || t === 'team') setActiveTab('team');
     };
+    const onCustomTab = (e: Event) => {
+      const tab = (e as CustomEvent<string>).detail;
+      if (tab === 'attendance' || tab === 'payroll' || tab === 'team') {
+        setActiveTab(tab);
+      }
+    };
     window.addEventListener('popstate', syncTabFromUrl);
-    return () => window.removeEventListener('popstate', syncTabFromUrl);
+    window.addEventListener('sm:employees-tab', onCustomTab);
+    return () => {
+      window.removeEventListener('popstate', syncTabFromUrl);
+      window.removeEventListener('sm:employees-tab', onCustomTab);
+    };
   }, []);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [generalTaxRules, setGeneralTaxRules] = useState<HrTaxRule[]>([]);
