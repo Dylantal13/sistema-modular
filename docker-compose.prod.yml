@@ -44,8 +44,10 @@ services:
     expose:
       - "4000"
     networks:
-      - default
-      - dokploy-network
+      default:
+        aliases:
+          - prisma-pos-api
+      dokploy-network:
     environment:
       DATABASE_URL: "postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sistema_modular}?schema=public&connection_limit=20&pool_timeout=20"
       API_SECRET_KEY: "${API_SECRET_KEY:?Definir API_SECRET_KEY}"
@@ -105,7 +107,7 @@ services:
       dockerfile: Dockerfile.web
       args:
         NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:?Definir NEXT_PUBLIC_API_URL}"
-        INTERNAL_API_URL: "http://api:4000/api"
+        INTERNAL_API_URL: "http://prisma-pos-api:4000/api"
         ALLOWED_ORIGIN: "${ALLOWED_ORIGIN:-}"
         NEXT_PUBLIC_SENTRY_DSN: "${NEXT_PUBLIC_SENTRY_DSN:-}"
         NEXT_PUBLIC_SENTRY_ENVIRONMENT: "${NEXT_PUBLIC_SENTRY_ENVIRONMENT:-production}"
@@ -119,7 +121,7 @@ services:
       NODE_ENV: production
       PORT: "3001"
       HOSTNAME: "0.0.0.0"
-      INTERNAL_API_URL: "http://api:4000/api"
+      INTERNAL_API_URL: "http://prisma-pos-api:4000/api"
       NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:?Definir NEXT_PUBLIC_API_URL}"
       ALLOWED_ORIGIN: "${ALLOWED_ORIGIN:-}"
     logging:

@@ -146,6 +146,7 @@ router.post('/login', platformLoginLimiter, async (req: Request, res: Response) 
     let sameSite: 'lax' | 'none' = isProd ? 'none' : 'lax';
     if (
       !originHeader ||
+      rawHost.startsWith('prisma-pos-api') ||
       rawHost.startsWith('api:') ||
       rawHost === 'api' ||
       rawHost.startsWith('localhost') ||

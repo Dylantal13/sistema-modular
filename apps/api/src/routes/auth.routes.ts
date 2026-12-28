@@ -29,8 +29,14 @@ const router = Router();
 function resolveCookieSameSite(req?: Request): 'lax' | 'none' {
   if (process.env.NODE_ENV !== 'production') return 'lax';
   const rawHost = (req?.headers?.host || '').toLowerCase();
-  // Tráfico interno desde el proxy same-origin de Next.js (/backend-api -> http://api:4000)
-  if (rawHost.startsWith('api:') || rawHost === 'api' || rawHost.startsWith('localhost') || rawHost.startsWith('127.0.0.1')) {
+  // Tráfico interno desde el proxy same-origin de Next.js (/backend-api -> http://prisma-pos-api:4000)
+  if (
+    rawHost.startsWith('prisma-pos-api') ||
+    rawHost.startsWith('api:') ||
+    rawHost === 'api' ||
+    rawHost.startsWith('localhost') ||
+    rawHost.startsWith('127.0.0.1')
+  ) {
     return 'lax';
   }
   const origin = req?.headers?.origin;
