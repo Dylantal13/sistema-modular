@@ -98,7 +98,23 @@ export default function EmployeesPage() {
   const hasHR = Boolean(subscription?.hasHR);
   const isGastro = tenant?.businessProfile === 'GASTRONOMY';
 
-  const [activeTab, setActiveTab] = useState<'team' | 'attendance' | 'payroll'>('team');
+  const [activeTab, setActiveTab] = useState<'team' | 'attendance' | 'payroll'>(() => {
+    if (typeof window !== 'undefined') {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      if (t === 'attendance' || t === 'payroll') return t;
+    }
+    return 'team';
+  });
+
+  useEffect(() => {
+    const syncTabFromUrl = () => {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      if (t === 'attendance' || t === 'payroll') setActiveTab(t);
+      else if (t === null || t === 'team') setActiveTab('team');
+    };
+    window.addEventListener('popstate', syncTabFromUrl);
+    return () => window.removeEventListener('popstate', syncTabFromUrl);
+  }, []);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [generalTaxRules, setGeneralTaxRules] = useState<HrTaxRule[]>([]);
   const [isLoading, setIsLoading] = useState(true);

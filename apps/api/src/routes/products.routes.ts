@@ -252,6 +252,12 @@ router.get('/', async (req: Request, res: Response) => {
     if (category) {
       andFilters.push({ OR: [{ categoryId: category }, { extraCategoryIds: { has: category } }] });
     }
+    const supplierId = typeof req.query.supplierId === 'string' && req.query.supplierId.trim()
+      ? req.query.supplierId.trim()
+      : undefined;
+    if (supplierId) {
+      andFilters.push({ defaultSupplierId: supplierId });
+    }
 
     const networkCtx = onlyOwn
       ? { tenantIds: [tenantId], allPeerTenantIds: [tenantId], franchiseId: null }
@@ -393,6 +399,9 @@ router.get('/', async (req: Request, res: Response) => {
           name: true,
           sku: true,
           barcode: true,
+          categoryId: true,
+          category: { select: { id: true, name: true } },
+          defaultSupplierId: true,
           price: true,
           costPrice: true,
           unit: true,

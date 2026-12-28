@@ -113,51 +113,19 @@ export function clearOfflineEmergencyMode(): void {
  * - Si otro equipo es el Principal, pero el usuario confirmó Modo Emergencia → 'emergency' (permitido).
  * - Caso contrario → 'blocked' (se muestra cartel + botón de Modo Emergencia).
  */
-export function evaluateOfflinePermission(tenant?: {
+export function evaluateOfflinePermission(_tenant?: {
   offlinePrimaryDeviceId?: string | null;
   offlinePrimaryDeviceName?: string | null;
   multiOfflineEnabled?: boolean | null;
 } | null): OfflinePermissionState {
   const thisDeviceId = getLocalDeviceId();
-  const primaryDeviceId = tenant?.offlinePrimaryDeviceId || null;
-  const primaryDeviceName = tenant?.offlinePrimaryDeviceName || null;
-
-  if (tenant?.multiOfflineEnabled || !primaryDeviceId) {
-    return {
-      mode: 'unrestricted',
-      canSellOffline: true,
-      thisDeviceId,
-      primaryDeviceId: null,
-      primaryDeviceName: null,
-    };
-  }
-
-  if (primaryDeviceId === thisDeviceId) {
-    return {
-      mode: 'primary',
-      canSellOffline: true,
-      thisDeviceId,
-      primaryDeviceId,
-      primaryDeviceName,
-    };
-  }
-
-  if (isOfflineEmergencyActive()) {
-    return {
-      mode: 'emergency',
-      canSellOffline: true,
-      thisDeviceId,
-      primaryDeviceId,
-      primaryDeviceName,
-    };
-  }
-
+  // Todos los dispositivos del comercio operan offline por defecto en sus funciones básicas
   return {
-    mode: 'blocked',
-    canSellOffline: false,
+    mode: 'unrestricted',
+    canSellOffline: true,
     thisDeviceId,
-    primaryDeviceId,
-    primaryDeviceName,
+    primaryDeviceId: null,
+    primaryDeviceName: null,
   };
 }
 

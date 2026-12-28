@@ -35,7 +35,6 @@ import LoyaltySettingsCard from '@/components/settings/LoyaltySettingsCard';
 import ArcaSetupTutorial from '@/components/settings/ArcaSetupTutorial';
 import BusinessSetupWizard, { type StepId as WizardStepId } from '@/components/onboarding/BusinessSetupWizard';
 import { resolveTicketSettings } from '@/lib/ticket-printer';
-import { getVirtualKeyboardAutoReplace, setVirtualKeyboardAutoReplace } from '@/components/ui/VirtualKeyboard';
 import {
   DEFAULT_PRICING,
   buildPlanTiers,
@@ -664,22 +663,31 @@ export default function SettingsPage() {
   }, [user?.role]);
 
   const handleSaveAfip = async () => {
-    if (!afipForm.cuit.match(/^\d{11}$/)) {
+    const cleanCuit = afipForm.cuit.replace(/\D/g, '');
+    if (!cleanCuit.match(/^\d{11}$/)) {
       toast.error('CUIT debe tener 11 dígitos sin guiones'); return;
     }
-    if (!afipForm.certContent.trim()) { toast.error('Pegue el certificado PEM'); return; }
-    if (!afipForm.keyContent.trim())  { toast.error('Pegue la clave privada PEM'); return; }
     setAfipSaving(true);
     try {
-      await api.post('/afip/config', {
-        cuit:        afipForm.cuit,
-        puntoVenta:  Number(afipForm.puntoVenta),
-        certContent: afipForm.certContent,
-        keyContent:  afipForm.keyContent,
+      const { data } = await api.post<{ hasCert: boolean; hasKey: boolean; isComplete: boolean }>('/afip/config', {
+        cuit:        cleanCuit,
+        puntoVenta:  Number(afipForm.puntoVenta) || 1,
+        certContent: afipForm.certContent.trim(),
+        keyContent:  afipForm.keyContent.trim(),
         production:  afipForm.production,
       });
-      toast.success('Configuración AFIP guardada correctamente');
-      setAfipConfig({ configured: true, cuit: afipForm.cuit, puntoVenta: Number(afipForm.puntoVenta), production: afipForm.production });
+      if (data.isComplete) {
+        toast.success('Configuración ARCA guardada. Ya podés probar la conexión.');
+      } else {
+        const missing = [!data.hasCert ? 'Certificado (.crt)' : null, !data.hasKey ? 'Clave Privada (.key)' : null].filter(Boolean).join(' y ');
+        toast.success(`Borrador ARCA guardado · Todavía falta cargar: ${missing}`);
+      }
+      setAfipConfig({
+        configured: data.isComplete,
+        cuit: cleanCuit,
+        puntoVenta: Number(afipForm.puntoVenta) || 1,
+        production: afipForm.production,
+      });
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al guardar';
       toast.error(msg);
@@ -741,7 +749,6 @@ export default function SettingsPage() {
   const currentTierRank = PLAN_TIER_RANK[currentTier.key];
   const planLabel = currentTier.name;
 
-  const [vkAutoReplace, setVkAutoReplace] = useState(false);
   const [savingPaymentMethods, setSavingPaymentMethods] = useState(false);
   const [newStorageLoc, setNewStorageLoc] = useState('');
   const [savingStorageLocs, setSavingStorageLocs] = useState(false);
@@ -752,11 +759,9 @@ export default function SettingsPage() {
     tenant?.creditAlertMaxAmount != null ? String(tenant.creditAlertMaxAmount) : '',
   );
   const [savingCreditAlerts, setSavingCreditAlerts] = useState(false);
-  const [savingMultiOffline, setSavingMultiOffline] = useState(false);
-
-  useEffect(() => {
-    setVkAutoReplace(getVirtualKeyboardAutoReplace());
-  }, []);
+  const [opsSubTab, setOpsSubTab] = useState<'operativa' | 'deposito' | 'pagos' | 'precios' | null>(null);
+  const [showAccountColors, setShowAccountColors] = useState(false);
+  const [showAccountHours, setShowAccountHours] = useState(false);
 
   const disabledSet = new Set(tenant?.disabledModules ?? []);
   const employeeAllowedSet = new Set(tenant?.employeeAllowedModules ?? ['hasPOS', 'mod:inventory', 'hasMenu']);
@@ -896,135 +901,67 @@ export default function SettingsPage() {
   type SettingsGroupKey = 'operacion' | 'hardware' | 'negocio' | 'plan';
 
   const settingsSections = [
-    // 1. Operación del POS y Catálogo
+    // 1. Operación y Cobros (agrupa Operativa, Depósito/Morosidad, Medios de Pago/Billeteras y Precios/Cuotas en pestañas)
     {
       id: 'pos_features' as const,
       group: 'operacion' as SettingsGroupKey,
-      title: 'Funciones del POS y Carta',
-      desc: 'Venta por peso (kg/g/lt), modificadores con precio, recetas/escandallos, sectores de comanda y cobro QR.',
+      title: isGastroOrHybridMods ? 'Operación, POS y Carta' : 'Operación y Cobros',
+      desc: isGastroOrHybridMods
+        ? 'Venta por peso, modificadores, recetas, medios de pago, billeteras, cuotas y clientes.'
+        : 'Venta por peso, ubicaciones de depósito, medios de pago, billeteras, cuotas, clientes y morosidad.',
       icon: Settings,
-      badge: (() => {
-        const count = [
-          tenant?.weighingScaleEnabled,
-          tenant?.modifiersEnabled,
-          tenant?.recipesEnabled,
-          tenant?.mpPointEnabled,
-        ].filter(Boolean).length;
-        return count > 0 ? `${count} ${count === 1 ? 'activa' : 'activas'}` : 'Opcional';
-      })(),
+      badge: '4 pestañas',
       visible: user?.role === 'ADMIN',
     },
+    // 2. Módulos y Empleados
     {
       id: 'modules' as const,
       group: 'operacion' as SettingsGroupKey,
       title: 'Módulos y Empleados',
-      desc: 'Activá o desactivá módulos por grupo y elegí qué ven tus empleados.',
+      desc: 'Activá o desactivá módulos, modo sin mostrador (ocultar POS) y perfiles de acceso para empleados.',
       icon: Package,
       badge: `${moduleGroups.reduce((acc, g) => acc + g.items.filter((m) => m.active && !disabledSet.has(m.key)).length, 0)} activos`,
       visible: true,
     },
-    {
-      id: 'hours' as const,
-      group: 'operacion' as SettingsGroupKey,
-      title: isGastroOrHybridMods ? 'Horarios, Caja y Carta Pública' : 'Horarios y Caja',
-      desc: isGastroOrHybridMods
-        ? 'Días y horarios del negocio para caja automática y pedidos en la Carta Pública.'
-        : 'Días y horarios de atención para caja automática y agenda de turnos.',
-      icon: Clock,
-      badge: tenant?.autoCashEnabled || tenant?.menuHoursEnabled ? 'Activo' : 'Opcional',
-      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasCashRegister || subscription?.hasMenu),
-    },
-
-    // 2. Hardware y Equipos
+    // 3. Impresión y Hardware
     {
       id: 'hardware' as const,
       group: 'hardware' as SettingsGroupKey,
-      title: 'Hardware e Impresión',
-      desc: 'Impresoras térmicas, tickets PDF, cajón de dinero ESC/POS, balanza electrónica y pantalla cliente.',
+      title: 'Impresión y Hardware',
+      desc: 'Impresoras térmicas, 1 o 2 copias de ticket, PDF automático, cajón de dinero, balanza y visor.',
       icon: Printer,
       badge: resolveTicketSettings(tenant).paperSize,
       visible: true,
     },
+    // 4. Integraciones (ARCA y WhatsApp)
     {
-      id: 'devices' as const,
-      group: 'hardware' as SettingsGroupKey,
-      title: 'Dispositivos vinculados',
-      desc: 'PCs, cajas y tablets registrados en tu comercio, quién los vinculó y reconexión.',
-      icon: MonitorSmartphone,
-      badge: resolveTicketSettings(tenant).stationName || 'Sin vincular',
-      visible: true,
+      id: 'integrations' as const,
+      group: 'plan' as SettingsGroupKey,
+      title: 'Integraciones (ARCA y WhatsApp)',
+      desc: 'Facturación electrónica ARCA / AFIP (generador 1-clic) y bot de avisos por WhatsApp.',
+      icon: MessageCircle,
+      badge: afipConfig?.configured || whatsappStatus.wsStatus === 'connected' ? 'Configurado' : 'Opcional',
+      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasWhatsapp || subscription?.hasMenu || subscription?.hasBilling),
     },
-
-    // 3. Tu Negocio y Apariencia
+    // 5. Mi Comercio y Apariencia (incluye Colores y Horarios opcionales adentro)
     {
       id: 'account' as const,
       group: 'negocio' as SettingsGroupKey,
-      title: 'Comercio y Mi Cuenta',
-      desc: 'Nombre, slug, dirección, foto de perfil, email, contraseña y PIN de acceso.',
+      title: 'Mi Comercio y Apariencia',
+      desc: 'Datos del negocio, cuenta, contraseña, PIN, colores del sistema y horarios opcionales.',
       icon: Store,
       badge: tenant?.name || 'Cuenta',
       visible: true,
     },
-    {
-      id: 'business' as const,
-      group: 'negocio' as SettingsGroupKey,
-      title: 'Rubro y Perfil Operativo',
-      desc: 'Tipo de negocio, modalidades de entrega y catálogo del POS / insumos.',
-      icon: UtensilsCrossed,
-      badge:
-        tenant?.businessProfile === 'GASTRONOMY'
-          ? 'Gastronomía'
-          : 'Comercio y Servicios',
-      visible: user?.role === 'ADMIN',
-    },
-    {
-      id: 'colors' as const,
-      group: 'negocio' as SettingsGroupKey,
-      title: 'Colores del sistema',
-      desc: 'Elegí la paleta de colores principal para botones, totales e íconos en todo el sitio.',
-      icon: Palette,
-      badge: tenant?.themeAccentColor ? 'Personalizado' : 'Original',
-      visible: user?.role === 'ADMIN',
-    },
-
-    // 4. Plan e Integraciones
+    // 6. Plan y Suscripción
     {
       id: 'plan' as const,
       group: 'plan' as SettingsGroupKey,
-      title: 'Plan y Facturación',
+      title: 'Plan y Suscripción',
       desc: 'Tu suscripción actual, comparativa de planes y upgrade por transferencia.',
       icon: CreditCard,
       badge: `Plan ${planLabel}`,
       visible: true,
-    },
-    {
-      id: 'wallets' as const,
-      group: 'plan' as SettingsGroupKey,
-      title: 'Billeteras y Medios de Pago',
-      desc: 'Mercado Pago, Nave / MODO, Ualá Bis, Getnet, Payway y Transferencia Bancaria.',
-      icon: CreditCard,
-      badge: 'Multi-cuenta',
-      visible: user?.role === 'ADMIN' && subscription?.plan !== 'MENU_ONLY',
-    },
-    {
-      id: 'pricing-rules' as const,
-      group: 'plan' as SettingsGroupKey,
-      title: 'Precios, Cuotas y Recargos',
-      desc: tenant?.businessProfile === 'GASTRONOMY'
-        ? 'Descuentos/recargos por medio de pago y planes de cuotas.'
-        : 'Descuentos/recargos por medio de pago, planes de cuotas y Precios Mayoristas.',
-      icon: Percent,
-      badge: 'POS y Web',
-      visible: user?.role === 'ADMIN' && subscription?.plan !== 'MENU_ONLY',
-    },
-    {
-      id: 'integrations' as const,
-      group: 'plan' as SettingsGroupKey,
-      title: 'Integraciones',
-      desc: 'WhatsApp con bot de avisos de pedidos y Facturación electrónica ARCA / AFIP.',
-      icon: MessageCircle,
-      badge: afipConfig?.configured || whatsappStatus.wsStatus === 'connected' ? 'Configurado' : 'Opcional',
-      visible: user?.role === 'ADMIN' && Boolean(subscription?.hasWhatsapp || subscription?.hasMenu || subscription?.hasBilling),
     },
   ].filter((s) => s.visible);
 
@@ -1626,7 +1563,59 @@ export default function SettingsPage() {
             </div>
           </div>
         )}
-        {user?.role === 'ADMIN' && <TenantBackupCard />}
+        {user?.role === 'ADMIN' && (
+          <div className="space-y-3">
+            {/* Acordeón opcional: Colores del sistema */}
+            <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowAccountColors((v) => !v)}
+                className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Palette className="w-4 h-4 text-gold" />
+                  <div>
+                    <p className="text-sm font-semibold text-ivory">Colores del sistema</p>
+                    <p className="text-[11px] text-ivory/45">Personalizá el color principal de botones y acentos del panel.</p>
+                  </div>
+                </div>
+                {showAccountColors ? <ChevronUp className="w-4 h-4 text-gold" /> : <ChevronDown className="w-4 h-4 text-ivory/50" />}
+              </button>
+              {showAccountColors && (
+                <div className="p-4 border-t border-gold/10">
+                  <ThemeColorsCard />
+                </div>
+              )}
+            </div>
+
+            {/* Acordeón opcional: Horarios de atención */}
+            {Boolean(subscription?.hasCashRegister || subscription?.hasMenu) && (
+              <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowAccountHours((v) => !v)}
+                  className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Clock className="w-4 h-4 text-gold" />
+                    <div>
+                      <p className="text-sm font-semibold text-ivory">Horarios de atención y caja automática (opcional)</p>
+                      <p className="text-[11px] text-ivory/45">Configurá días y turnos solo si necesitás apertura/cierre automático o horarios públicos.</p>
+                    </div>
+                  </div>
+                  {showAccountHours ? <ChevronUp className="w-4 h-4 text-gold" /> : <ChevronDown className="w-4 h-4 text-ivory/50" />}
+                </button>
+                {showAccountHours && (
+                  <div className="p-4 border-t border-gold/10">
+                    <BusinessHoursCard />
+                  </div>
+                )}
+              </div>
+            )}
+
+            <TenantBackupCard />
+          </div>
+        )}
       </div>
       )}
 
@@ -2261,284 +2250,265 @@ export default function SettingsPage() {
       {/* ── Dispositivos vinculados ────────────────────────────────────────── */}
       {activeSection === 'devices' && <LinkedDevicesCard />}
 
-      {/* ── Funciones del POS y Carta ─────────────────────────────────────── */}
+      {/* ── Operación y Cobros (con pestañas limpias y ninguna seleccionada por defecto) ── */}
       {activeSection === 'pos_features' && user?.role === 'ADMIN' && (
-        <div className="space-y-6">
-          {/* Medios de pago habilitados */}
-          <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-gold" />
-              <div>
-                <h3 className="text-sm font-semibold text-ivory">Medios de pago habilitados</h3>
-                <p className="text-[11px] text-ivory/45">
-                  Elegí qué medios de pago se muestran en el POS, pedidos y cobranzas. Todos vienen activos por defecto.
-                </p>
-              </div>
-            </div>
-            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {([
-                { key: 'CASH' as const, label: 'Efectivo', desc: 'Pagos en billetes y cálculo de vuelto' },
-                { key: 'CARD' as const, label: 'Tarjeta (Débito / Crédito)', desc: 'Posnet, cuotas y planes con recargo' },
-                { key: 'TRANSFER' as const, label: 'Transferencia / Billeteras QR', desc: 'CBU, Alias, Mercado Pago y billeteras' },
-                ...(subscription?.hasCreditAccount
-                  ? [{ key: 'CREDIT_ACCOUNT' as const, label: 'Cuenta Corriente (Fiado)', desc: 'Dejar saldo pendiente al cliente' }]
-                  : []),
-              ]).map((pm) => {
-                const enabled = !(tenant?.disabledPaymentMethods ?? []).includes(pm.key);
-                return (
-                  <div
-                    key={pm.key}
-                    className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border transition-colors ${
-                      enabled ? 'bg-gold/5 border-gold/25' : 'bg-navy/40 border-ivory/10 opacity-70'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-ivory">{pm.label}</p>
-                      <p className="text-[11px] text-ivory/45">{pm.desc}</p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={savingPaymentMethods}
-                      onClick={() => handleTogglePaymentMethod(pm.key, pm.label)}
-                      className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
-                        enabled ? 'bg-gold' : 'bg-white/15'
-                      } disabled:opacity-50`}
-                    >
-                      <span
-                        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
-                          enabled ? 'translate-x-5' : ''
-                        }`}
-                      />
-                    </button>
+        <div className="space-y-5">
+          {/* Selector de pestañas limpias */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {([
+              { id: 'operativa' as const, title: 'Operativa', desc: 'Venta por peso, clientes, puntos y moneda', icon: Settings },
+              { id: 'deposito' as const, title: 'Depósito y Morosidad', desc: 'Ubicaciones de depósito y alertas de deuda', icon: MapPin },
+              { id: 'pagos' as const, title: 'Medios de Pago y Billeteras', desc: 'Activar medios, QR, MP y transferencias', icon: CreditCard },
+              { id: 'precios' as const, title: 'Precios y Cuotas', desc: 'Recargos, descuentos, cuotas y mayoristas', icon: Percent },
+            ]).map((t) => {
+              const Icon = t.icon;
+              const active = opsSubTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setOpsSubTab((prev) => (prev === t.id ? null : t.id))}
+                  className={`text-left p-3.5 rounded-2xl border transition-all ${
+                    active
+                      ? 'bg-gold/15 border-gold text-ivory shadow-sm'
+                      : 'bg-navy-light border-ivory/15 hover:border-gold/40 text-ivory/80'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-gold' : 'text-ivory/50'}`} />
+                    <span className={`text-xs font-bold ${active ? 'text-gold' : 'text-ivory'}`}>{t.title}</span>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Teclado táctil en pantalla (móviles / iOS / Safari) */}
-          <div className="bg-navy-light border border-gold/15 rounded-2xl p-5 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-ivory">Teclado táctil propio en móviles y tablets (este equipo)</h3>
-              <p className="text-[11px] text-ivory/50 mt-0.5 leading-snug">
-                Reemplaza el teclado nativo del dispositivo por el teclado numérico/digital de Prisma POS. En iPhone/iPad (iOS/Safari) se recomienda mantenerlo desactivado para usar el teclado nativo sin desfasajes.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const next = !vkAutoReplace;
-                setVkAutoReplace(next);
-                setVirtualKeyboardAutoReplace(next);
-                toast.success(
-                  next
-                    ? 'Teclado propio activado automáticamente en este dispositivo'
-                    : 'Teclado nativo del dispositivo restaurado en este equipo',
-                );
-              }}
-              className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
-                vkAutoReplace ? 'bg-gold' : 'bg-white/15'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
-                  vkAutoReplace ? 'translate-x-5' : ''
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Ubicaciones dentro del local / depósito (opt-in) */}
-          <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-gold" />
-              <div>
-                <h3 className="text-sm font-semibold text-ivory">Ubicaciones dentro del local / depósito</h3>
-                <p className="text-[11px] text-ivory/45">
-                  Opcional. Si cargás sectores (ej. Secos, Cámara, Camión), vas a poder asignar cada producto y agrupar las Hojas de Carga por sector.
-                </p>
-              </div>
-            </div>
-            <div className="p-5 space-y-3">
-              <div className="flex flex-wrap gap-1.5">
-                {(tenant?.storageLocations ?? []).length === 0 ? (
-                  <span className="text-xs text-ivory/40">Sin ubicaciones cargadas (el campo permanece oculto en Inventario).</span>
-                ) : (
-                  (tenant?.storageLocations ?? []).map((loc) => (
-                    <span
-                      key={loc}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gold/15 border border-gold/30 text-xs font-semibold text-gold"
-                    >
-                      {loc}
-                      <button
-                        type="button"
-                        disabled={savingStorageLocs}
-                        onClick={() =>
-                          handleSaveStorageLocations((tenant?.storageLocations ?? []).filter((x) => x !== loc))
-                        }
-                        className="hover:text-red-300"
-                        aria-label={`Quitar ${loc}`}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  value={newStorageLoc}
-                  onChange={(e) => setNewStorageLoc(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newStorageLoc.trim()) {
-                      e.preventDefault();
-                      const clean = newStorageLoc.trim();
-                      const next = Array.from(new Set([...(tenant?.storageLocations ?? []), clean]));
-                      setNewStorageLoc('');
-                      handleSaveStorageLocations(next);
-                    }
-                  }}
-                  placeholder="Ej: Productos secos, Cámara, Camión..."
-                  maxLength={40}
-                  className="flex-1 min-w-[200px] bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory placeholder:text-ivory/35 outline-none"
-                />
-                <button
-                  type="button"
-                  disabled={savingStorageLocs || !newStorageLoc.trim()}
-                  onClick={() => {
-                    const clean = newStorageLoc.trim();
-                    if (!clean) return;
-                    const next = Array.from(new Set([...(tenant?.storageLocations ?? []), clean]));
-                    setNewStorageLoc('');
-                    handleSaveStorageLocations(next);
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Agregar
+                  <p className="text-[11px] text-ivory/50 mt-1 leading-snug">{t.desc}</p>
                 </button>
-                {(tenant?.storageLocations ?? []).length === 0 && (
-                  <button
-                    type="button"
-                    disabled={savingStorageLocs}
-                    onClick={() => handleSaveStorageLocations(['Productos secos', 'Cámara', 'Camión'])}
-                    className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
-                  >
-                    Usar preset: Secos · Cámara · Camión
-                  </button>
-                )}
-              </div>
-            </div>
+              );
+            })}
           </div>
 
-          <HardwareOperationsCard
-            mode="pos"
-            onOpenWizard={() => {
-              setWizardInitialStep('hardware');
-              setShowSetupWizard(true);
-            }}
-          />
-
-          {/* Alertas automáticas de morosidad (Cuenta Corriente, opt-in) */}
-          {subscription?.hasCreditAccount && (
-            <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-400" />
-                <div>
-                  <h3 className="text-sm font-semibold text-ivory">Alertas automáticas de morosidad (Cuenta Corriente)</h3>
-                  <p className="text-[11px] text-ivory/45">
-                    Opcional. Muestra alertas en Clientes y Rutas cuando un cliente lleva muchos días sin pagar o supera el tope de deuda.
-                  </p>
-                </div>
-              </div>
-              <div className="p-5 flex flex-wrap items-end gap-3">
-                <div className="w-44">
-                  <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Días de atraso para alertar</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="365"
-                    value={creditAlertDaysInput}
-                    onChange={(e) => setCreditAlertDaysInput(e.target.value)}
-                    placeholder="Ej: 15 días"
-                    className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
-                  />
-                </div>
-                <div className="w-52">
-                  <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Monto máximo de deuda ($)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={creditAlertMaxInput}
-                    onChange={(e) => setCreditAlertMaxInput(e.target.value)}
-                    placeholder="Ej: 150000"
-                    className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={savingCreditAlerts}
-                  onClick={async () => {
-                    setSavingCreditAlerts(true);
-                    try {
-                      await api.patch('/auth/tenant', {
-                        creditAlertDays: creditAlertDaysInput.trim() ? Number(creditAlertDaysInput) : null,
-                        creditAlertMaxAmount: creditAlertMaxInput.trim() ? Number(creditAlertMaxInput) : null,
-                      });
-                      await refreshSession();
-                      toast.success('Reglas de morosidad actualizadas');
-                    } catch {
-                      toast.error('No se pudo guardar las reglas de morosidad');
-                    } finally {
-                      setSavingCreditAlerts(false);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
-                >
-                  <Save className="w-3.5 h-3.5" /> Guardar reglas
-                </button>
-              </div>
+          {opsSubTab === null && (
+            <div className="rounded-2xl border border-dashed border-ivory/15 bg-navy/30 p-8 text-center text-xs text-ivory/50">
+              Elegí una de las pestañas de arriba para configurar esa área específica sin mezclar opciones.
             </div>
           )}
 
-          {/* Operación Offline Multi-dispositivo (opt-in) */}
-          <div className="bg-navy-light border border-gold/15 rounded-2xl p-5 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-ivory">Permitir múltiples dispositivos offline en simultáneo</h3>
-              <p className="text-[11px] text-ivory/50 mt-0.5 leading-snug">
-                Ideal si tenés varios repartidores o cajas trabajando sin internet a la vez. Cada equipo guarda sus operaciones por movimiento y se sincroniza automáticamente al recuperar señal.
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={savingMultiOffline}
-              onClick={async () => {
-                setSavingMultiOffline(true);
-                try {
-                  const next = !Boolean(tenant?.multiOfflineEnabled);
-                  await api.patch('/auth/tenant', { multiOfflineEnabled: next });
-                  await refreshSession();
-                  toast.success(
-                    next
-                      ? 'Modo offline multi-dispositivo activado para todo el comercio'
-                      : 'Modo offline restringido al equipo principal',
-                  );
-                } catch {
-                  toast.error('No se pudo actualizar la configuración offline');
-                } finally {
-                  setSavingMultiOffline(false);
-                }
+          {opsSubTab === 'operativa' && (
+            <HardwareOperationsCard
+              mode="pos"
+              onOpenWizard={() => {
+                setWizardInitialStep('hardware');
+                setShowSetupWizard(true);
               }}
-              className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
-                tenant?.multiOfflineEnabled ? 'bg-gold' : 'bg-white/15'
-              } disabled:opacity-50`}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
-                  tenant?.multiOfflineEnabled ? 'translate-x-5' : ''
-                }`}
-              />
-            </button>
-          </div>
+            />
+          )}
+
+          {opsSubTab === 'deposito' && (
+            <div className="space-y-5">
+              {/* Ubicaciones dentro del local / depósito (opt-in) */}
+              <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-gold" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-ivory">Ubicaciones dentro del local / depósito</h3>
+                    <p className="text-[11px] text-ivory/45">
+                      Opcional. Si cargás sectores (ej. Secos, Cámara, Camión), vas a poder asignar cada producto y agrupar las Hojas de Carga por sector.
+                    </p>
+                  </div>
+                </div>
+                <div className="p-5 space-y-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(tenant?.storageLocations ?? []).length === 0 ? (
+                      <span className="text-xs text-ivory/40">Sin ubicaciones cargadas (el campo permanece oculto en Inventario).</span>
+                    ) : (
+                      (tenant?.storageLocations ?? []).map((loc) => (
+                        <span
+                          key={loc}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gold/15 border border-gold/30 text-xs font-semibold text-gold"
+                        >
+                          {loc}
+                          <button
+                            type="button"
+                            disabled={savingStorageLocs}
+                            onClick={() =>
+                              handleSaveStorageLocations((tenant?.storageLocations ?? []).filter((x) => x !== loc))
+                            }
+                            className="hover:text-red-300"
+                            aria-label={`Quitar ${loc}`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      value={newStorageLoc}
+                      onChange={(e) => setNewStorageLoc(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newStorageLoc.trim()) {
+                          e.preventDefault();
+                          const clean = newStorageLoc.trim();
+                          const next = Array.from(new Set([...(tenant?.storageLocations ?? []), clean]));
+                          setNewStorageLoc('');
+                          handleSaveStorageLocations(next);
+                        }
+                      }}
+                      placeholder="Ej: Productos secos, Cámara, Camión..."
+                      maxLength={40}
+                      className="flex-1 min-w-[200px] bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory placeholder:text-ivory/35 outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingStorageLocs || !newStorageLoc.trim()}
+                      onClick={() => {
+                        const clean = newStorageLoc.trim();
+                        if (!clean) return;
+                        const next = Array.from(new Set([...(tenant?.storageLocations ?? []), clean]));
+                        setNewStorageLoc('');
+                        handleSaveStorageLocations(next);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Agregar
+                    </button>
+                    {(tenant?.storageLocations ?? []).length === 0 && (
+                      <button
+                        type="button"
+                        disabled={savingStorageLocs}
+                        onClick={() => handleSaveStorageLocations(['Productos secos', 'Cámara', 'Camión'])}
+                        className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
+                      >
+                        Usar preset: Secos · Cámara · Camión
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Alertas automáticas de morosidad (Cuenta Corriente, opt-in) */}
+              {subscription?.hasCreditAccount && (
+                <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-400" />
+                    <div>
+                      <h3 className="text-sm font-semibold text-ivory">Alertas automáticas de morosidad (Cuenta Corriente)</h3>
+                      <p className="text-[11px] text-ivory/45">
+                        Opcional. Muestra alertas en Clientes y Rutas cuando un cliente lleva muchos días sin pagar o supera el tope de deuda.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="p-5 flex flex-wrap items-end gap-3">
+                    <div className="w-44">
+                      <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Días de atraso para alertar</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="365"
+                        value={creditAlertDaysInput}
+                        onChange={(e) => setCreditAlertDaysInput(e.target.value)}
+                        placeholder="Ej: 15 días"
+                        className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                      />
+                    </div>
+                    <div className="w-52">
+                      <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Monto máximo de deuda ($)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={creditAlertMaxInput}
+                        onChange={(e) => setCreditAlertMaxInput(e.target.value)}
+                        placeholder="Ej: 150000"
+                        className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingCreditAlerts}
+                      onClick={async () => {
+                        setSavingCreditAlerts(true);
+                        try {
+                          await api.patch('/auth/tenant', {
+                            creditAlertDays: creditAlertDaysInput.trim() ? Number(creditAlertDaysInput) : null,
+                            creditAlertMaxAmount: creditAlertMaxInput.trim() ? Number(creditAlertMaxInput) : null,
+                          });
+                          await refreshSession();
+                          toast.success('Reglas de morosidad actualizadas');
+                        } catch {
+                          toast.error('No se pudo guardar las reglas de morosidad');
+                        } finally {
+                          setSavingCreditAlerts(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                    >
+                      <Save className="w-3.5 h-3.5" /> Guardar reglas
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {opsSubTab === 'pagos' && (
+            <div className="space-y-5">
+              {/* Medios de pago habilitados */}
+              <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-gold/10 flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-gold" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-ivory">Medios de pago habilitados</h3>
+                    <p className="text-[11px] text-ivory/45">
+                      Elegí qué medios de pago se muestran en el POS, pedidos y cobranzas. Todos vienen activos por defecto.
+                    </p>
+                  </div>
+                </div>
+                <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {([
+                    { key: 'CASH' as const, label: 'Efectivo', desc: 'Pagos en billetes y cálculo de vuelto' },
+                    { key: 'CARD' as const, label: 'Tarjeta (Débito / Crédito)', desc: 'Posnet, cuotas y planes con recargo' },
+                    { key: 'TRANSFER' as const, label: 'Transferencia / Billeteras QR', desc: 'CBU, Alias, Mercado Pago y billeteras' },
+                    ...(subscription?.hasCreditAccount
+                      ? [{ key: 'CREDIT_ACCOUNT' as const, label: 'Cuenta Corriente (Fiado)', desc: 'Dejar saldo pendiente al cliente' }]
+                      : []),
+                  ]).map((pm) => {
+                    const enabled = !(tenant?.disabledPaymentMethods ?? []).includes(pm.key);
+                    return (
+                      <div
+                        key={pm.key}
+                        className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border transition-colors ${
+                          enabled ? 'bg-gold/5 border-gold/25' : 'bg-navy/40 border-ivory/10 opacity-70'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-ivory">{pm.label}</p>
+                          <p className="text-[11px] text-ivory/45">{pm.desc}</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingPaymentMethods}
+                          onClick={() => handleTogglePaymentMethod(pm.key, pm.label)}
+                          className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                            enabled ? 'bg-gold' : 'bg-white/15'
+                          } disabled:opacity-50`}
+                        >
+                          <span
+                            className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
+                              enabled ? 'translate-x-5' : ''
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {subscription?.plan !== 'MENU_ONLY' && <WalletsCard />}
+            </div>
+          )}
+
+          {opsSubTab === 'precios' && subscription?.plan !== 'MENU_ONLY' && (
+            <PricingRulesCard />
+          )}
         </div>
       )}
 
@@ -2816,7 +2786,17 @@ export default function SettingsPage() {
               )}
 
               {/* Tutorial paso a paso para obtener credenciales ARCA */}
-              <ArcaSetupTutorial cuit={afipForm.cuit || afipConfig?.cuit} storeName={tenant?.name} />
+              <ArcaSetupTutorial
+                cuit={afipForm.cuit || afipConfig?.cuit}
+                storeName={tenant?.name}
+                onGeneratedKey={(privateKeyPem, generatedCuit) =>
+                  setAfipForm((f) => ({
+                    ...f,
+                    cuit: f.cuit || generatedCuit,
+                    keyContent: privateKeyPem,
+                  }))
+                }
+              />
 
               {/* Form */}
               <div className="grid grid-cols-2 gap-3">

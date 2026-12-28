@@ -80,7 +80,6 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/clientes',         label: 'Clientes',         icon: MODULE_ICONS.hasCRM,              flag: 'hasCRM',              group: 'finanzas' },
   { href: '/abonos',           label: 'Abonos / Cuotas',  icon: MODULE_ICONS['mod:abonos'],       flag: 'hasCRM',              moduleKey: 'mod:abonos', group: 'finanzas' },
   { href: '/cuenta-corriente', label: 'Cta. Corriente',   icon: MODULE_ICONS.hasCreditAccount,    flag: 'hasCreditAccount',    group: 'finanzas' },
-  { href: '/cotizaciones',     label: 'Presupuestos',     icon: MODULE_ICONS.hasQuotes,           flag: 'hasQuotes',           group: 'finanzas' },
   { href: '/rutas',            label: 'Rutas',            icon: MODULE_ICONS.hasRoutes,           flag: 'hasRoutes',           group: 'operacion' },
   { href: '/devoluciones',     label: 'Devoluciones',     icon: MODULE_ICONS.hasReturns,          flag: 'hasReturns',          group: 'finanzas' },
   { href: '/gastos',           label: 'Gastos',           icon: MODULE_ICONS.hasExpenses,         flag: 'hasExpenses',         adminOnly: true, group: 'finanzas' },
@@ -88,8 +87,9 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/financiero',       label: 'Finanzas',         icon: MODULE_ICONS.hasFinancialReports, flag: 'hasFinancialReports', adminOnly: true, group: 'finanzas' },
 
   // Administración
-  { href: '/employees',      label: 'Personal',          icon: MODULE_ICONS['mod:employees'],   flag: 'hasHR',            moduleKey: 'mod:employees', adminOnly: true, group: 'sistema' },
-  { href: '/franquicias',    label: 'Franquicias',       icon: MODULE_ICONS['mod:franquicias'], flag: null,               moduleKey: 'mod:franquicias', adminOnly: true, group: 'sistema' },
+  { href: '/employees',                label: 'Personal y Usuarios', icon: MODULE_ICONS['mod:employees'],   flag: null,               moduleKey: 'mod:employees', adminOnly: true, group: 'sistema' },
+  { href: '/employees?tab=attendance', label: 'Nómina y RRHH',       icon: MODULE_ICONS['mod:employees'],   flag: 'hasHR',            adminOnly: true, group: 'sistema' },
+  { href: '/franquicias',              label: 'Franquicias',         icon: MODULE_ICONS['mod:franquicias'], flag: null,               moduleKey: 'mod:franquicias', adminOnly: true, group: 'sistema' },
   { href: '/notificaciones', label: 'Alertas',           icon: MODULE_ICONS.hasNotifications,   flag: 'hasNotifications', adminOnly: true, group: 'sistema' },
   { href: '/audit',          label: 'Auditoría',         icon: MODULE_ICONS['mod:audit'],       flag: null,               moduleKey: 'mod:audit', adminOnly: true, group: 'sistema' },
   { href: '/settings',       label: 'Configuración',     icon: MODULE_ICONS['mod:settings'],    flag: null,               adminOnly: true, group: 'sistema' },
@@ -432,7 +432,11 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                 )}
                 <div className="space-y-0.5">
                   {items.map((item) => {
-                    const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
+                    const [baseHref, queryHref] = item.href.split('?');
+                    const currentSearch = typeof window !== 'undefined' ? window.location.search.replace(/^\?/, '') : '';
+                    const isActive = queryHref
+                      ? pathname === baseHref && currentSearch === queryHref
+                      : pathname === item.href || (item.href !== '/dashboard' && !currentSearch && pathname.startsWith(item.href));
                     const Icon = item.icon;
                     const isItemDragging =
                       dragState?.type === 'item' &&

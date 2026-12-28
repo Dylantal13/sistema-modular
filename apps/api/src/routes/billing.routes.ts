@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
+import forge from 'node-forge';
 import { buildIvaDigitalExport } from '../services/iva-digital.service';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
@@ -978,61 +979,252 @@ router.post('/send-whatsapp/:docId', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/billing/manual-invoice — Emitir factura / comprobante manual independiente de las ventas POS (sin descontar stock)
+// POST /api/billing/afip-config/generate-csr — Generar Clave Privada RSA 2048 (.key) y Pedido de Certificado (.csr) en 1 clic sin OpenSSL
+router.post('/afip-config/generate-csr', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const body = z.object({
+      cuit: z.string().trim().min(11).max(20),
+      orgName: z.string().trim().max(60).optional(),
+    }).parse(req.body);
+
+    const cleanCuit = body.cuit.replace(/\D/g, '');
+    const { isValidArgentineCuit } = await import('../services/afip.service');
+    if (cleanCuit.length !== 11 || !isValidArgentineCuit(cleanCuit)) {
+      res.status(400).json({ error: 'Ingresá un CUIT argentino válido de 11 dígitos (sin guiones)' });
+      return;
+    }
+
+    const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
+    const rawOrg = body.orgName || tenant?.name || 'PrismaPOS';
+    const cleanOrg = rawOrg
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9 ]/g, '')
+      .trim()
+      .slice(0, 32) || 'PrismaPOS';
+
+    const keys = forge.pki.rsa.generateKeyPair(2048);
+    const privateKeyPem = forge.pki.privateKeyToPem(keys.privateKey);
+    const csr = forge.pki.createCertificationRequest();
+    csr.publicKey = keys.publicKey;
+    csr.setSubject([
+      { name: 'countryName', value: 'AR' },
+      { name: 'organizationName', value: cleanOrg },
+      { name: 'commonName', value: 'PrismaPOS' },
+      { name: 'serialNumber', value: `CUIT ${cleanCuit}` },
+    ]);
+    csr.sign(keys.privateKey, forge.md.sha256.create());
+    const csrPem = forge.pki.certificationRequestToPem(csr);
+
+    res.json({ cuit: cleanCuit, privateKeyPem, csrPem });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'CUIT inválido' }); return; }
+    console.error('[POST /api/billing/afip-config/generate-csr]', err);
+    res.status(500).json({ error: 'No se pudo generar el par de claves ARCA' });
+  }
+});
+
+// POST /api/billing/manual-invoice — Emitir factura / comprobante manual independiente (vinculado 100% con ARCA WSAA/WSFEv1 real)
 router.post('/manual-invoice', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
+    const manualItemSchema = z.object({
+      description: z.string().trim().min(1).max(200),
+      quantity: z.number().positive(),
+      unitPrice: z.number().nonnegative(),
+      ivaRate: z.enum(['IVA_21', 'IVA_105', 'IVA_27', 'IVA_0']).optional().default('IVA_21'),
+    });
     const body = z.object({
       docType: z.enum(['AFIP_A', 'AFIP_B', 'AFIP_C', 'REMITO', 'INTERNAL']).default('AFIP_C'),
       recipientName: z.string().trim().min(1).max(160),
+      recipientDocType: z.number().int().optional(), // 80=CUIT, 96=DNI, 99=CF
       recipientDoc: z.string().trim().max(30).optional().nullable(),
-      recipientIva: z.string().trim().max(40).optional().default('CONSUMIDOR_FINAL'),
-      concept: z.string().trim().min(1).max(240),
-      amount: z.number().positive(),
+      condicionIvaReceptor: z.number().int().optional(), // 1=RI, 4=Exento, 5=CF, 6=Monotributo
+      recipientAddress: z.string().trim().max(200).optional().nullable(),
+      paymentMethod: z.enum(['CASH', 'CARD', 'TRANSFER']).optional().default('TRANSFER'),
+      conceptType: z.enum(['PRODUCTS', 'SERVICES', 'BOTH']).optional().default('PRODUCTS'),
+      serviceFrom: z.string().optional().nullable(),
+      serviceTo: z.string().optional().nullable(),
+      paymentDueDate: z.string().optional().nullable(),
+      // Soporta múltiples renglones O concepto+monto simple (retrocompatible)
+      items: z.array(manualItemSchema).min(1).max(50).optional(),
+      concept: z.string().trim().max(240).optional(),
+      amount: z.number().positive().optional(),
       ivaRate: z.enum(['IVA_21', 'IVA_105', 'IVA_27', 'IVA_0']).optional().default('IVA_21'),
       notes: z.string().trim().max(400).optional().nullable(),
     }).parse(req.body);
 
+    const normalizedItems = body.items && body.items.length > 0
+      ? body.items
+      : body.concept && body.amount
+        ? [{ description: body.concept, quantity: 1, unitPrice: body.amount, ivaRate: body.ivaRate }]
+        : null;
+
+    if (!normalizedItems) {
+      res.status(400).json({ error: 'Debés cargar al menos un ítem o un concepto con monto mayor a 0' });
+      return;
+    }
+
+    const total = Math.round(
+      normalizedItems.reduce((acc, it) => acc + it.quantity * it.unitPrice, 0) * 100,
+    ) / 100;
+    if (total <= 0) {
+      res.status(400).json({ error: 'El total del comprobante debe ser mayor a 0' });
+      return;
+    }
+
+    const cleanDocDigits = (body.recipientDoc || '').replace(/\D/g, '');
+    const isAfipDoc = body.docType === 'AFIP_A' || body.docType === 'AFIP_B' || body.docType === 'AFIP_C';
+
+    if (body.docType === 'AFIP_A' || body.recipientDocType === 80) {
+      const { isValidArgentineCuit } = await import('../services/afip.service');
+      if (cleanDocDigits.length !== 11 || !isValidArgentineCuit(cleanDocDigits)) {
+        res.status(400).json({ error: 'Para Factura A o receptor con CUIT debés ingresar un CUIT argentino válido de 11 dígitos' });
+        return;
+      }
+    }
+
+    const resolvedDocType = body.recipientDocType ?? (
+      cleanDocDigits.length === 11 ? 80 : cleanDocDigits.length >= 7 ? 96 : 99
+    );
+    const resolvedCondIva = body.condicionIvaReceptor ?? (
+      body.docType === 'AFIP_A' ? 1 : 5
+    );
+
     const afipCfg = await prisma.afipConfig.findUnique({ where: { tenantId } });
     const puntoVenta = afipCfg?.puntoVenta ?? 1;
 
-    const result = await prisma.$transaction(async (tx) => {
+    const conceptSummary = normalizedItems
+      .map((i) => `${i.quantity}x ${i.description}`)
+      .join(' · ')
+      .slice(0, 320);
+
+    const sale = await prisma.sale.create({
+      data: {
+        tenantId,
+        userId,
+        recipientName: body.recipientName,
+        recipientDoc: cleanDocDigits || null,
+        paymentMethod: body.paymentMethod,
+        total,
+        notes: `Factura manual · ${conceptSummary}${body.recipientAddress ? ` · Dom: ${body.recipientAddress}` : ''}${body.notes ? ` · ${body.notes}` : ''}`.slice(0, 480),
+      },
+    });
+
+    if (isAfipDoc) {
+      const config = afipCfg
+        ? {
+            cuit: afipCfg.cuit,
+            puntoVenta: afipCfg.puntoVenta,
+            certContent: decryptSecret(afipCfg.certContent),
+            keyContent: decryptSecret(afipCfg.keyContent),
+            production: afipCfg.production,
+          }
+        : null;
+
+      const ivaBreakdown = body.docType === 'AFIP_C'
+        ? undefined
+        : calculateIvaBreakdown(
+            normalizedItems.map((it) => ({
+              subtotal: Math.round(it.quantity * it.unitPrice * 100) / 100,
+              ivaRate: it.ivaRate,
+            })),
+          );
+
+      try {
+        const afipRes = await emitirComprobante({
+          saleId: sale.id,
+          total,
+          invoiceType: body.docType as AfipInvoiceType,
+          recipientCuit: cleanDocDigits || undefined,
+          recipientDocType: resolvedDocType,
+          condicionIvaReceptor: resolvedCondIva,
+          config,
+          ivaBreakdown,
+        });
+
+        const doc = await prisma.saleDocument.create({
+          data: {
+            tenantId,
+            saleId: sale.id,
+            docType: body.docType,
+            invoiceNumber: afipRes.invoiceNumber,
+            cae: afipRes.cae,
+            caeExpiry: afipRes.caeExpiry,
+            recipientName: body.recipientName,
+            recipientDoc: cleanDocDigits || null,
+          },
+        });
+
+        const qrUrl = afipCfg
+          ? buildAfipQrUrl({
+              cuit: afipCfg.cuit,
+              puntoVenta: afipCfg.puntoVenta,
+              cbteType: cbteTypeForInvoice(body.docType as AfipInvoiceType),
+              invoiceNumber: afipRes.invoiceNumber,
+              total,
+              date: new Date(),
+              cae: afipRes.cae,
+              recipientDocType: resolvedDocType,
+              recipientDoc: cleanDocDigits || null,
+            })
+          : null;
+
+        res.status(201).json({
+          ok: true,
+          isSimulated: !config,
+          production: Boolean(config?.production),
+          qrUrl,
+          document: { ...doc, puntoVenta, total },
+          saleId: sale.id,
+        });
+        return;
+      } catch (afipError: any) {
+        await enqueueBilling(tenantId, {
+          saleId: sale.id,
+          total,
+          invoiceType: body.docType as AfipInvoiceType,
+          recipientCuit: cleanDocDigits || undefined,
+          recipientDocType: resolvedDocType,
+          recipientName: body.recipientName,
+          condicionIvaReceptor: resolvedCondIva,
+          ivaBreakdown,
+        } as any);
+        res.status(202).json({
+          ok: true,
+          queued: true,
+          saleId: sale.id,
+          message: `ARCA no respondió en este instante (${afipError?.message || 'error temporal'}). El comprobante quedó encolado para reintento automático.`,
+        });
+        return;
+      }
+    }
+
+    // REMITO o INTERNAL (numeración correlativa local)
+    const doc = await prisma.$transaction(async (tx) => {
       const seq = await tx.invoiceSequence.upsert({
         where: { tenantId_docType: { tenantId, docType: body.docType } },
         update: { lastNumber: { increment: 1 } },
         create: { tenantId, docType: body.docType, lastNumber: 1 },
       });
-
-      const sale = await tx.sale.create({
-        data: {
-          tenantId,
-          userId,
-          recipientName: body.recipientName,
-          recipientDoc: body.recipientDoc || null,
-          paymentMethod: 'TRANSFER',
-          total: body.amount,
-          notes: `Facturación manual independiente · ${body.concept}${body.notes ? ` · ${body.notes}` : ''}`.slice(0, 480),
-        },
-      });
-
-      const doc = await tx.saleDocument.create({
+      return tx.saleDocument.create({
         data: {
           tenantId,
           saleId: sale.id,
           docType: body.docType,
           invoiceNumber: seq.lastNumber,
           recipientName: body.recipientName,
-          recipientDoc: body.recipientDoc || null,
+          recipientDoc: cleanDocDigits || null,
         },
       });
-
-      return { sale, doc };
     });
 
     res.status(201).json({
       ok: true,
-      document: { ...result.doc, puntoVenta, total: Number(result.sale.total) },
-      saleId: result.sale.id,
+      isSimulated: false,
+      document: { ...doc, puntoVenta, total },
+      saleId: sale.id,
     });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' }); return; }

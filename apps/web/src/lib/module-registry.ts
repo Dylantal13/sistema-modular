@@ -217,15 +217,6 @@ export const MODULE_BANK: BankModuleDef[] = [
     isAvailable: (s) => Boolean(s?.hasCreditAccount),
   },
   {
-    key: 'hasQuotes',
-    group: 'Finanzas y Facturación',
-    label: 'Presupuestos',
-    desc: 'Presupuestos en PDF/Proforma convertibles directo al POS.',
-    audience: 'RETAIL',
-    showInWizard: true,
-    isAvailable: (s) => Boolean(s?.hasQuotes),
-  },
-  {
     key: 'hasExpenses',
     group: 'Finanzas y Facturación',
     label: 'Gastos Operativos',

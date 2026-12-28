@@ -12,6 +12,8 @@ interface LiteProduct {
   id: string;
   name: string;
   sku?: string | null;
+  categoryId?: string | null;
+  category?: { id: string; name: string } | null;
   price: string | number;
   costPrice?: string | number | null;
   unit?: string;
@@ -36,13 +38,14 @@ interface CartRow {
 }
 
 interface Props {
-  client: {
+  client?: {
     id: string;
     name: string;
     phone?: string | null;
     document?: string | null;
     address?: string | null;
-  };
+  } | null;
+  defaultMode?: 'ORDER' | 'SALE';
   onClose: () => void;
   onSuccess?: () => void;
 }
@@ -52,21 +55,30 @@ const fmtARS = (n: number) =>
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Props) {
+export default function ClientQuickOrderModal({ client, defaultMode = 'ORDER', onClose, onSuccess }: Props) {
   const { tenant, subscription } = useAuth();
+  const [clientsList, setClientsList] = useState<Array<{ id: string; name: string; phone?: string | null; document?: string | null; address?: string | null }>>([]);
+  const [selectedClientId, setSelectedClientId] = useState<string>(client?.id ?? '');
   const [products, setProducts] = useState<LiteProduct[]>([]);
   const [priceLists, setPriceLists] = useState<PriceListOption[]>([]);
   const [routes, setRoutes] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [activeCategory, setActiveCategory] = useState<string>('ALL');
+  const [highlightedIdx, setHighlightedIdx] = useState(0);
   const [priceListId, setPriceListId] = useState('');
   const [routeId, setRouteId] = useState('');
-  const [mode, setMode] = useState<'ORDER' | 'SALE'>('SALE');
+  const [mode, setMode] = useState<'ORDER' | 'SALE'>(defaultMode);
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CARD' | 'TRANSFER' | 'CREDIT_ACCOUNT'>('CASH');
   const [paidAmount, setPaidAmount] = useState('');
   const [notes, setNotes] = useState('');
   const [cart, setCart] = useState<CartRow[]>([]);
   const [submitting, setSubmitting] = useState(false);
+
+  const activeClient = useMemo(
+    () => client ?? clientsList.find((c) => c.id === selectedClientId) ?? null,
+    [client, clientsList, selectedClientId],
+  );
 
   const disabledPM = useMemo(() => new Set(tenant?.disabledPaymentMethods ?? []), [tenant?.disabledPaymentMethods]);
 
@@ -75,15 +87,21 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
       api.get<LiteProduct[]>('/products?lite=true&forSale=true'),
       api.get<PriceListOption[]>('/price-lists').catch(() => ({ data: [] })),
       subscription?.hasRoutes ? api.get<Array<{ id: string; name: string }>>('/routes').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+      !client ? api.get<{ clients?: Array<{ id: string; name: string; phone?: string | null; document?: string | null; address?: string | null }> }>('/clients?limit=50').catch(() => ({ data: { clients: [] } })) : Promise.resolve({ data: { clients: [] } }),
     ])
-      .then(([pRes, plRes, rRes]) => {
+      .then(([pRes, plRes, rRes, cRes]) => {
         setProducts(Array.isArray(pRes.data) ? pRes.data : []);
         setPriceLists(Array.isArray(plRes.data) ? plRes.data : []);
         setRoutes(Array.isArray(rRes.data) ? rRes.data.map((r) => ({ id: r.id, name: r.name })) : []);
+        const clist = Array.isArray(cRes.data?.clients) ? cRes.data.clients : [];
+        if (clist.length > 0) {
+          setClientsList(clist);
+          setSelectedClientId((prev) => prev || clist[0].id);
+        }
       })
       .catch(() => toast.error('No se pudo cargar el catálogo'))
       .finally(() => setLoading(false));
-  }, [subscription?.hasRoutes]);
+  }, [subscription?.hasRoutes, client]);
 
   const resolvePrice = (p: LiteProduct, plId: string): number => {
     const basePrice = Number(p.price) || 0;
@@ -109,13 +127,27 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [priceListId, priceLists]);
 
+  const categoryOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of products) {
+      if (p.category?.id && p.category?.name) map.set(p.category.id, p.category.name);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1], 'es'));
+  }, [products]);
+
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = q
-      ? products.filter((p) => p.name.toLowerCase().includes(q) || (p.sku ?? '').toLowerCase().includes(q))
-      : products;
-    return list.slice(0, 40);
-  }, [products, search]);
+    const list = products.filter((p) => {
+      if (activeCategory !== 'ALL' && p.category?.id !== activeCategory && p.categoryId !== activeCategory) return false;
+      if (!q) return true;
+      return p.name.toLowerCase().includes(q) || (p.sku ?? '').toLowerCase().includes(q);
+    });
+    return list.slice(0, 80);
+  }, [products, search, activeCategory]);
+
+  useEffect(() => {
+    setHighlightedIdx(0);
+  }, [search, activeCategory]);
 
   const addProduct = (p: LiteProduct) => {
     const unitPrice = resolvePrice(p, priceListId);
@@ -136,6 +168,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
   );
 
   const printProforma = (docTitle: string, docRef: string) => {
+    if (!activeClient) return;
     const win = window.open('', '_blank', 'width=820,height=720');
     if (!win) return;
     const rows = cart
@@ -148,7 +181,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
         </tr>`,
       )
       .join('');
-    win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>${esc(docTitle)} - ${esc(client.name)}</title><style>
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>${esc(docTitle)} - ${esc(activeClient.name)}</title><style>
       body{font-family:system-ui,sans-serif;font-size:12px;color:#111;padding:24px;max-width:760px;margin:0 auto;}
       h1{font-size:20px;margin:0;} .head{display:flex;justify-content:space-between;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:14px;}
       table{width:100%;border-collapse:collapse;margin:14px 0;} th,td{border:1px solid #d1d5db;padding:7px 9px;} th{background:#f3f4f6;text-align:left;}
@@ -158,8 +191,8 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
         <div><h1>${esc(tenant?.name || 'Comercio')}</h1><div>${esc(tenant?.address || '')} ${tenant?.phone ? `· Tel: ${esc(tenant.phone)}` : ''}</div></div>
         <div style="text-align:right"><strong>${esc(docTitle)}</strong><div>Ref: ${esc(docRef)}</div><div>${new Date().toLocaleString('es-AR')}</div></div>
       </div>
-      <div><strong>Cliente:</strong> ${esc(client.name)} ${client.document ? `· DNI/CUIT: ${esc(client.document)}` : ''}</div>
-      ${client.address ? `<div><strong>Dirección:</strong> ${esc(client.address)}</div>` : ''}
+      <div><strong>Cliente:</strong> ${esc(activeClient.name)} ${activeClient.document ? `· DNI/CUIT: ${esc(activeClient.document)}` : ''}</div>
+      ${activeClient.address ? `<div><strong>Dirección:</strong> ${esc(activeClient.address)}</div>` : ''}
       <table><thead><tr><th>Producto</th><th style="text-align:right">Cantidad</th><th style="text-align:right">Unitario</th><th style="text-align:right">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
       ${notes ? `<div><strong>Observaciones:</strong> ${esc(notes)}</div>` : ''}
       <div class="tot">TOTAL: ${fmtARS(total)}</div>
@@ -170,13 +203,17 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
   };
 
   const handleSubmit = async (alsoPrintProforma: boolean) => {
+    if (!activeClient) {
+      toast.warning('Seleccioná un cliente antes de continuar');
+      return;
+    }
     if (cart.length === 0) {
       toast.warning('Agregá al menos un producto');
       return;
     }
     setSubmitting(true);
     try {
-      const { data } = await api.post(`/clients/${client.id}/direct-order`, {
+      const { data } = await api.post(`/clients/${activeClient.id}/direct-order`, {
         mode,
         paymentMethod,
         paidAmount: paymentMethod === 'CREDIT_ACCOUNT' ? Number(paidAmount || 0) : undefined,
@@ -190,7 +227,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
       });
       if (mode === 'ORDER') {
         const num = String(data.order?.orderNumber ?? '').padStart(3, '0');
-        toast.success(`Pedido #${num} creado y enviado a Depósito`);
+        toast.success(`Pedido #${num} enviado a Pedidos (sin cobro)`);
         if (alsoPrintProforma) printProforma('PROFORMA DE PEDIDO', `#${num}`);
       } else {
         const ref = String(data.sale?.id ?? '').slice(-8).toUpperCase();
@@ -208,7 +245,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
               storeAddress: tenant?.address ?? null,
               storePhone: tenant?.phone ?? null,
               ticketNumber: ref,
-              customerName: client.name,
+              customerName: activeClient.name,
               dateLabel: new Date().toLocaleString('es-AR'),
               paymentMethodLabel: paymentMethod === 'CREDIT_ACCOUNT' ? 'Cuenta Corriente' : paymentMethod === 'TRANSFER' ? 'Transferencia' : paymentMethod === 'CARD' ? 'Tarjeta' : 'Efectivo',
               items: cart.map((r) => ({ name: r.product.name, qty: r.quantity, unitPrice: r.unitPrice, subtotal: r.quantity * r.unitPrice })),
@@ -242,11 +279,14 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
             <div className="flex items-center gap-2">
               <ShoppingBag className="w-4 h-4 text-gold shrink-0" />
               <h2 className="text-sm sm:text-base font-bold text-ivory truncate">
-                Venta / Pedido directo · {client.name}
+                {mode === 'ORDER' ? 'Nuevo Pedido (sin cobro)' : 'Venta Directa'}
+                {activeClient ? ` · ${activeClient.name}` : ''}
               </h2>
             </div>
             <p className="text-[11px] text-ivory/50">
-              Operá directo sobre el cliente sin pasar por el POS y descargá la proforma al instante.
+              {mode === 'ORDER'
+                ? 'Cargá los productos y envialo directo a Pedidos / Depósito para armar y cobrar al entregar.'
+                : 'Cerrá la venta al contado o Cuenta Corriente y descargá la proforma al instante.'}
             </p>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10">
@@ -263,7 +303,22 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar producto o SKU..."
+                  onKeyDown={(e) => {
+                    if (filteredProducts.length === 0) return;
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setHighlightedIdx((prev) => Math.min(filteredProducts.length - 1, prev + 1));
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setHighlightedIdx((prev) => Math.max(0, prev - 1));
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const target = filteredProducts[highlightedIdx] ?? filteredProducts[0];
+                      if (target) addProduct(target);
+                    }
+                  }}
+                  autoFocus
+                  placeholder="Buscar producto o SKU (↑↓ + Enter para agregar)..."
                   className="w-full pl-8 pr-3 py-2 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
                 />
               </div>
@@ -282,25 +337,70 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
               )}
             </div>
 
+            {categoryOptions.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => setActiveCategory('ALL')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap border transition-colors ${
+                    activeCategory === 'ALL'
+                      ? 'bg-gold text-navy border-gold'
+                      : 'bg-navy border-ivory/15 text-ivory/65 hover:text-ivory'
+                  }`}
+                >
+                  Todas
+                </button>
+                {categoryOptions.map(([cid, cname]) => (
+                  <button
+                    key={cid}
+                    type="button"
+                    onClick={() => setActiveCategory(cid)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap border transition-colors ${
+                      activeCategory === cid
+                        ? 'bg-gold text-navy border-gold'
+                        : 'bg-navy border-ivory/15 text-ivory/65 hover:text-ivory'
+                    }`}
+                  >
+                    {cname}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 content-start pr-1">
               {loading ? (
                 <div className="col-span-full py-12 flex items-center justify-center gap-2 text-xs text-ivory/50">
                   <Loader2 className="w-4 h-4 animate-spin text-gold" /> Cargando productos...
                 </div>
               ) : (
-                filteredProducts.map((p) => {
+                filteredProducts.map((p, idx) => {
                   const pr = resolvePrice(p, priceListId);
+                  const isHighlighted = idx === highlightedIdx;
+                  const inCartQty = cart.find((c) => c.product.id === p.id)?.quantity ?? 0;
                   return (
                     <button
                       key={p.id}
                       type="button"
+                      onMouseEnter={() => setHighlightedIdx(idx)}
                       onClick={() => addProduct(p)}
-                      className="text-left p-2.5 rounded-xl bg-navy/60 hover:bg-gold/10 border border-ivory/10 hover:border-gold/35 transition-colors flex items-center justify-between gap-2"
+                      className={`text-left p-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2 ${
+                        isHighlighted
+                          ? 'bg-gold/15 border-gold/60'
+                          : 'bg-navy/60 hover:bg-gold/10 border-ivory/10 hover:border-gold/35'
+                      }`}
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-ivory truncate">{p.name}</p>
+                        <p className="text-xs font-semibold text-ivory truncate">
+                          {p.name}
+                          {inCartQty > 0 && (
+                            <span className="ml-1.5 px-1.5 py-0.5 rounded bg-gold text-navy text-[10px] font-extrabold tabular-nums">
+                              ×{inCartQty}
+                            </span>
+                          )}
+                        </p>
                         <p className="text-[10px] text-ivory/45">
-                          Stock: {p.stock} {p.unit || 'u'}
+                          Stock: {p.stock} {p.sellByPieceVariableWeight ? 'pz' : (p.unit || 'u')}
+                          {p.sellByPieceVariableWeight ? ' · $/kg' : ''}
                         </p>
                       </div>
                       <span className="text-xs font-bold text-gold tabular-nums shrink-0">{fmtARS(pr)}</span>
@@ -313,7 +413,32 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
 
           {/* Derecha: Pedido / Venta */}
           <div className="md:col-span-5 p-4 flex flex-col gap-3 overflow-y-auto bg-navy/30">
+            {!client && (
+              <div>
+                <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Cliente</label>
+                <CustomSelect
+                  value={selectedClientId}
+                  onChange={setSelectedClientId}
+                  options={
+                    clientsList.length > 0
+                      ? clientsList.map((c) => ({ value: c.id, label: c.name }))
+                      : [{ value: '', label: 'Sin clientes cargados' }]
+                  }
+                  buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                />
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-1.5 bg-navy p-1 rounded-xl border border-ivory/10">
+              <button
+                type="button"
+                onClick={() => setMode('ORDER')}
+                className={`py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  mode === 'ORDER' ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory'
+                }`}
+              >
+                Pedido (sin cobro)
+              </button>
               <button
                 type="button"
                 onClick={() => setMode('SALE')}
@@ -322,15 +447,6 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
                 }`}
               >
                 Venta Directa
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('ORDER')}
-                className={`py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                  mode === 'ORDER' ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory'
-                }`}
-              >
-                Pedido (a Depósito)
               </button>
             </div>
 
@@ -456,7 +572,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
                   className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-40"
                 >
                   {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                  {mode === 'ORDER' ? 'Crear Pedido' : 'Confirmar Venta'}
+                  {mode === 'ORDER' ? 'Enviar a Pedidos' : 'Confirmar Venta'}
                 </button>
               </div>
             </div>

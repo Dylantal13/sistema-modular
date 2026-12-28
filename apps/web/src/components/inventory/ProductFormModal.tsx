@@ -157,16 +157,28 @@ export default function ProductFormModal({
   const isFractionalUnit = scaleEnabled && unit !== 'u';
 
   const handleUnitChange = (nextUnit: string) => {
+    if (nextUnit === 'piece_kg') {
+      setForm((f) => ({
+        ...f,
+        unit: 'kg',
+        sellByWeight: true,
+        sellByPieceVariableWeight: true,
+        estimatedPieceWeight: f.estimatedPieceWeight || '1',
+        priceDisplayUnit: 'kg',
+      }));
+      return;
+    }
     const fractional = nextUnit !== 'u';
     const compat = getCompatibleDisplayUnits(nextUnit);
     setForm((f) => ({
       ...f,
       unit: nextUnit,
       sellByWeight: fractional,
+      sellByPieceVariableWeight: false,
       priceDisplayUnit: compat.some((c) => c.value === f.priceDisplayUnit)
         ? f.priceDisplayUnit
         : getDefaultDisplayUnitForBase(nextUnit),
-      ...(fractional ? {} : { scalePlu: '', priceDisplayQty: '', sellByPieceVariableWeight: false, estimatedPieceWeight: '', maxWeightMarginGrams: '' }),
+      ...(fractional ? {} : { scalePlu: '', priceDisplayQty: '', estimatedPieceWeight: '', maxWeightMarginGrams: '' }),
     }));
   };
 
@@ -426,16 +438,50 @@ export default function ProductFormModal({
                             )}
                           </div>
                           <CustomSelect
-                            value={unit}
+                            value={form.sellByPieceVariableWeight ? 'piece_kg' : unit}
                             onChange={handleUnitChange}
-                            options={PRODUCT_UNIT_OPTIONS.map((opt) => ({
-                              value: opt.value,
-                              label: opt.label,
-                            }))}
+                            options={[
+                              ...PRODUCT_UNIT_OPTIONS.map((opt) => ({
+                                value: opt.value,
+                                label: opt.label,
+                              })),
+                              { value: 'piece_kg', label: 'Pieza / Unidad (Stock en u. · Venta por kg)' },
+                            ]}
                             buttonClassName="!py-1.5 !px-2.5 !text-xs !font-medium !rounded-xl !border-ivory/15"
                           />
                         </div>
                       )}
+                    </div>
+                  )}
+                  {scaleEnabled && form.sellByPieceVariableWeight && itemMode === 'PRODUCT' && (
+                    <div className="rounded-xl border border-gold/25 bg-gold/[0.06] p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="sm:col-span-2 text-[11px] text-gold font-semibold">
+                        Modo dual activo: el stock se controla en <strong>piezas / unidades</strong> y el precio (+ Listas de Precios) se calcula <strong>por kg al pesar</strong>.
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-ivory/60 mb-1">Peso promedio por pieza (kg)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={form.estimatedPieceWeight}
+                          onChange={(e) => setForm((f) => ({ ...f, estimatedPieceWeight: e.target.value }))}
+                          placeholder="Ej: 1.0"
+                          className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-ivory/60 mb-1">Margen máx. superior en Tienda Online (g)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="10"
+                          value={form.maxWeightMarginGrams}
+                          onChange={(e) => setForm((f) => ({ ...f, maxWeightMarginGrams: e.target.value.replace(/\D/g, '') }))}
+                          placeholder="Ej: 300 (+300g máx.)"
+                          className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                        />
+                      </div>
                     </div>
                   )}
                   {showUrlField && (
@@ -469,9 +515,11 @@ export default function ProductFormModal({
                       <label className="block text-[11px] font-medium text-ivory/55 mb-1">
                         {variantStockSum !== null
                           ? 'Stock (variantes)'
-                          : isFractionalUnit
-                            ? `Stock (${unit})`
-                            : 'Stock'}
+                          : form.sellByPieceVariableWeight
+                            ? 'Stock (en piezas / unidades)'
+                            : isFractionalUnit
+                              ? `Stock (${unit})`
+                              : 'Stock'}
                       </label>
                       {variantStockSum !== null ? (
                         <button

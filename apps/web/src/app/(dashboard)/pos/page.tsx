@@ -59,6 +59,7 @@ const PosDivideBillModal = dynamic(() => import('@/components/pos/PosDivideBillM
 const BranchStockLookupModal = dynamic(() => import('@/components/pos/BranchStockLookupModal'), { ssr: false });
 const ClientFormModal = dynamic(() => import('@/components/clients/ClientFormModal'), { ssr: false });
 import { triggerVirtualKeyboard } from '@/components/ui/VirtualKeyboard';
+const QuickProformaModal = dynamic(() => import('@/components/billing/QuickProformaModal'), { ssr: false });
 import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
 import { ProductTagBadge } from '@/components/ui/ProductTagBadge';
@@ -101,6 +102,7 @@ interface Product {
   networkBreakdown?: Array<{ productId: string; tenantId: string; tenantName: string; stock: number }>;
   masterProductId?: string | null;
   priceLockedByHq?: boolean;
+  defaultSupplierId?: string | null;
   category: { id: string; name: string } | null;
 }
 
@@ -365,6 +367,19 @@ export default function POSPage() {
   // ── Filter state ──────────────────────────────────────────────────────
   const [search,          setSearch]          = useState('');
   const [activeCategoryId, setActiveCategoryId] = useState<string>('all');
+  const [activeSupplierId, setActiveSupplierId] = useState<string>('all');
+  const [posSuppliers, setPosSuppliers] = useState<Array<{ id: string; name: string }>>([]);
+
+  useEffect(() => {
+    if (!subscription?.hasSuppliers) return;
+    api.get<Array<{ id: string; name: string }>>('/suppliers')
+      .then(({ data }) => {
+        if (Array.isArray(data)) {
+          setPosSuppliers(data.map((s) => ({ id: s.id, name: s.name })));
+        }
+      })
+      .catch(() => {});
+  }, [subscription?.hasSuppliers]);
 
   // ── Cart state ────────────────────────────────────────────────────────
   const [cart,          setCart]          = useState<CartItem[]>([]);
@@ -376,6 +391,7 @@ export default function POSPage() {
   const chargeButtonRef = useRef<HTMLButtonElement>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [splitModalOpen, setSplitModalOpen] = useState(false);
+  const [proformaOpen, setProformaOpen] = useState(false);
   const [divideBillOpen, setDivideBillOpen] = useState(false);
   const [branchStockOpen, setBranchStockOpen] = useState(false);
   const disabledPaymentSet = useMemo(
@@ -934,9 +950,10 @@ export default function POSPage() {
             (v.sku?.toLowerCase().includes(q) ?? false),
         ) ?? false);
       const matchCat = activeCategoryId === 'all' || p.category?.id === activeCategoryId;
-      return matchSearch && matchCat && p.isActive;
+      const matchSup = activeSupplierId === 'all' || p.defaultSupplierId === activeSupplierId;
+      return matchSearch && matchCat && matchSup && p.isActive;
     });
-  }, [products, deferredSearch, activeCategoryId]);
+  }, [products, deferredSearch, activeCategoryId, activeSupplierId]);
 
   // ── Cart operations ───────────────────────────────────────────────────
   const isProductOutOfStock = useCallback((product: Product) => {
@@ -2577,6 +2594,19 @@ export default function POSPage() {
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
+            )}
+            {posSuppliers.length > 0 && (
+              <div className="w-44 shrink-0">
+                <CustomSelect
+                  value={activeSupplierId}
+                  onChange={setActiveSupplierId}
+                  options={[
+                    { value: 'all', label: 'Todos los proveedores' },
+                    ...posSuppliers.map((s) => ({ value: s.id, label: s.name })),
+                  ]}
+                  buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg !border-gold/15"
+                />
+              </div>
             )}
           </div>
         </div>
@@ -4892,25 +4922,37 @@ export default function POSPage() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {billingEnabled && (
-                      <label className={clsx(
-                        'flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border cursor-pointer select-none transition-colors',
-                        autoInvoiceArca
-                          ? 'bg-sky-500/15 border-sky-500/50 text-sky-300 font-bold'
-                          : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-sky-500/45 hover:bg-sky-500/10 font-semibold',
-                      )}>
-                        <span className="inline-flex items-center gap-1.5 text-[11px] truncate">
-                          <Receipt className={clsx('w-3.5 h-3.5 shrink-0', autoInvoiceArca ? 'text-sky-400' : 'text-ivory/60')} />
-                          ARCA
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={autoInvoiceArca}
-                          onChange={(e) => setAutoInvoiceArca(e.target.checked)}
-                          className="w-3.5 h-3.5 accent-sky-500 cursor-pointer shrink-0"
-                        />
-                      </label>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {billingEnabled && (
+                        <label className={clsx(
+                          'flex-1 flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border cursor-pointer select-none transition-colors',
+                          autoInvoiceArca
+                            ? 'bg-sky-500/15 border-sky-500/50 text-sky-300 font-bold'
+                            : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-sky-500/45 hover:bg-sky-500/10 font-semibold',
+                        )}>
+                          <span className="inline-flex items-center gap-1.5 text-[11px] truncate">
+                            <Receipt className={clsx('w-3.5 h-3.5 shrink-0', autoInvoiceArca ? 'text-sky-400' : 'text-ivory/60')} />
+                            ARCA
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={autoInvoiceArca}
+                            onChange={(e) => setAutoInvoiceArca(e.target.checked)}
+                            className="w-3.5 h-3.5 accent-sky-500 cursor-pointer shrink-0"
+                          />
+                        </label>
+                      )}
+                      <button
+                        type="button"
+                        disabled={cart.length === 0}
+                        onClick={() => setProformaOpen(true)}
+                        title="Guardar este carrito como Proforma / Presupuesto o emitir Factura directa"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-navy-light hover:bg-gold/15 border border-ivory/20 hover:border-gold/45 text-[11px] font-bold text-ivory/85 hover:text-gold disabled:opacity-35 transition-colors shrink-0"
+                      >
+                        <FileDown className="w-3.5 h-3.5 text-gold" />
+                        Proforma / Factura
+                      </button>
+                    </div>
                     <div className="grid grid-cols-12 gap-2">
                       <button
                         ref={chargeButtonRef}
@@ -5257,6 +5299,22 @@ export default function POSPage() {
             });
           }}
           onCancel={() => setWalletPickerOpen(false)}
+        />
+      )}
+
+      {proformaOpen && (
+        <QuickProformaModal
+          initialItems={cart.map((i) => ({
+            productId: i.productId,
+            name: i.name,
+            quantity: i.weightQuantity ?? i.qty,
+            unitPrice: i.price,
+            unit: i.unit || 'u',
+          }))}
+          initialClientName={selectedClient?.name || ''}
+          initialClientDoc={selectedClient?.document || ''}
+          initialClientPhone={selectedClient?.phone || ''}
+          onClose={() => setProformaOpen(false)}
         />
       )}
 

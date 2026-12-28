@@ -15,8 +15,8 @@ router.use(authenticate, tenantGuard, requireAdmin);
 const afipConfigSchema = z.object({
   cuit:        z.string().regex(/^\d{11}$/, 'CUIT debe tener 11 dígitos sin guiones'),
   puntoVenta:  z.number().int().min(1).max(9999),
-  certContent: z.string().min(10, 'Certificado requerido'),
-  keyContent:  z.string().min(10, 'Clave privada requerida'),
+  certContent: z.string().optional().default(''),
+  keyContent:  z.string().optional().default(''),
   production:  z.boolean().optional().default(false),
 });
 
@@ -28,9 +28,13 @@ router.get('/config', async (req: Request, res: Response) => {
     const cfg = await prisma.afipConfig.findUnique({ where: { tenantId } });
     if (!cfg) { res.json({ configured: false }); return; }
 
-    const certExpiry = inspectAfipCertExpiry(cfg.certContent);
+    const hasCert = Boolean(cfg.certContent && cfg.certContent.trim().length >= 10);
+    const hasKey = Boolean(cfg.keyContent && cfg.keyContent.trim().length >= 10);
+    const certExpiry = hasCert ? inspectAfipCertExpiry(cfg.certContent) : { expiresAt: null, daysLeft: null };
     res.json({
-      configured:    true,
+      configured:    hasCert && hasKey,
+      hasCert,
+      hasKey,
       verified:      Boolean(cfg.isActive && cfg.verifiedAt),
       verifiedAt:    cfg.verifiedAt,
       cuit:          cfg.cuit,
@@ -38,7 +42,7 @@ router.get('/config', async (req: Request, res: Response) => {
       production:    cfg.production,
       isActive:      cfg.isActive,
       updatedAt:     cfg.updatedAt,
-      certPreview:   `${cfg.certContent.slice(0, 60)}…`,
+      certPreview:   hasCert ? `${cfg.certContent.slice(0, 60)}…` : '',
       certExpiresAt: certExpiry.expiresAt,
       certDaysLeft:  certExpiry.daysLeft,
     });
@@ -59,13 +63,28 @@ router.post('/config', async (req: Request, res: Response) => {
       return;
     }
 
+    const existing = await prisma.afipConfig.findUnique({ where: { tenantId } });
+    const rawCert = parsed.data.certContent.trim();
+    const rawKey = parsed.data.keyContent.trim();
+
+    const nextCertEncrypted = rawCert.length >= 10
+      ? encryptSecret(rawCert)
+      : (existing?.certContent ?? '');
+    const nextKeyEncrypted = rawKey.length >= 10
+      ? encryptSecret(rawKey)
+      : (existing?.keyContent ?? '');
+
+    const hasCert = nextCertEncrypted.trim().length >= 10;
+    const hasKey = nextKeyEncrypted.trim().length >= 10;
+    const isComplete = hasCert && hasKey;
+
     const data = {
       cuit:        parsed.data.cuit,
       puntoVenta:  parsed.data.puntoVenta,
-      certContent: encryptSecret(parsed.data.certContent),
-      keyContent:  encryptSecret(parsed.data.keyContent),
+      certContent: nextCertEncrypted,
+      keyContent:  nextKeyEncrypted,
       production:  parsed.data.production,
-      isActive:    true,
+      isActive:    isComplete,
       verifiedAt:  null as Date | null,
     };
 
@@ -81,12 +100,20 @@ router.post('/config', async (req: Request, res: Response) => {
         action:   'UPDATE',
         entity:   'AfipConfig',
         entityId: cfg.id,
-        newValues: { cuit: cfg.cuit, puntoVenta: cfg.puntoVenta, production: cfg.production },
+        newValues: { cuit: cfg.cuit, puntoVenta: cfg.puntoVenta, production: cfg.production, isComplete },
         ipAddress: req.ip,
       },
     });
 
-    res.json({ ok: true, cuit: cfg.cuit, puntoVenta: cfg.puntoVenta, production: cfg.production });
+    res.json({
+      ok: true,
+      cuit: cfg.cuit,
+      puntoVenta: cfg.puntoVenta,
+      production: cfg.production,
+      hasCert,
+      hasKey,
+      isComplete,
+    });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
     console.error(err);

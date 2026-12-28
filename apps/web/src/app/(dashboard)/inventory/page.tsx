@@ -19,6 +19,7 @@ const ImageCropModal = dynamic(() => import('@/components/ui/ImageCropModal'), {
 const BulkPriceModal = dynamic(() => import('@/components/products/BulkPriceModal'), { ssr: false });
 const SmartExcelImportModal = dynamic(() => import('@/components/products/SmartExcelImportModal'), { ssr: false });
 const PriceListsModal = dynamic(() => import('@/components/inventory/PriceListsModal'), { ssr: false });
+const QuickProformaModal = dynamic(() => import('@/components/billing/QuickProformaModal'), { ssr: false });
 const ProductFormModal = dynamic(() => import('@/components/inventory/ProductFormModal'), { ssr: false });
 const ExportPriceListsModal = dynamic(() => import('@/components/inventory/ExportPriceListsModal'), { ssr: false });
 import type { PriceListItem } from '@/components/inventory/PriceListsModal';
@@ -174,6 +175,7 @@ export default function InventoryPage() {
   const [isLoading,  setIsLoading]  = useState(true);
   const [search,     setSearch]     = useState('');
   const [catFilter,  setCatFilter]  = useState('');
+  const [supplierFilter, setSupplierFilter] = useState('');
   const [supplyTab,  setSupplyTab]  = useState<'ALL' | 'SALE' | 'INTERNAL'>(isGastroSuppliesOnly ? 'INTERNAL' : 'ALL');
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [deleting,     setDeleting]     = useState(false);
@@ -186,6 +188,7 @@ export default function InventoryPage() {
   const [modalOpen,  setModalOpen]  = useState(false);
   const [priceListsModalOpen, setPriceListsModalOpen] = useState(false);
   const [labelsModalOpen, setLabelsModalOpen] = useState(false);
+  const [proformaModalOpen, setProformaModalOpen] = useState(false);
   const [shrinkageModalOpen, setShrinkageModalOpen] = useState(false);
   const [exportListsOpen, setExportListsOpen] = useState(false);
   const [costExportModalOpen, setCostExportModalOpen] = useState(false);
@@ -652,12 +655,13 @@ export default function InventoryPage() {
   const [importResult, setImportResult] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(async (p = 1, s = search, cat = catFilter, supply = supplyTab) => {
+  const load = useCallback(async (p = 1, s = search, cat = catFilter, supply = supplyTab, sup = supplierFilter) => {
     setIsLoading(true);
     try {
       const params = new URLSearchParams({ page: String(p), limit: String(PAGE_SIZE) });
       if (s)   params.set('search',   s);
       if (cat) params.set('category', cat);
+      if (sup) params.set('supplierId', sup);
       if (supply !== 'ALL') params.set('supplyFilter', supply);
       const [pRes, cRes] = await Promise.all([
         api.get<ProductsResponse>(`/products?${params}`),
@@ -680,17 +684,22 @@ export default function InventoryPage() {
   const handleSearch = (v: string) => {
     setSearch(v);
     if (searchTimer.current) clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => load(1, v, catFilter, supplyTab), 350);
+    searchTimer.current = setTimeout(() => load(1, v, catFilter, supplyTab, supplierFilter), 350);
   };
 
   const handleCat = (v: string) => {
     setCatFilter(v);
-    load(1, search, v, supplyTab);
+    load(1, search, v, supplyTab, supplierFilter);
+  };
+
+  const handleSupplierFilter = (v: string) => {
+    setSupplierFilter(v);
+    load(1, search, catFilter, supplyTab, v);
   };
 
   const handleSupplyTab = (tab: 'ALL' | 'SALE' | 'INTERNAL') => {
     setSupplyTab(tab);
-    load(1, search, catFilter, tab);
+    load(1, search, catFilter, tab, supplierFilter);
   };
 
   const openCreate = () => {
@@ -1364,6 +1373,17 @@ tr:nth-child(even) td{background:#fafafa}
                     </button>
                     <button
                       type="button"
+                      onClick={() => { setToolsMenuOpen(false); setProformaModalOpen(true); }}
+                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-gold shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Armar Proforma / Factura</p>
+                        <p className="text-[10px] text-ivory/45">Presupuesto imprimible o factura directa</p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => { setToolsMenuOpen(false); setLabelsModalOpen(true); }}
                       className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
                     >
@@ -1512,8 +1532,9 @@ tr:nth-child(even) td{background:#fafafa}
           )}
         </div>
 
-        {/* Tira de categorías con flechitas de desplazamiento */}
-        <div className="relative flex items-center gap-1.5">
+        {/* Tira de categorías con flechitas de desplazamiento + Filtro por Proveedor */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+        <div className="relative flex items-center gap-1.5 flex-1 min-w-0">
           {catCanScrollLeft && (
             <button
               type="button"
@@ -1565,6 +1586,20 @@ tr:nth-child(even) td{background:#fafafa}
               <ChevronRight className="w-4 h-4" />
             </button>
           )}
+        </div>
+        {suppliers.length > 0 && (
+          <div className="sm:w-52 shrink-0">
+            <CustomSelect
+              value={supplierFilter}
+              onChange={handleSupplierFilter}
+              options={[
+                { value: '', label: 'Todos los proveedores' },
+                ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+              ]}
+              buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
+            />
+          </div>
+        )}
         </div>
       </div>
 
@@ -2465,6 +2500,9 @@ tr:nth-child(even) td{background:#fafafa}
             </div>
           </div>
         </div>
+      )}
+      {proformaModalOpen && (
+        <QuickProformaModal onClose={() => setProformaModalOpen(false)} />
       )}
       {labelsModalOpen && (
         <BarcodeLabelsModal

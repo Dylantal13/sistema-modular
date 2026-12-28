@@ -3,20 +3,63 @@
 import { useState } from 'react';
 import {
   BookOpen, ChevronDown, ChevronUp, Copy, Check, ExternalLink,
-  AlertCircle, CheckCircle2, KeyRound, FileBadge, ShieldCheck, Store,
+  AlertCircle, CheckCircle2, KeyRound, FileBadge, ShieldCheck, Store, Download, Loader2, Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import api from '@/lib/api';
 
 interface Props {
   cuit?: string;
   storeName?: string;
+  onGeneratedKey?: (privateKeyPem: string, cuit: string) => void;
 }
 
-export default function ArcaSetupTutorial({ cuit, storeName }: Props) {
+export default function ArcaSetupTutorial({ cuit, storeName, onGeneratedKey }: Props) {
   const [open, setOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [genCuit, setGenCuit] = useState('');
+  const [generating, setGenerating] = useState(false);
+  const [generatedCsr, setGeneratedCsr] = useState<string | null>(null);
+  const [showCliCommands, setShowCliCommands] = useState(false);
 
-  const cleanCuit = (cuit || '').replace(/\D/g, '') || '20123456789';
+  const effectiveCuitInput = (genCuit || cuit || '').replace(/\D/g, '');
+  const cleanCuit = effectiveCuitInput || '20123456789';
+
+  const downloadTextFile = (filename: string, content: string) => {
+    const blob = new Blob([content], { type: 'application/x-pem-file;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleGenerateOneClick = async () => {
+    const targetCuit = effectiveCuitInput;
+    if (targetCuit.length !== 11) {
+      toast.warning('Ingresá tu CUIT de 11 dígitos sin guiones para generar las claves');
+      return;
+    }
+    setGenerating(true);
+    try {
+      const { data } = await api.post<{ cuit: string; privateKeyPem: string; csrPem: string }>(
+        '/billing/afip-config/generate-csr',
+        { cuit: targetCuit, orgName: storeName },
+      );
+      setGeneratedCsr(data.csrPem);
+      downloadTextFile(`arca-pedido-${data.cuit}.csr`, data.csrPem);
+      downloadTextFile(`arca-privada-${data.cuit}.key`, data.privateKeyPem);
+      onGeneratedKey?.(data.privateKeyPem, data.cuit);
+      toast.success('¡Listo! Se descargaron el .csr y el .key y ya cargamos tu Clave Privada abajo.');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudieron generar las claves');
+    } finally {
+      setGenerating(false);
+    }
+  };
   const cleanOrg = (storeName || 'MiComercio')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -104,49 +147,95 @@ export default function ArcaSetupTutorial({ cuit, storeName }: Props) {
           </div>
 
           {/* Paso 2 */}
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex items-center gap-2">
               <span className="w-5 h-5 rounded-full bg-gold/20 border border-gold/40 text-gold text-[11px] font-extrabold flex items-center justify-center shrink-0">2</span>
               <KeyRound className="w-3.5 h-3.5 text-gold shrink-0" />
               <h4 className="font-bold text-ivory">Generar tu Clave Privada (.key) y Pedido de Certificado (.csr)</h4>
             </div>
-            <div className="pl-7 space-y-2 text-[11px] text-ivory/70 leading-relaxed">
-              <p>
-                Abrí una terminal (PowerShell, Git Bash o Mac/Linux con OpenSSL instalado) y ejecutá estos 2 comandos
-                {cuit && cleanCuit !== '20123456789'
-                  ? <> — ya precargados con tu CUIT <strong className="text-gold">{cleanCuit}</strong></>
-                  : ' (reemplazá el CUIT de ejemplo por el tuyo sin guiones)'}:
-              </p>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2 rounded-lg bg-navy border border-ivory/10 px-3 py-2">
-                  <code className="flex-1 text-[11px] font-mono text-emerald-300 break-all">{cmdKey}</code>
+            <div className="pl-7 space-y-2.5 text-[11px] text-ivory/70 leading-relaxed">
+              {/* Generador automático en 1 clic (sin instalar OpenSSL) */}
+              <div className="rounded-xl bg-emerald-500/[0.08] border border-emerald-500/30 p-3 space-y-2">
+                <p className="text-emerald-200 font-semibold flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  Opción recomendada: generarlos automáticamente acá (sin instalar OpenSSL)
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={genCuit || cuit || ''}
+                    onChange={(e) => setGenCuit(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                    placeholder="Tu CUIT (11 dígitos sin guiones)"
+                    className="flex-1 min-w-[190px] bg-navy border border-ivory/20 focus:border-emerald-400 rounded-lg px-3 py-1.5 text-xs font-mono text-ivory outline-none"
+                  />
                   <button
                     type="button"
-                    onClick={() => handleCopy('key', cmdKey)}
-                    className="p-1.5 rounded-md bg-white/5 hover:bg-white/10 text-ivory/70 hover:text-gold shrink-0"
-                    title="Copiar comando"
+                    disabled={generating || effectiveCuitInput.length !== 11}
+                    onClick={handleGenerateOneClick}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-navy text-xs font-extrabold disabled:opacity-45 transition-colors"
                   >
-                    {copiedId === 'key' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {generating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                    Generar .key y .csr en 1 clic
                   </button>
                 </div>
-
-                <div className="flex items-center gap-2 rounded-lg bg-navy border border-ivory/10 px-3 py-2">
-                  <code className="flex-1 text-[11px] font-mono text-sky-300 break-all">{cmdCsr}</code>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('csr', cmdCsr)}
-                    className="p-1.5 rounded-md bg-white/5 hover:bg-white/10 text-ivory/70 hover:text-gold shrink-0"
-                    title="Copiar comando"
-                  >
-                    {copiedId === 'csr' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
+                <p className="text-[10px] text-ivory/55">
+                  Descarga ambos archivos y auto-completa la <strong>Clave Privada (PEM)</strong> en el formulario de abajo. Solo te queda subir el archivo <code className="text-sky-300">.csr</code> en ARCA (Paso 3).
+                </p>
+                {generatedCsr && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => downloadTextFile(`arca-pedido-${cleanCuit}.csr`, generatedCsr)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/35 text-sky-300 text-[10px] font-bold"
+                    >
+                      <Download className="w-3 h-3" /> Volver a descargar .csr
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('csr-text', generatedCsr)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 border border-ivory/15 text-ivory/80 text-[10px] font-bold"
+                    >
+                      {copiedId === 'csr-text' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                      Copiar contenido .csr
+                    </button>
+                  </div>
+                )}
               </div>
 
-              <p className="text-ivory/55">
-                Esto crea 2 archivos en tu carpeta actual: <code className="text-emerald-300">arca-privada.key</code> (tu <strong>Clave privada PEM</strong>, guardala en un lugar seguro) y <code className="text-sky-300">arca-pedido.csr</code> (el archivo que vas a subir a ARCA en el paso siguiente).
-              </p>
+              <button
+                type="button"
+                onClick={() => setShowCliCommands((v) => !v)}
+                className="text-[10px] text-ivory/45 hover:text-gold underline"
+              >
+                {showCliCommands ? 'Ocultar comandos manuales de OpenSSL' : '¿Preferís generarlos por terminal con OpenSSL? Ver comandos'}
+              </button>
+
+              {showCliCommands && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 rounded-lg bg-navy border border-ivory/10 px-3 py-2">
+                    <code className="flex-1 text-[11px] font-mono text-emerald-300 break-all">{cmdKey}</code>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('key', cmdKey)}
+                      className="p-1.5 rounded-md bg-white/5 hover:bg-white/10 text-ivory/70 hover:text-gold shrink-0"
+                      title="Copiar comando"
+                    >
+                      {copiedId === 'key' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2 rounded-lg bg-navy border border-ivory/10 px-3 py-2">
+                    <code className="flex-1 text-[11px] font-mono text-sky-300 break-all">{cmdCsr}</code>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('csr', cmdCsr)}
+                      className="p-1.5 rounded-md bg-white/5 hover:bg-white/10 text-ivory/70 hover:text-gold shrink-0"
+                      title="Copiar comando"
+                    >
+                      {copiedId === 'csr' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

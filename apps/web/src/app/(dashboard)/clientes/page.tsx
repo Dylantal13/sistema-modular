@@ -3,15 +3,17 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
-import { UserRound, Search, Plus, MapPin, ChevronLeft, ChevronRight, Pencil, Trash2, Loader2, Award, Gift, History, Upload } from 'lucide-react';
+import { UserRound, Search, Plus, MapPin, ChevronLeft, ChevronRight, Pencil, Trash2, Loader2, Award, Gift, History, Upload, ShoppingBag, Route as RouteIcon, AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { toast } from 'sonner';
+import { useAuth } from '@/context/AuthContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import EntityExcelImportModal from '@/components/ui/EntityExcelImportModal';
 import ClientFormModal from '@/components/clients/ClientFormModal';
 
 const ClientHistoryDrawer = dynamic(() => import('@/components/clients/ClientHistoryDrawer'), { ssr: false });
+const ClientQuickOrderModal = dynamic(() => import('@/components/clients/ClientQuickOrderModal'), { ssr: false });
 
 interface Client {
   id: string;
@@ -26,9 +28,12 @@ interface Client {
   source?: string;
   isActive: boolean;
   creditAccount: { id: string; limit: number; balance: number; isActive: boolean } | null;
+  routes?: Array<{ id: string; name: string }>;
 }
 
 export default function ClientsPage() {
+  const { subscription, tenant } = useAuth();
+  const routesEnabled = Boolean(subscription?.hasRoutes && !(tenant?.disabledModules ?? []).includes('hasRoutes'));
   const { pushAction } = useUndoRedo();
   const [clients, setClients] = useState<Client[]>([]);
   const [total, setTotal] = useState(0);
@@ -42,6 +47,7 @@ export default function ClientsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [historyClientId, setHistoryClientId] = useState<string | null>(null);
+  const [quickOrderClient, setQuickOrderClient] = useState<Client | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [loyaltyMeta, setLoyaltyMeta] = useState<{ isEnabled: boolean; pointsLabel: string; minRewardCost: number | null }>({
     isEnabled: false,
@@ -174,11 +180,17 @@ export default function ClientsPage() {
           ) : clients.map((c) => {
             const pts = c.pointsBalance ?? 0;
             const canRedeem = loyaltyMeta.isEnabled && loyaltyMeta.minRewardCost !== null && pts >= loyaltyMeta.minRewardCost;
+            const clientRoutes = c.routes ?? [];
+            const missingRoute = routesEnabled && clientRoutes.length === 0;
             return (
               <div
                 key={c.id}
                 onClick={() => setHistoryClientId(c.id)}
-                className="p-4 space-y-3 hover:bg-white/[4%] transition-colors cursor-pointer"
+                className={`p-4 space-y-3 transition-colors cursor-pointer ${
+                  missingRoute
+                    ? 'bg-amber-500/[0.08] hover:bg-amber-500/[0.13] border-l-4 border-l-amber-400'
+                    : 'hover:bg-white/[4%]'
+                }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -228,6 +240,17 @@ export default function ClientsPage() {
                         <Gift className="w-3 h-3" /> Canje
                       </span>
                     )}
+                    {routesEnabled && (
+                      clientRoutes.length > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-lg border bg-sky-500/15 text-sky-300 border-sky-500/30">
+                          <RouteIcon className="w-3 h-3" /> {clientRoutes.map((r) => r.name).join(', ')}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded-lg border bg-amber-500/20 text-amber-300 border-amber-400/50">
+                          <AlertTriangle className="w-3 h-3" /> Sin ruta
+                        </span>
+                      )
+                    )}
                     {c.creditAccount && (
                       <span className={`px-2 py-0.5 text-[11px] font-semibold rounded-lg border tabular-nums ${
                         Number(c.creditAccount.balance) > 0
@@ -242,10 +265,18 @@ export default function ClientsPage() {
                   <div className="inline-flex items-center gap-1.5">
                     <button
                       type="button"
+                      onClick={(e) => { e.stopPropagation(); setQuickOrderClient(c); }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+                      title="Cargar pedido directo para este cliente"
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5" /> + Pedido
+                    </button>
+                    <button
+                      type="button"
                       onClick={(e) => { e.stopPropagation(); setHistoryClientId(c.id); }}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-600 border border-indigo-500/35 text-indigo-300 hover:text-white text-xs font-bold transition-colors"
                     >
-                      <History className="w-3.5 h-3.5" /> Historial
+                      <History className="w-3.5 h-3.5" /> Ficha
                     </button>
                     <button
                       type="button"
@@ -275,6 +306,9 @@ export default function ClientsPage() {
               <th className="text-left px-5 py-3 text-ivory/40 font-medium text-xs">Nombre</th>
               <th className="text-left px-5 py-3 text-ivory/40 font-medium text-xs">Contacto</th>
               <th className="text-left px-5 py-3 text-ivory/40 font-medium text-xs">Documento</th>
+              {routesEnabled && (
+                <th className="text-left px-5 py-3 text-ivory/40 font-medium text-xs">Ruta</th>
+              )}
               {loyaltyMeta.isEnabled && (
                 <th className="text-left px-5 py-3 text-ivory/40 font-medium text-xs">{loyaltyMeta.pointsLabel}</th>
               )}
@@ -292,8 +326,18 @@ export default function ClientsPage() {
               ) : clients.map((c) => {
                 const pts = c.pointsBalance ?? 0;
                 const canRedeem = loyaltyMeta.isEnabled && loyaltyMeta.minRewardCost !== null && pts >= loyaltyMeta.minRewardCost;
+                const clientRoutes = c.routes ?? [];
+                const missingRoute = routesEnabled && clientRoutes.length === 0;
                 return (
-                <tr key={c.id} className="group border-b border-gold/5 hover:bg-white/[4%] transition-colors cursor-pointer" onClick={() => setHistoryClientId(c.id)}>
+                <tr
+                  key={c.id}
+                  className={`group border-b border-gold/5 transition-colors cursor-pointer ${
+                    missingRoute
+                      ? 'bg-amber-500/[0.08] hover:bg-amber-500/[0.14]'
+                      : 'hover:bg-white/[4%]'
+                  }`}
+                  onClick={() => setHistoryClientId(c.id)}
+                >
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-2.5">
                       <div className="w-7 h-7 bg-gold/10 border border-gold/15 rounded-lg flex items-center justify-center shrink-0">
@@ -318,6 +362,27 @@ export default function ClientsPage() {
                     )}
                   </td>
                   <td className="px-5 py-3 text-ivory/45 text-xs">{c.document || '—'}</td>
+                  {routesEnabled && (
+                    <td className="px-5 py-3">
+                      {clientRoutes.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {clientRoutes.map((r) => (
+                            <span
+                              key={r.id}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-lg border bg-sky-500/15 text-sky-300 border-sky-500/30"
+                            >
+                              <RouteIcon className="w-3 h-3 shrink-0" />
+                              {r.name}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-lg border bg-amber-500/20 text-amber-300 border-amber-400/50">
+                          <AlertTriangle className="w-3 h-3 shrink-0" /> Sin ruta
+                        </span>
+                      )}
+                    </td>
+                  )}
                   {loyaltyMeta.isEnabled && (
                     <td className="px-5 py-3">
                       <div className="inline-flex items-center gap-1.5">
@@ -359,12 +424,21 @@ export default function ClientsPage() {
                     <div className="inline-flex items-center justify-end gap-1.5">
                       <button
                         type="button"
+                        onClick={(e) => { e.stopPropagation(); setQuickOrderClient(c); }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+                        title="Cargar pedido directo para este cliente (sin cobrar)"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span>+ Pedido</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={(e) => { e.stopPropagation(); setHistoryClientId(c.id); }}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-600 border border-indigo-500/35 text-indigo-300 hover:text-white text-xs font-bold transition-colors"
-                        title="Ver historial de compras y puntos"
+                        title="Ver ficha 360°, Cuenta Corriente e historial"
                       >
                         <History className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Historial</span>
+                        <span className="hidden sm:inline">Ver ficha</span>
                       </button>
                       <button
                         type="button"
@@ -447,6 +521,15 @@ export default function ClientsPage() {
           </div>
         </div>
       )}
+      {quickOrderClient && (
+        <ClientQuickOrderModal
+          client={quickOrderClient}
+          defaultMode="ORDER"
+          onClose={() => setQuickOrderClient(null)}
+          onSuccess={() => fetchClients()}
+        />
+      )}
+
       {historyClientId && (
         <ClientHistoryDrawer
           clientId={historyClientId}

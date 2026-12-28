@@ -140,12 +140,42 @@ router.get('/', async (req: Request, res: Response) => {
       getTenantLoyaltyConfig(tenantId),
     ]);
 
+    const clientIds = clients.map((c) => c.id);
+    const routeStops = clientIds.length > 0
+      ? await prisma.deliveryRouteStop.findMany({
+          where: {
+            tenantId,
+            clientId: { in: clientIds },
+            route: { deletedAt: null },
+          },
+          select: {
+            clientId: true,
+            route: { select: { id: true, name: true } },
+          },
+        })
+      : [];
+
+    const routesByClient = new Map<string, Array<{ id: string; name: string }>>();
+    for (const rs of routeStops) {
+      if (!rs.clientId || !rs.route) continue;
+      const list = routesByClient.get(rs.clientId) ?? [];
+      if (!list.some((r) => r.id === rs.route.id)) {
+        list.push({ id: rs.route.id, name: rs.route.name });
+      }
+      routesByClient.set(rs.clientId, list);
+    }
+
+    const enrichedClients = clients.map((c) => ({
+      ...c,
+      routes: routesByClient.get(c.id) ?? [],
+    }));
+
     const minRewardCost = loyaltyCfg.rewards.length > 0
       ? Math.min(...loyaltyCfg.rewards.map((r) => r.pointsCost))
       : null;
 
     res.json({
-      clients,
+      clients: enrichedClients,
       total,
       page,
       limit,
