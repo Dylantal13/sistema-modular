@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `fix(rutas-presale-modal-responsive-pricelists-zindex)` (10:41) — Modal de Preventa responsive con explicación en Rutas y fix de `z-index` en `PriceListsModal`
+- **Modal de Preventa / Tomar pedido (`rutas/page.tsx`):** agregado badge `PREVENTA`, recuadro breve explicando *Crear Pedido* vs *Cobrar en POS*, eliminación del botón duplicado de crear lista, grilla scrolleable de productos (`1` col móvil / `2` cols escritorio), bottom-sheet móvil (`max-h-[92dvh]`), etiquetas `Cant.`/`Precio unit.` en móvil y botones finales simétricos.
+- **Fix de superposición de modales (`PriceListsModal.tsx`, `ExportPriceListsModal.tsx`):** subidos a `z-[95]` y `z-[96]` respectivamente para que al abrir *Crear lista de precios* desde el modal de Preventa (`z-[85]`) aparezca siempre por encima y nunca quede oculto detrás del backdrop.
+- **Archivos:** `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/components/inventory/PriceListsModal.tsx`, `apps/web/src/components/inventory/ExportPriceListsModal.tsx`, `CHANGELOG.md`.
+
 ### `feat(landing-modules-sticky-custom-plan-no-empty-cell)` (10:17) — Módulos actualizados en landing, eliminación de huecos grises y barra sticky con total en vivo en Plan Personalizado
 - **Módulos explicativos actualizados (`page.tsx`, `landing-feature-search.ts`):** sumados *Rutas de Reparto y Preventa (con Google Maps)* y *Listas de Precios Dinámicas (s/ Precio o s/ Costo)* en `#modulos` y en el buscador inteligente de funciones; actualizadas las descripciones de POS (pagos mixtos + modo offline), Lotes FEFO/FIFO, Presupuestos Proforma, ARCA offline + Libro IVA + guía paso a paso, Fidelización, Tienda Online y Multi-Sucursal/Franquicias (red dinámica en vivo).
 - **Cero bloques grises vacíos (`page.tsx`):** en la grilla `gap-px` de `#modulos`, cuando una pestaña tiene cantidad impar de tarjetas, la última ocupa automáticamente 2 columnas (`md:col-span-2`).
