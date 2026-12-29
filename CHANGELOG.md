@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `style(iva-digital-centered-compact-controls)` (18:36) — Controles compactos y centrados en IVA Digital sin alterar el tamaño del modal
+- **Contabilidad → IVA Digital (`IvaDigitalExportModal.tsx`):**
+  - Mantenido intacto el tamaño fijo del modal padre (`Contabilidad`) para evitar saltos entre pestañas, centrando el contenido en una columna equilibrada (`max-w-lg mx-auto`) con el switcher **IVA Ventas / IVA Compras** y los botones de exportación (`.txt`, Excel, Email/App) ajustados al contenido y centrados.
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/components/billing/IvaDigitalExportModal.tsx`.
+
 ### `feat(deposit-sheets-split-quick-order-ux-and-employee-orders)` (18:35) — Hoja de Pesables y No Pesables, acceso de empleados a Pedidos con Rutas, mejoras en Nuevo Pedido y modal de Nueva Lista
 - **Hojas de Depósito separadas (`RouteLogisticsModal.tsx`, `routes.routes.ts`, `pedidos/page.tsx`, `rutas/page.tsx`, `permissions.ts`, `employees/page.tsx`, `HrPayrollPanel.tsx`, `settings/page.tsx`, `ProductFormModal.tsx`):**
   - Renombradas y separadas en **Hoja de Pesables** (solo pesables con carga de pesos reales en app + PDF sin precios), **Hoja de No Pesables** (solo artículos por unidad con checklist interactivo en app + PDF sin precios) y **Hoja de Ruta y Etiquetas** (incluye todo con subtotal por producto y total por cliente).
