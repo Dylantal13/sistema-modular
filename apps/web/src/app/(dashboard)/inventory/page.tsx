@@ -915,9 +915,10 @@ export default function InventoryPage() {
 
   const handleSave = async () => {
     const effectiveInternal = isGastroSuppliesOnly ? true : form.isInternalSupply;
-    const hasPrice = form.price.trim() !== '' && Number.isFinite(parseFloat(form.price));
+    const isWeighablePiece = Boolean(form.sellByPieceVariableWeight);
+    const hasPrice = !isWeighablePiece && form.price.trim() !== '' && Number.isFinite(parseFloat(form.price));
     const hasCost = form.costPrice.trim() !== '' && Number.isFinite(parseFloat(form.costPrice));
-    if (!form.name.trim() || (!effectiveInternal && !hasPrice && !hasCost)) {
+    if (!form.name.trim() || (!effectiveInternal && !isWeighablePiece && !hasPrice && !hasCost)) {
       setFormError(effectiveInternal ? 'El nombre es obligatorio.' : 'Nombre y al menos Costo o Precio de venta son obligatorios.');
       return;
     }
@@ -2045,6 +2046,9 @@ tr:nth-child(even) td{background:#fafafa}
                         const costVal = p.costPrice != null && p.costPrice !== '' ? parseFloat(p.costPrice) : 0;
                         const priceVal = parseFloat(p.price) || 0;
                         const isCostOnly = isGastroSuppliesOnly || (costVal > 0 && (priceVal <= 0 || Math.abs(priceVal - costVal) < 0.01));
+                        const costUnit = p.sellByPieceVariableWeight
+                          ? 'pz'
+                          : (p.unit === 'pz' ? 'pz' : (scaleEnabled && p.unit && p.unit !== 'u' ? p.unit : null));
                         const priceUnit = p.sellByPieceVariableWeight
                           ? 'kg'
                           : (p.unit === 'pz' ? 'pz' : (scaleEnabled && p.unit && p.unit !== 'u' ? p.unit : null));
@@ -2060,8 +2064,8 @@ tr:nth-child(even) td{background:#fafafa}
                                 </span>
                                 <p className="text-sm font-extrabold text-gold tabular-nums leading-tight">
                                   {costVal > 0 ? fmt(costVal) : '—'}
-                                  {priceUnit && (
-                                    <span className="text-[10px] font-medium text-ivory/50">/{priceUnit}</span>
+                                  {costUnit && (
+                                    <span className="text-[10px] font-medium text-ivory/50">/{costUnit}</span>
                                   )}
                                 </p>
                               </div>
@@ -2075,7 +2079,7 @@ tr:nth-child(even) td{background:#fafafa}
                                 </p>
                                 {costVal > 0 && (
                                   <span className="text-[10px] font-medium text-ivory/50 tabular-nums leading-tight">
-                                    Costo {fmt(costVal)}
+                                    Costo {fmt(costVal)}{costUnit ? `/${costUnit}` : ''}
                                   </span>
                                 )}
                               </div>
@@ -2289,6 +2293,9 @@ tr:nth-child(even) td{background:#fafafa}
                   {(() => {
                     const costVal = p.costPrice != null && p.costPrice !== '' ? parseFloat(p.costPrice) : 0;
                     const priceVal = parseFloat(p.price) || 0;
+                    const costUnit = p.sellByPieceVariableWeight
+                      ? 'pz'
+                      : (p.unit === 'pz' ? 'pz' : (scaleEnabled && p.unit && p.unit !== 'u' ? p.unit : null));
                     const priceUnit = p.sellByPieceVariableWeight
                       ? 'kg'
                       : (p.unit === 'pz' ? 'pz' : (scaleEnabled && p.unit && p.unit !== 'u' ? p.unit : null));
@@ -2298,7 +2305,7 @@ tr:nth-child(even) td{background:#fafafa}
                           {costVal > 0 ? (
                             <span>
                               {fmt(costVal)}
-                              {priceUnit && <span className="text-[11px] font-medium text-ivory/45"> / {priceUnit}</span>}
+                              {costUnit && <span className="text-[11px] font-medium text-ivory/45"> / {costUnit}</span>}
                             </span>
                           ) : '—'}
                         </td>
@@ -2310,7 +2317,7 @@ tr:nth-child(even) td{background:#fafafa}
                           {costVal > 0 ? (
                             <span>
                               {fmt(costVal)}
-                              {priceUnit && <span className="text-[11px] font-medium text-ivory/45"> / {priceUnit}</span>}
+                              {costUnit && <span className="text-[11px] font-medium text-ivory/45"> / {costUnit}</span>}
                             </span>
                           ) : (
                             <span className="text-ivory/35 font-normal">—</span>

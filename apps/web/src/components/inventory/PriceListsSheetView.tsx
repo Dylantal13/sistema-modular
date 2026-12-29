@@ -55,6 +55,10 @@ function getUnitLabel(p: SheetProduct): string {
   return p.sellByPieceVariableWeight ? 'kg' : (p.unit || 'u');
 }
 
+function getCostUnitLabel(p: SheetProduct): string {
+  return p.sellByPieceVariableWeight ? 'pz' : (p.unit || 'u');
+}
+
 function computeCellPrice(p: SheetProduct, list: PriceListDTO) {
   const cost = Number(p.costPrice ?? 0);
   const basePrice = Number(p.price ?? 0);
@@ -731,7 +735,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
 
             {/* Tarjetas por producto en mobile */}
             {filteredProducts.map((p) => {
-              const uLabel = getUnitLabel(p);
+              const costUnitLabel = getCostUnitLabel(p);
               const cost = Number(p.costPrice ?? 0);
               const isEditingCost = editingCostId === p.id;
               const supName = p.defaultSupplierId ? supplierNameById.get(p.defaultSupplierId) : null;
@@ -753,7 +757,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                     {/* Costo editable inline */}
                     <div className="shrink-0 text-right">
                       <span className="block text-[9px] font-bold uppercase tracking-wider text-ivory/50 mb-0.5">
-                        Costo /{uLabel}
+                        Costo /{costUnitLabel}
                       </span>
                       {isEditingCost ? (
                         <div className="inline-flex items-center gap-1">
@@ -940,7 +944,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
               </thead>
               <tbody className="divide-y divide-ivory/10">
                 {filteredProducts.map((p) => {
-                  const uLabel = getUnitLabel(p);
+                  const costUnitLabel = getCostUnitLabel(p);
                   const cost = Number(p.costPrice ?? 0);
                   const isEditingCost = editingCostId === p.id;
                   return (
@@ -996,7 +1000,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                                 : 'border-amber-500/35 bg-amber-500/10 text-amber-300 font-semibold'
                             }`}
                           >
-                            {cost > 0 ? `${fmtARS(cost)} /${uLabel}` : `Completar /${uLabel}`}
+                            {cost > 0 ? `${fmtARS(cost)} /${costUnitLabel}` : `Completar /${costUnitLabel}`}
                           </button>
                         )}
                       </td>

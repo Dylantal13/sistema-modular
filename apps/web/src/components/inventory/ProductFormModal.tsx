@@ -162,14 +162,17 @@ export default function ProductFormModal({
   const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
   const unit = scaleEnabled ? (form.unit || 'u') : (form.unit === 'pz' ? 'pz' : 'u');
   const isFractionalUnit = scaleEnabled && unit !== 'u' && unit !== 'pz';
+  const isWeighablePiece = Boolean(form.sellByPieceVariableWeight);
 
   const handleUnitChange = (nextUnit: string) => {
     if (nextUnit === 'piece_kg') {
+      setDesiredMarginPct('');
       setForm((f) => ({
         ...f,
         unit: 'kg',
         sellByWeight: true,
         sellByPieceVariableWeight: true,
+        price: '',
         estimatedPieceWeight: f.estimatedPieceWeight || '1',
         priceDisplayUnit: 'kg',
       }));
@@ -220,6 +223,7 @@ export default function ProductFormModal({
     : null;
 
   const applyDesiredMargin = (rawPct: string) => {
+    if (isWeighablePiece) return;
     setDesiredMarginPct(rawPct);
     const m = parseFloat(rawPct);
     if (!hasCost || !Number.isFinite(m) || m < 0) return;
@@ -772,7 +776,10 @@ export default function ProductFormModal({
                   {/* 1° Costo unitario */}
                   <div>
                     <label className="block text-[11px] font-semibold text-ivory/75 mb-1">
-                      Costo unitario {unit !== 'u' ? `/ ${unit} ` : ''}{itemMode !== 'INTERNAL' && <span className="text-ivory/35 font-normal">(opc.)</span>}
+                      {isWeighablePiece
+                        ? 'Costo por pieza '
+                        : `Costo unitario ${unit !== 'u' ? `/ ${unit} ` : ''}`}
+                      {itemMode !== 'INTERNAL' && <span className="text-ivory/35 font-normal">(opc.)</span>}
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/40 text-xs">$</span>
@@ -783,8 +790,13 @@ export default function ProductFormModal({
                         value={form.costPrice}
                         onChange={(e) => setForm((f) => ({ ...f, costPrice: e.target.value }))}
                         placeholder="0"
-                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm font-semibold tabular-nums rounded-xl pl-7 pr-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        className={`w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm font-semibold tabular-nums rounded-xl pl-7 ${isWeighablePiece ? 'pr-10' : 'pr-3'} py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
                       />
+                      {isWeighablePiece && (
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-ivory/50 pointer-events-none">
+                          /pz
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -799,11 +811,11 @@ export default function ProductFormModal({
                           type="number"
                           min={0}
                           step="1"
-                          value={desiredMarginPct}
-                          disabled={!hasCost}
+                          value={isWeighablePiece ? '' : desiredMarginPct}
+                          disabled={!hasCost || isWeighablePiece}
                           onChange={(e) => applyDesiredMargin(e.target.value)}
-                          placeholder={hasCost ? 'Ej: 50' : 'Cargá costo'}
-                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-3 pr-7 py-2 outline-none disabled:opacity-45 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          placeholder={isWeighablePiece ? 'Desde listas' : hasCost ? 'Ej: 50' : 'Cargá costo'}
+                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl pl-3 pr-7 py-2 outline-none disabled:opacity-45 disabled:cursor-not-allowed [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         />
                         <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ivory/40 text-xs">%</span>
                       </div>
@@ -814,10 +826,10 @@ export default function ProductFormModal({
                   {itemMode !== 'INTERNAL' && (
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label className="text-[11px] font-semibold text-ivory/80">
+                        <label className={`text-[11px] font-semibold ${isWeighablePiece ? 'text-ivory/45' : 'text-ivory/80'}`}>
                           {unit !== 'u' ? `Precio de venta / ${unit}` : 'Precio de venta'}
                         </label>
-                        {tenant?.multiCurrencyEnabled && (
+                        {!isWeighablePiece && tenant?.multiCurrencyEnabled && (
                           <div className="inline-flex rounded bg-white/5 p-0.5">
                             {(['ARS', 'USD', 'EUR'] as const).map((cur) => (
                               <button
@@ -835,7 +847,7 @@ export default function ProductFormModal({
                         )}
                       </div>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gold text-xs font-bold">
+                        <span className={`absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold ${isWeighablePiece ? 'text-ivory/35' : 'text-gold'}`}>
                           {form.currency === 'EUR' ? '€' : '$'}
                         </span>
                         <input
@@ -843,22 +855,29 @@ export default function ProductFormModal({
                           type="number"
                           min={0}
                           step="any"
-                          value={form.price}
+                          disabled={isWeighablePiece}
+                          value={isWeighablePiece ? '' : form.price}
                           onChange={(e) => {
                             setDesiredMarginPct('');
                             setForm((f) => ({ ...f, price: e.target.value }));
                           }}
-                          placeholder="Desde listas"
-                          className={`w-full bg-navy-light border border-gold/35 focus:border-gold text-ivory placeholder-ivory/35 text-sm font-semibold tabular-nums rounded-xl pl-7 ${unit !== 'u' ? 'pr-10' : 'pr-3'} py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
+                          placeholder={isWeighablePiece ? 'Cargar en listas' : 'Desde listas'}
+                          className={`w-full rounded-xl pl-7 ${unit !== 'u' ? 'pr-10' : 'pr-3'} py-2 text-sm font-semibold tabular-nums outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                            isWeighablePiece
+                              ? 'bg-white/5 border border-ivory/15 text-ivory/40 placeholder-ivory/40 cursor-not-allowed opacity-65'
+                              : 'bg-navy-light border border-gold/35 focus:border-gold text-ivory placeholder-ivory/35'
+                          }`}
                         />
                         {unit !== 'u' && (
-                          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-gold/80 pointer-events-none">
+                          <span className={`absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold pointer-events-none ${isWeighablePiece ? 'text-ivory/40' : 'text-gold/80'}`}>
                             /{unit}
                           </span>
                         )}
                       </div>
                       <p className="text-[10px] text-ivory/50 mt-1">
-                        (Podés configurarlo en tu lista de precios)
+                        {isWeighablePiece
+                          ? 'Se vende por kg: cargá el precio en Listas de Precios.'
+                          : '(Podés configurarlo en tu lista de precios)'}
                       </p>
                     </div>
                   )}
@@ -866,7 +885,7 @@ export default function ProductFormModal({
 
                 {/* Aviso inteligente si el comercio tiene una Lista de Precios por defecto sobre Costo */}
                 {(() => {
-                  const defaultCostList = itemMode !== 'INTERNAL'
+                  const defaultCostList = itemMode !== 'INTERNAL' && !isWeighablePiece
                     ? priceLists.find((pl) => pl.isDefault && (pl as { baseSource?: string }).baseSource === 'COST')
                     : undefined;
                   if (!defaultCostList) return null;
@@ -962,7 +981,7 @@ export default function ProductFormModal({
                 </div>
 
                 {/* Resumen en vivo de ganancia neta */}
-                {itemMode !== 'INTERNAL' && netProfitAmount !== null && netMarginPct !== null && (
+                {itemMode !== 'INTERNAL' && !isWeighablePiece && netProfitAmount !== null && netMarginPct !== null && (
                   <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-navy/70 border border-ivory/10 text-xs">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ivory/55 tabular-nums">
                       {isRI && ivaAmount > 0 && <span>IVA ({ivaRateNum}%): -{fmt(ivaAmount)}</span>}
@@ -1035,13 +1054,14 @@ export default function ProductFormModal({
                       </div>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          setDesiredMarginPct('');
                           setForm((f) =>
                             f.sellByPieceVariableWeight
                               ? { ...f, unit: 'pz', sellByWeight: false, sellByPieceVariableWeight: false }
-                              : { ...f, unit: 'kg', sellByWeight: true, sellByPieceVariableWeight: true },
-                          )
-                        }
+                              : { ...f, unit: 'kg', sellByWeight: true, sellByPieceVariableWeight: true, price: '' },
+                          );
+                        }}
                         className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 mt-0.5 ${
                           form.sellByPieceVariableWeight ? 'bg-gold' : 'bg-white/15'
                         }`}

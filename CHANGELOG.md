@@ -45,6 +45,16 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `fix(piece-kg-cost-per-piece-and-disable-sale-price)` (16:08) — Costo por pieza (`/pz`) y bloqueo de Precio de venta en productos Pieza pesable (`/kg`)
+- **Modal de Producto (`ProductFormModal.tsx`):**
+  - Para productos configurados como **Pieza pesable (`/kg`)** (`sellByPieceVariableWeight`), el campo de costo ahora muestra explícitamente **`Costo por pieza`** con sufijo **`/pz`** (ya no `/ kg`).
+  - Desactivados los campos **Margen de ganancia** y **Precio de venta / kg** (limpiando el precio base al activar Pieza pesable) con el aviso claro *"Se vende por kg: cargá el precio en Listas de Precios"*, evitando confusiones entre el costo por pieza y el precio de venta por kg.
+  - Ocultados el aviso de cálculo automático sobre costo y el cálculo en vivo de ganancia neta cuando es pieza pesable (ya que costo es `/pz` y venta `/kg`).
+- **Inventario (`inventory/page.tsx`) y Planilla de Listas de Precios (`PriceListsSheetView.tsx`):**
+  - Separada la unidad de costo (`costUnit = 'pz'`) de la unidad de precio de venta (`priceUnit = 'kg'`) para productos `sellByPieceVariableWeight` tanto en la tabla desktop y tarjetas mobile de Inventario como en la columna Costo de Listas de Precios.
+  - Permitido guardar un producto `Pieza pesable` aunque `Precio de venta` esté desactivado/vacío.
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`.
+
 ### `fix(inventory-cost-price-columns-and-piece-switch)` (15:53) — Columnas separadas Costo y Precio en Inventario, fix del switch Pieza (/pz) y placeholder responsivo
 - **Tabla de Inventario desktop (`inventory/page.tsx`):**
   - Separada la columna única en dos columnas explícitas **`COSTO`** y **`PRECIO`**: cuando el producto no tiene precio base cargado (`price = 0`), muestra **`Desde listas`** en `PRECIO` y el valor real en `COSTO` (sin contradicciones).
