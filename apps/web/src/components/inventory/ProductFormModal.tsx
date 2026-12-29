@@ -8,6 +8,7 @@ import {
 import { isProtectedSystemTag } from '@/lib/product-tags';
 import { TagIcon } from '@/components/ui/ProductTagBadge';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import QuickSupplierModal from '@/components/suppliers/QuickSupplierModal';
 import { ACTION_BTN } from '@/lib/color-system';
 import {
@@ -562,11 +563,12 @@ export default function ProductFormModal({
                         <label className="block text-[11px] font-medium text-ivory/55 mb-1">
                           Vencimiento inicial <span className="text-ivory/35 font-normal">(opc. · crea lote en Vencimientos)</span>
                         </label>
-                        <input
-                          type="date"
+                        <CustomDatePicker
                           value={form.initialExpiryDate ?? ''}
-                          onChange={(e) => setForm((f) => ({ ...f, initialExpiryDate: e.target.value }))}
-                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-sm rounded-xl px-3 py-2 outline-none"
+                          onChange={(v) => setForm((f) => ({ ...f, initialExpiryDate: v }))}
+                          allowClear
+                          placeholder="Sin vencimiento"
+                          buttonClassName="!py-2 !bg-navy-light"
                         />
                       </div>
                     )}

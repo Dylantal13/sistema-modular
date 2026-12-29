@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import api from '@/lib/api';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 
 const CATEGORIES = [
   { value: 'RENT',        label: 'Alquiler',       color: 'text-red-400',    bg: 'bg-red-500/10' },
@@ -99,14 +100,12 @@ export default function GastosPage() {
       </div>
 
       {/* Date filter */}
-      <div className="flex items-center gap-3 bg-navy-light border border-gold/10 rounded-xl px-4 py-3">
-        <Filter className="w-3.5 h-3.5 text-gold/50" />
+      <div className="flex flex-wrap items-center gap-2.5 bg-navy-light border border-gold/10 rounded-xl px-4 py-3">
+        <Filter className="w-3.5 h-3.5 text-gold/50 shrink-0" />
         <span className="text-xs text-ivory/40">Período:</span>
-        <input type="date" value={from} onChange={(e) => setFrom(e.target.value)}
-          className="bg-white/5 border border-gold/10 rounded-lg px-2 py-1 text-xs text-ivory outline-none focus:border-gold/30" />
+        <CustomDatePicker value={from} onChange={setFrom} className="w-36" buttonClassName="!py-1.5 !px-2.5 !rounded-lg" />
         <span className="text-xs text-ivory/30">→</span>
-        <input type="date" value={to} onChange={(e) => setTo(e.target.value)}
-          className="bg-white/5 border border-gold/10 rounded-lg px-2 py-1 text-xs text-ivory outline-none focus:border-gold/30" />
+        <CustomDatePicker value={to} onChange={setTo} className="w-36" buttonClassName="!py-1.5 !px-2.5 !rounded-lg" />
       </div>
 
       {/* New expense form */}
@@ -125,8 +124,7 @@ export default function GastosPage() {
             </div>
             <div>
               <label className="text-xs text-ivory/40 mb-1 block">Fecha</label>
-              <input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
-                className="w-full bg-white/5 border border-gold/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold/40" />
+              <CustomDatePicker value={form.date} onChange={(v) => setForm((f) => ({ ...f, date: v }))} />
             </div>
             <div>
               <label className="text-xs text-ivory/40 mb-1 block">Descripción *</label>

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { useAuth } from '@/context/AuthContext';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { compressImageFile } from '@/lib/image-compress';
@@ -1044,11 +1045,10 @@ export default function ComprasPage() {
 
                 <div>
                   <label className="block text-[11px] font-medium text-ivory/55 mb-1">Fecha de compra *</label>
-                  <input
-                    type="date"
+                  <CustomDatePicker
                     value={purchaseDate}
-                    onChange={(e) => setPurchaseDate(e.target.value)}
-                    className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl px-3 py-2.5 outline-none"
+                    onChange={setPurchaseDate}
+                    buttonClassName="!py-2.5 !bg-navy-light"
                   />
                 </div>
 
@@ -1119,11 +1119,11 @@ export default function ComprasPage() {
                   ) : paymentStatus === 'UNPAID' ? (
                     <div>
                       <label className="block text-[10px] text-ivory/50 mb-1">Vencimiento pago</label>
-                      <input
-                        type="date"
+                      <CustomDatePicker
                         value={dueDate}
-                        onChange={(e) => setDueDate(e.target.value)}
-                        className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                        onChange={setDueDate}
+                        allowClear
+                        buttonClassName="!py-1.5 !px-2.5 !rounded-lg !bg-navy-light"
                       />
                     </div>
                   ) : (
@@ -1428,11 +1428,12 @@ export default function ComprasPage() {
 
                           <div>
                             <label className="block text-[10px] text-ivory/45 mb-0.5">Vencimiento (opc.)</label>
-                            <input
-                              type="date"
+                            <CustomDatePicker
                               value={it.expiryDate}
-                              onChange={(e) => updateItemField(idx, 'expiryDate', e.target.value)}
-                              className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                              onChange={(v) => updateItemField(idx, 'expiryDate', v)}
+                              allowClear
+                              placeholder="Sin venc."
+                              buttonClassName="!py-1.5 !px-2 !rounded-lg !bg-navy-light"
                             />
                           </div>
                         </div>

@@ -29,9 +29,10 @@ description: Reglas permanentes del repositorio Sistema Modular (actualización 
   4. **Bloques de pasos/formularios neutros:** no usar `bg-amber-500/10` / naranja chillón para cajas de formulario normales (reservar ámbar solo para advertencias reales); preferir `bg-gold/10 border-gold/25` o `bg-navy/50 border-ivory/15`.
   5. **Inputs y autocompletado:** usar siempre `autoComplete` correcto (`current-password`, `new-password`, `off`) para que el navegador no rellene campos equivocados ni pinte fondos ajenos al tema.
 
-## 4. Listas desplegables (OBLIGATORIO — nunca `<select>` nativo)
-- **Nunca** usar elementos HTML nativos `<select>` / `<option>` en `apps/web` (ni en el panel del comercio, ni en modales, ni en `/platform`, ni en páginas públicas), porque el popup nativo del navegador rompe el diseño del sitio.
-- Usar siempre `CustomSelect` (o `CustomMultiSelect` para selección múltiple) desde `@/components/ui/CustomSelect`, pasando `options: SelectOption[]`, `value`, `onChange` y `buttonClassName` si necesitás ajustar padding/tamaño/ancho compacto.
+## 4. Controles estilizados (OBLIGATORIO — nunca `<select>` ni `<input type="date">` nativos)
+- **Listas desplegables:** **nunca** usar elementos HTML nativos `<select>` / `<option>` en `apps/web` (ni en el panel del comercio, ni en modales, ni en `/platform`, ni en páginas públicas), porque el popup nativo del navegador rompe el diseño del sitio. Usar siempre `CustomSelect` (o `CustomMultiSelect`) desde `@/components/ui/CustomSelect`.
+- **Calendarios / selectores de fecha:** **nunca** usar `<input type="date">` ni `<input type="month">` nativos en pantallas nuevas o modificadas (el popup nativo de Chrome sale en inglés y con estilo ajeno al tema). Usar siempre `CustomDatePicker` desde `@/components/ui/CustomDatePicker` (portal en `#tenant-dashboard-root`, español argentino, soporte Modo Claro/Oscuro).
+- **Cuadros de texto / buscadores / inputs:** estilizar siempre con los tokens del tema (`bg-navy` o `bg-navy-light`, `border border-ivory/15 focus:border-gold rounded-xl text-ivory`, usando `MarqueeInput` cuando el placeholder es largo) y respetar `autoComplete` + contraste en ambos temas.
 - Al revisar o crear cualquier pantalla/modal con selectores, confirmar con `git grep -n "<select\b" apps/web/src` que no queden `<select>` nativos.
 
 ## 5. Textos largos en campos, pestañas, tarjetas y placeholders (OBLIGATORIO — desplazamiento suave)

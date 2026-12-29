@@ -9,6 +9,7 @@ import {
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { exportSheetsToExcel } from '@/lib/excel-io';
 import { renderAfipQrSvg } from '@/lib/ticket-printer';
 
@@ -594,18 +595,18 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
               <div className="flex flex-wrap items-center justify-between gap-3 bg-navy/50 border border-ivory/10 rounded-xl p-3">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="text-ivory/60 font-semibold">Período:</span>
-                  <input
-                    type="date"
+                  <CustomDatePicker
                     value={fromDate}
-                    onChange={(e) => setFromDate(e.target.value)}
-                    className="bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                    onChange={setFromDate}
+                    className="w-36"
+                    buttonClassName="!py-1.5 !px-2.5 !rounded-lg"
                   />
                   <span className="text-ivory/40">a</span>
-                  <input
-                    type="date"
+                  <CustomDatePicker
                     value={toDate}
-                    onChange={(e) => setToDate(e.target.value)}
-                    className="bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                    onChange={setToDate}
+                    className="w-36"
+                    buttonClassName="!py-1.5 !px-2.5 !rounded-lg"
                   />
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -767,15 +768,15 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Servicio desde</label>
-                    <input type="date" value={serviceFrom} onChange={(e) => setServiceFrom(e.target.value)} className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none" />
+                    <CustomDatePicker value={serviceFrom} onChange={setServiceFrom} />
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Servicio hasta</label>
-                    <input type="date" value={serviceTo} onChange={(e) => setServiceTo(e.target.value)} className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none" />
+                    <CustomDatePicker value={serviceTo} onChange={setServiceTo} />
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Vto. de pago</label>
-                    <input type="date" value={paymentDueDate} onChange={(e) => setPaymentDueDate(e.target.value)} className="w-full bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none" />
+                    <CustomDatePicker value={paymentDueDate} onChange={setPaymentDueDate} />
                   </div>
                 </div>
               )}

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -213,26 +214,20 @@ export default function AuditPage() {
           </div>
 
           {/* Date from */}
-          <div className="relative">
-            <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ivory/30 pointer-events-none" />
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className={`${selectCls} w-full pl-8 [color-scheme:dark]`}
-            />
-          </div>
+          <CustomDatePicker
+            value={dateFrom}
+            onChange={setDateFrom}
+            placeholder="Desde"
+            allowClear
+          />
 
           {/* Date to */}
-          <div className="relative">
-            <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ivory/30 pointer-events-none" />
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className={`${selectCls} w-full pl-8 [color-scheme:dark]`}
-            />
-          </div>
+          <CustomDatePicker
+            value={dateTo}
+            onChange={setDateTo}
+            placeholder="Hasta"
+            allowClear
+          />
 
           {/* Entity */}
           <div className="relative">

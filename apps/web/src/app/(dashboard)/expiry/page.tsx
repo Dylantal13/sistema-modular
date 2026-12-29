@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
@@ -412,12 +413,9 @@ export default function ExpiryPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-ivory/70 mb-1">Fecha de vencimiento *</label>
-                  <input
-                    type="date"
-                    required
+                  <CustomDatePicker
                     value={formExpiryDate}
-                    onChange={(e) => setFormExpiryDate(e.target.value)}
-                    className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                    onChange={setFormExpiryDate}
                   />
                 </div>
                 <div>

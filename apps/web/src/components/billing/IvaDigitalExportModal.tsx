@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { getProvinceInfo } from '@/lib/argentina-provinces';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 
 interface IvaDigitalPayload {
   month: string;
@@ -416,20 +417,18 @@ export default function IvaDigitalExportModal({ onClose }: Props) {
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <span className="block text-[10px] text-ivory/45 mb-1">Desde</span>
-                <input
-                  type="date"
+                <CustomDatePicker
                   value={from}
-                  onChange={(e) => { setFrom(e.target.value); setPreview(null); }}
-                  className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                  onChange={(v) => { setFrom(v); setPreview(null); }}
+                  placeholder="Desde"
                 />
               </div>
               <div>
                 <span className="block text-[10px] text-ivory/45 mb-1">Hasta</span>
-                <input
-                  type="date"
+                <CustomDatePicker
                   value={to}
-                  onChange={(e) => { setTo(e.target.value); setPreview(null); }}
-                  className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                  onChange={(v) => { setTo(v); setPreview(null); }}
+                  placeholder="Hasta"
                 />
               </div>
             </div>

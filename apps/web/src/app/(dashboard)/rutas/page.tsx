@@ -16,6 +16,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { usePwa } from '@/context/PwaContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 const PriceListsModal = dynamic(() => import('@/components/inventory/PriceListsModal'), { ssr: false });
@@ -389,7 +390,7 @@ export default function RutasPage() {
     try {
       const [rRes, eRes, plRes, cRes, oRes, prRes] = await Promise.all([
         api.get<DeliveryRoute[]>('/routes'),
-        api.get<EmployeeOpt[]>('/employees').catch(() => ({ data: [] })),
+        isAdmin ? api.get<EmployeeOpt[]>('/users').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
         api.get<PriceListOpt[]>('/price-lists').catch(() => ({ data: [] })),
         api.get<{ clients?: ClientOpt[] }>('/clients?limit=100').catch(() => ({ data: { clients: [] } })),
         api.get<PendingOrder[]>('/routes/pending-orders').catch(() => ({ data: [] })),
@@ -2071,12 +2072,11 @@ export default function RutasPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-ivory/60 mb-1">Fecha programada</label>
-                  <input
-                    type="date"
+                  <CustomDatePicker
                     value={newDate}
                     disabled={newIsTemplate}
-                    onChange={(e) => setNewDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-sm text-ivory outline-none disabled:opacity-40"
+                    onChange={setNewDate}
+                    allowClear
                   />
                 </div>
                 <div>

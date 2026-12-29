@@ -10,6 +10,7 @@ import {
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import PinClockModal from '@/components/hr/PinClockModal';
 
@@ -737,11 +738,19 @@ export default function HrPayrollPanel({ forcedTab, onRulesChanged }: HrPayrollP
             </div>
             <div>
               <label className="block text-[11px] text-ivory/50 mb-1">Desde</label>
-              <input type="date" value={calcForm.startDate} onChange={(e) => setCalcForm({ ...calcForm, startDate: e.target.value })} className="bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory" />
+              <CustomDatePicker
+                value={calcForm.startDate}
+                onChange={(v) => setCalcForm({ ...calcForm, startDate: v })}
+                className="w-36"
+              />
             </div>
             <div>
               <label className="block text-[11px] text-ivory/50 mb-1">Hasta</label>
-              <input type="date" value={calcForm.endDate} onChange={(e) => setCalcForm({ ...calcForm, endDate: e.target.value })} className="bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory" />
+              <CustomDatePicker
+                value={calcForm.endDate}
+                onChange={(v) => setCalcForm({ ...calcForm, endDate: v })}
+                className="w-36"
+              />
             </div>
             <div>
               <label className="block text-[11px] text-ivory/50 mb-1">Pozo propinas ($)</label>

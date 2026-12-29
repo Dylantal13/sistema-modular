@@ -1445,12 +1445,21 @@ export default function FranquiciasPage() {
                     <p className="text-xs font-bold text-ivory">Liquidación mensual de regalías ({Number(franchise.royaltyPercent)}%)</p>
                     <p className="text-[11px] text-ivory/50">Controlá qué sucursales ya abonaron las regalías del mes seleccionado.</p>
                   </div>
-                  <input
-                    type="month"
-                    value={royaltyPeriod}
-                    onChange={(e) => setRoyaltyPeriod(e.target.value)}
-                    className="bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
-                  />
+                  <div className="w-44">
+                    <CustomSelect
+                      value={royaltyPeriod}
+                      onChange={setRoyaltyPeriod}
+                      options={Array.from({ length: 18 }, (_, i) => {
+                        const d = new Date();
+                        d.setDate(1);
+                        d.setMonth(d.getMonth() - i);
+                        const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                        const lbl = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+                        return { value: val, label: lbl.charAt(0).toUpperCase() + lbl.slice(1) };
+                      })}
+                      buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl"
+                    />
+                  </div>
                 </div>
 
                 {loadingRoyalties ? (

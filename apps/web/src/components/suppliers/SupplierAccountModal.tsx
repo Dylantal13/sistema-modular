@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { X, Wallet, Plus, Loader2, CheckCircle2, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface AccountData {
@@ -208,11 +209,12 @@ export default function SupplierAccountModal({ supplierId, onClose, onUpdated }:
                       placeholder="N° de cheque"
                       className="bg-navy-light border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
                     />
-                    <input
-                      type="date"
+                    <CustomDatePicker
                       value={checkDueDate}
-                      onChange={(e) => setCheckDueDate(e.target.value)}
-                      className="bg-navy-light border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none"
+                      onChange={setCheckDueDate}
+                      allowClear
+                      placeholder="Vto. cheque"
+                      buttonClassName="!py-1.5 !bg-navy-light"
                     />
                   </div>
                 )}

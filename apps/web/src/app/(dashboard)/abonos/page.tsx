@@ -8,6 +8,7 @@ import {
   Layers, UserCheck, ShieldAlert,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
@@ -987,12 +988,10 @@ export default function AbonosPage() {
                   </div>
                   <div>
                     <label className="block text-xs text-ivory/50 mb-1">Próximo vencimiento *</label>
-                    <input
-                      required
-                      type="date"
+                    <CustomDatePicker
                       value={form.nextDueDate}
-                      onChange={(e) => setForm({ ...form, nextDueDate: e.target.value })}
-                      className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
+                      onChange={(v) => setForm({ ...form, nextDueDate: v })}
+                      buttonClassName="!py-2 !bg-navy-light !border-gold/15"
                     />
                   </div>
                 </div>

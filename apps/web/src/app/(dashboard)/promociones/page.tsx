@@ -10,6 +10,7 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { clsx } from 'clsx';
 import api from '@/lib/api';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { useAuth } from '@/context/AuthContext';
 
 interface Promotion {
@@ -517,20 +518,20 @@ export default function PromocionesPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-ivory/75 mb-1">Desde (opcional)</label>
-                    <input
-                      type="date"
+                    <CustomDatePicker
                       value={form.startsAt}
-                      onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
-                      className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                      onChange={(v) => setForm({ ...form, startsAt: v })}
+                      allowClear
+                      placeholder="Sin inicio"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-ivory/75 mb-1">Hasta (opcional)</label>
-                    <input
-                      type="date"
+                    <CustomDatePicker
                       value={form.endsAt}
-                      onChange={(e) => setForm({ ...form, endsAt: e.target.value })}
-                      className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                      onChange={(v) => setForm({ ...form, endsAt: v })}
+                      allowClear
+                      placeholder="Sin fin"
                     />
                   </div>
                 </div>

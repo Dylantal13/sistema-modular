@@ -36,6 +36,7 @@ import {
 } from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 
 interface SubscriptionData {
   id: string;
@@ -688,20 +689,18 @@ export default function TenantDetailPage() {
               </div>
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Último pago</label>
-                <input
-                  type="date"
+                <CustomDatePicker
                   value={lastPaymentDate}
-                  onChange={(e) => setLastPaymentDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
+                  onChange={setLastPaymentDate}
+                  allowClear
                 />
               </div>
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Próximo vencimiento</label>
-                <input
-                  type="date"
+                <CustomDatePicker
                   value={paymentDueDate}
-                  onChange={(e) => setPaymentDueDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-navy border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
+                  onChange={setPaymentDueDate}
+                  allowClear
                 />
               </div>
             </div>

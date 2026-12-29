@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
@@ -712,11 +713,10 @@ export default function PresupuestosPage() {
                 <Calendar className="w-3.5 h-3.5 text-ivory/45" />
                 Válido hasta
               </label>
-              <input
-                type="date"
+              <CustomDatePicker
                 value={validUntil}
-                onChange={(e) => setValidUntil(e.target.value)}
-                className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                onChange={setValidUntil}
+                allowClear
               />
             </div>
           </div>

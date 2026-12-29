@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 
 export interface CreatedRouteSummary {
   id: string;
@@ -95,12 +96,11 @@ export default function CreateRouteModal({ onClose, onCreated }: Props) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-semibold text-ivory/60 mb-1">Fecha programada</label>
-              <input
-                type="date"
+              <CustomDatePicker
                 value={date}
                 disabled={isTemplate}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-sm text-ivory outline-none disabled:opacity-40"
+                onChange={setDate}
+                allowClear
               />
             </div>
             <div>

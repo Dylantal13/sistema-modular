@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
@@ -943,19 +944,9 @@ export default function MonitorPedidosPage() {
               </div>
               {datePreset === 'CUSTOM' && (
                 <div className="flex items-center gap-1.5">
-                  <input
-                    type="date"
-                    value={dateFrom}
-                    onChange={(e) => setDateFrom(e.target.value)}
-                    className="bg-navy border border-ivory/15 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none"
-                  />
+                  <CustomDatePicker value={dateFrom} onChange={setDateFrom} className="w-36" buttonClassName="!py-1.5 !px-2.5" />
                   <span className="text-xs text-ivory/40">a</span>
-                  <input
-                    type="date"
-                    value={dateTo}
-                    onChange={(e) => setDateTo(e.target.value)}
-                    className="bg-navy border border-ivory/15 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none"
-                  />
+                  <CustomDatePicker value={dateTo} onChange={setDateTo} className="w-36" buttonClassName="!py-1.5 !px-2.5" />
                 </div>
               )}
               {subscription?.hasRoutes && availableRoutes.length > 0 && (

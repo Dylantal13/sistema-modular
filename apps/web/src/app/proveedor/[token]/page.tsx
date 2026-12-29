@@ -1,5 +1,7 @@
 'use client';
 
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
+
 import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import { Loader2, Download, Lock, RefreshCw, Package, Calendar, Store } from 'lucide-react';
@@ -194,22 +196,12 @@ export default function SupplierPublicPortalPage() {
       <main className="max-w-5xl mx-auto px-4 py-6 space-y-5">
         {/* Filtros temporales */}
         <div className="bg-navy-light border border-ivory/10 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-ivory/70">
-            <Calendar className="w-4 h-4 text-gold" />
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ivory/70">
+            <Calendar className="w-4 h-4 text-gold shrink-0" />
             <span className="font-semibold">Período:</span>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="bg-navy border border-ivory/15 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none"
-            />
+            <CustomDatePicker value={fromDate} onChange={setFromDate} className="w-36" buttonClassName="!py-1.5 !px-2.5" />
             <span className="text-ivory/40">a</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="bg-navy border border-ivory/15 rounded-xl px-2.5 py-1.5 text-xs text-ivory outline-none"
-            />
+            <CustomDatePicker value={toDate} onChange={setToDate} className="w-36" buttonClassName="!py-1.5 !px-2.5" />
           </div>
           <div className="flex flex-wrap gap-1.5">
             {([

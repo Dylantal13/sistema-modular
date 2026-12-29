@@ -45,6 +45,16 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(custom-date-picker-full-migration-and-routes-users-fix)` (14:28) — Calendario estilizado `CustomDatePicker` en todo el sistema (0 inputs de fecha nativos), reglas de controles estilizados en `AGENTS.md` y fix de `/users` en Rutas
+- **Nuevo calendario estilizado `CustomDatePicker` (`CustomDatePicker.tsx`):**
+  - Portal renderizado dentro de `#tenant-dashboard-root` (hereda acento del comercio y Modo Claro/Oscuro), 100% en español argentino (*Enero–Diciembre*, *Lu–Do*, *Hoy*, *Limpiar*), auto-posicionamiento sin recortes dentro de modales.
+  - Migrados **todos** los `<input type="date">` y `<input type="month">` de `apps/web/src` (20 pantallas y modales: Facturación/IVA Digital/Contabilidad/Fiscal, Rutas, Compras/Scan, Pedidos, Cotizaciones, Vencimientos, Productos, Proveedores, Gastos, Abonos, Promociones, Auditoría, RRHH, Franquicias y Platform) quedando **0 inputs de fecha nativos**.
+- **Reglas permanentes en `AGENTS.md`:**
+  - Ampliada la sección 4 para prohibir también `<input type="date">` / `<input type="month">` nativos y exigir controles estilizados (`CustomSelect`, `CustomDatePicker`, `MarqueeInput`).
+- **Fix 404 en Rutas (`rutas/page.tsx`):**
+  - Corregida la consulta de responsables/choferes de `/employees` (404) a `/users`, ejecutada únicamente para `ADMIN` / `FRANCHISE_ADMIN`.
+- **Archivos:** `AGENTS.md`, `CHANGELOG.md`, `apps/web/src/components/ui/CustomDatePicker.tsx`, `apps/web/src/app/(dashboard)/abonos/page.tsx`, `apps/web/src/app/(dashboard)/audit/page.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/app/(dashboard)/compras/scan/page.tsx`, `apps/web/src/app/(dashboard)/cotizaciones/page.tsx`, `apps/web/src/app/(dashboard)/expiry/page.tsx`, `apps/web/src/app/(dashboard)/franquicias/page.tsx`, `apps/web/src/app/(dashboard)/gastos/page.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/promociones/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/app/platform/tenants/[id]/page.tsx`, `apps/web/src/app/proveedor/[token]/page.tsx`, `apps/web/src/components/billing/AccountantPackModal.tsx`, `apps/web/src/components/billing/FiscalPositionPanel.tsx`, `apps/web/src/components/billing/IvaDigitalExportModal.tsx`, `apps/web/src/components/hr/HrPayrollPanel.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/components/routes/CreateRouteModal.tsx`, `apps/web/src/components/suppliers/SupplierAccountModal.tsx`.
+
 ### `security/fix(audit-v3)` (14:20) — Auditoría integral post-pull (`6a68daf`), blindaje de cobro en Rutas, Mermas decimales atómicas, webhook Tiendanube fail-closed y fix de exportación CSV
 - **Integridad financiera y concurrencia (`routes.routes.ts`, `shrinkage.routes.ts`):**
   - Cerrada race condition de doble cobro en `POST /api/routes/:id/stops/:stopId/collect`: reclamo atómico de la parada (`status: { not: 'COMPLETED' }`) y del pedido (`saleId: null`) dentro de `$transaction`, e incremento atómico (`{ increment }`) con guarda de límite en `CreditAccount`.

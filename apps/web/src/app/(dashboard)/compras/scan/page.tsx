@@ -7,6 +7,7 @@ import {
   Plus, Trash2, ShoppingBag, AlertCircle, Check, Package,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
@@ -341,16 +342,17 @@ export default function OcrScanPage() {
                     className="w-24 bg-white/5 border border-gold/15 rounded-lg px-2 py-1.5 text-xs text-ivory text-center"
                     placeholder="$ Costo"
                   />
-                  <input
-                    type="date"
+                  <CustomDatePicker
                     value={item.expiryDate}
-                    onChange={(e) => {
+                    onChange={(v) => {
                       const updated = [...reviewItems];
-                      updated[idx].expiryDate = e.target.value;
+                      updated[idx].expiryDate = v;
                       setReviewItems(updated);
                     }}
-                    className="w-32 bg-white/5 border border-gold/15 rounded-lg px-2 py-1.5 text-xs text-ivory"
-                    title="Fecha de vencimiento"
+                    placeholder="Vencimiento"
+                    allowClear
+                    className="w-36"
+                    buttonClassName="!py-1.5 !px-2 !rounded-lg !bg-white/5 !border-gold/15"
                   />
                   <span className="text-xs text-gold font-semibold w-20 text-right">
                     ${(item.quantity * item.unitCost).toLocaleString('es-AR')}

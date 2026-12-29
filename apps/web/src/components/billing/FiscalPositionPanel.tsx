@@ -9,6 +9,7 @@ import {
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { ACTION_BTN } from '@/lib/color-system';
 import { ARGENTINA_PROVINCES } from '@/lib/argentina-provinces';
 
@@ -701,18 +702,18 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
           >
             Mes anterior
           </button>
-          <input
-            type="date"
+          <CustomDatePicker
             value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            className="bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none focus:border-gold"
+            onChange={setFrom}
+            className="w-36"
+            buttonClassName="!py-1.5"
           />
           <span className="text-xs text-ivory/40">a</span>
-          <input
-            type="date"
+          <CustomDatePicker
             value={to}
-            onChange={(e) => setTo(e.target.value)}
-            className="bg-navy border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory outline-none focus:border-gold"
+            onChange={setTo}
+            className="w-36"
+            buttonClassName="!py-1.5"
           />
           <button
             type="button"
