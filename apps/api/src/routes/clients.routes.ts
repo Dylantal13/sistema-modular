@@ -247,6 +247,7 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
         productId: z.string().cuid(),
         quantity: z.number().positive(),
         unitPrice: z.number().nonnegative(),
+        orderUnit: z.enum(['pz', 'kg']).optional(),
       })).min(1),
     }).parse(req.body);
 
@@ -279,22 +280,25 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
       const prod = prodMap.get(it.productId);
       const isWeighable = Boolean(prod?.sellByWeight || prod?.sellByPieceVariableWeight);
       if (isWeighable) hasWeighable = true;
-      const estKg = prod?.sellByPieceVariableWeight && prod.estimatedPieceWeight
-        ? Math.round(it.quantity * Number(prod.estimatedPieceWeight) * 1000) / 1000
-        : prod?.sellByWeight
-          ? it.quantity
-          : null;
+      const orderedByKg = Boolean(prod?.sellByPieceVariableWeight && it.orderUnit === 'kg');
+      const estKg = orderedByKg
+        ? it.quantity
+        : prod?.sellByPieceVariableWeight && prod.estimatedPieceWeight
+          ? Math.round(it.quantity * Number(prod.estimatedPieceWeight) * 1000) / 1000
+          : prod?.sellByWeight
+            ? it.quantity
+            : null;
       const effectiveQty = prod?.sellByPieceVariableWeight && estKg ? estKg : it.quantity;
       return {
         productId: it.productId,
         name: prod?.name ?? 'Producto',
         quantity: it.quantity,
-        unit: prod?.unit ?? 'u',
+        unit: orderedByKg ? 'kg' : (prod?.unit ?? 'u'),
         unitPrice: it.unitPrice,
         subtotal: Math.round(effectiveQty * it.unitPrice * 100) / 100,
-        sellByWeight: Boolean(prod?.sellByWeight),
-        sellByPieceVariableWeight: Boolean(prod?.sellByPieceVariableWeight),
-        pieceCount: prod?.sellByPieceVariableWeight ? Math.round(it.quantity) : null,
+        sellByWeight: Boolean(prod?.sellByWeight || orderedByKg),
+        sellByPieceVariableWeight: Boolean(prod?.sellByPieceVariableWeight && !orderedByKg),
+        pieceCount: prod?.sellByPieceVariableWeight && !orderedByKg ? Math.round(it.quantity) : null,
         estimatedWeight: estKg,
         actualWeight: null as number | null,
         storageLocation: prod?.storageLocation ?? null,

@@ -2063,9 +2063,12 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
         ),
       ]);
     }
-    realtimeBus.publish(tenantId, 'kds:updated', { entityId: updated.id });
+    realtimeBus.publish(tenantId, 'kds:updated', {
+      entityId: updated.id,
+      actorId: userId,
+    });
     if (status === 'CANCELLED') {
-      realtimeBus.publish(tenantId, 'menu:updated', { entityId: updated.id });
+      realtimeBus.publish(tenantId, 'menu:updated', { entityId: updated.id, actorId: userId });
       if (txResult.saleCancelled && existing.saleId) {
         realtimeBus.publish(tenantId, 'sale:created', { entityId: existing.saleId, actorId: userId });
         if (txResult.affectedCashRegisterId) {
@@ -2078,6 +2081,76 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Estado inválido' }); return; }
     console.error('[Menu status PATCH]', err);
     res.status(500).json({ error: 'Error al actualizar pedido' });
+  }
+});
+
+// PATCH /api/menu/orders/:id — Modificar cantidades/ítems y notas de un pedido activo
+router.patch('/orders/:id', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.menuOrder.findFirst({
+      where: { id: req.params.id, tenantId },
+    });
+    if (!existing) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+    if (existing.status === 'CANCELLED') {
+      res.status(409).json({ error: 'Este pedido ya fue cancelado y no se puede modificar' });
+      return;
+    }
+
+    const body = z.object({
+      notes: z.string().trim().max(400).optional().nullable(),
+      items: z.array(z.object({
+        productId: z.string().optional().nullable(),
+        name: z.string().trim().min(1),
+        quantity: z.number().positive(),
+        unitPrice: z.number().nonnegative(),
+        unit: z.string().optional(),
+        sellByWeight: z.boolean().optional(),
+        sellByPieceVariableWeight: z.boolean().optional(),
+        pieceCount: z.number().nullable().optional(),
+        estimatedWeight: z.number().nullable().optional(),
+        actualWeight: z.number().nullable().optional(),
+        storageLocation: z.string().nullable().optional(),
+      })).min(1),
+    }).parse(req.body);
+
+    const actor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    const nextItems = body.items.map((it) => {
+      const effectiveQty = it.actualWeight != null && it.actualWeight > 0
+        ? it.actualWeight
+        : (it.sellByPieceVariableWeight && it.estimatedWeight != null && it.estimatedWeight > 0 ? it.estimatedWeight : it.quantity);
+      return {
+        ...it,
+        subtotal: Math.round(effectiveQty * it.unitPrice * 100) / 100,
+      };
+    });
+    const nextTotal = Math.round(nextItems.reduce((acc, it) => acc + it.subtotal, 0) * 100) / 100;
+    const prevAudit = Array.isArray(existing.auditHistory) ? (existing.auditHistory as Array<Record<string, unknown>>) : [];
+
+    const updated = await prisma.menuOrder.update({
+      where: { id: existing.id },
+      data: {
+        items: nextItems,
+        total: nextTotal,
+        ...(body.notes !== undefined ? { notes: body.notes || null } : {}),
+        auditHistory: [
+          ...prevAudit,
+          {
+            at: new Date().toISOString(),
+            action: 'MODIFIED',
+            actor: actor?.name ?? 'Operador',
+            detail: `Pedido modificado (${nextItems.length} ítem/s · Total $${nextTotal})`,
+          },
+        ] as any,
+      },
+    });
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: updated.id, actorId: userId });
+    res.json({ ...updated, total: Number(updated.total) });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos de pedido inválidos' }); return; }
+    console.error('[Menu order PATCH]', err);
+    res.status(500).json({ error: 'Error al modificar pedido' });
   }
 });
 

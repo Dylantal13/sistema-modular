@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import { useRealtime } from '@/context/RealtimeContext';
 
 interface LoadSheetItem {
   index: number;
@@ -21,6 +23,7 @@ interface LoadSheetItem {
   pieceCount: number | null;
   estimatedWeight: number | null;
   actualWeight: number | null;
+  maxWeightMarginGrams?: number | null;
   storageLocation: string;
   weighingNotes: string | null;
 }
@@ -104,6 +107,8 @@ interface LoadSheetPayload {
 interface Props {
   routeId: string;
   routeName: string;
+  availableRoutes?: Array<{ id: string; name: string }>;
+  onChangeRoute?: (next: { id: string; name: string }) => void;
   storeName: string;
   isAdmin: boolean;
   initialTab?: 'weigh' | 'full' | 'route';
@@ -120,6 +125,8 @@ const esc = (s: string) =>
 export default function RouteLogisticsModal({
   routeId,
   routeName,
+  availableRoutes,
+  onChangeRoute,
   storeName,
   initialTab = 'weigh',
   onClose,
@@ -238,6 +245,25 @@ export default function RouteLogisticsModal({
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtime(['kds:updated', 'menu:updated'], () => {
+    const prevOrders = data?.orders ?? [];
+    api.get<LoadSheetPayload>(`/routes/${routeId}/load-sheet`)
+      .then(({ data: fresh }) => {
+        for (const prevOrd of prevOrders) {
+          const hadDraft = weightDrafts[prevOrd.id] && Object.keys(weightDrafts[prevOrd.id]).length > 0;
+          const stillThere = fresh.orders.find((o) => o.id === prevOrd.id && o.status !== 'CANCELLED');
+          if (hadDraft && !stillThere) {
+            toast.warning(
+              `El administrador canceló el Pedido #${String(prevOrd.orderNumber).padStart(3, '0')} mientras cargabas los pesos.`,
+              { duration: 5500 },
+            );
+          }
+        }
+        setData(fresh);
+      })
+      .catch(() => {});
+  });
 
   const groupedNonWeighable = useMemo(() => {
     const source = data?.nonWeighableSummary ?? (data?.fullSummary ?? []).filter((r) => !r.isWeighable);
@@ -422,34 +448,48 @@ export default function RouteLogisticsModal({
   return (
     <div className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
       <div className="w-full max-w-4xl h-[90dvh] sm:h-[680px] max-h-[92dvh] bg-navy-light border border-gold/25 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-gold/15 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-[10px] font-bold text-gold uppercase">
-                Depósito y Logística
+        {/* Header con selector de Ruta/Zona */}
+        <div className="px-4 sm:px-5 py-3 border-b border-gold/15 flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-[10px] font-bold text-gold uppercase shrink-0">
+                Hojas de Depósito
               </span>
-              <h2 className="text-sm sm:text-base font-bold text-ivory truncate">{routeName}</h2>
+              {availableRoutes && availableRoutes.length > 1 && onChangeRoute ? (
+                <div className="w-44 sm:w-56">
+                  <CustomSelect
+                    value={routeId}
+                    onChange={(nextId) => {
+                      const found = availableRoutes.find((r) => r.id === nextId);
+                      if (found) onChangeRoute(found);
+                    }}
+                    options={availableRoutes.map((r) => ({ value: r.id, label: r.name }))}
+                    buttonClassName="!py-1 !px-2.5 !text-xs !font-bold !rounded-lg !border-ivory/20"
+                  />
+                </div>
+              ) : (
+                <h2 className="text-sm sm:text-base font-bold text-ivory truncate">{routeName}</h2>
+              )}
             </div>
-            <p className="text-[11px] text-ivory/50 mt-0.5">
+            <p className="text-[11px] text-ivory/50 hidden sm:block">
               Hoja de Pesables, Hoja de No Pesables, Hoja de Ruta y etiquetas para bandeja/caja.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10"
+            className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="px-4 sm:px-5 pt-2.5 border-b border-ivory/10 flex flex-wrap gap-1.5 bg-navy/40">
+        {/* Tabs en 1 sola fila pareja (responsive en mobile) */}
+        <div className="px-2 sm:px-5 border-b border-ivory/10 grid grid-cols-3 bg-navy/40">
           {([
-            { id: 'weigh' as const, label: 'Hoja de Pesables', icon: Scale },
-            { id: 'full' as const, label: 'Hoja de No Pesables', icon: Package },
-            { id: 'route' as const, label: 'Hoja de Ruta y Etiquetas', icon: ClipboardList },
+            { id: 'weigh' as const, label: 'Pesables', fullLabel: 'Hoja de Pesables', icon: Scale },
+            { id: 'full' as const, label: 'No Pesables', fullLabel: 'Hoja de No Pesables', icon: Package },
+            { id: 'route' as const, label: 'Hoja de Ruta', fullLabel: 'Hoja de Ruta y Etiquetas', icon: ClipboardList },
           ]).map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -458,14 +498,15 @@ export default function RouteLogisticsModal({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 text-[11px] sm:text-xs font-semibold border-b-2 transition-colors whitespace-nowrap ${
                   active
                     ? 'border-gold text-gold'
                     : 'border-transparent text-ivory/55 hover:text-ivory'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
-                {t.label}
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:hidden truncate">{t.label}</span>
+                <span className="hidden sm:inline truncate">{t.fullLabel}</span>
               </button>
             );
           })}
@@ -504,13 +545,13 @@ export default function RouteLogisticsModal({
                 const weighableItems = order.items.filter((i) => i.isWeighable);
                 if (weighableItems.length === 0) return null;
                 return (
-                  <div key={order.id} className="rounded-xl border border-ivory/15 bg-navy/50 p-3.5 space-y-2.5">
+                  <div key={order.id} className="rounded-xl border border-ivory/15 bg-navy/50 p-3 sm:p-3.5 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="text-xs font-bold text-gold">Pedido #{String(order.orderNumber).padStart(3, '0')}</span>
-                        <span className="text-sm font-bold text-ivory ml-2">{order.customerName || 'Cliente'}</span>
+                      <div className="flex items-center flex-wrap gap-1.5 min-w-0">
+                        <span className="text-xs font-bold text-gold">#{String(order.orderNumber).padStart(3, '0')}</span>
+                        <span className="text-sm font-bold text-ivory truncate">{order.customerName || 'Cliente'}</span>
                         <span
-                          className={`ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                             order.weighingStatus === 'CONFIRMED'
                               ? 'bg-emerald-500/20 text-emerald-300'
                               : order.weighingStatus === 'WEIGHED'
@@ -525,41 +566,32 @@ export default function RouteLogisticsModal({
                               : 'Falta pesar'}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handlePrintSingleBoxLabel(order)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold"
-                          title="Imprimir etiqueta de bandeja/caja (Cliente + Ruta + Ticket)"
-                        >
-                          <Tag className="w-3.5 h-3.5" /> Etiqueta / Ticket
-                        </button>
-                        <button
-                          type="button"
-                          disabled={savingOrderId === order.id}
-                          onClick={() => handleSaveWeights(order)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
-                        >
-                          {savingOrderId === order.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                          Guardar pesos
-                        </button>
-                      </div>
                     </div>
+
                     <div className="space-y-2">
                       {weighableItems.map((it) => {
                         const draftVal = weightDrafts[order.id]?.[it.index] ?? '';
                         const parsed = parseFloat(draftVal.replace(',', '.'));
                         const liveSub = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * it.unitPrice) : it.subtotal;
+                        const maxMarginKg = it.maxWeightMarginGrams && it.maxWeightMarginGrams > 0 ? it.maxWeightMarginGrams / 1000 : null;
+                        const estRef = it.estimatedWeight ?? it.quantity;
+                        const exceedsCap = Boolean(maxMarginKg && Number.isFinite(parsed) && parsed > estRef + maxMarginKg);
                         return (
-                          <div key={it.index} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-navy-light/60 border border-ivory/10 rounded-lg px-3 py-2">
-                            <div className="sm:col-span-5 min-w-0">
-                              <p className="text-xs font-semibold text-ivory truncate">{it.name}</p>
-                              <p className="text-[10px] text-ivory/45">
-                                {it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pieza/s · ` : ''}
-                                Est.: {it.estimatedWeight ?? it.quantity} {it.unit} · Sector: {it.storageLocation}
-                              </p>
+                          <div key={it.index} className="rounded-lg bg-navy-light/60 border border-ivory/10 p-2.5 space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-semibold text-ivory truncate">{it.name}</p>
+                                <p className="text-[10px] text-ivory/50">
+                                  {it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pieza/s · ` : ''}
+                                  Solic.: {estRef} {it.unit} · {it.storageLocation}
+                                </p>
+                              </div>
+                              <div className="text-right shrink-0 tabular-nums">
+                                <p className="text-xs font-extrabold text-gold">{fmtARS(liveSub)}</p>
+                                <p className="text-[10px] text-ivory/45">{fmtARS(it.unitPrice)}/{it.unit}</p>
+                              </div>
                             </div>
-                            <div className="sm:col-span-4 flex items-center gap-1.5">
+                            <div className="flex items-center gap-2">
                               <input
                                 type="number"
                                 inputMode="decimal"
@@ -572,18 +604,40 @@ export default function RouteLogisticsModal({
                                     [order.id]: { ...(prev[order.id] ?? {}), [it.index]: e.target.value },
                                   }))
                                 }
-                                placeholder="Peso real"
-                                className="w-full bg-navy border border-gold/30 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none"
+                                placeholder="Peso real de balanza"
+                                className="flex-1 min-w-0 bg-navy border border-gold/30 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none"
                               />
-                              <span className="text-xs text-ivory/60 font-semibold">{it.unit}</span>
+                              <span className="text-xs text-ivory/65 font-bold shrink-0">{it.unit}</span>
                             </div>
-                            <div className="sm:col-span-3 text-right">
-                              <p className="text-xs font-bold text-gold tabular-nums">{fmtARS(liveSub)}</p>
-                              <p className="text-[10px] text-ivory/40 tabular-nums">{fmtARS(it.unitPrice)}/{it.unit}</p>
-                            </div>
+                            {exceedsCap && (
+                              <p className="text-[10px] text-amber-300 flex items-center gap-1">
+                                <AlertTriangle className="w-3 h-3 shrink-0" />
+                                Supera la cota superior (+{it.maxWeightMarginGrams}g). Se cobrará el peso real ingresado.
+                              </p>
+                            )}
                           </div>
                         );
                       })}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handlePrintSingleBoxLabel(order)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold"
+                        title="Imprimir etiqueta de bandeja/caja (Cliente + Ruta + Ticket)"
+                      >
+                        <Tag className="w-3.5 h-3.5 shrink-0" /> Etiqueta
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingOrderId === order.id}
+                        onClick={() => handleSaveWeights(order)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                      >
+                        {savingOrderId === order.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5 shrink-0" />}
+                        Guardar pesos
+                      </button>
                     </div>
                   </div>
                 );

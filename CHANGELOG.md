@@ -45,6 +45,22 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(pedidos-responsive-tickets-sync-edit-and-sheets-ux)` (19:08) — Pedidos responsive, Tickets sincronizados por estado, edición/cancelación en vivo, Hojas de Depósito con selector de ruta y unidad `Piezas / Kg`
+- **Pedidos 100% responsive y acciones ordenadas (`pedidos/page.tsx`):**
+  - Header limpio con **`Hojas de Depósito`** + **`Acciones ▾`** + **`↻`**, ocultando controles de Envío si envío a domicilio está desactivado.
+  - Filtro temporal unificado con Compras (**`Desde` / `Hasta`** con `CustomDatePicker`), buscador con `MarqueeInput` y tabs de estado sin barra de scroll gris.
+  - Tarjetas de pedido con acción principal + menú **`Acciones ▾`** (en portal) sin botones colgados en mobile.
+- **Tickets sincronizados con Configuración → Tickets y estado del pedido (`pedidos/page.tsx`):**
+  - Reimpresión libre cuantas veces sea necesario con aviso cuando el PDF ya está guardado en la carpeta.
+  - El ticket siempre incluye el **último estado real** y los **pesos/totales finales actualizados**; el PDF guardado en carpeta se actualiza automáticamente al cambiar el estado o modificar el pedido, y se **elimina** automáticamente al cancelar.
+- **Modificar pedido con confirmación + alerta en vivo de cancelación (`menu.routes.ts`, `pedidos/page.tsx`, `RouteLogisticsModal.tsx`):**
+  - Nuevo endpoint **`PATCH /api/menu/orders/:id`** y modal **Modificar Pedido** con confirmación.
+  - Si el administrador cancela un pedido mientras un empleado lo está editando o cargando pesos en **Hoja de Pesables**, se cierra automáticamente y aparece una alerta temporal avisando la cancelación.
+- **Hojas de Depósito responsive + selector de Ruta/Zona + unidad `Piezas / Kg` (`RouteLogisticsModal.tsx`, `ClientQuickOrderModal.tsx`, `clients.routes.ts`, `routes.routes.ts`, `rutas/page.tsx`):**
+  - Selector `CustomSelect` de **Ruta / Zona** directamente en la cabecera de **Hojas de Depósito**, tabs en 1 fila pareja (`Pesables` · `No Pesables` · `Hoja de Ruta`) y tarjetas mobile ordenadas con aviso si el peso real supera `maxWeightMarginGrams` (cobrando el peso real ingresado).
+  - Selector **`Piezas / Kg`** en Nuevo Pedido para productos `Pieza pesable (/kg)`.
+- **Archivos:** `CHANGELOG.md`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/clients.routes.ts`, `apps/api/src/routes/routes.routes.ts`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/components/clients/ClientQuickOrderModal.tsx`.
+
 ### `style(iva-digital-centered-compact-controls)` (18:36) — Controles compactos y centrados en IVA Digital sin alterar el tamaño del modal
 - **Contabilidad → IVA Digital (`IvaDigitalExportModal.tsx`):**
   - Mantenido intacto el tamaño fijo del modal padre (`Contabilidad`) para evitar saltos entre pestañas, centrando el contenido en una columna equilibrada (`max-w-lg mx-auto`) con el switcher **IVA Ventas / IVA Compras** y los botones de exportación (`.txt`, Excel, Email/App) ajustados al contenido y centrados.

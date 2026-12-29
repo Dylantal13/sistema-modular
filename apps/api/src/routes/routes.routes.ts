@@ -953,6 +953,7 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
             sellByWeight: true,
             sellByPieceVariableWeight: true,
             estimatedPieceWeight: true,
+            maxWeightMarginGrams: true,
             storageLocation: true,
           },
         })
@@ -1072,6 +1073,7 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
           pieceCount: it.pieceCount != null ? Number(it.pieceCount) : (isPieceVar ? Math.round(qty) : null),
           estimatedWeight: estWeight,
           actualWeight: actWeight,
+          maxWeightMarginGrams: prod?.maxWeightMarginGrams ?? null,
           storageLocation: loc,
           weighingNotes: typeof it.weighingNotes === 'string' ? it.weighingNotes : null,
         };

@@ -1,17 +1,20 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   ChefHat, RefreshCw, CheckCircle2, Bell, DollarSign, XCircle, Loader2,
   Maximize2, Minimize2, Clock, UtensilsCrossed, ShoppingCart, Printer, FileDown, AlertTriangle, X, Package,
-  Search, Truck, Store, ExternalLink, MapPin, MessageCircle, Building2, Scale,
+  Search, Truck, Store, ExternalLink, MapPin, MessageCircle, Building2, Scale, ChevronDown, Pencil, Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
+import { MarqueeInput } from '@/components/ui/MarqueeText';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import { getOrderMonitorIcon, getOrderMonitorLabel } from '@/components/ui/OrderMonitorIcon';
@@ -130,9 +133,28 @@ export default function MonitorPedidosPage() {
   const pathname = usePathname();
   const { subscription, tenant, user } = useAuth();
   const isGastro = tenant?.businessProfile === 'GASTRONOMY';
+  const deliveryEnabled = Array.isArray(tenant?.deliveryModes) && tenant!.deliveryModes.includes('DELIVERY');
   const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon, tenant?.businessProfile);
   const monitorTitle = getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile);
   const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const [orderActionMenu, setOrderActionMenu] = useState<{ order: MenuOrder; top: number; left: number } | null>(null);
+  const [editingOrder, setEditingOrder] = useState<MenuOrder | null>(null);
+  const [editItemsDraft, setEditItemsDraft] = useState<Array<{
+    productId?: string | null;
+    name: string;
+    quantity: string;
+    unitPrice: number;
+    unit?: string;
+    sellByWeight?: boolean;
+    sellByPieceVariableWeight?: boolean;
+    pieceCount?: number | null;
+    estimatedWeight?: number | null;
+    actualWeight?: number | null;
+    storageLocation?: string | null;
+  }>>([]);
+  const [editNotesDraft, setEditNotesDraft] = useState('');
+  const [savingOrderEdit, setSavingOrderEdit] = useState(false);
   const [orders, setOrders] = useState<MenuOrder[]>([]);
   const [menuItems, setMenuItems] = useState<QuickMenuItem[]>([]);
   const [showStockBar, setShowStockBar] = useState(false);
@@ -221,12 +243,39 @@ export default function MonitorPedidosPage() {
       return b.orderNumber - a.orderNumber;
     });
 
-  const [datePreset, setDatePreset] = useState<'ALL' | 'TODAY' | '7D' | '30D' | 'CUSTOM'>('ALL');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [routeFilter, setRouteFilter] = useState('');
   const [availableRoutes, setAvailableRoutes] = useState<Array<{ id: string; name: string }>>([]);
   const [logisticsRoute, setLogisticsRoute] = useState<{ id: string; name: string } | null>(null);
+  const editingOrderRef = useRef<MenuOrder | null>(null);
+  editingOrderRef.current = editingOrder;
+
+  const openOrderActionMenu = (order: MenuOrder, e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (orderActionMenu?.order.id === order.id) {
+      setOrderActionMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 224;
+    const menuHeight = 250;
+    const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
+    const top = Math.max(12, Math.min(rect.bottom + 6, window.innerHeight - menuHeight - 12));
+    setOrderActionMenu({ order, top, left });
+  };
+
+  useEffect(() => {
+    if (!orderActionMenu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOrderActionMenu(null); };
+    const onResize = () => setOrderActionMenu(null);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [orderActionMenu]);
 
   useEffect(() => {
     if (!subscription?.hasRoutes) return;
@@ -244,38 +293,36 @@ export default function MonitorPedidosPage() {
     try {
       const params = new URLSearchParams();
       if (routeFilter) params.set('routeId', routeFilter);
-      const todayIso = new Date().toLocaleDateString('en-CA');
-      if (datePreset === 'TODAY') {
-        params.set('from', todayIso);
-        params.set('to', todayIso);
-      } else if (datePreset === '7D') {
-        const d = new Date();
-        d.setDate(d.getDate() - 6);
-        params.set('from', d.toLocaleDateString('en-CA'));
-        params.set('to', todayIso);
-      } else if (datePreset === '30D') {
-        const d = new Date();
-        d.setDate(d.getDate() - 29);
-        params.set('from', d.toLocaleDateString('en-CA'));
-        params.set('to', todayIso);
-      } else if (datePreset === 'CUSTOM') {
-        if (dateFrom) params.set('from', dateFrom);
-        if (dateTo) params.set('to', dateTo);
-      }
+      if (dateFrom) params.set('from', dateFrom);
+      if (dateTo) params.set('to', dateTo);
       const qs = params.toString();
       const [ordRes, menuRes] = await Promise.all([
         api.get<MenuOrder[]>(`/menu/orders${qs ? `?${qs}` : ''}`, { headers: { 'x-skip-cache': '1' } }),
         api.get<{ items: QuickMenuItem[] }>('/menu/items').catch(() => ({ data: { items: [] } })),
       ]);
       const rawOrders = Array.isArray(ordRes.data) ? ordRes.data : [];
-      setOrders(sortOrdersDesc(rawOrders));
+      const sorted = sortOrdersDesc(rawOrders);
+      setOrders(sorted);
       setMenuItems(Array.isArray(menuRes.data?.items) ? menuRes.data.items : []);
+
+      // Si un operario estaba editando un pedido que acaba de ser cancelado por el administrador, cerrar y avisar
+      const currentlyEditing = editingOrderRef.current;
+      if (currentlyEditing) {
+        const fresh = sorted.find((o) => o.id === currentlyEditing.id);
+        if (!fresh || fresh.status === 'CANCELLED') {
+          setEditingOrder(null);
+          toast.warning(
+            `El administrador canceló el Pedido #${String(currentlyEditing.orderNumber).padStart(3, '0')} mientras lo editabas.`,
+            { duration: 5500 },
+          );
+        }
+      }
     } catch {
       if (!silent) toast.error('Error al cargar los pedidos');
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [datePreset, dateFrom, dateTo, routeFilter]);
+  }, [dateFrom, dateTo, routeFilter]);
 
   const toggleQuickAvailable = async (item: QuickMenuItem) => {
     const next = !item.isAvailable;
@@ -322,12 +369,101 @@ export default function MonitorPedidosPage() {
     }
   };
 
+  const ORDER_STATUS_LABEL: Record<MenuOrder['status'], string> = {
+    PENDING: 'Nuevo',
+    PREPARING: 'Armando',
+    READY: 'Listo / En camino',
+    DELIVERED: 'Entregado',
+    CANCELLED: 'Cancelado',
+  };
+
+  const syncSavedOrderPdfInFolder = async (updatedOrder: MenuOrder) => {
+    const cfg = resolveTicketSettings(tenant);
+    if (!isOrderPdfSaved(updatedOrder) && !cfg.autoSavePdf) return;
+    await deleteTicketPdfFromFolder({
+      pdfFileName: updatedOrder.ticketPdfFileName ?? getLocalTicketTrack(updatedOrder.id).pdfFileName,
+      orderNumber: updatedOrder.orderNumber,
+      ticketNumber: `PED-${String(updatedOrder.orderNumber).padStart(3, '0')}`,
+      createdAt: updatedOrder.createdAt,
+    }).catch(() => {});
+    const res = await saveTicketPdfToFolder(buildOrderTicket(updatedOrder), cfg, { allowDuplicate: true }).catch(() => null);
+    if (res?.ok && res.mode === 'folder') {
+      api.patch(`/menu/orders/${updatedOrder.id}/ticket-meta`, { pdfSaved: true, pdfFileName: res.relativePath }).catch(() => {});
+    }
+  };
+
   const updateStatus = async (id: string, status: MenuOrder['status']) => {
     try {
-      await api.patch(`/menu/orders/${id}/status`, { status });
+      const { data: updated } = await api.patch<MenuOrder>(`/menu/orders/${id}/status`, { status });
+      const target = orders.find((o) => o.id === id);
+      if (target && status !== 'CANCELLED') {
+        await syncSavedOrderPdfInFolder({ ...target, ...(updated || {}), status });
+      }
       await loadOrders(true);
     } catch {
       toast.error('No se pudo actualizar el estado del pedido');
+    }
+  };
+
+  const openEditOrderModal = (order: MenuOrder) => {
+    setEditingOrder(order);
+    setEditNotesDraft(order.notes ?? '');
+    setEditItemsDraft(
+      order.items.map((it: any) => ({
+        productId: it.productId ?? null,
+        name: it.name,
+        quantity: String(it.quantity),
+        unitPrice: Number(it.unitPrice),
+        unit: it.unit,
+        sellByWeight: Boolean(it.sellByWeight),
+        sellByPieceVariableWeight: Boolean(it.sellByPieceVariableWeight),
+        pieceCount: it.pieceCount ?? null,
+        estimatedWeight: it.estimatedWeight ?? null,
+        actualWeight: it.actualWeight ?? null,
+        storageLocation: it.storageLocation ?? null,
+      })),
+    );
+  };
+
+  const handleSaveOrderEdit = async () => {
+    if (!editingOrder) return;
+    const cleanItems = editItemsDraft
+      .map((it) => ({
+        ...it,
+        quantity: parseFloat(it.quantity.replace(',', '.')),
+      }))
+      .filter((it) => Number.isFinite(it.quantity) && it.quantity > 0);
+    if (cleanItems.length === 0) {
+      toast.warning('El pedido debe tener al menos un producto con cantidad mayor a 0');
+      return;
+    }
+    const ok = await confirmDialog({
+      title: `Modificar Pedido #${String(editingOrder.orderNumber).padStart(3, '0')}`,
+      message: '¿Confirmás guardar las modificaciones en este pedido? Todos los operarios verán el cambio al instante.',
+      confirmLabel: 'Confirmar modificación',
+    });
+    if (!ok) return;
+    setSavingOrderEdit(true);
+    try {
+      const { data: updated } = await api.patch<MenuOrder>(`/menu/orders/${editingOrder.id}`, {
+        notes: editNotesDraft.trim() || null,
+        items: cleanItems,
+      });
+      await syncSavedOrderPdfInFolder({ ...editingOrder, ...updated });
+      setEditingOrder(null);
+      toast.success(`Pedido #${String(editingOrder.orderNumber).padStart(3, '0')} modificado`);
+      await loadOrders(true);
+    } catch (err: any) {
+      const msg = err?.response?.data?.error ?? 'No se pudo modificar el pedido';
+      if (err?.response?.status === 409) {
+        setEditingOrder(null);
+        toast.warning('El administrador canceló este pedido mientras lo editabas.', { duration: 5500 });
+        await loadOrders(true);
+      } else {
+        toast.error(msg);
+      }
+    } finally {
+      setSavingOrderEdit(false);
     }
   };
 
@@ -358,13 +494,15 @@ export default function MonitorPedidosPage() {
     ticketNumber: `PED-${String(order.orderNumber).padStart(3, '0')}`,
     orderNumber: order.orderNumber,
     customerName: order.customerName ?? (order.tableNumber ? `Mesa ${order.tableNumber}` : null),
-    dateLabel: new Date(order.createdAt).toLocaleString('es-AR'),
+    dateLabel: new Date(order.createdAt).toLocaleString('es-AR', {
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+    }),
     createdAt: order.createdAt,
-    paymentMethodLabel: opts?.paidLabel ?? (order.saleId ? 'Pagado en POS' : 'Pago pendiente'),
-    items: order.items.map((it) => ({
-      name: it.name,
-      qty: it.quantity,
-      unitPrice: Number(it.unitPrice),
+    paymentMethodLabel: `${ORDER_STATUS_LABEL[order.status]} · ${opts?.paidLabel ?? (order.saleId ? 'Pagado en POS' : 'Pago pendiente')}`,
+    items: order.items.map((it: any) => ({
+      name: it.actualWeight != null ? `${it.name} (${it.actualWeight} ${it.unit || 'kg'})` : it.name,
+      qty: it.actualWeight != null ? 1 : it.quantity,
+      unitPrice: it.actualWeight != null ? Number(it.subtotal) : Number(it.unitPrice),
       subtotal: Number(it.subtotal),
     })),
     total: Number(order.total),
@@ -393,17 +531,24 @@ export default function MonitorPedidosPage() {
 
   const handlePrintOrderClick = (order: MenuOrder) => {
     const count = getOrderPrintCount(order);
-    if (count > 0) {
-      setReprintConfirmOrder(order);
-      return;
+    if (isOrderPdfSaved(order)) {
+      toast.info(`El ticket del Pedido #${String(order.orderNumber).padStart(3, '0')} ya está guardado en la carpeta (estado: ${ORDER_STATUS_LABEL[order.status]})`);
     }
-    executePrintOrder(order, false);
+    executePrintOrder(order, count > 0);
   };
 
   const handleSaveOrderPdf = async (order: MenuOrder) => {
-    if (isOrderPdfSaved(order)) return;
+    const alreadySaved = isOrderPdfSaved(order);
     const cfg = resolveTicketSettings(tenant);
-    const res = await saveTicketPdfToFolder(buildOrderTicket(order), cfg);
+    if (alreadySaved) {
+      await deleteTicketPdfFromFolder({
+        pdfFileName: order.ticketPdfFileName ?? getLocalTicketTrack(order.id).pdfFileName,
+        orderNumber: order.orderNumber,
+        ticketNumber: `PED-${String(order.orderNumber).padStart(3, '0')}`,
+        createdAt: order.createdAt,
+      }).catch(() => {});
+    }
+    const res = await saveTicketPdfToFolder(buildOrderTicket(order), cfg, { allowDuplicate: true });
     if (res.ok) {
       setOrders((prev) =>
         prev.map((o) =>
@@ -415,8 +560,8 @@ export default function MonitorPedidosPage() {
       api
         .patch(`/menu/orders/${order.id}/ticket-meta`, { pdfSaved: true, pdfFileName: res.relativePath })
         .catch(() => {});
-      if (res.skippedDuplicate) {
-        toast.info('El PDF de este pedido ya estaba guardado en la carpeta');
+      if (alreadySaved) {
+        toast.info(`El ticket ya estaba guardado en la carpeta — actualizado con estado "${ORDER_STATUS_LABEL[order.status]}"`);
       } else {
         toast.success(
           res.mode === 'folder'
@@ -440,32 +585,15 @@ export default function MonitorPedidosPage() {
         cancelReason: reason,
       });
 
-      const cfg = resolveTicketSettings(tenant);
-      // 1. Eliminar PDF original si existía en la carpeta
+      // Eliminar PDF de la carpeta si existía para no dejar pedidos cancelados
       await deleteTicketPdfFromFolder({
         pdfFileName: order.ticketPdfFileName ?? getLocalTicketTrack(order.id).pdfFileName,
         orderNumber: order.orderNumber,
         ticketNumber: `PED-${String(order.orderNumber).padStart(3, '0')}`,
         createdAt: order.createdAt,
-      });
+      }).catch(() => {});
 
-      // 2. Construir ticket de CANCELADO conservando el resumen y quién lo hizo
-      const cancelledTicket = buildOrderTicket(order, {
-        isCancelled: true,
-        cancelledByName: user?.name ?? 'Operador',
-        cancelReason: reason,
-      });
-
-      // 3. Guardar automáticamente en silencio el nuevo PDF cancelado (cancelado-pedido-XXX.pdf) sin abrir cuadro de impresión
-      const pdfRes = await saveTicketPdfToFolder(cancelledTicket, cfg, { allowDuplicate: true }).catch(() => null);
-
-      if (pdfRes?.ok && pdfRes.mode === 'folder') {
-        toast.success(`Pedido #${order.orderNumber} cancelado · PDF guardado en /${cfg.folderName}/${pdfRes.relativePath}`);
-      } else if (pdfRes?.ok) {
-        toast.success(`Pedido #${order.orderNumber} cancelado · PDF descargado (${pdfRes.fileName})`);
-      } else {
-        toast.success(`Pedido #${order.orderNumber} cancelado`);
-      }
+      toast.success(`Pedido #${order.orderNumber} cancelado y quitado de la carpeta de tickets`);
       setCancelConfirmOrder(null);
       setCancelReason('');
       await loadOrders(true);
@@ -776,77 +904,87 @@ export default function MonitorPedidosPage() {
            VISTA DEDICADA: ADMINISTRACIÓN DE PEDIDOS DE TIENDA (COMERCIO / SERVICIOS)
            ════════════════════════════════════════════════════════════════════ */
         <div className="space-y-4">
-          {/* Header */}
+          {/* Header responsive */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-bold text-ivory flex items-center gap-2">
                 <Package className="w-5 h-5 text-gold" />
-                Pedidos de Tienda
+                Pedidos
               </h2>
               <p className="text-xs text-ivory/55 mt-0.5">
-                Administrá pedidos online, envíos a domicilio y retiros en local desde un solo lugar.
+                {deliveryEnabled
+                  ? 'Administrá pedidos online, envíos y retiros en local desde un solo lugar.'
+                  : 'Administrá pedidos, preparación y hojas de depósito desde un solo lugar.'}
               </p>
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
               {availableRoutes.length > 0 && (
-                availableRoutes.length === 1 || routeFilter ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = availableRoutes.find((r) => r.id === routeFilter) ?? availableRoutes[0];
+                    if (target) setLogisticsRoute(target);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors"
+                >
+                  <Scale className="w-3.5 h-3.5" /> Hojas de Depósito
+                </button>
+              )}
+
+              {(tenant?.slug || deliveryEnabled || posEnabled) && (
+                <div className="relative">
                   <button
                     type="button"
-                    onClick={() => {
-                      const target = availableRoutes.find((r) => r.id === routeFilter) ?? availableRoutes[0];
-                      if (target) setLogisticsRoute(target);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors"
+                    onClick={() => setHeaderMenuOpen((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory transition-colors"
                   >
-                    <Scale className="w-3.5 h-3.5" /> Hojas de Depósito
+                    <span>Acciones</span>
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${headerMenuOpen ? 'rotate-180' : ''}`} />
                   </button>
-                ) : (
-                  <div className="w-48">
-                    <CustomSelect
-                      value=""
-                      placeholder="Hojas de Depósito..."
-                      onChange={(rid) => {
-                        const target = availableRoutes.find((r) => r.id === rid);
-                        if (target) setLogisticsRoute(target);
-                      }}
-                      options={availableRoutes.map((r) => ({ value: r.id, label: `Hojas: ${r.name}` }))}
-                      buttonClassName="!py-2 !px-3 !text-xs !font-bold !rounded-xl !border-amber-500/40 !bg-amber-500/15 !text-amber-300"
-                    />
-                  </div>
-                )
+                  {headerMenuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-30" onClick={() => setHeaderMenuOpen(false)} />
+                      <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
+                        {tenant?.slug && (
+                          <a
+                            href={`/tienda/${tenant.slug}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => setHeaderMenuOpen(false)}
+                            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold text-gold hover:bg-white/10"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" /> Abrir Tienda
+                          </a>
+                        )}
+                        {deliveryEnabled && (
+                          <Link
+                            href="/ecommerce"
+                            onClick={() => setHeaderMenuOpen(false)}
+                            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-ivory hover:bg-white/10"
+                          >
+                            <Truck className="w-3.5 h-3.5 text-gold shrink-0" /> Configurar Envíos
+                          </Link>
+                        )}
+                        {posEnabled && (
+                          <Link
+                            href="/pos"
+                            onClick={() => setHeaderMenuOpen(false)}
+                            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-ivory hover:bg-white/10"
+                          >
+                            <ShoppingCart className="w-3.5 h-3.5 text-gold shrink-0" /> Ir al POS
+                          </Link>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
               )}
-              {tenant?.slug && (
-                <a
-                  href={`/tienda/${tenant.slug}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors"
-                >
-                  Abrir Tienda <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
-              <Link
-                href="/ecommerce"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory transition-colors"
-              >
-                <Truck className="w-3.5 h-3.5 text-gold" /> Envíos
-              </Link>
-              {posEnabled && (() => {
-                const PosIcon = MODULE_ICONS.hasPOS;
-                return (
-                  <Link
-                    href="/pos"
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${ACTION_BTN.pos}`}
-                  >
-                    <PosIcon className="w-3.5 h-3.5" /> Ir al POS
-                  </Link>
-                );
-              })()}
+
               <button
                 type="button"
                 onClick={() => loadOrders()}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 hover:text-gold transition-colors"
+                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 hover:text-gold transition-colors shrink-0"
                 title="Actualizar pedidos"
               >
                 <RefreshCw className="w-4 h-4" />
@@ -854,15 +992,15 @@ export default function MonitorPedidosPage() {
             </div>
           </div>
 
-          {/* Barra unificada: Tabs de estado + Buscador + Filtro Envío/Retiro */}
+          {/* Barra unificada: Tabs de estado + Buscador + Filtros Desde/Hasta + Ruta */}
           <div className="rounded-2xl bg-navy-light border border-ivory/10 p-3 space-y-2.5">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {(
                 [
                   { id: 'ACTIVE',    label: 'Activos',           count: activeStoreOrdersCount },
                   { id: 'PENDING',   label: 'Nuevos',            count: pendingOrders.length },
                   { id: 'PREPARING', label: 'Armando',           count: preparingOrders.length },
-                  { id: 'READY',     label: 'Listos / En camino', count: readyOrders.length },
+                  { id: 'READY',     label: 'Listos',            count: readyOrders.length },
                   { id: 'DELIVERED', label: 'Entregados',        count: deliveredOrders.length },
                   { id: 'CANCELLED', label: 'Cancelados',        count: cancelledOrders.length },
                   { id: 'ALL',       label: 'Todos',             count: orders.length },
@@ -894,69 +1032,60 @@ export default function MonitorPedidosPage() {
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 text-ivory/40 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={storeSearch}
-                  onChange={(e) => setStoreSearch(e.target.value)}
-                  placeholder="Buscar por #pedido, cliente, WhatsApp, dirección o producto..."
-                  className="w-full pl-8 pr-3 py-2 bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl text-xs text-ivory placeholder:text-ivory/35 outline-none"
-                />
-              </div>
-              <div className="inline-flex items-center gap-1 bg-navy border border-ivory/15 rounded-xl p-1 flex-shrink-0">
-                {(
-                  [
-                    { id: 'ALL',      label: 'Todos' },
-                    { id: 'DELIVERY', label: 'Envío' },
-                    { id: 'TAKEAWAY', label: 'Retiro' },
-                  ] as const
-                ).map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setStoreModeFilter(m.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
-                      storeModeFilter === m.id
-                        ? 'bg-gold text-navy'
-                        : 'text-ivory/60 hover:text-ivory'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Filtros temporales + Filtro por Zona / Ruta */}
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <div className="inline-flex items-center gap-1 bg-navy border border-ivory/15 rounded-xl p-1">
-                {([
-                  { id: 'ALL' as const, label: 'Todo' },
-                  { id: 'TODAY' as const, label: 'Hoy' },
-                  { id: '7D' as const, label: '7 días' },
-                  { id: '30D' as const, label: '30 días' },
-                  { id: 'CUSTOM' as const, label: 'Rango' },
-                ]).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setDatePreset(p.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
-                      datePreset === p.id ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-              {datePreset === 'CUSTOM' && (
-                <div className="flex items-center gap-1.5">
-                  <CustomDatePicker value={dateFrom} onChange={setDateFrom} className="w-36" buttonClassName="!py-1.5 !px-2.5" />
-                  <span className="text-xs text-ivory/40">a</span>
-                  <CustomDatePicker value={dateTo} onChange={setDateTo} className="w-36" buttonClassName="!py-1.5 !px-2.5" />
+              <MarqueeInput
+                wrapperClassName="flex-1 min-w-0"
+                leftIcon={<Search className="w-3.5 h-3.5 text-ivory/40" />}
+                value={storeSearch}
+                onChange={(e) => setStoreSearch(e.target.value)}
+                placeholder="Buscar por #pedido, cliente, WhatsApp, dirección o producto..."
+                className="py-2 bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl text-xs text-ivory outline-none"
+              />
+              {deliveryEnabled && (
+                <div className="inline-flex items-center gap-1 bg-navy border border-ivory/15 rounded-xl p-1 shrink-0 self-start sm:self-auto">
+                  {(
+                    [
+                      { id: 'ALL',      label: 'Todos' },
+                      { id: 'DELIVERY', label: 'Envío' },
+                      { id: 'TAKEAWAY', label: 'Retiro' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setStoreModeFilter(m.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                        storeModeFilter === m.id
+                          ? 'bg-gold text-navy'
+                          : 'text-ivory/60 hover:text-ivory'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
                 </div>
               )}
+            </div>
+
+            {/* Filtros temporales (Desde / Hasta como en Compras) + Filtro por Zona / Ruta */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex-1 min-w-[130px] sm:flex-none sm:w-36">
+                <CustomDatePicker
+                  value={dateFrom}
+                  onChange={setDateFrom}
+                  allowClear
+                  placeholder="Desde"
+                  buttonClassName="!py-1.5 !px-2.5 !rounded-xl !bg-navy"
+                />
+              </div>
+              <div className="flex-1 min-w-[130px] sm:flex-none sm:w-36">
+                <CustomDatePicker
+                  value={dateTo}
+                  onChange={setDateTo}
+                  allowClear
+                  placeholder="Hasta"
+                  buttonClassName="!py-1.5 !px-2.5 !rounded-xl !bg-navy"
+                />
+              </div>
               {subscription?.hasRoutes && availableRoutes.length > 0 && (
                 <div className="min-w-[190px]">
                   <CustomSelect
@@ -1180,110 +1309,66 @@ export default function MonitorPedidosPage() {
                         )}
                       </div>
 
-                      {/* Derecha: Total + Acciones rápidas */}
-                      <div className="flex flex-row lg:flex-col items-center lg:items-end justify-between gap-2.5 pt-2.5 lg:pt-0 border-t lg:border-t-0 border-ivory/10 lg:min-w-[210px] flex-shrink-0">
-                        <div className="text-left lg:text-right">
-                          <p className="text-[10px] uppercase tracking-wider text-ivory/45 font-semibold">Total</p>
-                          <p className="text-lg font-extrabold text-gold tabular-nums leading-tight">
-                            {fmtARS(order.total)}
-                          </p>
-                        </div>
+                      {/* Derecha: Total + Acción principal + Menú Acciones (sin botones huérfanos en mobile) */}
+                      <div className="flex flex-col gap-2.5 pt-2.5 lg:pt-0 border-t lg:border-t-0 border-ivory/10 lg:min-w-[220px] flex-shrink-0">
+                        <div className="flex items-center justify-between lg:justify-end gap-3">
+                          <div className="text-left lg:text-right">
+                            <p className="text-[10px] uppercase tracking-wider text-ivory/45 font-semibold">Total</p>
+                            <p className="text-lg font-extrabold text-gold tabular-nums leading-tight">
+                              {fmtARS(order.total)}
+                            </p>
+                          </div>
 
-                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                          {order.status === 'PENDING' && (
-                            <button
-                              type="button"
-                              onClick={() => updateStatus(order.id, 'PREPARING')}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 text-xs font-bold transition-colors"
-                            >
-                              <Package className="w-3.5 h-3.5" /> Armar
-                            </button>
-                          )}
-                          {order.status === 'PREPARING' && (
-                            <button
-                              type="button"
-                              onClick={() => updateStatus(order.id, 'READY')}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold transition-colors"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" /> {isDelivery ? 'Despachar' : 'Listo'}
-                            </button>
-                          )}
-                          {order.status === 'READY' && (
-                            posEnabled && !order.saleId ? (
+                          <div className="flex items-center gap-1.5">
+                            {order.status === 'PENDING' && (
                               <button
                                 type="button"
-                                disabled={chargingId === order.id}
-                                onClick={() => convertToSale(order, 'CASH')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors disabled:opacity-50"
+                                onClick={() => updateStatus(order.id, 'PREPARING')}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 text-xs font-bold transition-colors"
                               >
-                                {chargingId === order.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <DollarSign className="w-3.5 h-3.5" />}
-                                Cobrar y Entregar
+                                <Package className="w-3.5 h-3.5" /> Armar
                               </button>
-                            ) : (
+                            )}
+                            {order.status === 'PREPARING' && (
                               <button
                                 type="button"
-                                onClick={() => updateStatus(order.id, 'DELIVERED')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
+                                onClick={() => updateStatus(order.id, 'READY')}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold transition-colors"
                               >
-                                <CheckCircle2 className="w-3.5 h-3.5" /> Entregado
+                                <CheckCircle2 className="w-3.5 h-3.5" /> {isDelivery ? 'Despachar' : 'Listo'}
                               </button>
-                            )
-                          )}
+                            )}
+                            {order.status === 'READY' && (
+                              posEnabled && !order.saleId ? (
+                                <button
+                                  type="button"
+                                  disabled={chargingId === order.id}
+                                  onClick={() => convertToSale(order, 'CASH')}
+                                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors disabled:opacity-50"
+                                >
+                                  {chargingId === order.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <DollarSign className="w-3.5 h-3.5" />}
+                                  Cobrar y Entregar
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => updateStatus(order.id, 'DELIVERED')}
+                                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" /> Entregado
+                                </button>
+                              )
+                            )}
 
-                          {isDelivery && order.status !== 'CANCELLED' && shippingProvider !== 'NONE' && !order.shippingExternalId && (
                             <button
                               type="button"
-                              disabled={dispatchingId === order.id}
-                              onClick={() => handleAutoDispatch(order)}
-                              title={`Crear envío y etiqueta PDF en ${shippingProvider === 'ZIPPIN' ? 'Zippin' : 'Envíopack'}`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-gold text-[11px] font-bold transition-colors disabled:opacity-50"
+                              onClick={(e) => openOrderActionMenu(order, e)}
+                              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-gold transition-colors"
                             >
-                              {dispatchingId === order.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Truck className="w-3.5 h-3.5" />}
-                              Despachar {shippingProvider === 'ZIPPIN' ? 'Zippin' : 'Envíopack'}
+                              <span>Acciones</span>
+                              <ChevronDown className="w-3.5 h-3.5" />
                             </button>
-                          )}
-                          {isDelivery && order.status !== 'CANCELLED' && (
-                            <button
-                              type="button"
-                              onClick={() => openTrackingModal(order)}
-                              title="Cargar correo y N° de seguimiento"
-                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 text-sky-300 text-[11px] font-bold transition-colors"
-                            >
-                              <Truck className="w-3.5 h-3.5" /> {order.trackingNumber ? 'Seguimiento' : 'Cargar guía'}
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => handlePrintOrderClick(order)}
-                            title="Imprimir ticket"
-                            className="p-1.5 rounded-lg bg-white/5 hover:bg-gold/15 border border-ivory/15 text-ivory/75 hover:text-gold transition-colors"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                          </button>
-                          {!isOrderPdfSaved(order) && (
-                            <button
-                              type="button"
-                              onClick={() => handleSaveOrderPdf(order)}
-                              title="Guardar PDF"
-                              className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 hover:text-ivory transition-colors"
-                            >
-                              <FileDown className="w-3.5 h-3.5 text-gold" />
-                            </button>
-                          )}
-                          {order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCancelReason('');
-                                setCancelConfirmOrder(order);
-                              }}
-                              title="Cancelar pedido"
-                              className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 transition-colors"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1723,10 +1808,203 @@ export default function MonitorPedidosPage() {
           </div>
         </div>
       )}
+      {/* Portal menú Acciones por tarjeta de pedido */}
+      {orderActionMenu && typeof document !== 'undefined' && createPortal(
+        <>
+          <div className="fixed inset-0 z-[65]" onClick={() => setOrderActionMenu(null)} />
+          <div
+            style={{ top: orderActionMenu.top, left: orderActionMenu.left }}
+            className="fixed z-[66] w-[224px] rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 space-y-0.5"
+          >
+            <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-ivory/45 truncate">
+              Pedido #{String(orderActionMenu.order.orderNumber).padStart(3, '0')} · {ORDER_STATUS_LABEL[orderActionMenu.order.status]}
+            </div>
+            {orderActionMenu.order.status !== 'CANCELLED' && orderActionMenu.order.status !== 'DELIVERED' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = orderActionMenu.order;
+                  setOrderActionMenu(null);
+                  openEditOrderModal(target);
+                }}
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-ivory hover:bg-white/10 transition-colors"
+              >
+                <Pencil className="w-3.5 h-3.5 text-gold shrink-0" />
+                Modificar pedido
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const target = orderActionMenu.order;
+                setOrderActionMenu(null);
+                handlePrintOrderClick(target);
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-ivory hover:bg-white/10 transition-colors"
+            >
+              <Printer className="w-3.5 h-3.5 text-ivory/75 shrink-0" />
+              Imprimir ticket
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = orderActionMenu.order;
+                setOrderActionMenu(null);
+                handleSaveOrderPdf(target);
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-ivory hover:bg-white/10 transition-colors"
+            >
+              <FileDown className="w-3.5 h-3.5 text-gold shrink-0" />
+              {isOrderPdfSaved(orderActionMenu.order) ? 'Actualizar PDF en carpeta' : 'Guardar PDF en carpeta'}
+            </button>
+            {orderActionMenu.order.orderType === 'DELIVERY' && orderActionMenu.order.status !== 'CANCELLED' && (
+              <>
+                {shippingProvider !== 'NONE' && !orderActionMenu.order.shippingExternalId && (
+                  <button
+                    type="button"
+                    disabled={dispatchingId === orderActionMenu.order.id}
+                    onClick={() => {
+                      const target = orderActionMenu.order;
+                      setOrderActionMenu(null);
+                      handleAutoDispatch(target);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-gold hover:bg-gold/10 transition-colors"
+                  >
+                    <Truck className="w-3.5 h-3.5 shrink-0" />
+                    Despachar {shippingProvider === 'ZIPPIN' ? 'Zippin' : 'Envíopack'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = orderActionMenu.order;
+                    setOrderActionMenu(null);
+                    openTrackingModal(target);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-sky-300 hover:bg-sky-500/15 transition-colors"
+                >
+                  <Truck className="w-3.5 h-3.5 shrink-0" />
+                  {orderActionMenu.order.trackingNumber ? 'Ver seguimiento' : 'Cargar guía'}
+                </button>
+              </>
+            )}
+            {orderActionMenu.order.status !== 'DELIVERED' && orderActionMenu.order.status !== 'CANCELLED' && (
+              <>
+                <div className="my-1 border-t border-ivory/10" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = orderActionMenu.order;
+                    setOrderActionMenu(null);
+                    setCancelReason('');
+                    setCancelConfirmOrder(target);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-red-400 hover:bg-red-500/15 transition-colors"
+                >
+                  <XCircle className="w-3.5 h-3.5 shrink-0" />
+                  Cancelar pedido
+                </button>
+              </>
+            )}
+          </div>
+        </>,
+        document.getElementById('tenant-dashboard-root') ?? document.body,
+      )}
+
+      {/* Modal Modificar Pedido */}
+      {editingOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+          <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={() => !savingOrderEdit && setEditingOrder(null)} />
+          <div className="relative w-full max-w-lg max-h-[90dvh] flex flex-col bg-navy border border-ivory/15 rounded-2xl shadow-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-ivory/10 flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-ivory">
+                  Modificar Pedido #{String(editingOrder.orderNumber).padStart(3, '0')}
+                </h3>
+                <p className="text-[11px] text-ivory/50">{editingOrder.customerName || 'Cliente'}</p>
+              </div>
+              <button
+                type="button"
+                disabled={savingOrderEdit}
+                onClick={() => setEditingOrder(null)}
+                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/5"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <div className="space-y-2">
+                {editItemsDraft.map((it, idx) => (
+                  <div key={`${it.name}-${idx}`} className="flex items-center justify-between gap-2 rounded-xl bg-navy-light border border-ivory/10 px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-ivory truncate">{it.name}</p>
+                      <p className="text-[10px] text-ivory/50 tabular-nums">{fmtARS(it.unitPrice)} c/u</p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={it.quantity}
+                        onChange={(e) =>
+                          setEditItemsDraft((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, quantity: e.target.value } : row)),
+                          )
+                        }
+                        className="w-16 px-2 py-1 rounded-lg bg-navy border border-ivory/15 focus:border-gold text-center text-xs font-bold text-ivory tabular-nums outline-none"
+                      />
+                      <span className="text-[11px] text-ivory/55">{it.sellByPieceVariableWeight ? 'pz' : (it.unit || 'u')}</span>
+                      <button
+                        type="button"
+                        onClick={() => setEditItemsDraft((prev) => prev.filter((_, i) => i !== idx))}
+                        className="p-1.5 text-ivory/40 hover:text-red-400 rounded-lg"
+                        title="Quitar ítem"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-ivory/60 mb-1">Observaciones</label>
+                <input
+                  value={editNotesDraft}
+                  onChange={(e) => setEditNotesDraft(e.target.value)}
+                  placeholder="Observaciones del pedido..."
+                  className="w-full bg-navy-light border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                />
+              </div>
+            </div>
+            <div className="px-5 py-3 border-t border-ivory/10 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={savingOrderEdit}
+                onClick={() => setEditingOrder(null)}
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={savingOrderEdit || editItemsDraft.length === 0}
+                onClick={handleSaveOrderEdit}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-50"
+              >
+                {savingOrderEdit && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Guardar cambios
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {logisticsRoute && (
         <RouteLogisticsModal
           routeId={logisticsRoute.id}
           routeName={logisticsRoute.name}
+          availableRoutes={availableRoutes}
+          onChangeRoute={(next) => setLogisticsRoute(next)}
           storeName={tenant?.name ?? 'Comercio'}
           isAdmin={user?.role === 'ADMIN'}
           initialTab="weigh"

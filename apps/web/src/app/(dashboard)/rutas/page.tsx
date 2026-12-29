@@ -2845,6 +2845,11 @@ export default function RutasPage() {
         <RouteLogisticsModal
           routeId={selectedRoute.id}
           routeName={selectedRoute.name}
+          availableRoutes={routes.map((r) => ({ id: r.id, name: r.name }))}
+          onChangeRoute={(next) => {
+            const target = routes.find((r) => r.id === next.id);
+            if (target) setSelectedId(target.id);
+          }}
           storeName={tenant?.name ?? 'Comercio'}
           isAdmin={user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN'}
           onClose={() => setLogisticsModalOpen(false)}

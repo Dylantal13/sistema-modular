@@ -37,6 +37,7 @@ interface CartRow {
   product: LiteProduct;
   quantity: number;
   unitPrice: number;
+  orderUnit?: 'pz' | 'kg';
 }
 
 interface Props {
@@ -164,6 +165,12 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
     setHighlightedIdx(0);
   }, [search, activeCategory]);
 
+  const setProductOrderUnit = (productId: string, nextUnit: 'pz' | 'kg') => {
+    setCart((prev) =>
+      prev.map((r) => (r.product.id === productId ? { ...r, orderUnit: nextUnit } : r)),
+    );
+  };
+
   const setProductQuantity = (p: LiteProduct, nextQty: number) => {
     const unitPrice = resolvePrice(p, priceListId);
     const cleanQty = Number.isFinite(nextQty) ? Math.max(0, Math.round(nextQty * 1000) / 1000) : 0;
@@ -175,7 +182,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
         next[idx] = { ...next[idx], quantity: cleanQty, unitPrice };
         return next;
       }
-      return [...prev, { product: p, quantity: cleanQty, unitPrice }];
+      return [...prev, { product: p, quantity: cleanQty, unitPrice, orderUnit: p.sellByPieceVariableWeight ? 'pz' : undefined }];
     });
   };
 
@@ -256,6 +263,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
           productId: r.product.id,
           quantity: r.quantity,
           unitPrice: r.unitPrice,
+          ...(r.orderUnit ? { orderUnit: r.orderUnit } : {}),
         })),
       });
       const num = String(data.order?.orderNumber ?? '').padStart(3, '0');
@@ -407,10 +415,12 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
                   filteredProducts.map((p, idx) => {
                     const pr = resolvePrice(p, priceListId);
                     const isHighlighted = idx === highlightedIdx;
-                    const inCartQty = cart.find((c) => c.product.id === p.id)?.quantity ?? 0;
+                    const cartItem = cart.find((c) => c.product.id === p.id);
+                    const inCartQty = cartItem?.quantity ?? 0;
+                    const activeOrderUnit: 'pz' | 'kg' = cartItem?.orderUnit ?? 'pz';
                     const supName = p.defaultSupplierId ? supplierNameById.get(p.defaultSupplierId) : null;
-                    const unitLbl = p.sellByPieceVariableWeight ? 'pz' : (p.unit || 'u');
-                    const isFractional = !p.sellByPieceVariableWeight && p.sellByWeight && unitLbl !== 'u' && unitLbl !== 'pz';
+                    const unitLbl = p.sellByPieceVariableWeight ? activeOrderUnit : (p.unit || 'u');
+                    const isFractional = (p.sellByPieceVariableWeight && activeOrderUnit === 'kg') || (!p.sellByPieceVariableWeight && p.sellByWeight && unitLbl !== 'u' && unitLbl !== 'pz');
                     return (
                       <div
                         key={p.id}
@@ -479,12 +489,35 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
 
                         {inCartQty > 0 && (
                           <div
-                            className="flex items-center justify-between gap-2 pt-1.5 border-t border-ivory/10"
+                            className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-ivory/10"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <span className="text-[10px] font-semibold text-ivory/60">
-                              Cantidad ({unitLbl})
-                            </span>
+                            {p.sellByPieceVariableWeight ? (
+                              <div className="inline-flex rounded-lg bg-navy border border-ivory/15 p-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setProductOrderUnit(p.id, 'pz')}
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                                    activeOrderUnit === 'pz' ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory'
+                                  }`}
+                                >
+                                  Piezas
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setProductOrderUnit(p.id, 'kg')}
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                                    activeOrderUnit === 'kg' ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory'
+                                  }`}
+                                >
+                                  Kg
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[10px] font-semibold text-ivory/60">
+                                Cantidad ({unitLbl})
+                              </span>
+                            )}
                             <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"
