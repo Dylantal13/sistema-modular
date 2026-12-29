@@ -59,11 +59,20 @@ export async function generateNextCustomerCodeTx(tx: TxClient, tenantId: string)
 export async function findOrCreateClientByPhoneTx(
   tx: TxClient,
   tenantId: string,
-  input: { name?: string | null; phone?: string | null; document?: string | null; source: 'POS' | 'QR_MENU' | 'MANUAL' },
+  input: {
+    name?: string | null;
+    phone?: string | null;
+    document?: string | null;
+    email?: string | null;
+    address?: string | null;
+    source: 'POS' | 'QR_MENU' | 'MANUAL';
+  },
 ) {
   const phoneNorm = normalizePhone(input.phone);
   const cleanDoc = (input.document ?? '').replace(/\D/g, '').trim();
-  if (!phoneNorm && !cleanDoc) return null;
+  const cleanEmail = (input.email ?? '').trim().toLowerCase();
+  const cleanAddress = (input.address ?? '').trim();
+  if (!phoneNorm && !cleanDoc && !cleanEmail) return null;
 
   const tail10 = phoneNorm && phoneNorm.length >= 10 ? phoneNorm.slice(-10) : phoneNorm;
 
@@ -74,6 +83,9 @@ export async function findOrCreateClientByPhoneTx(
   if (phoneNorm) {
     orConditions.push({ phoneNormalized: phoneNorm });
     if (tail10) orConditions.push({ phoneNormalized: { endsWith: tail10 } });
+  }
+  if (cleanEmail && cleanEmail.includes('@')) {
+    orConditions.push({ email: { equals: cleanEmail, mode: 'insensitive' } });
   }
 
   const existing = await tx.client.findFirst({
@@ -94,14 +106,25 @@ export async function findOrCreateClientByPhoneTx(
         currentName.toLowerCase() === 'cliente' ||
         (cleanName.length > currentName.length + 3 && cleanName.toLowerCase().includes(currentName.toLowerCase())));
     const shouldUpdateDoc = cleanDoc.length >= 6 && !existing.document;
+    const shouldUpdateEmail = Boolean(cleanEmail && cleanEmail.includes('@') && !existing.email);
+    const shouldUpdateAddress = Boolean(cleanAddress.length >= 3 && !existing.address);
 
-    if (shouldUpdateName || shouldUpdateDoc || (phoneNorm && !existing.phoneNormalized) || !existing.customerCode) {
+    if (
+      shouldUpdateName ||
+      shouldUpdateDoc ||
+      shouldUpdateEmail ||
+      shouldUpdateAddress ||
+      (phoneNorm && !existing.phoneNormalized) ||
+      !existing.customerCode
+    ) {
       const customerCode = existing.customerCode ?? (await generateNextCustomerCodeTx(tx, tenantId));
       return tx.client.update({
         where: { id: existing.id },
         data: {
           ...(shouldUpdateName ? { name: cleanName } : {}),
           ...(shouldUpdateDoc ? { document: cleanDoc } : {}),
+          ...(shouldUpdateEmail ? { email: cleanEmail } : {}),
+          ...(shouldUpdateAddress ? { address: cleanAddress } : {}),
           ...(phoneNorm ? { phoneNormalized: phoneNorm } : {}),
           ...(!existing.phone && input.phone ? { phone: input.phone.trim() } : {}),
           customerCode,
@@ -116,8 +139,10 @@ export async function findOrCreateClientByPhoneTx(
     data: {
       tenantId,
       customerCode,
-      name: cleanName.length >= 2 ? cleanName : `Cliente ${(phoneNorm || cleanDoc).slice(-4)}`,
+      name: cleanName.length >= 2 ? cleanName : `Cliente ${(phoneNorm || cleanDoc || 'WEB').slice(-4)}`,
       document: cleanDoc.length >= 6 ? cleanDoc : null,
+      email: cleanEmail && cleanEmail.includes('@') ? cleanEmail : null,
+      address: cleanAddress.length >= 3 ? cleanAddress : null,
       phone: input.phone?.trim() || (phoneNorm ? `+${phoneNorm}` : null),
       phoneNormalized: phoneNorm || null,
       source: input.source,

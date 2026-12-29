@@ -45,6 +45,25 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(store-no-wa-gate-readonly-crm-bubble-fiscal-invoiced-only)` (12:06) — Tienda Online sin WhatsApp obligatorio, modo solo lectura, registro automático de clientes, burbuja WhatsApp, separación fiscal solo sobre facturado y fixes de Configuración/CI
+- **Tienda Online sin WhatsApp obligatorio (`ecommerce/page.tsx`, `settings/page.tsx`, `auth.routes.ts`, `menu.routes.ts`):**
+  - Eliminado el bloqueo obligatorio de WhatsApp para habilitar, configurar o usar la Tienda Online; los pedidos entran directo al panel de **Pedidos** y los avisos por WhatsApp pasan a ser 100% opcionales.
+- **Modo solo lectura (Catálogo sin carrito) en Tienda Online (`ecommerce/page.tsx`, `tienda/[slug]/page.tsx`, `menu.routes.ts`, `auth.routes.ts`, `AuthContext.tsx`):**
+  - Nuevo switch en **Tienda Online** guardado en `deliveryConfig.catalogOnly`: al activarse mantiene visibles precios y stock (*Disponible / Agotado*), oculta botones de agregar, carrito y checkout (muestra *Catálogo informativo*), y el backend bloquea `POST /orders` con `403`.
+- **Checkout igual a Clientes + alta/búsqueda automática en CRM + burbuja WhatsApp (`tienda/[slug]/page.tsx`, `menu.routes.ts`, `loyalty.service.ts`):**
+  - El formulario de pedido de `/tienda/[slug]` pide los mismos 5 campos de Clientes (**Nombre \***, **Email**, **Documento DNI/CUIT \***, **Teléfono/WhatsApp \*** y **Dirección**).
+  - Al confirmar el pedido, `findOrCreateClientByPhoneTx` busca en `Client` del comercio por DNI/CUIT, teléfono o email: reutiliza el cliente completando datos vacíos o lo registra automáticamente si es nuevo.
+  - Nueva burbuja flotante de WhatsApp abajo a la derecha en `/tienda/[slug]`, visible **únicamente** si el comercio activó y configuró un número en *Avisos de pedidos por WhatsApp*.
+- **Separación estricta Fiscal vs. Operativo (`billing.routes.ts`, `FiscalPositionPanel.tsx`, `compras/page.tsx`, `ProductFormModal.tsx`):**
+  - **Posición Fiscal, Libros IVA y Tope Monotributo 12m** ahora computan únicamente **comprobantes facturados** (`AFIP_A`, `AFIP_B`, `AFIP_C`, `MANUAL` o con `CAE`, restando Notas de Crédito `NC_A`/`NC_B`/`NC_C`) y **compras con factura fiscal** (`FA`/`FB`/`FC`, generando IVA Crédito solo con `FA` o `ivaAmount` explícito). Ventas sin facturar, remitos y tickets internos quedan fuera.
+  - En **Compras**, el selector de comprobante arranca en *Sin factura (no fiscal)* y distingue *Factura A (IVA Crédito)*, *Factura B/C (fiscal)* y *Remito (no fiscal)*.
+  - En **Productos**, el cálculo de margen ya no descuenta automáticamente el `% de IIBB`.
+- **Fixes en Mi Comercio / Mi Cuenta y test CI (`settings/page.tsx`, `integration.e2e.test.ts`):**
+  - El texto de ayuda del **Slug / URL** se adapta al rubro (`GASTRONOMY` → Carta Digital QR `/carta/...`, `HYBRID` → ambos, `RETAIL`/resto → Tienda Online `/tienda/...`).
+  - Los `useEffect` de `user` y `tenant` ya no sobrescriben `profileForm` ni `storeForm` mientras el usuario está editando al cambiar de pestaña del navegador.
+  - Actualizado el test E2E `SEG-04` para validar cambio de email sin contraseña (`400`) y con contraseña incorrecta (`401`).
+- **Archivos:** `apps/api/src/__tests__/integration.e2e.test.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/billing.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/services/loyalty.service.ts`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/web/src/components/billing/FiscalPositionPanel.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/context/AuthContext.tsx`, `CHANGELOG.md`.
+
 ### `fix(account-email-direct-edit-and-light-mode-colors)` (11:36) — Cambio directo de email en Mi Cuenta (sin código de verificación) y mejora de colores/autofill en Modo Claro
 - **Cambio de email sin código de verificación (`auth.routes.ts`, `settings/page.tsx`):**
   - Eliminado el botón *Enviar código*, el campo de código de 6 dígitos y el endpoint `POST /api/auth/profile/request-email-code`.

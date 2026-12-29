@@ -52,6 +52,8 @@ export default function EcommercePage() {
   const [copied, setCopied] = useState(false);
 
   // Envíos y pagos (100% configurable)
+  const [catalogOnly, setCatalogOnly] = useState(false);
+  const [savingCatalogOnly, setSavingCatalogOnly] = useState(false);
   const [pickupEnabled, setPickupEnabled] = useState(true);
   const [pickupInstructions, setPickupInstructions] = useState('');
   const [deliveryEnabled, setDeliveryEnabled] = useState(true);
@@ -92,9 +94,6 @@ export default function EcommercePage() {
   const [savingShip, setSavingShip] = useState(false);
   const [testingShip, setTestingShip] = useState(false);
 
-  // Estado en vivo de WhatsApp (desbloqueo único si el QR ya está conectado)
-  const [waLiveConnected, setWaLiveConnected] = useState(false);
-
   // Integraciones externas
   const [configs, setConfigs] = useState<any[]>([]);
   const [loadingExt, setLoadingExt] = useState(true);
@@ -104,6 +103,7 @@ export default function EcommercePage() {
   useEffect(() => {
     const cfg = tenant?.deliveryConfig;
     const modes = tenant?.deliveryModes ?? ['TAKEAWAY', 'DELIVERY'];
+    setCatalogOnly(Boolean(cfg?.catalogOnly));
     setPickupEnabled(cfg?.pickupEnabled ?? modes.includes('TAKEAWAY'));
     setPickupInstructions(cfg?.pickupInstructions ?? '');
     setDeliveryEnabled(cfg?.deliveryEnabled ?? modes.includes('DELIVERY'));
@@ -125,16 +125,6 @@ export default function EcommercePage() {
   }, [tenant]);
 
   useEffect(() => {
-    api.get('/whatsapp/status')
-      .then((res) => {
-        if (res.data?.status === 'connected') {
-          setWaLiveConnected(true);
-          if (!tenant?.whatsappEverConnected) {
-            refreshSession().catch(() => {});
-          }
-        }
-      })
-      .catch(() => {});
     api.get('/ecommerce/configs')
       .then((res) => {
         if (Array.isArray(res.data)) {
@@ -292,6 +282,7 @@ export default function EcommercePage() {
       await api.patch('/auth/tenant', {
         deliveryModes: nextModes,
         deliveryConfig: {
+          catalogOnly,
           pickupEnabled,
           pickupInstructions: pickupInstructions.trim(),
           deliveryEnabled,
@@ -405,61 +396,34 @@ export default function EcommercePage() {
     }).catch(() => {});
   };
 
+  const handleToggleCatalogOnly = async () => {
+    const next = !catalogOnly;
+    setCatalogOnly(next);
+    setSavingCatalogOnly(true);
+    try {
+      const currentCfg = tenant?.deliveryConfig ?? {};
+      await api.patch('/auth/tenant', {
+        deliveryConfig: {
+          ...currentCfg,
+          catalogOnly: next,
+        },
+      });
+      await refreshSession();
+      toast.success(
+        next
+          ? 'Modo solo lectura activado · Tu tienda ahora es solo catálogo (sin carrito)'
+          : 'Modo solo lectura desactivado · Tus clientes ya pueden agregar al carrito y pedir',
+      );
+    } catch {
+      setCatalogOnly(!next);
+      toast.error('No se pudo actualizar el modo solo lectura');
+    } finally {
+      setSavingCatalogOnly(false);
+    }
+  };
+
   const previewAccent = storeAccentColor || tenant?.themeAccentColor || '#4f46e5';
   const previewFg = isHexDark(previewAccent) ? '#ffffff' : '#0f172a';
-  const whatsappNotifyReady = Boolean(
-    tenant?.whatsappEverConnected ||
-    waLiveConnected ||
-    (tenant?.orderNotifyWhatsappEnabled && (tenant?.orderNotifyWhatsappPhones?.length ?? 0) > 0),
-  );
-
-  if (!whatsappNotifyReady) {
-    return (
-      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold text-ivory flex items-center gap-2">
-              <Store className="w-5 h-5 text-gold" /> Tienda Online
-            </h1>
-            <p className="text-xs text-ivory/50 mt-0.5">
-              Catálogo público conectado a tu Inventario con envíos, retiro, diseño propio y QR Mercado Pago.
-            </p>
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-navy-light border border-amber-500/30 p-6 sm:p-8 max-w-2xl mx-auto text-center space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center mx-auto text-emerald-400">
-            <MessageCircle className="w-7 h-7" />
-          </div>
-          <div className="space-y-1.5">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-300">
-              <ShieldAlert className="w-3.5 h-3.5" /> Requisito obligatorio
-            </span>
-            <h2 className="text-lg font-extrabold text-ivory">
-              Activá los avisos por WhatsApp para configurar tu Tienda Online
-            </h2>
-            <p className="text-xs text-ivory/60 max-w-md mx-auto leading-relaxed">
-              Para recibir las compras de tus clientes y enviarles automáticamente la confirmación y el seguimiento del envío, primero tenés que activar los <strong>Avisos de pedidos por WhatsApp</strong> con al menos un número.
-            </p>
-          </div>
-
-          <div className="pt-1 flex items-center justify-center gap-2.5 flex-wrap">
-            <Link
-              href="/settings?section=integrations"
-              onClick={() => {
-                if (typeof window !== 'undefined') {
-                  window.dispatchEvent(new CustomEvent('prisma:settings-section', { detail: { section: 'integrations' } }));
-                }
-              }}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors shadow-lg shadow-gold/20"
-            >
-              Configurar avisos por WhatsApp <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
-      </motion.div>
-    );
-  }
 
   return (
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
@@ -507,6 +471,32 @@ export default function EcommercePage() {
             </>
           )}
         </div>
+      </div>
+
+      {/* Modo solo lectura (Catálogo sin carrito) */}
+      <div className="rounded-2xl bg-navy-light border border-ivory/10 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-ivory">Modo solo lectura (Catálogo sin carrito)</p>
+          <p className="text-[11px] text-ivory/50 mt-0.5">
+            Si lo activás, tu Tienda Online sigue mostrando precios y stock pero oculta el carrito y no permite hacer pedidos.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={catalogOnly}
+          disabled={savingCatalogOnly}
+          onClick={handleToggleCatalogOnly}
+          className={`relative w-10 h-5 rounded-full transition-colors shrink-0 disabled:opacity-50 ${
+            catalogOnly ? 'bg-gold' : 'bg-white/15'
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-navy transition-transform ${
+              catalogOnly ? 'translate-x-5' : 'translate-x-0'
+            }`}
+          />
+        </button>
       </div>
 
       {/* Asociación rápida de Lista de Precios para la Tienda Online */}

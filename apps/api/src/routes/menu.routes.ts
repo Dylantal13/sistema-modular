@@ -95,11 +95,10 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       return;
     }
 
-    // Para Tienda Online (Comercio / Servicios), exigir que tenga el módulo activo y haya vinculado WhatsApp al menos una vez
+    // Para Tienda Online (Comercio / Servicios), exigir que tenga el módulo activo
     if (tenant.businessProfile !== 'GASTRONOMY') {
       const storeEnabled = !(tenant.disabledModules ?? []).includes('hasEcommerce');
-      const waReady = isStoreWhatsappUnlocked(tenant.id, tenant);
-      if (!storeEnabled || !waReady) {
+      if (!storeEnabled) {
         res.status(404).json({ error: 'Esta tienda online todavía no está habilitada.' });
         return;
       }
@@ -270,14 +269,31 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       now,
     );
 
-    const canOrderOnline = Boolean(
-      tenant.subscription?.hasOnlineOrders ||
-      tenant.subscription?.plan === 'BASIC' ||
-      tenant.subscription?.plan === 'PLUS' ||
-      tenant.subscription?.plan === 'PRO',
-    );
+    const storeReadOnly = Boolean((tenant.deliveryConfig as { catalogOnly?: boolean } | null)?.catalogOnly);
+    const canOrderOnline =
+      !storeReadOnly &&
+      Boolean(
+        tenant.subscription?.hasOnlineOrders ||
+        tenant.subscription?.plan === 'BASIC' ||
+        tenant.subscription?.plan === 'PLUS' ||
+        tenant.subscription?.plan === 'PRO',
+      );
 
-    const { mpAccessTokenEnc: _mpTok, disabledModules: _disabledMods, ...publicTenant } = tenant;
+    // Burbuja de WhatsApp pública: solo visible si configuró al menos un número en Avisos de pedidos por WhatsApp
+    const notifyPhones = Array.isArray(tenant.orderNotifyWhatsappPhones) ? tenant.orderNotifyWhatsappPhones : [];
+    const firstNotifyDigits = tenant.orderNotifyWhatsappEnabled && notifyPhones.length > 0
+      ? String(notifyPhones[0] ?? '').replace(/\D/g, '')
+      : '';
+    const whatsappBubblePhone = firstNotifyDigits.length >= 8 ? firstNotifyDigits : null;
+
+    const {
+      mpAccessTokenEnc: _mpTok,
+      disabledModules: _disabledMods,
+      orderNotifyWhatsappEnabled: _waEn,
+      orderNotifyWhatsappPhones: _waPh,
+      whatsappEverConnected: _waEv,
+      ...publicTenant
+    } = tenant;
     const hasBooking = Boolean(
       tenant.businessProfile !== 'GASTRONOMY' &&
       !(_disabledMods ?? []).includes('hasAppointments'),
@@ -316,6 +332,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         ...publicTenant,
         mpConnected: Boolean(_mpTok),
         hasBooking,
+        whatsappBubblePhone,
       },
       categories,
       products: publicProducts,
@@ -323,6 +340,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       publicPriceLists,
       schedule,
       canOrderOnline,
+      catalogOnly: storeReadOnly,
     });
   } catch (err) {
     console.error('[Menu public GET]', err);
@@ -334,6 +352,7 @@ const publicOrderSchema = z.object({
   tableNumber:     z.string().trim().max(30).optional().nullable(),
   customerName:    z.string().trim().min(2, 'Ingresá tu nombre para hacer el pedido').max(80),
   customerDni:     z.string().trim().max(20).optional().nullable(),
+  customerEmail:   z.string().trim().email('Ingresá un email válido').max(120).optional().nullable().or(z.literal('')),
   customerPhone:   z.string().trim().max(30).optional().nullable(),
   deliveryAddress: z.string().trim().max(260).optional().nullable(),
   deliveryZone:    z.string().trim().max(80).optional().nullable(),
@@ -478,11 +497,12 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       return;
     }
 
-    if (
-      tenant.businessProfile !== 'GASTRONOMY' &&
-      !isStoreWhatsappUnlocked(tenant.id, tenant)
-    ) {
-      res.status(403).json({ error: 'Esta tienda online todavía no tiene habilitados los pedidos.' });
+    const storeReadOnly = Boolean((tenant.deliveryConfig as { catalogOnly?: boolean } | null)?.catalogOnly);
+    if (storeReadOnly) {
+      res.status(403).json({
+        error: 'Esta tienda está en modo solo lectura (catálogo informativo) y no admite pedidos online.',
+        code: 'ONLINE_ORDERS_DISABLED',
+      });
       return;
     }
 
@@ -815,13 +835,15 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       ]);
       const nextOrderNumber = Math.max(lastOrder?.orderNumber ?? 0, lastTurn?.turnNumber ?? 0) + 1;
 
-      // Vincular o crear cliente automáticamente en CRM por DNI / teléfono (origen QR_MENU)
+      // Vincular o crear cliente automáticamente en CRM por DNI / teléfono / email (origen QR_MENU)
       const linkedClient =
-        body.customerPhone || body.customerDni
+        body.customerPhone || body.customerDni || body.customerEmail
           ? await findOrCreateClientByPhoneTx(tx, tenant.id, {
               name: body.customerName,
               phone: body.customerPhone,
               document: body.customerDni,
+              email: body.customerEmail || null,
+              address: body.deliveryAddress || null,
               source: 'QR_MENU',
             })
           : null;

@@ -640,7 +640,21 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
     const toDate = req.query.to ? new Date(`${String(req.query.to)}T23:59:59.999`) : defaultTo;
     const twelveMonthsAgo = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
 
-    const [tenant, sales, purchases, rolling12mAgg] = await Promise.all([
+    const FISCAL_SALE_DOC_TYPES = ['AFIP_A', 'AFIP_B', 'AFIP_C', 'MANUAL', 'NC_A', 'NC_B', 'NC_C'];
+    const CREDIT_NOTE_DOC_TYPES = new Set(['NC_A', 'NC_B', 'NC_C']);
+    const FISCAL_PURCHASE_TYPES = ['FA', 'FB', 'FC'];
+
+    const invoicedSalesWhere = {
+      tenantId,
+      deletedAt: null,
+      OR: [
+        { cae: { not: null } },
+        { docType: { in: FISCAL_SALE_DOC_TYPES } },
+        { documents: { some: { docType: { in: FISCAL_SALE_DOC_TYPES } } } },
+      ],
+    };
+
+    const [tenant, sales, purchases, rolling12mSalesRows] = await Promise.all([
       prisma.tenant.findUnique({
         where: { id: tenantId },
         select: {
@@ -655,13 +669,15 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
       }),
       prisma.sale.findMany({
         where: {
-          tenantId,
-          deletedAt: null,
+          ...invoicedSalesWhere,
           createdAt: { gte: fromDate, lte: toDate },
         },
         include: {
           items: {
             include: { product: { select: { name: true, ivaRate: true } } },
+          },
+          documents: {
+            select: { docType: true },
           },
         },
         orderBy: { createdAt: 'desc' },
@@ -670,6 +686,7 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
         where: {
           tenantId,
           deletedAt: null,
+          invoiceType: { in: FISCAL_PURCHASE_TYPES },
           createdAt: { gte: fromDate, lte: toDate },
         },
         include: {
@@ -677,13 +694,12 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
         },
         orderBy: { createdAt: 'desc' },
       }),
-      prisma.sale.aggregate({
+      prisma.sale.findMany({
         where: {
-          tenantId,
-          deletedAt: null,
+          ...invoicedSalesWhere,
           createdAt: { gte: twelveMonthsAgo, lte: now },
         },
-        _sum: { total: true },
+        select: { total: true, docType: true },
       }),
     ]);
 
@@ -707,9 +723,11 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
     let totalIvaDebito = 0;
 
     const ivaSalesBook = sales.map((s) => {
-      const saleTotal = Number(s.total) || 0;
+      const isCreditNote = Boolean(s.docType && CREDIT_NOTE_DOC_TYPES.has(s.docType));
+      const sign = isCreditNote ? -1 : 1;
+      const saleTotal = (Number(s.total) || 0) * sign;
       const itemsSum = s.items.reduce((acc, it) => acc + (Number(it.subtotal) || 0), 0);
-      const scaleFactor = itemsSum > 0 ? saleTotal / itemsSum : 1;
+      const scaleFactor = itemsSum > 0 ? Math.abs(saleTotal) / itemsSum : 1;
 
       let saleNet = 0;
       let saleIva = 0;
@@ -725,7 +743,7 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
           byRate[defaultRateKey].iva += iva;
         } else {
           for (const it of s.items) {
-            const lineGross = (Number(it.subtotal) || 0) * scaleFactor;
+            const lineGross = (Number(it.subtotal) || 0) * scaleFactor * sign;
             const rk = it.product?.ivaRate && IVA_RATE_PERCENT[it.product.ivaRate] !== undefined
               ? it.product.ivaRate
               : defaultRateKey;
@@ -750,10 +768,15 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
       totalSalesNet += saleNet;
       totalIvaDebito += saleIva;
 
+      const resolvedDocType =
+        s.docType ??
+        s.documents?.find((d) => FISCAL_SALE_DOC_TYPES.includes(d.docType))?.docType ??
+        (taxCondition === 'RESPONSABLE_INSCRIPTO' ? 'AFIP_B' : 'AFIP_C');
+
       return {
         id: s.id,
         date: s.createdAt,
-        docType: s.docType ?? (taxCondition === 'RESPONSABLE_INSCRIPTO' ? 'TICKET_B' : 'TICKET_C'),
+        docType: resolvedDocType,
         invoiceNumber: s.invoiceNumber,
         cae: s.cae,
         recipientName: s.recipientName ?? 'Consumidor Final',
@@ -770,14 +793,28 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
 
     const ivaPurchasesBook = purchases.map((p) => {
       const pTotal = Number(p.total) || 0;
-      const pNet = taxCondition === 'RESPONSABLE_INSCRIPTO' ? pTotal / (1 + defaultRatePct / 100) : pTotal;
-      const pIva = taxCondition === 'RESPONSABLE_INSCRIPTO' ? pTotal - pNet : 0;
+      const generatesIvaCredit =
+        taxCondition === 'RESPONSABLE_INSCRIPTO' &&
+        (p.invoiceType === 'FA' || (p.ivaAmount != null && Number(p.ivaAmount) > 0));
+      let pNet = pTotal;
+      let pIva = 0;
+      if (generatesIvaCredit) {
+        if (p.ivaAmount != null && Number(p.ivaAmount) > 0) {
+          pIva = Number(p.ivaAmount);
+          pNet = p.netAmount != null && Number(p.netAmount) > 0 ? Number(p.netAmount) : pTotal - pIva;
+        } else {
+          pNet = pTotal / (1 + defaultRatePct / 100);
+          pIva = pTotal - pNet;
+        }
+      }
       totalPurchasesGross += pTotal;
       totalPurchasesNet += pNet;
       totalIvaCredito += pIva;
       return {
         id: p.id,
         date: p.createdAt,
+        invoiceType: p.invoiceType ?? 'FA',
+        invoiceNumber: p.invoiceNumber ?? null,
         supplierName: p.supplier?.name ?? 'Proveedor',
         supplierTaxId: p.supplier?.contact ?? '',
         notes: p.notes ?? '',
@@ -788,11 +825,11 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
     });
 
     const ivaBalance = Math.round((totalIvaDebito - totalIvaCredito) * 100) / 100;
-    const iibbBase = taxCondition === 'RESPONSABLE_INSCRIPTO' ? totalSalesNet : totalSalesGross;
+    const iibbBase = Math.max(0, taxCondition === 'RESPONSABLE_INSCRIPTO' ? totalSalesNet : totalSalesGross);
     const iibbEstimated = Math.round((iibbBase * iibbRate) / 100);
 
     const customTaxBreakdown = customTaxes.map((t) => {
-      const baseAmt = t.base === 'NET' ? totalSalesNet : totalSalesGross;
+      const baseAmt = Math.max(0, t.base === 'NET' ? totalSalesNet : totalSalesGross);
       return {
         name: t.name,
         ratePercent: Number(t.ratePercent),
@@ -812,7 +849,13 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
       customTaxesTotal +
       monotributoMonthlyFee;
 
-    const rolling12mSales = Number(rolling12mAgg._sum.total ?? 0);
+    const rolling12mSales = Math.max(
+      0,
+      rolling12mSalesRows.reduce((acc, s) => {
+        const sign = s.docType && CREDIT_NOTE_DOC_TYPES.has(s.docType) ? -1 : 1;
+        return acc + (Number(s.total) || 0) * sign;
+      }, 0),
+    );
     const monotributoAnnualCap = tenant?.monotributoAnnualCap ? Number(tenant.monotributoAnnualCap) : null;
 
     res.json({
@@ -1247,6 +1290,10 @@ router.get('/accountant-pack', requireAdmin, async (req: Request, res: Response)
       ? new Date(toRaw.length === 10 ? `${toRaw}T23:59:59.999-03:00` : toRaw)
       : now;
 
+    const FISCAL_SALE_DOC_TYPES = ['AFIP_A', 'AFIP_B', 'AFIP_C', 'MANUAL', 'NC_A', 'NC_B', 'NC_C'];
+    const CREDIT_NOTE_DOC_TYPES = new Set(['NC_A', 'NC_B', 'NC_C']);
+    const FISCAL_PURCHASE_TYPES = ['FA', 'FB', 'FC'];
+
     const [tenant, afipCfg, sales, documents, purchases, expenses] = await Promise.all([
       prisma.tenant.findUnique({
         where: { id: tenantId },
@@ -1254,16 +1301,25 @@ router.get('/accountant-pack', requireAdmin, async (req: Request, res: Response)
       }),
       prisma.afipConfig.findUnique({ where: { tenantId }, select: { puntoVenta: true } }),
       prisma.sale.findMany({
-        where: { tenantId, deletedAt: null, createdAt: { gte: fromDate, lte: toDate } },
-        select: { id: true, total: true, paymentMethod: true, createdAt: true, recipientName: true, recipientDoc: true },
+        where: {
+          tenantId,
+          deletedAt: null,
+          createdAt: { gte: fromDate, lte: toDate },
+          OR: [
+            { cae: { not: null } },
+            { docType: { in: FISCAL_SALE_DOC_TYPES } },
+            { documents: { some: { docType: { in: FISCAL_SALE_DOC_TYPES } } } },
+          ],
+        },
+        select: { id: true, total: true, docType: true, paymentMethod: true, createdAt: true, recipientName: true, recipientDoc: true },
       }),
       prisma.saleDocument.findMany({
-        where: { tenantId, createdAt: { gte: fromDate, lte: toDate } },
+        where: { tenantId, docType: { in: FISCAL_SALE_DOC_TYPES }, createdAt: { gte: fromDate, lte: toDate } },
         include: { sale: { select: { total: true } } },
         orderBy: { createdAt: 'asc' },
       }),
       prisma.purchase.findMany({
-        where: { tenantId, deletedAt: null, createdAt: { gte: fromDate, lte: toDate } },
+        where: { tenantId, deletedAt: null, invoiceType: { in: FISCAL_PURCHASE_TYPES }, createdAt: { gte: fromDate, lte: toDate } },
         include: { supplier: { select: { name: true, cuit: true } } },
         orderBy: { createdAt: 'asc' },
       }),
@@ -1273,19 +1329,37 @@ router.get('/accountant-pack', requireAdmin, async (req: Request, res: Response)
       }),
     ]);
 
+    const isRI = (tenant?.taxCondition ?? 'MONOTRIBUTO') === 'RESPONSABLE_INSCRIPTO';
     const ivaPct = tenant?.defaultIvaRate === 'IVA_105' ? 10.5 : tenant?.defaultIvaRate === 'IVA_27' ? 27 : tenant?.defaultIvaRate === 'IVA_0' ? 0 : 21;
     const iibbPct = Number(tenant?.iibbRate ?? 3);
 
-    const totalSalesGross = sales.reduce((s, x) => s + Number(x.total), 0);
-    const totalSalesNet = ivaPct > 0 ? totalSalesGross / (1 + ivaPct / 100) : totalSalesGross;
-    const ivaDebito = totalSalesGross - totalSalesNet;
+    const totalSalesGross = sales.reduce((s, x) => {
+      const sign = x.docType && CREDIT_NOTE_DOC_TYPES.has(x.docType) ? -1 : 1;
+      return s + Number(x.total) * sign;
+    }, 0);
+    const totalSalesNet = isRI && ivaPct > 0 ? totalSalesGross / (1 + ivaPct / 100) : totalSalesGross;
+    const ivaDebito = isRI ? totalSalesGross - totalSalesNet : 0;
 
-    const totalPurchasesGross = purchases.reduce((s, x) => s + Number(x.total), 0);
-    const totalPurchasesNet = ivaPct > 0 ? totalPurchasesGross / (1 + ivaPct / 100) : totalPurchasesGross;
-    const ivaCredito = totalPurchasesGross - totalPurchasesNet;
+    let totalPurchasesGross = 0;
+    let totalPurchasesNet = 0;
+    let ivaCredito = 0;
+    for (const p of purchases) {
+      const pTotal = Number(p.total) || 0;
+      totalPurchasesGross += pTotal;
+      if (isRI && (p.invoiceType === 'FA' || (p.ivaAmount != null && Number(p.ivaAmount) > 0))) {
+        const pIva = p.ivaAmount != null && Number(p.ivaAmount) > 0
+          ? Number(p.ivaAmount)
+          : (ivaPct > 0 ? pTotal - pTotal / (1 + ivaPct / 100) : 0);
+        const pNet = p.netAmount != null && Number(p.netAmount) > 0 ? Number(p.netAmount) : pTotal - pIva;
+        totalPurchasesNet += pNet;
+        ivaCredito += pIva;
+      } else {
+        totalPurchasesNet += pTotal;
+      }
+    }
 
     const totalExpenses = expenses.reduce((s, x) => s + Number(x.amount), 0);
-    const iibbEstimated = Math.round(totalSalesNet * (iibbPct / 100) * 100) / 100;
+    const iibbEstimated = Math.round(Math.max(0, totalSalesNet) * (iibbPct / 100) * 100) / 100;
 
     const paymentMap = new Map<string, { method: string; count: number; total: number }>();
     for (const s of sales) {

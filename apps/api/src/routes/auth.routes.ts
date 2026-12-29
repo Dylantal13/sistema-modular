@@ -495,6 +495,7 @@ const updateTenantSelfSchema = z.object({
   orderNotifyWhatsappEnabled: z.boolean().optional(),
   orderNotifyWhatsappPhones: z.array(z.string().trim().min(6).max(25)).max(10).optional(),
   deliveryConfig: z.object({
+    catalogOnly: z.boolean().optional(),
     pickupEnabled: z.boolean().optional(),
     pickupInstructions: z.string().trim().max(180).optional(),
     deliveryEnabled: z.boolean().optional(),
@@ -653,13 +654,6 @@ router.patch('/tenant', authenticate, tenantGuard, requireAdmin, async (req: Req
       }
     }
 
-    // Requisito obligatorio (una sola vez): para activar Tienda Online (hasEcommerce) en Comercio/Servicios,
-    // el comercio debe haber vinculado WhatsApp o activado los avisos al menos una vez.
-    const wasEcommerceDisabled = (currentTenant?.disabledModules ?? []).includes('hasEcommerce');
-    const willEnableEcommerce =
-      finalDisabledModules !== undefined &&
-      wasEcommerceDisabled &&
-      !finalDisabledModules.includes('hasEcommerce');
     const nextWaEnabled = d.orderNotifyWhatsappEnabled ?? currentTenant?.orderNotifyWhatsappEnabled ?? false;
     const nextWaPhones = d.orderNotifyWhatsappPhones ?? currentTenant?.orderNotifyWhatsappPhones ?? [];
     const waUnlockedNow = isStoreWhatsappUnlocked(tenantId, {
@@ -667,12 +661,6 @@ router.patch('/tenant', authenticate, tenantGuard, requireAdmin, async (req: Req
       orderNotifyWhatsappEnabled: nextWaEnabled,
       orderNotifyWhatsappPhones: nextWaPhones,
     });
-    if (willEnableEcommerce && effectiveProfile !== 'GASTRONOMY' && !waUnlockedNow) {
-      res.status(400).json({
-        error: 'Para activar la Tienda Online primero vinculá tu WhatsApp (por QR o avisos de pedidos) en Configuración → Integraciones.',
-      });
-      return;
-    }
 
     const updated = await prisma.tenant.update({
       where: { id: tenantId },

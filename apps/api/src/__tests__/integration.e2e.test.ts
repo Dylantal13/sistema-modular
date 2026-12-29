@@ -431,12 +431,18 @@ test('SEG-04: Inputs inválidos y maliciosos son rechazados por el servidor (400
   });
   assert.equal(badAvatar.status, 400);
 
-  // Bypass de cambio de email sin solicitar código OTP primero
-  const bypassEmail = await req('PATCH', '/api/auth/profile', {
+  // Cambio de email sin contraseña actual (400) o con contraseña incorrecta (401)
+  const emailWithoutPass = await req('PATCH', '/api/auth/profile', {
     token: ctx.adminAToken,
-    body: { email: 'nuevo@alfa.com', currentPassword: 'TestPass123!' },
+    body: { email: 'nuevo@alfa.com' },
   });
-  assert.equal(bypassEmail.status, 400);
+  assert.equal(emailWithoutPass.status, 400);
+
+  const emailWrongPass = await req('PATCH', '/api/auth/profile', {
+    token: ctx.adminAToken,
+    body: { email: 'nuevo@alfa.com', currentPassword: 'WrongPassword!' },
+  });
+  assert.equal(emailWrongPass.status, 401);
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

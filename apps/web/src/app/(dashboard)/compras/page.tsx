@@ -91,7 +91,7 @@ interface SavedPurchaseDraft {
   extraCosts: string;
   extraCostsNotes: string;
   extraCostsSplitMode: 'PROPORTIONAL' | 'PER_UNIT';
-  invoiceType: 'FA' | 'FB' | 'FC' | 'REMITO';
+  invoiceType: '' | 'FA' | 'FB' | 'FC' | 'REMITO';
   invoiceNumber: string;
   invoiceFileUrl: string;
   invoiceFileName: string;
@@ -129,7 +129,7 @@ export default function ComprasPage() {
   const [extraCosts,          setExtraCosts]          = useState('');
   const [extraCostsNotes,     setExtraCostsNotes]     = useState('');
   const [extraCostsSplitMode, setExtraCostsSplitMode] = useState<'PROPORTIONAL' | 'PER_UNIT'>('PROPORTIONAL');
-  const [invoiceType,         setInvoiceType]         = useState<'FA' | 'FB' | 'FC' | 'REMITO'>('FA');
+  const [invoiceType,         setInvoiceType]         = useState<'' | 'FA' | 'FB' | 'FC' | 'REMITO'>('');
   const [invoiceNumber,       setInvoiceNumber]       = useState('');
   const [invoiceFileUrl,      setInvoiceFileUrl]      = useState('');
   const [invoiceFileName,     setInvoiceFileName]     = useState('');
@@ -222,7 +222,7 @@ export default function ComprasPage() {
     setExtraCosts(savedDraft.extraCosts || '');
     setExtraCostsNotes(savedDraft.extraCostsNotes || '');
     setExtraCostsSplitMode(savedDraft.extraCostsSplitMode === 'PER_UNIT' ? 'PER_UNIT' : 'PROPORTIONAL');
-    setInvoiceType(savedDraft.invoiceType || 'FA');
+    setInvoiceType(savedDraft.invoiceType || '');
     setInvoiceNumber(savedDraft.invoiceNumber || '');
     setInvoiceFileUrl(savedDraft.invoiceFileUrl || '');
     setInvoiceFileName(savedDraft.invoiceFileName || '');
@@ -295,7 +295,7 @@ export default function ComprasPage() {
     setExtraCosts(Number(p.extraCosts ?? 0) > 0 ? String(Number(p.extraCosts)) : '');
     setExtraCostsNotes(p.extraCostsNotes ?? '');
     setExtraCostsSplitMode(p.extraCostsSplitMode === 'PER_UNIT' ? 'PER_UNIT' : 'PROPORTIONAL');
-    setInvoiceType((p.invoiceType === 'FA' || p.invoiceType === 'FB' || p.invoiceType === 'FC' || p.invoiceType === 'REMITO') ? p.invoiceType : 'FA');
+    setInvoiceType((p.invoiceType === 'FA' || p.invoiceType === 'FB' || p.invoiceType === 'FC' || p.invoiceType === 'REMITO') ? p.invoiceType : '');
     setInvoiceNumber('');
     setInvoiceFileUrl('');
     setInvoiceFileName('');
@@ -663,7 +663,7 @@ export default function ComprasPage() {
         })),
         updateCostPrice: updateCost,
         recalculateSalePriceByMargin: recalcSalePrice,
-        invoiceType,
+        invoiceType: invoiceType || undefined,
         invoiceNumber: invoiceNumber.trim() || undefined,
         invoiceFileUrl: invoiceFileUrl || null,
         invoiceFileName: invoiceFileName || null,
@@ -1070,12 +1070,13 @@ export default function ComprasPage() {
                     <label className="block text-[10px] text-ivory/50 mb-1">Comprobante</label>
                     <CustomSelect
                       value={invoiceType}
-                      onChange={(val) => setInvoiceType(val as 'FA' | 'FB' | 'FC' | 'REMITO')}
+                      onChange={(val) => setInvoiceType(val as '' | 'FA' | 'FB' | 'FC' | 'REMITO')}
                       options={[
-                        { value: 'FA', label: 'Factura A' },
-                        { value: 'FB', label: 'Factura B' },
-                        { value: 'FC', label: 'Factura C' },
-                        { value: 'REMITO', label: 'Remito' },
+                        { value: '', label: 'Sin factura (no fiscal)' },
+                        { value: 'FA', label: 'Factura A (IVA Crédito)' },
+                        { value: 'FB', label: 'Factura B (fiscal)' },
+                        { value: 'FC', label: 'Factura C (fiscal)' },
+                        { value: 'REMITO', label: 'Remito (no fiscal)' },
                       ]}
                       buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg"
                     />

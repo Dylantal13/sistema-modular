@@ -260,17 +260,20 @@ export default function SettingsPage() {
   };
 
   useEffect(() => {
-    if (user) {
+    if (user && !editingProfile) {
       setProfileForm((prev) => ({
         ...prev,
         name: user.name ?? '',
         email: user.email ?? '',
+        newPassword: '',
+        pin: '',
+        currentPassword: '',
       }));
     }
-  }, [user]);
+  }, [user, editingProfile]);
 
   useEffect(() => {
-    if (tenant) {
+    if (tenant && !editingStore) {
       setStoreForm({
         name: tenant.name ?? '',
         slug: tenant.slug ?? '',
@@ -279,6 +282,11 @@ export default function SettingsPage() {
         operatesWithTables: tenant.operatesWithTables !== false,
         deliveryModes: tenant.deliveryModes && tenant.deliveryModes.length > 0 ? tenant.deliveryModes : ['TABLE', 'TAKEAWAY', 'DELIVERY'],
       });
+    }
+  }, [tenant, editingStore]);
+
+  useEffect(() => {
+    if (tenant) {
       setMenuBannerUrl(tenant.menuBannerUrl ?? '');
       setMenuSubtitle(tenant.menuSubtitle ?? '');
       setMenuAccentColor(tenant.menuAccentColor || '#efba34');
@@ -474,19 +482,6 @@ export default function SettingsPage() {
 
   const handleToggleModule = async (flagKey: string) => {
     if (user?.role !== 'ADMIN') return;
-    const currentCheck = new Set(tenant?.disabledModules ?? []);
-    const willEnableCheck = currentCheck.has(flagKey);
-    if (
-      flagKey === 'hasEcommerce' &&
-      willEnableCheck &&
-      tenant?.businessProfile !== 'GASTRONOMY' &&
-      !tenant?.whatsappEverConnected &&
-      (!tenant?.orderNotifyWhatsappEnabled || (tenant?.orderNotifyWhatsappPhones?.length ?? 0) === 0)
-    ) {
-      toast.error('Vinculá tu WhatsApp (por QR o avisos) en Integraciones para habilitar la Tienda Online.');
-      setActiveSection('integrations');
-      return;
-    }
     setTogglingMod(flagKey);
     try {
       const current = new Set(tenant?.disabledModules ?? []);
@@ -1254,7 +1249,13 @@ export default function SettingsPage() {
                   onChange={(e) => setStoreForm({ ...storeForm, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })}
                   className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory font-mono outline-none"
                 />
-                <p className="text-[11px] text-ivory/35 mt-1">Se usa para el acceso al sistema y tu Carta Digital QR (/carta/{storeForm.slug || 'tu-slug'})</p>
+                <p className="text-[11px] text-ivory/35 mt-1">
+                  {tenant?.businessProfile === 'GASTRONOMY'
+                    ? `Se usa para el acceso al sistema y tu Carta Digital QR (/carta/${storeForm.slug || 'tu-slug'})`
+                    : tenant?.businessProfile === 'HYBRID'
+                      ? `Se usa para el acceso al sistema, tu Carta Digital QR (/carta/${storeForm.slug || 'tu-slug'}) y tu Tienda Online (/tienda/${storeForm.slug || 'tu-slug'})`
+                      : `Se usa para el acceso al sistema y tu Tienda Online (/tienda/${storeForm.slug || 'tu-slug'})`}
+                </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

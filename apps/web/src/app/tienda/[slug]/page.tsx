@@ -52,6 +52,7 @@ interface DeliveryConfig {
   pickupEnabled?: boolean;
   pickupInstructions?: string;
   deliveryEnabled?: boolean;
+  catalogOnly?: boolean;
   coverageArea?: string;
   feeMode?: 'FREE' | 'FIXED' | 'COORDINATE';
   fixedFee?: number;
@@ -80,6 +81,7 @@ interface StoreTenant {
   menuTheme?: 'DARK' | 'LIGHT';
   mpConnected?: boolean;
   hasBooking?: boolean;
+  whatsappBubblePhone?: string | null;
 }
 
 interface StoreData {
@@ -89,6 +91,7 @@ interface StoreData {
   promotions: StorePromotion[];
   publicPriceLists?: PublicPriceList[];
   canOrderOnline?: boolean;
+  catalogOnly?: boolean;
 }
 
 interface LiveShippingQuote {
@@ -235,6 +238,7 @@ export default function OnlineStorePage() {
   const [checkoutStep, setCheckoutStep] = useState<'CART' | 'FORM'>('CART');
   const [orderType, setOrderType] = useState<'TAKEAWAY' | 'DELIVERY'>('DELIVERY');
   const [customerName, setCustomerName] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
   const [customerDni, setCustomerDni] = useState('');
   const [phoneDial, setPhoneDial] = useState('54');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -593,9 +597,10 @@ export default function OnlineStorePage() {
         body: JSON.stringify({
           orderType,
           customerName: customerName.trim(),
+          customerEmail: customerEmail.trim() || null,
           customerDni: cleanDni,
           customerPhone: fullPhone,
-          deliveryAddress: orderType === 'DELIVERY' ? combinedAddr : null,
+          deliveryAddress: combinedAddr || null,
           deliveryZone: orderType === 'DELIVERY' && deliveryZone.trim() ? deliveryZone.trim() : null,
           deliveryNotes: orderType === 'DELIVERY' && deliveryNotes.trim() ? deliveryNotes.trim() : null,
           shippingCarrier: orderType === 'DELIVERY' && selectedLiveQuote ? selectedLiveQuote.carrier : null,
@@ -736,35 +741,47 @@ export default function OnlineStorePage() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setMyOrdersOpen(true);
-                setLookupError(null);
-                if (!portalSession && lookupDni && lookupPhone) {
-                  void fetchMyOrders(lookupDni, lookupDial, lookupPhone);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors"
-            >
-              <ClipboardList className="w-3.5 h-3.5" style={{ color: accentHex }} />
-              <span className="hidden sm:inline">Mis pedidos</span>
-            </button>
+            {!(data.canOrderOnline === false || data.catalogOnly || data.tenant.deliveryConfig?.catalogOnly) ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMyOrdersOpen(true);
+                    setLookupError(null);
+                    if (!portalSession && lookupDni && lookupPhone) {
+                      void fetchMyOrders(lookupDni, lookupDial, lookupPhone);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors"
+                >
+                  <ClipboardList className="w-3.5 h-3.5" style={{ color: accentHex }} />
+                  <span className="hidden sm:inline">Mis pedidos</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => { setCheckoutStep('CART'); setCartOpen(true); }}
-              style={primaryBtnStyle}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full font-extrabold text-xs sm:text-sm shadow-md transition-all hover:opacity-95 active:scale-95"
-            >
-              <ShoppingBag className="w-4 h-4" />
-              <span className="tabular-nums">{cartCount}</span>
-              {cartSubtotal > 0 && (
-                <span className="hidden sm:inline border-l border-current/25 pl-2 tabular-nums">
-                  {fmtARS(cartSubtotal)}
-                </span>
-              )}
-            </button>
+                <button
+                  type="button"
+                  onClick={() => { setCheckoutStep('CART'); setCartOpen(true); }}
+                  style={primaryBtnStyle}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full font-extrabold text-xs sm:text-sm shadow-md transition-all hover:opacity-95 active:scale-95"
+                >
+                  <ShoppingBag className="w-4 h-4" />
+                  <span className="tabular-nums">{cartCount}</span>
+                  {cartSubtotal > 0 && (
+                    <span className="hidden sm:inline border-l border-current/25 pl-2 tabular-nums">
+                      {fmtARS(cartSubtotal)}
+                    </span>
+                  )}
+                </button>
+              </>
+            ) : (
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-bold ${
+                  isLight ? 'bg-slate-100 border-slate-200 text-slate-600' : 'bg-white/5 border-white/15 text-white/75'
+                }`}
+              >
+                Catálogo informativo
+              </span>
+            )}
           </div>
         </div>
 
@@ -1088,6 +1105,10 @@ export default function OnlineStorePage() {
                         <span className={`w-full py-2 rounded-xl text-center text-xs font-semibold ${isLight ? 'bg-slate-100 text-slate-400' : 'bg-white/5 text-white/35'}`}>
                           Agotado
                         </span>
+                      ) : (data.canOrderOnline === false || data.catalogOnly || data.tenant.deliveryConfig?.catalogOnly) ? (
+                        <span className={`w-full py-2 rounded-xl text-center text-xs font-bold ${isLight ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'}`}>
+                          Disponible · {p.stock} u.
+                        </span>
                       ) : inCart ? (
                         <div className={`flex items-center justify-between rounded-xl border p-1 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-white/5 border-white/15'}`}>
                           <button
@@ -1229,7 +1250,7 @@ export default function OnlineStorePage() {
                   </p>
                 </div>
 
-                {!soldOut && (
+                {!soldOut && !(data.canOrderOnline === false || data.catalogOnly || data.tenant.deliveryConfig?.catalogOnly) && (
                   <div className="flex items-center gap-2.5 pt-3 border-t border-current/10">
                     <div className={`flex items-center rounded-xl border p-1 ${isLight ? 'border-slate-200 bg-slate-50' : 'border-white/15 bg-white/5'}`}>
                       <button type="button" onClick={() => setDetailQty((q) => Math.max(1, q - 1))} className="w-8 h-8 flex items-center justify-center">
@@ -1261,7 +1282,7 @@ export default function OnlineStorePage() {
       })()}
 
       {/* ═══ DRAWER CARRITO & CHECKOUT ═══ */}
-      {cartOpen && (
+      {cartOpen && !(data.canOrderOnline === false || data.catalogOnly || data.tenant.deliveryConfig?.catalogOnly) && (
         <div
           onClick={() => setCartOpen(false)}
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end"
@@ -1365,54 +1386,76 @@ export default function OnlineStorePage() {
                     </div>
                   )}
 
-                  {/* Datos cliente (registro automático + puntos) */}
+                  {/* Datos cliente (mismo cuadro que Clientes · registro automático + puntos) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                      <label className="block text-[11px] font-semibold opacity-65 mb-1">Tu nombre *</label>
+                      <label className="block text-[11px] font-semibold opacity-65 mb-1">Nombre *</label>
                       <input
                         required
                         minLength={2}
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="Ej: Sofía Martínez"
+                        placeholder="Ej: Juan Pérez"
                         className={`w-full rounded-xl px-3 py-2 text-sm border outline-none focus:border-gold ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-white/5 border-white/15'}`}
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold opacity-65 mb-1">Tu DNI *</label>
+                      <label className="block text-[11px] font-semibold opacity-65 mb-1">Email</label>
+                      <input
+                        type="email"
+                        value={customerEmail}
+                        onChange={(e) => setCustomerEmail(e.target.value)}
+                        placeholder="cliente@correo.com"
+                        className={`w-full rounded-xl px-3 py-2 text-sm border outline-none focus:border-gold ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-white/5 border-white/15'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold opacity-65 mb-1">Documento (DNI / CUIT) *</label>
                       <input
                         required
                         type="text"
                         inputMode="numeric"
                         value={customerDni}
-                        onChange={(e) => setCustomerDni(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                        placeholder="Ej: 38456789"
+                        onChange={(e) => setCustomerDni(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                        placeholder="Ej: 30123456789"
                         className={`w-full rounded-xl px-3 py-2 text-sm font-mono border outline-none focus:border-gold ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-white/5 border-white/15'}`}
                       />
                     </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold opacity-65 mb-1">Tu WhatsApp / Teléfono *</label>
-                    <div className="flex gap-1.5">
-                      <CustomSelect
-                        value={phoneDial}
-                        onChange={(val) => setPhoneDial(val)}
-                        options={COUNTRY_CODES.map((c) => ({ value: c.dial, label: c.label }))}
-                        className="w-[108px] shrink-0"
-                        buttonClassName="!px-2.5 !py-2 !text-xs font-bold !border-slate-300 !bg-slate-100 !text-slate-900"
-                      />
-                      <input
-                        required
-                        type="tel"
-                        inputMode="numeric"
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        placeholder={selectedCountry.placeholder}
-                        className={`flex-1 min-w-0 rounded-xl px-3 py-2 text-sm font-mono border outline-none focus:border-gold ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-white/5 border-white/15'}`}
-                      />
+                    <div>
+                      <label className="block text-[11px] font-semibold opacity-65 mb-1">Teléfono / WhatsApp *</label>
+                      <div className="flex gap-1.5">
+                        <CustomSelect
+                          value={phoneDial}
+                          onChange={(val) => setPhoneDial(val)}
+                          options={COUNTRY_CODES.map((c) => ({ value: c.dial, label: c.label }))}
+                          className="w-[98px] shrink-0"
+                          buttonClassName="!px-2 !py-2 !text-xs font-bold !border-slate-300 !bg-slate-100 !text-slate-900"
+                        />
+                        <input
+                          required
+                          type="tel"
+                          inputMode="numeric"
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          placeholder={selectedCountry.placeholder}
+                          className={`flex-1 min-w-0 rounded-xl px-3 py-2 text-sm font-mono border outline-none focus:border-gold ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-white/5 border-white/15'}`}
+                        />
+                      </div>
                     </div>
                   </div>
+
+                  {/* Dirección opcional en retiro en local (para registro del cliente) */}
+                  {orderType === 'TAKEAWAY' && (
+                    <div>
+                      <label className="block text-[11px] font-semibold opacity-65 mb-1">Dirección (opcional)</label>
+                      <input
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        placeholder="Ej: Av. Rivadavia 1234, CABA"
+                        className={`w-full rounded-xl px-3 py-2 text-sm border outline-none focus:border-gold ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-white/5 border-white/15'}`}
+                      />
+                    </div>
+                  )}
 
                   {/* Indicaciones de retiro en local */}
                   {orderType === 'TAKEAWAY' && deliveryCfg?.pickupInstructions && (
@@ -1915,6 +1958,19 @@ export default function OnlineStorePage() {
             </div>
           </div>
         </div>
+      )}
+      {/* ═══ BURBUJA FLOTANTE DE WHATSAPP (solo si configuró número en Avisos de pedidos) ═══ */}
+      {data.tenant.whatsappBubblePhone && !cartOpen && !confirmedOrder && !detailProduct && !myOrdersOpen && (
+        <a
+          href={`https://wa.me/${data.tenant.whatsappBubblePhone}?text=${encodeURIComponent(`Hola ${data.tenant.name}! Te consulto desde tu Tienda Online.`)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Consultar por WhatsApp"
+          title="Consultar por WhatsApp"
+          className="fixed bottom-5 right-5 z-40 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white shadow-xl shadow-emerald-900/25 flex items-center justify-center transition-transform hover:scale-105 active:scale-95"
+        >
+          <MessageCircle className="w-6 h-6 sm:w-7 sm:h-7" />
+        </a>
       )}
     </div>
   );

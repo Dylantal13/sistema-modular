@@ -30,6 +30,7 @@ export interface AuthTenant {
   operatesWithTables?: boolean;
   deliveryModes?: string[];
   deliveryConfig?: {
+    catalogOnly?: boolean;
     pickupEnabled?: boolean;
     pickupInstructions?: string;
     deliveryEnabled?: boolean;

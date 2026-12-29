@@ -267,7 +267,7 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
               Perfil Fiscal del Comercio
             </h3>
             <p className="text-xs text-ivory/50 mt-0.5">
-              Los precios en Carta e Inventario siguen cargándose como precio final al público (IVA incluido). Acá definís cómo desglosar IVA, IIBB y tasas locales.
+              Los precios y márgenes en Inventario no se alteran. Acá definís cómo calcular IVA, IIBB y tasas <strong>únicamente sobre comprobantes facturados</strong> (facturas ARCA/manuales descontando Notas de Crédito y compras con factura fiscal).
             </p>
           </div>
 
@@ -276,17 +276,17 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
               {
                 key: 'RESPONSABLE_INSCRIPTO',
                 title: 'Responsable Inscripto (RI)',
-                desc: 'Discrimina IVA Débito (ventas) vs IVA Crédito (compras) y calcula saldo mensual de IVA + IIBB.',
+                desc: 'Discrimina IVA Débito (facturas emitidas) vs IVA Crédito (compras con Factura A) y calcula saldo mensual de IVA + IIBB.',
               },
               {
                 key: 'MONOTRIBUTO',
                 title: 'Monotributista',
-                desc: 'Controla facturación acumulada de los últimos 12 meses contra el tope de tu categoría + cuota mensual e IIBB.',
+                desc: 'Controla tu facturación emitida en los últimos 12 meses contra el tope de categoría + cuota mensual e IIBB.',
               },
               {
                 key: 'EXENTO',
                 title: 'IVA Exento',
-                desc: 'Sin cálculo de IVA; contabiliza Ingresos Brutos y tasas locales configuradas.',
+                desc: 'Sin cálculo de IVA; contabiliza Ingresos Brutos y tasas locales únicamente sobre lo facturado.',
               },
             ] as const).map((opt) => (
               <button

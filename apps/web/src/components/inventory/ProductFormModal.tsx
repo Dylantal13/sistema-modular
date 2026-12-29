@@ -136,10 +136,7 @@ export default function ProductFormModal({
   const [showUrlField, setShowUrlField] = useState(
     Boolean(form.imageUrl && !form.imageUrl.startsWith('data:')),
   );
-  const [extraTaxPct, setExtraTaxPct] = useState<string>(() => {
-    const iibb = Number(tenant?.iibbRate ?? 0);
-    return Number.isFinite(iibb) && iibb > 0 ? String(iibb) : '0';
-  });
+  const [extraTaxPct, setExtraTaxPct] = useState<string>('0');
   const [desiredMarginPct, setDesiredMarginPct] = useState<string>('');
   const nameInputRef = useRef<HTMLInputElement>(null);
   const priceInputRef = useRef<HTMLInputElement>(null);
