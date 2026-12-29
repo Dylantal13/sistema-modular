@@ -571,17 +571,19 @@ html.theme-transitioning *::after {
     color: #92400e !important; /* Amber 800 */
   }
   html.light .bg-amber-500\/10,
+  html.light .bg-yellow-500\/10 {
+    background-color: rgb(245 158 11 / 0.1) !important;
+  }
   html.light .bg-amber-500\/15,
-  html.light .bg-yellow-500\/10,
   html.light .bg-yellow-500\/15 {
-    background-color: rgb(245 158 11 / 0.16) !important;
+    background-color: rgb(245 158 11 / 0.13) !important;
   }
   html.light .border-amber-500\/20,
   html.light .border-amber-500\/25,
   html.light .border-amber-500\/30,
   html.light .border-amber-500\/35,
   html.light .border-amber-400\/35 {
-    border-color: rgb(217 119 6 / 0.52) !important;
+    border-color: rgb(217 119 6 / 0.38) !important;
   }
 
   html.light .text-orange-100,
@@ -794,7 +796,26 @@ html.theme-transitioning *::after {
   html.light .bg-white\/5,
   html.light .bg-white\/\[0\.025\],
   html.light .bg-white\/\[0\.04\] {
-    background-color: #f8fafc !important;
+    background-color: #f1f5f9 !important;
+  }
+
+  /* Evita el fondo celeste de autofill del navegador en ambos temas */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-text-fill-color: rgb(var(--color-ivory)) !important;
+    box-shadow: 0 0 0 1000px rgb(var(--color-navy)) inset !important;
+    transition: background-color 9999s ease-in-out 0s;
+  }
+  html.light input:-webkit-autofill,
+  html.light input:-webkit-autofill:hover,
+  html.light input:-webkit-autofill:focus,
+  html.light textarea:-webkit-autofill,
+  html.light select:-webkit-autofill {
+    -webkit-text-fill-color: #0f172a !important;
+    box-shadow: 0 0 0 1000px #ffffff inset !important;
   }
 
   /* Scrollbar legible en modo claro */

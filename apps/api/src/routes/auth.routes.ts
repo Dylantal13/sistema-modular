@@ -951,62 +951,6 @@ router.post('/reset-password', forgotLimiter, async (req: Request, res: Response
   }
 });
 
-// ── POST /api/auth/profile/request-email-code — Código de verificación para cambio de email ──
-router.post('/profile/request-email-code', authenticate, sensitiveAuthLimiter, async (req: Request, res: Response) => {
-  try {
-    const { userId, tenantId } = req.user!;
-    const { newEmail, currentPassword } = z.object({
-      newEmail: z.string().email('Ingresá un email válido').toLowerCase().trim(),
-      currentPassword: z.string().min(1, 'Ingresá tu contraseña actual'),
-    }).parse(req.body);
-
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) { res.status(404).json({ error: 'Usuario no encontrado' }); return; }
-
-    const valid = await bcrypt.compare(currentPassword, user.passwordHash);
-    if (!valid) { res.status(401).json({ error: 'Contraseña actual incorrecta' }); return; }
-
-    if (newEmail === user.email) {
-      res.status(400).json({ error: 'El nuevo email es igual al actual' });
-      return;
-    }
-
-    const exists = await prisma.user.findUnique({
-      where: { tenantId_email: { tenantId, email: newEmail } },
-    });
-    if (exists) {
-      res.status(409).json({ error: 'Ya existe otro usuario con ese email en este comercio' });
-      return;
-    }
-
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    const codeHash = await bcrypt.hash(code, 8);
-    const expiry = new Date(Date.now() + 15 * 60 * 1000);
-
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        emailChangeCode: codeHash,
-        emailChangePending: newEmail,
-        emailChangeExpiry: expiry,
-      },
-    });
-
-    if (process.env.NODE_ENV !== 'production') {
-      console.log(`[PROFILE][DEV] Código de verificación para cambio de email (${newEmail}): ${code}`);
-    }
-
-    res.json({
-      ok: true,
-      message: `Código de verificación enviado a ${newEmail}`,
-      ...(process.env.NODE_ENV !== 'production' ? { _dev_code: code } : {}),
-    });
-  } catch (err) {
-    if (err instanceof z.ZodError) { res.status(400).json({ error: err.errors[0]?.message ?? 'Datos inválidos' }); return; }
-    console.error(err); res.status(500).json({ error: 'Error al generar código de verificación' });
-  }
-});
-
 // ── PATCH /api/auth/profile — Editar perfil, credenciales y preferencias del usuario ──
 const updateProfileSchema = z.object({
   name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(80).optional(),
@@ -1015,7 +959,6 @@ const updateProfileSchema = z.object({
   pin: z.string().length(4, 'El PIN debe tener 4 dígitos').regex(/^\d{4}$/, 'El PIN debe ser numérico').nullable().optional(),
   avatarUrl: z.string().max(600000, 'La imagen es demasiado pesada').nullable().optional(),
   currentPassword: z.string().optional(),
-  emailVerificationCode: z.string().trim().optional(),
   hideOnboardingTour: z.boolean().optional(),
   uiMode: z.enum(['STANDARD', 'TABLET', 'SIMPLIFIED']).optional(),
 });
@@ -1069,24 +1012,6 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
       });
       if (exists && exists.id !== userId) {
         res.status(409).json({ error: 'Ya existe otro usuario con ese email en este comercio' });
-        return;
-      }
-      // Obligar verificación por código para cualquier cambio de email (sin bypass)
-      if (!user.emailChangeCode || user.emailChangePending !== d.email) {
-        res.status(400).json({ error: 'Primero solicitá un código de verificación para el nuevo correo electrónico' });
-        return;
-      }
-      if (!d.emailVerificationCode) {
-        res.status(400).json({ error: 'Ingresá el código de verificación enviado al nuevo correo' });
-        return;
-      }
-      if (!user.emailChangeExpiry || user.emailChangeExpiry < new Date()) {
-        res.status(400).json({ error: 'El código de verificación expiró. Solicitá uno nuevo.' });
-        return;
-      }
-      const codeOk = await bcrypt.compare(d.emailVerificationCode, user.emailChangeCode);
-      if (!codeOk) {
-        res.status(400).json({ error: 'Código de verificación incorrecto' });
         return;
       }
       updateData.email = d.email;

@@ -45,6 +45,16 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `fix(account-email-direct-edit-and-light-mode-colors)` (11:36) — Cambio directo de email en Mi Cuenta (sin código de verificación) y mejora de colores/autofill en Modo Claro
+- **Cambio de email sin código de verificación (`auth.routes.ts`, `settings/page.tsx`):**
+  - Eliminado el botón *Enviar código*, el campo de código de 6 dígitos y el endpoint `POST /api/auth/profile/request-email-code`.
+  - `PATCH /api/auth/profile` ahora actualiza el correo directamente validando la contraseña actual y unicidad por comercio (`tenantId_email`).
+- **Colores y legibilidad en Modo Claro (`settings/page.tsx`, `globals.css`):**
+  - Reemplazado el recuadro naranja/ámbar del paso 1 (*Ingresá tu contraseña actual*) por una tarjeta integrada al acento del tema (`bg-gold/10 border-gold/25`), evitando el choque visual en Modo Claro.
+  - Agregados estilos `:-webkit-autofill` para Modo Oscuro y Modo Claro (eliminando el fondo celeste del autocompletado del navegador) y atributos `autoComplete` (`current-password` / `new-password`) para que Chrome no autocomplete *Nueva contraseña*.
+  - Reforzado el borde y fondo de los botones secundarios (`Cancelar` y `bg-white/5` → `#f1f5f9`) y suavizado el tinte de alertas ámbar (`bg-amber-500/10`) en Modo Claro.
+- **Archivos:** `apps/api/src/routes/auth.routes.ts`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/globals.css`, `CHANGELOG.md`.
+
 ### `feat(unify-stats-finance-mobile-ux-expiry-redesign-supplier-filters)` (04:08) — Unificación de Estadísticas y Finanzas, rediseño de Vencimientos con carga directa, Proveedor en Inventario/Listas de Precios, Plan Personalizado con suma automática y pulido integral mobile
 - **Unificación de *Finanzas* + *Estadísticas* en un único módulo (*Estadísticas y Finanzas*):**
   - Integrado `FinancialReportsPanel` (Ganancias y Pérdidas, Márgenes y Flujo de Caja) como 5.ª pestaña (**Finanzas**) dentro de `/stats` con barra de pestañas scrolleable y flechitas `< >` en mobile; `/financiero` redirige automáticamente a `/stats?tab=finanzas`.

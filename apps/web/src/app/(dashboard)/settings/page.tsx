@@ -203,9 +203,6 @@ export default function SettingsPage() {
       window.removeEventListener('prisma:settings-section', handleCustomSection);
     };
   }, [pathname]);
-  const [sendingEmailCode, setSendingEmailCode] = useState(false);
-  const [emailCodeSent, setEmailCodeSent] = useState(false);
-  const [devEmailCode, setDevEmailCode] = useState<string | null>(null);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const [avatarSaving, setAvatarSaving] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -215,7 +212,6 @@ export default function SettingsPage() {
     newPassword: '',
     pin: '',
     currentPassword: '',
-    emailVerificationCode: '',
   });
 
   const handleSelectAvatarFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -416,27 +412,6 @@ export default function SettingsPage() {
     }
   };
 
-  const handleRequestEmailCode = async () => {
-    if (!profileForm.currentPassword) {
-      toast.error('Ingresá tu contraseña actual antes de solicitar el código');
-      return;
-    }
-    setSendingEmailCode(true);
-    try {
-      const { data } = await api.post('/auth/profile/request-email-code', {
-        newEmail: profileForm.email.trim(),
-        currentPassword: profileForm.currentPassword,
-      });
-      setEmailCodeSent(true);
-      setDevEmailCode(data._dev_code ?? null);
-      toast.success(data.message ?? 'Código de verificación enviado');
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'Error al solicitar código');
-    } finally {
-      setSendingEmailCode(false);
-    }
-  };
-
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profileForm.currentPassword) {
@@ -451,14 +426,11 @@ export default function SettingsPage() {
         ...(profileForm.newPassword ? { newPassword: profileForm.newPassword } : {}),
         ...(profileForm.pin ? { pin: profileForm.pin } : {}),
         currentPassword: profileForm.currentPassword,
-        ...(profileForm.emailVerificationCode ? { emailVerificationCode: profileForm.emailVerificationCode.trim() } : {}),
       });
       await refreshSession();
       toast.success('Perfil y credenciales actualizados');
       setEditingProfile(false);
-      setEmailCodeSent(false);
-      setDevEmailCode(null);
-      setProfileForm((p) => ({ ...p, newPassword: '', pin: '', currentPassword: '', emailVerificationCode: '' }));
+      setProfileForm((p) => ({ ...p, newPassword: '', pin: '', currentPassword: '' }));
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'Error al actualizar el perfil');
     } finally {
@@ -1318,7 +1290,7 @@ export default function SettingsPage() {
                       deliveryModes: tenant.deliveryModes && tenant.deliveryModes.length > 0 ? tenant.deliveryModes : ['TABLE', 'TAKEAWAY', 'DELIVERY'],
                     });
                   }}
-                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white/5 text-ivory/60 hover:text-ivory text-xs font-medium"
+                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 hover:text-ivory text-xs font-medium transition-colors"
                 >
                   <X className="w-3.5 h-3.5" /> Cancelar
                 </button>
@@ -1417,21 +1389,23 @@ export default function SettingsPage() {
               return (
               <form onSubmit={handleSaveProfile} className="space-y-3.5">
                 {/* Paso 1: Contraseña actual para desbloquear todos los campos */}
-                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
-                  <label className="block text-xs font-bold text-amber-300">
-                    1. Ingresá tu contraseña actual para desbloquear la edición *
+                <div className="p-3.5 rounded-xl bg-gold/10 border border-gold/25 space-y-1.5">
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-gold">
+                    <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                    <span>1. Ingresá tu contraseña actual para desbloquear la edición *</span>
                   </label>
                   <input
                     type="password"
                     required
                     autoFocus
+                    autoComplete="current-password"
                     value={profileForm.currentPassword}
                     onChange={(e) => setProfileForm({ ...profileForm, currentPassword: e.target.value })}
                     placeholder="Escribí tu contraseña actual para habilitar los campos..."
-                    className="w-full bg-navy border border-amber-500/35 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                    className="w-full bg-navy border border-gold/30 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
                   />
                   {!profileUnlocked && (
-                    <p className="text-[11px] text-amber-200/75">
+                    <p className="text-[11px] text-ivory/60">
                       Los campos de abajo permanecen bloqueados hasta que ingreses tu contraseña actual.
                     </p>
                   )}
@@ -1450,54 +1424,24 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <label className="block text-xs text-ivory/55 mb-1">Email *</label>
-                    <div className="flex gap-1.5">
-                      <input
-                        type="email"
-                        required
-                        disabled={!profileUnlocked}
-                        value={profileForm.email}
-                        onChange={(e) => {
-                          setProfileForm({ ...profileForm, email: e.target.value });
-                          setEmailCodeSent(false);
-                        }}
-                        className="flex-1 bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none disabled:cursor-not-allowed"
-                      />
-                      {profileUnlocked && profileForm.email.trim().toLowerCase() !== (user?.email ?? '').toLowerCase() && (
-                        <button
-                          type="button"
-                          disabled={sendingEmailCode}
-                          onClick={handleRequestEmailCode}
-                          className="px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-[11px] font-semibold whitespace-nowrap disabled:opacity-50"
-                        >
-                          {sendingEmailCode ? 'Enviando...' : 'Enviar código'}
-                        </button>
-                      )}
-                    </div>
+                    <input
+                      type="email"
+                      required
+                      disabled={!profileUnlocked}
+                      autoComplete="email"
+                      value={profileForm.email}
+                      onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                      className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none disabled:cursor-not-allowed"
+                    />
                   </div>
                 </div>
-
-                {emailCodeSent && profileUnlocked && (
-                  <div className="p-3 rounded-xl bg-gold/10 border border-gold/25 space-y-2">
-                    <label className="block text-xs font-semibold text-gold">
-                      Código de verificación enviado al nuevo correo
-                    </label>
-                    <input
-                      value={profileForm.emailVerificationCode}
-                      onChange={(e) => setProfileForm({ ...profileForm, emailVerificationCode: e.target.value })}
-                      placeholder="Ingresá los 6 dígitos"
-                      className="w-full bg-navy border border-gold/30 rounded-xl px-3 py-2 text-sm text-ivory font-mono tracking-widest outline-none"
-                    />
-                    {devEmailCode && (
-                      <p className="text-[11px] text-ivory/60">Modo desarrollo · Código: <strong className="text-gold">{devEmailCode}</strong></p>
-                    )}
-                  </div>
-                )}
 
                 <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 transition-opacity ${!profileUnlocked ? 'opacity-50' : ''}`}>
                   <div>
                     <label className="block text-xs text-ivory/55 mb-1">Nueva contraseña (opcional)</label>
                     <input
                       type="password"
+                      autoComplete="new-password"
                       disabled={!profileUnlocked}
                       value={profileForm.newPassword}
                       onChange={(e) => setProfileForm({ ...profileForm, newPassword: e.target.value })}
@@ -1510,6 +1454,7 @@ export default function SettingsPage() {
                     <input
                       type="password"
                       inputMode="numeric"
+                      autoComplete="off"
                       maxLength={4}
                       disabled={!profileUnlocked}
                       value={profileForm.pin}
@@ -1523,12 +1468,8 @@ export default function SettingsPage() {
                 <div className="flex justify-end gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditingProfile(false);
-                      setEmailCodeSent(false);
-                      setDevEmailCode(null);
-                    }}
-                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white/5 text-ivory/60 hover:text-ivory text-xs font-medium"
+                    onClick={() => setEditingProfile(false)}
+                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 hover:text-ivory text-xs font-medium transition-colors"
                   >
                     <X className="w-3.5 h-3.5" /> Cancelar
                   </button>
