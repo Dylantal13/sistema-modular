@@ -33,7 +33,7 @@ router.get('/sales', async (req: Request, res: Response) => {
       prisma.sale.findMany({
         where: { tenantId },
         include: {
-          items:     { include: { product: { select: { name: true, sku: true } } } },
+          items:     { include: { product: { select: { name: true, sku: true, unit: true, sellByPieceVariableWeight: true } } } },
           user:      { select: { name: true, email: true } },
           client:    { select: { name: true, phone: true } },
           documents: { orderBy: { createdAt: 'asc' } },

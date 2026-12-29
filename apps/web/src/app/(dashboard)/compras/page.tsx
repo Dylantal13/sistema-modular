@@ -12,6 +12,7 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { compressImageFile } from '@/lib/image-compress';
 import { PRODUCT_UNIT_OPTIONS, formatStockWithUnit, type BaseWeightUnit } from '@/lib/weight-display';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { MarqueeInput } from '@/components/ui/MarqueeText';
 import QuickSupplierModal from '@/components/suppliers/QuickSupplierModal';
 
 interface Supplier { id: string; name: string; }
@@ -24,6 +25,9 @@ interface Product {
   price: string;
   costPrice: string | null;
   unit?: string;
+  sellByPieceVariableWeight?: boolean;
+  defaultSupplierId?: string | null;
+  stock?: number;
   imageUrl?: string | null;
   category: { id: string; name: string } | null;
 }
@@ -37,6 +41,7 @@ interface PurchaseItemDraft {
   barcode: string;
   categoryId: string;
   unit: BaseWeightUnit;
+  sellByPieceVariableWeight?: boolean;
   quantity: string;
   unitCost: string;
   salePrice: string;
@@ -452,6 +457,7 @@ export default function ComprasPage() {
         barcode: p.barcode ?? '',
         categoryId: p.category?.id ?? '',
         unit: ((p.unit || 'u') as BaseWeightUnit),
+        sellByPieceVariableWeight: Boolean(p.sellByPieceVariableWeight),
         quantity: '1',
         unitCost: p.costPrice ? String(parseFloat(p.costPrice)) : String(parseFloat(p.price)),
         salePrice: String(parseFloat(p.price)),
@@ -461,6 +467,7 @@ export default function ComprasPage() {
       },
     ]);
     setProductSearch('');
+    setProductDropdownOpen(false);
   };
 
   const addNewProductItem = (prefillBarcode = '') => {
@@ -678,12 +685,24 @@ export default function ComprasPage() {
     }
   };
 
-  const filteredProducts = products.filter((p) =>
-    (p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
-     (p.sku?.toLowerCase().includes(productSearch.toLowerCase()) ?? false) ||
-     (p.barcode?.toLowerCase().includes(productSearch.toLowerCase()) ?? false)) &&
-    !items.some((i) => !i.isNew && i.productId === p.id)
-  ).slice(0, 8);
+  const [productDropdownOpen, setProductDropdownOpen] = useState(false);
+
+  const filteredProducts = products
+    .filter((p) => {
+      const q = productSearch.trim().toLowerCase();
+      const matchesQ = !q ||
+        p.name.toLowerCase().includes(q) ||
+        (p.sku?.toLowerCase().includes(q) ?? false) ||
+        (p.barcode?.toLowerCase().includes(q) ?? false);
+      return matchesQ && !items.some((i) => !i.isNew && i.productId === p.id);
+    })
+    .sort((a, b) => {
+      const aMatch = supplierId && a.defaultSupplierId === supplierId ? 0 : 1;
+      const bMatch = supplierId && b.defaultSupplierId === supplierId ? 0 : 1;
+      if (aMatch !== bMatch) return aMatch - bMatch;
+      return a.name.localeCompare(b.name, 'es');
+    })
+    .slice(0, 15);
 
   if (!subscription?.hasSuppliers) {
     return (
@@ -1165,50 +1184,67 @@ export default function ComprasPage() {
                 </div>
 
                 <div className="relative">
-                  <input
+                  <MarqueeInput
                     value={productSearch}
-                    onChange={(e) => setProductSearch(e.target.value)}
+                    onFocus={() => setProductDropdownOpen(true)}
+                    onBlur={() => setTimeout(() => setProductDropdownOpen(false), 180)}
+                    onChange={(e) => { setProductSearch(e.target.value); setProductDropdownOpen(true); }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && productSearch.trim()) {
                         e.preventDefault();
                         handlePurchaseBarcodeScan(productSearch);
                       }
                     }}
-                    placeholder="Buscar producto existente por nombre, SKU o escanear código de barras..."
-                    className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/30 text-xs rounded-xl px-3.5 py-2.5 outline-none"
+                    placeholder="Elegir producto del inventario o escanear código de barras..."
+                    className="bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs rounded-xl py-2.5 outline-none"
                   />
-                  {productSearch.trim().length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-navy-light border border-ivory/20 rounded-xl shadow-2xl z-30 overflow-hidden divide-y divide-ivory/10 max-h-56 overflow-y-auto">
-                      {filteredProducts.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => addExistingItem(p)}
-                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2 text-left hover:bg-white/10 transition-colors"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            {p.imageUrl ? (
-                              <img src={p.imageUrl} alt={p.name} className="w-7 h-7 rounded-md object-cover shrink-0" />
-                            ) : (
-                              <Package className="w-4 h-4 text-ivory/30 shrink-0" />
-                            )}
-                            <div className="min-w-0">
-                              <p className="text-xs font-medium text-ivory truncate">{p.name}</p>
-                              <p className="text-[10px] text-ivory/40">{p.sku ? `${p.sku} · ` : ''}{p.unit || 'u'}</p>
+                  {(productDropdownOpen || productSearch.trim().length > 0) && (
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-navy-light border border-ivory/20 rounded-xl shadow-2xl z-30 overflow-hidden divide-y divide-ivory/10 max-h-60 overflow-y-auto">
+                      {filteredProducts.map((p) => {
+                        const unitBadge = p.sellByPieceVariableWeight ? 'Pieza (se vende por kg)' : (p.unit || 'u');
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => addExistingItem(p)}
+                            className="w-full flex items-center justify-between gap-3 px-3.5 py-2 text-left hover:bg-white/10 transition-colors"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {p.imageUrl ? (
+                                <img src={p.imageUrl} alt={p.name} className="w-7 h-7 rounded-md object-cover shrink-0" />
+                              ) : (
+                                <Package className="w-4 h-4 text-ivory/30 shrink-0" />
+                              )}
+                              <div className="min-w-0">
+                                <p className="text-xs font-medium text-ivory truncate">{p.name}</p>
+                                <p className="text-[10px] text-ivory/50">
+                                  {p.sku ? `${p.sku} · ` : ''}{unitBadge}
+                                  {p.stock != null ? ` · Stock: ${p.stock} ${p.sellByPieceVariableWeight ? 'pzas' : (p.unit || 'u')}` : ''}
+                                </p>
+                              </div>
                             </div>
-                          </div>
-                          <span className="text-xs text-gold font-semibold tabular-nums shrink-0">
-                            {p.costPrice ? `Costo ${fmt(p.costPrice)}` : fmt(p.price)}
-                          </span>
+                            <span className="text-xs text-gold font-semibold tabular-nums shrink-0">
+                              {p.costPrice ? `Costo ${fmt(p.costPrice)}` : fmt(p.price)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      {productSearch.trim().length > 0 && (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => addNewProductItem()}
+                          className="w-full flex items-center gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-gold hover:bg-gold/10 transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Crear producto nuevo &ldquo;{productSearch.trim()}&rdquo;
                         </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => addNewProductItem()}
-                        className="w-full flex items-center gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-gold hover:bg-gold/10 transition-colors"
-                      >
-                        <Plus className="w-3.5 h-3.5" /> Crear producto nuevo &ldquo;{productSearch.trim()}&rdquo;
-                      </button>
+                      )}
+                      {filteredProducts.length === 0 && productSearch.trim().length === 0 && (
+                        <p className="px-3.5 py-3 text-xs text-ivory/45 text-center">
+                          No hay más productos en inventario. Tocá &ldquo;+ Producto nuevo&rdquo; para cargar uno.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1284,6 +1320,9 @@ export default function ComprasPage() {
                               <div className="flex items-center gap-2 flex-wrap">
                                 <p className="text-xs font-semibold text-ivory">{it.name}</p>
                                 {it.sku && <span className="text-[10px] font-mono text-ivory/40">{it.sku}</span>}
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-gold/10 border border-gold/25 text-gold">
+                                  {it.sellByPieceVariableWeight ? 'Pieza (se compra en piezas)' : `Unidad: ${it.unit}`}
+                                </span>
                               </div>
                             )}
                             {it.isNew && (
@@ -1303,9 +1342,9 @@ export default function ComprasPage() {
                           </button>
                         </div>
 
-                        {/* Campos: Unidad (solo si está habilitada), Cantidad, Costo unitario, Precio venta (si es nuevo), Lote, Vencimiento */}
-                        <div className={`grid grid-cols-2 ${scaleEnabled ? 'sm:grid-cols-6' : 'sm:grid-cols-5'} gap-2`}>
-                          {scaleEnabled && (
+                        {/* Campos: Unidad (editable solo si es producto nuevo), Cantidad, Costo unitario, Precio venta (si es nuevo), Lote, Vencimiento */}
+                        <div className={`grid grid-cols-2 ${scaleEnabled && it.isNew ? 'sm:grid-cols-6' : 'sm:grid-cols-5'} gap-2`}>
+                          {scaleEnabled && it.isNew && (
                             <div>
                               <label className="block text-[10px] text-ivory/45 mb-0.5">Unidad</label>
                               <CustomSelect
@@ -1322,12 +1361,17 @@ export default function ComprasPage() {
 
                           <div>
                             <label className="block text-[10px] text-ivory/45 mb-0.5">
-                              {scaleEnabled ? `Cantidad (${it.unit})` : 'Cantidad'}
+                              {it.sellByPieceVariableWeight
+                                ? 'Cantidad (piezas)'
+                                : scaleEnabled
+                                  ? `Cantidad (${it.unit})`
+                                  : 'Cantidad'}
                             </label>
                             <input
                               type="number"
                               min={0}
-                              step={scaleEnabled && isFractional ? 'any' : '1'}
+                              step={it.sellByPieceVariableWeight ? '1' : scaleEnabled && isFractional ? 'any' : '1'}
+                              inputMode={it.sellByPieceVariableWeight || !isFractional ? 'numeric' : 'decimal'}
                               value={it.quantity}
                               onChange={(e) => updateItemField(idx, 'quantity', e.target.value)}
                               className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
@@ -1336,12 +1380,17 @@ export default function ComprasPage() {
 
                           <div>
                             <label className="block text-[10px] text-ivory/45 mb-0.5">
-                              {scaleEnabled && isFractional ? `Costo / ${it.unit} ($)` : 'Costo unit. ($)'}
+                              {it.sellByPieceVariableWeight
+                                ? 'Costo / pieza ($)'
+                                : scaleEnabled && isFractional
+                                  ? `Costo / ${it.unit} ($)`
+                                  : 'Costo unit. ($)'}
                             </label>
                             <input
                               type="number"
                               min={0}
                               step="any"
+                              inputMode="decimal"
                               value={it.unitCost}
                               onChange={(e) => updateItemField(idx, 'unitCost', e.target.value)}
                               placeholder="0"

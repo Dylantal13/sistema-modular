@@ -785,6 +785,18 @@ html.theme-transitioning *::after {
     box-shadow: 0 1px 3px rgb(15 23 42 / 0.25) !important;
   }
 
+  /* Bordes y botones secundarios nítidos dentro de modales en Modo Claro */
+  html.light .border-ivory\/10,
+  html.light .border-ivory\/15,
+  html.light .border-white\/10 {
+    border-color: #cbd5e1 !important;
+  }
+  html.light .bg-white\/5,
+  html.light .bg-white\/\[0\.025\],
+  html.light .bg-white\/\[0\.04\] {
+    background-color: #f8fafc !important;
+  }
+
   /* Scrollbar legible en modo claro */
   html.light ::-webkit-scrollbar-thumb {
     background-color: rgb(15 23 42 / 0.22);

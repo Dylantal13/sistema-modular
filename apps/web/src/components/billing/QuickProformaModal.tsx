@@ -112,7 +112,7 @@ export default function QuickProformaModal({
         copy[idx] = { ...copy[idx], quantity: copy[idx].quantity + 1 };
         return copy;
       }
-      return [...prev, { productId: p.id, name: p.name, quantity: 1, unitPrice, unit: p.unit || 'u' }];
+      return [...prev, { productId: p.id, name: p.name, quantity: 1, unitPrice, unit: (p as { sellByPieceVariableWeight?: boolean }).sellByPieceVariableWeight ? 'pza' : (p.unit || 'u') }];
     });
   };
 

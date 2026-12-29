@@ -39,7 +39,14 @@ interface SaleItem {
   quantity: number;
   unitPrice: string;
   subtotal: string;
-  product: { name: string };
+  product: { name: string; unit?: string | null; sellByPieceVariableWeight?: boolean };
+}
+
+function fmtInvoiceQtyUnit(it: SaleItem): string {
+  const unitLabel = it.product?.sellByPieceVariableWeight
+    ? (Number(it.quantity) === 1 ? 'pza' : 'pzas')
+    : (it.product?.unit || 'u');
+  return `${it.quantity} ${unitLabel}`;
 }
 
 interface SaleDocument {
@@ -197,7 +204,7 @@ function printArcaDoc(
     <tr>
       <td style="text-align:center;padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px">${escHtml((it as {product:{sku?:string}}).product?.sku ?? String(1001 + idx))}</td>
       <td style="padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px">${escHtml(it.product.name)}</td>
-      <td style="text-align:right;padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px">${it.quantity}</td>
+      <td style="text-align:right;padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px;white-space:nowrap">${escHtml(fmtInvoiceQtyUnit(it))}</td>
       <td style="text-align:right;padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px">${fmtNum(it.unitPrice)}</td>
       <td style="text-align:right;padding:4px 6px;border-bottom:1px solid #e0e0e0;font-size:10px;font-weight:600">${fmtNum(it.subtotal)}</td>
     </tr>`).join('');
@@ -322,7 +329,7 @@ function buildDocWindow(sale: Sale, tenantName: string, docLabel: string, docNum
   const rows = sale.items.map((it) => `
     <tr>
       <td style="padding:4px 0;border-bottom:1px dashed #ccc;">${esc(it.product.name)}</td>
-      <td style="text-align:center;padding:4px 8px;border-bottom:1px dashed #ccc;">${it.quantity}</td>
+      <td style="text-align:center;padding:4px 8px;border-bottom:1px dashed #ccc;white-space:nowrap;">${esc(fmtInvoiceQtyUnit(it))}</td>
       <td style="text-align:right;padding:4px 0;border-bottom:1px dashed #ccc;">${fmt(it.unitPrice)}</td>
       <td style="text-align:right;padding:4px 0;border-bottom:1px dashed #ccc;font-weight:600">${fmt(it.subtotal)}</td>
     </tr>`).join('');

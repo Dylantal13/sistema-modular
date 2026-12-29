@@ -45,6 +45,20 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(excel-price-lists-matrix-unified-suppliers-purchase-pieces-invoice-units)` (03:13) — Planilla estilo Excel en Listas de Precios con Marca y Costo editable, Compras con productos del inventario en piezas/unidades, unidad de medida en Facturas, Proveedores unificado en 1 viewport y pulido Modo Claro
+- **Listas de Precios tipo Excel (`PriceListsSheetView.tsx`):**
+  - Muestra siempre por defecto la planilla completa con **Producto | Marca / Categoría | Costo / unidad** (editable directo en la celda, resaltando los que están sin costo para completar) + **columnas dinámicas por cada lista de precios** con su margen y edición puntual en celda.
+  - Botones directos de **Imprimir / PDF** (auto-adaptado a A4 vertical u horizontal según cantidad de columnas), **Excel (.xlsx)**, **WhatsApp** por columna, **Usar en Tienda Online** e **Importar Excel**.
+- **Nueva Orden de Compra (`compras/page.tsx`):**
+  - El buscador con `MarqueeInput` despliega los productos del inventario al hacer foco (priorizando los del proveedor elegido) mostrando stock y unidad real.
+  - Si un producto está en **Piezas (`sellByPieceVariableWeight`)**, muestra claramente **`Cantidad (piezas)`** y **`Costo / pieza ($)`** con badge explícito, respetando el flujo mayorista.
+- **Facturas y Proformas con unidad de medida (`billing.routes.ts`, `billing/page.tsx`, `QuickProformaModal.tsx`):**
+  - Cada renglón del comprobante/factura/remito/proforma imprime la unidad real del producto (`pza/pzas`, `kg`, `u`).
+- **Formulario único de Proveedor en 1 viewport (`QuickSupplierModal.tsx`, `proveedores/page.tsx`):**
+  - Unificado el alta y edición de proveedores en un único modal compacto de 2 columnas (7 campos) compartido por **Proveedores**, **Compras** e **Inventario**, sin scroll.
+- **Modo Claro (`globals.css`):** reforzados bordes y superficies secundarias (`border-ivory/10–15`, `bg-white/5`) dentro de modales en Modo Claro.
+- **Archivos:** `apps/api/src/routes/billing.routes.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/app/(dashboard)/proveedores/page.tsx`, `apps/web/src/app/globals.css`, `apps/web/src/components/billing/QuickProformaModal.tsx`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`, `apps/web/src/components/suppliers/QuickSupplierModal.tsx`, `CHANGELOG.md`.
+
 ### `feat(price-list-excel-import-product-form-piece-ux-light-switches)` (02:54) — Importar Excel en Listas de Precios (vinculado a Inventario), simplificación de Pieza/kg y Precios en Producto, contraste de switches en Modo Claro y alineación de Módulos en Configuración
 - **Importador inteligente de Excel en *Listas de Precios* (`price-lists.routes.ts`, `PriceListsSheetView.tsx`, `inventory/page.tsx`):**
   - Nuevo endpoint `POST /api/price-lists/:id/import` y botón **Importar Excel** con plantilla descargable y vista previa dentro de la pestaña *Listas de Precios*: crea automáticamente los productos nuevos en Inventario (detectando `pieza / kg / u` o usando el modo por defecto elegido) y actualiza los existentes sin duplicar.

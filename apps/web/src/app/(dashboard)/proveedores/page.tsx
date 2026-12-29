@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import SupplierAccountModal from '@/components/suppliers/SupplierAccountModal';
 import EntityExcelImportModal from '@/components/ui/EntityExcelImportModal';
+import QuickSupplierModal from '@/components/suppliers/QuickSupplierModal';
 
 interface LastPurchase { id: string; total: number; createdAt: string; }
 interface YearPurchases { total: number; count: number; }
@@ -453,61 +454,25 @@ export default function ProveedoresPage() {
         </div>
       )}
 
-      {/* ── Modal ── */}
+      {/* ── Modal unificado de Proveedor (idéntico en Proveedores, Compras e Inventario) ── */}
       {modal !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-navy border border-gold/20 rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-ivory">{modal === 'create' ? 'Nuevo Proveedor' : 'Editar Proveedor'}</h3>
-              <button onClick={() => setModal(null)} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl"><X className="w-4 h-4" /></button>
-            </div>
-
-            <div className="space-y-3">
-              {[
-                { key: 'name',    label: 'Nombre *',         placeholder: 'Distribuidora XYZ' },
-                { key: 'cuit',    label: 'CUIT (opc.)',      placeholder: '30-12345678-9' },
-                { key: 'contact', label: 'Contacto',         placeholder: 'Nombre del responsable' },
-                { key: 'email',   label: 'Email',            placeholder: 'proveedor@ejemplo.com' },
-                { key: 'phone',   label: 'Teléfono',         placeholder: '+54 9 11 1234-5678' },
-                { key: 'address', label: 'Dirección',        placeholder: 'Av. Ejemplo 1234, CABA' },
-                { key: 'notes',   label: 'Notas',            placeholder: 'Condiciones de pago, etc.' },
-              ].map(({ key, label, placeholder }) => (
-                <div key={key}>
-                  <label className="block text-xs text-ivory/50 mb-1">{label}</label>
-                  <input
-                    value={(form as unknown as Record<string, string>)[key]}
-                    onChange={(e) => setForm({ ...form, [key]: e.target.value } as SupplierForm)}
-                    placeholder={placeholder}
-                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors"
-                  />
-                </div>
-              ))}
-            </div>
-
-            {formError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2">{formError}</p>}
-
-            <div className="flex gap-2 pt-1">
-              {modal !== 'create' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = suppliers.find((s) => s.id === modal.id);
-                    if (target) setDeleteTarget(target);
-                  }}
-                  className="px-3.5 py-2.5 text-sm font-semibold text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-xl inline-flex items-center gap-1.5"
-                >
-                  <Trash2 className="w-4 h-4" /> Eliminar
-                </button>
-              )}
-              <button onClick={() => setModal(null)} className="flex-1 py-2.5 text-sm text-ivory/50 hover:text-ivory bg-white/5 border border-white/10 rounded-xl">Cancelar</button>
-              <button onClick={handleSubmit} disabled={saving || !form.name.trim()}
-                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-sm font-bold rounded-xl">
-                {saving ? <div className="w-4 h-4 border-2 border-navy/30 border-t-navy rounded-full animate-spin" /> : <Check className="w-4 h-4" />}
-                {modal === 'create' ? 'Crear' : 'Guardar'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <QuickSupplierModal
+          editing={modal === 'create' ? null : (suppliers.find((s) => s.id === modal.id) ?? null)}
+          onClose={() => setModal(null)}
+          onSaved={() => {
+            setModal(null);
+            load();
+          }}
+          onRequestDelete={
+            modal !== 'create'
+              ? () => {
+                  const target = suppliers.find((s) => s.id === modal.id);
+                  setModal(null);
+                  if (target) setDeleteTarget(target);
+                }
+              : undefined
+          }
+        />
       )}
 
       {/* ── Confirmación de eliminación con validación de integridad (#12) ── */}

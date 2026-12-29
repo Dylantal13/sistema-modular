@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { MarqueeText } from '@/components/ui/MarqueeText';
+import { MarqueeInput, MarqueeText } from '@/components/ui/MarqueeText';
 import { exportSheetsToExcel, readSpreadsheetObjects } from '@/lib/excel-io';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
@@ -34,59 +34,69 @@ interface SheetProduct {
   priceEntries?: Array<{ priceListId: string; price: string | number; marginPct?: string | number | null }>;
 }
 
-const fmtARS = (n: number) =>
-  new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
+function fmtARS(n: number): string {
+  return new Intl.NumberFormat('es-AR', {
+    style: 'currency',
+    currency: 'ARS',
+    maximumFractionDigits: 0,
+  }).format(Number(n) || 0);
+}
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function esc(v: unknown): string {
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getUnitLabel(p: SheetProduct): string {
+  return p.sellByPieceVariableWeight ? 'kg' : (p.unit || 'u');
+}
+
+function computeCellPrice(p: SheetProduct, list: PriceListDTO) {
+  const cost = Number(p.costPrice ?? 0);
+  const basePrice = Number(p.price ?? 0);
+  const entry = (p.priceEntries ?? []).find((e) => e.priceListId === list.id);
+  const fixedPrice = entry ? Number(entry.price) : null;
+  const listPct = Number(list.adjustmentPct || 0);
+  const baseForCalc = list.baseSource === 'COST' && cost > 0 ? cost : (basePrice > 0 ? basePrice : cost);
+  const computed = Math.round(baseForCalc * (1 + listPct / 100) * 100) / 100;
+  const finalPrice = fixedPrice !== null && fixedPrice > 0 ? fixedPrice : computed;
+  return {
+    finalPrice,
+    isFixed: fixedPrice !== null && fixedPrice > 0,
+    unitLabel: getUnitLabel(p),
+  };
+}
 
 export default function PriceListsSheetView() {
   const { tenant } = useAuth();
   const [lists, setLists] = useState<PriceListDTO[]>([]);
   const [products, setProducts] = useState<SheetProduct[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeListId, setActiveListId] = useState<string>('');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('');
-  const [savingProductId, setSavingProductId] = useState<string | null>(null);
 
-  // Crear nueva lista inline limpio
+  // Crear nueva lista (columna)
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newPct, setNewPct] = useState('20');
+  const [newMargin, setNewMargin] = useState('25');
   const [newBaseSource, setNewBaseSource] = useState<'COST' | 'PRICE'>('COST');
   const [savingList, setSavingList] = useState(false);
 
-  // Drafts de edición rápida por fila
-  const [editingRowId, setEditingRowId] = useState<string | null>(null);
-  const [editMarginDraft, setEditMarginDraft] = useState('');
-  const [editPriceDraft, setEditPriceDraft] = useState('');
+  // Edición inline de Costo (por producto) o Precio puntual (por celda producto+lista)
+  const [editingCostId, setEditingCostId] = useState<string | null>(null);
+  const [editCostVal, setEditCostVal] = useState('');
+  const [savingCostId, setSavingCostId] = useState<string | null>(null);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [plRes, prodRes] = await Promise.all([
-        api.get<PriceListDTO[]>('/price-lists'),
-        api.get<SheetProduct[]>('/products?lite=true&forSale=true&onlyOwn=true'),
-      ]);
-      const arr = Array.isArray(plRes.data) ? plRes.data : [];
-      setLists(arr);
-      setProducts(Array.isArray(prodRes.data) ? prodRes.data : []);
-      setActiveListId((prev) => (prev && arr.some((l) => l.id === prev) ? prev : arr[0]?.id ?? ''));
-    } catch {
-      toast.error('No se pudieron cargar las listas de precios');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [editingCell, setEditingCell] = useState<{ productId: string; listId: string } | null>(null);
+  const [editCellVal, setEditCellVal] = useState('');
+  const [savingCellKey, setSavingCellKey] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
-
-  const activeList = useMemo(() => lists.find((l) => l.id === activeListId) ?? null, [lists, activeListId]);
-
-  // Importación Excel/CSV directo en esta lista (crea/vincula en Inventario automáticamente)
+  // Importar Excel directo a una lista
   const [importOpen, setImportOpen] = useState(false);
+  const [importTargetListId, setImportTargetListId] = useState('');
   const [importDefaultUnit, setImportDefaultUnit] = useState<'piece_kg' | 'kg' | 'u'>('piece_kg');
   const [importRows, setImportRows] = useState<Array<{
     name: string;
@@ -99,6 +109,275 @@ export default function PriceListsSheetView() {
   }>>([]);
   const [importing, setImporting] = useState(false);
 
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [plRes, prodRes] = await Promise.all([
+        api.get<PriceListDTO[]>('/price-lists'),
+        api.get<SheetProduct[]>('/products?lite=true&forSale=true&onlyOwn=true'),
+      ]);
+      const arr = Array.isArray(plRes.data) ? plRes.data : [];
+      setLists(arr);
+      setProducts(Array.isArray(prodRes.data) ? prodRes.data : []);
+      setImportTargetListId((prev) => (prev && arr.some((l) => l.id === prev) ? prev : arr[0]?.id ?? ''));
+    } catch {
+      toast.error('No se pudieron cargar las listas de precios');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const categories = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of products) {
+      if (p.category?.id && p.category?.name) map.set(p.category.id, p.category.name);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1], 'es'));
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((p) => {
+      if (catFilter && p.category?.id !== catFilter) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.sku ?? '').toLowerCase().includes(q) ||
+        (p.category?.name ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [products, search, catFilter]);
+
+  const handleCreateList = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) {
+      toast.error('Ingresá un nombre para la lista');
+      return;
+    }
+    setSavingList(true);
+    try {
+      const { data } = await api.post<PriceListDTO>('/price-lists', {
+        name: newName.trim(),
+        adjustmentPct: parseFloat(newMargin.replace(',', '.')) || 0,
+        baseSource: newBaseSource,
+      });
+      setLists((prev) => [...prev, data]);
+      setImportTargetListId((prev) => prev || data.id);
+      setCreating(false);
+      setNewName('');
+      setNewMargin('25');
+      toast.success(`Columna "${data.name}" agregada`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo crear la lista');
+    } finally {
+      setSavingList(false);
+    }
+  };
+
+  const handleSetWebDefault = async (list: PriceListDTO) => {
+    const nextVis = list.publicVisibility === 'PRIMARY' ? 'HIDDEN' : 'PRIMARY';
+    try {
+      await api.patch(`/price-lists/${list.id}`, { publicVisibility: nextVis });
+      setLists((prev) =>
+        prev.map((l) => ({
+          ...l,
+          publicVisibility: l.id === list.id ? nextVis : nextVis === 'PRIMARY' ? 'HIDDEN' : l.publicVisibility,
+        })),
+      );
+      toast.success(
+        nextVis === 'PRIMARY'
+          ? `"${list.name}" ahora se muestra en tu Tienda Online`
+          : `"${list.name}" ocultada de la Tienda Online`,
+      );
+    } catch {
+      toast.error('No se pudo actualizar la lista web');
+    }
+  };
+
+  const handleDeleteList = async (list: PriceListDTO) => {
+    const ok = await confirmDialog({
+      title: 'Eliminar lista de precios',
+      message: `¿Eliminás la columna "${list.name}"?`,
+      confirmLabel: 'Eliminar',
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/price-lists/${list.id}`);
+      setLists((prev) => prev.filter((l) => l.id !== list.id));
+      toast.success(`Lista "${list.name}" eliminada`);
+    } catch {
+      toast.error('No se pudo eliminar la lista');
+    }
+  };
+
+  const handleSaveCost = async (p: SheetProduct) => {
+    const nextCost = parseFloat(editCostVal.replace(',', '.'));
+    if (!Number.isFinite(nextCost) || nextCost < 0) {
+      toast.warning('Ingresá un costo válido');
+      return;
+    }
+    setSavingCostId(p.id);
+    try {
+      await api.patch(`/products/${p.id}`, { costPrice: nextCost });
+      setProducts((prev) => prev.map((item) => (item.id === p.id ? { ...item, costPrice: nextCost } : item)));
+      setEditingCostId(null);
+      toast.success('Costo actualizado');
+    } catch {
+      toast.error('No se pudo actualizar el costo');
+    } finally {
+      setSavingCostId(null);
+    }
+  };
+
+  const handleSaveCellOverride = async (p: SheetProduct, list: PriceListDTO) => {
+    const clean = editCellVal.trim();
+    const num = clean === '' ? null : parseFloat(clean.replace(',', '.'));
+    if (num !== null && (!Number.isFinite(num) || num < 0)) {
+      toast.warning('Ingresá un precio válido o dejalo vacío para usar el margen general');
+      return;
+    }
+    const cellKey = `${p.id}:${list.id}`;
+    setSavingCellKey(cellKey);
+    try {
+      const { data } = await api.patch(`/price-lists/${list.id}/entry`, {
+        productId: p.id,
+        price: num,
+        marginPct: null,
+      });
+      setProducts((prev) =>
+        prev.map((item) => {
+          if (item.id !== p.id) return item;
+          const others = (item.priceEntries ?? []).filter((e) => e.priceListId !== list.id);
+          if (data?.removed) return { ...item, priceEntries: others };
+          return {
+            ...item,
+            priceEntries: [...others, { priceListId: list.id, price: data.price, marginPct: data.marginPct }],
+          };
+        }),
+      );
+      setEditingCell(null);
+      toast.success(data?.removed ? 'Restaurado al margen de la lista' : 'Precio guardado');
+    } catch {
+      toast.error('No se pudo guardar el precio');
+    } finally {
+      setSavingCellKey(null);
+    }
+  };
+
+  // Imprimir / PDF adaptable (hoja completa con todas las listas o 1 lista específica)
+  const handlePrintPdf = (singleList?: PriceListDTO) => {
+    const win = window.open('', '_blank', 'width=960,height=780');
+    if (!win) {
+      toast.error('Habilitá las ventanas emergentes para imprimir o guardar en PDF');
+      return;
+    }
+    const cols = singleList ? [singleList] : lists;
+    const isLandscape = !singleList && cols.length >= 3;
+    const title = singleList ? `Lista de Precios — ${singleList.name}` : 'Planilla Completa de Listas de Precios';
+
+    const headerCols = [
+      '<th>Producto</th>',
+      '<th>Marca / Categoría</th>',
+      !singleList ? '<th style="text-align:right">Costo</th>' : '',
+      ...cols.map((l) => {
+        const pct = Number(l.adjustmentPct || 0);
+        const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
+        return `<th style="text-align:right">${esc(l.name)}<br/><small style="font-weight:500;color:#64748b">${esc(pctTxt)}</small></th>`;
+      }),
+    ].join('');
+
+    const bodyRows = filteredProducts
+      .map((p) => {
+        const uLabel = getUnitLabel(p);
+        const cost = Number(p.costPrice ?? 0);
+        const cells = cols
+          .map((l) => {
+            const info = computeCellPrice(p, l);
+            return `<td style="text-align:right;font-weight:700;white-space:nowrap">${fmtARS(info.finalPrice)} <small style="color:#64748b;font-weight:500">/${esc(uLabel)}</small></td>`;
+          })
+          .join('');
+        return `<tr>
+          <td><strong>${esc(p.name)}</strong></td>
+          <td style="color:#475569">${esc(p.category?.name || '—')}</td>
+          ${!singleList ? `<td style="text-align:right;white-space:nowrap;color:#475569">${cost > 0 ? `${fmtARS(cost)} /${esc(uLabel)}` : '—'}</td>` : ''}
+          ${cells}
+        </tr>`;
+      })
+      .join('');
+
+    win.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"/><title>${esc(title)}</title><style>
+      *{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}
+      body{font-family:system-ui,-apple-system,sans-serif;font-size:11px;color:#0f172a;padding:18px;margin:0;}
+      .head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #4f46e5;padding-bottom:8px;margin-bottom:12px;}
+      h1{font-size:17px;margin:0;color:#0f172a;} .sub{font-size:11px;color:#475569;margin-top:2px;}
+      table{width:100%;border-collapse:collapse;}
+      th,td{border-bottom:1px solid #e2e8f0;padding:6px 7px;text-align:left;}
+      th{background:#f8fafc;font-size:10px;text-transform:uppercase;color:#334155;}
+      tr:nth-child(even) td{background:#fcfcfd;}
+      .no-print{display:flex;justify-content:flex-end;margin-bottom:10px;}
+      .btn{padding:7px 14px;border:none;border-radius:8px;background:#4f46e5;color:#fff;font-weight:700;font-size:12px;cursor:pointer;}
+      @media print{@page{size:A4 ${isLandscape ? 'landscape' : 'portrait'};margin:10mm;}body{padding:0;}.no-print{display:none!important;}}
+    </style></head><body>
+      <div class="no-print"><button class="btn" onclick="window.print()">Imprimir / Guardar PDF</button></div>
+      <div class="head">
+        <div><h1>${esc(tenant?.name || 'Lista de Precios')}</h1><div class="sub">${esc(title)}</div></div>
+        <div style="text-align:right;font-size:10.5px;color:#475569;">Actualizado: ${new Date().toLocaleDateString('es-AR')}</div>
+      </div>
+      <table><thead><tr>${headerCols}</tr></thead><tbody>${bodyRows}</tbody></table>
+      <script>window.onload=function(){setTimeout(function(){window.print();},200);};</script>
+    </body></html>`);
+    win.document.close();
+  };
+
+  const handleShareWhatsapp = (list: PriceListDTO) => {
+    const lines = filteredProducts.slice(0, 45).map((p) => {
+      const info = computeCellPrice(p, list);
+      const brand = p.category?.name ? ` (${p.category.name})` : '';
+      return `• ${p.name}${brand}: *${fmtARS(info.finalPrice)}* / ${info.unitLabel}`;
+    });
+    const text = [
+      `*${tenant?.name || 'Lista de Precios'}* — ${list.name}`,
+      `Vigencia: ${new Date().toLocaleDateString('es-AR')}`,
+      '',
+      ...lines,
+      filteredProducts.length > 45 ? `\n(+${filteredProducts.length - 45} productos más)` : null,
+    ].filter((l) => l !== null).join('\n');
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleExportExcel = async () => {
+    try {
+      await exportSheetsToExcel(
+        [
+          {
+            name: 'Listas de Precios',
+            rows: filteredProducts.map((p) => {
+              const uLabel = getUnitLabel(p);
+              const row: Record<string, string | number> = {
+                Producto: p.name,
+                'Marca / Categoría': p.category?.name ?? '',
+                Unidad: uLabel,
+                Costo: Number(p.costPrice ?? 0),
+              };
+              for (const l of lists) {
+                row[l.name] = computeCellPrice(p, l).finalPrice;
+              }
+              return row;
+            }),
+          },
+        ],
+        `planilla-listas-precios-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      );
+      toast.success('Planilla exportada a Excel');
+    } catch {
+      toast.error('Error al exportar Excel');
+    }
+  };
+
   const handleDownloadImportTemplate = async () => {
     try {
       await exportSheetsToExcel(
@@ -106,9 +385,9 @@ export default function PriceListsSheetView() {
           {
             name: 'Lista de Precios',
             rows: [
-              { Producto: 'Queso Cremoso Horma', Precio: 9500, Unidad: 'pieza', Categoría: 'Lácteos', Costo: 7200, SKU: '' },
-              { Producto: 'Jamón Cocido Feteado', Precio: 12400, Unidad: 'kg', Categoría: 'Fiambres', Costo: 9100, SKU: '' },
-              { Producto: 'Pan Lactal Grande', Precio: 3200, Unidad: 'u', Categoría: 'Panificados', Costo: 2300, SKU: '' },
+              { Producto: 'Queso Cremoso Horma', Precio: 9500, Unidad: 'pieza', Categoría: 'La Paulina', Costo: 7200, SKU: '' },
+              { Producto: 'Jamón Cocido Feteado', Precio: 12400, Unidad: 'kg', Categoría: 'Paladini', Costo: 9100, SKU: '' },
+              { Producto: 'Pan Lactal Grande', Precio: 3200, Unidad: 'u', Categoría: 'Bimbo', Costo: 2300, SKU: '' },
             ],
           },
         ],
@@ -150,7 +429,7 @@ export default function PriceListsSheetView() {
           const costRaw = pick(r, ['costo']);
           const cost = costRaw ? parseNum(costRaw) : null;
           const unit = pick(r, ['unidad', 'tipo', 'medida']) || null;
-          const category = pick(r, ['categoria', 'rubro', 'marca', 'familia']) || null;
+          const category = pick(r, ['marca', 'categoria', 'rubro', 'familia']) || null;
           const sku = pick(r, ['sku', 'codigo', 'cod']) || null;
           if (!name) return null;
           const exists = existingNames.has(name.toLowerCase()) || Boolean(sku && existingSkus.has(sku.toLowerCase()));
@@ -169,18 +448,16 @@ export default function PriceListsSheetView() {
   };
 
   const handleConfirmImport = async () => {
-    if (!activeList || importRows.length === 0) return;
+    if (!importTargetListId || importRows.length === 0) return;
     setImporting(true);
     try {
-      const { data } = await api.post<{ createdCount: number; updatedCount: number }>(`/price-lists/${activeList.id}/import`, {
+      const { data } = await api.post<{ createdCount: number; updatedCount: number }>(`/price-lists/${importTargetListId}/import`, {
         defaultUnitMode: importDefaultUnit,
         rows: importRows.map(({ name, price, cost, unit, category, sku }) => ({
           name, price, cost, unit, category, sku,
         })),
       });
-      toast.success(
-        `Importación lista: ${data.createdCount} creado(s) en Inventario · ${data.updatedCount} actualizado(s) en "${activeList.name}"`,
-      );
+      toast.success(`Importado: ${data.createdCount} nuevo(s) en Inventario · ${data.updatedCount} actualizado(s)`);
       setImportOpen(false);
       setImportRows([]);
       await loadAll();
@@ -191,339 +468,57 @@ export default function PriceListsSheetView() {
     }
   };
 
-  const categories = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const p of products) {
-      if (p.category?.id && p.category?.name) map.set(p.category.id, p.category.name);
-    }
-    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1], 'es'));
-  }, [products]);
-
-  const computeRow = useCallback(
-    (p: SheetProduct, pl: PriceListDTO) => {
-      const basePrice = Number(p.price) || 0;
-      const cost = Number(p.costPrice) || 0;
-      const isCostBase = pl.baseSource === 'COST' && cost > 0;
-      const baseVal = isCostBase ? cost : basePrice;
-      const listPct = Number(pl.adjustmentPct || 0);
-      const entry = p.priceEntries?.find((e) => e.priceListId === pl.id);
-      const customMargin =
-        entry && entry.marginPct !== null && entry.marginPct !== undefined && String(entry.marginPct) !== ''
-          ? Number(entry.marginPct)
-          : null;
-      const fixedPrice = customMargin === null && entry && Number(entry.price) > 0 ? Number(entry.price) : null;
-      const finalPrice =
-        fixedPrice !== null
-          ? fixedPrice
-          : customMargin !== null
-            ? Math.round(baseVal * (1 + customMargin / 100))
-            : Math.round(baseVal * (1 + listPct / 100));
-      const effectiveMargin =
-        customMargin !== null
-          ? customMargin
-          : fixedPrice !== null && baseVal > 0
-            ? Math.round(((fixedPrice - baseVal) / baseVal) * 1000) / 10
-            : listPct;
-      const unitLabel = p.sellByPieceVariableWeight ? 'kg' : (p.unit || 'u');
-      return {
-        cost,
-        basePrice,
-        finalPrice,
-        effectiveMargin,
-        isCustom: customMargin !== null || fixedPrice !== null,
-        customMargin,
-        fixedPrice,
-        unitLabel,
-      };
-    },
-    [],
-  );
-
-  const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return products.filter((p) => {
-      if (catFilter && p.category?.id !== catFilter) return false;
-      if (!q) return true;
-      return p.name.toLowerCase().includes(q) || (p.sku ?? '').toLowerCase().includes(q);
-    });
-  }, [products, search, catFilter]);
-
-  const handleCreateList = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newName.trim()) return;
-    setSavingList(true);
-    try {
-      const { data } = await api.post<PriceListDTO>('/price-lists', {
-        name: newName.trim(),
-        adjustmentPct: parseFloat(newPct.replace(',', '.')) || 0,
-        baseSource: newBaseSource,
-      });
-      setLists((prev) => [...prev, data]);
-      setActiveListId(data.id);
-      setCreating(false);
-      setNewName('');
-      setNewPct('20');
-      toast.success(`Lista "${data.name}" creada`);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'No se pudo crear la lista');
-    } finally {
-      setSavingList(false);
-    }
-  };
-
-  const handleDeleteList = async (pl: PriceListDTO) => {
-    if (!(await confirmDialog({ title: 'Eliminar lista', message: `¿Eliminar la lista "${pl.name}"?`, confirmLabel: 'Eliminar' }))) return;
-    try {
-      await api.delete(`/price-lists/${pl.id}`);
-      setLists((prev) => {
-        const next = prev.filter((l) => l.id !== pl.id);
-        setActiveListId(next[0]?.id ?? '');
-        return next;
-      });
-      toast.success(`Lista "${pl.name}" eliminada`);
-    } catch {
-      toast.error('No se pudo eliminar la lista');
-    }
-  };
-
-  const handleSetWebDefault = async (pl: PriceListDTO) => {
-    const isAlreadyWeb = pl.publicVisibility === 'PRIMARY';
-    try {
-      await api.patch('/price-lists/web-default', { priceListId: isAlreadyWeb ? null : pl.id });
-      setLists((prev) =>
-        prev.map((l) => ({
-          ...l,
-          publicVisibility: !isAlreadyWeb && l.id === pl.id ? 'PRIMARY' : 'HIDDEN',
-        })),
-      );
-      toast.success(
-        isAlreadyWeb
-          ? 'La Tienda Online volvió a usar el precio base'
-          : `"${pl.name}" ahora es la lista activa de tu Tienda Online`,
-      );
-    } catch {
-      toast.error('No se pudo actualizar la lista de la Tienda Online');
-    }
-  };
-
-  const startEditRow = (p: SheetProduct) => {
-    if (!activeList) return;
-    const info = computeRow(p, activeList);
-    setEditingRowId(p.id);
-    setEditMarginDraft(info.customMargin !== null ? String(info.customMargin) : '');
-    setEditPriceDraft(info.fixedPrice !== null ? String(info.fixedPrice) : '');
-  };
-
-  const saveEditRow = async (p: SheetProduct) => {
-    if (!activeList) return;
-    setSavingProductId(p.id);
-    try {
-      const mVal = editMarginDraft.trim() !== '' ? parseFloat(editMarginDraft.replace(',', '.')) : null;
-      const pVal = editPriceDraft.trim() !== '' ? parseFloat(editPriceDraft.replace(',', '.')) : null;
-      const payload =
-        pVal !== null && Number.isFinite(pVal) && pVal > 0
-          ? { productId: p.id, price: pVal, marginPct: null }
-          : mVal !== null && Number.isFinite(mVal)
-            ? { productId: p.id, marginPct: mVal, price: null }
-            : { productId: p.id, price: null, marginPct: null };
-
-      const { data } = await api.patch(`/price-lists/${activeList.id}/entry`, payload);
-      setProducts((prev) =>
-        prev.map((item) => {
-          if (item.id !== p.id) return item;
-          const others = (item.priceEntries ?? []).filter((e) => e.priceListId !== activeList.id);
-          if (data?.removed) return { ...item, priceEntries: others };
-          return {
-            ...item,
-            priceEntries: [...others, { priceListId: activeList.id, price: data.price, marginPct: data.marginPct }],
-          };
-        }),
-      );
-      setEditingRowId(null);
-      toast.success(data?.removed ? 'Restaurado al margen general de la lista' : 'Precio puntual guardado');
-    } catch {
-      toast.error('No se pudo guardar el precio puntual');
-    } finally {
-      setSavingProductId(null);
-    }
-  };
-
-  const handlePrintPdf = () => {
-    if (!activeList) return;
-    const win = window.open('', '_blank', 'width=840,height=740');
-    if (!win) {
-      toast.error('Habilitá las ventanas emergentes para imprimir');
-      return;
-    }
-    const rows = filteredProducts
-      .map((p) => {
-        const info = computeRow(p, activeList);
-        return `<tr>
-          <td><strong>${esc(p.name)}</strong>${p.category?.name ? ` <small style="color:#666">(${esc(p.category.name)})</small>` : ''}</td>
-          <td style="text-align:right;font-weight:800;white-space:nowrap">${fmtARS(info.finalPrice)} / ${esc(info.unitLabel)}</td>
-        </tr>`;
-      })
-      .join('');
-    win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Lista de Precios — ${esc(activeList.name)}</title><style>
-      body{font-family:system-ui,-apple-system,sans-serif;font-size:12px;color:#111;padding:24px;max-width:780px;margin:0 auto;}
-      .head{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:14px;}
-      h1{font-size:19px;margin:0;} table{width:100%;border-collapse:collapse;}
-      th,td{border-bottom:1px solid #e5e7eb;padding:7px 8px;text-align:left;} th{background:#f3f4f6;font-size:11px;text-transform:uppercase;}
-      @media print{@page{size:A4 portrait;margin:10mm;}body{padding:0;}}
-    </style></head><body>
-      <div class="head">
-        <div><h1>${esc(tenant?.name || 'Lista de Precios')}</h1><div>${esc(activeList.name)}</div></div>
-        <div style="text-align:right;font-size:11px;color:#555;">Actualizado: ${new Date().toLocaleDateString('es-AR')}</div>
-      </div>
-      <table><thead><tr><th>Producto</th><th style="text-align:right">Precio</th></tr></thead><tbody>${rows}</tbody></table>
-      <script>window.onload=function(){window.print();};</script>
-    </body></html>`);
-    win.document.close();
-  };
-
-  const handleShareWhatsapp = () => {
-    if (!activeList) return;
-    const lines = filteredProducts.slice(0, 45).map((p) => {
-      const info = computeRow(p, activeList);
-      return `• ${p.name}: *${fmtARS(info.finalPrice)}* / ${info.unitLabel}`;
-    });
-    const text = [
-      `*${tenant?.name || 'Lista de Precios'}* — ${activeList.name}`,
-      `Vigencia: ${new Date().toLocaleDateString('es-AR')}`,
-      '',
-      ...lines,
-      filteredProducts.length > 45 ? `\n(+${filteredProducts.length - 45} productos más)` : null,
-    ].filter((l) => l !== null).join('\n');
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-  };
-
-  const handleExportExcel = async () => {
-    if (!activeList) return;
-    try {
-      await exportSheetsToExcel(
-        [
-          {
-            name: activeList.name.slice(0, 28),
-            rows: filteredProducts.map((p) => {
-              const info = computeRow(p, activeList);
-              return {
-                Producto: p.name,
-                Categoría: p.category?.name ?? '',
-                Unidad: info.unitLabel,
-                Precio: info.finalPrice,
-              };
-            }),
-          },
-        ],
-        `lista-precios-${activeList.name.toLowerCase().replace(/\s+/g, '-')}.xlsx`,
-      );
-      toast.success('Lista exportada a Excel');
-    } catch {
-      toast.error('Error al exportar Excel');
-    }
-  };
-
   if (loading) {
     return (
       <div className="py-16 flex items-center justify-center gap-2 text-xs text-ivory/50">
-        <Loader2 className="w-5 h-5 animate-spin text-gold" /> Cargando listas de precios...
+        <Loader2 className="w-5 h-5 animate-spin text-gold" /> Cargando planilla de precios...
       </div>
     );
   }
 
   return (
     <div className="space-y-3.5">
-      {/* Selector de lista + Nueva lista + Acciones PDF/WhatsApp/Excel */}
-      {(lists.length > 0 || creating) && (
+      {/* Barra superior estilo Excel */}
       <div className="rounded-2xl bg-navy-light border border-ivory/10 p-3.5 space-y-3">
-        {lists.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
-            <div className="w-full sm:w-64">
-              <CustomSelect
-                value={activeListId}
-                onChange={setActiveListId}
-                options={lists.map((l) => {
-                  const pct = Number(l.adjustmentPct || 0);
-                    const pctTxt = pct > 0 ? `+${pct}%` : `${pct}%`;
-                    return {
-                      value: l.id,
-                      label: `${l.name} (${pctTxt} ${l.baseSource === 'COST' ? 's/ costo' : 's/ base'})`,
-                    };
-                  })}
-                buttonClassName="!py-2 !px-3 !text-xs !font-bold !rounded-xl !border-gold/35 !bg-navy"
-              />
-            </div>
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={() => setCreating((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
             >
-              <Plus className="w-3.5 h-3.5" /> Nueva lista
+              <Plus className="w-3.5 h-3.5" /> Agregar columna de margen
             </button>
-            {activeList && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleSetWebDefault(activeList)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
-                    activeList.publicVisibility === 'PRIMARY'
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                      : 'bg-white/5 border-ivory/15 text-ivory/75 hover:border-gold/40 hover:text-gold'
-                  }`}
-                  title="Usar esta lista en tu Tienda Online"
-                >
-                  <Globe className="w-3.5 h-3.5" />
-                  {activeList.publicVisibility === 'PRIMARY' ? 'Activa en Tienda Web' : 'Usar en Tienda Web'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteList(activeList)}
-                  title="Eliminar lista"
-                  className="p-2 rounded-xl bg-white/5 hover:bg-red-500/15 border border-ivory/15 text-ivory/50 hover:text-red-400 transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </>
-            )}
-          </div>
-
-          {activeList && (
-            <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 shrink-0">
+            {lists.length > 0 && (
               <button
                 type="button"
                 onClick={() => { setImportRows([]); setImportOpen(true); }}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors"
               >
-                <Upload className="w-3.5 h-3.5 shrink-0" /> Importar Excel
+                <Upload className="w-3.5 h-3.5" /> Importar Excel
               </button>
-              <button
-                type="button"
-                onClick={handlePrintPdf}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-ivory"
-              >
-                <Printer className="w-3.5 h-3.5 text-gold shrink-0" /> PDF
-              </button>
-              <button
-                type="button"
-                onClick={handleShareWhatsapp}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white"
-              >
-                <MessageCircle className="w-3.5 h-3.5 shrink-0" /> WhatsApp
-              </button>
-              <button
-                type="button"
-                onClick={handleExportExcel}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory/85"
-              >
-                <FileDown className="w-3.5 h-3.5 text-sky-400 shrink-0" /> Excel
-              </button>
-            </div>
-          )}
-        </div>
-        )}
+            )}
+          </div>
 
-        {/* Formulario rápido para crear nueva lista */}
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handlePrintPdf()}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-ivory/15 text-xs font-bold text-ivory"
+            >
+              <Printer className="w-3.5 h-3.5 text-gold shrink-0" /> Imprimir / PDF
+            </button>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory/85"
+            >
+              <FileDown className="w-3.5 h-3.5 text-sky-400 shrink-0" /> Excel (.xlsx)
+            </button>
+          </div>
+        </div>
+
+        {/* Formulario rápido para agregar nueva columna de lista */}
         {creating && (
           <form onSubmit={handleCreateList} className="p-3 rounded-xl bg-navy border border-gold/30 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
             <div className="sm:col-span-4">
@@ -533,35 +528,35 @@ export default function PriceListsSheetView() {
                 autoFocus
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="Ej: Mayorista, Distribuidor, Minorista..."
-                className="w-full bg-navy-light border border-ivory/15 focus:border-gold rounded-lg px-3 py-1.5 text-xs text-ivory outline-none"
+                placeholder="Ej: Mayorista, Minorista, Ruta Norte..."
+                className="w-full px-3 py-1.5 rounded-lg bg-navy-light border border-ivory/15 focus:border-gold text-xs text-ivory outline-none"
               />
             </div>
             <div className="sm:col-span-3">
-              <label className="block text-[10px] text-ivory/55 mb-1">Base de cálculo</label>
+              <label className="block text-[10px] text-ivory/55 mb-1">Margen (%)</label>
+              <input
+                type="number"
+                step="0.5"
+                inputMode="decimal"
+                value={newMargin}
+                onChange={(e) => setNewMargin(e.target.value)}
+                placeholder="Ej: 25"
+                className="w-full px-3 py-1.5 rounded-lg bg-navy-light border border-ivory/15 focus:border-gold text-xs text-ivory outline-none"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block text-[10px] text-ivory/55 mb-1">Calcular sobre</label>
               <CustomSelect
                 value={newBaseSource}
                 onChange={(v) => setNewBaseSource(v as 'COST' | 'PRICE')}
                 options={[
-                  { value: 'COST', label: 'Sobre Costo' },
-                  { value: 'PRICE', label: 'Sobre Precio base' },
+                  { value: 'COST', label: 'Costo (recomendado)' },
+                  { value: 'PRICE', label: 'Precio base' },
                 ]}
                 buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg"
               />
             </div>
-            <div className="sm:col-span-2">
-              <label className="block text-[10px] text-ivory/55 mb-1">Margen (%)</label>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="any"
-                value={newPct}
-                onChange={(e) => setNewPct(e.target.value)}
-                placeholder="20"
-                className="w-full bg-navy-light border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory tabular-nums outline-none"
-              />
-            </div>
-            <div className="sm:col-span-3 flex gap-1.5">
+            <div className="sm:col-span-2 flex items-center gap-1.5">
               <button
                 type="submit"
                 disabled={savingList}
@@ -581,170 +576,235 @@ export default function PriceListsSheetView() {
           </form>
         )}
 
-        {/* Buscador y categoría */}
-        {activeList && (
-          <div className="flex flex-col sm:flex-row gap-2">
-            <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-ivory/40 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar producto en esta lista..."
-                className="w-full pl-8 pr-3 py-1.5 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
+        {/* Buscador y filtro de Marca / Categoría */}
+        <div className="flex flex-col sm:flex-row gap-2">
+          <MarqueeInput
+            wrapperClassName="flex-1"
+            leftIcon={<Search className="w-3.5 h-3.5 text-ivory/40" />}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar producto, marca o categoría en la planilla..."
+            className="py-1.5 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
+          />
+          {categories.length > 0 && (
+            <div className="sm:w-56">
+              <CustomSelect
+                value={catFilter}
+                onChange={setCatFilter}
+                options={[
+                  { value: '', label: 'Todas las marcas / categorías' },
+                  ...categories.map(([id, name]) => ({ value: id, label: name })),
+                ]}
+                buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
               />
             </div>
-            {categories.length > 0 && (
-              <div className="sm:w-52">
-                <CustomSelect
-                  value={catFilter}
-                  onChange={setCatFilter}
-                  options={[
-                    { value: '', label: 'Todas las categorías' },
-                    ...categories.map(([id, name]) => ({ value: id, label: name })),
-                  ]}
-                  buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
-                />
-              </div>
-            )}
+          )}
+        </div>
+      </div>
+
+      {/* Planilla estilo Excel: Producto | Marca | Costo / u. | [Columnas de Listas de Precios] */}
+      <div className="rounded-2xl bg-navy-light border border-ivory/10 overflow-hidden">
+        {filteredProducts.length === 0 ? (
+          <div className="py-14 px-4 text-center space-y-2">
+            <Layers className="w-8 h-8 text-gold/40 mx-auto" />
+            <p className="text-sm font-bold text-ivory">Todavía no hay productos en Inventario</p>
+            <p className="text-xs text-ivory/50 max-w-md mx-auto">
+              Cargá productos en la pestaña <strong>Productos</strong> y van a aparecer automáticamente acá con su marca, costo por unidad/kg y columnas de márgenes.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-ivory/15 bg-navy/60 text-ivory/60 uppercase text-[10px] tracking-wider">
+                  <th className="text-left px-3.5 py-2.5 font-bold sticky left-0 bg-navy-light z-10 min-w-[170px]">Producto</th>
+                  <th className="text-left px-3 py-2.5 font-bold min-w-[120px]">Marca / Categoría</th>
+                  <th className="text-right px-3 py-2.5 font-bold min-w-[125px]">Costo / unidad</th>
+                  {lists.map((l) => {
+                    const pct = Number(l.adjustmentPct || 0);
+                    const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
+                    const isWeb = l.publicVisibility === 'PRIMARY';
+                    return (
+                      <th key={l.id} className="text-right px-3 py-2 font-bold min-w-[155px] border-l border-ivory/10">
+                        <div className="flex flex-col items-end gap-1">
+                          <div className="flex items-center gap-1 justify-end max-w-[150px]">
+                            <MarqueeText text={l.name} className="text-[11px] font-extrabold text-ivory normal-case" />
+                            <span className="px-1.5 py-0.5 rounded bg-gold/15 text-gold text-[9px] font-extrabold shrink-0">
+                              {pctTxt}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handlePrintPdf(l)}
+                              title={`Imprimir / PDF solo "${l.name}"`}
+                              className="p-1 rounded bg-white/5 hover:bg-white/15 text-ivory/65 hover:text-gold"
+                            >
+                              <Printer className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleShareWhatsapp(l)}
+                              title={`Enviar "${l.name}" por WhatsApp`}
+                              className="p-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSetWebDefault(l)}
+                              title={isWeb ? 'Activa en Tienda Online' : 'Usar en Tienda Online'}
+                              className={`p-1 rounded ${isWeb ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/5 text-ivory/45 hover:text-gold'}`}
+                            >
+                              <Globe className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteList(l)}
+                              title={`Eliminar "${l.name}"`}
+                              className="p-1 rounded bg-white/5 hover:bg-red-500/20 text-ivory/45 hover:text-red-400"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      </th>
+                    );
+                  })}
+                  <th className="px-2.5 py-2 text-center border-l border-ivory/10 w-10">
+                    <button
+                      type="button"
+                      onClick={() => setCreating(true)}
+                      title="Agregar columna de lista de precios"
+                      className="p-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 text-gold"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ivory/10">
+                {filteredProducts.map((p) => {
+                  const uLabel = getUnitLabel(p);
+                  const cost = Number(p.costPrice ?? 0);
+                  const isEditingCost = editingCostId === p.id;
+                  return (
+                    <tr key={p.id} className="hover:bg-white/[0.025]">
+                      <td className="px-3.5 py-2.5 font-semibold text-ivory sticky left-0 bg-navy-light z-10">
+                        <p className="truncate max-w-[200px]">{p.name}</p>
+                        {p.sellByPieceVariableWeight && (
+                          <span className="text-[9px] text-gold font-bold">Pieza · precio /kg</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-ivory/65">
+                        {p.category?.name || <span className="text-ivory/35">—</span>}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">
+                        {isEditingCost ? (
+                          <div className="inline-flex items-center gap-1">
+                            <input
+                              type="number"
+                              step="any"
+                              inputMode="decimal"
+                              autoFocus
+                              value={editCostVal}
+                              onChange={(e) => setEditCostVal(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveCost(p);
+                                if (e.key === 'Escape') setEditingCostId(null);
+                              }}
+                              className="w-20 px-2 py-1 rounded-lg bg-navy border border-gold text-right text-xs font-bold text-ivory outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={savingCostId === p.id}
+                              onClick={() => handleSaveCost(p)}
+                              className="p-1 rounded bg-gold text-navy"
+                            >
+                              {savingCostId === p.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCostId(p.id);
+                              setEditCostVal(cost > 0 ? String(cost) : '');
+                            }}
+                            title="Tocá para editar el costo"
+                            className={`px-2 py-1 rounded-lg border text-right transition-colors ${
+                              cost > 0
+                                ? 'border-transparent hover:border-gold/40 text-ivory/85 font-semibold'
+                                : 'border-amber-500/35 bg-amber-500/10 text-amber-300 font-semibold'
+                            }`}
+                          >
+                            {cost > 0 ? `${fmtARS(cost)} /${uLabel}` : `Completar /${uLabel}`}
+                          </button>
+                        )}
+                      </td>
+
+                      {lists.map((l) => {
+                        const cell = computeCellPrice(p, l);
+                        const isEditing = editingCell?.productId === p.id && editingCell?.listId === l.id;
+                        const cellKey = `${p.id}:${l.id}`;
+                        return (
+                          <td key={l.id} className="px-3 py-2.5 text-right tabular-nums border-l border-ivory/10">
+                            {isEditing ? (
+                              <div className="inline-flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  step="any"
+                                  inputMode="decimal"
+                                  autoFocus
+                                  value={editCellVal}
+                                  onChange={(e) => setEditCellVal(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleSaveCellOverride(p, l);
+                                    if (e.key === 'Escape') setEditingCell(null);
+                                  }}
+                                  placeholder="Auto"
+                                  className="w-20 px-2 py-1 rounded-lg bg-navy border border-gold text-right text-xs font-bold text-ivory outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={savingCellKey === cellKey}
+                                  onClick={() => handleSaveCellOverride(p, l)}
+                                  className="p-1 rounded bg-gold text-navy"
+                                >
+                                  {savingCellKey === cellKey ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCell({ productId: p.id, listId: l.id });
+                                  setEditCellVal(cell.isFixed ? String(cell.finalPrice) : '');
+                                }}
+                                title="Tocá para editar precio puntual en esta lista (vacío = automático)"
+                                className="px-2 py-1 rounded-lg hover:bg-gold/10 transition-colors"
+                              >
+                                <span className={`font-extrabold ${cell.isFixed ? 'text-amber-400' : 'text-gold'}`}>
+                                  {fmtARS(cell.finalPrice)}
+                                </span>
+                                <span className="text-[10px] text-ivory/45 ml-0.5">/{cell.unitLabel}</span>
+                              </button>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td className="border-l border-ivory/10" />
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
-      )}
 
-      {/* Planilla limpia Producto | Costo | Margen | Precio por kg / u. */}
-      {!activeList ? (
-        !creating && (
-        <div className="rounded-2xl bg-navy-light border border-ivory/10 py-14 px-4 text-center space-y-2.5">
-          <Layers className="w-9 h-9 text-gold/40 mx-auto" />
-          <p className="text-sm font-bold text-ivory">Todavía no tenés listas de precios</p>
-          <p className="text-xs text-ivory/50 max-w-md mx-auto">
-            Creá listas con diferentes márgenes sobre costo (ej: Minorista +35%, Mayorista +20%, Distribuidor +12%) y compartilas en PDF o WhatsApp.
-          </p>
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
-          >
-            <Plus className="w-3.5 h-3.5" /> Crear primera lista
-          </button>
-        </div>
-        )
-      ) : (
-        <div className="rounded-2xl bg-navy-light border border-ivory/10 overflow-hidden">
-          <div className="divide-y divide-ivory/10">
-            {/* Cabecera escritorio */}
-            <div className="hidden sm:grid sm:grid-cols-12 gap-2 px-4 py-2.5 bg-white/[0.02] text-[10px] font-bold uppercase tracking-wider text-ivory/45">
-              <div className="col-span-5">Producto</div>
-              <div className="col-span-2 text-right">Costo</div>
-              <div className="col-span-2 text-right">Margen</div>
-              <div className="col-span-3 text-right">Precio en lista</div>
-            </div>
-
-            {filteredProducts.map((p) => {
-              const info = computeRow(p, activeList);
-              const isEditing = editingRowId === p.id;
-              return (
-                <div key={p.id} className="px-3.5 sm:px-4 py-2.5 hover:bg-white/[0.02] transition-colors">
-                  <div className="grid grid-cols-12 gap-2 items-center">
-                    <div className="col-span-7 sm:col-span-5 min-w-0">
-                      <p className="text-xs font-semibold text-ivory">
-                        <MarqueeText text={p.name} />
-                      </p>
-                      <p className="text-[10px] text-ivory/45 sm:hidden tabular-nums">
-                        {info.cost > 0 ? `Costo ${fmtARS(info.cost)} · ` : ''}
-                        {info.effectiveMargin >= 0 ? `+${info.effectiveMargin}%` : `${info.effectiveMargin}%`}
-                        {info.isCustom ? ' (puntual)' : ''}
-                      </p>
-                    </div>
-                    <div className="hidden sm:block sm:col-span-2 text-right text-xs text-ivory/55 tabular-nums">
-                      {info.cost > 0 ? fmtARS(info.cost) : '—'}
-                    </div>
-                    <div className="hidden sm:block sm:col-span-2 text-right text-xs tabular-nums">
-                      <span className={info.isCustom ? 'text-sky-300 font-bold' : 'text-ivory/65'}>
-                        {info.effectiveMargin >= 0 ? `+${info.effectiveMargin}%` : `${info.effectiveMargin}%`}
-                      </span>
-                    </div>
-                    <div className="col-span-5 sm:col-span-3 flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => (isEditing ? setEditingRowId(null) : startEditRow(p))}
-                        className="text-right group"
-                        title="Tocá para definir margen o precio puntual en esta lista"
-                      >
-                        <span className="text-sm font-extrabold text-gold group-hover:underline tabular-nums">
-                          {fmtARS(info.finalPrice)}
-                        </span>
-                        <span className="text-[10px] text-ivory/50 ml-0.5">/{info.unitLabel}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {isEditing && (
-                    <div className="mt-2 pt-2 border-t border-ivory/10 flex flex-wrap items-center justify-between gap-2 bg-navy/60 rounded-xl p-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <div className="flex items-center gap-1">
-                          <span className="text-[10px] text-ivory/55">Margen %:</span>
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            step="any"
-                            value={editMarginDraft}
-                            onChange={(e) => {
-                              setEditMarginDraft(e.target.value);
-                              if (e.target.value.trim()) setEditPriceDraft('');
-                            }}
-                            placeholder={String(Number(activeList.adjustmentPct || 0))}
-                            className="w-20 bg-navy border border-ivory/20 focus:border-gold rounded-lg px-2 py-1 text-xs text-ivory tabular-nums outline-none"
-                          />
-                        </div>
-                        <span className="text-[10px] text-ivory/35">o</span>
-                        <div className="flex items-center gap-1">
-                          <span className="text-[10px] text-ivory/55">Precio fijo $:</span>
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            step="any"
-                            value={editPriceDraft}
-                            onChange={(e) => {
-                              setEditPriceDraft(e.target.value);
-                              if (e.target.value.trim()) setEditMarginDraft('');
-                            }}
-                            placeholder={String(info.finalPrice)}
-                            className="w-24 bg-navy border border-ivory/20 focus:border-gold rounded-lg px-2 py-1 text-xs text-ivory tabular-nums outline-none"
-                          />
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditMarginDraft('');
-                            setEditPriceDraft('');
-                          }}
-                          className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-[10px] text-ivory/65"
-                        >
-                          Usar general
-                        </button>
-                        <button
-                          type="button"
-                          disabled={savingProductId === p.id}
-                          onClick={() => saveEditRow(p)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
-                        >
-                          {savingProductId === p.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
-                          Guardar
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-      {/* Modal Importar Excel en esta Lista de Precios */}
-      {importOpen && activeList && (
+      {/* Modal Importar Excel en una Lista de Precios */}
+      {importOpen && lists.length > 0 && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
           <div className="bg-navy-light border border-gold/25 rounded-2xl shadow-2xl w-full max-w-lg p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -753,8 +813,8 @@ export default function PriceListsSheetView() {
                   <Upload className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-ivory">Importar Excel a &ldquo;{activeList.name}&rdquo;</h3>
-                  <p className="text-[11px] text-ivory/50">Crea productos nuevos en Inventario y actualiza precios en esta lista</p>
+                  <h3 className="text-sm font-bold text-ivory">Importar Excel a Lista de Precios</h3>
+                  <p className="text-[11px] text-ivory/50">Crea productos nuevos en Inventario y actualiza precios en la lista elegida</p>
                 </div>
               </div>
               <button
@@ -767,20 +827,29 @@ export default function PriceListsSheetView() {
             </div>
 
             <div className="space-y-2.5">
-              <div>
-                <label className="block text-[11px] font-semibold text-ivory/70 mb-1">
-                  Para productos nuevos sin columna &ldquo;Unidad&rdquo;, cargar como:
-                </label>
-                <CustomSelect
-                  value={importDefaultUnit}
-                  onChange={(v) => setImportDefaultUnit(v as 'piece_kg' | 'kg' | 'u')}
-                  options={[
-                    { value: 'piece_kg', label: 'Pieza (se vende por kg)' },
-                    { value: 'kg',       label: 'Kilogramo (kg)' },
-                    { value: 'u',        label: 'Unidad (u)' },
-                  ]}
-                  buttonClassName="!py-2 !px-3 !text-xs !rounded-xl"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Lista destino</label>
+                  <CustomSelect
+                    value={importTargetListId}
+                    onChange={setImportTargetListId}
+                    options={lists.map((l) => ({ value: l.id, label: l.name }))}
+                    buttonClassName="!py-2 !px-3 !text-xs !rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Unidad por defecto (nuevos)</label>
+                  <CustomSelect
+                    value={importDefaultUnit}
+                    onChange={(v) => setImportDefaultUnit(v as 'piece_kg' | 'kg' | 'u')}
+                    options={[
+                      { value: 'piece_kg', label: 'Pieza (se vende por kg)' },
+                      { value: 'kg',       label: 'Kilogramo (kg)' },
+                      { value: 'u',        label: 'Unidad (u)' },
+                    ]}
+                    buttonClassName="!py-2 !px-3 !text-xs !rounded-xl"
+                  />
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -812,10 +881,10 @@ export default function PriceListsSheetView() {
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-bold text-ivory">{importRows.length} filas listas</span>
                     <span className="text-[11px] text-emerald-400 font-semibold">
-                      {importRows.filter((r) => !r.exists).length} nuevos en Inventario · {importRows.filter((r) => r.exists).length} existentes
+                      {importRows.filter((r) => !r.exists).length} nuevos · {importRows.filter((r) => r.exists).length} existentes
                     </span>
                   </div>
-                  <div className="max-h-40 overflow-y-auto divide-y divide-ivory/10 text-[11px]">
+                  <div className="max-h-36 overflow-y-auto divide-y divide-ivory/10 text-[11px]">
                     {importRows.slice(0, 12).map((r, idx) => (
                       <div key={idx} className="py-1.5 flex items-center justify-between gap-2">
                         <span className="truncate text-ivory/85">
@@ -827,9 +896,6 @@ export default function PriceListsSheetView() {
                         <span className="font-bold text-gold tabular-nums shrink-0">{fmtARS(r.price)}</span>
                       </div>
                     ))}
-                    {importRows.length > 12 && (
-                      <p className="pt-1.5 text-center text-ivory/45">+{importRows.length - 12} productos más...</p>
-                    )}
                   </div>
                 </div>
               )}
@@ -845,7 +911,7 @@ export default function PriceListsSheetView() {
               </button>
               <button
                 type="button"
-                disabled={importing || importRows.length === 0}
+                disabled={importing || importRows.length === 0 || !importTargetListId}
                 onClick={handleConfirmImport}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-40"
               >
