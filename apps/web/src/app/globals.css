@@ -214,14 +214,14 @@ html.theme-transitioning *::after {
     color-scheme: dark;
   }
 
-  /* ── Light theme — Crisp Daylight Editorial (WCAG AA+ Contrast & Clear Surface Hierarchy) ── */
+  /* ── Light theme — Crisp Daylight Editorial (Indigo Accent, WCAG AA+ >= 6.2:1 on white) ── */
   html.light {
-    --color-navy:         241 245 249;  /* #F1F5F9 Slate 100 — Base app canvas */
+    --color-navy:         248 250 252;  /* #F8FAFC Slate 50 — Clean app canvas */
     --color-navy-light:   255 255 255;  /* #FFFFFF — Cards, modals, sidebar, topbar */
     --color-navy-muted:   226 232 240;  /* #E2E8F0 Slate 200 — Recessed / secondary surfaces */
-    --color-gold:         146 86 6;     /* #925606 — Deep Amber Accent (>= 5.8:1 on white) */
-    --color-gold-dark:    112 64 4;     /* #704004 — Hover / pressed accent */
-    --color-gold-light:   168 100 10;   /* #A8640A — Subtle accent hover */
+    --color-gold:         79 70 229;    /* #4F46E5 Indigo 600 — Crisp primary accent (>= 6.2:1 on white) */
+    --color-gold-dark:    67 56 202;    /* #4338CA Indigo 700 — Hover / pressed accent */
+    --color-gold-light:   99 102 241;   /* #6366F1 Indigo 500 — Subtle accent hover */
     --color-maroon:       127 29 29;
     --color-maroon-light: 153 27 27;
     --color-ivory:        15 23 42;     /* #0F172A Slate 900 — Primary text */
@@ -249,7 +249,7 @@ html.theme-transitioning *::after {
   /* ── Light mode: surface hierarchy, crisp borders & accessible contrast ── */
   html.light body {
     background-image: none;
-    background-color: #f1f5f9;
+    background-color: #f8fafc;
     color: #0f172a;
   }
 

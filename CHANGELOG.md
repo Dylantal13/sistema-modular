@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(theme-curated-palettes-remove-custom-panel-colors)` (01:17) — Retirar selector libre de colores del panel y aplicar paletas curadas (Índigo en Modo Claro, Dorado en Modo Oscuro)
+- **Paleta curada en Modo Claro (`globals.css`):** reemplazado el acento ámbar/marrón por **Índigo nítido (`#4F46E5` / `#4338CA` / `#6366F1`, contraste ≥ 6.2:1 sobre blanco)** sobre fondo `#F8FAFC`, alineando pestañas, sidebar, badges y botones con `+ Nuevo producto` sin choques visuales.
+- **Sin colores libres en el panel (`theme-accent.ts`, `settings/page.tsx`):** retirado `ThemeColorsCard` de Configuración (*Mi Comercio y Apariencia*) y limpiados automáticamente los overrides legacy de `--color-gold*` y `sm_theme_accent_v1` para que todos los usuarios vean la paleta curada de inmediato (el color de marca sigue disponible exclusivamente en **Tienda Online / Carta QR**).
+- **Archivos:** `apps/web/src/app/globals.css`, `apps/web/src/lib/theme-accent.ts`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(ux-mobile-price-lists-logistics-native-keyboard-superadmin)` (00:31) — Megapaquete de 29 mejoras UX/mobile, Listas de Precios tipo planilla, Hojas de Carga/Ruta dinámicas, Teclado Nativo, Modo Claro por defecto y Superadmin dinámico
 - **Regla global `MarqueeText` + altura fija en modales (`AGENTS.md`, `MarqueeText.tsx`):** nuevo componente memoizado `MarqueeText` para desplazamiento suave cuando un texto no entra en su contenedor (aplicado en POS, Tienda Online, Facturación, Personal, Clientes y Listas de Precios) y altura fija estable (`h-[90dvh] sm:h-[680px]`) en modales con pestañas (`Nueva Orden de Compra`, `Producto`, `Nuevo Pedido`, `Factura Manual`, `Logística de Ruta`).
 - **Teclado nativo del sistema (`DashboardShell.tsx`, `pos/page.tsx`, `RouteLogisticsModal.tsx`, `AccountantPackModal.tsx`, `PriceListsSheetView.tsx`):** eliminados `<VirtualKeyboard />` y `<TouchNumpad />` propios + el `onFocus={select()}` que disparaba el menú de selección de Android; diferenciados todos los campos con `inputMode="numeric"` (cantidades enteras) e `inputMode="decimal"` (precios, pesos, montos y márgenes).

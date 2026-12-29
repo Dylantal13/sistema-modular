@@ -949,7 +949,7 @@ export default function SettingsPage() {
       id: 'account' as const,
       group: 'negocio' as SettingsGroupKey,
       title: 'Mi Comercio y Apariencia',
-      desc: 'Datos del negocio, cuenta, contraseña, PIN, colores del sistema y horarios opcionales.',
+      desc: 'Datos del negocio, cuenta, contraseña, PIN y horarios opcionales.',
       icon: Store,
       badge: tenant?.name || 'Cuenta',
       visible: true,
@@ -1545,9 +1545,6 @@ export default function SettingsPage() {
         )}
         {user?.role === 'ADMIN' && accountTab === 'store' && (
           <div className="space-y-4">
-            {/* Colores del sistema en 1 sola caja limpia (sin doble contenedor) */}
-            <ThemeColorsCard />
-
             {/* Horarios de atención en 1 sola caja con switch ON/OFF */}
             {Boolean(subscription?.hasCashRegister || subscription?.hasMenu) && (
               <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
@@ -2231,8 +2228,7 @@ export default function SettingsPage() {
       {/* ── Horarios y Caja Automática ────────────────────────────────────── */}
       {activeSection === 'hours' && user?.role === 'ADMIN' && <BusinessHoursCard />}
 
-      {/* ── Colores del sistema ───────────────────────────────────────────── */}
-      {activeSection === 'colors' && user?.role === 'ADMIN' && <ThemeColorsCard />}
+      {/* Colores personalizados del panel retirados: se usan paletas curadas fijas por tema (Claro/Oscuro) */}
 
       {/* ── Dispositivos vinculados ────────────────────────────────────────── */}
       {activeSection === 'devices' && <LinkedDevicesCard />}
