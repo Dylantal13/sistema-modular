@@ -31,6 +31,10 @@ export interface AuthTenant {
   deliveryModes?: string[];
   deliveryConfig?: {
     catalogOnly?: boolean;
+    province?: string | null;
+    isPerceptionAgent?: boolean;
+    perceptionIibbRate?: number;
+    perceptionIvaRate?: number;
     pickupEnabled?: boolean;
     pickupInstructions?: string;
     deliveryEnabled?: boolean;

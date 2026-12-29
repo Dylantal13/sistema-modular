@@ -10,11 +10,18 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { ACTION_BTN } from '@/lib/color-system';
+import { ARGENTINA_PROVINCES } from '@/lib/argentina-provinces';
 
 interface CustomBusinessTax {
   name: string;
   ratePercent: number;
   base: 'GROSS' | 'NET';
+}
+
+interface CuitPerceptionRate {
+  cuit: string;
+  rate: number;
+  label?: string;
 }
 
 interface FiscalConfig {
@@ -25,6 +32,12 @@ interface FiscalConfig {
   monotributoAnnualCap: number | null;
   monotributoMonthlyFee: number | null;
   customBusinessTaxes: CustomBusinessTax[];
+  province?: string | null;
+  isPerceptionAgent?: boolean;
+  perceptionIibbRate?: number;
+  perceptionIvaRate?: number;
+  useCuitPerceptionRates?: boolean;
+  cuitPerceptionRates?: CuitPerceptionRate[];
 }
 
 interface FiscalSummary {
@@ -136,10 +149,19 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
     monotributoAnnualCap: null,
     monotributoMonthlyFee: null,
     customBusinessTaxes: [],
+    province: null,
+    isPerceptionAgent: false,
+    perceptionIibbRate: 3.31,
+    perceptionIvaRate: 0,
+    useCuitPerceptionRates: false,
+    cuitPerceptionRates: [],
   });
   const [capInput, setCapInput] = useState('');
   const [feeInput, setFeeInput] = useState('');
   const [iibbInput, setIibbInput] = useState('3');
+  const [percIibbInput, setPercIibbInput] = useState('3.31');
+  const [percIvaInput, setPercIvaInput] = useState('0');
+  const [newCuitEntry, setNewCuitEntry] = useState({ cuit: '', rate: '0', label: '' });
   const [newTax, setNewTax] = useState<{ name: string; ratePercent: string; base: 'GROSS' | 'NET' }>({
     name: '',
     ratePercent: '0.8',
@@ -165,6 +187,8 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
       const { data } = await api.get<FiscalConfig>('/billing/fiscal-config');
       setCfg(data);
       setIibbInput(String(data.iibbRate ?? 3));
+      setPercIibbInput(String(data.perceptionIibbRate ?? 3.31));
+      setPercIvaInput(String(data.perceptionIvaRate ?? 0));
       setCapInput(data.monotributoAnnualCap ? String(data.monotributoAnnualCap) : '');
       setFeeInput(data.monotributoMonthlyFee ? String(data.monotributoMonthlyFee) : '');
     } catch {
@@ -190,6 +214,12 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
         monotributoAnnualCap: capInput.trim() ? Number(capInput) : null,
         monotributoMonthlyFee: feeInput.trim() ? Number(feeInput) : null,
         customBusinessTaxes: cfg.customBusinessTaxes,
+        province: cfg.province || null,
+        isPerceptionAgent: Boolean(cfg.isPerceptionAgent),
+        perceptionIibbRate: Math.max(0, Math.min(25, parseFloat(percIibbInput) || 0)),
+        perceptionIvaRate: Math.max(0, Math.min(25, parseFloat(percIvaInput) || 0)),
+        useCuitPerceptionRates: Boolean(cfg.useCuitPerceptionRates),
+        cuitPerceptionRates: cfg.cuitPerceptionRates ?? [],
       });
       toast.success('Configuración fiscal guardada');
     } catch (err: any) {
@@ -380,7 +410,182 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
                 </div>
               </>
             )}
+
+            <div>
+              <label className="block text-xs font-semibold text-ivory/70 mb-1.5">Provincia (Rentas / IIBB)</label>
+              <CustomSelect
+                value={cfg.province || ''}
+                onChange={(val) => setCfg((c) => ({ ...c, province: val || null }))}
+                options={[
+                  { value: '', label: 'Sin definir' },
+                  ...ARGENTINA_PROVINCES.map((p) => ({
+                    value: p.code,
+                    label: `${p.name} (${p.rentasLabel})`,
+                  })),
+                ]}
+                buttonClassName="py-2 text-xs"
+              />
+            </div>
           </div>
+
+          {/* Agente de Percepción (solo Responsable Inscripto) */}
+          {cfg.taxCondition === 'RESPONSABLE_INSCRIPTO' && (
+            <div className="pt-3 border-t border-ivory/10 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-xs font-bold text-ivory uppercase tracking-wide">
+                    Agente de Percepción (IIBB / IVA)
+                  </h4>
+                  <p className="text-[11px] text-ivory/45">
+                    Activalo solo si ARCA o Rentas de tu provincia te designó agente de percepción en tus facturas (ej. 3,31% ATM Misiones).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(cfg.isPerceptionAgent)}
+                  onClick={() => setCfg((c) => ({ ...c, isPerceptionAgent: !c.isPerceptionAgent }))}
+                  className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${
+                    cfg.isPerceptionAgent ? 'bg-gold' : 'bg-white/15'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-navy transition-transform ${
+                      cfg.isPerceptionAgent ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+              {cfg.isPerceptionAgent && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-ivory/70 mb-1">Alícuota Percepción IIBB / Rentas (%)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={25}
+                      step="0.01"
+                      value={percIibbInput}
+                      onChange={(e) => setPercIibbInput(e.target.value)}
+                      placeholder="Ej: 3.31"
+                      className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-sm text-ivory font-semibold tabular-nums outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-ivory/70 mb-1">Alícuota Percepción IVA (%)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={25}
+                      step="0.01"
+                      value={percIvaInput}
+                      onChange={(e) => setPercIvaInput(e.target.value)}
+                      placeholder="Ej: 3.00"
+                      className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-sm text-ivory font-semibold tabular-nums outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Extra opcional: alícuotas provinciales diferenciales según CUIT (desmarcado por defecto) */}
+              {cfg.isPerceptionAgent && (
+                <div className="rounded-xl bg-navy/50 border border-ivory/10 p-3 space-y-2.5">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-ivory">Alícuotas provinciales según CUIT (opcional)</p>
+                      <p className="text-[10px] text-ivory/45">
+                        Usalo solo si tenés clientes con alícuota distinta a la general o exentos (0%).
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(cfg.useCuitPerceptionRates)}
+                      onChange={(e) => setCfg((c) => ({ ...c, useCuitPerceptionRates: e.target.checked }))}
+                      className="w-4 h-4 accent-gold rounded cursor-pointer shrink-0"
+                    />
+                  </label>
+
+                  {cfg.useCuitPerceptionRates && (
+                    <div className="space-y-2 pt-2 border-t border-ivory/10">
+                      <div className="flex flex-wrap gap-1.5">
+                        <input
+                          value={newCuitEntry.cuit}
+                          onChange={(e) => setNewCuitEntry((s) => ({ ...s, cuit: e.target.value }))}
+                          placeholder="CUIT (11 dígitos)"
+                          className="w-36 bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none focus:border-gold"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          max={25}
+                          step="0.01"
+                          value={newCuitEntry.rate}
+                          onChange={(e) => setNewCuitEntry((s) => ({ ...s, rate: e.target.value }))}
+                          placeholder="%"
+                          className="w-20 bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-right tabular-nums text-ivory outline-none focus:border-gold"
+                        />
+                        <input
+                          value={newCuitEntry.label}
+                          onChange={(e) => setNewCuitEntry((s) => ({ ...s, label: e.target.value }))}
+                          placeholder="Cliente / motivo (opc.)"
+                          className="flex-1 min-w-[120px] bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none focus:border-gold"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const digits = newCuitEntry.cuit.replace(/\D/g, '');
+                            const rate = parseFloat(newCuitEntry.rate);
+                            if (digits.length !== 11 || !Number.isFinite(rate) || rate < 0 || rate > 25) {
+                              toast.error('Ingresá un CUIT válido (11 dígitos) y alícuota entre 0 y 25%');
+                              return;
+                            }
+                            setCfg((c) => ({
+                              ...c,
+                              cuitPerceptionRates: [
+                                ...(c.cuitPerceptionRates ?? []).filter((x) => x.cuit.replace(/\D/g, '') !== digits),
+                                { cuit: digits, rate, ...(newCuitEntry.label.trim() ? { label: newCuitEntry.label.trim() } : {}) },
+                              ],
+                            }));
+                            setNewCuitEntry({ cuit: '', rate: '0', label: '' });
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold text-navy text-xs font-bold"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Agregar
+                        </button>
+                      </div>
+
+                      {(cfg.cuitPerceptionRates ?? []).length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                          {(cfg.cuitPerceptionRates ?? []).map((entry) => (
+                            <span
+                              key={entry.cuit}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-ivory/15 text-[11px] text-ivory"
+                            >
+                              <span className="font-mono">{entry.cuit}</span>
+                              <strong className="text-gold">{entry.rate}%</strong>
+                              {entry.label && <span className="text-ivory/50">· {entry.label}</span>}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCfg((c) => ({
+                                    ...c,
+                                    cuitPerceptionRates: (c.cuitPerceptionRates ?? []).filter((x) => x.cuit !== entry.cuit),
+                                  }))
+                                }
+                                className="text-red-400 hover:text-red-300"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Impuestos / Tasas adicionales */}
           <div className="pt-3 border-t border-ivory/10 space-y-3">

@@ -496,6 +496,10 @@ const updateTenantSelfSchema = z.object({
   orderNotifyWhatsappPhones: z.array(z.string().trim().min(6).max(25)).max(10).optional(),
   deliveryConfig: z.object({
     catalogOnly: z.boolean().optional(),
+    province: z.string().trim().max(40).nullable().optional(),
+    isPerceptionAgent: z.boolean().optional(),
+    perceptionIibbRate: z.number().min(0).max(25).optional(),
+    perceptionIvaRate: z.number().min(0).max(25).optional(),
     pickupEnabled: z.boolean().optional(),
     pickupInstructions: z.string().trim().max(180).optional(),
     deliveryEnabled: z.boolean().optional(),

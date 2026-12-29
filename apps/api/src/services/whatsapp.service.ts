@@ -326,12 +326,13 @@ export async function sendWhatsAppMessage(
   return { success: false, error: 'No se pudo enviar el mensaje' };
 }
 
-export async function sendWhatsAppPdf(
+export async function sendWhatsAppDocument(
   tenantId: string,
   to: string,
-  pdfBuffer: Buffer,
+  buffer: Buffer,
   filename: string,
   caption?: string,
+  mimetype = 'application/octet-stream',
 ): Promise<{ success: boolean; error?: string }> {
   const session = getSession(tenantId);
 
@@ -345,9 +346,9 @@ export async function sendWhatsAppPdf(
   try {
     const jid = await resolveWhatsAppJid(session.sock!, to);
     await session.sock!.sendMessage(jid, {
-      document: pdfBuffer,
+      document: buffer,
       fileName: filename,
-      mimetype: 'application/pdf',
+      mimetype,
       caption: caption || filename,
     });
     return { success: true };
@@ -355,6 +356,16 @@ export async function sendWhatsAppPdf(
     const errorMsg = err instanceof Error ? err.message : 'Error al enviar documento';
     return { success: false, error: errorMsg };
   }
+}
+
+export async function sendWhatsAppPdf(
+  tenantId: string,
+  to: string,
+  pdfBuffer: Buffer,
+  filename: string,
+  caption?: string,
+): Promise<{ success: boolean; error?: string }> {
+  return sendWhatsAppDocument(tenantId, to, pdfBuffer, filename, caption, 'application/pdf');
 }
 
 export function hasSavedWhatsAppCredentials(tenantId: string): boolean {

@@ -930,31 +930,25 @@ export default function BillingPage() {
           >
             <FileDown className="w-3.5 h-3.5 shrink-0" /> Paquete Contador
           </button>
-          <div className="min-w-0 sm:w-40">
-            <CustomSelect
-              value={paperSize}
-              onChange={handleChangePaperSize}
-              options={[
-                { value: '80mm', label: 'Hoja: Térmica 80mm' },
-                { value: '58mm', label: 'Hoja: Térmica 58mm' },
-                { value: 'A4', label: 'Hoja: A4' },
-              ]}
-              buttonClassName="!py-2 !px-2.5 !text-xs !font-semibold !rounded-xl !border-gold/30 !bg-gold/10 !text-gold"
-            />
-          </div>
-          <div className="col-span-2 sm:col-span-1 sm:w-36">
+          <div className="min-w-0 sm:w-44">
             <CustomSelect
               value=""
-              placeholder="Herramientas..."
+              placeholder={`Herramientas (${paperSize})`}
               onChange={(action) => {
-                if (action === 'TEST_ARCA') handlePrintSampleInvoice('AFIP_C');
+                if (action === 'IVA_TXT') setIvaExportOpen(true);
+                else if (action === 'PAPER_80') handleChangePaperSize('80mm');
+                else if (action === 'PAPER_58') handleChangePaperSize('58mm');
+                else if (action === 'PAPER_A4') handleChangePaperSize('A4');
+                else if (action === 'TEST_ARCA') handlePrintSampleInvoice('AFIP_C');
                 else if (action === 'TEST_REMITO') handlePrintSampleInvoice('REMITO');
-                else if (action === 'IVA_TXT') setIvaExportOpen(true);
               }}
               options={[
+                { value: 'IVA_TXT', label: 'IVA Digital (Detalles / Alícuotas / Rentas)' },
+                { value: 'PAPER_80', label: `${paperSize === '80mm' ? '✓ ' : ''}Hoja ticket: Térmica 80mm` },
+                { value: 'PAPER_58', label: `${paperSize === '58mm' ? '✓ ' : ''}Hoja ticket: Térmica 58mm` },
+                { value: 'PAPER_A4', label: `${paperSize === 'A4' ? '✓ ' : ''}Hoja ticket: A4` },
                 { value: 'TEST_ARCA', label: 'Probar Factura + QR' },
                 { value: 'TEST_REMITO', label: 'Probar Remito' },
-                { value: 'IVA_TXT', label: 'Libro IVA Digital (.txt / Excel)' },
               ]}
               buttonClassName="!py-2 !px-3 !text-xs !font-semibold !rounded-xl !border-ivory/15 !bg-white/5 hover:!bg-white/10 !text-ivory/80"
             />
@@ -997,12 +991,12 @@ export default function BillingPage() {
         </div>
       )}
 
-      {/* ── Barra de pestañas dedicada (3 columnas parejas en mobile, sin cortes) ── */}
-      <div className="border-b border-ivory/10 grid grid-cols-3 sm:flex sm:items-center gap-1">
+      {/* ── Barra de pestañas responsive sin textos cortados ── */}
+      <div className="border-b border-ivory/10 flex items-center gap-1 overflow-x-auto no-scrollbar">
         {([
-          { id: 'docs',   label: 'Comprobantes y ARCA',         icon: Receipt },
-          { id: 'fiscal', label: 'Posición Fiscal e Impuestos', icon: Calculator },
-          { id: 'config', label: 'Configuración Fiscal',        icon: SlidersHorizontal },
+          { id: 'docs',   short: 'Comprobantes',    label: 'Comprobantes y ARCA',         icon: Receipt },
+          { id: 'fiscal', short: 'Posición Fiscal', label: 'Posición Fiscal e Impuestos', icon: Calculator },
+          { id: 'config', short: 'Config. Fiscal',  label: 'Configuración Fiscal',        icon: SlidersHorizontal },
         ] as const).map((t) => {
           const active = billingTab === t.id;
           return (
@@ -1011,14 +1005,15 @@ export default function BillingPage() {
               type="button"
               onClick={() => setBillingTab(t.id)}
               className={clsx(
-                'inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2 sm:px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-all min-w-0',
+                'inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-all whitespace-nowrap shrink-0',
                 active
                   ? 'border-gold text-gold bg-gold/[0.08]'
-                  : 'border-transparent text-ivory/55 hover:text-ivory hover:bg-white/[0.03]',
+                  : 'border-transparent text-ivory/60 hover:text-ivory hover:bg-white/[0.04]',
               )}
             >
               <t.icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <MarqueeText text={t.label} />
+              <span className="sm:hidden">{t.short}</span>
+              <span className="hidden sm:inline">{t.label}</span>
             </button>
           );
         })}

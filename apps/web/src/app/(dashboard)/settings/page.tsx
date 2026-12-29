@@ -20,6 +20,8 @@ import { getOrderMonitorIcon } from '@/components/ui/OrderMonitorIcon';
 import { getModuleIcon } from '@/lib/module-icons';
 import { getSettingsModuleGroups } from '@/lib/module-registry';
 import AvatarCropModal from '@/components/ui/AvatarCropModal';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import { ARGENTINA_PROVINCES, getProvinceInfo } from '@/lib/argentina-provinces';
 import BankTransferModal from '@/components/billing/BankTransferModal';
 import CustomPlanBuilder from '@/components/billing/CustomPlanBuilder';
 import PrintingSettingsCard from '@/components/settings/PrintingSettingsCard';
@@ -119,6 +121,7 @@ export default function SettingsPage() {
     slug: tenant?.slug ?? '',
     phone: tenant?.phone ?? '',
     address: tenant?.address ?? '',
+    province: tenant?.deliveryConfig?.province ?? '',
     operatesWithTables: tenant?.operatesWithTables !== false,
     deliveryModes: (tenant?.deliveryModes && tenant.deliveryModes.length > 0 ? tenant.deliveryModes : ['TABLE', 'TAKEAWAY', 'DELIVERY']) as string[],
   });
@@ -279,6 +282,7 @@ export default function SettingsPage() {
         slug: tenant.slug ?? '',
         phone: tenant.phone ?? '',
         address: tenant.address ?? '',
+        province: tenant.deliveryConfig?.province ?? '',
         operatesWithTables: tenant.operatesWithTables !== false,
         deliveryModes: tenant.deliveryModes && tenant.deliveryModes.length > 0 ? tenant.deliveryModes : ['TABLE', 'TAKEAWAY', 'DELIVERY'],
       });
@@ -457,6 +461,10 @@ export default function SettingsPage() {
         slug: cleanSlug,
         phone: storeForm.phone.trim() || null,
         address: storeForm.address.trim() || null,
+        deliveryConfig: {
+          ...(tenant?.deliveryConfig ?? {}),
+          province: storeForm.province || null,
+        },
       });
       await refreshSession();
       setEditingStore(false);
@@ -1277,6 +1285,21 @@ export default function SettingsPage() {
                   />
                 </div>
               </div>
+              <div>
+                <label className="block text-xs text-ivory/50 mb-1">Provincia / Jurisdicción fiscal (Rentas)</label>
+                <CustomSelect
+                  value={storeForm.province}
+                  onChange={(val) => setStoreForm({ ...storeForm, province: val })}
+                  options={[
+                    { value: '', label: 'Sin definir' },
+                    ...ARGENTINA_PROVINCES.map((p) => ({
+                      value: p.code,
+                      label: `${p.name} (${p.rentasLabel})`,
+                    })),
+                  ]}
+                  buttonClassName="!py-2 !px-3 !text-sm !rounded-xl !border-gold/20"
+                />
+              </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1287,6 +1310,7 @@ export default function SettingsPage() {
                       slug: tenant.slug ?? '',
                       phone: tenant.phone ?? '',
                       address: tenant.address ?? '',
+                      province: tenant.deliveryConfig?.province ?? '',
                       operatesWithTables: tenant.operatesWithTables !== false,
                       deliveryModes: tenant.deliveryModes && tenant.deliveryModes.length > 0 ? tenant.deliveryModes : ['TABLE', 'TAKEAWAY', 'DELIVERY'],
                     });
@@ -1312,6 +1336,12 @@ export default function SettingsPage() {
               <Row label="Slug / URL"><span className="font-mono text-xs">{tenant?.slug ?? '—'}</span></Row>
               <Row label="Teléfono">{tenant?.phone || '—'}</Row>
               <Row label="Dirección">{tenant?.address || '—'}</Row>
+              <Row label="Provincia">
+                {(() => {
+                  const p = getProvinceInfo(tenant?.deliveryConfig?.province);
+                  return p ? `${p.name} (${p.rentasLabel})` : '—';
+                })()}
+              </Row>
               <Row label="Plan">
                 <span className={`px-2 py-0.5 rounded-lg border text-xs font-semibold ${PLAN_COLORS[subscription?.plan ?? ''] ?? PLAN_COLORS.FREE}`}>
                   {subscription?.planName || planLabel}

@@ -8,6 +8,7 @@ import { tenantGuard } from '../middleware/tenant.middleware';
 import {
   emitirComprobante,
   AfipInvoiceType,
+  AfipTributo,
   calculateIvaBreakdown,
   buildAfipQrUrl,
   cbteTypeForInvoice,
@@ -15,10 +16,100 @@ import {
 } from '../services/afip.service';
 import { decryptSecret } from '../lib/crypto';
 import { enqueueBilling, processBillingQueue } from '../services/billing-queue.service';
-import { getWhatsAppStatus, hasSavedWhatsAppCredentials, sendWhatsAppPdf, sendWhatsAppMessage } from '../services/whatsapp.service';
+import { getWhatsAppStatus, hasSavedWhatsAppCredentials, sendWhatsAppPdf, sendWhatsAppDocument, sendWhatsAppMessage } from '../services/whatsapp.service';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
+
+/**
+ * Calcula IVA + Tributos (Percepción IIBB / IVA) para WSFEv1 en forma 100% consistente con IVA Digital RG 4597.
+ * Solo aplica cuando el comercio es Responsable Inscripto + Agente de Percepción y el receptor tiene CUIT (11 dígitos).
+ */
+function buildIvaAndPerceptionsForEmission(params: {
+  saleItems: Array<{ subtotal: number; ivaRate?: string | null }>;
+  total: number;
+  invoiceType: AfipInvoiceType;
+  recipientDoc?: string | null;
+  taxCondition?: string | null;
+  deliveryConfig?: Record<string, any> | null;
+}): {
+  ivaBreakdown: Array<{ rate: number; baseAmount: number; taxAmount: number }>;
+  tributos: AfipTributo[];
+} {
+  const { saleItems, total, invoiceType, recipientDoc, taxCondition, deliveryConfig } = params;
+  const isTypeC = invoiceType === 'AFIP_C' || invoiceType === 'NC_C';
+  const isTypeA = invoiceType === 'AFIP_A' || invoiceType === 'NC_A';
+  const rawCuit = (recipientDoc ?? '').replace(/\D/g, '');
+  const isPerceptionAgent = taxCondition === 'RESPONSABLE_INSCRIPTO' && Boolean(deliveryConfig?.isPerceptionAgent);
+
+  let percIibbRate = 0;
+  let percIvaRate = 0;
+  if (!isTypeC && isPerceptionAgent && rawCuit.length === 11) {
+    percIibbRate = Number(deliveryConfig?.perceptionIibbRate ?? 3.31);
+    if (deliveryConfig?.useCuitPerceptionRates && Array.isArray(deliveryConfig.cuitPerceptionRates)) {
+      const match = deliveryConfig.cuitPerceptionRates.find(
+        (e: any) => String(e?.cuit ?? '').replace(/\D/g, '') === rawCuit,
+      );
+      if (match && Number.isFinite(Number(match.rate))) {
+        percIibbRate = Math.max(0, Math.min(25, Number(match.rate)));
+      }
+    }
+    if (isTypeA) {
+      percIvaRate = Math.max(0, Math.min(25, Number(deliveryConfig?.perceptionIvaRate ?? 0)));
+    }
+  }
+
+  if (percIibbRate <= 0 && percIvaRate <= 0) {
+    return { ivaBreakdown: calculateIvaBreakdown(saleItems), tributos: [] };
+  }
+
+  const rateToPct = (r?: string | null) =>
+    r === 'IVA_105' ? 10.5 : r === 'IVA_27' ? 27 : r === 'IVA_0' ? 0 : 21;
+  const itemsSum = saleItems.reduce((a, b) => a + b.subtotal, 0);
+  const scale = itemsSum > 0 ? total / itemsSum : 1;
+  const groups = new Map<number, { rate: number; baseAmount: number; taxAmount: number }>();
+
+  for (const it of saleItems.length > 0 ? saleItems : [{ subtotal: total, ivaRate: 'IVA_21' }]) {
+    const pct = rateToPct(it.ivaRate);
+    const lineGross = it.subtotal * scale;
+    const denom = 1 + pct / 100 + percIibbRate / 100 + percIvaRate / 100;
+    const net = denom > 0 ? lineGross / denom : lineGross;
+    const iva = net * (pct / 100);
+    const prev = groups.get(pct) ?? { rate: pct, baseAmount: 0, taxAmount: 0 };
+    prev.baseAmount += net;
+    prev.taxAmount += iva;
+    groups.set(pct, prev);
+  }
+
+  const ivaBreakdown = Array.from(groups.values()).map((g) => ({
+    rate: g.rate,
+    baseAmount: Math.round(g.baseAmount * 100) / 100,
+    taxAmount: Math.round(g.taxAmount * 100) / 100,
+  }));
+  const totalNet = Math.round(ivaBreakdown.reduce((a, g) => a + g.baseAmount, 0) * 100) / 100;
+  const tributos: AfipTributo[] = [];
+  if (percIibbRate > 0 && totalNet > 0) {
+    const provinceTag = typeof deliveryConfig?.province === 'string' ? deliveryConfig.province : 'IIBB';
+    tributos.push({
+      id: 2,
+      desc: `Percepción IIBB ${provinceTag}`,
+      baseImp: totalNet,
+      alic: percIibbRate,
+      importe: Math.round(totalNet * (percIibbRate / 100) * 100) / 100,
+    });
+  }
+  if (percIvaRate > 0 && totalNet > 0) {
+    tributos.push({
+      id: 1,
+      desc: 'Percepción IVA',
+      baseImp: totalNet,
+      alic: percIvaRate,
+      importe: Math.round(totalNet * (percIvaRate / 100) * 100) / 100,
+    });
+  }
+
+  return { ivaBreakdown, tributos };
+}
 
 // ── GET /api/billing/sales — Historial de ventas con estado de facturación ──
 
@@ -151,11 +242,22 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
           }
         : null;
 
+    const tenantFiscal = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { taxCondition: true, deliveryConfig: true },
+    });
     const saleItems = sale.items.map((item: any) => ({
       subtotal: Number(item.subtotal),
       ivaRate: item.product?.ivaRate || null,
     }));
-    const ivaBreakdown = calculateIvaBreakdown(saleItems);
+    const { ivaBreakdown, tributos } = buildIvaAndPerceptionsForEmission({
+      saleItems,
+      total: Number(sale.total),
+      invoiceType: invoiceType as AfipInvoiceType,
+      recipientDoc,
+      taxCondition: tenantFiscal?.taxCondition,
+      deliveryConfig: (tenantFiscal?.deliveryConfig ?? null) as Record<string, any> | null,
+    });
 
     // Factura A requiere CUIT receptor válido (11 dígitos + dígito verificador Módulo 11)
     if (invoiceType === 'AFIP_A') {
@@ -182,6 +284,7 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
         condicionIvaReceptor,
         config,
         ivaBreakdown,
+        tributos,
       });
     } catch (afipError: any) {
       // Si ARCA falla, encolar para reintento
@@ -334,11 +437,22 @@ router.post('/credit-note/:documentId', async (req: Request, res: Response) => {
           }
         : null;
 
+    const tenantFiscalNc = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { taxCondition: true, deliveryConfig: true },
+    });
     const saleItems = origDoc.sale.items.map((item: any) => ({
       subtotal: Number(item.subtotal),
       ivaRate:  item.product?.ivaRate || null,
     }));
-    const ivaBreakdown = calculateIvaBreakdown(saleItems);
+    const { ivaBreakdown, tributos } = buildIvaAndPerceptionsForEmission({
+      saleItems,
+      total: Number(origDoc.sale.total),
+      invoiceType: ncType,
+      recipientDoc: origDoc.recipientDoc,
+      taxCondition: tenantFiscalNc?.taxCondition,
+      deliveryConfig: (tenantFiscalNc?.deliveryConfig ?? null) as Record<string, any> | null,
+    });
 
     const result = await emitirComprobante({
       saleId:        origDoc.saleId,
@@ -352,6 +466,7 @@ router.post('/credit-note/:documentId', async (req: Request, res: Response) => {
       },
       config,
       ivaBreakdown,
+      tributos,
     });
 
     const nextDocNum = config ? result.invoiceNumber : await nextDocNumber(tenantId, ncType);
@@ -558,8 +673,10 @@ router.get('/fiscal-config', async (req: Request, res: Response) => {
         monotributoAnnualCap: true,
         monotributoMonthlyFee: true,
         customBusinessTaxes: true,
+        deliveryConfig: true,
       },
     });
+    const dCfg = (tenant?.deliveryConfig ?? null) as Record<string, any> | null;
     res.json({
       taxCondition: tenant?.taxCondition ?? 'MONOTRIBUTO',
       defaultIvaRate: tenant?.defaultIvaRate ?? 'IVA_21',
@@ -568,6 +685,12 @@ router.get('/fiscal-config', async (req: Request, res: Response) => {
       monotributoAnnualCap: tenant?.monotributoAnnualCap ? Number(tenant.monotributoAnnualCap) : null,
       monotributoMonthlyFee: tenant?.monotributoMonthlyFee ? Number(tenant.monotributoMonthlyFee) : null,
       customBusinessTaxes: Array.isArray(tenant?.customBusinessTaxes) ? tenant.customBusinessTaxes : [],
+      province: typeof dCfg?.province === 'string' ? dCfg.province : null,
+      isPerceptionAgent: Boolean(dCfg?.isPerceptionAgent),
+      perceptionIibbRate: typeof dCfg?.perceptionIibbRate === 'number' ? dCfg.perceptionIibbRate : 3.31,
+      perceptionIvaRate: typeof dCfg?.perceptionIvaRate === 'number' ? dCfg.perceptionIvaRate : 0,
+      useCuitPerceptionRates: Boolean(dCfg?.useCuitPerceptionRates),
+      cuitPerceptionRates: Array.isArray(dCfg?.cuitPerceptionRates) ? dCfg.cuitPerceptionRates : [],
     });
   } catch (err) {
     console.error('[FiscalConfig GET]', err);
@@ -590,7 +713,42 @@ router.put('/fiscal-config', requireAdmin, async (req: Request, res: Response) =
         ratePercent: z.number().min(0).max(50),
         base: z.enum(['GROSS', 'NET']).default('GROSS'),
       })).max(15).default([]),
+      province: z.string().trim().max(40).nullable().optional(),
+      isPerceptionAgent: z.boolean().optional(),
+      perceptionIibbRate: z.number().min(0).max(25).optional(),
+      perceptionIvaRate: z.number().min(0).max(25).optional(),
+      useCuitPerceptionRates: z.boolean().optional(),
+      cuitPerceptionRates: z.array(z.object({
+        cuit: z.string().trim().min(11).max(16),
+        rate: z.number().min(0).max(25),
+        label: z.string().trim().max(60).optional(),
+      })).max(500).optional(),
     }).parse(req.body);
+
+    const existingTenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { deliveryConfig: true },
+    });
+    const prevDeliveryCfg = (existingTenant?.deliveryConfig ?? {}) as Record<string, any>;
+    const nextDeliveryCfg = {
+      ...prevDeliveryCfg,
+      ...(data.province !== undefined ? { province: data.province || null } : {}),
+      ...(data.isPerceptionAgent !== undefined ? { isPerceptionAgent: data.isPerceptionAgent } : {}),
+      ...(data.perceptionIibbRate !== undefined ? { perceptionIibbRate: data.perceptionIibbRate } : {}),
+      ...(data.perceptionIvaRate !== undefined ? { perceptionIvaRate: data.perceptionIvaRate } : {}),
+      ...(data.useCuitPerceptionRates !== undefined ? { useCuitPerceptionRates: data.useCuitPerceptionRates } : {}),
+      ...(data.cuitPerceptionRates !== undefined
+        ? {
+            cuitPerceptionRates: data.cuitPerceptionRates
+              .map((r) => ({
+                cuit: r.cuit.replace(/\D/g, '').slice(0, 11),
+                rate: Math.max(0, Math.min(25, Number(r.rate) || 0)),
+                ...(r.label?.trim() ? { label: r.label.trim() } : {}),
+              }))
+              .filter((r) => r.cuit.length === 11),
+          }
+        : {}),
+    };
 
     const updated = await prisma.tenant.update({
       where: { id: tenantId },
@@ -602,6 +760,7 @@ router.put('/fiscal-config', requireAdmin, async (req: Request, res: Response) =
         monotributoAnnualCap: data.monotributoAnnualCap ?? null,
         monotributoMonthlyFee: data.monotributoMonthlyFee ?? null,
         customBusinessTaxes: data.customBusinessTaxes as any,
+        deliveryConfig: nextDeliveryCfg as any,
       },
       select: {
         taxCondition: true,
@@ -611,13 +770,24 @@ router.put('/fiscal-config', requireAdmin, async (req: Request, res: Response) =
         monotributoAnnualCap: true,
         monotributoMonthlyFee: true,
         customBusinessTaxes: true,
+        deliveryConfig: true,
       },
     });
+    const updatedCfg = (updated.deliveryConfig ?? {}) as Record<string, any>;
     res.json({
-      ...updated,
+      taxCondition: updated.taxCondition,
+      defaultIvaRate: updated.defaultIvaRate,
       iibbRate: Number(updated.iibbRate),
+      monotributoCategory: updated.monotributoCategory,
       monotributoAnnualCap: updated.monotributoAnnualCap ? Number(updated.monotributoAnnualCap) : null,
       monotributoMonthlyFee: updated.monotributoMonthlyFee ? Number(updated.monotributoMonthlyFee) : null,
+      customBusinessTaxes: updated.customBusinessTaxes,
+      province: typeof updatedCfg.province === 'string' ? updatedCfg.province : null,
+      isPerceptionAgent: Boolean(updatedCfg.isPerceptionAgent),
+      perceptionIibbRate: typeof updatedCfg.perceptionIibbRate === 'number' ? updatedCfg.perceptionIibbRate : 3.31,
+      perceptionIvaRate: typeof updatedCfg.perceptionIvaRate === 'number' ? updatedCfg.perceptionIvaRate : 0,
+      useCuitPerceptionRates: Boolean(updatedCfg.useCuitPerceptionRates),
+      cuitPerceptionRates: Array.isArray(updatedCfg.cuitPerceptionRates) ? updatedCfg.cuitPerceptionRates : [],
     });
   } catch (err) {
     if (err instanceof z.ZodError) {
@@ -644,17 +814,8 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
     const CREDIT_NOTE_DOC_TYPES = new Set(['NC_A', 'NC_B', 'NC_C']);
     const FISCAL_PURCHASE_TYPES = ['FA', 'FB', 'FC'];
 
-    const invoicedSalesWhere = {
-      tenantId,
-      deletedAt: null,
-      OR: [
-        { cae: { not: null } },
-        { docType: { in: FISCAL_SALE_DOC_TYPES } },
-        { documents: { some: { docType: { in: FISCAL_SALE_DOC_TYPES } } } },
-      ],
-    };
-
-    const [tenant, sales, purchases, rolling12mSalesRows] = await Promise.all([
+    // Fuente de verdad contable: SaleDocument (cada factura suma y cada Nota de Crédito resta en su fecha de emisión)
+    const [tenant, saleDocs, purchases, rolling12mDocs] = await Promise.all([
       prisma.tenant.findUnique({
         where: { id: tenantId },
         select: {
@@ -667,17 +828,20 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
           customBusinessTaxes: true,
         },
       }),
-      prisma.sale.findMany({
+      prisma.saleDocument.findMany({
         where: {
-          ...invoicedSalesWhere,
+          tenantId,
+          docType: { in: FISCAL_SALE_DOC_TYPES },
           createdAt: { gte: fromDate, lte: toDate },
+          sale: { deletedAt: null },
         },
         include: {
-          items: {
-            include: { product: { select: { name: true, ivaRate: true } } },
-          },
-          documents: {
-            select: { docType: true },
+          sale: {
+            include: {
+              items: {
+                include: { product: { select: { name: true, ivaRate: true } } },
+              },
+            },
           },
         },
         orderBy: { createdAt: 'desc' },
@@ -694,12 +858,14 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
         },
         orderBy: { createdAt: 'desc' },
       }),
-      prisma.sale.findMany({
+      prisma.saleDocument.findMany({
         where: {
-          ...invoicedSalesWhere,
+          tenantId,
+          docType: { in: FISCAL_SALE_DOC_TYPES },
           createdAt: { gte: twelveMonthsAgo, lte: now },
+          sale: { deletedAt: null },
         },
-        select: { total: true, docType: true },
+        select: { docType: true, sale: { select: { total: true } } },
       }),
     ]);
 
@@ -722,18 +888,21 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
     let totalSalesNet = 0;
     let totalIvaDebito = 0;
 
-    const ivaSalesBook = sales.map((s) => {
-      const isCreditNote = Boolean(s.docType && CREDIT_NOTE_DOC_TYPES.has(s.docType));
+    const ivaSalesBook = saleDocs.map((doc) => {
+      const isCreditNote = CREDIT_NOTE_DOC_TYPES.has(doc.docType);
       const sign = isCreditNote ? -1 : 1;
-      const saleTotal = (Number(s.total) || 0) * sign;
-      const itemsSum = s.items.reduce((acc, it) => acc + (Number(it.subtotal) || 0), 0);
-      const scaleFactor = itemsSum > 0 ? Math.abs(saleTotal) / itemsSum : 1;
+      const rawTotal = Number(doc.sale?.total) || 0;
+      const saleTotal = rawTotal * sign;
+      const saleItems = doc.sale?.items ?? [];
+      const itemsSum = saleItems.reduce((acc, it) => acc + (Number(it.subtotal) || 0), 0);
+      const scaleFactor = itemsSum > 0 ? rawTotal / itemsSum : 1;
+      const isTypeC = doc.docType === 'AFIP_C' || doc.docType === 'NC_C';
 
       let saleNet = 0;
       let saleIva = 0;
 
-      if (taxCondition === 'RESPONSABLE_INSCRIPTO') {
-        if (s.items.length === 0) {
+      if (taxCondition === 'RESPONSABLE_INSCRIPTO' && !isTypeC) {
+        if (saleItems.length === 0) {
           const net = saleTotal / (1 + defaultRatePct / 100);
           const iva = saleTotal - net;
           saleNet = net;
@@ -742,7 +911,7 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
           byRate[defaultRateKey].net += net;
           byRate[defaultRateKey].iva += iva;
         } else {
-          for (const it of s.items) {
+          for (const it of saleItems) {
             const lineGross = (Number(it.subtotal) || 0) * scaleFactor * sign;
             const rk = it.product?.ivaRate && IVA_RATE_PERCENT[it.product.ivaRate] !== undefined
               ? it.product.ivaRate
@@ -768,19 +937,14 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
       totalSalesNet += saleNet;
       totalIvaDebito += saleIva;
 
-      const resolvedDocType =
-        s.docType ??
-        s.documents?.find((d) => FISCAL_SALE_DOC_TYPES.includes(d.docType))?.docType ??
-        (taxCondition === 'RESPONSABLE_INSCRIPTO' ? 'AFIP_B' : 'AFIP_C');
-
       return {
-        id: s.id,
-        date: s.createdAt,
-        docType: resolvedDocType,
-        invoiceNumber: s.invoiceNumber,
-        cae: s.cae,
-        recipientName: s.recipientName ?? 'Consumidor Final',
-        recipientDoc: s.recipientDoc ?? '',
+        id: doc.id,
+        date: doc.createdAt,
+        docType: doc.docType,
+        invoiceNumber: doc.invoiceNumber,
+        cae: doc.cae,
+        recipientName: doc.recipientName ?? 'Consumidor Final',
+        recipientDoc: doc.recipientDoc ?? '',
         net: Math.round(saleNet * 100) / 100,
         iva: Math.round(saleIva * 100) / 100,
         total: Math.round(saleTotal * 100) / 100,
@@ -851,9 +1015,9 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
 
     const rolling12mSales = Math.max(
       0,
-      rolling12mSalesRows.reduce((acc, s) => {
-        const sign = s.docType && CREDIT_NOTE_DOC_TYPES.has(s.docType) ? -1 : 1;
-        return acc + (Number(s.total) || 0) * sign;
+      rolling12mDocs.reduce((acc, d) => {
+        const sign = CREDIT_NOTE_DOC_TYPES.has(d.docType) ? -1 : 1;
+        return acc + (Number(d.sale?.total) || 0) * sign;
       }, 0),
     );
     const monotributoAnnualCap = tenant?.monotributoAnnualCap ? Number(tenant.monotributoAnnualCap) : null;
@@ -869,7 +1033,7 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
         monotributoMonthlyFee,
       },
       sales: {
-        count: sales.length,
+        count: saleDocs.length,
         gross: Math.round(totalSalesGross * 100) / 100,
         net: Math.round(totalSalesNet * 100) / 100,
         ivaDebito: Math.round(totalIvaDebito * 100) / 100,
@@ -925,21 +1089,85 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/billing/iva-digital?month=YYYY-MM&type=ventas|compras
+// GET /api/billing/iva-digital?from=YYYY-MM-DD&to=YYYY-MM-DD&month=YYYY-MM&type=ventas|compras
 router.get('/iva-digital', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
-    const now = new Date();
-    const fallbackMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const month = /^\d{4}-\d{2}$/.test(String(req.query.month ?? ''))
-      ? String(req.query.month)
-      : fallbackMonth;
+    const from = typeof req.query.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)
+      ? req.query.from
+      : undefined;
+    const to = typeof req.query.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)
+      ? req.query.to
+      : undefined;
+    const month = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month)
+      ? req.query.month
+      : undefined;
     const type = String(req.query.type ?? 'ventas').toLowerCase() === 'compras' ? 'compras' : 'ventas';
-    const result = await buildIvaDigitalExport(tenantId, month, type);
+    const result = await buildIvaDigitalExport(tenantId, { from, to, month }, type);
     res.json(result);
   } catch (err) {
     console.error('[IvaDigital GET]', err);
     res.status(500).json({ error: 'Error al generar el Libro IVA Digital' });
+  }
+});
+
+// POST /api/billing/iva-digital/send-whatsapp — Enviar archivos .txt/.xlsx de IVA Digital a uno o más contactos vía WhatsApp vinculado
+router.post('/iva-digital/send-whatsapp', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const parsed = z.object({
+      phones: z.array(z.string().trim().min(6).max(32)).min(1, 'Ingresá al menos un contacto de WhatsApp').max(10),
+      caption: z.string().trim().max(1200).optional(),
+      files: z.array(z.object({
+        filename: z.string().trim().min(1).max(160),
+        contentBase64: z.string().min(1).max(6_000_000),
+        mimetype: z.string().trim().min(1).max(120),
+      })).min(1, 'No hay archivos para enviar').max(6),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Datos inválidos' });
+      return;
+    }
+
+    const { phones, caption, files } = parsed.data;
+    let sent = 0;
+    const errors: string[] = [];
+
+    for (const rawPhone of phones) {
+      const digits = rawPhone.replace(/\D/g, '');
+      if (digits.length < 8) {
+        errors.push(`Número inválido: ${rawPhone}`);
+        continue;
+      }
+      let contactOk = true;
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        const buf = Buffer.from(f.contentBase64, 'base64');
+        const r = await sendWhatsAppDocument(
+          tenantId,
+          digits,
+          buf,
+          f.filename,
+          i === 0 ? (caption || `Libro IVA Digital (${f.filename})`) : f.filename,
+          f.mimetype,
+        );
+        if (!r.success) {
+          contactOk = false;
+          errors.push(`${rawPhone} (${f.filename}): ${r.error ?? 'Error al enviar'}`);
+          break;
+        }
+      }
+      if (contactOk) sent += 1;
+    }
+
+    if (sent === 0) {
+      res.status(503).json({ error: errors[0] || 'No se pudo enviar por WhatsApp. Verificá que tu WhatsApp esté vinculado en Configuración → Integraciones.' });
+      return;
+    }
+    res.json({ ok: true, sent, total: phones.length, errors });
+  } catch (err) {
+    console.error('[IvaDigital WA]', err);
+    res.status(500).json({ error: 'Error al enviar archivos por WhatsApp' });
   }
 });
 
@@ -1299,7 +1527,7 @@ router.get('/accountant-pack', requireAdmin, async (req: Request, res: Response)
         where: { id: tenantId },
         select: { name: true, taxCondition: true, defaultIvaRate: true, iibbRate: true },
       }),
-      prisma.afipConfig.findUnique({ where: { tenantId }, select: { puntoVenta: true } }),
+      prisma.afipConfig.findUnique({ where: { tenantId }, select: { puntoVenta: true, cuit: true } }),
       prisma.sale.findMany({
         where: {
           tenantId,
@@ -1314,7 +1542,7 @@ router.get('/accountant-pack', requireAdmin, async (req: Request, res: Response)
         select: { id: true, total: true, docType: true, paymentMethod: true, createdAt: true, recipientName: true, recipientDoc: true },
       }),
       prisma.saleDocument.findMany({
-        where: { tenantId, docType: { in: FISCAL_SALE_DOC_TYPES }, createdAt: { gte: fromDate, lte: toDate } },
+        where: { tenantId, docType: { in: FISCAL_SALE_DOC_TYPES }, createdAt: { gte: fromDate, lte: toDate }, sale: { deletedAt: null } },
         include: { sale: { select: { total: true } } },
         orderBy: { createdAt: 'asc' },
       }),
@@ -1333,9 +1561,9 @@ router.get('/accountant-pack', requireAdmin, async (req: Request, res: Response)
     const ivaPct = tenant?.defaultIvaRate === 'IVA_105' ? 10.5 : tenant?.defaultIvaRate === 'IVA_27' ? 27 : tenant?.defaultIvaRate === 'IVA_0' ? 0 : 21;
     const iibbPct = Number(tenant?.iibbRate ?? 3);
 
-    const totalSalesGross = sales.reduce((s, x) => {
-      const sign = x.docType && CREDIT_NOTE_DOC_TYPES.has(x.docType) ? -1 : 1;
-      return s + Number(x.total) * sign;
+    const totalSalesGross = documents.reduce((s, d) => {
+      const sign = CREDIT_NOTE_DOC_TYPES.has(d.docType) ? -1 : 1;
+      return s + Number(d.sale?.total ?? 0) * sign;
     }, 0);
     const totalSalesNet = isRI && ivaPct > 0 ? totalSalesGross / (1 + ivaPct / 100) : totalSalesGross;
     const ivaDebito = isRI ? totalSalesGross - totalSalesNet : 0;

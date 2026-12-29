@@ -45,6 +45,15 @@ export interface AfipAssociatedVoucher {
   nro:    number;
 }
 
+export interface AfipTributo {
+  /** 1 = Impuestos Nacionales (Perc. IVA), 2 = Impuestos Provinciales (Perc. IIBB), 3 = Municipales, 99 = Otros */
+  id:      number;
+  desc:    string;
+  baseImp: number;
+  alic:    number;
+  importe: number;
+}
+
 export interface AfipEmitParams {
   saleId:                string;
   total:                 number | { toString(): string };
@@ -55,6 +64,7 @@ export interface AfipEmitParams {
   associatedVoucher?:    AfipAssociatedVoucher;
   config:                AfipTenantConfig | null;
   ivaBreakdown?:         Array<{ rate: number; baseAmount: number; taxAmount: number }>;
+  tributos?:             AfipTributo[];
 }
 
 // ── WSAA Token Cache (evita error "ya posee un TA válido" y acelera emisión) ──
@@ -421,7 +431,7 @@ function mockEmission(type: AfipInvoiceType, saleId: string): AfipEmitResult {
 async function realEmission(params: AfipEmitParams & { config: AfipTenantConfig }): Promise<AfipEmitResult> {
   const {
     config, total, invoiceType, recipientCuit, recipientDocType,
-    condicionIvaReceptor, associatedVoucher, ivaBreakdown,
+    condicionIvaReceptor, associatedVoucher, ivaBreakdown, tributos,
   } = params;
 
   const auth        = await getWsaaToken(config);
@@ -444,6 +454,19 @@ async function realEmission(params: AfipEmitParams & { config: AfipTenantConfig 
 
   // RG ARCA 5616 — CondicionIVAReceptorId obligatorio (1=RI, 4=Exento, 5=Consumidor Final, 6=Monotributo)
   const condIvaRec = condicionIvaReceptor ?? (isTypeA ? 1 : 5);
+
+  const validTributos = discriminaIVA && Array.isArray(tributos)
+    ? tributos
+        .filter((t) => Number.isFinite(t.importe) && t.importe > 0)
+        .map((t) => ({
+          id:      t.id,
+          desc:    t.desc.slice(0, 80),
+          baseImp: parseFloat(t.baseImp.toFixed(2)),
+          alic:    parseFloat(t.alic.toFixed(2)),
+          importe: parseFloat(t.importe.toFixed(2)),
+        }))
+    : [];
+  let impTrib = parseFloat(validTributos.reduce((a, t) => a + t.importe, 0).toFixed(2));
 
   let impNeto = 0;
   let impIVA = 0;
@@ -470,10 +493,13 @@ async function realEmission(params: AfipEmitParams & { config: AfipTenantConfig 
     impIVA  = parseFloat(impIVA.toFixed(2));
     impOpEx = parseFloat(impOpEx.toFixed(2));
 
-    // Compensar diferencia de centavos por redondeo para cumplir ImpTotal == ImpNeto + ImpIVA + ImpOpEx
-    const diff = parseFloat((totalNum - (impNeto + impIVA + impOpEx)).toFixed(2));
+    // Compensar diferencia de centavos por redondeo para cumplir ImpTotal == ImpNeto + ImpIVA + ImpOpEx + ImpTrib
+    const diff = parseFloat((totalNum - (impNeto + impIVA + impOpEx + impTrib)).toFixed(2));
     if (diff !== 0) {
-      if (ivaArray.length > 0) {
+      if (validTributos.length > 0 && validTributos[0].importe + diff > 0) {
+        validTributos[0].importe = parseFloat((validTributos[0].importe + diff).toFixed(2));
+        impTrib = parseFloat((impTrib + diff).toFixed(2));
+      } else if (ivaArray.length > 0) {
         impNeto = parseFloat((impNeto + diff).toFixed(2));
         ivaArray[0].BaseImp = parseFloat((ivaArray[0].BaseImp + diff).toFixed(2));
       } else {
@@ -485,16 +511,30 @@ async function realEmission(params: AfipEmitParams & { config: AfipTenantConfig 
       ivaArray = undefined;
     }
   } else if (discriminaIVA) {
-    impNeto = parseFloat((totalNum / 1.21).toFixed(2));
-    impIVA  = parseFloat((totalNum - impNeto).toFixed(2));
+    const netBase = parseFloat(((totalNum - impTrib) / 1.21).toFixed(2));
+    impNeto = netBase;
+    impIVA  = parseFloat((totalNum - impTrib - impNeto).toFixed(2));
     ivaArray = [{ Id: 5, BaseImp: impNeto, Importe: impIVA }];
   } else {
-    // Factura C / NC C (Monotributo): no discrimina IVA
+    // Factura C / NC C (Monotributo): no discrimina IVA ni tributos
     impNeto = totalNum;
     impIVA  = 0;
     impOpEx = 0;
+    impTrib = 0;
     ivaArray = undefined;
   }
+
+  const tributosXml = validTributos.length > 0
+    ? `<ar:Tributos>${validTributos.map((t) => `
+          <ar:Tributo>
+            <ar:Id>${t.id}</ar:Id>
+            <ar:Desc>${xmlEscape(t.desc)}</ar:Desc>
+            <ar:BaseImp>${t.baseImp.toFixed(2)}</ar:BaseImp>
+            <ar:Alic>${t.alic.toFixed(2)}</ar:Alic>
+            <ar:Importe>${t.importe.toFixed(2)}</ar:Importe>
+          </ar:Tributo>`).join('')}
+        </ar:Tributos>`
+    : '';
 
   const ivaXml = ivaArray && ivaArray.length > 0
     ? `<ar:Iva>${ivaArray.map((item) => `
@@ -543,12 +583,13 @@ async function realEmission(params: AfipEmitParams & { config: AfipTenantConfig 
             <ar:ImpTotConc>0.00</ar:ImpTotConc>
             <ar:ImpNeto>${impNeto.toFixed(2)}</ar:ImpNeto>
             <ar:ImpOpEx>${impOpEx.toFixed(2)}</ar:ImpOpEx>
-            <ar:ImpTrib>0.00</ar:ImpTrib>
+            <ar:ImpTrib>${impTrib.toFixed(2)}</ar:ImpTrib>
             <ar:ImpIVA>${impIVA.toFixed(2)}</ar:ImpIVA>
             <ar:MonId>PES</ar:MonId>
             <ar:MonCotiz>1</ar:MonCotiz>
             <ar:CondicionIVAReceptorId>${condIvaRec}</ar:CondicionIVAReceptorId>
             ${cbtesAsocXml}
+            ${tributosXml}
             ${ivaXml}
           </ar:FECAEDetRequest>
         </ar:FeDetReq>

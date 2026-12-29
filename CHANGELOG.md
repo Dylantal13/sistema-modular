@@ -45,6 +45,22 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(iva-digital-4-exports-wsfe-tributos-province-billing-ux)` (12:56) — IVA Digital completo (Detalles, Alícuotas, Rentas ATM Misiones, Percepción IVA), Tributos WSFEv1 en ARCA, Provincia + Alícuotas por CUIT, envío por Email/WhatsApp y responsividad de Facturación
+- **IVA Digital 4 exportaciones + rango Desde/Hasta + envío Email/WhatsApp (`iva-digital.service.ts`, `IvaDigitalExportModal.tsx`, `billing.routes.ts`, `whatsapp.service.ts`):**
+  - Período flexible **Desde / Hasta** (con atajos *Mes actual* / *Mes anterior*) sobre comprobantes legales.
+  - 4 botones `.txt` oficiales + Excel multi-hoja: **Detalles RG 4597** (`266 chars/línea` con percepciones IIBB/IVA y cuadre exacto al centavo), **Alícuotas RG 4597** (`62 chars/línea`), **Rentas Misiones ATM SR-311** (CSV de 11 columnas con referencia a factura original en Notas de Crédito) y **Percepción IVA SICORE RG 2233**.
+  - Envío directo por **Email / App** (`navigator.share` nativo con adjuntos reales en celular + fallback descarga/`mailto:` en PC) y **WhatsApp a 1 o más contactos** (`POST /api/billing/iva-digital/send-whatsapp` vía `sendWhatsAppDocument`).
+  - Lee `cuit` y `puntoVenta` directo desde `AfipConfig` y fuerza 20 ceros en `docNro` para Consumidor Final (`docTipo = 99`).
+- **Emisión ARCA WSFEv1 con `Tributos` + auditoría contable de Notas de Crédito (`afip.service.ts`, `billing.routes.ts`):**
+  - Soporte oficial de `<ar:ImpTrib>` y `<ar:Tributos>` (`Id: 2` Percepción IIBB / `Id: 1` Percepción IVA) en `POST /api/billing/emit` y `POST /api/billing/credit-note` para Responsables Inscriptos marcados como Agente de Percepción.
+  - Unificada la fuente de verdad en **Posición Fiscal, Tope Monotributo 12m, Paquete Contador e IVA Digital** sobre `SaleDocument` para que cada Nota de Crédito reste exactamente en su fecha de emisión.
+- **Provincia / Jurisdicción + Agente de Percepción + Alícuotas diferenciales por CUIT (`argentina-provinces.ts`, `settings/page.tsx`, `FiscalPositionPanel.tsx`, `auth.routes.ts`, `AuthContext.tsx`):**
+  - Selector de las 24 provincias argentinas + *Convenio Multilateral* en **Mi comercio** y **Configuración Fiscal**.
+  - Switch opt-in **Agente de Percepción (IIBB / IVA)** (solo RI) con extra opcional (desmarcado por defecto) de **Alícuotas provinciales según CUIT** (ej. exentos `0%` o alícuota diferencial).
+- **Facturación ARCA — Responsividad y selector de hoja en Herramientas (`billing/page.tsx`):**
+  - Movido el selector de tamaño de hoja (`80mm` / `58mm` / `A4`) dentro de **Herramientas** (cabecera 2×2 limpia en mobile) y pestañas horizontales scrolleables sin cortes de texto.
+- **Archivos:** `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/billing.routes.ts`, `apps/api/src/services/afip.service.ts`, `apps/api/src/services/iva-digital.service.ts`, `apps/api/src/services/whatsapp.service.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/components/billing/FiscalPositionPanel.tsx`, `apps/web/src/components/billing/IvaDigitalExportModal.tsx`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/lib/argentina-provinces.ts`, `CHANGELOG.md`.
+
 ### `feat(store-no-wa-gate-readonly-crm-bubble-fiscal-invoiced-only)` (12:06) — Tienda Online sin WhatsApp obligatorio, modo solo lectura, registro automático de clientes, burbuja WhatsApp, separación fiscal solo sobre facturado y fixes de Configuración/CI
 - **Tienda Online sin WhatsApp obligatorio (`ecommerce/page.tsx`, `settings/page.tsx`, `auth.routes.ts`, `menu.routes.ts`):**
   - Eliminado el bloqueo obligatorio de WhatsApp para habilitar, configurar o usar la Tienda Online; los pedidos entran directo al panel de **Pedidos** y los avisos por WhatsApp pasan a ser 100% opcionales.
