@@ -686,60 +686,65 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
   return (
     <div className="space-y-5 w-full">
       {/* Barra de período + Exportaciones */}
-      <div className="bg-navy-light border border-ivory/10 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => { const r = getMonthRange(0); setFrom(r.from); setTo(r.to); }}
-            className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/80 hover:text-gold"
-          >
-            Este mes
-          </button>
-          <button
-            type="button"
-            onClick={() => { const r = getMonthRange(-1); setFrom(r.from); setTo(r.to); }}
-            className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/80 hover:text-gold"
-          >
-            Mes anterior
-          </button>
-          <CustomDatePicker
-            value={from}
-            onChange={setFrom}
-            className="w-36"
-            buttonClassName="!py-1.5"
-          />
-          <span className="text-xs text-ivory/40">a</span>
-          <CustomDatePicker
-            value={to}
-            onChange={setTo}
-            className="w-36"
-            buttonClassName="!py-1.5"
-          />
-          <button
-            type="button"
-            onClick={() => loadPosition(from, to)}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 hover:text-gold"
-            title="Recalcular"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
-        </div>
+      <div className="bg-navy-light border border-ivory/15 rounded-2xl p-4 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => { const r = getMonthRange(0); setFrom(r.from); setTo(r.to); }}
+                className="flex-1 sm:flex-initial px-3 py-1.5 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/80 hover:text-gold transition-colors"
+              >
+                Este mes
+              </button>
+              <button
+                type="button"
+                onClick={() => { const r = getMonthRange(-1); setFrom(r.from); setTo(r.to); }}
+                className="flex-1 sm:flex-initial px-3 py-1.5 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/15 hover:border-gold/35 text-xs font-semibold text-ivory/80 hover:text-gold transition-colors"
+              >
+                Mes anterior
+              </button>
+              <button
+                type="button"
+                onClick={() => loadPosition(from, to)}
+                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 hover:text-gold transition-colors shrink-0"
+                title="Recalcular"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+              <CustomDatePicker
+                value={from}
+                onChange={setFrom}
+                className="sm:w-36"
+                buttonClassName="!py-1.5"
+              />
+              <CustomDatePicker
+                value={to}
+                onChange={setTo}
+                className="sm:w-36"
+                buttonClassName="!py-1.5"
+              />
+            </div>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => exportIvaBook('sales')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300"
-          >
-            <Download className="w-3.5 h-3.5" /> Libro IVA Ventas (.xlsx)
-          </button>
-          <button
-            type="button"
-            onClick={() => exportIvaBook('purchases')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-bold text-sky-300"
-          >
-            <Download className="w-3.5 h-3.5" /> Libro IVA Compras (.xlsx)
-          </button>
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+            <button
+              type="button"
+              onClick={() => exportIvaBook('sales')}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">IVA Ventas (.xlsx)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => exportIvaBook('purchases')}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-bold text-sky-300 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">IVA Compras (.xlsx)</span>
+            </button>
+          </div>
         </div>
       </div>
 

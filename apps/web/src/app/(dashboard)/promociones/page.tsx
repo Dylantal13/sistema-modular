@@ -238,7 +238,7 @@ export default function PromocionesPage() {
               description: 'Descuento especial en toda la tienda',
               value: '15',
               scope: 'ALL' as const,
-              cardCls: 'border-amber-500/40 border-l-4 border-l-amber-500 hover:border-amber-500',
+              cardCls: 'border-ivory/15 hover:border-amber-500/50',
               labelCls: 'text-amber-400',
               pillCls: 'bg-amber-500 text-white',
             },
@@ -248,7 +248,7 @@ export default function PromocionesPage() {
               value: '10',
               paymentMethod: 'CASH' as const,
               scope: 'ALL' as const,
-              cardCls: 'border-emerald-500/40 border-l-4 border-l-emerald-600 hover:border-emerald-500',
+              cardCls: 'border-ivory/15 hover:border-emerald-500/50',
               labelCls: 'text-emerald-400',
               pillCls: 'bg-emerald-600 text-white',
             },
@@ -257,7 +257,7 @@ export default function PromocionesPage() {
               description: '20% OFF en categoría seleccionada',
               value: '20',
               scope: 'CATEGORY' as const,
-              cardCls: 'border-violet-500/40 border-l-4 border-l-violet-600 hover:border-violet-500',
+              cardCls: 'border-ivory/15 hover:border-violet-500/50',
               labelCls: 'text-violet-400',
               pillCls: 'bg-violet-600 text-white',
             },
@@ -266,7 +266,7 @@ export default function PromocionesPage() {
               key={preset.name}
               onClick={() => openPreset(preset)}
               className={clsx(
-                'text-left p-4 rounded-2xl bg-navy-light border-2 transition-all group shadow-sm hover:-translate-y-0.5',
+                'text-left p-4 rounded-2xl bg-navy-light border transition-all group shadow-sm hover:-translate-y-0.5',
                 preset.cardCls,
               )}
             >
@@ -314,12 +314,12 @@ export default function PromocionesPage() {
               <div
                 key={p.id}
                 className={clsx(
-                  'rounded-2xl bg-navy-light border-2 p-5 flex flex-col justify-between gap-4 transition-all shadow-sm',
+                  'rounded-2xl bg-navy-light border p-5 flex flex-col justify-between gap-4 transition-all shadow-sm',
                   isExpired
-                    ? 'border-rose-500/40 border-l-4 border-l-rose-600'
+                    ? 'border-rose-500/40'
                     : p.isActive
-                      ? 'border-emerald-500/40 border-l-4 border-l-emerald-600'
-                      : 'border-ivory/20 opacity-80',
+                      ? 'border-emerald-500/35'
+                      : 'border-ivory/15 opacity-80',
                 )}
               >
                 <div>

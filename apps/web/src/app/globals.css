@@ -266,11 +266,14 @@ html.theme-transitioning *::after {
   html.light .group:hover .group-hover\:bg-gold.group-hover\:text-navy * {
     color: #ffffff !important;
   }
+  html.light .bg-gold\/8,
   html.light .bg-gold\/10,
-  html.light .bg-gold\/12 {
+  html.light .bg-gold\/12,
+  html.light .bg-gold\/\[0\.08\] {
     background-color: rgb(var(--color-gold) / 0.11);
   }
   html.light .bg-gold\/15,
+  html.light .bg-gold\/18,
   html.light .bg-gold\/20 {
     background-color: rgb(var(--color-gold) / 0.14);
   }
@@ -378,6 +381,12 @@ html.theme-transitioning *::after {
   html.light .hover\:bg-white\/3:hover {
     background-color: #dde5f0 !important;
   }
+  html.light button.bg-white\/5:not([class*="border-"]),
+  html.light button.bg-white\/10:not([class*="border-"]),
+  html.light a.bg-white\/5:not([class*="border-"]),
+  html.light a.bg-white\/10:not([class*="border-"]) {
+    border: 1px solid #cbd5e1 !important;
+  }
 
   /* Tablas con encabezado diferenciado y filas legibles en modo claro */
   html.light thead tr {
@@ -480,10 +489,17 @@ html.theme-transitioning *::after {
   html.light .text-green-500 {
     color: #065f46 !important; /* Emerald 800 */
   }
+  html.light .bg-emerald-500\/8,
   html.light .bg-emerald-500\/10,
+  html.light .bg-emerald-500\/12,
   html.light .bg-emerald-500\/15,
+  html.light .bg-emerald-500\/18,
+  html.light .bg-emerald-500\/\[0\.08\],
+  html.light .bg-green-500\/8,
   html.light .bg-green-500\/10,
-  html.light .bg-green-500\/15 {
+  html.light .bg-green-500\/12,
+  html.light .bg-green-500\/15,
+  html.light .bg-green-500\/18 {
     background-color: rgb(16 185 129 / 0.14) !important;
   }
   html.light .border-emerald-500\/20,
@@ -516,10 +532,17 @@ html.theme-transitioning *::after {
   html.light .text-pink-500 {
     color: #9f1239 !important; /* Rose 800 */
   }
+  html.light .bg-rose-500\/8,
   html.light .bg-rose-500\/10,
+  html.light .bg-rose-500\/12,
   html.light .bg-rose-500\/15,
+  html.light .bg-rose-500\/18,
+  html.light .bg-rose-500\/\[0\.08\],
+  html.light .bg-pink-500\/8,
   html.light .bg-pink-500\/10,
-  html.light .bg-pink-500\/15 {
+  html.light .bg-pink-500\/12,
+  html.light .bg-pink-500\/15,
+  html.light .bg-pink-500\/18 {
     background-color: rgb(244 63 94 / 0.14) !important;
   }
   html.light .border-rose-500\/25,
@@ -540,8 +563,12 @@ html.theme-transitioning *::after {
   html.light .text-red-500 {
     color: #991b1b !important; /* Red 800 */
   }
+  html.light .bg-red-500\/8,
   html.light .bg-red-500\/10,
-  html.light .bg-red-500\/15 {
+  html.light .bg-red-500\/12,
+  html.light .bg-red-500\/15,
+  html.light .bg-red-500\/18,
+  html.light .bg-red-500\/\[0\.08\] {
     background-color: rgb(239 68 68 / 0.14) !important;
   }
   html.light .border-red-500\/20,
@@ -570,12 +597,19 @@ html.theme-transitioning *::after {
   html.light .text-yellow-500 {
     color: #92400e !important; /* Amber 800 */
   }
+  html.light .bg-amber-500\/8,
   html.light .bg-amber-500\/10,
-  html.light .bg-yellow-500\/10 {
+  html.light .bg-amber-500\/12,
+  html.light .bg-amber-500\/\[0\.08\],
+  html.light .bg-yellow-500\/8,
+  html.light .bg-yellow-500\/10,
+  html.light .bg-yellow-500\/12 {
     background-color: rgb(245 158 11 / 0.1) !important;
   }
   html.light .bg-amber-500\/15,
-  html.light .bg-yellow-500\/15 {
+  html.light .bg-amber-500\/18,
+  html.light .bg-yellow-500\/15,
+  html.light .bg-yellow-500\/18 {
     background-color: rgb(245 158 11 / 0.13) !important;
   }
   html.light .border-amber-500\/20,
@@ -597,8 +631,12 @@ html.theme-transitioning *::after {
   html.light .text-orange-500 {
     color: #9a3412 !important; /* Orange 800 */
   }
+  html.light .bg-orange-500\/8,
   html.light .bg-orange-500\/10,
-  html.light .bg-orange-500\/15 {
+  html.light .bg-orange-500\/12,
+  html.light .bg-orange-500\/15,
+  html.light .bg-orange-500\/18,
+  html.light .bg-orange-500\/\[0\.08\] {
     background-color: rgb(249 115 22 / 0.16) !important;
   }
 
@@ -622,10 +660,17 @@ html.theme-transitioning *::after {
   html.light .text-cyan-500 {
     color: #075985 !important; /* Sky 800 */
   }
+  html.light .bg-sky-500\/8,
   html.light .bg-sky-500\/10,
+  html.light .bg-sky-500\/12,
   html.light .bg-sky-500\/15,
+  html.light .bg-sky-500\/18,
+  html.light .bg-sky-500\/\[0\.08\],
+  html.light .bg-cyan-500\/8,
   html.light .bg-cyan-500\/10,
-  html.light .bg-cyan-500\/15 {
+  html.light .bg-cyan-500\/12,
+  html.light .bg-cyan-500\/15,
+  html.light .bg-cyan-500\/18 {
     background-color: rgb(14 165 233 / 0.15) !important;
   }
   html.light .border-sky-500\/25,
@@ -654,10 +699,18 @@ html.theme-transitioning *::after {
   html.light .text-indigo-500 {
     color: #1e40af !important; /* Blue 800 */
   }
+  html.light .bg-blue-500\/8,
   html.light .bg-blue-500\/10,
+  html.light .bg-blue-500\/12,
   html.light .bg-blue-500\/15,
+  html.light .bg-blue-500\/18,
+  html.light .bg-blue-500\/\[0\.08\],
+  html.light .bg-indigo-500\/8,
   html.light .bg-indigo-500\/10,
-  html.light .bg-indigo-500\/15 {
+  html.light .bg-indigo-500\/12,
+  html.light .bg-indigo-500\/15,
+  html.light .bg-indigo-500\/18,
+  html.light .bg-indigo-500\/\[0\.08\] {
     background-color: rgb(79 70 229 / 0.13) !important;
   }
 
@@ -681,10 +734,17 @@ html.theme-transitioning *::after {
   html.light .text-violet-500 {
     color: #5b21b6 !important; /* Violet 800 */
   }
+  html.light .bg-purple-500\/8,
   html.light .bg-purple-500\/10,
+  html.light .bg-purple-500\/12,
   html.light .bg-purple-500\/15,
+  html.light .bg-purple-500\/18,
+  html.light .bg-violet-500\/8,
   html.light .bg-violet-500\/10,
-  html.light .bg-violet-500\/15 {
+  html.light .bg-violet-500\/12,
+  html.light .bg-violet-500\/15,
+  html.light .bg-violet-500\/18,
+  html.light .bg-violet-500\/\[0\.08\] {
     background-color: rgb(124 58 237 / 0.14) !important;
   }
   html.light .border-purple-500\/30,
@@ -711,8 +771,11 @@ html.theme-transitioning *::after {
   html.light .text-zinc-300 {
     color: #334155 !important; /* Slate 700 */
   }
+  html.light .bg-teal-500\/8,
   html.light .bg-teal-500\/10,
-  html.light .bg-teal-500\/15 {
+  html.light .bg-teal-500\/12,
+  html.light .bg-teal-500\/15,
+  html.light .bg-teal-500\/18 {
     background-color: rgb(20 184 166 / 0.14) !important;
   }
 

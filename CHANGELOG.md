@@ -45,6 +45,24 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(light-mode-audit-billing-tabs-inventory-pieces-price-lists-mobile)` (15:21) — Auditoría global de Modo Claro, Contabilidad con 2 pestañas, unidad Pieza (`pz`) en todo el circuito, Listas de Precios mobile y Proveedores con Condición Fiscal
+- **Facturación ARCA y Contabilidad (`AccountantPackModal.tsx`, `IvaDigitalExportModal.tsx`, `billing/page.tsx`, `FiscalPositionPanel.tsx`):**
+  - Modal **Contabilidad** unificado con **2 pestañas** (`IVA Digital` primero y embebido directo sin segundo modal, y `Reportes y Excel` segundo), recordando en `localStorage` (`sm_billing_accounting_tab`) la última pestaña abierta por el usuario.
+  - Mejorada la responsividad mobile de **Comprobantes** (chips de filtro en grilla de 2 columnas con bordes nítidos en Modo Claro) y **Posición Fiscal** (filas limpias para período y botones de Libro IVA Ventas/Compras).
+- **Ajuste global de Modo Claro según `AGENTS.md` (`globals.css`, `color-system.ts`, `live`, `pedidos`, `promociones`, `stats`):**
+  - Extendidas las reglas semánticas de `html.light` para cubrir también opacidades `/8`, `/12`, `/18` y `/[0.08]`, más red de seguridad de borde `1px solid #cbd5e1` en botones/links `bg-white/5` y `bg-white/10` sin borde explícito.
+  - Eliminado el patrón `border-2 + border-l-4` sobre `rounded-2xl` en todas las tarjetas KPI del sitio (incluyendo `KPI_STYLE` en `color-system.ts`), quedando bordes parejos de `1px`.
+- **Unidad Pieza (`pz`) y fix de stock Pieza peso variable (`products.routes.ts`, `purchases.routes.ts`, `weight-display.ts`, `inventory/page.tsx`, `ProductFormModal.tsx`, `compras/page.tsx`):**
+  - Agregada la unidad entera oficial `pz` (**Pieza — precio por pieza**) en API (productos y compras) y Web, separada de **Pieza peso variable (precio /kg)**.
+  - Corregido el bug en Inventario y Compras donde un producto cargado como pieza mostraba el stock en `kg`: ahora siempre muestra **`pz`** (y en la tarjeta de Inventario aclara explícitamente **`Costo`** vs **Precio de venta**, más el badge `Pieza · /kg` cuando corresponde).
+  - Quitada la opción **Armar Proforma / Factura** del menú **Herramientas** de Inventario.
+- **Listas de Precios mobile y sincronización con Editar Producto (`PriceListsSheetView.tsx`, `ProductFormModal.tsx`):**
+  - Nueva vista mobile (`< md`) en **tarjetas por producto** sin scroll horizontal trabado, con edición inline de **Costo** y de cada **Lista de Precios**.
+  - Al editar un precio en la lista principal/por defecto (o única lista), sincroniza automáticamente `product.price` y refresca Inventario; agregado aclaratorio `(Podés configurarlo en tu lista de precios)` debajo de **Precio de venta** en `ProductFormModal.tsx`.
+- **Proveedores (`QuickSupplierModal.tsx`):**
+  - Reemplazado el campo `Contacto` por **`Condición fiscal`** con `CustomSelect` (`Responsable Inscripto`, `Monotributista`, `Exento`, `Consumidor Final`, `Sin especificar`).
+- **Archivos:** `CHANGELOG.md`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/purchases.routes.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/live/page.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/promociones/page.tsx`, `apps/web/src/app/(dashboard)/stats/page.tsx`, `apps/web/src/app/globals.css`, `apps/web/src/components/billing/AccountantPackModal.tsx`, `apps/web/src/components/billing/FiscalPositionPanel.tsx`, `apps/web/src/components/billing/IvaDigitalExportModal.tsx`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/components/suppliers/QuickSupplierModal.tsx`, `apps/web/src/lib/color-system.ts`, `apps/web/src/lib/weight-display.ts`.
+
 ### `feat(custom-date-picker-full-migration-and-routes-users-fix)` (14:28) — Calendario estilizado `CustomDatePicker` en todo el sistema (0 inputs de fecha nativos), reglas de controles estilizados en `AGENTS.md` y fix de `/users` en Rutas
 - **Nuevo calendario estilizado `CustomDatePicker` (`CustomDatePicker.tsx`):**
   - Portal renderizado dentro de `#tenant-dashboard-root` (hereda acento del comercio y Modo Claro/Oscuro), 100% en español argentino (*Enero–Diciembre*, *Lu–Do*, *Hoy*, *Limpiar*), auto-posicionamiento sin recortes dentro de modales.

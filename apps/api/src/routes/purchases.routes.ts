@@ -10,7 +10,7 @@ const router = Router();
 router.use(authenticate, tenantGuard);
 router.use(checkFeature('hasSuppliers'));
 
-const unitEnum = z.enum(['u', 'kg', 'g', 'lt', 'ml', 'm', 'cm']);
+const unitEnum = z.enum(['u', 'pz', 'kg', 'g', 'lt', 'ml', 'm', 'cm']);
 
 const newProductInlineSchema = z.object({
   name:             z.string().trim().min(1).max(160),
@@ -71,7 +71,7 @@ router.get('/', async (req: Request, res: Response) => {
         user:     { select: { id: true, name: true } },
         items:    {
           include: {
-            product: { select: { id: true, name: true, sku: true, imageUrl: true, unit: true } },
+            product: { select: { id: true, name: true, sku: true, imageUrl: true, unit: true, sellByPieceVariableWeight: true } },
           },
         },
       },
@@ -96,7 +96,7 @@ router.get('/:id', async (req: Request, res: Response) => {
         user:     { select: { name: true } },
         items:    {
           include: {
-            product: { select: { id: true, name: true, sku: true, imageUrl: true, unit: true } },
+            product: { select: { id: true, name: true, sku: true, imageUrl: true, unit: true, sellByPieceVariableWeight: true } },
           },
         },
       },
@@ -196,7 +196,7 @@ router.post('/', async (req: Request, res: Response) => {
         if (!productId && raw.newProduct) {
           const np = raw.newProduct;
           unit = np.unit || raw.unit || 'u';
-          const isFractional = unit !== 'u';
+          const isFractional = unit !== 'u' && unit !== 'pz';
           const createdProd = await tx.product.create({
             data: {
               tenantId,
@@ -221,7 +221,7 @@ router.post('/', async (req: Request, res: Response) => {
         } else if (productId) {
           const prev = existingMap.get(productId);
           unit = raw.unit || prev?.unit || 'u';
-          const isFractional = unit !== 'u';
+          const isFractional = unit !== 'u' && unit !== 'pz';
           let nextPrice: number | undefined = undefined;
           if (recalculateSalePriceByMargin && prev && prev.costPrice && Number(prev.costPrice) > 0 && Number(prev.price) > 0) {
             const ratio = Number(prev.price) / Number(prev.costPrice);
@@ -292,7 +292,7 @@ router.post('/', async (req: Request, res: Response) => {
           user:     { select: { name: true } },
           items:    {
             include: {
-              product: { select: { id: true, name: true, sku: true, imageUrl: true, unit: true } },
+              product: { select: { id: true, name: true, sku: true, imageUrl: true, unit: true, sellByPieceVariableWeight: true } },
             },
           },
         },

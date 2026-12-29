@@ -250,14 +250,14 @@ export const ACTION_BTN = {
   violet:   'bg-violet-600 hover:bg-violet-700 active:bg-violet-800 text-white border border-violet-700',
 } as const;
 
-/** Presets para tarjetas KPI con identidad cromática clara (barra superior/izquierda + ícono sólido) */
+/** Presets para tarjetas KPI con identidad cromática clara (borde 1px parejo + ícono sólido) */
 export const KPI_STYLE = {
-  emerald: { card: 'border-2 border-emerald-500/40 border-l-4 border-l-emerald-600', icon: 'bg-emerald-600 text-white', label: 'text-emerald-400', value: 'text-emerald-400' },
-  indigo:  { card: 'border-2 border-indigo-500/40 border-l-4 border-l-indigo-600',   icon: 'bg-indigo-600 text-white',  label: 'text-indigo-400',  value: 'text-indigo-400' },
-  amber:   { card: 'border-2 border-amber-500/40 border-l-4 border-l-amber-500',     icon: 'bg-amber-500 text-white',   label: 'text-amber-400',   value: 'text-amber-400' },
-  rose:    { card: 'border-2 border-rose-500/40 border-l-4 border-l-rose-600',       icon: 'bg-rose-600 text-white',    label: 'text-rose-400',    value: 'text-rose-400' },
-  sky:     { card: 'border-2 border-sky-500/40 border-l-4 border-l-sky-600',         icon: 'bg-sky-600 text-white',     label: 'text-sky-400',     value: 'text-sky-400' },
-  violet:  { card: 'border-2 border-violet-500/40 border-l-4 border-l-violet-600',   icon: 'bg-violet-600 text-white',  label: 'text-violet-400',  value: 'text-violet-400' },
-  orange:  { card: 'border-2 border-orange-500/40 border-l-4 border-l-orange-500',   icon: 'bg-orange-500 text-white',  label: 'text-orange-400',  value: 'text-orange-400' },
-  teal:    { card: 'border-2 border-teal-500/40 border-l-4 border-l-teal-600',       icon: 'bg-teal-600 text-white',    label: 'text-teal-400',    value: 'text-teal-400' },
+  emerald: { card: 'border border-ivory/15', icon: 'bg-emerald-600 text-white', label: 'text-emerald-400', value: 'text-emerald-400' },
+  indigo:  { card: 'border border-ivory/15', icon: 'bg-indigo-600 text-white',  label: 'text-indigo-400',  value: 'text-indigo-400' },
+  amber:   { card: 'border border-ivory/15', icon: 'bg-amber-500 text-white',   label: 'text-amber-400',   value: 'text-amber-400' },
+  rose:    { card: 'border border-ivory/15', icon: 'bg-rose-600 text-white',    label: 'text-rose-400',    value: 'text-rose-400' },
+  sky:     { card: 'border border-ivory/15', icon: 'bg-sky-600 text-white',     label: 'text-sky-400',     value: 'text-sky-400' },
+  violet:  { card: 'border border-ivory/15', icon: 'bg-violet-600 text-white',  label: 'text-violet-400',  value: 'text-violet-400' },
+  orange:  { card: 'border border-ivory/15', icon: 'bg-orange-500 text-white',  label: 'text-orange-400',  value: 'text-orange-400' },
+  teal:    { card: 'border border-ivory/15', icon: 'bg-teal-600 text-white',    label: 'text-teal-400',    value: 'text-teal-400' },
 } as const;

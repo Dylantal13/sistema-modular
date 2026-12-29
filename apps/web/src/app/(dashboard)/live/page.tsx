@@ -50,19 +50,18 @@ export default function LiveDashboardPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         {[
-          { label: 'Ventas hoy', value: snapshot.today.transactions, icon: ShoppingCart, cardCls: 'border-2 border-blue-500/40 border-l-4 border-l-blue-600', iconCls: 'bg-blue-600 text-white', labelCls: 'text-blue-400' },
-          { label: 'Productos vendidos', value: snapshot.today.itemsSold, icon: TrendingUp, cardCls: 'border-2 border-emerald-500/40 border-l-4 border-l-emerald-600', iconCls: 'bg-emerald-600 text-white', labelCls: 'text-emerald-400' },
-          { label: 'Ingresos hoy', value: formatCurrency(snapshot.today.revenue), icon: DollarSign, cardCls: 'border-2 border-indigo-500/40 border-l-4 border-l-indigo-600', iconCls: 'bg-indigo-600 text-white', labelCls: 'text-indigo-400' },
+          { label: 'Ventas hoy', value: snapshot.today.transactions, icon: ShoppingCart, iconCls: 'bg-blue-600 text-white', labelCls: 'text-blue-400' },
+          { label: 'Productos vendidos', value: snapshot.today.itemsSold, icon: TrendingUp, iconCls: 'bg-emerald-600 text-white', labelCls: 'text-emerald-400' },
+          { label: 'Ingresos hoy', value: formatCurrency(snapshot.today.revenue), icon: DollarSign, iconCls: 'bg-indigo-600 text-white', labelCls: 'text-indigo-400' },
           {
             label: 'Stock bajo',
             value: snapshot.lowStockCount,
             icon: AlertTriangle,
-            cardCls: snapshot.lowStockCount > 0 ? 'border-2 border-amber-500/45 border-l-4 border-l-amber-500' : 'border-2 border-emerald-500/40 border-l-4 border-l-emerald-600',
             iconCls: snapshot.lowStockCount > 0 ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white',
             labelCls: snapshot.lowStockCount > 0 ? 'text-amber-400' : 'text-emerald-400',
           },
         ].map(k => (
-          <div key={k.label} className={`bg-navy-light rounded-2xl p-4 shadow-sm animate-in fade-in ${k.cardCls}`}>
+          <div key={k.label} className="bg-navy-light border border-ivory/15 rounded-2xl p-4 shadow-sm animate-in fade-in">
             <div className="flex items-center justify-between mb-2">
               <p className={`text-xs font-bold uppercase tracking-wide ${k.labelCls}`}>{k.label}</p>
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-xs ${k.iconCls}`}>
@@ -75,7 +74,7 @@ export default function LiveDashboardPage() {
       </div>
 
       {snapshot.openRegister && (
-        <div className="bg-navy-light border-2 border-emerald-500/40 border-l-4 border-l-emerald-600 rounded-2xl p-4 flex items-center gap-3 shadow-sm">
+        <div className="bg-navy-light border border-emerald-500/35 rounded-2xl p-4 flex items-center gap-3 shadow-sm">
           <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
           <div>
             <p className="text-sm font-semibold text-ivory">Caja abierta por <span className="text-emerald-400 font-bold">{snapshot.openRegister.openedBy.name}</span></p>

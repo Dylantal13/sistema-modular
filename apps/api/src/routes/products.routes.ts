@@ -77,7 +77,7 @@ const productSchema = z.object({
   durationMin:      z.number().int().positive().nullable().optional(),
   imageUrl:         z.string().max(4_000_000).nullable().optional(),
   sellByWeight:     z.boolean().optional(),
-  unit:             z.enum(['u', 'kg', 'g', 'lt', 'ml', 'm', 'cm']).optional(),
+  unit:             z.enum(['u', 'pz', 'kg', 'g', 'lt', 'ml', 'm', 'cm']).optional(),
   scalePlu:         z.string().trim().max(12).nullable().optional(),
   sellByPieceVariableWeight: z.boolean().optional(),
   estimatedPieceWeight:      z.number().positive().max(10000).nullable().optional(),

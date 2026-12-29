@@ -18,6 +18,7 @@ interface PriceListDTO {
   name: string;
   adjustmentPct: string | number;
   baseSource?: 'PRICE' | 'COST';
+  isDefault?: boolean;
   publicVisibility?: string;
 }
 
@@ -70,7 +71,7 @@ function computeCellPrice(p: SheetProduct, list: PriceListDTO) {
   };
 }
 
-export default function PriceListsSheetView() {
+export default function PriceListsSheetView({ onProductsChanged }: { onProductsChanged?: () => void } = {}) {
   const { tenant } = useAuth();
   const [lists, setLists] = useState<PriceListDTO[]>([]);
   const [products, setProducts] = useState<SheetProduct[]>([]);
@@ -238,6 +239,7 @@ export default function PriceListsSheetView() {
       await api.patch(`/products/${p.id}`, { costPrice: nextCost });
       setProducts((prev) => prev.map((item) => (item.id === p.id ? { ...item, costPrice: nextCost } : item)));
       setEditingCostId(null);
+      onProductsChanged?.();
       toast.success('Costo actualizado');
     } catch {
       toast.error('No se pudo actualizar el costo');
@@ -261,18 +263,27 @@ export default function PriceListsSheetView() {
         price: num,
         marginPct: null,
       });
+      const shouldSyncBasePrice =
+        Boolean(list.isDefault || list.publicVisibility === 'PRIMARY' || lists.length === 1);
+      const syncedPrice = !data?.removed && num !== null ? num : null;
+      if (shouldSyncBasePrice && syncedPrice !== null) {
+        await api.patch(`/products/${p.id}`, { price: syncedPrice }).catch(() => {});
+      }
       setProducts((prev) =>
         prev.map((item) => {
           if (item.id !== p.id) return item;
           const others = (item.priceEntries ?? []).filter((e) => e.priceListId !== list.id);
-          if (data?.removed) return { ...item, priceEntries: others };
+          const nextPrice = shouldSyncBasePrice && syncedPrice !== null ? syncedPrice : item.price;
+          if (data?.removed) return { ...item, price: nextPrice, priceEntries: others };
           return {
             ...item,
+            price: nextPrice,
             priceEntries: [...others, { priceListId: list.id, price: data.price, marginPct: data.marginPct }],
           };
         }),
       );
       setEditingCell(null);
+      onProductsChanged?.();
       toast.success(data?.removed ? 'Restaurado al margen de la lista' : 'Precio guardado');
     } catch {
       toast.error('No se pudo guardar el precio');
@@ -649,11 +660,218 @@ export default function PriceListsSheetView() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Vista Mobile (< md): tarjetas por producto sin scroll horizontal */}
+          <div className="md:hidden divide-y divide-ivory/10">
+            {/* Cabecera compacta de listas en mobile */}
+            <div className="p-3 bg-navy/40 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-ivory/60">
+                  Listas ({lists.length})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setCreating(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-[11px] font-bold text-gold"
+                >
+                  <Plus className="w-3 h-3" /> Nueva lista
+                </button>
+              </div>
+              {lists.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {lists.map((l) => {
+                    const pct = Number(l.adjustmentPct || 0);
+                    const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
+                    const isWeb = l.publicVisibility === 'PRIMARY';
+                    return (
+                      <div
+                        key={l.id}
+                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-navy-light border border-ivory/15 text-[11px]"
+                      >
+                        <span className="font-bold text-ivory truncate max-w-[110px]">{l.name}</span>
+                        <span className="px-1 py-0.5 rounded bg-gold/15 text-gold text-[9px] font-extrabold">{pctTxt}</span>
+                        <button
+                          type="button"
+                          onClick={() => handlePrintPdf(l)}
+                          title={`Imprimir / PDF "${l.name}"`}
+                          className="p-1 rounded bg-white/5 border border-ivory/15 text-ivory/70 hover:text-gold"
+                        >
+                          <Printer className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleShareWhatsapp(l)}
+                          title={`Enviar "${l.name}" por WhatsApp`}
+                          className="p-1 rounded bg-emerald-500/15 text-emerald-400"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSetWebDefault(l)}
+                          title={isWeb ? 'Activa en Tienda Online' : 'Usar en Tienda Online'}
+                          className={`p-1 rounded ${isWeb ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/5 border border-ivory/15 text-ivory/50'}`}
+                        >
+                          <Globe className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteList(l)}
+                          title={`Eliminar "${l.name}"`}
+                          className="p-1 rounded bg-white/5 border border-ivory/15 text-ivory/50 hover:text-red-400"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Tarjetas por producto en mobile */}
+            {filteredProducts.map((p) => {
+              const uLabel = getUnitLabel(p);
+              const cost = Number(p.costPrice ?? 0);
+              const isEditingCost = editingCostId === p.id;
+              const supName = p.defaultSupplierId ? supplierNameById.get(p.defaultSupplierId) : null;
+              return (
+                <div key={p.id} className="p-3.5 space-y-2.5 bg-navy-light">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-ivory leading-snug">{p.name}</p>
+                      <p className="text-[11px] text-ivory/55 truncate">
+                        {[p.category?.name, supName].filter(Boolean).join(' · ') || 'Sin categoría'}
+                      </p>
+                      {p.sellByPieceVariableWeight && (
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-gold/10 border border-gold/25 text-[9px] text-gold font-bold">
+                          Pieza · precio /kg
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Costo editable inline */}
+                    <div className="shrink-0 text-right">
+                      <span className="block text-[9px] font-bold uppercase tracking-wider text-ivory/50 mb-0.5">
+                        Costo /{uLabel}
+                      </span>
+                      {isEditingCost ? (
+                        <div className="inline-flex items-center gap-1">
+                          <input
+                            type="number"
+                            step="any"
+                            inputMode="decimal"
+                            autoFocus
+                            value={editCostVal}
+                            onChange={(e) => setEditCostVal(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSaveCost(p);
+                              if (e.key === 'Escape') setEditingCostId(null);
+                            }}
+                            className="w-20 px-2 py-1 rounded-lg bg-navy border border-gold text-right text-xs font-bold text-ivory outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={savingCostId === p.id}
+                            onClick={() => handleSaveCost(p)}
+                            className="p-1.5 rounded-lg bg-gold text-navy"
+                          >
+                            {savingCostId === p.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCostId(p.id);
+                            setEditCostVal(cost > 0 ? String(cost) : '');
+                          }}
+                          className={`px-2.5 py-1 rounded-lg border text-xs font-bold tabular-nums transition-colors ${
+                            cost > 0
+                              ? 'bg-white/5 border-ivory/15 text-ivory hover:border-gold/50'
+                              : 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                          }`}
+                        >
+                          {cost > 0 ? fmtARS(cost) : 'Completar'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Precios por lista en grilla de 2 columnas */}
+                  {lists.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      {lists.map((l) => {
+                        const cell = computeCellPrice(p, l);
+                        const isEditing = editingCell?.productId === p.id && editingCell?.listId === l.id;
+                        const cellKey = `${p.id}:${l.id}`;
+                        const pct = Number(l.adjustmentPct || 0);
+                        const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
+                        return (
+                          <div
+                            key={l.id}
+                            className="rounded-xl bg-navy/50 border border-ivory/15 p-2 flex flex-col justify-between gap-1"
+                          >
+                            <div className="flex items-center justify-between gap-1 min-w-0">
+                              <span className="text-[10px] font-bold text-ivory/75 truncate">{l.name}</span>
+                              <span className="text-[9px] font-extrabold text-gold shrink-0">{pctTxt}</span>
+                            </div>
+                            {isEditing ? (
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  step="any"
+                                  inputMode="decimal"
+                                  autoFocus
+                                  value={editCellVal}
+                                  onChange={(e) => setEditCellVal(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleSaveCellOverride(p, l);
+                                    if (e.key === 'Escape') setEditingCell(null);
+                                  }}
+                                  placeholder="Auto"
+                                  className="w-full min-w-0 px-2 py-1 rounded-lg bg-navy border border-gold text-right text-xs font-bold text-ivory outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={savingCellKey === cellKey}
+                                  onClick={() => handleSaveCellOverride(p, l)}
+                                  className="p-1.5 rounded-lg bg-gold text-navy shrink-0"
+                                >
+                                  {savingCellKey === cellKey ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCell({ productId: p.id, listId: l.id });
+                                  setEditCellVal(cell.isFixed ? String(cell.finalPrice) : '');
+                                }}
+                                className="w-full text-left px-1.5 py-1 rounded-lg hover:bg-gold/10 transition-colors tabular-nums"
+                              >
+                                <span className={`text-sm font-extrabold ${cell.isFixed ? 'text-amber-400' : 'text-gold'}`}>
+                                  {fmtARS(cell.finalPrice)}
+                                </span>
+                                <span className="text-[10px] text-ivory/50 ml-0.5">/{cell.unitLabel}</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Vista Desktop/Tablet (md+): planilla tipo Excel con scroll horizontal */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="border-b border-ivory/15 bg-navy/60 text-ivory/60 uppercase text-[10px] tracking-wider">
-                  <th className="text-left px-3.5 py-2.5 font-bold sticky left-0 bg-navy-light z-10 min-w-[160px]">Producto</th>
+                  <th className="text-left px-3.5 py-2.5 font-bold sticky left-0 bg-navy-light z-10 min-w-[140px] max-w-[180px]">Producto</th>
                   <th className="text-left px-3 py-2.5 font-bold min-w-[115px]">Marca / Categoría</th>
                   <th className="text-left px-3 py-2.5 font-bold min-w-[115px]">Proveedor</th>
                   <th className="text-right px-3 py-2.5 font-bold min-w-[125px]">Costo / unidad</th>
@@ -840,6 +1058,7 @@ export default function PriceListsSheetView() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

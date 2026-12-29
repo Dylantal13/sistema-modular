@@ -1142,7 +1142,7 @@ export default function BillingPage() {
       {/* ── Summary cards ───────────────────────────────────────── */}
       {!isLoading && sales.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-          <div className="bg-navy-light border-2 border-emerald-500/40 border-l-4 border-l-emerald-600 rounded-2xl p-4 flex items-center gap-3 shadow-sm min-w-0">
+          <div className="bg-navy-light border border-ivory/15 rounded-2xl p-4 flex items-center gap-3 shadow-sm min-w-0">
             <div className="p-2.5 bg-emerald-600 text-white rounded-xl shadow-sm shrink-0">
               <CheckCircle2 className="w-4 h-4" />
             </div>
@@ -1151,7 +1151,7 @@ export default function BillingPage() {
               <p className="text-lg sm:text-xl font-extrabold text-ivory tabular-nums truncate">{issued}</p>
             </div>
           </div>
-          <div className="bg-navy-light border-2 border-amber-500/40 border-l-4 border-l-amber-500 rounded-2xl p-4 flex items-center gap-3 shadow-sm min-w-0">
+          <div className="bg-navy-light border border-ivory/15 rounded-2xl p-4 flex items-center gap-3 shadow-sm min-w-0">
             <div className="p-2.5 bg-amber-500 text-white rounded-xl shadow-sm shrink-0">
               <Clock className="w-4 h-4" />
             </div>
@@ -1160,7 +1160,7 @@ export default function BillingPage() {
               <p className="text-lg sm:text-xl font-extrabold text-ivory tabular-nums truncate">{pending}</p>
             </div>
           </div>
-          <div className="sm:col-span-2 lg:col-span-1 bg-navy-light border-2 border-indigo-500/40 border-l-4 border-l-indigo-600 rounded-2xl p-4 flex items-center gap-3 shadow-sm min-w-0">
+          <div className="sm:col-span-2 lg:col-span-1 bg-navy-light border border-ivory/15 rounded-2xl p-4 flex items-center gap-3 shadow-sm min-w-0">
             <div className="p-2.5 bg-indigo-600 text-white rounded-xl shadow-sm shrink-0">
               <FileText className="w-4 h-4" />
             </div>
@@ -1177,9 +1177,9 @@ export default function BillingPage() {
       {/* ── Table (lg+) & Cards (< lg) ─────────────────────────── */}
       <div className="bg-navy-light border border-ivory/15 rounded-2xl overflow-hidden shadow-sm">
         <div className="px-4 sm:px-5 py-3.5 border-b border-gold/10 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
             <h3 className="text-sm font-semibold text-ivory">Historial de ventas</h3>
-            <div className="flex items-center gap-1 flex-wrap">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
               {([
                 { id: 'all', label: 'Todos' },
                 { id: 'issued', label: `Facturadas (${issued})` },
@@ -1191,12 +1191,12 @@ export default function BillingPage() {
                   type="button"
                   onClick={() => setBillingFilter(f.id)}
                   className={clsx(
-                    'px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors',
+                    'px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold border transition-colors text-center truncate',
                     billingFilter === f.id
                       ? f.id === 'pending-arca'
-                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/45'
+                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/45'
                         : 'bg-gold/15 text-gold border-gold/40'
-                      : 'bg-white/[0.03] text-ivory/55 border-ivory/10 hover:text-ivory hover:border-ivory/25',
+                      : 'bg-white/5 text-ivory/65 border-ivory/15 hover:text-ivory hover:border-ivory/25',
                   )}
                 >
                   {f.label}

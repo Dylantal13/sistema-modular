@@ -45,6 +45,7 @@ interface SavedContact {
 
 interface Props {
   onClose: () => void;
+  embedded?: boolean;
 }
 
 const CONTACTS_KEY = 'sm_iva_digital_wa_contacts';
@@ -79,7 +80,7 @@ function textToBase64(text: string): string {
   return btoa(binary);
 }
 
-export default function IvaDigitalExportModal({ onClose }: Props) {
+export default function IvaDigitalExportModal({ onClose, embedded = false }: Props) {
   const { tenant } = useAuth();
   const initial = monthBounds(0);
   const [from, setFrom] = useState(initial.from);
@@ -356,24 +357,8 @@ export default function IvaDigitalExportModal({ onClose }: Props) {
     fiscalMeta.isPerceptionAgent &&
     fiscalMeta.perceptionIvaRate > 0;
 
-  return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm">
-      <div className="bg-navy-light border border-ivory/15 rounded-2xl shadow-2xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-ivory/10 flex items-center justify-between gap-2 shrink-0">
-          <div>
-            <h3 className="text-sm font-bold text-ivory">IVA Digital (ARCA · Rentas · Excel)</h3>
-            <p className="text-[11px] text-ivory/50 mt-0.5">
-              Exportación sobre facturas legales del período elegido, lista para tu contador.
-            </p>
-          </div>
-          <button type="button" onClick={onClose} className="p-1.5 text-ivory/50 hover:text-ivory rounded-lg">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Body scrolleable */}
-        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+  const bodyContent = (
+    <div className={embedded ? 'space-y-4' : 'p-5 space-y-4 overflow-y-auto flex-1'}>
           {/* Tipo de libro */}
           <div className="inline-flex w-full rounded-xl bg-navy border border-ivory/10 p-0.5">
             {([
@@ -640,7 +625,26 @@ export default function IvaDigitalExportModal({ onClose }: Props) {
               ))}
             </div>
           )}
+      </div>
+  );
+
+  if (embedded) return bodyContent;
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm">
+      <div className="bg-navy-light border border-ivory/15 rounded-2xl shadow-2xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden">
+        <div className="px-5 py-4 border-b border-ivory/10 flex items-center justify-between gap-2 shrink-0">
+          <div>
+            <h3 className="text-sm font-bold text-ivory">IVA Digital (ARCA · Rentas · Excel)</h3>
+            <p className="text-[11px] text-ivory/50 mt-0.5">
+              Exportación sobre facturas legales del período elegido, lista para tu contador.
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 text-ivory/50 hover:text-ivory rounded-lg">
+            <X className="w-4 h-4" />
+          </button>
         </div>
+        {bodyContent}
       </div>
     </div>
   );

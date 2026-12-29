@@ -60,7 +60,7 @@ interface PurchaseItem {
   subtotal: string;
   lotNumber?: string | null;
   expiryDate?: string | null;
-  product: { id: string; name: string; sku: string | null; imageUrl?: string | null; unit?: string };
+  product: { id: string; name: string; sku: string | null; imageUrl?: string | null; unit?: string; sellByPieceVariableWeight?: boolean };
 }
 
 interface Purchase {
@@ -903,7 +903,7 @@ export default function ComprasPage() {
                       </thead>
                       <tbody className="divide-y divide-ivory/5">
                         {p.items.map((it) => {
-                          const u = it.unit || it.product.unit || 'u';
+                          const u = it.product.sellByPieceVariableWeight ? 'pz' : (it.unit || it.product.unit || 'u');
                           return (
                             <tr key={it.id}>
                               <td className="py-2.5">
@@ -1259,7 +1259,7 @@ export default function ComprasPage() {
                     const c = parseFloat(it.unitCost) || 0;
                     const lineSub = q * c;
                     const effCost = effectiveCostsByKey[it.key] ?? c;
-                    const isFractional = it.unit !== 'u';
+                    const isFractional = it.unit !== 'u' && it.unit !== 'pz';
 
                     return (
                       <div key={it.key} className="rounded-xl border border-ivory/15 bg-white/[0.025] p-3 space-y-2.5">

@@ -4,11 +4,12 @@
  * en Carta Digital QR / Carta Pública en otra cantidad/unidad compatible (ej: $2.800 / 100g).
  */
 
-export type BaseWeightUnit = 'u' | 'kg' | 'g' | 'lt' | 'ml' | 'm' | 'cm';
-export type DisplayWeightUnit = 'u' | 'kg' | 'g' | 'lt' | 'ml' | 'm' | 'cm';
+export type BaseWeightUnit = 'u' | 'pz' | 'kg' | 'g' | 'lt' | 'ml' | 'm' | 'cm';
+export type DisplayWeightUnit = 'u' | 'pz' | 'kg' | 'g' | 'lt' | 'ml' | 'm' | 'cm';
 
 export const PRODUCT_UNIT_OPTIONS: Array<{ value: BaseWeightUnit; label: string; shortLabel: string }> = [
   { value: 'u',  label: 'Unidad (u)',     shortLabel: 'u' },
+  { value: 'pz', label: 'Pieza (precio por pieza)', shortLabel: 'pz' },
   { value: 'kg', label: 'Kilogramo (kg)', shortLabel: 'kg' },
   { value: 'g',  label: 'Gramo (g)',      shortLabel: 'g' },
   { value: 'lt', label: 'Litro (lt)',     shortLabel: 'lt' },
@@ -22,7 +23,8 @@ export function formatStockWithUnit(stock: number | string | null | undefined, u
   const n = Number(stock ?? 0);
   const u = (unit || 'u').toLowerCase();
   const safe = Number.isFinite(n) ? Math.round(n * 1000) / 1000 : 0;
-  const formatted = u === 'u' || Number.isInteger(safe)
+  const isDiscrete = u === 'u' || u === 'pz';
+  const formatted = isDiscrete || Number.isInteger(safe)
     ? safe.toLocaleString('es-AR', { maximumFractionDigits: 0 })
     : safe.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
   return `${formatted} ${u === 'u' ? 'u.' : u}`;
@@ -67,6 +69,7 @@ const DISPLAY_UNITS_BY_BASE: Record<string, Array<{ value: DisplayWeightUnit; la
     { value: 'm', label: 'Metros (m)' },
   ],
   u: [{ value: 'u', label: 'Unidades (u)' }],
+  pz: [{ value: 'pz', label: 'Piezas (pz)' }],
 };
 
 /** Devuelve las unidades de exhibición compatibles con la unidad base elegida */

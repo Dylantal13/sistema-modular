@@ -4,6 +4,15 @@ import { useState } from 'react';
 import { X, Building2, Check, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+
+const SUPPLIER_TAX_CONDITIONS = [
+  { value: '', label: 'Sin especificar' },
+  { value: 'Responsable Inscripto', label: 'Responsable Inscripto' },
+  { value: 'Monotributista', label: 'Monotributista' },
+  { value: 'Exento', label: 'Exento' },
+  { value: 'Consumidor Final', label: 'Consumidor Final' },
+];
 
 export interface QuickSupplierResult {
   id: string;
@@ -126,14 +135,19 @@ export default function QuickSupplierModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Contacto</label>
-              <input
+              <label className="block text-[11px] font-semibold text-ivory/70 mb-1">Condición fiscal</label>
+              <CustomSelect
                 value={contact}
-                onChange={(e) => setContact(e.target.value)}
-                placeholder="Responsable"
-                className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-1.5 text-sm text-ivory placeholder-ivory/30 outline-none"
+                onChange={setContact}
+                options={
+                  contact && !SUPPLIER_TAX_CONDITIONS.some((o) => o.value === contact)
+                    ? [{ value: contact, label: contact }, ...SUPPLIER_TAX_CONDITIONS]
+                    : SUPPLIER_TAX_CONDITIONS
+                }
+                placeholder="Seleccioná condición fiscal"
+                buttonClassName="!py-1.5 !px-3 !text-sm !rounded-xl !border-ivory/15 !bg-navy"
               />
             </div>
             <div>
@@ -196,7 +210,7 @@ export default function QuickSupplierModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-ivory/75"
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75"
               >
                 Cancelar
               </button>

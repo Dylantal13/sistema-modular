@@ -160,8 +160,8 @@ export default function ProductFormModal({
   const allSuppliers = [...suppliers, ...localSuppliers.filter((ls) => !suppliers.some((s) => s.id === ls.id))];
 
   const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
-  const unit = scaleEnabled ? (form.unit || 'u') : 'u';
-  const isFractionalUnit = scaleEnabled && unit !== 'u';
+  const unit = scaleEnabled ? (form.unit || 'u') : (form.unit === 'pz' ? 'pz' : 'u');
+  const isFractionalUnit = scaleEnabled && unit !== 'u' && unit !== 'pz';
 
   const handleUnitChange = (nextUnit: string) => {
     if (nextUnit === 'piece_kg') {
@@ -175,7 +175,7 @@ export default function ProductFormModal({
       }));
       return;
     }
-    const fractional = nextUnit !== 'u';
+    const fractional = nextUnit !== 'u' && nextUnit !== 'pz';
     const compat = getCompatibleDisplayUnits(nextUnit);
     setForm((f) => ({
       ...f,
@@ -452,13 +452,15 @@ export default function ProductFormModal({
                             value={form.sellByPieceVariableWeight ? 'piece_kg' : unit}
                             onChange={handleUnitChange}
                             options={(() => {
-                              const kgOpt = PRODUCT_UNIT_OPTIONS.find((o) => o.value === 'kg');
                               const uOpt = PRODUCT_UNIT_OPTIONS.find((o) => o.value === 'u');
-                              const rest = PRODUCT_UNIT_OPTIONS.filter((o) => o.value !== 'kg' && o.value !== 'u');
+                              const pzOpt = PRODUCT_UNIT_OPTIONS.find((o) => o.value === 'pz');
+                              const kgOpt = PRODUCT_UNIT_OPTIONS.find((o) => o.value === 'kg');
+                              const rest = PRODUCT_UNIT_OPTIONS.filter((o) => o.value !== 'kg' && o.value !== 'u' && o.value !== 'pz');
                               return [
-                                ...(kgOpt ? [{ value: kgOpt.value, label: kgOpt.label }] : []),
-                                { value: 'piece_kg', label: 'Pieza (se vende por kg)' },
                                 ...(uOpt ? [{ value: uOpt.value, label: uOpt.label }] : []),
+                                ...(pzOpt ? [{ value: pzOpt.value, label: pzOpt.label }] : []),
+                                { value: 'piece_kg', label: 'Pieza peso variable (precio /kg)' },
+                                ...(kgOpt ? [{ value: kgOpt.value, label: kgOpt.label }] : []),
                                 ...rest.map((o) => ({ value: o.value, label: o.label })),
                               ];
                             })()}
@@ -870,6 +872,9 @@ export default function ProductFormModal({
                           </span>
                         )}
                       </div>
+                      <p className="text-[10px] text-ivory/50 mt-1">
+                        (Podés configurarlo en tu lista de precios)
+                      </p>
                     </div>
                   )}
                 </div>

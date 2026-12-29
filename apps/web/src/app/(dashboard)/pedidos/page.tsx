@@ -1391,9 +1391,9 @@ export default function MonitorPedidosPage() {
         </div>
       )}
 
-      {/* KPI bar con codificación cromática firme */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-2xl bg-navy-light border-2 border-amber-500/45 border-l-4 border-l-amber-500 p-4 flex items-center justify-between shadow-sm">
+      {/* KPI bar con codificación cromática limpia */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-2xl bg-navy-light border border-ivory/15 p-4 flex items-center justify-between shadow-sm">
           <div>
             <p className="text-xs font-bold text-amber-400 uppercase tracking-wide">Nuevos</p>
             <p className="text-2xl font-extrabold text-ivory tabular-nums mt-0.5">{pendingOrders.length}</p>
@@ -1402,7 +1402,7 @@ export default function MonitorPedidosPage() {
             <Bell className="w-5 h-5" />
           </div>
         </div>
-        <div className="rounded-2xl bg-navy-light border-2 border-blue-500/45 border-l-4 border-l-blue-600 p-4 flex items-center justify-between shadow-sm">
+        <div className="rounded-2xl bg-navy-light border border-ivory/15 p-4 flex items-center justify-between shadow-sm">
           <div>
             <p className="text-xs font-bold text-blue-400 uppercase tracking-wide">
               {tenant?.businessProfile === 'RETAIL' ? 'Armando pedido' : 'En preparación'}
@@ -1413,7 +1413,7 @@ export default function MonitorPedidosPage() {
             {tenant?.businessProfile === 'RETAIL' || tenant?.businessProfile === 'SERVICES' ? <Package className="w-5 h-5" /> : <ChefHat className="w-5 h-5" />}
           </div>
         </div>
-        <div className="rounded-2xl bg-navy-light border-2 border-emerald-500/45 border-l-4 border-l-emerald-600 p-4 flex items-center justify-between shadow-sm">
+        <div className="rounded-2xl bg-navy-light border border-ivory/15 p-4 flex items-center justify-between shadow-sm">
           <div>
             <p className="text-xs font-bold text-emerald-400 uppercase tracking-wide">Listos para entregar</p>
             <p className="text-2xl font-extrabold text-ivory tabular-nums mt-0.5">{readyOrders.length}</p>

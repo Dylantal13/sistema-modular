@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
+import IvaDigitalExportModal from '@/components/billing/IvaDigitalExportModal';
 import { exportSheetsToExcel } from '@/lib/excel-io';
 import { renderAfipQrSvg } from '@/lib/ticket-printer';
 
@@ -88,8 +89,24 @@ const IVA_RATE_PCT: Record<ManualItemDraft['ivaRate'], number> = {
   IVA_0: 0,
 };
 
-export default function AccountantPackModal({ initialTab = 'pack', onClose, onInvoiceCreated, onOpenIvaDigital }: Props) {
+const ACCOUNTING_SUBTAB_KEY = 'sm_billing_accounting_tab';
+
+export default function AccountantPackModal({ initialTab = 'pack', onClose, onInvoiceCreated }: Props) {
   const tab = initialTab;
+  const [accountingSubTab, setAccountingSubTab] = useState<'iva_digital' | 'reports'>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem(ACCOUNTING_SUBTAB_KEY);
+      if (saved === 'iva_digital' || saved === 'reports') return saved;
+    }
+    return 'iva_digital';
+  });
+
+  const handleSelectAccountingSubTab = (next: 'iva_digital' | 'reports') => {
+    setAccountingSubTab(next);
+    try {
+      window.localStorage.setItem(ACCOUNTING_SUBTAB_KEY, next);
+    } catch { /* ignore */ }
+  };
   const [fromDate, setFromDate] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1).toLocaleDateString('en-CA');
@@ -589,32 +606,63 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {tab === 'pack' ? (
+        {tab === 'pack' && (
+          <div className="px-5 pt-2 border-b border-ivory/10 grid grid-cols-2 sm:flex gap-2 bg-navy/40 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSelectAccountingSubTab('iva_digital')}
+              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2 text-xs font-bold border-b-2 transition-colors ${
+                accountingSubTab === 'iva_digital'
+                  ? 'border-gold text-gold'
+                  : 'border-transparent text-ivory/60 hover:text-ivory'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0" /> IVA Digital
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectAccountingSubTab('reports')}
+              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2 text-xs font-bold border-b-2 transition-colors ${
+                accountingSubTab === 'reports'
+                  ? 'border-gold text-gold'
+                  : 'border-transparent text-ivory/60 hover:text-ivory'
+              }`}
+            >
+              <Calculator className="w-3.5 h-3.5 shrink-0" /> Reportes y Excel
+            </button>
+          </div>
+        )}
+
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {tab === 'pack' && accountingSubTab === 'iva_digital' ? (
+            <IvaDigitalExportModal embedded onClose={onClose} />
+          ) : tab === 'pack' ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-navy/50 border border-ivory/10 rounded-xl p-3">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-ivory/60 font-semibold">Período:</span>
-                  <CustomDatePicker
-                    value={fromDate}
-                    onChange={setFromDate}
-                    className="w-36"
-                    buttonClassName="!py-1.5 !px-2.5 !rounded-lg"
-                  />
-                  <span className="text-ivory/40">a</span>
-                  <CustomDatePicker
-                    value={toDate}
-                    onChange={setToDate}
-                    className="w-36"
-                    buttonClassName="!py-1.5 !px-2.5 !rounded-lg"
-                  />
+              <div className="space-y-3 bg-navy/50 border border-ivory/15 rounded-xl p-3.5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <span className="block text-[10px] font-semibold text-ivory/50 mb-1">Desde</span>
+                    <CustomDatePicker
+                      value={fromDate}
+                      onChange={setFromDate}
+                      buttonClassName="!py-1.5 !px-2.5 !rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-semibold text-ivory/50 mb-1">Hasta</span>
+                    <CustomDatePicker
+                      value={toDate}
+                      onChange={setToDate}
+                      buttonClassName="!py-1.5 !px-2.5 !rounded-lg"
+                    />
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
                     disabled={!pack}
                     onClick={handlePrintAccountantSummary}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-ivory disabled:opacity-40"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory disabled:opacity-40 transition-colors"
                   >
                     <Printer className="w-3.5 h-3.5 text-gold" /> Imprimir resumen
                   </button>
@@ -622,9 +670,9 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                     type="button"
                     disabled={!pack}
                     onClick={handleDownloadFullPackXlsx}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-40"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-40 transition-colors"
                   >
-                    <Download className="w-3.5 h-3.5" /> Descargar Todo (Excel multi-hoja)
+                    <Download className="w-3.5 h-3.5" /> Descargar Todo (Excel)
                   </button>
                 </div>
               </div>
@@ -655,27 +703,11 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                           <p className="text-xs font-bold text-ivory truncate">{doc.label}</p>
                           <p className="text-[10px] text-ivory/50 truncate">{doc.sub}</p>
                         </div>
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-[10px] font-bold text-gold shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gold/15 border border-gold/25 text-[10px] font-bold text-gold shrink-0">
                           <Download className="w-3 h-3" /> .xlsx
                         </span>
                       </button>
                     ))}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (onOpenIvaDigital) onOpenIvaDigital();
-                        else handleDownloadIvaDigitalTxt();
-                      }}
-                      className="sm:col-span-2 lg:col-span-3 text-left p-3.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/35 flex items-center justify-between gap-2 transition-colors"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-sky-300">IVA Digital (Detalles · Alícuotas · Rentas · Percepción IVA)</p>
-                        <p className="text-[10px] text-sky-200/70">Exportá los 4 archivos oficiales .txt (ARCA RG 4597, Rentas, SICORE) o envialos directo por Email y WhatsApp</p>
-                      </div>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/20 text-[11px] font-bold text-sky-200 shrink-0">
-                        <FileText className="w-3.5 h-3.5" /> Abrir IVA Digital
-                      </span>
-                    </button>
                   </div>
 
                   {/* Vista previa resumida */}

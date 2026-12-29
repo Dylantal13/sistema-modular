@@ -953,8 +953,8 @@ export default function InventoryPage() {
         }
       }
 
-      const unit = (form.unit || 'u') as 'u' | 'kg' | 'g' | 'lt' | 'ml' | 'm' | 'cm';
-      const isFractional = unit !== 'u';
+      const unit = (form.unit || 'u') as 'u' | 'pz' | 'kg' | 'g' | 'lt' | 'ml' | 'm' | 'cm';
+      const isFractional = unit !== 'u' && unit !== 'pz';
       const parsedStock = isFractional
         ? Math.max(0, Math.round((parseFloat(form.stock) || 0) * 1000) / 1000)
         : Math.max(0, parseInt(form.stock) || 0);
@@ -1202,7 +1202,8 @@ export default function InventoryPage() {
       let totalValCost = 0;
       let totalValSale = 0;
       const rowsHtml = list.map((p) => {
-        const unit = scaleEnabled ? (p.unit || 'u') : 'u';
+        const unit = scaleEnabled ? (p.unit || 'u') : (p.unit === 'pz' ? 'pz' : 'u');
+        const stockUnit = p.sellByPieceVariableWeight ? 'pz' : unit;
         const stock = Number(p.stock ?? 0);
         const cost = p.costPrice != null && p.costPrice !== '' ? Number(p.costPrice) : 0;
         const price = Number(p.price ?? 0);
@@ -1214,7 +1215,7 @@ export default function InventoryPage() {
         return `<tr>
           <td><strong>${esc(p.name)}</strong>${p.sku ? `<div style="font-size:9px;color:#777;font-family:monospace">${esc(p.sku)}</div>` : ''}</td>
           <td style="color:#555">${esc(p.category?.name ?? '—')}</td>
-          <td style="text-align:right;font-family:monospace">${esc(formatStockWithUnit(stock, unit))}</td>
+          <td style="text-align:right;font-family:monospace">${esc(formatStockWithUnit(stock, stockUnit))}</td>
           <td style="text-align:right;font-family:monospace">${cost > 0 ? fmtNum(cost) : '—'}</td>
           <td style="text-align:right;font-family:monospace;font-weight:600">${fmtNum(price)}</td>
           <td style="text-align:right;font-family:monospace;color:${marginPct !== null && marginPct >= 0 ? '#047857' : '#b91c1c'}">${marginPct !== null ? `${marginPct >= 0 ? '+' : ''}${marginPct}%` : '—'}</td>
@@ -1428,17 +1429,6 @@ tr:nth-child(even) td{background:#fafafa}
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setToolsMenuOpen(false); setProformaModalOpen(true); }}
-                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
-                    >
-                      <FileSpreadsheet className="w-4 h-4 text-gold shrink-0 mt-0.5" />
-                      <div>
-                        <p className="text-xs font-bold text-ivory">Armar Proforma / Factura</p>
-                        <p className="text-[10px] text-ivory/45">Presupuesto imprimible o factura directa</p>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => { setToolsMenuOpen(false); setLabelsModalOpen(true); }}
                       className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
                     >
@@ -1580,7 +1570,7 @@ tr:nth-child(even) td{background:#fafafa}
       )}
 
       {inventorySection === 'price-lists' && isAdmin && !isGastroSuppliesOnly ? (
-        <PriceListsSheetView />
+        <PriceListsSheetView onProductsChanged={() => load(page, search, catFilter, supplyTab)} />
       ) : (<>
       {/* Filters unificados en 1 barra + panel colapsable Filtros en mobile + tira de categorías */}
       <div className="space-y-2.5">
@@ -2051,31 +2041,68 @@ tr:nth-child(even) td{background:#fafafa}
                         </p>
                       </div>
 
-                      <div className="text-right shrink-0">
-                        <p className="text-sm font-extrabold text-gold tabular-nums leading-tight">
-                          {isGastroSuppliesOnly
-                            ? (p.costPrice ? fmt(parseFloat(p.costPrice)) : '—')
-                            : fmt(parseFloat(p.price))}
-                          {scaleEnabled && p.unit && p.unit !== 'u' && (
-                            <span className="text-[10px] font-medium text-ivory/50">/{p.unit}</span>
-                          )}
-                        </p>
-                        {p.isService ? (
-                          <span className="text-[10px] font-semibold text-purple-300">
-                            Servicio{p.durationMin ? ` · ${p.durationMin}m` : ''}
-                          </span>
-                        ) : (
-                          <span className={`inline-flex items-center gap-0.5 text-[11px] font-bold tabular-nums ${p.stock === 0 ? 'text-red-400' : p.stock <= lowThreshold ? 'text-amber-400' : 'text-green-400'}`}>
-                            {p.stock <= lowThreshold && <AlertTriangle className="w-3 h-3 text-amber-400" />}
-                            {formatStockWithUnit(p.stock, scaleEnabled ? p.unit : 'u')}
-                          </span>
-                        )}
-                      </div>
+                      {(() => {
+                        const costVal = p.costPrice != null && p.costPrice !== '' ? parseFloat(p.costPrice) : 0;
+                        const priceVal = parseFloat(p.price) || 0;
+                        const isCostOnly = isGastroSuppliesOnly || (costVal > 0 && (priceVal <= 0 || Math.abs(priceVal - costVal) < 0.01));
+                        const priceUnit = p.sellByPieceVariableWeight
+                          ? 'kg'
+                          : (p.unit === 'pz' ? 'pz' : (scaleEnabled && p.unit && p.unit !== 'u' ? p.unit : null));
+                        const stockUnit = p.sellByPieceVariableWeight
+                          ? 'pz'
+                          : (p.unit === 'pz' ? 'pz' : (scaleEnabled ? (p.unit || 'u') : 'u'));
+                        return (
+                          <div className="text-right shrink-0">
+                            {isCostOnly ? (
+                              <div className="flex flex-col items-end">
+                                <span className="text-[9px] font-bold uppercase tracking-wider text-ivory/50 leading-none mb-0.5">
+                                  Costo
+                                </span>
+                                <p className="text-sm font-extrabold text-gold tabular-nums leading-tight">
+                                  {costVal > 0 ? fmt(costVal) : '—'}
+                                  {priceUnit && (
+                                    <span className="text-[10px] font-medium text-ivory/50">/{priceUnit}</span>
+                                  )}
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-end">
+                                <p className="text-sm font-extrabold text-gold tabular-nums leading-tight">
+                                  {fmt(priceVal)}
+                                  {priceUnit && (
+                                    <span className="text-[10px] font-medium text-ivory/50">/{priceUnit}</span>
+                                  )}
+                                </p>
+                                {costVal > 0 && (
+                                  <span className="text-[10px] font-medium text-ivory/50 tabular-nums leading-tight">
+                                    Costo {fmt(costVal)}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {p.isService ? (
+                              <span className="text-[10px] font-semibold text-purple-300">
+                                Servicio{p.durationMin ? ` · ${p.durationMin}m` : ''}
+                              </span>
+                            ) : (
+                              <span className={`inline-flex items-center gap-0.5 text-[11px] font-bold tabular-nums mt-0.5 ${p.stock === 0 ? 'text-red-400' : p.stock <= lowThreshold ? 'text-amber-400' : 'text-green-400'}`}>
+                                {p.stock <= lowThreshold && <AlertTriangle className="w-3 h-3 text-amber-400" />}
+                                {formatStockWithUnit(p.stock, stockUnit)}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* Fila 2 compacta: origen/lotes/red a la izquierda | acciones a la derecha */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        {p.sellByPieceVariableWeight && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-gold/10 border border-gold/25 text-[10px] font-semibold text-gold">
+                            Pieza · /kg
+                          </span>
+                        )}
                         {isExternal ? (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-[10px] font-bold text-sky-300 max-w-[170px]">
                             <Building2 className="w-2.5 h-2.5 shrink-0" />
@@ -2088,7 +2115,7 @@ tr:nth-child(even) td{background:#fafafa}
                         ) : null}
                         {franchiseEnabled && typeof p.networkTotalStock === 'number' && p.networkBreakdown && p.networkBreakdown.length > 1 && (
                           <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 text-[10px] font-semibold text-sky-300 tabular-nums">
-                            Red: {formatStockWithUnit(p.networkTotalStock, scaleEnabled ? p.unit : 'u')}
+                            Red: {formatStockWithUnit(p.networkTotalStock, p.sellByPieceVariableWeight ? 'pz' : (p.unit === 'pz' ? 'pz' : (scaleEnabled ? p.unit : 'u')))}
                           </span>
                         )}
                         {p.storageLocation && (
@@ -2260,33 +2287,44 @@ tr:nth-child(even) td{background:#fafafa}
                     )}
                   </td>
                   <td className="px-4 py-3.5 font-semibold text-gold tabular-nums whitespace-nowrap">
-                    {isGastroSuppliesOnly
-                      ? (
-                        p.costPrice ? (
-                          <span>
-                            {fmt(parseFloat(p.costPrice))}
-                            {scaleEnabled && p.unit && p.unit !== 'u' && (
-                              <span className="text-[11px] font-medium text-ivory/45"> / {p.unit}</span>
-                            )}
-                          </span>
-                        ) : '—'
-                      )
-                      : (
+                    {(() => {
+                      const costVal = p.costPrice != null && p.costPrice !== '' ? parseFloat(p.costPrice) : 0;
+                      const priceVal = parseFloat(p.price) || 0;
+                      const isCostOnly = isGastroSuppliesOnly || (costVal > 0 && (priceVal <= 0 || Math.abs(priceVal - costVal) < 0.01));
+                      const priceUnit = p.sellByPieceVariableWeight
+                        ? 'kg'
+                        : (p.unit === 'pz' ? 'pz' : (scaleEnabled && p.unit && p.unit !== 'u' ? p.unit : null));
+                      if (isCostOnly) {
+                        return (
+                          <div>
+                            <span className="block text-[9px] font-bold uppercase tracking-wider text-ivory/50">Costo</span>
+                            <span>
+                              {costVal > 0 ? fmt(costVal) : '—'}
+                              {priceUnit && <span className="text-[11px] font-medium text-ivory/45"> / {priceUnit}</span>}
+                            </span>
+                          </div>
+                        );
+                      }
+                      return (
                         <div>
                           <span>
-                            {fmt(parseFloat(p.price))}
-                            {scaleEnabled && p.unit && p.unit !== 'u' && (
-                              <span className="text-[11px] font-medium text-ivory/50"> / {p.unit}</span>
-                            )}
+                            {fmt(priceVal)}
+                            {priceUnit && <span className="text-[11px] font-medium text-ivory/50"> / {priceUnit}</span>}
                           </span>
+                          {costVal > 0 && (
+                            <span className="block text-[10px] font-medium text-ivory/50">
+                              Costo: {fmt(costVal)}
+                            </span>
+                          )}
                           {p.currency && p.currency !== 'ARS' && p.foreignPrice != null && (
                             <span className="block text-[10px] font-semibold text-emerald-400">
                               {p.currency} {Number(p.foreignPrice).toLocaleString('es-AR', { maximumFractionDigits: 2 })}
-                              {scaleEnabled && p.unit && p.unit !== 'u' ? ` / ${p.unit}` : ''}
+                              {priceUnit ? ` / ${priceUnit}` : ''}
                             </span>
                           )}
                         </div>
-                      )}
+                      );
+                    })()}
                   </td>
                   <td className="px-4 py-3.5 whitespace-nowrap">
                     {p.isService ? (
@@ -2298,7 +2336,7 @@ tr:nth-child(even) td{background:#fafafa}
                         <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                           {p.stock <= (p.minStock && p.minStock > 0 ? p.minStock : LOW_STOCK) && <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
                           <span className={`font-semibold tabular-nums ${p.stock === 0 ? 'text-red-400' : p.stock <= (p.minStock && p.minStock > 0 ? p.minStock : LOW_STOCK) ? 'text-amber-400' : 'text-green-400'}`}>
-                            {formatStockWithUnit(p.stock, scaleEnabled ? p.unit : 'u')}
+                            {formatStockWithUnit(p.stock, p.sellByPieceVariableWeight ? 'pz' : (p.unit === 'pz' ? 'pz' : (scaleEnabled ? p.unit : 'u')))}
                           </span>
                         </div>
                         {franchiseEnabled && typeof p.networkTotalStock === 'number' && p.networkBreakdown && p.networkBreakdown.length > 1 && (
@@ -2306,7 +2344,7 @@ tr:nth-child(even) td{background:#fafafa}
                             title={p.networkBreakdown.map((b) => `${b.tenantName}: ${b.stock}`).join(' · ')}
                             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 text-[10px] font-semibold text-sky-300 tabular-nums"
                           >
-                            Total red: {formatStockWithUnit(p.networkTotalStock, scaleEnabled ? p.unit : 'u')}
+                            Total red: {formatStockWithUnit(p.networkTotalStock, p.sellByPieceVariableWeight ? 'pz' : (p.unit === 'pz' ? 'pz' : (scaleEnabled ? p.unit : 'u')))}
                           </span>
                         )}
                         {p.storageLocation && (
