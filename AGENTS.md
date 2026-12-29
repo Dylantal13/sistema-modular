@@ -19,9 +19,15 @@ description: Reglas permanentes del repositorio Sistema Modular (actualización 
 - **Nunca** commitear `apps/web/tsconfig.tsbuildinfo`, archivos `.env` ni secretos. En Windows PowerShell 5.1, limpiar con `git checkout -- apps/web/tsconfig.tsbuildinfo 2>$null` antes del `git add`.
 - Recordar que la shell local es Windows PowerShell 5.1: no usar `&&` ni `||` (usar `;` y verificar `$LASTEXITCODE`), y entrecomillar rutas con `(dashboard)` o `[slug]`.
 
-## 3. Aislamiento de estilos y arquitectura
+## 3. Aislamiento de estilos, Modo Claro y arquitectura (OBLIGATORIO)
 - **Nunca** escribir variables CSS personalizadas del comercio (`--color-gold*`) sobre `:root` / `document.documentElement`; siempre aplicarlas únicamente sobre `#tenant-dashboard-root` para no afectar landing, login, registro, carta pública ni platform.
 - Respetar el motor centralizado de colores (`apps/web/src/lib/color-system.ts`) y verificar contraste legible en ambos temas (Claro y Oscuro), incluidos los estados `:hover` y `:active`.
+- **Reglas estrictas para Modo Claro (`html.light` en `apps/web/src/app/globals.css`):**
+  1. **Usar SOLO opacidades soportadas por `globals.css`:** para fondos semánticos usar siempre `/10` o `/15` (ej. `bg-sky-500/15`, `bg-emerald-500/15`, `bg-indigo-500/15`, `bg-amber-500/15`, `bg-violet-500/15`, `bg-gold/10`, `bg-gold/15`). **Nunca** inventar opacidades intermedias como `/8`, `/12` o `/18` porque en `html.light` quedan transparentes sobre fondo blanco.
+  2. **Botones secundarios (`Cancelar`, acciones neutras):** siempre incluir borde explícito (`border border-ivory/15`) junto a `bg-white/5 hover:bg-white/10`; nunca dejar un botón `bg-white/5` sin borde porque se pierde sobre tarjetas blancas.
+  3. **Tarjetas KPI y cards con esquinas `rounded-2xl`:** usar bordes parejos de `1px` (`border border-ivory/15`). **Nunca** combinar `border-2` + `border-l-4` sobre `rounded-2xl` porque deforma las esquinas izquierdas y rompe la estética en Modo Claro.
+  4. **Bloques de pasos/formularios neutros:** no usar `bg-amber-500/10` / naranja chillón para cajas de formulario normales (reservar ámbar solo para advertencias reales); preferir `bg-gold/10 border-gold/25` o `bg-navy/50 border-ivory/15`.
+  5. **Inputs y autocompletado:** usar siempre `autoComplete` correcto (`current-password`, `new-password`, `off`) para que el navegador no rellene campos equivocados ni pinte fondos ajenos al tema.
 
 ## 4. Listas desplegables (OBLIGATORIO — nunca `<select>` nativo)
 - **Nunca** usar elementos HTML nativos `<select>` / `<option>` en `apps/web` (ni en el panel del comercio, ni en modales, ni en `/platform`, ni en páginas públicas), porque el popup nativo del navegador rompe el diseño del sitio.

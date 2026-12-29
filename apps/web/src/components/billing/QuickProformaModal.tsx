@@ -261,8 +261,8 @@ export default function QuickProformaModal({
           <div className="flex items-center gap-2 min-w-0">
             <FileText className="w-4 h-4 text-gold shrink-0" />
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-bold text-ivory truncate">Armar Proforma o Factura directa</h2>
-              <p className="text-[11px] text-ivory/50">Guardá un presupuesto como Proforma imprimible o emitilo directamente como Factura.</p>
+              <h2 className="text-sm sm:text-base font-bold text-ivory truncate">Nueva Proforma / Presupuesto</h2>
+              <p className="text-[11px] text-ivory/50">Armá un presupuesto imprimible o listo para enviar por WhatsApp.</p>
             </div>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10">
@@ -320,30 +320,16 @@ export default function QuickProformaModal({
 
           {/* Derecha: Datos y detalle */}
           <div className="md:col-span-6 p-4 flex flex-col gap-3 overflow-y-auto bg-navy/30">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <CustomSelect
-                value={docType}
-                onChange={(v) => setDocType(v as typeof docType)}
-                options={[
-                  { value: 'PROFORMA', label: 'Guardar como Proforma / Presupuesto' },
-                  { value: 'AFIP_C', label: 'Emitir Factura C' },
-                  { value: 'AFIP_B', label: 'Emitir Factura B' },
-                  { value: 'AFIP_A', label: 'Emitir Factura A' },
-                  { value: 'REMITO', label: 'Emitir Remito' },
-                ]}
-                buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+            <div className="flex items-center justify-between gap-3 bg-navy border border-ivory/15 rounded-xl px-3 py-2">
+              <span className="text-xs font-semibold text-ivory/75">Validez de la proforma (días)</span>
+              <input
+                type="number"
+                min="1"
+                max="90"
+                value={validDays}
+                onChange={(e) => setValidDays(e.target.value)}
+                className="w-20 bg-navy-light border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1 text-xs font-bold text-right tabular-nums text-ivory outline-none"
               />
-              {docType === 'PROFORMA' && (
-                <input
-                  type="number"
-                  min="1"
-                  max="90"
-                  value={validDays}
-                  onChange={(e) => setValidDays(e.target.value)}
-                  placeholder="Validez (días)"
-                  className="bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none"
-                />
-              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -371,7 +357,7 @@ export default function QuickProformaModal({
             <div className="flex-1 min-h-[120px] space-y-1.5 overflow-y-auto">
               {items.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-xs text-ivory/40 border border-dashed border-ivory/15 rounded-xl p-4 text-center">
-                  Elegí productos a la izquierda para armar la Proforma o Factura
+                  Elegí productos a la izquierda para armar la Proforma
                 </div>
               ) : (
                 items.map((it) => (

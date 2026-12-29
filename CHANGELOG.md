@@ -45,6 +45,19 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(client-route-assign-billing-contabilidad-proforma-light-rules)` (14:16) — Asignación de ruta/zona desde Clientes, separación de Contabilidad/Factura Manual/Proforma, submenú de hojas en Herramientas, visibilidad condicional en IVA Digital y reglas de Modo Claro
+- **Clientes con Ruta / Zona asignada y creación inline (`CreateRouteModal.tsx`, `ClientFormModal.tsx`):**
+  - Nuevo componente reutilizable `CreateRouteModal` idéntico al modal de `/rutas`.
+  - En *Nuevo / Editar Cliente* (cuando el módulo Rutas está activo), nuevo selector **Ruta / Zona asignada** con botón **`+ Nueva ruta`** (o **`Crear primera ruta / zona`** si aún no hay rutas) que crea la ruta sin perder el formulario y agrega automáticamente al cliente como parada (`POST /api/routes/:routeId/stops`).
+- **Facturación ARCA — Contabilidad, Factura Manual, Proforma y Herramientas (`billing/page.tsx`, `AccountantPackModal.tsx`, `QuickProformaModal.tsx`):**
+  - Renombrado *Paquete Contador* → **Contabilidad** y unificado el acceso a **IVA Digital** dentro de Contabilidad.
+  - Eliminadas las pestañas cruzadas: **Factura Manual** abre únicamente Factura Manual ARCA, **Contabilidad** abre únicamente los reportes/IVA Digital, y **Proforma** abre únicamente el armador de Proforma / Presupuesto.
+  - **Herramientas** ahora tiene una **sublista desplegable propia para Tamaño de hoja (`80mm` / `58mm` / `A4`)** separada de *Probar Factura + QR* y *Probar Remito*.
+- **IVA Digital y Modo Claro (`IvaDigitalExportModal.tsx`, `AGENTS.md`):**
+  - Los botones **Rentas** y **Percepción IVA** en IVA Digital ahora se muestran únicamente cuando **Responsable Inscripto + Agente de Percepción** está activado con alícuota correspondiente, y muestran el nombre real de la provincia (ej. *ATM Misiones*) desde que se abre el modal.
+  - Corregidos los fondos `/12` → `/15` para contraste nítido en Modo Claro y documentadas las reglas obligatorias de Modo Claro en `AGENTS.md`.
+- **Archivos:** `AGENTS.md`, `CHANGELOG.md`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `apps/web/src/components/billing/AccountantPackModal.tsx`, `apps/web/src/components/billing/IvaDigitalExportModal.tsx`, `apps/web/src/components/billing/QuickProformaModal.tsx`, `apps/web/src/components/clients/ClientFormModal.tsx`, `apps/web/src/components/routes/CreateRouteModal.tsx`.
+
 ### `feat(routes-direct-collect-employee-guards-dashboard-kpi-cards)` (13:48) — Cobro directo en Hojas de Ruta con medios de pago aceptados, permisos estrictos de empleados y rediseño limpio de tarjetas de Inicio
 - **Cobro directo en Hojas de Ruta (`routes.routes.ts`, `RouteCollectModal.tsx`, `rutas/page.tsx`):**
   - Nuevo endpoint `POST /api/routes/:id/stops/:stopId/collect` (disponible para `ADMIN` y `EMPLOYEE`) y botón **Cobrar** en cada parada pendiente.

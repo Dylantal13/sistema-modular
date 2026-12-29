@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   FileText, CheckCircle2, Clock, AlertCircle, Loader2,
-  RefreshCw, Receipt, ChevronLeft, ChevronRight,
+  RefreshCw, Receipt, ChevronLeft, ChevronRight, ChevronDown,
   Banknote, CreditCard, ArrowLeftRight, Send, X,
   Truck, FilePenLine, Printer, FileDown, Calculator, SlidersHorizontal, MessageCircle,
 } from 'lucide-react';
@@ -493,6 +493,8 @@ export default function BillingPage() {
   };
   const [billingFilter, setBillingFilter] = useState<'all' | 'issued' | 'pending-arca' | 'unbilled'>('all');
   const [ivaExportOpen, setIvaExportOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [paperSubmenuOpen, setPaperSubmenuOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -928,30 +930,99 @@ export default function BillingPage() {
             onClick={() => setAccountantModal('pack')}
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 transition-colors"
           >
-            <FileDown className="w-3.5 h-3.5 shrink-0" /> Paquete Contador
+            <FileDown className="w-3.5 h-3.5 shrink-0" /> Contabilidad
           </button>
-          <div className="min-w-0 sm:w-44">
-            <CustomSelect
-              value=""
-              placeholder={`Herramientas (${paperSize})`}
-              onChange={(action) => {
-                if (action === 'IVA_TXT') setIvaExportOpen(true);
-                else if (action === 'PAPER_80') handleChangePaperSize('80mm');
-                else if (action === 'PAPER_58') handleChangePaperSize('58mm');
-                else if (action === 'PAPER_A4') handleChangePaperSize('A4');
-                else if (action === 'TEST_ARCA') handlePrintSampleInvoice('AFIP_C');
-                else if (action === 'TEST_REMITO') handlePrintSampleInvoice('REMITO');
+          <div className="relative min-w-0 sm:w-44">
+            <button
+              type="button"
+              onClick={() => {
+                setToolsMenuOpen((v) => !v);
+                setPaperSubmenuOpen(false);
               }}
-              options={[
-                { value: 'IVA_TXT', label: 'IVA Digital (Detalles / Alícuotas / Rentas)' },
-                { value: 'PAPER_80', label: `${paperSize === '80mm' ? '✓ ' : ''}Hoja ticket: Térmica 80mm` },
-                { value: 'PAPER_58', label: `${paperSize === '58mm' ? '✓ ' : ''}Hoja ticket: Térmica 58mm` },
-                { value: 'PAPER_A4', label: `${paperSize === 'A4' ? '✓ ' : ''}Hoja ticket: A4` },
-                { value: 'TEST_ARCA', label: 'Probar Factura + QR' },
-                { value: 'TEST_REMITO', label: 'Probar Remito' },
-              ]}
-              buttonClassName="!py-2 !px-3 !text-xs !font-semibold !rounded-xl !border-ivory/15 !bg-white/5 hover:!bg-white/10 !text-ivory/80"
-            />
+              className="w-full inline-flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 transition-colors"
+            >
+              <span className="truncate">Herramientas</span>
+              <ChevronDown className={clsx('w-3.5 h-3.5 shrink-0 transition-transform', toolsMenuOpen && 'rotate-180')} />
+            </button>
+
+            {toolsMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => { setToolsMenuOpen(false); setPaperSubmenuOpen(false); }}
+                />
+                <div className="absolute right-0 mt-1.5 w-56 rounded-2xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-50 space-y-0.5">
+                  {/* Sublista desplegable: Tamaño de hoja */}
+                  <button
+                    type="button"
+                    onClick={() => setPaperSubmenuOpen((v) => !v)}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-white/5 text-xs font-semibold text-ivory transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <Printer className="w-3.5 h-3.5 text-gold shrink-0" />
+                      <span className="truncate">Tamaño de hoja ({paperSize})</span>
+                    </span>
+                    <ChevronDown className={clsx('w-3.5 h-3.5 text-ivory/50 shrink-0 transition-transform', paperSubmenuOpen && 'rotate-180')} />
+                  </button>
+
+                  {paperSubmenuOpen && (
+                    <div className="mx-1.5 mb-1 p-1 rounded-xl bg-navy/60 border border-ivory/10 space-y-0.5">
+                      {([
+                        { value: '80mm' as const, label: 'Térmica 80mm' },
+                        { value: '58mm' as const, label: 'Térmica 58mm' },
+                        { value: 'A4'   as const, label: 'Hoja A4' },
+                      ]).map((opt) => {
+                        const active = paperSize === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => {
+                              handleChangePaperSize(opt.value);
+                              setPaperSubmenuOpen(false);
+                              setToolsMenuOpen(false);
+                            }}
+                            className={clsx(
+                              'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors',
+                              active ? 'bg-gold/15 text-gold' : 'text-ivory/75 hover:bg-white/5 hover:text-ivory',
+                            )}
+                          >
+                            <span>{opt.label}</span>
+                            {active && <CheckCircle2 className="w-3.5 h-3.5 text-gold shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="my-1 border-t border-ivory/10" />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      handlePrintSampleInvoice('AFIP_C');
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-white/5 text-xs font-semibold text-ivory/85 hover:text-ivory transition-colors text-left"
+                  >
+                    <Receipt className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    Probar Factura + QR
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      handlePrintSampleInvoice('REMITO');
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-white/5 text-xs font-semibold text-ivory/85 hover:text-ivory transition-colors text-left"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-ivory/55 shrink-0" />
+                    Probar Remito
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -1023,6 +1094,10 @@ export default function BillingPage() {
         <AccountantPackModal
           initialTab={accountantModal}
           onClose={() => setAccountantModal(null)}
+          onOpenIvaDigital={() => {
+            setAccountantModal(null);
+            setIvaExportOpen(true);
+          }}
           onInvoiceCreated={() => load(page)}
         />
       )}

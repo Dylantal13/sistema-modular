@@ -74,6 +74,7 @@ interface Props {
   initialTab?: 'pack' | 'manual';
   onClose: () => void;
   onInvoiceCreated?: () => void;
+  onOpenIvaDigital?: () => void;
 }
 
 const fmtARS = (n: number) =>
@@ -86,8 +87,8 @@ const IVA_RATE_PCT: Record<ManualItemDraft['ivaRate'], number> = {
   IVA_0: 0,
 };
 
-export default function AccountantPackModal({ initialTab = 'pack', onClose, onInvoiceCreated }: Props) {
-  const [tab, setTab] = useState<'pack' | 'manual'>(initialTab);
+export default function AccountantPackModal({ initialTab = 'pack', onClose, onInvoiceCreated, onOpenIvaDigital }: Props) {
+  const tab = initialTab;
   const [fromDate, setFromDate] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1).toLocaleDateString('en-CA');
@@ -573,34 +574,17 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
       <div className="w-full max-w-4xl h-[90dvh] sm:h-[680px] max-h-[92dvh] bg-navy-light border border-gold/25 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
         <div className="px-5 py-3.5 border-b border-gold/15 flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-ivory">Contabilidad y Facturación Independiente (ARCA)</h2>
+            <h2 className="text-sm sm:text-base font-bold text-ivory">
+              {tab === 'manual' ? 'Emitir Factura Manual (ARCA)' : 'Contabilidad'}
+            </h2>
             <p className="text-[11px] text-ivory/50">
-              Descargá cada documento contable por separado o en paquete, y emití facturas electrónicas ARCA reales sin pasar por el POS.
+              {tab === 'manual'
+                ? 'Emití facturas electrónicas ARCA reales, remitos o comprobantes internos sin pasar por el POS.'
+                : 'Libros IVA, IVA Digital (Detalles, Alícuotas, Rentas, Percepción IVA) y reportes listos para tu contador.'}
             </p>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10">
             <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="px-5 pt-2 border-b border-ivory/10 flex gap-2 bg-navy/40">
-          <button
-            type="button"
-            onClick={() => setTab('pack')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold border-b-2 ${
-              tab === 'pack' ? 'border-gold text-gold' : 'border-transparent text-ivory/55 hover:text-ivory'
-            }`}
-          >
-            <Calculator className="w-3.5 h-3.5" /> Documentos para el Contador
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('manual')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold border-b-2 ${
-              tab === 'manual' ? 'border-gold text-gold' : 'border-transparent text-ivory/55 hover:text-ivory'
-            }`}
-          >
-            <Plus className="w-3.5 h-3.5" /> Emitir Factura Manual (ARCA)
           </button>
         </div>
 
@@ -677,15 +661,18 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                     ))}
                     <button
                       type="button"
-                      onClick={handleDownloadIvaDigitalTxt}
-                      className="sm:col-span-2 lg:col-span-3 text-left p-3 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/35 flex items-center justify-between gap-2 transition-colors"
+                      onClick={() => {
+                        if (onOpenIvaDigital) onOpenIvaDigital();
+                        else handleDownloadIvaDigitalTxt();
+                      }}
+                      className="sm:col-span-2 lg:col-span-3 text-left p-3.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/35 flex items-center justify-between gap-2 transition-colors"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-sky-300">Archivo TXT Libro IVA Digital (RG 4597 — ARCA / AFIP)</p>
-                        <p className="text-[10px] text-sky-200/70">Formato oficial listo para importar en el portal del contador</p>
+                        <p className="text-xs font-bold text-sky-300">IVA Digital (Detalles · Alícuotas · Rentas · Percepción IVA)</p>
+                        <p className="text-[10px] text-sky-200/70">Exportá los 4 archivos oficiales .txt (ARCA RG 4597, Rentas, SICORE) o envialos directo por Email y WhatsApp</p>
                       </div>
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/20 text-[11px] font-bold text-sky-200 shrink-0">
-                        <FileText className="w-3.5 h-3.5" /> Descargar .txt
+                        <FileText className="w-3.5 h-3.5" /> Abrir IVA Digital
                       </span>
                     </button>
                   </div>

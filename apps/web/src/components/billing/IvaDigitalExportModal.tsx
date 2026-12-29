@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import { getProvinceInfo } from '@/lib/argentina-provinces';
 
 interface IvaDigitalPayload {
@@ -78,12 +79,50 @@ function textToBase64(text: string): string {
 }
 
 export default function IvaDigitalExportModal({ onClose }: Props) {
+  const { tenant } = useAuth();
   const initial = monthBounds(0);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [bookType, setBookType] = useState<'ventas' | 'compras'>('ventas');
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<IvaDigitalPayload | null>(null);
+  const [fiscalMeta, setFiscalMeta] = useState<{
+    province: string | null;
+    taxCondition: string;
+    isPerceptionAgent: boolean;
+    perceptionIibbRate: number;
+    perceptionIvaRate: number;
+    useCuitPerceptionRates: boolean;
+  }>({
+    province: tenant?.deliveryConfig?.province ?? null,
+    taxCondition: 'MONOTRIBUTO',
+    isPerceptionAgent: Boolean(tenant?.deliveryConfig?.isPerceptionAgent),
+    perceptionIibbRate: Number(tenant?.deliveryConfig?.perceptionIibbRate ?? 3.31),
+    perceptionIvaRate: Number(tenant?.deliveryConfig?.perceptionIvaRate ?? 0),
+    useCuitPerceptionRates: false,
+  });
+
+  useEffect(() => {
+    api.get<{
+      province?: string | null;
+      taxCondition?: string;
+      isPerceptionAgent?: boolean;
+      perceptionIibbRate?: number;
+      perceptionIvaRate?: number;
+      useCuitPerceptionRates?: boolean;
+    }>('/billing/fiscal-config')
+      .then(({ data }) => {
+        setFiscalMeta({
+          province: data.province ?? null,
+          taxCondition: data.taxCondition ?? 'MONOTRIBUTO',
+          isPerceptionAgent: Boolean(data.isPerceptionAgent),
+          perceptionIibbRate: Number(data.perceptionIibbRate ?? 3.31),
+          perceptionIvaRate: Number(data.perceptionIvaRate ?? 0),
+          useCuitPerceptionRates: Boolean(data.useCuitPerceptionRates),
+        });
+      })
+      .catch(() => {});
+  }, []);
 
   // Envío a contactos por WhatsApp / Email
   const [shareOpen, setShareOpen] = useState(false);
@@ -301,8 +340,20 @@ export default function IvaDigitalExportModal({ onClose }: Props) {
     }
   };
 
-  const provinceInfo = getProvinceInfo(preview?.province);
+  const activeProvince = preview?.province ?? fiscalMeta.province;
+  const provinceInfo = getProvinceInfo(activeProvince);
   const rentasBtnLabel = provinceInfo ? `Rentas (${provinceInfo.rentasLabel})` : 'Rentas (IIBB)';
+  const isRI = (preview?.taxCondition ?? fiscalMeta.taxCondition) === 'RESPONSABLE_INSCRIPTO';
+  const showRentasBtn =
+    bookType === 'ventas' &&
+    isRI &&
+    fiscalMeta.isPerceptionAgent &&
+    (fiscalMeta.perceptionIibbRate > 0 || fiscalMeta.useCuitPerceptionRates);
+  const showPercepcionIvaBtn =
+    bookType === 'ventas' &&
+    isRI &&
+    fiscalMeta.isPerceptionAgent &&
+    fiscalMeta.perceptionIvaRate > 0;
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm">
@@ -384,7 +435,7 @@ export default function IvaDigitalExportModal({ onClose }: Props) {
             </div>
           </div>
 
-          {/* 4 Botones de exportación .TXT oficiales */}
+          {/* Botones de exportación .TXT oficiales */}
           <div className="space-y-2">
             <p className="text-[11px] font-semibold text-ivory/65">Exportaciones oficiales (.txt)</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -392,52 +443,52 @@ export default function IvaDigitalExportModal({ onClose }: Props) {
                 type="button"
                 disabled={loading}
                 onClick={() => handleExportSingle('detalles')}
-                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-sky-500/12 hover:bg-sky-500/20 border border-sky-500/30 text-sky-300 text-xs font-semibold transition-colors disabled:opacity-50"
+                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/20 border border-sky-500/30 text-sky-300 text-xs font-bold transition-colors disabled:opacity-50"
               >
                 <span className="inline-flex items-center gap-1.5">
                   <FileText className="w-3.5 h-3.5 shrink-0" /> Exportar Detalles
                 </span>
-                <Download className="w-3.5 h-3.5 opacity-70 shrink-0" />
+                <Download className="w-3.5 h-3.5 opacity-75 shrink-0" />
               </button>
 
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => handleExportSingle('alicuotas')}
-                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-500/12 hover:bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 text-xs font-semibold transition-colors disabled:opacity-50"
+                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 text-xs font-bold transition-colors disabled:opacity-50"
               >
                 <span className="inline-flex items-center gap-1.5">
                   <FileText className="w-3.5 h-3.5 shrink-0" /> Exportar Alícuotas
                 </span>
-                <Download className="w-3.5 h-3.5 opacity-70 shrink-0" />
+                <Download className="w-3.5 h-3.5 opacity-75 shrink-0" />
               </button>
 
-              {bookType === 'ventas' && (
-                <>
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => handleExportSingle('rentas')}
-                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-semibold transition-colors disabled:opacity-50"
-                  >
-                    <span className="inline-flex items-center gap-1.5 truncate">
-                      <FileText className="w-3.5 h-3.5 shrink-0" /> {rentasBtnLabel}
-                    </span>
-                    <Download className="w-3.5 h-3.5 opacity-70 shrink-0" />
-                  </button>
+              {showRentasBtn && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleExportSingle('rentas')}
+                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-bold transition-colors disabled:opacity-50"
+                >
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <FileText className="w-3.5 h-3.5 shrink-0" /> {rentasBtnLabel}
+                  </span>
+                  <Download className="w-3.5 h-3.5 opacity-75 shrink-0" />
+                </button>
+              )}
 
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => handleExportSingle('percepcion_iva')}
-                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-violet-500/12 hover:bg-violet-500/20 border border-violet-500/30 text-violet-300 text-xs font-semibold transition-colors disabled:opacity-50"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 shrink-0" /> Percepción IVA
-                    </span>
-                    <Download className="w-3.5 h-3.5 opacity-70 shrink-0" />
-                  </button>
-                </>
+              {showPercepcionIvaBtn && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleExportSingle('percepcion_iva')}
+                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-violet-500/15 hover:bg-violet-500/20 border border-violet-500/30 text-violet-300 text-xs font-bold transition-colors disabled:opacity-50"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 shrink-0" /> Percepción IVA
+                  </span>
+                  <Download className="w-3.5 h-3.5 opacity-75 shrink-0" />
+                </button>
               )}
             </div>
           </div>
@@ -460,7 +511,6 @@ export default function IvaDigitalExportModal({ onClose }: Props) {
               onClick={handleNativeShare}
               className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors disabled:opacity-50"
             >
-              <Mail className="w-3.5 h-3.5" />
               <Share2 className="w-3.5 h-3.5" />
               Enviar por Email / App
             </button>

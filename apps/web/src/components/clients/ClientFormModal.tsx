@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { X, UserRound, Mail, Phone, FileText, MapPin, Trash2, Loader2, Check, Layers } from 'lucide-react';
+import { X, UserRound, Mail, Phone, FileText, MapPin, Trash2, Loader2, Check, Layers, Route as RouteIcon, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import CreateRouteModal, { type CreatedRouteSummary } from '@/components/routes/CreateRouteModal';
 
 export interface ClientFormTarget {
   id: string;
@@ -49,6 +51,12 @@ export default function ClientFormModal({
   onSaved,
   onRequestDelete,
 }: ClientFormModalProps) {
+  const { subscription, tenant, user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN';
+  const routesEnabled = Boolean(
+    subscription?.hasRoutes && !(tenant?.disabledModules ?? []).includes('hasRoutes'),
+  );
+
   const [name, setName] = useState(editing?.name ?? initialName);
   const [email, setEmail] = useState(editing?.email ?? '');
   const [phone, setPhone] = useState(editing?.phone ?? initialPhone);
@@ -56,6 +64,9 @@ export default function ClientFormModal({
   const [address, setAddress] = useState(editing?.address ?? '');
   const [defaultPriceListId, setDefaultPriceListId] = useState(editing?.defaultPriceListId ?? '');
   const [priceLists, setPriceLists] = useState<Array<{ id: string; name: string; adjustmentPct: string | number }>>([]);
+  const [routesList, setRoutesList] = useState<CreatedRouteSummary[]>([]);
+  const [selectedRouteId, setSelectedRouteId] = useState('');
+  const [createRouteOpen, setCreateRouteOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -65,6 +76,22 @@ export default function ClientFormModal({
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!routesEnabled) return;
+    api.get<CreatedRouteSummary[]>('/routes')
+      .then(({ data }) => {
+        const list = Array.isArray(data)
+          ? data.filter((r) => r.status !== 'COMPLETED' && r.status !== 'CANCELLED')
+          : [];
+        setRoutesList(list);
+        if (editing?.id) {
+          const existingRoute = list.find((r) => r.stops?.some((s) => s.clientId === editing.id));
+          if (existingRoute) setSelectedRouteId(existingRoute.id);
+        }
+      })
+      .catch(() => {});
+  }, [routesEnabled, editing?.id]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -84,6 +111,15 @@ export default function ClientFormModal({
 
     setSaving(true);
     try {
+      const chosenRoute = routesList.find((r) => r.id === selectedRouteId) ?? null;
+      const existingTags = (editing?.tags ?? '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0 && !t.startsWith('Ruta:'));
+      const nextTags = chosenRoute
+        ? [...existingTags, `Ruta: ${chosenRoute.name}`].join(', ')
+        : (existingTags.length > 0 ? existingTags.join(', ') : null);
+
       const payload = {
         name: cleanName,
         email: email.trim() || null,
@@ -91,11 +127,32 @@ export default function ClientFormModal({
         document: document.trim() || null,
         address: address.trim() || null,
         defaultPriceListId: defaultPriceListId || null,
+        ...(routesEnabled ? { tags: nextTags } : {}),
+      };
+
+      const attachToRouteIfNeeded = async (savedClientId: string) => {
+        if (!chosenRoute || !isAdmin) return;
+        const alreadyInRoute = chosenRoute.stops?.some((s) => s.clientId === savedClientId);
+        if (alreadyInRoute) return;
+        try {
+          await api.post(`/routes/${chosenRoute.id}/stops`, {
+            stops: [{
+              clientId: savedClientId,
+              label: cleanName,
+              address: address.trim() || 'Sin dirección cargada',
+              phone: phone.trim() || null,
+              stopType: 'VISIT',
+            }],
+          });
+        } catch {
+          // No bloquear el alta/edición del cliente si falla la parada
+        }
       };
 
       if (editing && mode === 'clients') {
         await api.put(`/clients/${editing.id}`, payload);
-        toast.success('Cliente actualizado');
+        await attachToRouteIfNeeded(editing.id);
+        toast.success(chosenRoute ? `Cliente actualizado y asignado a "${chosenRoute.name}"` : 'Cliente actualizado');
         onSaved({
           id: editing.id,
           ...payload,
@@ -105,6 +162,7 @@ export default function ClientFormModal({
 
       if (mode === 'pos') {
         const { data } = await api.post<SavedClientPayload>('/loyalty/clients/quick', payload);
+        await attachToRouteIfNeeded(data.id);
         toast.success(
           data.alreadyExisted
             ? `Cliente "${data.name}" encontrado y asignado al ticket`
@@ -115,7 +173,8 @@ export default function ClientFormModal({
       }
 
       const { data } = await api.post<SavedClientPayload>('/clients', payload);
-      toast.success('Cliente creado');
+      await attachToRouteIfNeeded(data.id);
+      toast.success(chosenRoute ? `Cliente creado y agregado a "${chosenRoute.name}"` : 'Cliente creado');
       onSaved(data);
     } catch (err: any) {
       toast.error(err?.response?.data?.error || 'Error al guardar el cliente');
@@ -232,6 +291,52 @@ export default function ClientFormModal({
             />
           </div>
 
+          {routesEnabled && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] font-semibold text-ivory/65 flex items-center gap-1.5">
+                  <RouteIcon className="w-3 h-3 text-gold/80" />
+                  Ruta / Zona asignada <span className="text-ivory/35 font-normal">(se suma como parada)</span>
+                </label>
+                {isAdmin && routesList.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCreateRouteOpen(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-gold hover:underline"
+                  >
+                    <Plus className="w-3 h-3" /> Nueva ruta
+                  </button>
+                )}
+              </div>
+              {routesList.length === 0 ? (
+                isAdmin ? (
+                  <button
+                    type="button"
+                    onClick={() => setCreateRouteOpen(true)}
+                    className="w-full py-2.5 px-3 rounded-xl bg-gold/10 hover:bg-gold/20 border border-dashed border-gold/40 text-gold text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> No hay rutas creadas · Crear primera ruta / zona
+                  </button>
+                ) : (
+                  <p className="text-[11px] text-ivory/45 py-1">Sin rutas creadas todavía.</p>
+                )
+              ) : (
+                <CustomSelect
+                  value={selectedRouteId}
+                  onChange={setSelectedRouteId}
+                  options={[
+                    { value: '', label: 'Sin ruta asignada' },
+                    ...routesList.map((r) => ({
+                      value: r.id,
+                      label: `${r.name}${r.isTemplate ? ' (Plantilla)' : ''}`,
+                    })),
+                  ]}
+                  buttonClassName="!py-2.5 !px-3 !text-sm !rounded-xl !border-gold/20 !bg-navy"
+                />
+              )}
+            </div>
+          )}
+
           {priceLists.length > 0 && (
             <div className="space-y-1">
               <label className="text-[11px] font-semibold text-ivory/65 flex items-center gap-1.5">
@@ -291,6 +396,17 @@ export default function ClientFormModal({
           </div>
         </form>
       </div>
+
+      {createRouteOpen && (
+        <CreateRouteModal
+          onClose={() => setCreateRouteOpen(false)}
+          onCreated={(created) => {
+            setRoutesList((prev) => [created, ...prev]);
+            setSelectedRouteId(created.id);
+            setCreateRouteOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
