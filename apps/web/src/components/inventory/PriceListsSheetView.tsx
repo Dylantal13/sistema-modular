@@ -107,6 +107,39 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
   // Menú contextual "Acciones" por columna/lista (portal para no recortarse con overflow-x-auto)
   const [listMenu, setListMenu] = useState<{ list: PriceListDTO; top: number; left: number } | null>(null);
 
+  // Preferencia persistida: ocultar columna Proveedor en la planilla
+  const [hideSupplier, setHideSupplier] = useState(false);
+
+  // Modal de impresión / PDF (elegir lista(s) + mostrar nombre de lista)
+  const [printModalOpen, setPrintModalOpen] = useState(false);
+  const [printScope, setPrintScope] = useState<string>('ALL');
+  const [printShowListName, setPrintShowListName] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('sm_pricelists_hide_supplier_v1') === '1') {
+        setHideSupplier(true);
+      }
+      if (localStorage.getItem('sm_pricelists_print_show_name_v1') === '1') {
+        setPrintShowListName(true);
+      }
+    } catch { /* noop */ }
+  }, []);
+
+  const toggleHideSupplier = (checked: boolean) => {
+    setHideSupplier(checked);
+    try {
+      localStorage.setItem('sm_pricelists_hide_supplier_v1', checked ? '1' : '0');
+    } catch { /* noop */ }
+  };
+
+  const togglePrintShowListName = (checked: boolean) => {
+    setPrintShowListName(checked);
+    try {
+      localStorage.setItem('sm_pricelists_print_show_name_v1', checked ? '1' : '0');
+    } catch { /* noop */ }
+  };
+
   const openListMenu = (list: PriceListDTO, e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (listMenu?.list.id === list.id) {
@@ -390,17 +423,32 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
     }
   };
 
-  // Imprimir / PDF adaptable (hoja completa con todas las listas o 1 lista específica)
-  const handlePrintPdf = (singleList?: PriceListDTO) => {
+  // Abrir modal de impresión / PDF (permite elegir qué lista imprimir y si mostrar su nombre)
+  const openPrintModal = (singleList?: PriceListDTO) => {
+    if (singleList) {
+      setPrintScope(singleList.id);
+    } else if (lists.length === 1) {
+      setPrintScope(lists[0].id);
+    } else {
+      setPrintScope('ALL');
+    }
+    setPrintModalOpen(true);
+  };
+
+  // Imprimir / PDF limpio (sin proveedor ni márgenes %; nombre de lista opcional)
+  const executePrintPdf = () => {
     const win = window.open('', '_blank', 'width=960,height=780');
     if (!win) {
       toast.error('Habilitá las ventanas emergentes para imprimir o guardar en PDF');
       return;
     }
-    const cols = singleList ? [singleList] : lists;
-    const isLandscape = !singleList && cols.length >= 3;
-    const title = singleList ? `Lista de Precios — ${singleList.name}` : 'Planilla Completa de Listas de Precios';
-
+    const chosenSingle = printScope !== 'ALL' ? lists.find((l) => l.id === printScope) : undefined;
+    const cols = chosenSingle ? [chosenSingle] : lists;
+    const isSingle = cols.length === 1;
+    const isLandscape = cols.length >= 4;
+    const title = isSingle && printShowListName && cols[0]
+      ? `Lista de Precios — ${cols[0].name}`
+      : 'Lista de Precios';
     const printedAt = new Date().toLocaleString('es-AR', {
       day: '2-digit',
       month: '2-digit',
@@ -412,33 +460,26 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
     const headerCols = [
       '<th>Producto</th>',
       '<th>Marca / Categoría</th>',
-      '<th>Proveedor</th>',
-      !singleList ? '<th style="text-align:right">Costo / Base</th>' : '',
-      ...cols.map((l) => {
-        const pct = Number(l.adjustmentPct || 0);
-        const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
-        return `<th style="text-align:right">${esc(l.name)}<br/><small style="font-weight:500;color:#64748b">${esc(pctTxt)}</small></th>`;
+      ...cols.map((l, idx) => {
+        const colTitle = printShowListName
+          ? esc(l.name)
+          : (cols.length === 1 ? 'Precio' : `Precio ${idx + 1}`);
+        return `<th style="text-align:right">${colTitle}</th>`;
       }),
     ].join('');
 
     const bodyRows = filteredProducts
       .map((p) => {
-        const isWeighablePiece = Boolean(p.sellByPieceVariableWeight);
         const uLabel = getUnitLabel(p);
-        const baseUnit = isWeighablePiece ? 'kg' : getCostUnitLabel(p);
-        const baseVal = isWeighablePiece ? Number(p.price ?? 0) : Number(p.costPrice ?? 0);
         const cells = cols
           .map((l) => {
             const info = computeCellPrice(p, l);
             return `<td style="text-align:right;font-weight:700;white-space:nowrap">${info.finalPrice > 0 ? `${fmtARS(info.finalPrice)} <small style="color:#64748b;font-weight:500">/${esc(uLabel)}</small>` : '<span style="color:#94a3b8">—</span>'}</td>`;
           })
           .join('');
-        const supName = p.defaultSupplierId ? (supplierNameById.get(p.defaultSupplierId) ?? '—') : '—';
         return `<tr>
           <td><strong>${esc(p.name)}</strong></td>
           <td style="color:#475569">${esc(p.category?.name || '—')}</td>
-          <td style="color:#475569">${esc(supName)}</td>
-          ${!singleList ? `<td style="text-align:right;white-space:nowrap;color:#475569">${baseVal > 0 ? `${fmtARS(baseVal)} /${esc(baseUnit)}` : '—'}</td>` : ''}
           ${cells}
         </tr>`;
       })
@@ -466,6 +507,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
       <script>window.onload=function(){setTimeout(function(){window.print();},200);};</script>
     </body></html>`);
     win.document.close();
+    setPrintModalOpen(false);
   };
 
   const handleShareWhatsapp = (list: PriceListDTO) => {
@@ -475,7 +517,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
       return `• ${p.name}${brand}: *${fmtARS(info.finalPrice)}* / ${info.unitLabel}`;
     });
     const text = [
-      `*${tenant?.name || 'Lista de Precios'}* — ${list.name}`,
+      `*${tenant?.name || 'Lista de Precios'}* — Lista de Precios`,
       `Vigencia: ${new Date().toLocaleDateString('es-AR')}`,
       '',
       ...lines,
@@ -654,7 +696,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                 )}
                 <button
                   type="button"
-                  onClick={() => { setActionsMenuOpen(false); handlePrintPdf(); }}
+                  onClick={() => { setActionsMenuOpen(false); openPrintModal(); }}
                   className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
                 >
                   <Printer className="w-3.5 h-3.5 text-gold shrink-0" /> Imprimir / PDF
@@ -671,32 +713,43 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
           </div>
         </div>
 
-        {(categories.length > 0 || suppliers.length > 0) && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {categories.length > 0 && (
-              <CustomSelect
-                value={catFilter}
-                onChange={setCatFilter}
-                options={[
-                  { value: '', label: 'Todas las marcas / categorías' },
-                  ...categories.map(([id, name]) => ({ value: id, label: name })),
-                ]}
-                buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
-              />
-            )}
-            {suppliers.length > 0 && (
-              <CustomSelect
-                value={supplierFilter}
-                onChange={setSupplierFilter}
-                options={[
-                  { value: '', label: 'Todos los proveedores' },
-                  ...suppliers.map((s) => ({ value: s.id, label: s.name })),
-                ]}
-                buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
-              />
-            )}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {(categories.length > 0 || suppliers.length > 0) && (
+            <div className="flex-1 min-w-[240px] grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {categories.length > 0 && (
+                <CustomSelect
+                  value={catFilter}
+                  onChange={setCatFilter}
+                  options={[
+                    { value: '', label: 'Todas las marcas / categorías' },
+                    ...categories.map(([id, name]) => ({ value: id, label: name })),
+                  ]}
+                  buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                />
+              )}
+              {suppliers.length > 0 && (
+                <CustomSelect
+                  value={supplierFilter}
+                  onChange={setSupplierFilter}
+                  options={[
+                    { value: '', label: 'Todos los proveedores' },
+                    ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+                  ]}
+                  buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                />
+              )}
+            </div>
+          )}
+          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-navy-light border border-ivory/15 text-xs font-medium text-ivory/75 cursor-pointer select-none shrink-0">
+            <input
+              type="checkbox"
+              checked={hideSupplier}
+              onChange={(e) => toggleHideSupplier(e.target.checked)}
+              className="accent-gold rounded"
+            />
+            Ocultar proveedor
+          </label>
+        </div>
 
         {/* Formulario rápido para agregar nueva columna de lista */}
         {creating && (
@@ -757,8 +810,8 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
         )}
       </div>
 
-      {/* Planilla estilo Excel: Producto | Marca | Costo / u. | [Columnas de Listas de Precios] */}
-      <div className="rounded-2xl bg-navy-light border border-ivory/10 overflow-hidden">
+      {/* Planilla estilo Excel: adaptada al contenido y siempre centrada */}
+      <div className="w-full md:w-fit md:max-w-full md:mx-auto rounded-2xl bg-navy-light border border-ivory/10 overflow-hidden">
         {filteredProducts.length === 0 ? (
           <div className="py-14 px-4 text-center space-y-2">
             <Layers className="w-8 h-8 text-gold/40 mx-auto" />
@@ -831,7 +884,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-ivory leading-snug">{p.name}</p>
                       <p className="text-[11px] text-ivory/55 truncate">
-                        {[p.category?.name, supName].filter(Boolean).join(' · ') || 'Sin categoría'}
+                        {[p.category?.name, !hideSupplier ? supName : null].filter(Boolean).join(' · ') || 'Sin categoría'}
                       </p>
                       {isWeighablePiece && (
                         <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-gold/10 border border-gold/25 text-[9px] text-gold font-bold">
@@ -962,15 +1015,17 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
             })}
           </div>
 
-          {/* Vista Desktop/Tablet (md+): planilla tipo Excel con scroll horizontal */}
+          {/* Vista Desktop/Tablet (md+): planilla tipo Excel adaptada al contenido y centrada */}
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-xs border-collapse">
+            <table className="w-auto text-xs border-collapse">
               <thead>
                 <tr className="border-b border-ivory/15 bg-navy/60 text-ivory/60 uppercase text-[10px] tracking-wider">
-                  <th className="text-left px-3.5 py-2.5 font-bold sticky left-0 bg-navy-light z-10 min-w-[140px] max-w-[180px]">Producto</th>
-                  <th className="text-left px-3 py-2.5 font-bold min-w-[115px]">Marca / Categoría</th>
-                  <th className="text-left px-3 py-2.5 font-bold min-w-[115px]">Proveedor</th>
-                  <th className="text-right px-3 py-2.5 font-bold min-w-[135px]">Costo / Base</th>
+                  <th className="text-left px-3.5 py-2.5 font-bold sticky left-0 bg-navy-light z-10 min-w-[150px] max-w-[220px]">Producto</th>
+                  <th className="text-left px-3.5 py-2.5 font-bold whitespace-nowrap">Marca / Categoría</th>
+                  {!hideSupplier && (
+                    <th className="text-left px-3.5 py-2.5 font-bold whitespace-nowrap">Proveedor</th>
+                  )}
+                  <th className="text-right px-3.5 py-2.5 font-bold whitespace-nowrap">Costo / Base</th>
                   {lists.map((l) => {
                     const pct = Number(l.adjustmentPct || 0);
                     const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
@@ -1027,13 +1082,15 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                           <span className="text-[9px] text-gold font-bold">Pieza · precio /kg</span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 text-ivory/65">
+                      <td className="px-3.5 py-2.5 text-ivory/65 whitespace-nowrap">
                         {p.category?.name || <span className="text-ivory/35">—</span>}
                       </td>
-                      <td className="px-3 py-2.5 text-ivory/65">
-                        {(p.defaultSupplierId && supplierNameById.get(p.defaultSupplierId)) || <span className="text-ivory/35">—</span>}
-                      </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">
+                      {!hideSupplier && (
+                        <td className="px-3.5 py-2.5 text-ivory/65 whitespace-nowrap">
+                          {(p.defaultSupplierId && supplierNameById.get(p.defaultSupplierId)) || <span className="text-ivory/35">—</span>}
+                        </td>
+                      )}
+                      <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
                         {isEditingCost ? (
                           <div className="inline-flex items-center gap-1">
                             <input
@@ -1177,7 +1234,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
               onClick={() => {
                 const target = listMenu.list;
                 setListMenu(null);
-                handlePrintPdf(target);
+                openPrintModal(target);
               }}
               className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-ivory hover:bg-white/10 transition-colors"
             >
@@ -1228,6 +1285,77 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
           </div>
         </>,
         document.getElementById('tenant-dashboard-root') ?? document.body,
+      )}
+
+      {/* Modal de configuración de Impresión / PDF */}
+      {printModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={() => setPrintModalOpen(false)} />
+          <div className="relative w-full max-w-md bg-navy border border-ivory/15 rounded-2xl shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Printer className="w-4 h-4 text-gold" />
+                <h3 className="text-base font-bold text-ivory">Imprimir / Guardar PDF</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPrintModalOpen(false)}
+                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/5 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {lists.length > 1 && (
+                <div>
+                  <label className="block text-xs font-semibold text-ivory/75 mb-1">Qué lista imprimir</label>
+                  <CustomSelect
+                    value={printScope}
+                    onChange={setPrintScope}
+                    options={[
+                      { value: 'ALL', label: `Todas las listas juntas (${lists.length})` },
+                      ...lists.map((l) => ({ value: l.id, label: l.name })),
+                    ]}
+                    buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                  />
+                </div>
+              )}
+
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-white/5 border border-ivory/15 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={printShowListName}
+                  onChange={(e) => togglePrintShowListName(e.target.checked)}
+                  className="accent-gold rounded"
+                />
+                <span className="text-xs font-semibold text-ivory">Mostrar nombre de la lista</span>
+              </label>
+
+              <p className="text-[11px] text-ivory/50 leading-relaxed">
+                El PDF no incluye proveedor ni porcentajes de margen, y muestra fecha y hora de impresión.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-ivory/10">
+              <button
+                type="button"
+                onClick={() => setPrintModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={executePrintPdf}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Imprimir / PDF
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Modal de edición de lista de precios (nombre, margen y base) */}

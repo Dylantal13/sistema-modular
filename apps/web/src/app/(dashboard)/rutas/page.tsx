@@ -1398,7 +1398,7 @@ export default function RutasPage() {
                       <p className="text-xs text-ivory/45 truncate mt-0.5">
                         {routeRow.scheduledDate ? new Date(routeRow.scheduledDate).toLocaleDateString('es-AR') : 'Sin fecha'}
                         {routeRow.assignedName ? ` · ${routeRow.assignedName}` : ''}
-                        {routeRow.priceListName ? ` · Lista: ${routeRow.priceListName}` : ''}
+                        {isAdmin && routeRow.priceListName ? ` · Lista: ${routeRow.priceListName}` : ''}
                       </p>
                     </div>
                   </div>

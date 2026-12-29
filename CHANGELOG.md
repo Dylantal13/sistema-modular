@@ -45,6 +45,17 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(price-lists-centered-print-modal-and-hide-internal-meta)` (17:45) — Planilla centrada con toggle de proveedor, modal de impresión configurable y ocultamiento de listas en Tienda Online y Empleados
+- **Planilla de Listas de Precios (`PriceListsSheetView.tsx`):**
+  - La planilla desktop ahora se adapta al ancho del contenido (`md:w-fit md:max-w-full md:mx-auto`) y queda siempre centrada.
+  - Agregado checkbox persistido **`Ocultar proveedor`** (guardado en `localStorage`) para ocultar la columna de proveedor en la planilla y en tarjetas mobile.
+  - Nuevo modal **Imprimir / Guardar PDF** para elegir si imprimir **todas las listas juntas** o **una lista específica**, más checkbox persistido **`Mostrar nombre de la lista`**. La impresión nunca incluye proveedor ni porcentajes de margen, y el envío por WhatsApp tampoco expone el nombre interno de la lista.
+- **Tienda Online (`PublicPriceBlock.tsx`):**
+  - Eliminado el badge y las filas con nombres de listas de precios: en la web pública se muestran únicamente los precios finales.
+- **Rutas (`rutas/page.tsx`):**
+  - Ocultada la referencia `· Lista: ...` para empleados (`isAdmin`), manteniendo Hojas de Carga sin precios y Hojas de Ruta solo con totales por producto y por cliente.
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`, `apps/web/src/components/public/PublicPriceBlock.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`.
+
 ### `fix(price-lists-print-no-browser-header)` (17:25) — Eliminado encabezado duplicado del navegador al imprimir Listas de Precios
 - **Impresión / PDF (`PriceListsSheetView.tsx`, `ExportPriceListsModal.tsx`):**
   - Configurado `@page { margin: 0 }` con `body { padding: 12mm }` en `@media print` para suprimir el encabezado/pie nativo de Chrome (`12/29/26, 5:21 PM`, título duplicado y `about:blank`), dejando únicamente el encabezado propio con `Impreso: DD/MM/AAAA HH:MM` en formato 24h (`hour12: false`).
