@@ -1527,28 +1527,28 @@ tr:nth-child(even) td{background:#fafafa}
 
       {/* Pestañas principales de Inventario: Productos | Listas de Precios */}
       {isAdmin && !isGastroSuppliesOnly && (
-        <div className="border-b border-ivory/10 flex items-center gap-1">
+        <div className="border-b border-ivory/10 grid grid-cols-2 sm:flex sm:items-center gap-1">
           <button
             type="button"
             onClick={() => setInventorySection('products')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors ${
+            className={`inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors ${
               inventorySection === 'products'
                 ? 'border-gold text-gold bg-gold/[0.08]'
                 : 'border-transparent text-ivory/55 hover:text-ivory'
             }`}
           >
-            <Package className="w-4 h-4" /> Productos
+            <Package className="w-4 h-4 shrink-0" /> Productos
           </button>
           <button
             type="button"
             onClick={() => setInventorySection('price-lists')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors ${
+            className={`inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors ${
               inventorySection === 'price-lists'
                 ? 'border-gold text-gold bg-gold/[0.08]'
                 : 'border-transparent text-ivory/55 hover:text-ivory'
             }`}
           >
-            <Layers className="w-4 h-4" /> Listas de Precios
+            <Layers className="w-4 h-4 shrink-0" /> Listas de Precios
           </button>
         </div>
       )}
@@ -1569,7 +1569,7 @@ tr:nth-child(even) td{background:#fafafa}
             />
           </div>
           {!isGastroSuppliesOnly && (
-            <div data-tour="inventory-tabs" className="inline-flex rounded-xl bg-navy-light border border-ivory/15 p-0.5 shrink-0">
+            <div data-tour="inventory-tabs" className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex rounded-xl bg-navy-light border border-ivory/15 p-0.5 shrink-0">
               {[
                 { key: 'ALL' as const,      label: 'Todos' },
                 { key: 'SALE' as const,     label: 'Venta' },
@@ -1579,7 +1579,7 @@ tr:nth-child(even) td{background:#fafafa}
                   key={key}
                   type="button"
                   onClick={() => handleSupplyTab(key)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold text-center transition-colors ${
                     supplyTab === key
                       ? key === 'INTERNAL'
                         ? 'bg-amber-500/20 text-amber-300'

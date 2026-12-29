@@ -107,8 +107,13 @@ export function PwaProvider({ children }: { children: ReactNode }) {
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
     window.addEventListener('appinstalled', onAppInstalled);
 
-    // Si quedó un Service Worker anterior esperando, promoverlo en silencio sin mostrar carteles ni forzar recargas
+    // Si quedó un Service Worker anterior esperando, promoverlo en silencio.
+    // Cuando una nueva versión toma control (controllerchange), refrescamos cookies (/auth/me)
+    // y recargamos los chunks nuevos sin cerrar la sesión del usuario.
+    let onControllerChange: (() => void) | null = null;
     if ('serviceWorker' in navigator) {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+
       navigator.serviceWorker
         .getRegistration()
         .then((reg) => {
@@ -119,6 +124,24 @@ export function PwaProvider({ children }: { children: ReactNode }) {
         .catch(() => {
           /* ignore */
         });
+
+      onControllerChange = () => {
+        if (!hadController) return; // Primera instalación del SW: no recargar
+        try {
+          const lastReload = Number(sessionStorage.getItem('sm_sw_reloaded_at') || '0');
+          if (Date.now() - lastReload < 15_000) return;
+          sessionStorage.setItem('sm_sw_reloaded_at', String(Date.now()));
+        } catch { /* ignore */ }
+
+        // Revalidar /auth/me para refrescar las cookies HttpOnly + sm_logged_in antes de recargar
+        fetch('/backend-api/auth/me', { credentials: 'include', cache: 'no-store' })
+          .catch(() => {})
+          .finally(() => {
+            window.location.reload();
+          });
+      };
+
+      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
     }
 
     return () => {
@@ -127,6 +150,9 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       }
       window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
       window.removeEventListener('appinstalled', onAppInstalled);
+      if (onControllerChange && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      }
     };
   }, []);
 

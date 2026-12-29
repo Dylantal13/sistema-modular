@@ -45,6 +45,15 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `fix(pwa-session-resilience-light-mode-contrast-inventory-tabs)` (01:38) — Resiliencia de sesión/cookies PWA tras deploys, motor completo de contraste en Modo Claro y pestañas centradas en Inventario
+- **Recarga silenciosa de cookies y sesión PWA sin deslogueo (`auth.routes.ts`, `AuthContext.tsx`, `PwaContext.tsx`, `DashboardShell.tsx`, `api.ts`):**
+  - `GET /api/auth/me` ahora re-emite la cookie `HttpOnly` `sm_session` en cada revalidación válida para renovar expiración y atributos tras deploys.
+  - `AuthContext` persiste el snapshot de sesión también en `localStorage`, intenta siempre `/auth/me` en rutas protegidas aunque falte `sm_logged_in`, solo cierra sesión ante `401`/`403` confirmados (nunca ante `502/503/504` o cortes transitorios de Dokploy, reintentando con backoff `1.5s → 3.5s → 7s`) y revalida en silencio al volver a la WebApp (`visibilitychange` / `online`).
+  - `PwaContext` escucha `controllerchange` del Service Worker para refrescar `/backend-api/auth/me` y recargar los chunks nuevos sin desloguear; `DashboardShell` y `api.ts` usan `window.location.replace('/login?logged_out=1')` cuando la sesión realmente expiró, eliminando el cuelgue en *"Redirigiendo al inicio de sesión..."*.
+- **Motor de contraste en Modo Claro (`globals.css`):** ampliadas las reglas de `html.light` a todas las variantes `-100` y cualquier modificador de opacidad (`/60`–`/95`) de toda la paleta (`sky`, `cyan`, `blue`, `indigo`, `emerald`, `green`, `amber`, `yellow`, `orange`, `rose`, `pink`, `red`, `purple`, `violet`, `teal` y `slate/gray/zinc`), resolviendo el texto invisible en el banner de Rutas y avisos de todo el sistema.
+- **Pestañas centradas en Inventario mobile (`inventory/page.tsx`):** `Productos` / `Listas de Precios` en grilla centrada `grid-cols-2` y selector `Todos | Venta | Insumos` en `grid-cols-3` de ancho completo en mobile.
+- **Archivos:** `apps/api/src/routes/auth.routes.ts`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/globals.css`, `apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/context/PwaContext.tsx`, `apps/web/src/lib/api.ts`, `CHANGELOG.md`.
+
 ### `fix(pos-mobile-filters-stack)` (01:20) — Separar categorías y selector de proveedor en POS mobile
 - **Filtros de POS en mobile (`pos/page.tsx`):** apilados en 2 filas limpias en pantallas chicas (`flex-col sm:flex-row`) para que la tira de categorías ocupe el 100% del ancho sin superponerse con la flecha `>` ni aplastarse contra el selector *Todos los proveedores*.
 - **Archivos:** `apps/web/src/app/(dashboard)/pos/page.tsx`, `CHANGELOG.md`.

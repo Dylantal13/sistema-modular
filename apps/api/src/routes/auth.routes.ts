@@ -355,6 +355,13 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       }
     }
 
+    // Refrescar la cookie HttpOnly sm_session en cada /auth/me válido (renueva expiración y atributos tras updates)
+    const rawCookieHeader = req.headers.cookie ?? '';
+    const sessionMatch = rawCookieHeader.match(/(?:^|;\s*)sm_session=([^;]+)/);
+    if (sessionMatch?.[1]) {
+      setSessionCookie(res, decodeURIComponent(sessionMatch[1]), true);
+    }
+
     const { franchise: tenantFranchise, ...tenantBase } = tenant;
     res.json({
       user,

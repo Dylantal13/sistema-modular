@@ -198,9 +198,12 @@ export default function DashboardShell({ children }: DashboardShellProps) {
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      router.replace('/login');
+      // Navegación dura con ?logged_out=1 para:
+      // 1) Evitar que la PWA quede colgada en "Redirigiendo al inicio de sesión..." tras un deploy con chunks viejos
+      // 2) Asegurar que middleware.ts borre cualquier cookie HttpOnly sm_session vencida sin rebotar a /dashboard
+      window.location.replace('/login?logged_out=1');
     }
-  }, [isAuthenticated, isLoading, router]);
+  }, [isAuthenticated, isLoading]);
 
   const employeeAllowedSet = new Set(tenant?.employeeAllowedModules ?? DEFAULT_EMPLOYEE_MODULES);
   const guardKey = ROUTE_MODULE_GUARD[pathname];

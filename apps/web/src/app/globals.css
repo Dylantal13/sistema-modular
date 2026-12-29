@@ -460,13 +460,23 @@ html.theme-transitioning *::after {
   }
 
   /* Complete Semantic Status Palette in Light Mode (deep 700/800 inks + vivid tints + crisp borders) */
+  html.light .text-emerald-100,
+  html.light [class*="text-emerald-100/"],
   html.light .text-emerald-200,
+  html.light [class*="text-emerald-200/"],
   html.light .text-emerald-300,
+  html.light [class*="text-emerald-300/"],
   html.light .text-emerald-400,
+  html.light [class*="text-emerald-400/"],
   html.light .text-emerald-500,
+  html.light .text-green-100,
+  html.light [class*="text-green-100/"],
   html.light .text-green-200,
+  html.light [class*="text-green-200/"],
   html.light .text-green-300,
+  html.light [class*="text-green-300/"],
   html.light .text-green-400,
+  html.light [class*="text-green-400/"],
   html.light .text-green-500 {
     color: #065f46 !important; /* Emerald 800 */
   }
@@ -486,13 +496,23 @@ html.theme-transitioning *::after {
     border-color: rgb(5 150 105 / 0.48) !important;
   }
 
+  html.light .text-rose-100,
+  html.light [class*="text-rose-100/"],
   html.light .text-rose-200,
+  html.light [class*="text-rose-200/"],
   html.light .text-rose-300,
+  html.light [class*="text-rose-300/"],
   html.light .text-rose-400,
+  html.light [class*="text-rose-400/"],
   html.light .text-rose-500,
+  html.light .text-pink-100,
+  html.light [class*="text-pink-100/"],
   html.light .text-pink-200,
+  html.light [class*="text-pink-200/"],
   html.light .text-pink-300,
+  html.light [class*="text-pink-300/"],
   html.light .text-pink-400,
+  html.light [class*="text-pink-400/"],
   html.light .text-pink-500 {
     color: #9f1239 !important; /* Rose 800 */
   }
@@ -509,9 +529,14 @@ html.theme-transitioning *::after {
     border-color: rgb(225 29 72 / 0.48) !important;
   }
 
+  html.light .text-red-100,
+  html.light [class*="text-red-100/"],
   html.light .text-red-200,
+  html.light [class*="text-red-200/"],
   html.light .text-red-300,
+  html.light [class*="text-red-300/"],
   html.light .text-red-400,
+  html.light [class*="text-red-400/"],
   html.light .text-red-500 {
     color: #991b1b !important; /* Red 800 */
   }
@@ -525,13 +550,23 @@ html.theme-transitioning *::after {
     border-color: rgb(220 38 38 / 0.48) !important;
   }
 
+  html.light .text-amber-100,
+  html.light [class*="text-amber-100/"],
   html.light .text-amber-200,
+  html.light [class*="text-amber-200/"],
   html.light .text-amber-300,
+  html.light [class*="text-amber-300/"],
   html.light .text-amber-400,
+  html.light [class*="text-amber-400/"],
   html.light .text-amber-500,
+  html.light .text-yellow-100,
+  html.light [class*="text-yellow-100/"],
   html.light .text-yellow-200,
+  html.light [class*="text-yellow-200/"],
   html.light .text-yellow-300,
+  html.light [class*="text-yellow-300/"],
   html.light .text-yellow-400,
+  html.light [class*="text-yellow-400/"],
   html.light .text-yellow-500 {
     color: #92400e !important; /* Amber 800 */
   }
@@ -549,9 +584,14 @@ html.theme-transitioning *::after {
     border-color: rgb(217 119 6 / 0.52) !important;
   }
 
+  html.light .text-orange-100,
+  html.light [class*="text-orange-100/"],
   html.light .text-orange-200,
+  html.light [class*="text-orange-200/"],
   html.light .text-orange-300,
+  html.light [class*="text-orange-300/"],
   html.light .text-orange-400,
+  html.light [class*="text-orange-400/"],
   html.light .text-orange-500 {
     color: #9a3412 !important; /* Orange 800 */
   }
@@ -560,13 +600,23 @@ html.theme-transitioning *::after {
     background-color: rgb(249 115 22 / 0.16) !important;
   }
 
+  html.light .text-sky-100,
+  html.light [class*="text-sky-100/"],
   html.light .text-sky-200,
+  html.light [class*="text-sky-200/"],
   html.light .text-sky-300,
+  html.light [class*="text-sky-300/"],
   html.light .text-sky-400,
+  html.light [class*="text-sky-400/"],
   html.light .text-sky-500,
+  html.light .text-cyan-100,
+  html.light [class*="text-cyan-100/"],
   html.light .text-cyan-200,
+  html.light [class*="text-cyan-200/"],
   html.light .text-cyan-300,
+  html.light [class*="text-cyan-300/"],
   html.light .text-cyan-400,
+  html.light [class*="text-cyan-400/"],
   html.light .text-cyan-500 {
     color: #075985 !important; /* Sky 800 */
   }
@@ -582,13 +632,23 @@ html.theme-transitioning *::after {
     border-color: rgb(2 132 199 / 0.48) !important;
   }
 
+  html.light .text-blue-100,
+  html.light [class*="text-blue-100/"],
   html.light .text-blue-200,
+  html.light [class*="text-blue-200/"],
   html.light .text-blue-300,
+  html.light [class*="text-blue-300/"],
   html.light .text-blue-400,
+  html.light [class*="text-blue-400/"],
   html.light .text-blue-500,
+  html.light .text-indigo-100,
+  html.light [class*="text-indigo-100/"],
   html.light .text-indigo-200,
+  html.light [class*="text-indigo-200/"],
   html.light .text-indigo-300,
+  html.light [class*="text-indigo-300/"],
   html.light .text-indigo-400,
+  html.light [class*="text-indigo-400/"],
   html.light .text-indigo-500 {
     color: #1e40af !important; /* Blue 800 */
   }
@@ -599,13 +659,23 @@ html.theme-transitioning *::after {
     background-color: rgb(79 70 229 / 0.13) !important;
   }
 
+  html.light .text-purple-100,
+  html.light [class*="text-purple-100/"],
   html.light .text-purple-200,
+  html.light [class*="text-purple-200/"],
   html.light .text-purple-300,
+  html.light [class*="text-purple-300/"],
   html.light .text-purple-400,
+  html.light [class*="text-purple-400/"],
   html.light .text-purple-500,
+  html.light .text-violet-100,
+  html.light [class*="text-violet-100/"],
   html.light .text-violet-200,
+  html.light [class*="text-violet-200/"],
   html.light .text-violet-300,
+  html.light [class*="text-violet-300/"],
   html.light .text-violet-400,
+  html.light [class*="text-violet-400/"],
   html.light .text-violet-500 {
     color: #5b21b6 !important; /* Violet 800 */
   }
@@ -620,11 +690,24 @@ html.theme-transitioning *::after {
     border-color: rgb(124 58 237 / 0.48) !important;
   }
 
+  html.light .text-teal-100,
+  html.light [class*="text-teal-100/"],
   html.light .text-teal-200,
+  html.light [class*="text-teal-200/"],
   html.light .text-teal-300,
+  html.light [class*="text-teal-300/"],
   html.light .text-teal-400,
+  html.light [class*="text-teal-400/"],
   html.light .text-teal-500 {
     color: #115e59 !important; /* Teal 800 */
+  }
+  html.light .text-slate-200,
+  html.light .text-slate-300,
+  html.light .text-gray-200,
+  html.light .text-gray-300,
+  html.light .text-zinc-200,
+  html.light .text-zinc-300 {
+    color: #334155 !important; /* Slate 700 */
   }
   html.light .bg-teal-500\/10,
   html.light .bg-teal-500\/15 {

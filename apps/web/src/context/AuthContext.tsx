@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import axios from 'axios';
 import api, { invalidateApiCache } from '@/lib/api';
 
 // ── Types ───────────────────────────────────────────────────────────────────
@@ -226,10 +227,41 @@ function hasSessionIndicator(): boolean {
   return Boolean(localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token'));
 }
 
+const PUBLIC_NON_AUTH_PREFIXES = [
+  '/login',
+  '/signup',
+  '/forgot-password',
+  '/reset-password',
+  '/pos-por-rubro',
+  '/pricing',
+  '/contacto',
+  '/sobre-nosotros',
+  '/terminos',
+  '/privacidad',
+  '/carta/',
+  '/tienda/',
+  '/reservas/',
+  '/pedido-rapido/',
+  '/proveedor/',
+  '/visor-cliente',
+  '/platform',
+  '/offline',
+  '/401',
+  '/403',
+];
+
+function isPublicPath(pathname: string): boolean {
+  if (pathname === '/') return true;
+  if (pathname.startsWith('/pos/') && pathname.length > 5) return true;
+  return PUBLIC_NON_AUTH_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));
+}
+
 function readSessionSnapshot(): SessionSnapshot | null {
-  if (typeof window === 'undefined' || !hasSessionIndicator()) return null;
+  if (typeof window === 'undefined') return null;
   try {
-    const raw = sessionStorage.getItem(SESSION_SNAPSHOT_KEY);
+    const raw =
+      sessionStorage.getItem(SESSION_SNAPSHOT_KEY) ||
+      localStorage.getItem(SESSION_SNAPSHOT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SessionSnapshot;
     if (!parsed || Date.now() - parsed.savedAt > SESSION_SNAPSHOT_MAX_AGE_MS) return null;
@@ -251,13 +283,18 @@ function writeSessionSnapshot(
       subscription: data.subscription,
       savedAt: Date.now(),
     };
-    sessionStorage.setItem(SESSION_SNAPSHOT_KEY, JSON.stringify(snap));
+    const serialized = JSON.stringify(snap);
+    sessionStorage.setItem(SESSION_SNAPSHOT_KEY, serialized);
+    localStorage.setItem(SESSION_SNAPSHOT_KEY, serialized);
   } catch { /* ignore quota errors */ }
 }
 
 function clearSessionSnapshot(): void {
   if (typeof window === 'undefined') return;
-  try { sessionStorage.removeItem(SESSION_SNAPSHOT_KEY); } catch {}
+  try {
+    sessionStorage.removeItem(SESSION_SNAPSHOT_KEY);
+    localStorage.removeItem(SESSION_SNAPSHOT_KEY);
+  } catch {}
 }
 
 /** Setea cookie booleana no sensible para redirects del middleware (el JWT vive solo en la cookie HttpOnly `sm_session`) */
@@ -296,8 +333,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: false,
   });
 
-  /** Restaura sesión desde /api/auth/me usando la cookie HttpOnly `sm_session` */
-  const restoreSession = useCallback(async () => {
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastRevalidateRef = useRef<number>(0);
+
+  /** Restaura sesión desde /api/auth/me usando la cookie HttpOnly `sm_session` (resiliente a deploys/502) */
+  const restoreSession = useCallback(async (retryAttempt = 0): Promise<void> => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     try {
       const { data } = await api.get<{
         user: AuthUser;
@@ -305,6 +349,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         subscription: AuthSubscription;
         actingFromHq?: { hqTenantId: string; hqName: string } | null;
       }>('/auth/me');
+      lastRevalidateRef.current = Date.now();
       setLoggedInIndicator(true);
       writeSessionSnapshot(data);
       setState({
@@ -315,9 +360,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading: false,
         isAuthenticated: true,
       });
-    } catch {
-      clearClientAuthState();
-      setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isLoading: false, isAuthenticated: false });
+    } catch (err: unknown) {
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+      const isAuthRejected = status === 401 || status === 403;
+
+      if (isAuthRejected) {
+        // Sesión confirmadamente vencida/revocada → limpiar estado cliente
+        clearClientAuthState();
+        setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isLoading: false, isAuthenticated: false });
+        return;
+      }
+
+      // Error transitorio (502/503/504 durante deploy en Dokploy, timeout o sin red):
+      // NUNCA borrar cookies ni desloguear; reintentar con backoff suave.
+      const hasSnap = Boolean(readSessionSnapshot());
+      if (retryAttempt < 3) {
+        const delayMs = [1500, 3500, 7000][retryAttempt] ?? 7000;
+        retryTimerRef.current = setTimeout(() => {
+          void restoreSession(retryAttempt + 1);
+        }, delayMs);
+        if (hasSnap) return; // Mantener la app usable con el snapshot mientras reconecta
+        return; // Mantener isLoading: true hasta reintentar
+      }
+
+      // Tras 3 reintentos sin conexión: si hay snapshot válido, mantener sesión offline usable
+      if (hasSnap) return;
+      setState((s) => ({ ...s, isLoading: false }));
     }
   }, []);
 
@@ -335,9 +403,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    if (hasSessionIndicator()) {
-      // Hidratación optimista: si existe snapshot válido, pintar la app al instante
-      // y revalidar /auth/me en segundo plano vía cookie HttpOnly
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+    const shouldCheckAuth = hasSessionIndicator() || !isPublicPath(pathname);
+
+    if (shouldCheckAuth) {
+      // Hidratación optimista: si existe snapshot válido (sessionStorage o localStorage),
+      // pintar la app al instante y revalidar /auth/me en segundo plano vía cookie HttpOnly.
+      // Siempre intentamos /auth/me en rutas protegidas aunque falte `sm_logged_in`,
+      // porque `sm_session` es HttpOnly y al responder 200 resincroniza las cookies sin desloguear.
       const snap = readSessionSnapshot();
       if (snap) {
         setState({
@@ -349,11 +422,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           isAuthenticated: true,
         });
       }
-      restoreSession();
+      void restoreSession(0);
     } else {
-      clearSessionSnapshot();
       setState((s) => ({ ...s, isLoading: false }));
     }
+
+    return () => {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+  }, [restoreSession]);
+
+  // Al volver a la WebApp (visibilitychange) o recuperar conexión (online), revalidar cookies en silencio
+  useEffect(() => {
+    const maybeRevalidate = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (typeof window === 'undefined' || isPublicPath(window.location.pathname)) return;
+      if (Date.now() - lastRevalidateRef.current < 30_000) return;
+      void restoreSession(0);
+    };
+    window.addEventListener('online', maybeRevalidate);
+    document.addEventListener('visibilitychange', maybeRevalidate);
+    return () => {
+      window.removeEventListener('online', maybeRevalidate);
+      document.removeEventListener('visibilitychange', maybeRevalidate);
+    };
   }, [restoreSession]);
 
   useEffect(() => {
