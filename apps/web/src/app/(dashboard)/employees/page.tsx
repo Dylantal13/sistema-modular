@@ -533,7 +533,86 @@ export default function EmployeesPage() {
                 </button>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+                {/* Vista tarjetas para mobile (< sm) sin scroll horizontal */}
+                <div className="sm:hidden divide-y divide-ivory/10">
+                  {staffList.map((emp) => {
+                    const p = emp.employeeProfile;
+                    const contract = p?.contractType ?? 'FULL_TIME';
+                    const salaryText =
+                      !p || (Number(p.baseSalary) === 0 && Number(p.hourlyRate) === 0)
+                        ? 'Sin definir'
+                        : p.payType === 'HOURLY'
+                          ? `${fmtARS(p.hourlyRate)} / h`
+                          : p.payType === 'MIXED'
+                            ? `${fmtARS(p.baseSalary)} + ${fmtARS(p.hourlyRate)}/h`
+                            : `${fmtARS(p.baseSalary)} / mes`;
+
+                    return (
+                      <div key={emp.id} className="p-4 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-full bg-white/5 border border-ivory/10 flex items-center justify-center text-xs font-bold text-ivory/80 shrink-0">
+                              {emp.name.charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm text-ivory truncate">{emp.name}</p>
+                              <p className="text-xs text-ivory/45 truncate">{emp.email}</p>
+                            </div>
+                          </div>
+                          <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            emp.isActive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'
+                          }`}>
+                            {emp.isActive ? 'Activo' : 'Inactivo'}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                              emp.role === 'ADMIN'
+                                ? 'bg-violet-500/15 text-violet-300 border-violet-500/30'
+                                : 'bg-white/5 text-ivory/70 border-ivory/15'
+                            }`}>
+                              {emp.role === 'ADMIN' ? <ShieldCheck className="w-3 h-3" /> : <UserIcon className="w-3 h-3" />}
+                              {emp.role === 'ADMIN' ? 'Admin' : 'Empleado'}
+                            </span>
+                            {hasHR && (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-500/10 text-sky-300 border border-sky-500/25">
+                                {CONTRACT_LABELS[contract] ?? contract}
+                              </span>
+                            )}
+                          </div>
+                          {hasHR && (
+                            <span className="text-xs font-bold text-gold tabular-nums">{salaryText}</span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-1.5 border-t border-ivory/10">
+                          <button
+                            type="button"
+                            onClick={() => openEdit(emp)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-ivory/80 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/15 transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" /> Editar
+                          </button>
+                          {emp.id !== me?.id && (
+                            <button
+                              type="button"
+                              onClick={() => toggleActive(emp)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-ivory/75 bg-white/5 hover:bg-white/10 border border-ivory/15 transition-colors"
+                            >
+                              {emp.isActive ? 'Desactivar' : 'Activar'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Tabla escritorio (sm+) */}
+                <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-ivory/10 text-[11px] uppercase tracking-wide text-ivory/40">
@@ -657,6 +736,7 @@ export default function EmployeesPage() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </div>
         </div>

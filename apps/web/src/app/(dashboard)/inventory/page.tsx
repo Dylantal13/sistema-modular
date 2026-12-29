@@ -100,6 +100,7 @@ const EMPTY_FORM = {
   hasVariants: false, variants: [] as VariantDraft[], priceOverrides: {} as Record<string, string>, priceOverrideMargins: {} as Record<string, string>,
   sellByWeight: false, unit: 'u', scalePlu: '',
   sellByPieceVariableWeight: false, estimatedPieceWeight: '', maxWeightMarginGrams: '', storageLocation: '',
+  initialExpiryDate: '',
   priceDisplayQty: '', priceDisplayUnit: 'g' as DisplayWeightUnit,
   currency: 'ARS' as 'ARS' | 'USD' | 'EUR',
 };
@@ -176,6 +177,7 @@ export default function InventoryPage() {
   const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
   const [invConfigOpen, setInvConfigOpen] = useState(false);
   const [savingInvConfig, setSavingInvConfig] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [products,   setProducts]   = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading,  setIsLoading]  = useState(true);
@@ -793,6 +795,7 @@ export default function InventoryPage() {
       estimatedPieceWeight: p.estimatedPieceWeight !== null && p.estimatedPieceWeight !== undefined ? String(Number(p.estimatedPieceWeight)) : '',
       maxWeightMarginGrams: p.maxWeightMarginGrams !== null && p.maxWeightMarginGrams !== undefined ? String(p.maxWeightMarginGrams) : '',
       storageLocation: p.storageLocation ?? '',
+      initialExpiryDate: '',
       priceDisplayQty: p.priceDisplayQty !== null && p.priceDisplayQty !== undefined ? String(Number(p.priceDisplayQty)) : '',
       priceDisplayUnit: (p.priceDisplayUnit || getDefaultDisplayUnitForBase(p.unit || 'kg')) as DisplayWeightUnit,
       currency: (p.currency === 'USD' || p.currency === 'EUR' ? p.currency : 'ARS') as 'ARS' | 'USD' | 'EUR',
@@ -1033,7 +1036,15 @@ export default function InventoryPage() {
           },
         });
       } else {
-        await api.post('/products', payload);
+        const createdRes = await api.post<{ id?: string }>('/products', payload);
+        if (createdRes.data?.id && form.initialExpiryDate?.trim() && subscription?.hasExpiry) {
+          await api.post('/expiry/batches', {
+            productId: createdRes.data.id,
+            expiryDate: form.initialExpiryDate.trim(),
+            quantity: parsedStock > 0 ? parsedStock : 1,
+            supplierId: form.defaultSupplierId || undefined,
+          }).catch(() => {});
+        }
         try {
           localStorage.setItem(
             'sm_last_product_defaults_v1',
@@ -1572,46 +1583,215 @@ tr:nth-child(even) td{background:#fafafa}
       {inventorySection === 'price-lists' && isAdmin && !isGastroSuppliesOnly ? (
         <PriceListsSheetView />
       ) : (<>
-      {/* Filters unificados en 1 barra + tira de categorías */}
+      {/* Filters unificados en 1 barra + panel colapsable Filtros en mobile + tira de categorías */}
       <div className="space-y-2.5">
-        <div className="flex items-center gap-2 flex-wrap">
-          <MarqueeInput
-            wrapperClassName="flex-1 min-w-[220px]"
-            leftIcon={<Search className="w-4 h-4 text-ivory/35" />}
-            value={search}
-            onChange={(e) => handleSearch(e.target.value)}
-            placeholder="Buscar por nombre, SKU o código de barras..."
-            className="bg-navy-light border border-ivory/15 text-ivory text-sm rounded-xl py-2 outline-none focus:border-gold/50 transition-colors"
-          />
-          {!isGastroSuppliesOnly && internalSuppliesEnabled && (
-            <div data-tour="inventory-tabs" className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex rounded-xl bg-navy-light border border-ivory/15 p-0.5 shrink-0">
-              {[
-                { key: 'ALL' as const,      label: 'Todos' },
-                { key: 'SALE' as const,     label: 'Venta' },
-                { key: 'INTERNAL' as const, label: 'Insumos' },
-              ].map(({ key, label }) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => handleSupplyTab(key)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold text-center transition-colors ${
-                    supplyTab === key
-                      ? key === 'INTERNAL'
-                        ? 'bg-amber-500/20 text-amber-300'
-                        : 'bg-gold text-navy'
-                      : 'text-ivory/55 hover:text-ivory'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {(() => {
+          const locSet = new Set<string>();
+          (tenant?.storageLocations ?? []).forEach((l: string) => { if (l?.trim()) locSet.add(l.trim()); });
+          products.forEach((p) => { if (p.storageLocation?.trim()) locSet.add(p.storageLocation.trim()); });
+          const allLocs = Array.from(locSet).sort((a, b) => a.localeCompare(b, 'es'));
+          const activeFilterCount =
+            (supplierFilter ? 1 : 0) +
+            (locationFilter ? 1 : 0) +
+            (!isGastroSuppliesOnly && internalSuppliesEnabled && supplyTab !== 'ALL' ? 1 : 0);
+          const hasAnyFilterOption =
+            suppliers.length > 0 || allLocs.length > 0 || (!isGastroSuppliesOnly && internalSuppliesEnabled);
 
-        {/* Tira de categorías con flechitas de desplazamiento + Filtro por Proveedor */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-        <div className="relative flex items-center gap-1.5 flex-1 min-w-0">
+          return (
+            <>
+              <div className="flex items-center gap-2">
+                <MarqueeInput
+                  wrapperClassName="flex-1 min-w-0"
+                  leftIcon={<Search className="w-4 h-4 text-ivory/35" />}
+                  value={search}
+                  onChange={(e) => handleSearch(e.target.value)}
+                  placeholder="Buscar por nombre, SKU o código de barras..."
+                  className="bg-navy-light border border-ivory/15 text-ivory text-sm rounded-xl py-2 outline-none focus:border-gold/50 transition-colors"
+                />
+
+                {/* Botón compacto Filtros solo en mobile (< sm) */}
+                {hasAnyFilterOption && (
+                  <button
+                    type="button"
+                    onClick={() => setMobileFiltersOpen((v) => !v)}
+                    className={`sm:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold shrink-0 transition-colors ${
+                      mobileFiltersOpen || activeFilterCount > 0
+                        ? 'bg-gold/15 border-gold/45 text-gold'
+                        : 'bg-navy-light border-ivory/15 text-ivory/75'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>Filtros{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+                  </button>
+                )}
+
+                {/* Controles inline en escritorio (sm+) */}
+                <div className="hidden sm:flex items-center gap-2 shrink-0">
+                  {suppliers.length > 0 && (
+                    <div className="w-44">
+                      <CustomSelect
+                        value={supplierFilter}
+                        onChange={handleSupplierFilter}
+                        options={[
+                          { value: '', label: 'Todos los proveedores' },
+                          ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+                        ]}
+                        buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                      />
+                    </div>
+                  )}
+                  {allLocs.length > 0 && (
+                    <div className="w-40">
+                      <CustomSelect
+                        value={locationFilter}
+                        onChange={setLocationFilter}
+                        options={[
+                          { value: '', label: 'Todas las ubicaciones' },
+                          ...allLocs.map((loc) => ({ value: loc, label: loc })),
+                        ]}
+                        buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                      />
+                    </div>
+                  )}
+                  {!isGastroSuppliesOnly && internalSuppliesEnabled && (
+                    <div data-tour="inventory-tabs" className="inline-flex rounded-xl bg-navy-light border border-ivory/15 p-0.5 shrink-0">
+                      {[
+                        { key: 'ALL' as const,      label: 'Todos' },
+                        { key: 'SALE' as const,     label: 'Venta' },
+                        { key: 'INTERNAL' as const, label: 'Insumos' },
+                      ].map(({ key, label }) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => handleSupplyTab(key)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold text-center transition-colors ${
+                            supplyTab === key
+                              ? key === 'INTERNAL'
+                                ? 'bg-amber-500/20 text-amber-300'
+                                : 'bg-gold text-navy'
+                              : 'text-ivory/55 hover:text-ivory'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Panel colapsable de filtros en mobile */}
+              {mobileFiltersOpen && hasAnyFilterOption && (
+                <div className="sm:hidden rounded-xl bg-navy-light border border-ivory/15 p-3 space-y-2.5">
+                  {suppliers.length > 0 && (
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-ivory/50 mb-1">Proveedor</label>
+                      <CustomSelect
+                        value={supplierFilter}
+                        onChange={handleSupplierFilter}
+                        options={[
+                          { value: '', label: 'Todos los proveedores' },
+                          ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+                        ]}
+                        buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                      />
+                    </div>
+                  )}
+                  {allLocs.length > 0 && (
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-ivory/50 mb-1">Ubicación en depósito</label>
+                      <CustomSelect
+                        value={locationFilter}
+                        onChange={setLocationFilter}
+                        options={[
+                          { value: '', label: 'Todas las ubicaciones' },
+                          ...allLocs.map((loc) => ({ value: loc, label: loc })),
+                        ]}
+                        buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                      />
+                    </div>
+                  )}
+                  {!isGastroSuppliesOnly && internalSuppliesEnabled && (
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-ivory/50 mb-1">Tipo</label>
+                      <div className="grid grid-cols-3 rounded-xl bg-navy border border-ivory/15 p-0.5">
+                        {[
+                          { key: 'ALL' as const,      label: 'Todos' },
+                          { key: 'SALE' as const,     label: 'Venta' },
+                          { key: 'INTERNAL' as const, label: 'Insumos' },
+                        ].map(({ key, label }) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => handleSupplyTab(key)}
+                            className={`py-1.5 rounded-lg text-xs font-semibold text-center transition-colors ${
+                              supplyTab === key
+                                ? key === 'INTERNAL'
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : 'bg-gold text-navy'
+                                : 'text-ivory/55'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {activeFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSupplierFilter('');
+                        setLocationFilter('');
+                        if (supplyTab !== 'ALL') handleSupplyTab('ALL');
+                      }}
+                      className="w-full py-1.5 rounded-lg text-xs font-semibold text-red-400 hover:bg-red-500/10"
+                    >
+                      Limpiar filtros
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Chips removibles en mobile cuando hay filtros activos con el panel cerrado */}
+              {!mobileFiltersOpen && activeFilterCount > 0 && (
+                <div className="sm:hidden flex items-center gap-1.5 flex-wrap">
+                  {supplierFilter && (
+                    <button
+                      type="button"
+                      onClick={() => handleSupplierFilter('')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gold/15 border border-gold/35 text-[11px] font-semibold text-gold"
+                    >
+                      Prov: {suppliers.find((s) => s.id === supplierFilter)?.name ?? 'Seleccionado'} <X className="w-3 h-3" />
+                    </button>
+                  )}
+                  {locationFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setLocationFilter('')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gold/15 border border-gold/35 text-[11px] font-semibold text-gold"
+                    >
+                      Ubic: {locationFilter} <X className="w-3 h-3" />
+                    </button>
+                  )}
+                  {supplyTab !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => handleSupplyTab('ALL')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gold/15 border border-gold/35 text-[11px] font-semibold text-gold"
+                    >
+                      {supplyTab === 'INTERNAL' ? 'Insumos' : 'Venta'} <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          );
+        })()}
+
+        {/* Tira de categorías con flechitas de desplazamiento */}
+        <div className="relative flex items-center gap-1.5 min-w-0">
           {catCanScrollLeft && (
             <button
               type="button"
@@ -1663,40 +1843,6 @@ tr:nth-child(even) td{background:#fafafa}
               <ChevronRight className="w-4 h-4" />
             </button>
           )}
-        </div>
-        {suppliers.length > 0 && (
-          <div className="sm:w-48 shrink-0">
-            <CustomSelect
-              value={supplierFilter}
-              onChange={handleSupplierFilter}
-              options={[
-                { value: '', label: 'Todos los proveedores' },
-                ...suppliers.map((s) => ({ value: s.id, label: s.name })),
-              ]}
-              buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
-            />
-          </div>
-        )}
-        {(() => {
-          const locSet = new Set<string>();
-          (tenant?.storageLocations ?? []).forEach((l: string) => { if (l?.trim()) locSet.add(l.trim()); });
-          products.forEach((p) => { if (p.storageLocation?.trim()) locSet.add(p.storageLocation.trim()); });
-          const allLocs = Array.from(locSet).sort((a, b) => a.localeCompare(b, 'es'));
-          if (allLocs.length === 0) return null;
-          return (
-            <div className="sm:w-44 shrink-0">
-              <CustomSelect
-                value={locationFilter}
-                onChange={setLocationFilter}
-                options={[
-                  { value: '', label: 'Todas las ubicaciones' },
-                  ...allLocs.map((loc) => ({ value: loc, label: loc })),
-                ]}
-                buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
-              />
-            </div>
-          );
-        })()}
         </div>
       </div>
 
@@ -1855,12 +2001,16 @@ tr:nth-child(even) td{background:#fafafa}
                 : originFilter === 'LOCAL'
                   ? products.filter((item) => !item.tenantId || !myTenantId || item.tenantId === myTenantId)
                   : products.filter((item) => item.tenantId === originFilter)
-              ).filter((item) => !locationFilter || (item.storageLocation ?? '').trim() === locationFilter);
+              ).filter((item) =>
+                (!locationFilter || (item.storageLocation ?? '').trim() === locationFilter) &&
+                (!supplierFilter || item.defaultSupplierId === supplierFilter),
+              );
 
               return filteredByOrigin.map((p) => {
                 const isExternal = Boolean(p.tenantId && myTenantId && p.tenantId !== myTenantId);
                 const ownerStoreName = p.tenant?.name?.trim() || 'Otra tienda';
                 const lowThreshold = p.minStock && p.minStock > 0 ? p.minStock : LOW_STOCK;
+                const supplierName = p.defaultSupplierId ? suppliers.find((s) => s.id === p.defaultSupplierId)?.name : null;
 
                 return (
                   <div
@@ -1947,6 +2097,11 @@ tr:nth-child(even) td{background:#fafafa}
                             {p.storageLocation}
                           </span>
                         )}
+                        {supplierName && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-white/5 border border-ivory/15 text-[10px] font-medium text-ivory/70 max-w-[140px] truncate">
+                            {supplierName}
+                          </span>
+                        )}
                         {Array.isArray(p.activeLots) && p.activeLots.length > 0 && (
                           <button
                             type="button"
@@ -2008,14 +2163,19 @@ tr:nth-child(even) td{background:#fafafa}
               {(() => {
                 const myTenantId = tenant?.id;
                 const hasAnyExternal = products.some((item) => Boolean(item.tenantId && myTenantId && item.tenantId !== myTenantId));
-                const filteredByOrigin = originFilter === 'ALL'
+                const filteredByOrigin = (originFilter === 'ALL'
                   ? products
                   : originFilter === 'LOCAL'
                     ? products.filter((item) => !item.tenantId || !myTenantId || item.tenantId === myTenantId)
-                    : products.filter((item) => item.tenantId === originFilter);
+                    : products.filter((item) => item.tenantId === originFilter)
+                ).filter((item) =>
+                  (!locationFilter || (item.storageLocation ?? '').trim() === locationFilter) &&
+                  (!supplierFilter || item.defaultSupplierId === supplierFilter),
+                );
                 return filteredByOrigin.map((p) => {
                   const isExternal = Boolean(p.tenantId && myTenantId && p.tenantId !== myTenantId);
                   const ownerStoreName = p.tenant?.name?.trim() || 'Otra tienda';
+                  const supplierName = p.defaultSupplierId ? suppliers.find((s) => s.id === p.defaultSupplierId)?.name : null;
                   return (
                 <tr key={p.id} className="hover:bg-white/3 transition-colors group">
                   <td className="px-4 py-3.5 font-mono text-xs text-ivory/40 whitespace-nowrap">{p.sku ?? '—'}</td>
@@ -2055,6 +2215,11 @@ tr:nth-child(even) td{background:#fafafa}
                         {p.storageLocation && (
                           <span className="mt-1 mr-1 inline-flex items-center px-1.5 py-0.5 rounded-md bg-gold/10 border border-gold/25 text-[10px] font-semibold text-gold">
                             {p.storageLocation}
+                          </span>
+                        )}
+                        {supplierName && (
+                          <span className="mt-1 mr-1 inline-flex items-center px-1.5 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-[10px] font-medium text-ivory/70">
+                            {supplierName}
                           </span>
                         )}
                         {isExternal ? (
@@ -2148,6 +2313,11 @@ tr:nth-child(even) td{background:#fafafa}
                         {p.storageLocation && (
                           <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-gold/10 border border-gold/25 text-[10px] font-semibold text-gold">
                             {p.storageLocation}
+                          </span>
+                        )}
+                        {supplierName && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-white/5 border border-ivory/15 text-[10px] font-medium text-ivory/70 max-w-[140px] truncate">
+                            {supplierName}
                           </span>
                         )}
                         {Array.isArray(p.activeLots) && p.activeLots.length > 0 && (
@@ -2276,6 +2446,7 @@ tr:nth-child(even) td{background:#fafafa}
       {modalOpen && (
         <ProductFormModal
           editMode={Boolean(editTarget)}
+          hasExpiry={Boolean(subscription?.hasExpiry)}
           singularLabel={domainLabels.inventorySingular}
           isGastroSuppliesOnly={isGastroSuppliesOnly}
           isAdmin={isAdmin}

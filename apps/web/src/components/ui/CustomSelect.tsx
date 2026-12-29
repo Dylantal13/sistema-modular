@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Check, Search, X } from 'lucide-react';
 import { clsx } from 'clsx';
+import { MarqueeText } from '@/components/ui/MarqueeText';
 
 interface DropdownPos {
   top?: number;
@@ -18,47 +19,7 @@ interface DropdownPos {
  * lo desliza suavemente de ida y vuelta para que siempre se pueda leer entero.
  */
 function ScrollingLabel({ text, className }: { text: string; className?: string }) {
-  const outerRef = useRef<HTMLSpanElement>(null);
-  const innerRef = useRef<HTMLSpanElement>(null);
-  const [shiftPx, setShiftPx] = useState(0);
-
-  useEffect(() => {
-    const measure = () => {
-      const outer = outerRef.current;
-      const inner = innerRef.current;
-      if (!outer || !inner) return;
-      const diff = inner.scrollWidth - outer.clientWidth;
-      setShiftPx(diff > 3 ? diff + 8 : 0);
-    };
-    measure();
-    const raf = requestAnimationFrame(measure);
-    window.addEventListener('resize', measure);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('resize', measure);
-    };
-  }, [text]);
-
-  const durationSec = Math.max(4.5, Math.min(14, shiftPx / 28 + 3));
-
-  return (
-    <span ref={outerRef} className={clsx('block overflow-hidden whitespace-nowrap', className)} title={text}>
-      <span
-        ref={innerRef}
-        className={shiftPx > 0 ? 'sm-marquee-active' : 'inline-block'}
-        style={
-          shiftPx > 0
-            ? ({
-                '--marquee-shift': `-${shiftPx}px`,
-                '--marquee-duration': `${durationSec.toFixed(1)}s`,
-              } as React.CSSProperties)
-            : undefined
-        }
-      >
-        {text}
-      </span>
-    </span>
-  );
+  return <MarqueeText text={text} className={className} />;
 }
 
 function computeDropdownPos(el: HTMLElement | null, minWidth = 0): DropdownPos | null {

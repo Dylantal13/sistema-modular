@@ -182,26 +182,28 @@ export default function ProveedoresPage() {
   }
 
   return (
-    <div className="h-full flex flex-col p-6 gap-6">
+    <div className="h-full flex flex-col p-4 sm:p-6 gap-5">
 
-      {/* ── Header ── */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-gold/10 border border-gold/20 rounded-2xl flex items-center justify-center">
+      {/* ── Header responsive ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 bg-gold/10 border border-gold/20 rounded-2xl flex items-center justify-center shrink-0">
             <Truck className="w-5 h-5 text-gold" />
           </div>
-          <div>
-            <h2 className="text-lg font-bold text-ivory">Proveedores</h2>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-ivory truncate">Proveedores</h2>
             <p className="text-xs text-ivory/40">{suppliers.filter((s) => s.isActive).length} proveedores activos</p>
           </div>
         </div>
         {isAdmin && (
-          <div className="flex items-center gap-2">
-            <button onClick={() => setImportOpen(true)} className="flex items-center gap-1.5 bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 text-xs font-medium px-3 py-2 rounded-xl transition-colors">
-              <Upload className="w-3.5 h-3.5 text-gold" /> Importar Excel
+          <div className="w-full sm:w-auto grid grid-cols-2 sm:flex sm:items-center gap-2">
+            <button onClick={() => setImportOpen(true)} className="inline-flex items-center justify-center gap-1.5 bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 text-xs font-semibold px-3 py-2.5 sm:py-2 rounded-xl transition-colors min-w-0">
+              <Upload className="w-3.5 h-3.5 text-gold shrink-0" />
+              <span className="truncate">Importar Excel</span>
             </button>
-            <button onClick={openCreate} className="flex items-center gap-2 bg-gold hover:bg-gold-light text-navy text-sm font-bold px-4 py-2 rounded-xl transition-colors shadow-lg shadow-gold/20">
-              <Plus className="w-4 h-4" /> Nuevo Proveedor
+            <button onClick={openCreate} className="inline-flex items-center justify-center gap-1.5 bg-gold hover:bg-gold-light text-navy text-xs sm:text-sm font-bold px-3.5 py-2.5 sm:py-2 rounded-xl transition-colors shadow-lg shadow-gold/20 min-w-0">
+              <Plus className="w-4 h-4 shrink-0" />
+              <span className="truncate">Nuevo Proveedor</span>
             </button>
           </div>
         )}

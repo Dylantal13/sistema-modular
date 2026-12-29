@@ -56,6 +56,7 @@ export interface ProductFormState {
   estimatedPieceWeight: string;
   maxWeightMarginGrams: string;
   storageLocation: string;
+  initialExpiryDate: string;
   priceDisplayQty: string;
   priceDisplayUnit: DisplayWeightUnit;
   currency: 'ARS' | 'USD' | 'EUR';
@@ -63,6 +64,7 @@ export interface ProductFormState {
 
 interface Props {
   editMode: boolean;
+  hasExpiry?: boolean;
   singularLabel: string;
   isGastroSuppliesOnly: boolean;
   isAdmin: boolean;
@@ -99,6 +101,7 @@ const fmt = (n: number) =>
 
 export default function ProductFormModal({
   editMode,
+  hasExpiry = false,
   singularLabel,
   isGastroSuppliesOnly,
   isAdmin,
@@ -557,6 +560,19 @@ export default function ProductFormModal({
                         className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       />
                     </div>
+                    {!editMode && hasExpiry && (
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-medium text-ivory/55 mb-1">
+                          Vencimiento inicial <span className="text-ivory/35 font-normal">(opc. · crea lote en Vencimientos)</span>
+                        </label>
+                        <input
+                          type="date"
+                          value={form.initialExpiryDate ?? ''}
+                          onChange={(e) => setForm((f) => ({ ...f, initialExpiryDate: e.target.value }))}
+                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-sm rounded-xl px-3 py-2 outline-none"
+                        />
+                      </div>
+                    )}
                   </>
                 )}
               </div>

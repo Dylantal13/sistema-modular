@@ -8,7 +8,7 @@ import {
 } from 'recharts';
 import {
   BarChart3, ShoppingCart, DollarSign, TrendingUp,
-  Star, Loader2, AlertCircle, RefreshCw, Wallet, Route as RouteIcon, Filter, FileDown, X, Check,
+  Star, Loader2, AlertCircle, RefreshCw, Wallet, Route as RouteIcon, Filter, FileDown, X, Check, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
@@ -19,6 +19,7 @@ import { MarqueeText } from '@/components/ui/MarqueeText';
 import { openStatsReportPdf } from '@/lib/stats-report-pdf';
 
 const ClientHistoryDrawer = dynamic(() => import('@/components/clients/ClientHistoryDrawer'), { ssr: false });
+const FinancialReportsPanel = dynamic(() => import('@/components/stats/FinancialReportsPanel'), { ssr: false });
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -105,11 +106,12 @@ export default function StatsPage() {
   const [profitability, setProfitability] = useState<{ byProduct: ProfitProductRow[]; byRoute: ProfitRouteRow[] } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error,     setError]     = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'profitability' | 'debtors'>(() => {
+  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'profitability' | 'financial' | 'debtors'>(() => {
     if (typeof window !== 'undefined') {
       const hash = window.location.hash.replace('#', '');
       const q = new URLSearchParams(window.location.search).get('tab');
       if (hash === 'deudores' || q === 'deudores' || q === 'debtors') return 'debtors';
+      if (q === 'finanzas' || q === 'financial') return 'financial';
       if (q === 'productos' || q === 'products') return 'products';
       if (q === 'rentabilidad' || q === 'profitability') return 'profitability';
     }
@@ -301,10 +303,11 @@ export default function StatsPage() {
     'bg-violet-600 text-white',
   ];
 
-  const tabs: Array<{ id: 'overview' | 'products' | 'profitability' | 'debtors'; label: string; icon: typeof BarChart3 }> = [
+  const tabs: Array<{ id: 'overview' | 'products' | 'profitability' | 'financial' | 'debtors'; label: string; icon: typeof BarChart3 }> = [
     { id: 'overview',      label: 'Resumen',      icon: BarChart3 },
     { id: 'products',      label: 'Productos',    icon: Filter },
     { id: 'profitability', label: 'Rentabilidad', icon: TrendingUp },
+    { id: 'financial',     label: 'Finanzas',     icon: DollarSign },
     ...(subscription?.hasCreditAccount ? [{ id: 'debtors' as const, label: 'Deudores', icon: Wallet }] : []),
   ];
 
@@ -380,33 +383,54 @@ export default function StatsPage() {
 
   return (
     <div className="space-y-5 w-full max-w-7xl">
-      {/* ── Encabezado + Pestañas de Estadísticas + Exportar PDF ────── */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-ivory/10 pb-0">
-        <div className={`grid ${tabs.length === 4 ? 'grid-cols-2 sm:flex' : 'grid-cols-3 sm:flex'} sm:items-center gap-1`}>
-          {tabs.map((t) => {
-            const Icon = t.icon;
-            const active = activeTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveTab(t.id)}
-                className={`inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors min-w-0 ${
-                  active
-                    ? 'border-gold text-gold bg-gold/[0.08]'
-                    : 'border-transparent text-ivory/55 hover:text-ivory'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <MarqueeText text={t.label} />
-                {t.id === 'debtors' && debtorsData.debtorsCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-extrabold shrink-0">
-                    {debtorsData.debtorsCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+      {/* ── Encabezado + Pestañas con flechitas < > + Exportar PDF ────── */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 border-b border-ivory/10 pb-0">
+        <div className="flex items-center gap-1 min-w-0 flex-1">
+          <button
+            type="button"
+            aria-label="Pestañas anteriores"
+            onClick={() => document.getElementById('stats-tabs-scroll')?.scrollBy({ left: -160, behavior: 'smooth' })}
+            className="sm:hidden shrink-0 w-7 h-7 mb-1 rounded-lg bg-navy-light border border-ivory/15 text-ivory/70 hover:text-gold flex items-center justify-center"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <div
+            id="stats-tabs-scroll"
+            className="flex-1 flex items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth"
+          >
+            {tabs.map((t) => {
+              const Icon = t.icon;
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors whitespace-nowrap ${
+                    active
+                      ? 'border-gold text-gold bg-gold/[0.08]'
+                      : 'border-transparent text-ivory/55 hover:text-ivory'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{t.label}</span>
+                  {t.id === 'debtors' && debtorsData.debtorsCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-extrabold shrink-0">
+                      {debtorsData.debtorsCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            aria-label="Más pestañas"
+            onClick={() => document.getElementById('stats-tabs-scroll')?.scrollBy({ left: 160, behavior: 'smooth' })}
+            className="sm:hidden shrink-0 w-7 h-7 mb-1 rounded-lg bg-navy-light border border-ivory/15 text-ivory/70 hover:text-gold flex items-center justify-center"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
         <button
           type="button"
@@ -727,6 +751,9 @@ export default function StatsPage() {
         )}
       </div>
       )}
+
+      {/* ── Finanzas (P&L, Márgenes y Flujo de Caja unificados) ── */}
+      {activeTab === 'financial' && <FinancialReportsPanel />}
 
       {/* ── Resumen de Deudores (Cuenta Corriente) con filtro por Zona / Ruta ── */}
       {activeTab === 'debtors' && subscription?.hasCreditAccount && (

@@ -24,7 +24,7 @@ import {
   Ban,
 } from 'lucide-react';
 import platformApi from '@/lib/platformApi';
-import { getPlanTierMeta } from '@/lib/plan-catalog';
+import { computeCustomMonthlyPrice, DEFAULT_PRICING, getPlanTierMeta } from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
@@ -236,7 +236,7 @@ export default function PlatformTenantsPage() {
     { key: 'hasPOS', label: 'Punto de Venta (POS)' },
     { key: 'hasCashRegister', label: 'Caja y Turnos' },
     { key: 'hasBilling', label: 'Facturación ARCA' },
-    { key: 'hasStats', label: 'Estadísticas' },
+    { key: 'hasFinancialReports', label: 'Estadísticas y Finanzas' },
     { key: 'hasCRM', label: 'Clientes (CRM)' },
     { key: 'hasCreditAccount', label: 'Cuenta Corriente' },
     { key: 'hasRoutes', label: 'Rutas y Reparto' },
@@ -252,8 +252,23 @@ export default function PlatformTenantsPage() {
     { key: 'hasExpenses', label: 'Gastos' },
     { key: 'hasExpiry', label: 'Vencimientos y Lotes' },
     { key: 'hasReturns', label: 'Devoluciones' },
-    { key: 'hasFinancialReports', label: 'Reportes Financieros' },
   ];
+
+  const computeFlagsPrice = (flags: Record<string, boolean>) => {
+    const activeKeys = Object.entries(flags)
+      .filter(([, enabled]) => Boolean(enabled))
+      .map(([k]) => k);
+    return computeCustomMonthlyPrice(activeKeys, DEFAULT_PRICING);
+  };
+
+  const INITIAL_CUSTOM_FLAGS: Record<string, boolean> = {
+    hasPOS: true,
+    hasCashRegister: true,
+    hasStats: true,
+    hasFinancialReports: true,
+    hasCRM: true,
+    hasSuppliers: true,
+  };
 
   const [newForm, setNewForm] = useState({
     name: '',
@@ -267,29 +282,44 @@ export default function PlatformTenantsPage() {
     adminPassword: '',
     planId: '',
     preset: 'BASIC_POS' as 'BASIC_POS' | 'MENU_ONLY' | 'FULL',
-    price: '',
+    price: String(computeFlagsPrice(INITIAL_CUSTOM_FLAGS)),
   });
-  const [newFeatureFlags, setNewFeatureFlags] = useState<Record<string, boolean>>({
-    hasPOS: true,
-    hasCashRegister: true,
-    hasStats: true,
-    hasCRM: true,
-    hasSuppliers: true,
-  });
+  const [newFeatureFlags, setNewFeatureFlags] = useState<Record<string, boolean>>(INITIAL_CUSTOM_FLAGS);
+
+  const updateCustomFlags = (nextFlags: Record<string, boolean>) => {
+    const synced: Record<string, boolean> = {
+      ...nextFlags,
+      hasStats: Boolean(nextFlags.hasFinancialReports || nextFlags.hasPOS),
+    };
+    setNewFeatureFlags(synced);
+    if (!newForm.planId) {
+      setNewForm((prev) => ({
+        ...prev,
+        price: String(computeFlagsPrice(synced)),
+      }));
+    }
+  };
 
   const applyPlanFlagsToForm = (planId: string) => {
     const selected = plans.find((p) => p.id === planId) as (PlanOption & Record<string, unknown>) | undefined;
-    setNewForm((prev) => ({
-      ...prev,
-      planId,
-      price: selected ? String(selected.monthlyPrice) : prev.price,
-    }));
     if (selected) {
       const next: Record<string, boolean> = {};
       for (const m of DYNAMIC_MODULE_FLAGS) {
         next[m.key] = selected[m.key] === true;
       }
+      next.hasStats = Boolean(next.hasFinancialReports || next.hasPOS || selected.hasStats === true);
       setNewFeatureFlags(next);
+      setNewForm((prev) => ({
+        ...prev,
+        planId,
+        price: String(selected.monthlyPrice),
+      }));
+    } else {
+      setNewForm((prev) => ({
+        ...prev,
+        planId: '',
+        price: String(computeFlagsPrice(newFeatureFlags)),
+      }));
     }
   };
 
@@ -943,7 +973,9 @@ export default function PlatformTenantsPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-ivory/50 mb-1">Cuota mensual (ARS)</label>
+                    <label className="block text-xs text-ivory/50 mb-1">
+                      Cuota mensual (ARS) {!newForm.planId && <span className="text-gold/80">· suma automática</span>}
+                    </label>
                     <input
                       type="number"
                       min={0}
@@ -959,7 +991,12 @@ export default function PlatformTenantsPage() {
                 <div className="rounded-2xl bg-navy-light/70 border border-ivory/10 p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs font-bold text-ivory">
-                      Módulos habilitados ({Object.values(newFeatureFlags).filter(Boolean).length} activos)
+                      Módulos habilitados ({DYNAMIC_MODULE_FLAGS.filter((m) => Boolean(newFeatureFlags[m.key])).length} activos)
+                      {!newForm.planId && (
+                        <span className="ml-2 font-semibold text-gold">
+                          Base ${DEFAULT_PRICING.plans.CUSTOM_BASE.toLocaleString('es-AR')} + módulos = ${computeFlagsPrice(newFeatureFlags).toLocaleString('es-AR')}/mes
+                        </span>
+                      )}
                     </span>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -967,7 +1004,7 @@ export default function PlatformTenantsPage() {
                         onClick={() => {
                           const all: Record<string, boolean> = {};
                           for (const m of DYNAMIC_MODULE_FLAGS) all[m.key] = true;
-                          setNewFeatureFlags(all);
+                          updateCustomFlags(all);
                         }}
                         className="px-2 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 text-[10px] font-bold text-gold"
                       >
@@ -975,7 +1012,7 @@ export default function PlatformTenantsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setNewFeatureFlags({ hasPOS: true, hasCashRegister: true, hasStats: true })}
+                        onClick={() => updateCustomFlags({ hasPOS: true, hasCashRegister: true })}
                         className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-[10px] font-semibold text-ivory/65"
                       >
                         Solo básicos
@@ -985,18 +1022,22 @@ export default function PlatformTenantsPage() {
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                     {DYNAMIC_MODULE_FLAGS.map((m) => {
                       const active = Boolean(newFeatureFlags[m.key]);
+                      const modPrice = DEFAULT_PRICING.modules[m.key];
                       return (
                         <button
                           key={m.key}
                           type="button"
-                          onClick={() => setNewFeatureFlags((prev) => ({ ...prev, [m.key]: !prev[m.key] }))}
-                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border text-left transition-colors truncate ${
+                          onClick={() => updateCustomFlags({ ...newFeatureFlags, [m.key]: !newFeatureFlags[m.key] })}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border text-left transition-colors flex items-center justify-between gap-1 ${
                             active
                               ? 'bg-gold/15 border-gold/45 text-gold'
                               : 'bg-navy border-ivory/10 text-ivory/50 hover:text-ivory/80'
                           }`}
                         >
-                          {active ? '✓ ' : ''}{m.label}
+                          <span className="truncate">{active ? '✓ ' : ''}{m.label}</span>
+                          {!newForm.planId && modPrice ? (
+                            <span className="text-[10px] opacity-75 shrink-0 tabular-nums">+${(modPrice / 1000).toFixed(modPrice % 1000 === 0 ? 0 : 1)}k</span>
+                          ) : null}
                         </button>
                       );
                     })}

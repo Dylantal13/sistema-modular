@@ -82,8 +82,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/abonos',           label: 'Abonos / Cuotas',  icon: MODULE_ICONS['mod:abonos'],       flag: 'hasCRM',              moduleKey: 'mod:abonos', group: 'finanzas' },
   { href: '/devoluciones',     label: 'Devoluciones',     icon: MODULE_ICONS.hasReturns,          flag: 'hasReturns',          group: 'finanzas' },
   { href: '/gastos',           label: 'Gastos',           icon: MODULE_ICONS.hasExpenses,         flag: 'hasExpenses',         adminOnly: true, group: 'finanzas' },
-  { href: '/stats',            label: 'Estadísticas',     icon: MODULE_ICONS.hasStats,            flag: 'hasStats',            group: 'finanzas' },
-  { href: '/financiero',       label: 'Finanzas',         icon: MODULE_ICONS.hasFinancialReports, flag: 'hasFinancialReports', adminOnly: true, group: 'finanzas' },
+  { href: '/stats',            label: 'Estadísticas y Finanzas', icon: MODULE_ICONS.hasStats, flag: 'hasStats', group: 'finanzas' },
 
   // Administración
   { href: '/employees',                label: 'Personal y RRHH',     icon: MODULE_ICONS['mod:employees'],   flag: null,               moduleKey: 'mod:employees', adminOnly: true, group: 'sistema' },

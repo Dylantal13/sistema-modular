@@ -152,4 +152,101 @@ router.post('/check', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/expiry/batches — Cargar lote con fecha de vencimiento directo (sin obligar a crear orden de compra)
+const createBatchSchema = z.object({
+  productId: z.string().cuid(),
+  expiryDate: z.string().min(8),
+  quantity: z.coerce.number().positive().default(1),
+  lotNumber: z.string().trim().max(60).optional(),
+  supplierId: z.string().cuid().optional().nullable(),
+});
+
+router.post('/batches', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const body = createBatchSchema.parse(req.body);
+
+    const product = await prisma.product.findFirst({
+      where: { id: body.productId, tenantId, deletedAt: null },
+      select: { id: true, name: true, unit: true, costPrice: true, defaultSupplierId: true },
+    });
+    if (!product) {
+      res.status(404).json({ error: 'Producto no encontrado' });
+      return;
+    }
+
+    const parsedDate = new Date(`${body.expiryDate.slice(0, 10)}T12:00:00`);
+    if (Number.isNaN(parsedDate.getTime())) {
+      res.status(400).json({ error: 'Fecha de vencimiento inválida' });
+      return;
+    }
+
+    let resolvedSupplierId = body.supplierId || product.defaultSupplierId || null;
+    if (resolvedSupplierId) {
+      const sup = await prisma.supplier.findFirst({ where: { id: resolvedSupplierId, tenantId, deletedAt: null }, select: { id: true } });
+      if (!sup) resolvedSupplierId = null;
+    }
+    if (!resolvedSupplierId) {
+      const existingSup = await prisma.supplier.findFirst({
+        where: { tenantId, deletedAt: null },
+        select: { id: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (existingSup) {
+        resolvedSupplierId = existingSup.id;
+      } else {
+        const createdSup = await prisma.supplier.create({
+          data: { tenantId, name: 'Stock inicial / Directo' },
+          select: { id: true },
+        });
+        resolvedSupplierId = createdSup.id;
+      }
+    }
+
+    const unitCost = Number(product.costPrice ?? 0);
+    const subtotal = Math.round(unitCost * body.quantity * 100) / 100;
+
+    const purchase = await prisma.purchase.create({
+      data: {
+        tenantId,
+        supplierId: resolvedSupplierId,
+        userId,
+        total: subtotal,
+        notes: 'Lote cargado desde Control de Vencimientos',
+        paymentStatus: 'PAID',
+        paidAmount: subtotal,
+        items: {
+          create: {
+            productId: product.id,
+            quantity: body.quantity,
+            remainingQuantity: body.quantity,
+            unit: product.unit || 'u',
+            unitCost,
+            subtotal,
+            lotNumber: body.lotNumber || null,
+            expiryDate: parsedDate,
+          },
+        },
+      },
+      include: {
+        items: {
+          include: {
+            product: { select: { id: true, name: true, sku: true, category: { select: { name: true } } } },
+          },
+        },
+        supplier: { select: { name: true } },
+      },
+    });
+
+    res.status(201).json(purchase.items[0]);
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: 'Datos de lote inválidos', details: err.errors });
+      return;
+    }
+    console.error('[POST /api/expiry/batches]', err);
+    res.status(500).json({ error: 'No se pudo registrar el vencimiento' });
+  }
+});
+
 export default router;

@@ -241,25 +241,16 @@ export const MODULE_BANK: BankModuleDef[] = [
     showInWizard: true,
     isAvailable: (s) => Boolean(s?.hasExpenses),
   },
-  {
-    key: 'hasFinancialReports',
-    group: 'Finanzas y Facturación',
-    label: 'Reportes Financieros',
-    desc: 'P&L, márgenes y flujo de caja consolidado.',
-    audience: 'BOTH',
-    showInWizard: true,
-    isAvailable: (s) => Boolean(s?.hasFinancialReports),
-  },
 
   // ── Analítica y Comunicaciones ────────────────────────────────────────
   {
     key: 'hasStats',
     group: 'Analítica y Comunicaciones',
-    label: 'Estadísticas',
-    desc: 'Métricas de ventas, productos top y tendencias.',
+    label: 'Estadísticas y Finanzas',
+    desc: 'Métricas, productos top, rentabilidad, P&L, flujo de caja, deudores y reportes PDF.',
     audience: 'BOTH',
     showInWizard: true,
-    isAvailable: (s) => Boolean(s?.hasStats),
+    isAvailable: (s) => Boolean(s?.hasStats || s?.hasFinancialReports),
   },
   {
     key: 'hasLiveDashboard',

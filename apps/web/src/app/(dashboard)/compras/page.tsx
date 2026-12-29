@@ -265,7 +265,7 @@ export default function ComprasPage() {
   const openModal = () => {
     setPurchaseTab('info');
     setSupplierId(suppliers[0]?.id ?? '');
-    setShowNewSupplier(suppliers.length === 0);
+    setShowNewSupplier(false);
     setNewSupName('');
     setNewSupCuit('');
     setNewSupPhone('');

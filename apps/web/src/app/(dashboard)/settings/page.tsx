@@ -1215,31 +1215,31 @@ export default function SettingsPage() {
       {/* ── Comercio y Mi Cuenta unificados ────────────────────────────────── */}
       {activeSection === 'account' && (
       <div id="mi-cuenta" className="scroll-mt-6 bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-        <div className="px-5 py-3 border-b border-gold/10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 bg-navy p-1 rounded-xl border border-ivory/10">
+        <div className="px-4 sm:px-5 py-3 border-b border-gold/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-1.5 bg-navy p-1 rounded-xl border border-ivory/10">
             <button
               type="button"
               onClick={() => setAccountTab('store')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all min-w-0 ${
                 accountTab === 'store'
                   ? 'bg-gold text-navy shadow-sm'
                   : 'text-ivory/60 hover:text-ivory'
               }`}
             >
-              <Store className="w-3.5 h-3.5" />
-              Información del comercio
+              <Store className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Mi comercio</span>
             </button>
             <button
               type="button"
               onClick={() => setAccountTab('profile')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all min-w-0 ${
                 accountTab === 'profile'
                   ? 'bg-gold text-navy shadow-sm'
                   : 'text-ivory/60 hover:text-ivory'
               }`}
             >
-              <User className="w-3.5 h-3.5" />
-              Mi cuenta
+              <User className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Mi cuenta</span>
             </button>
           </div>
 
@@ -1247,7 +1247,7 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={() => setEditingStore(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
             >
               <Pencil className="w-3 h-3" /> Editar comercio
             </button>
@@ -1256,7 +1256,7 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={() => setEditingProfile(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-gold/10 hover:bg-gold/20 border border-gold/25 text-gold text-xs font-semibold transition-colors"
             >
               <Pencil className="w-3 h-3" /> Editar perfil y seguridad
             </button>
@@ -2297,38 +2297,61 @@ export default function SettingsPage() {
       {/* ── Dispositivos vinculados ────────────────────────────────────────── */}
       {activeSection === 'devices' && <LinkedDevicesCard />}
 
-      {/* ── Operación y Cobros (con pestañas limpias y ninguna seleccionada por defecto) ── */}
+      {/* ── Operación y Cobros (pestañas horizontales con flechitas < > en mobile) ── */}
       {activeSection === 'pos_features' && user?.role === 'ADMIN' && (
-        <div className="space-y-5">
-          {/* Selector de pestañas limpias */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {([
-              { id: 'operativa' as const, title: 'Operativa', desc: 'Venta por peso, clientes, puntos y moneda', icon: Settings },
-              { id: 'deposito' as const, title: 'Depósito y Morosidad', desc: 'Ubicaciones de depósito y alertas de deuda', icon: MapPin },
-              { id: 'pagos' as const, title: 'Medios de Pago y Billeteras', desc: 'Activar medios, QR, MP y transferencias', icon: CreditCard },
-              { id: 'precios' as const, title: 'Precios y Cuotas', desc: 'Recargos, descuentos, cuotas y mayoristas', icon: Percent },
-            ]).map((t) => {
-              const Icon = t.icon;
-              const active = opsSubTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setOpsSubTab((prev) => (prev === t.id ? null : t.id))}
-                  className={`text-left p-3.5 rounded-2xl border transition-all ${
-                    active
-                      ? 'bg-gold/15 border-gold text-ivory shadow-sm'
-                      : 'bg-navy-light border-ivory/15 hover:border-gold/40 text-ivory/80'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-gold' : 'text-ivory/50'}`} />
-                    <span className={`text-xs font-bold ${active ? 'text-gold' : 'text-ivory'}`}>{t.title}</span>
-                  </div>
-                  <p className="text-[11px] text-ivory/50 mt-1 leading-snug">{t.desc}</p>
-                </button>
-              );
-            })}
+        <div className="space-y-4">
+          <div className="relative flex items-center gap-1.5 border-b border-ivory/10 pb-2">
+            <button
+              type="button"
+              aria-label="Pestañas anteriores"
+              onClick={() => {
+                const el = document.getElementById('ops-subtabs-scroll');
+                if (el) el.scrollBy({ left: -180, behavior: 'smooth' });
+              }}
+              className="sm:hidden shrink-0 w-7 h-7 rounded-lg bg-navy-light border border-ivory/15 text-ivory/75 hover:text-gold flex items-center justify-center"
+            >
+              <ChevronRight className="w-4 h-4 rotate-180" />
+            </button>
+            <div
+              id="ops-subtabs-scroll"
+              className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth"
+            >
+              {([
+                { id: 'operativa' as const, title: 'Operativa', icon: Settings },
+                { id: 'deposito' as const, title: 'Depósito y Morosidad', icon: MapPin },
+                { id: 'pagos' as const, title: 'Medios de Pago y Billeteras', icon: CreditCard },
+                { id: 'precios' as const, title: 'Precios y Cuotas', icon: Percent },
+              ]).map((t) => {
+                const Icon = t.icon;
+                const active = opsSubTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setOpsSubTab((prev) => (prev === t.id ? null : t.id))}
+                    className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold whitespace-nowrap transition-all ${
+                      active
+                        ? 'bg-gold text-navy border-gold shadow-sm'
+                        : 'bg-navy-light border-ivory/15 hover:border-gold/40 text-ivory/75 hover:text-ivory'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    {t.title}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              aria-label="Más pestañas"
+              onClick={() => {
+                const el = document.getElementById('ops-subtabs-scroll');
+                if (el) el.scrollBy({ left: 180, behavior: 'smooth' });
+              }}
+              className="sm:hidden shrink-0 w-7 h-7 rounded-lg bg-navy-light border border-ivory/15 text-ivory/75 hover:text-gold flex items-center justify-center"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
 
           {opsSubTab === null && (

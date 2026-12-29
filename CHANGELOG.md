@@ -45,6 +45,27 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(unify-stats-finance-mobile-ux-expiry-redesign-supplier-filters)` (04:08) — Unificación de Estadísticas y Finanzas, rediseño de Vencimientos con carga directa, Proveedor en Inventario/Listas de Precios, Plan Personalizado con suma automática y pulido integral mobile
+- **Unificación de *Finanzas* + *Estadísticas* en un único módulo (*Estadísticas y Finanzas*):**
+  - Integrado `FinancialReportsPanel` (Ganancias y Pérdidas, Márgenes y Flujo de Caja) como 5.ª pestaña (**Finanzas**) dentro de `/stats` con barra de pestañas scrolleable y flechitas `< >` en mobile; `/financiero` redirige automáticamente a `/stats?tab=finanzas`.
+  - Unificado en `Sidebar.tsx`, `module-registry.ts`, `plan-catalog.ts` y `pricing-config.ts`: incluido desde **Plan Plus ($40.000/mes)** y como un único módulo de **$4.000/mes** en **Plan Personalizado**.
+- **Vencimientos rediseñado y carga rápida (`expiry.routes.ts`, `expiry/page.tsx`, `ProductFormModal.tsx`, `inventory/page.tsx`):**
+  - Nuevo endpoint `POST /api/expiry/batches` y botón **`+ Cargar vencimiento`** en `/expiry` para registrar lotes/vencimientos de cualquier producto sin pasar obligatoriamente por una compra.
+  - Rediseño limpio de `/expiry` (resumen compacto en una fila, selector de ventana temporal, tarjetas mobile y tabla en escritorio).
+  - Campo opcional **`Vencimiento inicial`** al crear un producto nuevo en Inventario cuando el módulo de Vencimientos está activo.
+- **Proveedor en Inventario y Listas de Precios (`inventory/page.tsx`, `PriceListsSheetView.tsx`):**
+  - Filtro de **Proveedor** en Inventario (junto con Ubicación y Tipo) agrupado en mobile dentro de un botón colapsable **`Filtros (N)`** con chips removibles para evitar superposiciones (en escritorio se mantiene inline), y badge del proveedor visible en cada producto.
+  - Nueva columna y filtro de **Proveedor** en la planilla de *Listas de Precios* (incluida en PDF y Excel), con barra superior compacta en mobile (**Buscador** + menú desplegable **`Acciones ▾`**).
+- **Superadmin — Suma automática en Plan Personalizado (`platform/tenants/page.tsx`):**
+  - Al crear un cliente en modo *Personalizado*, marcar o desmarcar módulos actualiza automáticamente la **Cuota mensual (ARS)** en vivo (`Base + suma de módulos`) mostrando el precio unitario de cada módulo.
+- **Fixes y pulido mobile (`compras/page.tsx`, `settings/page.tsx`, `proveedores/page.tsx`, `employees/page.tsx`, `CustomSelect.tsx`):**
+  - En *Compras*, clickear *Nueva compra* ya no abre automáticamente *Nuevo proveedor* aunque no haya proveedores cargados.
+  - En *Mi Comercio y Apariencia*, pestañas `Mi comercio | Mi cuenta` centradas en `grid-cols-2` y botones de edición a ancho completo en mobile.
+  - En *Operación y Cobros*, reemplazadas las 4 tarjetas apiladas por una barra de pestañas horizontal con flechas `< >` en mobile.
+  - En *Proveedores*, encabezado apilado con botones parejos en mobile (`grid-cols-2`); en *Equipo y Empleados*, vista de tarjetas mobile (`sm:hidden`) para evitar tablas cortadas.
+  - `CustomSelect` ahora usa `MarqueeText` (con `ResizeObserver`) para que textos largos en listas desplegables (Auditoría, filtros, etc.) se desplacen suavemente.
+- **Archivos:** `apps/api/src/lib/pricing-config.ts`, `apps/api/src/routes/expiry.routes.ts`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/app/(dashboard)/employees/page.tsx`, `apps/web/src/app/(dashboard)/expiry/page.tsx`, `apps/web/src/app/(dashboard)/financiero/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/proveedores/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/(dashboard)/stats/page.tsx`, `apps/web/src/app/platform/tenants/page.tsx`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/components/stats/FinancialReportsPanel.tsx`, `apps/web/src/components/ui/CustomSelect.tsx`, `apps/web/src/lib/module-registry.ts`, `apps/web/src/lib/plan-catalog.ts`, `CHANGELOG.md`.
+
 ### `feat(excel-price-lists-matrix-unified-suppliers-purchase-pieces-invoice-units)` (03:13) — Planilla estilo Excel en Listas de Precios con Marca y Costo editable, Compras con productos del inventario en piezas/unidades, unidad de medida en Facturas, Proveedores unificado en 1 viewport y pulido Modo Claro
 - **Listas de Precios tipo Excel (`PriceListsSheetView.tsx`):**
   - Muestra siempre por defecto la planilla completa con **Producto | Marca / Categoría | Costo / unidad** (editable directo en la celda, resaltando los que están sin costo para completar) + **columnas dinámicas por cada lista de precios** con su margen y edición puntual en celda.

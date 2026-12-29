@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Layers, Plus, Search, Printer, MessageCircle, FileDown, Trash2,
-  Loader2, Check, X, Globe, Upload,
+  Loader2, Check, X, Globe, Upload, ChevronDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -74,9 +74,12 @@ export default function PriceListsSheetView() {
   const { tenant } = useAuth();
   const [lists, setLists] = useState<PriceListDTO[]>([]);
   const [products, setProducts] = useState<SheetProduct[]>([]);
+  const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('');
+  const [supplierFilter, setSupplierFilter] = useState('');
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
 
   // Crear nueva lista (columna)
   const [creating, setCreating] = useState(false);
@@ -112,13 +115,15 @@ export default function PriceListsSheetView() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [plRes, prodRes] = await Promise.all([
+      const [plRes, prodRes, supRes] = await Promise.all([
         api.get<PriceListDTO[]>('/price-lists'),
         api.get<SheetProduct[]>('/products?lite=true&forSale=true&onlyOwn=true'),
+        api.get<Array<{ id: string; name: string }>>('/suppliers').catch(() => ({ data: [] })),
       ]);
       const arr = Array.isArray(plRes.data) ? plRes.data : [];
       setLists(arr);
       setProducts(Array.isArray(prodRes.data) ? prodRes.data : []);
+      setSuppliers(Array.isArray(supRes.data) ? supRes.data : []);
       setImportTargetListId((prev) => (prev && arr.some((l) => l.id === prev) ? prev : arr[0]?.id ?? ''));
     } catch {
       toast.error('No se pudieron cargar las listas de precios');
@@ -139,18 +144,26 @@ export default function PriceListsSheetView() {
     return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1], 'es'));
   }, [products]);
 
+  const supplierNameById = useMemo(
+    () => new Map(suppliers.map((s) => [s.id, s.name])),
+    [suppliers],
+  );
+
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
       if (catFilter && p.category?.id !== catFilter) return false;
+      if (supplierFilter && p.defaultSupplierId !== supplierFilter) return false;
       if (!q) return true;
+      const supName = p.defaultSupplierId ? (supplierNameById.get(p.defaultSupplierId) ?? '') : '';
       return (
         p.name.toLowerCase().includes(q) ||
         (p.sku ?? '').toLowerCase().includes(q) ||
-        (p.category?.name ?? '').toLowerCase().includes(q)
+        (p.category?.name ?? '').toLowerCase().includes(q) ||
+        supName.toLowerCase().includes(q)
       );
     });
-  }, [products, search, catFilter]);
+  }, [products, search, catFilter, supplierFilter, supplierNameById]);
 
   const handleCreateList = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -282,6 +295,7 @@ export default function PriceListsSheetView() {
     const headerCols = [
       '<th>Producto</th>',
       '<th>Marca / Categoría</th>',
+      '<th>Proveedor</th>',
       !singleList ? '<th style="text-align:right">Costo</th>' : '',
       ...cols.map((l) => {
         const pct = Number(l.adjustmentPct || 0);
@@ -300,9 +314,11 @@ export default function PriceListsSheetView() {
             return `<td style="text-align:right;font-weight:700;white-space:nowrap">${fmtARS(info.finalPrice)} <small style="color:#64748b;font-weight:500">/${esc(uLabel)}</small></td>`;
           })
           .join('');
+        const supName = p.defaultSupplierId ? (supplierNameById.get(p.defaultSupplierId) ?? '—') : '—';
         return `<tr>
           <td><strong>${esc(p.name)}</strong></td>
           <td style="color:#475569">${esc(p.category?.name || '—')}</td>
+          <td style="color:#475569">${esc(supName)}</td>
           ${!singleList ? `<td style="text-align:right;white-space:nowrap;color:#475569">${cost > 0 ? `${fmtARS(cost)} /${esc(uLabel)}` : '—'}</td>` : ''}
           ${cells}
         </tr>`;
@@ -360,6 +376,7 @@ export default function PriceListsSheetView() {
               const row: Record<string, string | number> = {
                 Producto: p.name,
                 'Marca / Categoría': p.category?.name ?? '',
+                Proveedor: p.defaultSupplierId ? (supplierNameById.get(p.defaultSupplierId) ?? '') : '',
                 Unidad: uLabel,
                 Costo: Number(p.costPrice ?? 0),
               };
@@ -478,49 +495,93 @@ export default function PriceListsSheetView() {
 
   return (
     <div className="space-y-3.5">
-      {/* Barra superior estilo Excel */}
-      <div className="rounded-2xl bg-navy-light border border-ivory/10 p-3.5 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2 flex-wrap">
+      {/* Barra compacta: solo Buscador + desplegable Acciones ▾ (súper limpio en mobile) */}
+      <div className="space-y-2.5">
+        <div className="flex items-center gap-2">
+          <MarqueeInput
+            wrapperClassName="flex-1 min-w-0"
+            leftIcon={<Search className="w-3.5 h-3.5 text-ivory/40" />}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar producto, marca o proveedor en la planilla..."
+            className="py-2 bg-navy-light border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
+          />
+          <div className="relative shrink-0">
             <button
               type="button"
-              onClick={() => setCreating((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+              onClick={() => setActionsMenuOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
             >
-              <Plus className="w-3.5 h-3.5" /> Agregar columna de margen
+              <span>Acciones</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${actionsMenuOpen ? 'rotate-180' : ''}`} />
             </button>
-            {lists.length > 0 && (
-              <button
-                type="button"
-                onClick={() => { setImportRows([]); setImportOpen(true); }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors"
-              >
-                <Upload className="w-3.5 h-3.5" /> Importar Excel
-              </button>
+            {actionsMenuOpen && (
+              <div className="absolute right-0 mt-1.5 w-56 rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => { setActionsMenuOpen(false); setCreating(true); }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
+                >
+                  <Plus className="w-3.5 h-3.5 text-gold shrink-0" /> Agregar columna de margen
+                </button>
+                {lists.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => { setActionsMenuOpen(false); setImportRows([]); setImportOpen(true); }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-gold shrink-0" /> Importar Excel
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => { setActionsMenuOpen(false); handlePrintPdf(); }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
+                >
+                  <Printer className="w-3.5 h-3.5 text-gold shrink-0" /> Imprimir / PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setActionsMenuOpen(false); handleExportExcel(); }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
+                >
+                  <FileDown className="w-3.5 h-3.5 text-sky-400 shrink-0" /> Exportar Excel (.xlsx)
+                </button>
+              </div>
             )}
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => handlePrintPdf()}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-ivory/15 text-xs font-bold text-ivory"
-            >
-              <Printer className="w-3.5 h-3.5 text-gold shrink-0" /> Imprimir / PDF
-            </button>
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory/85"
-            >
-              <FileDown className="w-3.5 h-3.5 text-sky-400 shrink-0" /> Excel (.xlsx)
-            </button>
           </div>
         </div>
 
+        {(categories.length > 0 || suppliers.length > 0) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {categories.length > 0 && (
+              <CustomSelect
+                value={catFilter}
+                onChange={setCatFilter}
+                options={[
+                  { value: '', label: 'Todas las marcas / categorías' },
+                  ...categories.map(([id, name]) => ({ value: id, label: name })),
+                ]}
+                buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
+              />
+            )}
+            {suppliers.length > 0 && (
+              <CustomSelect
+                value={supplierFilter}
+                onChange={setSupplierFilter}
+                options={[
+                  { value: '', label: 'Todos los proveedores' },
+                  ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+                ]}
+                buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
+              />
+            )}
+          </div>
+        )}
+
         {/* Formulario rápido para agregar nueva columna de lista */}
         {creating && (
-          <form onSubmit={handleCreateList} className="p-3 rounded-xl bg-navy border border-gold/30 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+          <form onSubmit={handleCreateList} className="p-3 rounded-xl bg-navy-light border border-gold/30 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
             <div className="sm:col-span-4">
               <label className="block text-[10px] text-ivory/55 mb-1">Nombre de la lista *</label>
               <input
@@ -529,7 +590,7 @@ export default function PriceListsSheetView() {
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Ej: Mayorista, Minorista, Ruta Norte..."
-                className="w-full px-3 py-1.5 rounded-lg bg-navy-light border border-ivory/15 focus:border-gold text-xs text-ivory outline-none"
+                className="w-full px-3 py-1.5 rounded-lg bg-navy border border-ivory/15 focus:border-gold text-xs text-ivory outline-none"
               />
             </div>
             <div className="sm:col-span-3">
@@ -541,7 +602,7 @@ export default function PriceListsSheetView() {
                 value={newMargin}
                 onChange={(e) => setNewMargin(e.target.value)}
                 placeholder="Ej: 25"
-                className="w-full px-3 py-1.5 rounded-lg bg-navy-light border border-ivory/15 focus:border-gold text-xs text-ivory outline-none"
+                className="w-full px-3 py-1.5 rounded-lg bg-navy border border-ivory/15 focus:border-gold text-xs text-ivory outline-none"
               />
             </div>
             <div className="sm:col-span-3">
@@ -575,31 +636,6 @@ export default function PriceListsSheetView() {
             </div>
           </form>
         )}
-
-        {/* Buscador y filtro de Marca / Categoría */}
-        <div className="flex flex-col sm:flex-row gap-2">
-          <MarqueeInput
-            wrapperClassName="flex-1"
-            leftIcon={<Search className="w-3.5 h-3.5 text-ivory/40" />}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar producto, marca o categoría en la planilla..."
-            className="py-1.5 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
-          />
-          {categories.length > 0 && (
-            <div className="sm:w-56">
-              <CustomSelect
-                value={catFilter}
-                onChange={setCatFilter}
-                options={[
-                  { value: '', label: 'Todas las marcas / categorías' },
-                  ...categories.map(([id, name]) => ({ value: id, label: name })),
-                ]}
-                buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
-              />
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Planilla estilo Excel: Producto | Marca | Costo / u. | [Columnas de Listas de Precios] */}
@@ -617,8 +653,9 @@ export default function PriceListsSheetView() {
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="border-b border-ivory/15 bg-navy/60 text-ivory/60 uppercase text-[10px] tracking-wider">
-                  <th className="text-left px-3.5 py-2.5 font-bold sticky left-0 bg-navy-light z-10 min-w-[170px]">Producto</th>
-                  <th className="text-left px-3 py-2.5 font-bold min-w-[120px]">Marca / Categoría</th>
+                  <th className="text-left px-3.5 py-2.5 font-bold sticky left-0 bg-navy-light z-10 min-w-[160px]">Producto</th>
+                  <th className="text-left px-3 py-2.5 font-bold min-w-[115px]">Marca / Categoría</th>
+                  <th className="text-left px-3 py-2.5 font-bold min-w-[115px]">Proveedor</th>
                   <th className="text-right px-3 py-2.5 font-bold min-w-[125px]">Costo / unidad</th>
                   {lists.map((l) => {
                     const pct = Number(l.adjustmentPct || 0);
@@ -698,6 +735,9 @@ export default function PriceListsSheetView() {
                       </td>
                       <td className="px-3 py-2.5 text-ivory/65">
                         {p.category?.name || <span className="text-ivory/35">—</span>}
+                      </td>
+                      <td className="px-3 py-2.5 text-ivory/65">
+                        {(p.defaultSupplierId && supplierNameById.get(p.defaultSupplierId)) || <span className="text-ivory/35">—</span>}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">
                         {isEditingCost ? (

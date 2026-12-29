@@ -77,7 +77,7 @@ export const CUSTOM_MODULE_OPTIONS: CustomModuleOption[] = [
   { key: 'hasQuotes', label: 'Presupuestos', desc: 'Cotizaciones imprimibles convertibles en venta.', group: 'Clientes y Compras', defaultPrice: 2000, audience: 'RETAIL' },
   { key: 'hasExpiry', label: 'Vencimientos y Lotes (FIFO)', desc: 'Alertas por fecha de vencimiento y control de lotes.', group: 'Clientes y Compras', defaultPrice: 2000 },
 
-  { key: 'hasFinancialReports', label: 'Reportes Financieros (P&L)', desc: 'Rentabilidad neta, márgenes y flujo de caja consolidado.', group: 'Analítica y Expansión', defaultPrice: 4000 },
+  { key: 'hasFinancialReports', label: 'Estadísticas y Finanzas (P&L)', desc: 'Métricas, productos top, rentabilidad, flujo de caja, deudores y reportes PDF.', group: 'Analítica y Expansión', defaultPrice: 4000 },
   { key: 'hasLiveDashboard', label: 'Panel en Vivo', desc: 'Monitoreo en tiempo real de ventas, caja y actividad.', group: 'Analítica y Expansión', defaultPrice: 3000 },
   { key: 'hasWhatsapp', label: 'WhatsApp Automático', desc: 'Envío de facturas PDF y avisos automáticos desde el WhatsApp del local.', group: 'Analítica y Expansión', defaultPrice: 4500 },
   { key: 'hasAutoPurchases', label: 'Reposición Automática + OCR', desc: 'Pedidos sugeridos por stock bajo y lectura de facturas.', group: 'Analítica y Expansión', defaultPrice: 3000, requires: ['hasSuppliers'] },
@@ -230,6 +230,7 @@ export function buildPlanTiers(
           'Facturación Electrónica ARCA / AFIP directa (Facturas A, B, C, NC y envío por WhatsApp)',
           'Proveedores y Compras con factura adjunta, lotes y prorrateo de envío/gastos',
           'Cuenta Corriente (fiado), Presupuestos imprimibles y Multi-Caja',
+          'Estadísticas y Finanzas unificadas (P&L, márgenes, flujo de caja y reportes PDF)',
           'Agenda de Turnos, Abonos recurrentes y Segunda Pantalla para el cliente',
         ],
       },
