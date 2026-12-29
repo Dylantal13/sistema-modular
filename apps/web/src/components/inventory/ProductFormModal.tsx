@@ -459,7 +459,7 @@ export default function ProductFormModal({
                               return [
                                 ...(uOpt ? [{ value: uOpt.value, label: uOpt.label }] : []),
                                 ...(pzOpt ? [{ value: pzOpt.value, label: pzOpt.label }] : []),
-                                { value: 'piece_kg', label: 'Pieza peso variable (precio /kg)' },
+                                { value: 'piece_kg', label: 'Pieza pesable (/kg)' },
                                 ...(kgOpt ? [{ value: kgOpt.value, label: kgOpt.label }] : []),
                                 ...rest.map((o) => ({ value: o.value, label: o.label })),
                               ];
@@ -468,21 +468,6 @@ export default function ProductFormModal({
                           />
                         </div>
                       )}
-                    </div>
-                  )}
-                  {scaleEnabled && form.sellByPieceVariableWeight && itemMode === 'PRODUCT' && (
-                    <div className="rounded-xl border border-gold/25 bg-gold/[0.06] p-2.5">
-                      <label className="block text-[11px] font-medium text-ivory/70 mb-1">Cota máxima superior en Tienda Online (g)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="10"
-                        inputMode="numeric"
-                        value={form.maxWeightMarginGrams}
-                        onChange={(e) => setForm((f) => ({ ...f, maxWeightMarginGrams: e.target.value.replace(/\D/g, '') }))}
-                        placeholder="Ej: 300 (+300g máx.)"
-                        className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                      />
                     </div>
                   )}
                   {showUrlField && (
@@ -863,7 +848,7 @@ export default function ProductFormModal({
                             setDesiredMarginPct('');
                             setForm((f) => ({ ...f, price: e.target.value }));
                           }}
-                          placeholder={hasCost ? `${costNum} (usa costo)` : '0'}
+                          placeholder="Opcional · desde Listas"
                           className={`w-full bg-navy-light border border-gold/35 focus:border-gold text-ivory placeholder-ivory/35 text-sm font-semibold tabular-nums rounded-xl pl-7 ${isFractionalUnit ? 'pr-10' : 'pr-3'} py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
                         />
                         {isFractionalUnit && (

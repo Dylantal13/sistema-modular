@@ -45,6 +45,15 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `fix(inventory-price-cost-fallback-duplicate-badges-unit-labels)` (15:40) — Fix de autocompletado de precio con costo, badges duplicados en desktop, etiquetas cortas de unidad y campo duplicado de cota
+- **Precio de venta vacío no copia el Costo (`inventory/page.tsx`, `ProductFormModal.tsx`):**
+  - Al guardar un producto solo con Costo y Precio de venta vacío, se guarda `price = 0` (ya no sobreescribe `price` con `costPrice`), y al abrir **Editar producto** el campo queda vacío (`Opcional · desde Listas`) hasta que se cargue un precio manual o desde Listas de Precios.
+- **Limpieza visual en Inventario (`inventory/page.tsx`, `ProductFormModal.tsx`, `weight-display.ts`):**
+  - Eliminados los badges duplicados de ubicación y proveedor en la columna **STOCK** de la tabla desktop (quedan únicamente debajo del nombre en **PRODUCTO**).
+  - Acortadas las etiquetas del selector de unidad a **`Pieza (/pz)`** y **`Pieza pesable (/kg)`** para que se lean completas sin recortarse.
+  - Quitado el campo duplicado `Cota máxima superior en Tienda Online (g)` de la pestaña **Básico** (permanece una sola vez en **Precios y Reposición**).
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/lib/weight-display.ts`.
+
 ### `feat(light-mode-audit-billing-tabs-inventory-pieces-price-lists-mobile)` (15:21) — Auditoría global de Modo Claro, Contabilidad con 2 pestañas, unidad Pieza (`pz`) en todo el circuito, Listas de Precios mobile y Proveedores con Condición Fiscal
 - **Facturación ARCA y Contabilidad (`AccountantPackModal.tsx`, `IvaDigitalExportModal.tsx`, `billing/page.tsx`, `FiscalPositionPanel.tsx`):**
   - Modal **Contabilidad** unificado con **2 pestañas** (`IVA Digital` primero y embebido directo sin segundo modal, y `Reportes y Excel` segundo), recordando en `localStorage` (`sm_billing_accounting_tab`) la última pestaña abierta por el usuario.

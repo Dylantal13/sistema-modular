@@ -767,8 +767,8 @@ export default function InventoryPage() {
       name: p.name, sku: p.sku ?? '', barcode: p.barcode ?? '', description: p.description ?? '', imageUrl: p.imageUrl ?? '',
       price:
         p.currency && p.currency !== 'ARS' && p.foreignPrice !== null && p.foreignPrice !== undefined
-          ? String(Number(p.foreignPrice))
-          : String(parseFloat(p.price)),
+          ? (Number(p.foreignPrice) > 0 ? String(Number(p.foreignPrice)) : '')
+          : (parseFloat(p.price) > 0 ? String(parseFloat(p.price)) : ''),
       costPrice: p.costPrice ? String(parseFloat(p.costPrice)) : '', stock: String(p.stock), minStock: String(p.minStock ?? 0), defaultSupplierId: p.defaultSupplierId ?? '', ivaRate: p.ivaRate || 'IVA_21', categoryId: p.category?.id ?? '',
       extraCategoryIds: p.extraCategoryIds ?? [],
       menuTags: p.menuTags ?? [],
@@ -921,7 +921,7 @@ export default function InventoryPage() {
       setFormError(effectiveInternal ? 'El nombre es obligatorio.' : 'Nombre y al menos Costo o Precio de venta son obligatorios.');
       return;
     }
-    const resolvedPrice = hasPrice ? parseFloat(form.price) : (hasCost ? parseFloat(form.costPrice) : 0);
+    const resolvedPrice = hasPrice ? parseFloat(form.price) : 0;
     setSaving(true);
     setFormError(null);
     try {
@@ -2345,16 +2345,6 @@ tr:nth-child(even) td{background:#fafafa}
                             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 text-[10px] font-semibold text-sky-300 tabular-nums"
                           >
                             Total red: {formatStockWithUnit(p.networkTotalStock, p.sellByPieceVariableWeight ? 'pz' : (p.unit === 'pz' ? 'pz' : (scaleEnabled ? p.unit : 'u')))}
-                          </span>
-                        )}
-                        {p.storageLocation && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-gold/10 border border-gold/25 text-[10px] font-semibold text-gold">
-                            {p.storageLocation}
-                          </span>
-                        )}
-                        {supplierName && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-white/5 border border-ivory/15 text-[10px] font-medium text-ivory/70 max-w-[140px] truncate">
-                            {supplierName}
                           </span>
                         )}
                         {Array.isArray(p.activeLots) && p.activeLots.length > 0 && (

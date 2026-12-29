@@ -9,7 +9,7 @@ export type DisplayWeightUnit = 'u' | 'pz' | 'kg' | 'g' | 'lt' | 'ml' | 'm' | 'c
 
 export const PRODUCT_UNIT_OPTIONS: Array<{ value: BaseWeightUnit; label: string; shortLabel: string }> = [
   { value: 'u',  label: 'Unidad (u)',     shortLabel: 'u' },
-  { value: 'pz', label: 'Pieza (precio por pieza)', shortLabel: 'pz' },
+  { value: 'pz', label: 'Pieza (/pz)',    shortLabel: 'pz' },
   { value: 'kg', label: 'Kilogramo (kg)', shortLabel: 'kg' },
   { value: 'g',  label: 'Gramo (g)',      shortLabel: 'g' },
   { value: 'lt', label: 'Litro (lt)',     shortLabel: 'lt' },
