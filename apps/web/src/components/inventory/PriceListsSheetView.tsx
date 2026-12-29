@@ -328,26 +328,26 @@ export default function PriceListsSheetView() {
   return (
     <div className="space-y-3.5">
       {/* Selector de lista + Nueva lista + Acciones PDF/WhatsApp/Excel */}
+      {(lists.length > 0 || creating) && (
       <div className="rounded-2xl bg-navy-light border border-ivory/10 p-3.5 space-y-3">
+        {lists.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
-            {lists.length > 0 && (
-              <div className="w-full sm:w-64">
-                <CustomSelect
-                  value={activeListId}
-                  onChange={setActiveListId}
-                  options={lists.map((l) => {
-                    const pct = Number(l.adjustmentPct || 0);
+            <div className="w-full sm:w-64">
+              <CustomSelect
+                value={activeListId}
+                onChange={setActiveListId}
+                options={lists.map((l) => {
+                  const pct = Number(l.adjustmentPct || 0);
                     const pctTxt = pct > 0 ? `+${pct}%` : `${pct}%`;
                     return {
                       value: l.id,
                       label: `${l.name} (${pctTxt} ${l.baseSource === 'COST' ? 's/ costo' : 's/ base'})`,
                     };
                   })}
-                  buttonClassName="!py-2 !px-3 !text-xs !font-bold !rounded-xl !border-gold/35 !bg-navy"
-                />
-              </div>
-            )}
+                buttonClassName="!py-2 !px-3 !text-xs !font-bold !rounded-xl !border-gold/35 !bg-navy"
+              />
+            </div>
             <button
               type="button"
               onClick={() => setCreating((v) => !v)}
@@ -408,6 +408,7 @@ export default function PriceListsSheetView() {
             </div>
           )}
         </div>
+        )}
 
         {/* Formulario rápido para crear nueva lista */}
         {creating && (
@@ -495,9 +496,11 @@ export default function PriceListsSheetView() {
           </div>
         )}
       </div>
+      )}
 
       {/* Planilla limpia Producto | Costo | Margen | Precio por kg / u. */}
       {!activeList ? (
+        !creating && (
         <div className="rounded-2xl bg-navy-light border border-ivory/10 py-14 px-4 text-center space-y-2.5">
           <Layers className="w-9 h-9 text-gold/40 mx-auto" />
           <p className="text-sm font-bold text-ivory">Todavía no tenés listas de precios</p>
@@ -512,6 +515,7 @@ export default function PriceListsSheetView() {
             <Plus className="w-3.5 h-3.5" /> Crear primera lista
           </button>
         </div>
+        )
       ) : (
         <div className="rounded-2xl bg-navy-light border border-ivory/10 overflow-hidden">
           <div className="divide-y divide-ivory/10">

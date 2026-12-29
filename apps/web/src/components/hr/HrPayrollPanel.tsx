@@ -14,13 +14,20 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import PinClockModal from '@/components/hr/PinClockModal';
 
 const PERMISSIONS_CATALOG = [
-  { key: 'void_item',        label: 'Anular ítems / ventas' },
-  { key: 'apply_discount',   label: 'Aplicar descuentos' },
-  { key: 'manage_cash',      label: 'Abrir / cerrar caja' },
-  { key: 'manage_tables',    label: 'Gestionar mesas' },
-  { key: 'view_reports',     label: 'Ver reportes y finanzas' },
-  { key: 'manage_staff',     label: 'Gestionar personal' },
-  { key: 'manage_inventory', label: 'Gestionar inventario' },
+  { key: 'void_item',           label: 'Anular ítems / ventas' },
+  { key: 'apply_discount',      label: 'Aplicar descuentos' },
+  { key: 'manage_cash',         label: 'Abrir / cerrar caja' },
+  { key: 'manage_inventory',    label: 'Gestionar inventario' },
+  { key: 'manage_orders',       label: 'Pedidos y Hojas de Carga' },
+  { key: 'manage_routes',       label: 'Rutas y entregas' },
+  { key: 'manage_clients',      label: 'Clientes y Cta. Corriente' },
+  { key: 'manage_billing',      label: 'Facturación ARCA / Proformas' },
+  { key: 'manage_purchases',    label: 'Compras y proveedores' },
+  { key: 'manage_tables',       label: 'Gestionar mesas y salón' },
+  { key: 'manage_appointments', label: 'Turnos y agenda' },
+  { key: 'manage_online_store', label: 'Tienda Online / Carta' },
+  { key: 'view_reports',        label: 'Ver reportes y finanzas' },
+  { key: 'manage_staff',        label: 'Gestionar personal' },
 ];
 
 const fmtARS = (n: number | string) =>

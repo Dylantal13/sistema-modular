@@ -64,7 +64,7 @@ router.post('/', async (req: Request, res: Response) => {
     const [sub, currentUserCount] = await Promise.all([
       prisma.subscription.findUnique({
         where: { tenantId },
-        select: { hasHR: true, maxUsers: true, plan: true },
+        select: { hasHR: true, hasFranchise: true, maxUsers: true, plan: true },
       }),
       prisma.user.count({ where: { tenantId, deletedAt: null } }),
     ]);
@@ -74,9 +74,16 @@ router.post('/', async (req: Request, res: Response) => {
       });
       return;
     }
-    if (sub && sub.maxUsers && currentUserCount >= sub.maxUsers) {
+    const minPlanUsers =
+      sub?.plan === 'PRO' || sub?.plan === 'ENTERPRISE' || sub?.hasFranchise
+        ? 999
+        : sub?.hasHR || sub?.plan === 'PLUS' || sub?.plan === 'CUSTOM'
+          ? 6
+          : 1;
+    const effectiveMaxUsers = Math.max(sub?.maxUsers ?? 1, minPlanUsers);
+    if (sub && currentUserCount >= effectiveMaxUsers) {
       res.status(403).json({
-        error: `Alcanzaste el límite de ${sub.maxUsers} usuarios de tu plan actual. Actualizá tu plan para sumar más vendedores.`,
+        error: `Alcanzaste el límite de ${effectiveMaxUsers} usuarios de tu plan actual. Actualizá tu plan para sumar más vendedores.`,
       });
       return;
     }

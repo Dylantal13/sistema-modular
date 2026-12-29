@@ -778,15 +778,21 @@ html.theme-transitioning *::after {
     background-color: rgb(var(--color-gold) / 0.65);
   }
 
-  /* Better focus ring for accessibility across all ages */
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible,
+  /* Focus limpio sin doble borde ni outline despegado en pestañas/botones */
+  button:focus,
+  a:focus,
+  [role="button"]:focus,
+  input:focus,
+  textarea:focus,
+  select:focus {
+    outline: none;
+  }
+
   button:focus-visible,
   a:focus-visible,
   [role="button"]:focus-visible {
-    outline: 2px solid rgb(var(--color-gold) / 0.85);
-    outline-offset: 2px;
+    outline: none;
+    box-shadow: 0 0 0 2px rgb(var(--color-gold) / 0.32);
   }
 
   * {

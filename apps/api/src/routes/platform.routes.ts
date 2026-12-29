@@ -903,11 +903,12 @@ router.put('/tenants/:id/subscription', authenticate, requireSuperAdmin, async (
       if (cleanData.hasCRM === undefined) cleanData.hasCRM = true;
     }
 
-    // Actualizar maxUsers acorde al plan
-    if (cleanData.plan === 'MENU_ONLY' || cleanData.plan === 'BASIC') cleanData.maxUsers = 1;
+    // Actualizar maxUsers acorde al plan (Plan Personalizado / hasHR garantiza mínimo 6 usuarios)
+    if (cleanData.plan === 'MENU_ONLY' || cleanData.plan === 'BASIC') cleanData.maxUsers = cleanData.hasHR ? 6 : 1;
     else if (cleanData.plan === 'PLUS') cleanData.maxUsers = 6;
-    else if (cleanData.plan === 'PRO' || cleanData.plan === 'ENTERPRISE') cleanData.maxUsers = 999;
-    else if (cleanData.plan === 'CUSTOM') cleanData.maxUsers = cleanData.hasHR ? 6 : 1;
+    else if (cleanData.plan === 'PRO' || cleanData.plan === 'ENTERPRISE' || cleanData.hasFranchise) cleanData.maxUsers = 999;
+    else if (cleanData.plan === 'CUSTOM') cleanData.maxUsers = 6;
+    else if (cleanData.hasHR) cleanData.maxUsers = 6;
 
     const subscription = await prisma.subscription.upsert({
       where: { tenantId: req.params.id },

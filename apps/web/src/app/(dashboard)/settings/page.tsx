@@ -2063,6 +2063,53 @@ export default function SettingsPage() {
                 </div>
               )}
 
+              {/* Control de personal y RRHH (Fichajes, Sueldos y Recibos) — opcional */}
+              {subscription?.hasHR && (
+                <div className="rounded-xl border border-gold/20 bg-navy/50 p-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ivory">Control de personal y RRHH (Fichajes y Sueldos)</p>
+                    <p className="text-[11px] text-ivory/50 mt-0.5 leading-snug">
+                      Si lo desactivás, podés seguir creando empleados con PIN y permisos operativos sin ver fichajes, sueldos, aportes ni el botón Fichar.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={togglingMod === 'mod:hr_management'}
+                    onClick={async () => {
+                      setTogglingMod('mod:hr_management');
+                      try {
+                        const current = tenant?.disabledModules ?? [];
+                        const isCurrentlyOff = current.includes('mod:hr_management');
+                        const next = isCurrentlyOff
+                          ? current.filter((m) => m !== 'mod:hr_management')
+                          : [...new Set([...current, 'mod:hr_management'])];
+                        await api.patch('/auth/tenant', { disabledModules: next });
+                        await refreshSession();
+                        toast.success(
+                          isCurrentlyOff
+                            ? 'Control de personal y RRHH activado (fichajes y sueldos visibles)'
+                            : 'Control de personal y RRHH ocultado (solo gestión simple de empleados y permisos)',
+                        );
+                      } catch {
+                        toast.error('No se pudo actualizar la configuración de personal');
+                      } finally {
+                        setTogglingMod(null);
+                      }
+                    }}
+                    aria-label="Alternar control de personal y RRHH"
+                    className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                      !disabledSet.has('mod:hr_management') ? 'bg-gold' : 'bg-white/15'
+                    } disabled:opacity-50`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
+                        !disabledSet.has('mod:hr_management') ? 'translate-x-5' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
+
               {/* Perfiles rápidos de permisos para empleados */}
               <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-3.5 space-y-2">
                 <div>

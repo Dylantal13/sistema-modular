@@ -54,14 +54,25 @@ interface Employee {
   createdAt: string;
 }
 
-const PERMISSIONS_CATALOG = [
-  { key: 'void_item',        label: 'Anular ítems / ventas' },
-  { key: 'apply_discount',   label: 'Aplicar descuentos' },
-  { key: 'manage_cash',      label: 'Abrir / cerrar caja' },
-  { key: 'manage_tables',    label: 'Gestionar mesas' },
-  { key: 'view_reports',     label: 'Ver reportes y finanzas' },
-  { key: 'manage_staff',     label: 'Gestionar personal' },
-  { key: 'manage_inventory', label: 'Gestionar inventario' },
+const PERMISSIONS_CATALOG: Array<{
+  key: string;
+  label: string;
+  moduleFlag?: 'tables' | 'routes' | 'billing' | 'purchases' | 'appointments' | 'online' | 'hr';
+}> = [
+  { key: 'void_item',           label: 'Anular ítems / ventas' },
+  { key: 'apply_discount',      label: 'Aplicar descuentos' },
+  { key: 'manage_cash',         label: 'Abrir / cerrar caja' },
+  { key: 'manage_inventory',    label: 'Gestionar inventario' },
+  { key: 'manage_orders',       label: 'Pedidos y Hojas de Carga' },
+  { key: 'manage_routes',       label: 'Rutas y entregas',            moduleFlag: 'routes' },
+  { key: 'manage_clients',      label: 'Clientes y Cta. Corriente' },
+  { key: 'manage_billing',      label: 'Facturación ARCA / Proformas', moduleFlag: 'billing' },
+  { key: 'manage_purchases',    label: 'Compras y proveedores',       moduleFlag: 'purchases' },
+  { key: 'manage_tables',       label: 'Gestionar mesas y salón',     moduleFlag: 'tables' },
+  { key: 'manage_appointments', label: 'Turnos y agenda',             moduleFlag: 'appointments' },
+  { key: 'manage_online_store', label: 'Tienda Online / Carta',       moduleFlag: 'online' },
+  { key: 'view_reports',        label: 'Ver reportes y finanzas' },
+  { key: 'manage_staff',        label: 'Gestionar personal',          moduleFlag: 'hr' },
 ];
 
 const CONTRACT_LABELS: Record<string, string> = {
@@ -96,8 +107,21 @@ const EMPTY_FORM = {
 export default function EmployeesPage() {
   const { user: me, subscription, tenant } = useAuth();
   const { pushAction } = useUndoRedo();
-  const hasHR = Boolean(subscription?.hasHR);
+  const disabledMods = new Set(tenant?.disabledModules ?? []);
+  const hasHR = Boolean(subscription?.hasHR) && !disabledMods.has('mod:hr_management');
   const isGastro = tenant?.businessProfile === 'GASTRONOMY';
+
+  const visiblePermissions = PERMISSIONS_CATALOG.filter((p) => {
+    if (!p.moduleFlag) return true;
+    if (p.moduleFlag === 'tables') return Boolean(tenant?.operatesWithTables) && !disabledMods.has('hasTables');
+    if (p.moduleFlag === 'routes') return Boolean(subscription?.hasRoutes) && !disabledMods.has('hasRoutes');
+    if (p.moduleFlag === 'billing') return Boolean(subscription?.hasBilling) && !disabledMods.has('hasBilling');
+    if (p.moduleFlag === 'purchases') return Boolean(subscription?.hasSuppliers) && !disabledMods.has('mod:compras');
+    if (p.moduleFlag === 'appointments') return Boolean(subscription?.hasAppointments) && !disabledMods.has('hasAppointments');
+    if (p.moduleFlag === 'online') return Boolean(subscription?.hasEcommerce || subscription?.hasMenu) && (!disabledMods.has('hasEcommerce') || !disabledMods.has('hasMenu'));
+    if (p.moduleFlag === 'hr') return hasHR;
+    return true;
+  });
 
   const [activeTab, setActiveTab] = useState<'team' | 'attendance' | 'payroll'>(() => {
     if (typeof window !== 'undefined') {
@@ -261,23 +285,25 @@ export default function EmployeesPage() {
       let targetUserId: string | null = null;
       if (modal === 'create') {
         const res = await api.post<{ id: string }>('/users', {
-          name:     form.name,
-          email:    form.email,
-          password: form.password,
-          role:     form.role,
+          name:        form.name,
+          email:       form.email,
+          password:    form.password,
+          role:        form.role,
+          permissions: form.role === 'EMPLOYEE' ? form.permissions : [],
           ...(form.pin ? { pin: form.pin } : {}),
         });
         targetUserId = res.data?.id ?? null;
       } else if (modal && typeof modal === 'object') {
         targetUserId = modal.id;
         await api.patch(`/users/${modal.id}`, {
-          name: form.name,
-          role: form.role,
+          name:        form.name,
+          role:        form.role,
+          permissions: form.role === 'EMPLOYEE' ? form.permissions : [],
           ...(form.pin ? { pin: form.pin } : {}),
         });
       }
 
-      // Guardar perfil salarial, aportes y permisos en el mismo paso
+      // Guardar perfil salarial y aportes solo si el comercio tiene activo Control de personal y RRHH
       if (hasHR && targetUserId) {
         await api.put(`/hr/profiles/${targetUserId}`, {
           jobCategory: form.jobCategory.trim() || 'General',
@@ -294,7 +320,11 @@ export default function EmployeesPage() {
         });
       }
 
-      toast.success(modal === 'create' ? 'Empleado creado con su perfil laboral' : 'Ficha de empleado actualizada');
+      toast.success(
+        modal === 'create'
+          ? (hasHR ? 'Empleado creado con su perfil laboral' : 'Empleado creado correctamente')
+          : 'Ficha de empleado actualizada',
+      );
       closeModal();
       await load();
     } catch (err: unknown) {
@@ -390,10 +420,12 @@ export default function EmployeesPage() {
         <div>
           <h2 className="text-xl font-bold text-ivory flex items-center gap-2">
             <Users className="w-5 h-5 text-gold" />
-            Equipo y Nómina
+            {hasHR ? 'Equipo y Nómina' : 'Equipo y Empleados'}
           </h2>
           <p className="text-xs text-ivory/50 mt-0.5">
-            Personal, salarios, aportes, fichajes y liquidación
+            {hasHR
+              ? 'Personal, salarios, aportes, fichajes y liquidación'
+              : 'Cuentas, PIN de acceso y permisos operativos'}
           </p>
         </div>
         <button
@@ -433,7 +465,7 @@ export default function EmployeesPage() {
       )}
 
       {/* ══ TAB 1: EQUIPO Y SUELDOS ══════════════════════════════════════════ */}
-      {activeTab === 'team' && (
+      {(!hasHR || activeTab === 'team') && (
         <div className="space-y-4">
           {/* Franja única de métricas sin bordes de colores ni cajas de íconos */}
           <div className="rounded-2xl bg-navy-light border border-ivory/10 grid grid-cols-3 divide-x divide-ivory/10">
@@ -736,11 +768,11 @@ export default function EmployeesPage() {
                     </div>
                   </div>
 
-                  {hasHR && (
+                  {form.role === 'EMPLOYEE' && (
                     <div className="pt-1 space-y-1.5">
-                      <label className="block text-xs text-ivory/60">Permisos operativos (RBAC)</label>
+                      <label className="block text-xs text-ivory/60">Permisos operativos</label>
                       <div className="flex flex-wrap gap-1.5">
-                        {PERMISSIONS_CATALOG.map((perm) => {
+                        {visiblePermissions.map((perm) => {
                           const on = form.permissions.includes(perm.key);
                           return (
                             <button

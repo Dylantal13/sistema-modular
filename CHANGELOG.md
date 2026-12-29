@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(rbac-optional-hr-min-6-users-ui-polish)` (01:53) — Permisos operativos actualizados, switch opcional de Control de Personal/RRHH, mínimo 6 usuarios en Plan Personalizado y pulido visual
+- **Permisos operativos RBAC actualizados (`permissions.ts`, `employees/page.tsx`, `HrPayrollPanel.tsx`):** sumados `manage_orders` (*Pedidos y Hojas de Carga*), `manage_routes` (*Rutas y entregas*), `manage_clients` (*Clientes y Cta. Corriente*), `manage_billing` (*Facturación ARCA / Proformas*), `manage_purchases` (*Compras y proveedores*), `manage_appointments` (*Turnos y agenda*) y `manage_online_store` (*Tienda Online / Carta*), filtrados según los módulos activos del comercio y persistidos directo en `POST/PATCH /api/users`.
+- **Switch opcional *Control de personal y RRHH* (`settings/page.tsx`, `employees/page.tsx`, `Topbar.tsx`):** nuevo toggle en **Configuración → Módulos de tu plan** (`mod:hr_management`) para ocultar pestañas de *Fichajes*, *Liquidación y Aportes*, la columna salarial del alta de empleado y el botón *Fichar* de la barra superior cuando el comercio solo quiere crear empleados con PIN y permisos operativos.
+- **Límite mínimo de 6 usuarios en Plan Personalizado / `hasHR` (`users.routes.ts`, `platform.routes.ts`):** garantizado mínimo `maxUsers = 6` para `CUSTOM`, `PLUS` y comercios con `hasHR` (y `999` para `PRO`/`ENTERPRISE`/Franquicias), corrigiendo comercios existentes que habían quedado trabados en límite `1`.
+- **Pulido visual (`PriceListsSheetView.tsx`, `globals.css`):** eliminado el botón duplicado `+ Nueva lista` cuando no hay listas creadas, y reemplazado el `outline` con `outline-offset` global por un anillo `:focus-visible` limpio sin doble borde en pestañas y botones.
+- **Archivos:** `apps/api/src/lib/permissions.ts`, `apps/api/src/routes/platform.routes.ts`, `apps/api/src/routes/users.routes.ts`, `apps/web/src/app/(dashboard)/employees/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/globals.css`, `apps/web/src/components/hr/HrPayrollPanel.tsx`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`, `apps/web/src/components/layout/Topbar.tsx`, `CHANGELOG.md`.
+
 ### `fix(pwa-session-resilience-light-mode-contrast-inventory-tabs)` (01:38) — Resiliencia de sesión/cookies PWA tras deploys, motor completo de contraste en Modo Claro y pestañas centradas en Inventario
 - **Recarga silenciosa de cookies y sesión PWA sin deslogueo (`auth.routes.ts`, `AuthContext.tsx`, `PwaContext.tsx`, `DashboardShell.tsx`, `api.ts`):**
   - `GET /api/auth/me` ahora re-emite la cookie `HttpOnly` `sm_session` en cada revalidación válida para renovar expiración y atributos tras deploys.

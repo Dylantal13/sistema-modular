@@ -126,15 +126,17 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
         <div className="flex items-center gap-1.5 flex-shrink-0">
           {subscription?.hasHR && (
             <>
-              <button
-                type="button"
-                onClick={() => setShowPinClock(true)}
-                title="Marcar entrada o salida con PIN de 4 dígitos"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition-colors flex-shrink-0"
-              >
-                <Clock className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline">Fichar</span>
-              </button>
+              {!(tenant?.disabledModules ?? []).includes('mod:hr_management') && (
+                <button
+                  type="button"
+                  onClick={() => setShowPinClock(true)}
+                  title="Marcar entrada o salida con PIN de 4 dígitos"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition-colors flex-shrink-0"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline">Fichar</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowPinSwitch(true)}
