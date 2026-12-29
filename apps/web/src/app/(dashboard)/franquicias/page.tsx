@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
-import api from '@/lib/api';
+import api, { invalidateApiCache } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
@@ -555,6 +555,7 @@ export default function FranquiciasPage() {
     if (!(await confirmDialog({ title: 'Desvincular sucursal', message: `¿Desvincular "${branchName}" de la red? Sus datos y ventas se conservan intactos.`, confirmLabel: 'Desvincular' }))) return;
     try {
       await api.delete(`/franchise/branches/${branchId}`);
+      invalidateApiCache();
       toast.success(`"${branchName}" desvinculada`);
       await refreshSession().catch(() => {});
       load();

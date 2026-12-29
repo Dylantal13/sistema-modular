@@ -636,20 +636,22 @@ export async function emitirComprobante(params: AfipEmitParams): Promise<AfipEmi
 
 export async function validateAfipCredentials(config: AfipTenantConfig): Promise<{
   valid: boolean;
-  lastVoucherC?: number;
+  lastVoucherA?: number;
   lastVoucherB?: number;
+  lastVoucherC?: number;
   error?: string;
 }> {
   try {
     const auth = await getWsaaToken(config, true);
-    const [lastB, lastC] = await Promise.all([
+    const [lastA, lastB, lastC] = await Promise.all([
+      wsfeGetLastVoucher(config, auth, config.puntoVenta, 1).catch(() => undefined),
       wsfeGetLastVoucher(config, auth, config.puntoVenta, 6).catch(() => undefined),
       wsfeGetLastVoucher(config, auth, config.puntoVenta, 11).catch(() => undefined),
     ]);
-    if (lastB === undefined && lastC === undefined) {
+    if (lastA === undefined && lastB === undefined && lastC === undefined) {
       throw new Error('No se pudo consultar el último comprobante en ARCA. Verificá que el Punto de Venta esté habilitado para Web Services.');
     }
-    return { valid: true, lastVoucherB: lastB, lastVoucherC: lastC };
+    return { valid: true, lastVoucherA: lastA, lastVoucherB: lastB, lastVoucherC: lastC };
   } catch (err: any) {
     return { valid: false, error: err?.message || 'Error al validar credenciales con ARCA' };
   }

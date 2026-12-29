@@ -170,8 +170,11 @@ export default function InventoryPage() {
     (tenant?.posCatalogSource === 'BOTH' ||
       (Boolean(subscription?.hasEcommerce) && !(tenant?.disabledModules ?? []).includes('hasEcommerce')));
   const isGastroSuppliesOnly = tenant?.businessProfile === 'GASTRONOMY' && !isGastroHybrid;
-  const franchiseEnabled = !(tenant?.disabledModules ?? []).includes('mod:franquicias');
+  const franchiseEnabled = Boolean(tenant?.franchiseId) && !(tenant?.disabledModules ?? []).includes('mod:franquicias');
+  const internalSuppliesEnabled = isGastroSuppliesOnly || !(tenant?.disabledModules ?? []).includes('mod:internal_supplies');
   const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
+  const [invConfigOpen, setInvConfigOpen] = useState(false);
+  const [savingInvConfig, setSavingInvConfig] = useState(false);
   const [products,   setProducts]   = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading,  setIsLoading]  = useState(true);
@@ -684,6 +687,16 @@ export default function InventoryPage() {
   }, []);
 
   useEffect(() => { load(1, '', '', 'ALL'); }, [load]);
+
+  const prevFranchiseKeyRef = useRef<string>(`${tenant?.franchiseId ?? ''}:${franchiseEnabled ? '1' : '0'}`);
+  useEffect(() => {
+    const nextKey = `${tenant?.franchiseId ?? ''}:${franchiseEnabled ? '1' : '0'}`;
+    if (prevFranchiseKeyRef.current !== nextKey) {
+      prevFranchiseKeyRef.current = nextKey;
+      setOriginFilter('ALL');
+      load(1, search, catFilter, supplyTab, supplierFilter);
+    }
+  }, [tenant?.franchiseId, franchiseEnabled, load, search, catFilter, supplyTab, supplierFilter]);
 
   const handleSearch = (v: string) => {
     setSearch(v);
@@ -1424,6 +1437,19 @@ tr:nth-child(even) td{background:#fafafa}
                         <p className="text-[10px] text-ivory/45">Códigos de barras y góndola</p>
                       </div>
                     </button>
+                    {isAdmin && !isGastroSuppliesOnly && (
+                      <button
+                        type="button"
+                        onClick={() => { setToolsMenuOpen(false); setInvConfigOpen(true); }}
+                        className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors border-t border-ivory/10 mt-1 pt-2.5"
+                      >
+                        <SlidersHorizontal className="w-4 h-4 text-gold shrink-0 mt-0.5" />
+                        <div>
+                          <p className="text-xs font-bold text-ivory">Configuración de inventario</p>
+                          <p className="text-[10px] text-ivory/45">Insumos internos y filtros visibles</p>
+                        </div>
+                      </button>
+                    )}
                     {scaleEnabled && !isGastroSuppliesOnly && (
                       <button
                         type="button"
@@ -1568,7 +1594,7 @@ tr:nth-child(even) td{background:#fafafa}
               className="w-full bg-navy-light border border-ivory/15 text-ivory placeholder-ivory/30 text-sm rounded-xl pl-10 pr-4 py-2 outline-none focus:border-gold/50 transition-colors"
             />
           </div>
-          {!isGastroSuppliesOnly && (
+          {!isGastroSuppliesOnly && internalSuppliesEnabled && (
             <div data-tour="inventory-tabs" className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex rounded-xl bg-navy-light border border-ivory/15 p-0.5 shrink-0">
               {[
                 { key: 'ALL' as const,      label: 'Todos' },
@@ -2559,6 +2585,89 @@ tr:nth-child(even) td{background:#fafafa}
                   </div>
                 ))
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {invConfigOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="bg-navy-light border border-gold/25 rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 animate-scale-in">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center text-gold">
+                  <SlidersHorizontal className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-ivory">Configuración de inventario</h3>
+                  <p className="text-[11px] text-ivory/50">Personalizá qué opciones y filtros ves en esta pantalla</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInvConfigOpen(false)}
+                className="p-1.5 text-ivory/45 hover:text-ivory rounded-lg hover:bg-white/5"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-ivory/15 bg-navy/60 p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-ivory">Administrar insumos internos</p>
+                <p className="text-[11px] text-ivory/50 mt-0.5 leading-snug">
+                  Activá esto si comprás materia prima o insumos de uso interno que no se venden al público. Si está desactivado, se oculta el filtro &ldquo;Todos / Venta / Insumos&rdquo; y la opción al crear productos.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingInvConfig}
+                onClick={async () => {
+                  setSavingInvConfig(true);
+                  try {
+                    const current = tenant?.disabledModules ?? [];
+                    const isCurrentlyOff = current.includes('mod:internal_supplies');
+                    const next = isCurrentlyOff
+                      ? current.filter((m) => m !== 'mod:internal_supplies')
+                      : [...new Set([...current, 'mod:internal_supplies'])];
+                    await api.patch('/auth/tenant', { disabledModules: next });
+                    patchTenantLocal({ disabledModules: next });
+                    if (!isCurrentlyOff && supplyTab !== 'ALL') {
+                      setSupplyTab('ALL');
+                      load(1, search, catFilter, 'ALL', supplierFilter);
+                    }
+                    toast.success(
+                      isCurrentlyOff
+                        ? 'Administración de insumos internos activada'
+                        : 'Insumos internos ocultados del inventario',
+                    );
+                  } catch {
+                    toast.error('No se pudo guardar la configuración');
+                  } finally {
+                    setSavingInvConfig(false);
+                  }
+                }}
+                aria-label="Alternar administración de insumos internos"
+                className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                  internalSuppliesEnabled ? 'bg-gold' : 'bg-white/15'
+                } disabled:opacity-50`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-navy shadow transition-transform ${
+                    internalSuppliesEnabled ? 'translate-x-5' : ''
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setInvConfigOpen(false)}
+                className="px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
+              >
+                Listo
+              </button>
             </div>
           </div>
         </div>

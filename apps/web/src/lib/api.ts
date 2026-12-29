@@ -119,6 +119,10 @@ function invalidateApiCacheForMutation(url?: string): void {
     ['/menu', '/tables', '/products', '/sales', '/caja'].forEach(invalidateApiCache);
     return;
   }
+  if (clean.startsWith('/franchise')) {
+    ['/franchise', '/products', '/categories', '/menu', '/sales', '/stats'].forEach(invalidateApiCache);
+    return;
+  }
   // Fallback seguro para otras mutaciones
   const rootPrefix = '/' + (clean.split('/').filter(Boolean)[0] ?? '');
   if (rootPrefix.length > 1) invalidateApiCache(rootPrefix);

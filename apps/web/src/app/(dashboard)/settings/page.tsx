@@ -56,10 +56,16 @@ const PLAN_COLORS: Record<string, string> = {
 
 interface AfipConfigState {
   configured: boolean;
+  hasCert?: boolean;
+  hasKey?: boolean;
+  verified?: boolean;
+  verifiedAt?: string | null;
   cuit?:       string;
   puntoVenta?: number;
   production?: boolean;
   certPreview?: string;
+  certExpiresAt?: string | null;
+  certDaysLeft?: number | null;
   updatedAt?:  string;
 }
 
@@ -637,6 +643,7 @@ export default function SettingsPage() {
 
   // ── AFIP config ──────────────────────────────────────────────────────
   const [afipSection,  setAfipSection]  = useState(false);
+  const [afipEditing,  setAfipEditing]  = useState(false);
   const [afipConfig,   setAfipConfig]   = useState<AfipConfigState | null>(null);
   const [afipLoading,  setAfipLoading]  = useState(false);
   const [afipSaving,   setAfipSaving]   = useState(false);
@@ -682,12 +689,19 @@ export default function SettingsPage() {
         const missing = [!data.hasCert ? 'Certificado (.crt)' : null, !data.hasKey ? 'Clave Privada (.key)' : null].filter(Boolean).join(' y ');
         toast.success(`Borrador ARCA guardado · Todavía falta cargar: ${missing}`);
       }
-      setAfipConfig({
+      setAfipConfig((prev) => ({
+        ...prev,
         configured: data.isComplete,
+        hasCert: data.hasCert,
+        hasKey: data.hasKey,
+        verified: false,
+        verifiedAt: null,
         cuit: cleanCuit,
         puntoVenta: Number(afipForm.puntoVenta) || 1,
         production: afipForm.production,
-      });
+      }));
+      setAfipForm((f) => ({ ...f, certContent: '', keyContent: '' }));
+      if (data.isComplete) setAfipEditing(false);
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al guardar';
       toast.error(msg);
@@ -698,12 +712,14 @@ export default function SettingsPage() {
     setAfipTesting(true);
     try {
       const { data } = await api.post('/afip/test');
-      const detail = data.lastVoucherC != null
-        ? `Última Factura C: #${data.lastVoucherC}`
-        : data.lastVoucherB != null
-          ? `Última Factura B: #${data.lastVoucherB}`
-          : '';
-      toast.success(`Conexión con ARCA (${data.environment}) exitosa. ${detail}`.trim());
+      const parts = [
+        data.lastVoucherA != null ? `Fact. A #${data.lastVoucherA}` : null,
+        data.lastVoucherB != null ? `Fact. B #${data.lastVoucherB}` : null,
+        data.lastVoucherC != null ? `Fact. C #${data.lastVoucherC}` : null,
+      ].filter(Boolean);
+      const detail = parts.length > 0 ? `Últimos comprobantes: ${parts.join(' · ')}` : '';
+      setAfipConfig((prev) => prev ? { ...prev, verified: true, verifiedAt: data.verifiedAt ?? new Date().toISOString() } : prev);
+      toast.success(`Conexión con ARCA (${data.environment === 'production' ? 'Producción' : 'Homologación'}) exitosa. ${detail}`.trim());
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'No se pudo conectar con ARCA';
       toast.error(msg);
@@ -717,6 +733,7 @@ export default function SettingsPage() {
       await api.delete('/afip/config');
       toast.success('Configuración AFIP eliminada');
       setAfipConfig({ configured: false });
+      setAfipEditing(false);
       setAfipForm({ cuit: '', puntoVenta: '1', certContent: '', keyContent: '', production: false });
     } catch { toast.error('Error al eliminar'); }
     finally { setAfipLoading(false); }
@@ -2860,132 +2877,89 @@ export default function SettingsPage() {
             <div className="border-t border-gold/10 px-5 py-4 space-y-4">
 
               {/* Status banner */}
-              {afipConfig?.configured ? (
-                <div className="flex items-start gap-2.5 p-3 bg-green-500/8 border border-green-500/20 rounded-xl">
-                  <CheckCircle2 className="w-4 h-4 text-green-400 flex-shrink-0 mt-0.5" />
-                  <div className="text-xs">
-                    <p className="text-green-300 font-semibold">ARCA configurado</p>
-                    <p className="text-ivory/50 mt-0.5">CUIT: {afipConfig.cuit} · Pto. Vta: {afipConfig.puntoVenta} · {afipConfig.production ? 'Producción' : 'Homologación'}</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-start gap-2.5 p-3 bg-amber-500/8 border border-amber-500/20 rounded-xl">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-                  <p className="text-xs text-amber-300/80">Sin configuración ARCA. Los comprobantes se emiten en <strong>modo simulación</strong> (CAE ficticio). Configurá tus credenciales para operar en homologación o producción real.</p>
-                </div>
-              )}
-
-              {/* Tutorial paso a paso para obtener credenciales ARCA */}
-              <ArcaSetupTutorial
-                cuit={afipForm.cuit || afipConfig?.cuit}
-                storeName={tenant?.name}
-                onGeneratedKey={(privateKeyPem, generatedCuit) =>
-                  setAfipForm((f) => ({
-                    ...f,
-                    cuit: f.cuit || generatedCuit,
-                    keyContent: privateKeyPem,
-                  }))
-                }
-              />
-
-              {/* Form */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="col-span-2 sm:col-span-1">
-                  <label className="block text-xs text-ivory/50 mb-1">CUIT del emisor <span className="text-red-400">*</span></label>
-                  <input
-                    value={afipForm.cuit}
-                    onChange={(e) => setAfipForm((f) => ({ ...f, cuit: e.target.value.replace(/\D/g,'') }))}
-                    maxLength={11}
-                    placeholder="20123456789"
-                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3 py-2 outline-none font-mono"
-                  />
-                </div>
-                <div className="col-span-2 sm:col-span-1">
-                  <label className="block text-xs text-ivory/50 mb-1">Punto de venta <span className="text-red-400">*</span></label>
-                  <input
-                    type="number" min={1} max={9999}
-                    value={afipForm.puntoVenta}
-                    onChange={(e) => setAfipForm((f) => ({ ...f, puntoVenta: e.target.value }))}
-                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory text-sm rounded-xl px-3 py-2 outline-none"
-                  />
-                </div>
-                <div className="col-span-2">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-xs text-ivory/50">Certificado X.509 (PEM) <span className="text-red-400">*</span></label>
-                    <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-gold cursor-pointer transition-colors">
-                      <Upload className="w-3 h-3" /> Subir archivo .crt / .pem
-                      <input
-                        type="file"
-                        accept=".crt,.pem,.cer,.txt"
-                        className="hidden"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (!file) return;
-                          const text = (await file.text()).trim();
-                          setAfipForm((f) => ({ ...f, certContent: text }));
-                          toast.success(`Certificado "${file.name}" cargado`);
-                        }}
-                      />
-                    </label>
-                  </div>
-                  <textarea
-                    value={afipForm.certContent}
-                    onChange={(e) => setAfipForm((f) => ({ ...f, certContent: e.target.value }))}
-                    rows={4}
-                    placeholder="-----BEGIN CERTIFICATE-----&#10;MIIDxTCCAq2gAwIBAgIRAJ...&#10;-----END CERTIFICATE-----"
-                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-xs rounded-xl px-3 py-2 outline-none font-mono resize-none"
-                  />
-                </div>
-                <div className="col-span-2">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-xs text-ivory/50">Clave privada (PEM) <span className="text-red-400">*</span></label>
-                    <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-gold cursor-pointer transition-colors">
-                      <Upload className="w-3 h-3" /> Subir archivo .key / .pem
-                      <input
-                        type="file"
-                        accept=".key,.pem,.txt"
-                        className="hidden"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (!file) return;
-                          const text = (await file.text()).trim();
-                          setAfipForm((f) => ({ ...f, keyContent: text }));
-                          toast.success(`Clave privada "${file.name}" cargada`);
-                        }}
-                      />
-                    </label>
-                  </div>
-                  <textarea
-                    value={afipForm.keyContent}
-                    onChange={(e) => setAfipForm((f) => ({ ...f, keyContent: e.target.value }))}
-                    rows={4}
-                    placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;MIIEowIBAAKCAQEA...&#10;-----END RSA PRIVATE KEY-----"
-                    className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-xs rounded-xl px-3 py-2 outline-none font-mono resize-none"
-                  />
-                </div>
-                <div className="col-span-2">
-                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                    <div
-                      onClick={() => setAfipForm((f) => ({ ...f, production: !f.production }))}
-                      className={`relative w-10 h-5 rounded-full transition-colors ${ afipForm.production ? 'bg-red-500' : 'bg-white/15' }`}
-                    >
-                      <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${ afipForm.production ? 'translate-x-5' : '' }`} />
+              {afipConfig?.configured && !afipEditing ? (
+                <div className="space-y-3">
+                  <div className={`flex items-start justify-between gap-3 p-3.5 rounded-xl border ${
+                    afipConfig.verified
+                      ? 'bg-emerald-500/8 border-emerald-500/25'
+                      : 'bg-amber-500/8 border-amber-500/25'
+                  }`}>
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      {afipConfig.verified
+                        ? <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+                        : <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />}
+                      <div className="text-xs min-w-0">
+                        <p className={`font-semibold ${afipConfig.verified ? 'text-emerald-300' : 'text-amber-300'}`}>
+                          {afipConfig.verified ? 'ARCA conectado y verificado' : 'ARCA guardado · Falta probar conexión'}
+                        </p>
+                        <p className="text-ivory/55 mt-0.5">
+                          {afipConfig.verified && afipConfig.verifiedAt
+                            ? `Última verificación: ${new Date(afipConfig.verifiedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+                            : 'Tocá "Probar conexión ARCA" para validar contra los servidores de ARCA y habilitar la emisión real.'}
+                        </p>
+                      </div>
                     </div>
-                    <span className="text-xs text-ivory/60">
-                      {afipForm.production
-                        ? <span className="text-red-400 font-semibold">PRODUCCIÓN (ARCA real)</span>
-                        : 'Homologación (ambiente de prueba)'}
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                      afipConfig.production
+                        ? 'bg-red-500/15 text-red-400 border border-red-500/30'
+                        : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                    }`}>
+                      {afipConfig.production ? 'Producción' : 'Homologación'}
                     </span>
-                  </label>
-                </div>
-              </div>
+                  </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                {afipConfig?.configured && (
-                  <div className="flex items-center gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="p-2.5 rounded-xl bg-navy/60 border border-ivory/10">
+                      <p className="text-[10px] text-ivory/45 uppercase font-semibold">CUIT Emisor</p>
+                      <p className="text-xs font-bold font-mono text-ivory mt-0.5">{afipConfig.cuit}</p>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-navy/60 border border-ivory/10">
+                      <p className="text-[10px] text-ivory/45 uppercase font-semibold">Punto de Venta</p>
+                      <p className="text-xs font-bold text-ivory mt-0.5">#{String(afipConfig.puntoVenta ?? 1).padStart(4, '0')}</p>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-navy/60 border border-ivory/10">
+                      <p className="text-[10px] text-ivory/45 uppercase font-semibold">Certificado X.509</p>
+                      <p className="text-xs font-bold text-emerald-400 mt-0.5">
+                        Cargado ✓{afipConfig.certDaysLeft != null ? ` (${afipConfig.certDaysLeft}d)` : ''}
+                      </p>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-navy/60 border border-ivory/10">
+                      <p className="text-[10px] text-ivory/45 uppercase font-semibold">Clave Privada</p>
+                      <p className="text-xs font-bold text-emerald-400 mt-0.5">Encriptada ✓</p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={handleTestAfip}
+                        disabled={afipTesting}
+                        className="flex items-center gap-1.5 px-3.5 py-2 bg-gold hover:bg-gold-light text-navy text-xs font-bold rounded-xl disabled:opacity-40 transition-colors"
+                      >
+                        {afipTesting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Shield className="w-3.5 h-3.5" />}
+                        Probar conexión ARCA
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAfipForm({
+                            cuit: afipConfig.cuit ?? '',
+                            puntoVenta: String(afipConfig.puntoVenta ?? 1),
+                            certContent: '',
+                            keyContent: '',
+                            production: Boolean(afipConfig.production),
+                          });
+                          setAfipEditing(true);
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-2 bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory text-xs font-semibold rounded-xl transition-colors"
+                      >
+                        <Pencil className="w-3.5 h-3.5 text-gold" />
+                        Editar configuración
+                      </button>
+                    </div>
                     <button
+                      type="button"
                       onClick={handleDeleteAfip}
                       disabled={afipLoading}
                       className="flex items-center gap-1.5 text-xs text-red-400 hover:text-red-300 transition-colors"
@@ -2993,25 +2967,172 @@ export default function SettingsPage() {
                       {afipLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                       Eliminar
                     </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {afipConfig?.configured ? (
+                    <div className="flex items-start gap-2.5 p-3 bg-emerald-500/8 border border-emerald-500/20 rounded-xl">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+                      <div className="text-xs">
+                        <p className="text-emerald-300 font-semibold">Editando configuración ARCA</p>
+                        <p className="text-ivory/55 mt-0.5">
+                          Podés cambiar CUIT, Punto de Venta o ambiente sin volver a pegar el Certificado ni la Clave privada (dejándolos vacíos se conservan los actuales).
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-start gap-2.5 p-3 bg-amber-500/8 border border-amber-500/20 rounded-xl">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+                      <p className="text-xs text-amber-300/80">Sin configuración ARCA. Los comprobantes se emiten en <strong>modo simulación</strong> (CAE ficticio). Configurá tus credenciales para operar en homologación o producción real.</p>
+                    </div>
+                  )}
+
+                  {/* Tutorial paso a paso para obtener credenciales ARCA */}
+                  <ArcaSetupTutorial
+                    cuit={afipForm.cuit || afipConfig?.cuit}
+                    storeName={tenant?.name}
+                    onGeneratedKey={(privateKeyPem, generatedCuit) =>
+                      setAfipForm((f) => ({
+                        ...f,
+                        cuit: f.cuit || generatedCuit,
+                        keyContent: privateKeyPem,
+                      }))
+                    }
+                  />
+
+                  {/* Form */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="col-span-2 sm:col-span-1">
+                      <label className="block text-xs text-ivory/50 mb-1">CUIT del emisor <span className="text-red-400">*</span></label>
+                      <input
+                        value={afipForm.cuit}
+                        onChange={(e) => setAfipForm((f) => ({ ...f, cuit: e.target.value.replace(/\D/g,'') }))}
+                        maxLength={11}
+                        inputMode="numeric"
+                        placeholder="20123456789"
+                        className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-3 py-2 outline-none font-mono"
+                      />
+                    </div>
+                    <div className="col-span-2 sm:col-span-1">
+                      <label className="block text-xs text-ivory/50 mb-1">Punto de venta <span className="text-red-400">*</span></label>
+                      <input
+                        type="number" min={1} max={9999}
+                        inputMode="numeric"
+                        value={afipForm.puntoVenta}
+                        onChange={(e) => setAfipForm((f) => ({ ...f, puntoVenta: e.target.value }))}
+                        className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory text-sm rounded-xl px-3 py-2 outline-none"
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-xs text-ivory/50">
+                          Certificado X.509 (PEM) {!afipConfig?.hasCert && <span className="text-red-400">*</span>}
+                          {(afipConfig?.hasCert || afipConfig?.configured) && (
+                            <span className="ml-1.5 text-[11px] font-semibold text-emerald-400">· Ya guardado (dejalo vacío para conservarlo)</span>
+                          )}
+                        </label>
+                        <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-gold cursor-pointer transition-colors">
+                          <Upload className="w-3 h-3" /> Subir archivo .crt / .pem
+                          <input
+                            type="file"
+                            accept=".crt,.pem,.cer,.txt"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              const text = (await file.text()).trim();
+                              setAfipForm((f) => ({ ...f, certContent: text }));
+                              toast.success(`Certificado "${file.name}" cargado`);
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <textarea
+                        value={afipForm.certContent}
+                        onChange={(e) => setAfipForm((f) => ({ ...f, certContent: e.target.value }))}
+                        rows={3}
+                        placeholder={(afipConfig?.hasCert || afipConfig?.configured)
+                          ? 'Certificado guardado y encriptado. Pegá o subí uno nuevo solo si querés reemplazarlo.'
+                          : '-----BEGIN CERTIFICATE-----\nMIIDxTCCAq2gAwIBAgIRAJ...\n-----END CERTIFICATE-----'}
+                        className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/35 text-xs rounded-xl px-3 py-2 outline-none font-mono resize-none"
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-xs text-ivory/50">
+                          Clave privada (PEM) {!afipConfig?.hasKey && <span className="text-red-400">*</span>}
+                          {(afipConfig?.hasKey || afipConfig?.configured) && (
+                            <span className="ml-1.5 text-[11px] font-semibold text-emerald-400">· Ya guardada (dejala vacía para conservarla)</span>
+                          )}
+                        </label>
+                        <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-gold cursor-pointer transition-colors">
+                          <Upload className="w-3 h-3" /> Subir archivo .key / .pem
+                          <input
+                            type="file"
+                            accept=".key,.pem,.txt"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              const text = (await file.text()).trim();
+                              setAfipForm((f) => ({ ...f, keyContent: text }));
+                              toast.success(`Clave privada "${file.name}" cargada`);
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <textarea
+                        value={afipForm.keyContent}
+                        onChange={(e) => setAfipForm((f) => ({ ...f, keyContent: e.target.value }))}
+                        rows={3}
+                        placeholder={(afipConfig?.hasKey || afipConfig?.configured)
+                          ? 'Clave privada guardada y encriptada. Pegá o subí una nueva solo si querés reemplazarla.'
+                          : '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA...\n-----END RSA PRIVATE KEY-----'}
+                        className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/35 text-xs rounded-xl px-3 py-2 outline-none font-mono resize-none"
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                        <div
+                          onClick={() => setAfipForm((f) => ({ ...f, production: !f.production }))}
+                          className={`relative w-10 h-5 rounded-full transition-colors ${ afipForm.production ? 'bg-red-500' : 'bg-white/15' }`}
+                        >
+                          <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${ afipForm.production ? 'translate-x-5' : '' }`} />
+                        </div>
+                        <span className="text-xs text-ivory/60">
+                          {afipForm.production
+                            ? <span className="text-red-400 font-semibold">PRODUCCIÓN (ARCA real)</span>
+                            : 'Homologación (ambiente de prueba)'}
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    {afipEditing && afipConfig?.configured && (
+                      <button
+                        type="button"
+                        onClick={() => setAfipEditing(false)}
+                        className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75 transition-colors"
+                      >
+                        Cancelar
+                      </button>
+                    )}
                     <button
-                      onClick={handleTestAfip}
-                      disabled={afipTesting}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-gold/20 text-ivory text-xs font-medium rounded-xl disabled:opacity-40 transition-colors"
+                      type="button"
+                      onClick={handleSaveAfip}
+                      disabled={afipSaving}
+                      className="ml-auto flex items-center gap-1.5 px-4 py-2 bg-gold text-navy text-sm font-semibold rounded-xl hover:bg-gold-light disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                     >
-                      {afipTesting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Shield className="w-3.5 h-3.5 text-gold" />}
-                      Probar conexión ARCA
+                      {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                      Guardar configuración ARCA
                     </button>
                   </div>
-                )}
-                <button
-                  onClick={handleSaveAfip}
-                  disabled={afipSaving}
-                  className="ml-auto flex items-center gap-1.5 px-4 py-2 bg-gold text-navy text-sm font-semibold rounded-xl hover:bg-gold-light disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                >
-                  {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                  Guardar configuración ARCA
-                </button>
-              </div>
+                </>
+              )}
             </div>
           )}
         </div>

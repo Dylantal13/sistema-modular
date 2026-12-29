@@ -577,8 +577,12 @@ router.post('/requests/:branchId/reject', async (req: Request, res: Response) =>
       where: { franchiseId: franchise.id, isHeadquarters: true },
       select: { id: true },
     });
-    if (hq) realtimeBus.publish(hq.id, 'menu:updated', { entityId: target.id });
+    if (hq) {
+      realtimeBus.publish(hq.id, 'menu:updated', { entityId: target.id });
+      realtimeBus.publish(hq.id, 'tenant:updated', { entityId: target.id });
+    }
     realtimeBus.publish(target.id, 'menu:updated', { entityId: target.id });
+    realtimeBus.publish(target.id, 'tenant:updated', { entityId: target.id });
 
     res.json({ ok: true });
   } catch (err) {
@@ -631,6 +635,7 @@ router.delete('/branches/:branchId', async (req: Request, res: Response) => {
     // al no haber copias, los productos de la otra tienda desaparecen instantáneamente.
     for (const p of peersBeforeUnlink) {
       realtimeBus.publish(p.id, 'menu:updated', { entityId: target.id });
+      realtimeBus.publish(p.id, 'tenant:updated', { entityId: target.id });
     }
 
     res.json({ ok: true });

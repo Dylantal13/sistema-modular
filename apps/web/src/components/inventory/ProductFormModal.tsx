@@ -273,10 +273,14 @@ export default function ProductFormModal({
             {!isGastroSuppliesOnly && (
               <div className="inline-flex rounded-xl bg-white/[0.04] border border-ivory/10 p-0.5">
                 {([
-                  { key: 'PRODUCT',  label: 'Producto' },
-                  { key: 'SERVICE',  label: 'Servicio' },
-                  { key: 'INTERNAL', label: 'Insumo interno' },
-                ] as const).map((opt) => (
+                  { key: 'PRODUCT',  label: 'Producto',       show: true },
+                  { key: 'SERVICE',  label: 'Servicio',       show: true },
+                  {
+                    key: 'INTERNAL',
+                    label: 'Insumo interno',
+                    show: !(tenant?.disabledModules ?? []).includes('mod:internal_supplies') || form.isInternalSupply,
+                  },
+                ] as const).filter((o) => o.show).map((opt) => (
                   <button
                     key={opt.key}
                     type="button"
