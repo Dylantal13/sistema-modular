@@ -85,7 +85,7 @@ export const MODULE_BANK: BankModuleDef[] = [
     retailLabel: 'Pedidos y Despacho',
     desc: 'Tablero de pedidos en tiempo real.',
     gastroDesc: 'Tablero de pedidos en tiempo real (requiere Carta Digital).',
-    retailDesc: 'Tablero de pedidos de tu Tienda Online y POS (retiro y envíos a domicilio).',
+    retailDesc: 'Tablero de pedidos entrantes de tu Tienda Online (retiro y envíos a domicilio).',
     audience: 'BOTH',
     showInWizard: true,
     isAvailable: (s, profile) => {
@@ -349,13 +349,21 @@ export function getSettingsModuleGroups(
     title: groupTitle,
     items: MODULE_BANK
       .filter((m) => m.group === groupTitle && matchesAudience(m.audience, profile))
-      .map((m) => ({
-        key: m.key,
-        label: resolveLabel(m, profile),
-        desc: resolveDesc(m, profile),
-        icon: getModuleIcon(m.key, orderMonitorIcon),
-        active: m.isAvailable(subscription, profile),
-      })),
+      .map((m) => {
+        let desc = resolveDesc(m, profile);
+        if (m.key === 'mod:pedidos' && profile !== 'GASTRONOMY' && profile !== 'HYBRID') {
+          desc = subscription?.hasPOS
+            ? 'Tablero de pedidos de tu Tienda Online y POS (retiro y envíos a domicilio).'
+            : 'Tablero de pedidos entrantes de tu Tienda Online (retiro y envíos a domicilio).';
+        }
+        return {
+          key: m.key,
+          label: resolveLabel(m, profile),
+          desc,
+          icon: getModuleIcon(m.key, orderMonitorIcon, profile),
+          active: m.isAvailable(subscription, profile),
+        };
+      }),
   })).filter((g) => g.items.length > 0);
 }
 

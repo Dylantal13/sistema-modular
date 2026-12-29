@@ -476,14 +476,15 @@ export default function SettingsPage() {
     }
   };
 
-  // Dependencias entre módulos acoplados (#06)
+  // Dependencias entre módulos acoplados (#06) — adaptadas al rubro (Gastronomía vs Retail)
+  const isGastroProfile = tenant?.businessProfile === 'GASTRONOMY' || tenant?.businessProfile === 'HYBRID';
   const MODULE_DEPS: Record<string, string[]> = {
-    'mod:pedidos':     ['hasMenu'],
+    'mod:pedidos':     isGastroProfile ? ['hasMenu'] : (subscription?.hasOnlineOrders ? [] : ['hasEcommerce']),
     'mod:ventas':      ['hasPOS'],
     'mod:abonos':      ['hasCRM'],
   };
   const MODULE_DEPENDENTS: Record<string, string[]> = {
-    hasMenu: ['mod:pedidos'],
+    ...(isGastroProfile ? { hasMenu: ['mod:pedidos'] } : (!subscription?.hasOnlineOrders ? { hasEcommerce: ['mod:pedidos'] } : {})),
     hasPOS:  ['mod:ventas'],
     hasCRM:  ['mod:abonos'],
   };

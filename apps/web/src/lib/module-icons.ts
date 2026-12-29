@@ -91,9 +91,10 @@ export const MODULE_ICONS: Record<string, ModuleIconComponent> = {
 export function getModuleIcon(
   moduleKey: string,
   orderMonitorIcon?: string | null,
+  businessProfile?: string | null,
 ): ModuleIconComponent {
   if (moduleKey === 'mod:pedidos') {
-    return getOrderMonitorIcon(orderMonitorIcon);
+    return getOrderMonitorIcon(orderMonitorIcon, businessProfile);
   }
   return MODULE_ICONS[moduleKey] ?? Package;
 }

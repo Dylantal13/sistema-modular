@@ -204,7 +204,7 @@ router.patch('/:id/entry', requireAdmin, async (req: Request, res: Response) => 
     }
 
     const baseVal =
-      pl.baseSource === 'COST' && Number(product.costPrice) > 0
+      !product.sellByPieceVariableWeight && pl.baseSource === 'COST' && Number(product.costPrice) > 0
         ? Number(product.costPrice)
         : Number(product.price);
     const computedPrice = hasPrice

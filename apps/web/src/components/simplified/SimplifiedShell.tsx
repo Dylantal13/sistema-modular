@@ -64,18 +64,20 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
     () => resolveDomainLabels(tenant?.businessPreset, tenant?.businessProfile),
     [tenant?.businessPreset, tenant?.businessProfile],
   );
-  const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon);
+  const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon, tenant?.businessProfile);
 
   const isMenuOnly = Boolean(subscription?.hasMenu && !subscription?.hasPOS);
+  const isGastro = tenant?.businessProfile === 'GASTRONOMY' || tenant?.businessProfile === 'HYBRID';
   const cashEnabled = Boolean(
     subscription?.hasCashRegister &&
     !disabledSet.has('hasCashRegister') &&
     (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('hasCashRegister')),
   );
   const pedidosVisible = Boolean(
-    subscription?.hasOnlineOrders &&
-    !disabledSet.has('hasMenu') &&
     !disabledSet.has('mod:pedidos') &&
+    (isGastro
+      ? subscription?.hasMenu && subscription?.hasOnlineOrders && !disabledSet.has('hasMenu')
+      : (subscription?.hasOnlineOrders || subscription?.hasEcommerce) && (subscription?.hasOnlineOrders || !disabledSet.has('hasEcommerce'))) &&
     (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('mod:pedidos')),
   );
 
@@ -202,8 +204,19 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
       if (item.adminOnly && user?.role !== 'ADMIN') return false;
       if (isMenuOnly && item.href === '/inventory') return false;
       if (item.href === '/mesas' && tenant?.operatesWithTables === false) return false;
-      if (item.flag && subscription && subscription[item.flag] !== true) return false;
-      if (item.flag && disabledSet.has(String(item.flag))) return false;
+      if (item.href === '/pedidos') {
+        const hasPlan = isGastro
+          ? Boolean(subscription?.hasMenu && subscription?.hasOnlineOrders)
+          : Boolean(subscription?.hasOnlineOrders || subscription?.hasEcommerce);
+        if (!hasPlan) return false;
+        if (isGastro && disabledSet.has('hasMenu')) return false;
+        if (!isGastro && !subscription?.hasOnlineOrders && disabledSet.has('hasEcommerce')) return false;
+      } else if (item.href === '/stats') {
+        if (subscription && !subscription.hasStats && !subscription.hasFinancialReports) return false;
+      } else if (item.flag && subscription && subscription[item.flag] !== true) {
+        return false;
+      }
+      if (item.flag && item.href !== '/pedidos' && disabledSet.has(String(item.flag))) return false;
       if (item.moduleKey && disabledSet.has(item.moduleKey)) return false;
       if (user?.role === 'EMPLOYEE') {
         const empKey = item.moduleKey ?? (item.flag ? String(item.flag) : null);

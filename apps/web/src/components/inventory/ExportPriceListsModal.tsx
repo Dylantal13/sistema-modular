@@ -325,7 +325,7 @@ export default function ExportPriceListsModal({
     }
 
     const todayLabel = new Intl.DateTimeFormat('es-AR', {
-      day: '2-digit', month: '2-digit', year: 'numeric',
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
     }).format(new Date());
 
     const headersHtml = [
@@ -377,7 +377,7 @@ tr:nth-child(even) td{background:#fafafa}
     <div class="sub">Lista de Precios${categoryFilter ? ` · ${escHtml(categories.find((c) => c.id === categoryFilter)?.name ?? '')}` : ''}</div>
   </div>
   <div class="meta">
-    <div><strong>Vigencia:</strong> ${todayLabel}</div>
+    <div><strong>Impreso:</strong> ${todayLabel}</div>
     <div>${rows.length} productos · ${columns.length} ${columns.length === 1 ? 'lista' : 'listas'}</div>
   </div>
 </div>

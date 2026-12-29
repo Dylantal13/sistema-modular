@@ -94,6 +94,7 @@ interface Product {
   variants?: PosVariantOption[];
   priceEntries?: Array<{ priceListId: string; price: string; marginPct?: string | number | null }>;
   costPrice?: string | null;
+  sellByPieceVariableWeight?: boolean;
   isActive: boolean;
   tenantId?: string;
   tenant?: { id: string; name: string; branchCode?: string | null; isHeadquarters?: boolean } | null;
@@ -499,7 +500,7 @@ export default function POSPage() {
 
   const resolvePriceWithList = useCallback((product: Product, rawPrice: number, hasVariantPrice = false) => {
     if (!activePriceList) return rawPrice;
-    const useCost = activePriceList.baseSource === 'COST' && !hasVariantPrice && product.costPrice != null && Number(product.costPrice) > 0;
+    const useCost = !product.sellByPieceVariableWeight && activePriceList.baseSource === 'COST' && !hasVariantPrice && product.costPrice != null && Number(product.costPrice) > 0;
     const pctBase = useCost ? Number(product.costPrice) : rawPrice;
     if (!hasVariantPrice && product.priceEntries) {
       const ov = product.priceEntries.find((pe) => pe.priceListId === activePriceList.id);

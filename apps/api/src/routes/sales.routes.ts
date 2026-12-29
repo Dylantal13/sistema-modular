@@ -352,7 +352,7 @@ router.post('/', async (req: Request, res: Response) => {
         const override = Array.isArray((product as any).priceEntries)
           ? (product as any).priceEntries.find((pe: any) => pe.priceListId === activePriceList.id)
           : null;
-        const useCost = activePriceList.baseSource === 'COST' && !variant?.price && product.costPrice != null && Number(product.costPrice) > 0;
+        const useCost = !(product as any).sellByPieceVariableWeight && activePriceList.baseSource === 'COST' && !variant?.price && product.costPrice != null && Number(product.costPrice) > 0;
         const pctBase = useCost ? Number(product.costPrice) : resolvedBasePrice;
         if (override && !variant?.price && override.marginPct !== null && override.marginPct !== undefined) {
           resolvedBasePrice = Math.max(0, Math.round(pctBase * (1 + Number(override.marginPct) / 100) * 100) / 100);

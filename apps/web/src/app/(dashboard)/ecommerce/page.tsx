@@ -440,7 +440,7 @@ export default function EcommercePage() {
 
         <div className="flex items-center gap-2 flex-wrap">
           {(() => {
-            const OrdersIcon = getModuleIcon('mod:pedidos', tenant?.orderMonitorIcon);
+            const OrdersIcon = getModuleIcon('mod:pedidos', tenant?.orderMonitorIcon, tenant?.businessProfile);
             return (
               <Link
                 href="/pedidos"

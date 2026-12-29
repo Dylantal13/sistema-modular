@@ -113,7 +113,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
     const pl = priceLists.find((l) => l.id === plId);
     if (!pl) return basePrice;
     const entry = p.priceEntries?.find((e) => e.priceListId === plId);
-    const baseForPct = pl.baseSource === 'COST' && Number(p.costPrice) > 0 ? Number(p.costPrice) : basePrice;
+    const baseForPct = !(p as { sellByPieceVariableWeight?: boolean }).sellByPieceVariableWeight && pl.baseSource === 'COST' && Number(p.costPrice) > 0 ? Number(p.costPrice) : basePrice;
     if (entry && entry.marginPct !== null && entry.marginPct !== undefined && String(entry.marginPct) !== '') {
       return Math.round(baseForPct * (1 + Number(entry.marginPct) / 100));
     }

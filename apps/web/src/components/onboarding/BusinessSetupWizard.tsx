@@ -1143,7 +1143,7 @@ export default function BusinessSetupWizard({
                   <div className="grid grid-cols-1 gap-1.5 max-h-[300px] overflow-y-auto pr-1">
                     {availableModules.map((m) => {
                       const active = isModuleEnabled(m.key);
-                      const ModIcon = getModuleIcon(m.key, tenant?.orderMonitorIcon);
+                      const ModIcon = getModuleIcon(m.key, tenant?.orderMonitorIcon, tenant?.businessProfile);
                       return (
                         <button
                           key={m.key}

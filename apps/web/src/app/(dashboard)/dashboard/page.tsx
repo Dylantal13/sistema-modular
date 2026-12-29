@@ -52,10 +52,21 @@ export default function DashboardPage() {
     if (opts.adminOnly && user?.role !== 'ADMIN') return false;
     if (isMenuOnly && opts.href === '/inventory') return false;
     if (opts.href === '/mesas' && tenant?.operatesWithTables === false) return false;
-    if (opts.flag && subscription?.[opts.flag] !== true) return false;
-    if (opts.flag && disabledSet.has(String(opts.flag))) return false;
+    if (opts.href === '/pedidos') {
+      const isGastro = tenant?.businessProfile === 'GASTRONOMY' || tenant?.businessProfile === 'HYBRID';
+      const hasPlan = isGastro
+        ? Boolean(subscription?.hasMenu && subscription?.hasOnlineOrders)
+        : Boolean(subscription?.hasOnlineOrders || subscription?.hasEcommerce);
+      if (!hasPlan) return false;
+      if (isGastro && disabledSet.has('hasMenu')) return false;
+      if (!isGastro && !subscription?.hasOnlineOrders && disabledSet.has('hasEcommerce')) return false;
+    } else if (opts.href === '/stats') {
+      if (!subscription?.hasStats && !subscription?.hasFinancialReports) return false;
+    } else if (opts.flag && subscription?.[opts.flag] !== true) {
+      return false;
+    }
+    if (opts.flag && opts.href !== '/pedidos' && disabledSet.has(String(opts.flag))) return false;
     if (opts.moduleKey && disabledSet.has(opts.moduleKey)) return false;
-    if (opts.href === '/pedidos' && disabledSet.has('hasMenu')) return false;
     if (user?.role === 'EMPLOYEE') {
       const empKey = opts.moduleKey ?? (opts.flag ? String(opts.flag) : null);
       if (!empKey || !employeeAllowedSet.has(empKey)) return false;
@@ -94,8 +105,10 @@ export default function DashboardPage() {
 
   const quickActions = [
     { label: 'Punto de Venta',             desc: 'Cobrar nueva venta',       href: '/pos',         icon: MODULE_ICONS.hasPOS,             iconCls: 'bg-indigo-600 text-white',  enabled: posEnabled },
-    { label: 'Carta Digital QR',           desc: 'Platos, precios y QR',     href: '/carta',       icon: MODULE_ICONS.hasMenu,            iconCls: 'bg-amber-500 text-white',   enabled: isModuleActive({ flag: 'hasMenu', href: '/carta' }) },
-    { label: monitorLabel,                 desc: 'Pedidos en vivo',          href: '/pedidos',     icon: getModuleIcon('mod:pedidos', tenant?.orderMonitorIcon), iconCls: 'bg-orange-500 text-white', enabled: isModuleActive({ flag: 'hasOnlineOrders', moduleKey: 'mod:pedidos', href: '/pedidos' }) },
+    { label: 'Tienda Online',              desc: 'Catálogo web y carrito',   href: '/ecommerce',   icon: MODULE_ICONS.hasEcommerce,       iconCls: 'bg-indigo-600 text-white',  enabled: tenant?.businessProfile !== 'GASTRONOMY' && isModuleActive({ flag: 'hasEcommerce', href: '/ecommerce' }) },
+    { label: 'Carta Digital QR',           desc: 'Platos, precios y QR',     href: '/carta',       icon: MODULE_ICONS.hasMenu,            iconCls: 'bg-amber-500 text-white',   enabled: (tenant?.businessProfile === 'GASTRONOMY' || tenant?.businessProfile === 'HYBRID') && isModuleActive({ flag: 'hasMenu', href: '/carta' }) },
+    { label: monitorLabel,                 desc: 'Pedidos en vivo',          href: '/pedidos',     icon: getModuleIcon('mod:pedidos', tenant?.orderMonitorIcon, tenant?.businessProfile), iconCls: 'bg-orange-500 text-white', enabled: isModuleActive({ flag: 'hasOnlineOrders', moduleKey: 'mod:pedidos', href: '/pedidos' }) },
+    { label: 'Rutas',                      desc: 'Reparto y preventa',       href: '/rutas',       icon: MODULE_ICONS.hasRoutes,          iconCls: 'bg-sky-600 text-white',     enabled: isModuleActive({ flag: 'hasRoutes', href: '/rutas' }) },
     { label: domainLabels.tablesLabel,     desc: 'Salón y comandas',         href: '/mesas',       icon: MODULE_ICONS.hasTables,          iconCls: 'bg-rose-600 text-white',    enabled: isModuleActive({ flag: 'hasTables', href: '/mesas' }) },
     { label: domainLabels.inventoryLabel,  desc: 'Productos y stock',        href: '/inventory',   icon: MODULE_ICONS['mod:inventory'],   iconCls: 'bg-sky-600 text-white',     enabled: inventoryEnabled },
     { label: 'Caja',                       desc: 'Turnos y movimientos',     href: '/caja',        icon: MODULE_ICONS.hasCashRegister,    iconCls: 'bg-teal-600 text-white',    enabled: isModuleActive({ flag: 'hasCashRegister', href: '/caja' }) },

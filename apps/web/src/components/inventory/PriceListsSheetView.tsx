@@ -60,13 +60,16 @@ function getCostUnitLabel(p: SheetProduct): string {
 }
 
 function computeCellPrice(p: SheetProduct, list: PriceListDTO) {
+  const isWeighablePiece = Boolean(p.sellByPieceVariableWeight);
   const cost = Number(p.costPrice ?? 0);
   const basePrice = Number(p.price ?? 0);
   const entry = (p.priceEntries ?? []).find((e) => e.priceListId === list.id);
   const fixedPrice = entry ? Number(entry.price) : null;
   const listPct = Number(list.adjustmentPct || 0);
-  const baseForCalc = list.baseSource === 'COST' && cost > 0 ? cost : (basePrice > 0 ? basePrice : cost);
-  const computed = Math.round(baseForCalc * (1 + listPct / 100) * 100) / 100;
+  const baseForCalc = isWeighablePiece
+    ? basePrice
+    : (list.baseSource === 'COST' && cost > 0 ? cost : (basePrice > 0 ? basePrice : cost));
+  const computed = baseForCalc > 0 ? Math.round(baseForCalc * (1 + listPct / 100) * 100) / 100 : 0;
   const finalPrice = fixedPrice !== null && fixedPrice > 0 ? fixedPrice : computed;
   return {
     finalPrice,
@@ -284,20 +287,27 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
   };
 
   const handleSaveCost = async (p: SheetProduct) => {
-    const nextCost = parseFloat(editCostVal.replace(',', '.'));
-    if (!Number.isFinite(nextCost) || nextCost < 0) {
-      toast.warning('Ingresá un costo válido');
+    const isWeighablePiece = Boolean(p.sellByPieceVariableWeight);
+    const nextVal = parseFloat(editCostVal.replace(',', '.'));
+    if (!Number.isFinite(nextVal) || nextVal < 0) {
+      toast.warning(isWeighablePiece ? 'Ingresá un precio base /kg válido' : 'Ingresá un costo válido');
       return;
     }
     setSavingCostId(p.id);
     try {
-      await api.patch(`/products/${p.id}`, { costPrice: nextCost });
-      setProducts((prev) => prev.map((item) => (item.id === p.id ? { ...item, costPrice: nextCost } : item)));
+      if (isWeighablePiece) {
+        await api.patch(`/products/${p.id}`, { price: nextVal });
+        setProducts((prev) => prev.map((item) => (item.id === p.id ? { ...item, price: nextVal } : item)));
+        toast.success('Precio base /kg actualizado');
+      } else {
+        await api.patch(`/products/${p.id}`, { costPrice: nextVal });
+        setProducts((prev) => prev.map((item) => (item.id === p.id ? { ...item, costPrice: nextVal } : item)));
+        toast.success('Costo actualizado');
+      }
       setEditingCostId(null);
       onProductsChanged?.();
-      toast.success('Costo actualizado');
     } catch {
-      toast.error('No se pudo actualizar el costo');
+      toast.error(isWeighablePiece ? 'No se pudo actualizar el precio base /kg' : 'No se pudo actualizar el costo');
     } finally {
       setSavingCostId(null);
     }
@@ -319,6 +329,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
         marginPct: null,
       });
       const shouldSyncBasePrice =
+        !p.sellByPieceVariableWeight &&
         Boolean(list.isDefault || list.publicVisibility === 'PRIMARY' || lists.length === 1);
       const syncedPrice = !data?.removed && num !== null ? num : null;
       if (shouldSyncBasePrice && syncedPrice !== null) {
@@ -358,11 +369,18 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
     const isLandscape = !singleList && cols.length >= 3;
     const title = singleList ? `Lista de Precios — ${singleList.name}` : 'Planilla Completa de Listas de Precios';
 
+    const printedAt = new Date().toLocaleString('es-AR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
     const headerCols = [
       '<th>Producto</th>',
       '<th>Marca / Categoría</th>',
       '<th>Proveedor</th>',
-      !singleList ? '<th style="text-align:right">Costo</th>' : '',
+      !singleList ? '<th style="text-align:right">Costo / Base</th>' : '',
       ...cols.map((l) => {
         const pct = Number(l.adjustmentPct || 0);
         const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
@@ -372,12 +390,14 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
 
     const bodyRows = filteredProducts
       .map((p) => {
+        const isWeighablePiece = Boolean(p.sellByPieceVariableWeight);
         const uLabel = getUnitLabel(p);
-        const cost = Number(p.costPrice ?? 0);
+        const baseUnit = isWeighablePiece ? 'kg' : getCostUnitLabel(p);
+        const baseVal = isWeighablePiece ? Number(p.price ?? 0) : Number(p.costPrice ?? 0);
         const cells = cols
           .map((l) => {
             const info = computeCellPrice(p, l);
-            return `<td style="text-align:right;font-weight:700;white-space:nowrap">${fmtARS(info.finalPrice)} <small style="color:#64748b;font-weight:500">/${esc(uLabel)}</small></td>`;
+            return `<td style="text-align:right;font-weight:700;white-space:nowrap">${info.finalPrice > 0 ? `${fmtARS(info.finalPrice)} <small style="color:#64748b;font-weight:500">/${esc(uLabel)}</small>` : '<span style="color:#94a3b8">—</span>'}</td>`;
           })
           .join('');
         const supName = p.defaultSupplierId ? (supplierNameById.get(p.defaultSupplierId) ?? '—') : '—';
@@ -385,7 +405,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
           <td><strong>${esc(p.name)}</strong></td>
           <td style="color:#475569">${esc(p.category?.name || '—')}</td>
           <td style="color:#475569">${esc(supName)}</td>
-          ${!singleList ? `<td style="text-align:right;white-space:nowrap;color:#475569">${cost > 0 ? `${fmtARS(cost)} /${esc(uLabel)}` : '—'}</td>` : ''}
+          ${!singleList ? `<td style="text-align:right;white-space:nowrap;color:#475569">${baseVal > 0 ? `${fmtARS(baseVal)} /${esc(baseUnit)}` : '—'}</td>` : ''}
           ${cells}
         </tr>`;
       })
@@ -407,7 +427,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
       <div class="no-print"><button class="btn" onclick="window.print()">Imprimir / Guardar PDF</button></div>
       <div class="head">
         <div><h1>${esc(tenant?.name || 'Lista de Precios')}</h1><div class="sub">${esc(title)}</div></div>
-        <div style="text-align:right;font-size:10.5px;color:#475569;">Actualizado: ${new Date().toLocaleDateString('es-AR')}</div>
+        <div style="text-align:right;font-size:10.5px;color:#475569;">Impreso: <strong>${esc(printedAt)}</strong></div>
       </div>
       <table><thead><tr>${headerCols}</tr></thead><tbody>${bodyRows}</tbody></table>
       <script>window.onload=function(){setTimeout(function(){window.print();},200);};</script>
@@ -794,8 +814,9 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
 
             {/* Tarjetas por producto en mobile */}
             {filteredProducts.map((p) => {
-              const costUnitLabel = getCostUnitLabel(p);
-              const cost = Number(p.costPrice ?? 0);
+              const isWeighablePiece = Boolean(p.sellByPieceVariableWeight);
+              const baseUnitLabel = isWeighablePiece ? 'kg' : getCostUnitLabel(p);
+              const baseVal = isWeighablePiece ? Number(p.price ?? 0) : Number(p.costPrice ?? 0);
               const isEditingCost = editingCostId === p.id;
               const supName = p.defaultSupplierId ? supplierNameById.get(p.defaultSupplierId) : null;
               return (
@@ -806,17 +827,17 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                       <p className="text-[11px] text-ivory/55 truncate">
                         {[p.category?.name, supName].filter(Boolean).join(' · ') || 'Sin categoría'}
                       </p>
-                      {p.sellByPieceVariableWeight && (
+                      {isWeighablePiece && (
                         <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-gold/10 border border-gold/25 text-[9px] text-gold font-bold">
                           Pieza · precio /kg
                         </span>
                       )}
                     </div>
 
-                    {/* Costo editable inline */}
+                    {/* Costo o Precio base /kg editable inline */}
                     <div className="shrink-0 text-right">
                       <span className="block text-[9px] font-bold uppercase tracking-wider text-ivory/50 mb-0.5">
-                        Costo /{costUnitLabel}
+                        {isWeighablePiece ? 'Precio base /kg' : `Costo /${baseUnitLabel}`}
                       </span>
                       {isEditingCost ? (
                         <div className="inline-flex items-center gap-1">
@@ -847,15 +868,15 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                           type="button"
                           onClick={() => {
                             setEditingCostId(p.id);
-                            setEditCostVal(cost > 0 ? String(cost) : '');
+                            setEditCostVal(baseVal > 0 ? String(baseVal) : '');
                           }}
                           className={`px-2.5 py-1 rounded-lg border text-xs font-bold tabular-nums transition-colors ${
-                            cost > 0
+                            baseVal > 0
                               ? 'bg-white/5 border-ivory/15 text-ivory hover:border-gold/50'
                               : 'border-amber-500/35 bg-amber-500/10 text-amber-300'
                           }`}
                         >
-                          {cost > 0 ? fmtARS(cost) : 'Completar'}
+                          {baseVal > 0 ? fmtARS(baseVal) : `Completar /${baseUnitLabel}`}
                         </button>
                       )}
                     </div>
@@ -913,10 +934,16 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                                 }}
                                 className="w-full text-left px-1.5 py-1 rounded-lg hover:bg-gold/10 transition-colors tabular-nums"
                               >
-                                <span className={`text-sm font-extrabold ${cell.isFixed ? 'text-amber-400' : 'text-gold'}`}>
-                                  {fmtARS(cell.finalPrice)}
-                                </span>
-                                <span className="text-[10px] text-ivory/50 ml-0.5">/{cell.unitLabel}</span>
+                                {cell.finalPrice > 0 ? (
+                                  <>
+                                    <span className={`text-sm font-extrabold ${cell.isFixed ? 'text-amber-400' : 'text-gold'}`}>
+                                      {fmtARS(cell.finalPrice)}
+                                    </span>
+                                    <span className="text-[10px] text-ivory/50 ml-0.5">/{cell.unitLabel}</span>
+                                  </>
+                                ) : (
+                                  <span className="text-xs font-semibold text-ivory/40">—</span>
+                                )}
                               </button>
                             )}
                           </div>
@@ -937,7 +964,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                   <th className="text-left px-3.5 py-2.5 font-bold sticky left-0 bg-navy-light z-10 min-w-[140px] max-w-[180px]">Producto</th>
                   <th className="text-left px-3 py-2.5 font-bold min-w-[115px]">Marca / Categoría</th>
                   <th className="text-left px-3 py-2.5 font-bold min-w-[115px]">Proveedor</th>
-                  <th className="text-right px-3 py-2.5 font-bold min-w-[125px]">Costo / unidad</th>
+                  <th className="text-right px-3 py-2.5 font-bold min-w-[135px]">Costo / Base</th>
                   {lists.map((l) => {
                     const pct = Number(l.adjustmentPct || 0);
                     const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
@@ -1011,14 +1038,15 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
               </thead>
               <tbody className="divide-y divide-ivory/10">
                 {filteredProducts.map((p) => {
-                  const costUnitLabel = getCostUnitLabel(p);
-                  const cost = Number(p.costPrice ?? 0);
+                  const isWeighablePiece = Boolean(p.sellByPieceVariableWeight);
+                  const baseUnitLabel = isWeighablePiece ? 'kg' : getCostUnitLabel(p);
+                  const baseVal = isWeighablePiece ? Number(p.price ?? 0) : Number(p.costPrice ?? 0);
                   const isEditingCost = editingCostId === p.id;
                   return (
                     <tr key={p.id} className="hover:bg-white/[0.025]">
                       <td className="px-3.5 py-2.5 font-semibold text-ivory sticky left-0 bg-navy-light z-10">
                         <p className="truncate max-w-[200px]">{p.name}</p>
-                        {p.sellByPieceVariableWeight && (
+                        {isWeighablePiece && (
                           <span className="text-[9px] text-gold font-bold">Pieza · precio /kg</span>
                         )}
                       </td>
@@ -1058,16 +1086,21 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                             type="button"
                             onClick={() => {
                               setEditingCostId(p.id);
-                              setEditCostVal(cost > 0 ? String(cost) : '');
+                              setEditCostVal(baseVal > 0 ? String(baseVal) : '');
                             }}
-                            title="Tocá para editar el costo"
+                            title={isWeighablePiece ? 'Tocá para cargar o editar el precio base por kg' : 'Tocá para editar el costo'}
                             className={`px-2 py-1 rounded-lg border text-right transition-colors ${
-                              cost > 0
+                              baseVal > 0
                                 ? 'border-transparent hover:border-gold/40 text-ivory/85 font-semibold'
                                 : 'border-amber-500/35 bg-amber-500/10 text-amber-300 font-semibold'
                             }`}
                           >
-                            {cost > 0 ? `${fmtARS(cost)} /${costUnitLabel}` : `Completar /${costUnitLabel}`}
+                            {isWeighablePiece && baseVal > 0 && (
+                              <span className="block text-[9px] font-bold uppercase tracking-wider text-ivory/45 leading-none mb-0.5">
+                                Base /kg
+                              </span>
+                            )}
+                            {baseVal > 0 ? `${fmtARS(baseVal)} /${baseUnitLabel}` : `Completar /${baseUnitLabel}`}
                           </button>
                         )}
                       </td>
@@ -1113,10 +1146,16 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                                 title="Tocá para editar precio puntual en esta lista (vacío = automático)"
                                 className="px-2 py-1 rounded-lg hover:bg-gold/10 transition-colors"
                               >
-                                <span className={`font-extrabold ${cell.isFixed ? 'text-amber-400' : 'text-gold'}`}>
-                                  {fmtARS(cell.finalPrice)}
-                                </span>
-                                <span className="text-[10px] text-ivory/45 ml-0.5">/{cell.unitLabel}</span>
+                                {cell.finalPrice > 0 ? (
+                                  <>
+                                    <span className={`font-extrabold ${cell.isFixed ? 'text-amber-400' : 'text-gold'}`}>
+                                      {fmtARS(cell.finalPrice)}
+                                    </span>
+                                    <span className="text-[10px] text-ivory/45 ml-0.5">/{cell.unitLabel}</span>
+                                  </>
+                                ) : (
+                                  <span className="text-ivory/35 font-semibold">—</span>
+                                )}
                               </button>
                             )}
                           </td>

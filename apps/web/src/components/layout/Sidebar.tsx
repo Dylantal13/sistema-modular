@@ -240,7 +240,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   // Si el comercio contrató SOLO Carta Digital (hasMenu sin hasPOS), ocultar Inventario/Categorías redundantes
   const isMenuOnly = Boolean(subscription?.hasMenu && !subscription?.hasPOS);
   const dynamicNavItems = useMemo(() => {
-    const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon);
+    const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon, tenant?.businessProfile);
     const monitorLabel = getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile);
     const domainLabels = resolveDomainLabels(tenant?.businessPreset, tenant?.businessProfile);
     return NAV_ITEMS.map((item) => {
@@ -265,8 +265,13 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     if (item.href === '/turnos' && tenant?.businessProfile === 'GASTRONOMY') return false;
     if (item.href === '/ecommerce' && tenant?.businessProfile === 'GASTRONOMY') return false;
     if (item.href === '/carta' && tenant?.businessProfile !== 'GASTRONOMY' && tenant?.businessProfile !== 'HYBRID') return false;
+    if (item.href === '/pedidos') {
+      const isGastro = tenant?.businessProfile === 'GASTRONOMY' || tenant?.businessProfile === 'HYBRID';
+      if (isGastro && disabledSet.has('hasMenu')) return false;
+      if (!isGastro && !subscription?.hasOnlineOrders && disabledSet.has('hasEcommerce')) return false;
+    }
     // Ocultar módulos que el propio comercio desactivó en Configuración > Módulos de tu plan
-    if (item.flag && disabledSet.has(String(item.flag))) return false;
+    if (item.flag && item.href !== '/pedidos' && disabledSet.has(String(item.flag))) return false;
     if (item.moduleKey && disabledSet.has(item.moduleKey)) return false;
     // Restricción dinámica por módulo para empleados (configurable en Configuración > Módulos)
     if (user?.role === 'EMPLOYEE') {
@@ -278,6 +283,15 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   const isLocked = (item: NavItem) => {
     if (!item.flag || !subscription) return false;
+    if (item.href === '/pedidos') {
+      const isGastro = tenant?.businessProfile === 'GASTRONOMY' || tenant?.businessProfile === 'HYBRID';
+      return isGastro
+        ? !(subscription.hasMenu && subscription.hasOnlineOrders)
+        : !(subscription.hasOnlineOrders || subscription.hasEcommerce);
+    }
+    if (item.href === '/stats') {
+      return !(subscription.hasStats || subscription.hasFinancialReports);
+    }
     return subscription[item.flag] !== true;
   };
 

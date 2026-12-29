@@ -304,7 +304,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     const resolvePrimaryWebPrice = (p: (typeof orderedProducts)[number]) => {
       if (!primaryWebList) return p.price;
       const override = p.priceEntries?.find((pe) => pe.priceListId === primaryWebList.id);
-      const useCost = primaryWebList.baseSource === 'COST' && p.costPrice != null && Number(p.costPrice) > 0;
+      const useCost = !p.sellByPieceVariableWeight && primaryWebList.baseSource === 'COST' && p.costPrice != null && Number(p.costPrice) > 0;
       const base = useCost ? Number(p.costPrice) : Number(p.price);
       if (override && override.marginPct !== null && override.marginPct !== undefined) {
         return String(Math.max(0, Math.round(base * (1 + Number(override.marginPct) / 100))));
@@ -581,7 +581,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
         select: {
           id: true, tenantId: true, sku: true, name: true, price: true, costPrice: true, scope: true, isService: true, stock: true, categoryId: true,
           isAvailable: true, trackMenuStock: true, menuStock: true, allowNegativeMenuStock: true,
-          sellByWeight: true, unit: true, modifierGroups: true,
+          sellByWeight: true, sellByPieceVariableWeight: true, unit: true, modifierGroups: true,
           priceEntries: { select: { priceListId: true, price: true, marginPct: true } },
         },
       }),
@@ -694,7 +694,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
       let listResolvedPrice = Number(prod.price);
       if (primaryWebList) {
         const override = prod.priceEntries?.find((pe) => pe.priceListId === primaryWebList.id);
-        const useCost = primaryWebList.baseSource === 'COST' && prod.costPrice != null && Number(prod.costPrice) > 0;
+        const useCost = !prod.sellByPieceVariableWeight && primaryWebList.baseSource === 'COST' && prod.costPrice != null && Number(prod.costPrice) > 0;
         const base = useCost ? Number(prod.costPrice) : Number(prod.price);
         if (override && override.marginPct !== null && override.marginPct !== undefined) {
           listResolvedPrice = Math.max(0, Math.round(base * (1 + Number(override.marginPct) / 100)));

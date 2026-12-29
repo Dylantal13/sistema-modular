@@ -12,8 +12,15 @@ const ICON_MAP: Record<OrderMonitorIconKey, React.ComponentType<{ className?: st
   bag:       ShoppingBag,
 };
 
-export function getOrderMonitorIcon(key?: string | null): React.ComponentType<{ className?: string }> {
-  return ICON_MAP[(key as OrderMonitorIconKey) ?? 'chef'] ?? ChefHat;
+export function getOrderMonitorIcon(
+  key?: string | null,
+  businessProfile?: string | null,
+): React.ComponentType<{ className?: string }> {
+  const isGastro = !businessProfile || businessProfile === 'GASTRONOMY' || businessProfile === 'HYBRID';
+  if (!key || (key === 'chef' && !isGastro)) {
+    return isGastro ? ChefHat : ClipboardList;
+  }
+  return ICON_MAP[key as OrderMonitorIconKey] ?? (isGastro ? ChefHat : ClipboardList);
 }
 
 export function getOrderMonitorLabel(_key?: string | null, _businessProfile?: string | null): string {

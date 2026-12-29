@@ -45,6 +45,18 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(piece-kg-base-price-pdf-timestamp-and-modules-audit)` (17:10) — Precio base `/kg` para piezas pesables en Listas de Precios, fecha/hora en PDF y auditoría de módulos (`Pedidos` y `Estadísticas`)
+- **Precio base `/kg` exclusivo para `Pieza (se vende por kg)` (`sellByPieceVariableWeight`):**
+  - En la planilla de **Listas de Precios** (`PriceListsSheetView.tsx`), los productos `Pieza (se vende por kg)` muestran y editan en la columna **Costo / Base** su **Precio base `/kg`** (`price`, sin tocar el `costPrice` por pieza de Inventario y Compras). Mientras esté vacío, muestra **`Completar /kg`** y las columnas de márgenes muestran **`—`** en lugar de calcular sobre el costo por pieza.
+  - Blindado el cálculo de listas con `baseSource: 'COST'` en todo el sistema (`menu.routes.ts`, `price-lists.routes.ts`, `sales.routes.ts`, `pos/page.tsx`, `rutas/page.tsx`, `QuickProformaModal.tsx`, `ClientQuickOrderModal.tsx`) para que nunca aplique márgenes sobre `costPrice` por pieza en productos `sellByPieceVariableWeight`.
+- **Fecha y hora de impresión en PDF / Impresión de Listas de Precios:**
+  - Agregado **`Impreso: DD/MM/AAAA HH:MM`** en el encabezado de impresión/PDF en `PriceListsSheetView.tsx` y `ExportPriceListsModal.tsx`.
+- **Auditoría y corrección de módulos (`Pedidos` y `Estadísticas`):**
+  - Unificada la visibilidad de `/pedidos` (en Retail/Distribuidora se habilita con `hasOnlineOrders || hasEcommerce` sin exigir `hasMenu`) y `/stats` (`hasStats || hasFinancialReports`) en `Sidebar.tsx`, `dashboard/page.tsx` y `SimplifiedShell.tsx`, más accesos rápidos de **Tienda Online** y **Rutas** en Inicio.
+  - Corregidas las dependencias de módulos en `settings/page.tsx` (`mod:pedidos` depende de `hasMenu` solo en Gastronomía/Híbrido y de `hasEcommerce` en Retail).
+  - Ícono por defecto de `mod:pedidos` adaptado al rubro (`ClipboardList` en Retail/Servicios en lugar de `ChefHat`) y descripción dinámica sin mencionar POS cuando el plan no incluye POS (`OrderMonitorIcon.tsx`, `module-icons.ts`, `module-registry.ts`, `ecommerce/page.tsx`, `BusinessSetupWizard.tsx`).
+- **Archivos:** `CHANGELOG.md`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/price-lists.routes.ts`, `apps/api/src/routes/sales.routes.ts`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`, `apps/web/src/components/inventory/ExportPriceListsModal.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/components/billing/QuickProformaModal.tsx`, `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/components/ui/OrderMonitorIcon.tsx`, `apps/web/src/lib/module-icons.ts`, `apps/web/src/lib/module-registry.ts`, `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/app/(dashboard)/dashboard/page.tsx`, `apps/web/src/components/simplified/SimplifiedShell.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`.
+
 ### `feat(offline-redesign-and-price-list-edit)` (16:40) — Rediseño autocontenido de `/offline` y edición + botones más grandes en Listas de Precios
 - **Pantalla Sin conexión (`/offline/page.tsx`):**
   - Rediseñada con estilos 100% autocontenidos (`<style>` inline, cero dependencia de Tailwind externo) para que se vea siempre impecable incluso cuando el navegador carga la página sin caché CSS.

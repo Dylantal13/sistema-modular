@@ -1026,7 +1026,7 @@ export default function RutasPage() {
   const computePriceForList = useCallback((prod: ProductOpt, pl: PriceListOpt | null) => {
     const rawPrice = Number(prod.price) || 0;
     if (!pl) return rawPrice;
-    const useCost = pl.baseSource === 'COST' && prod.costPrice != null && Number(prod.costPrice) > 0;
+    const useCost = !(prod as { sellByPieceVariableWeight?: boolean }).sellByPieceVariableWeight && pl.baseSource === 'COST' && prod.costPrice != null && Number(prod.costPrice) > 0;
     const base = useCost ? Number(prod.costPrice) : rawPrice;
     const ov = prod.priceEntries?.find((pe) => pe.priceListId === pl.id);
     if (ov && ov.marginPct !== null && ov.marginPct !== undefined && String(ov.marginPct).trim() !== '') {
