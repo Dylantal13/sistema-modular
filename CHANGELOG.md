@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `fix(price-lists-print-no-browser-header)` (17:25) — Eliminado encabezado duplicado del navegador al imprimir Listas de Precios
+- **Impresión / PDF (`PriceListsSheetView.tsx`, `ExportPriceListsModal.tsx`):**
+  - Configurado `@page { margin: 0 }` con `body { padding: 12mm }` en `@media print` para suprimir el encabezado/pie nativo de Chrome (`12/29/26, 5:21 PM`, título duplicado y `about:blank`), dejando únicamente el encabezado propio con `Impreso: DD/MM/AAAA HH:MM` en formato 24h (`hour12: false`).
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`, `apps/web/src/components/inventory/ExportPriceListsModal.tsx`.
+
 ### `feat(price-lists-compact-actions-menu)` (17:25) — Menú desplegable "Acciones" por columna en Listas de Precios (mobile y desktop)
 - **Planilla de Listas de Precios (`PriceListsSheetView.tsx`):**
   - Reemplazados los 5 botones sueltos de cada lista por un único botón **`Acciones ▾`** compacto (tanto en columnas desktop como en chips mobile), reduciendo el ancho mínimo de cada columna de `200px` a `135px` y evitando misclicks en mobile.

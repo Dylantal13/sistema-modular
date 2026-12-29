@@ -325,7 +325,7 @@ export default function ExportPriceListsModal({
     }
 
     const todayLabel = new Intl.DateTimeFormat('es-AR', {
-      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
     }).format(new Date());
 
     const headersHtml = [
@@ -369,7 +369,7 @@ th{padding:7px 8px;font-size:10px;text-transform:uppercase;letter-spacing:.3px;b
 td{padding:6px 8px;border-bottom:1px solid #e5e7eb;vertical-align:middle}
 tr:nth-child(even) td{background:#fafafa}
 .footer{margin-top:16px;padding-top:8px;border-top:1px solid #ddd;display:flex;justify-content:space-between;font-size:9px;color:#777}
-@media print{@page{size:auto;margin:10mm}body{padding:0}}
+@media print{@page{size:auto;margin:0}body{padding:12mm}}
 </style></head><body>
 <div class="hdr">
   <div>

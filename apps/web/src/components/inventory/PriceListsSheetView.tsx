@@ -407,6 +407,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
+      hour12: false,
     });
     const headerCols = [
       '<th>Producto</th>',
@@ -454,7 +455,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
       tr:nth-child(even) td{background:#fcfcfd;}
       .no-print{display:flex;justify-content:flex-end;margin-bottom:10px;}
       .btn{padding:7px 14px;border:none;border-radius:8px;background:#4f46e5;color:#fff;font-weight:700;font-size:12px;cursor:pointer;}
-      @media print{@page{size:A4 ${isLandscape ? 'landscape' : 'portrait'};margin:10mm;}body{padding:0;}.no-print{display:none!important;}}
+      @media print{@page{size:A4 ${isLandscape ? 'landscape' : 'portrait'};margin:0;}body{padding:12mm;}.no-print{display:none!important;}}
     </style></head><body>
       <div class="no-print"><button class="btn" onclick="window.print()">Imprimir / Guardar PDF</button></div>
       <div class="head">
