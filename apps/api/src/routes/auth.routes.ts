@@ -1000,7 +1000,7 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
 
     if (d.email !== undefined && d.email !== user.email) {
       const exists = await prisma.user.findUnique({
-        where: { tenantId_email: { tenantId, email: d.email } },
+        where: { tenantId_email: { tenantId: user.tenantId, email: d.email } },
       });
       if (exists && exists.id !== userId) {
         res.status(409).json({ error: 'Ya existe otro usuario con ese email en este comercio' });

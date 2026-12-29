@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
+import { requireEmployeeModule } from '../middleware/employee-module.middleware';
 
 const router = Router();
-router.use(authenticate, tenantGuard);
+router.use(authenticate, tenantGuard, requireEmployeeModule('mod:inventory'));
 
 const createShrinkageSchema = z.object({
   productId: z.string().cuid(),
@@ -58,8 +59,8 @@ router.post('/', async (req: Request, res: Response) => {
       if (!product) throw new Error('PRODUCTO_NO_ENCONTRADO');
 
       const unitCost = Number(product.costPrice ?? 0);
-      const totalCost = Math.round(unitCost * data.quantity * 100) / 100;
-      const qtyInt = Math.max(1, Math.round(data.quantity));
+      const qtyDec = Math.round(data.quantity * 1000) / 1000;
+      const totalCost = Math.round(unitCost * qtyDec * 100) / 100;
 
       if (data.variantId) {
         const variant = await tx.productVariant.findFirst({
@@ -67,16 +68,30 @@ router.post('/', async (req: Request, res: Response) => {
           select: { id: true, stock: true },
         });
         if (!variant) throw new Error('VARIANTE_NO_ENCONTRADA');
-        await tx.productVariant.update({
-          where: { id: variant.id },
-          data: { stock: Math.max(0, variant.stock - qtyInt) },
+        const variantDec = Math.max(1, Math.round(qtyDec));
+        const decVar = await tx.productVariant.updateMany({
+          where: { id: variant.id, tenantId, stock: { gte: variantDec } },
+          data: { stock: { decrement: variantDec } },
         });
+        if (decVar.count === 0) {
+          await tx.productVariant.updateMany({
+            where: { id: variant.id, tenantId },
+            data: { stock: 0 },
+          });
+        }
       }
 
-      await tx.product.update({
-        where: { id: product.id },
-        data: { stock: Math.max(0, product.stock - qtyInt) },
+      // Decremento atómico preservando decimales (productos pesables)
+      const decProd = await tx.product.updateMany({
+        where: { id: product.id, tenantId, stock: { gte: qtyDec } },
+        data: { stock: { decrement: qtyDec } },
       });
+      if (decProd.count === 0) {
+        await tx.product.updateMany({
+          where: { id: product.id, tenantId },
+          data: { stock: 0 },
+        });
+      }
 
       const rec = await tx.stockShrinkage.create({
         data: {
@@ -84,7 +99,7 @@ router.post('/', async (req: Request, res: Response) => {
           productId: product.id,
           variantId: data.variantId || null,
           userId,
-          quantity: data.quantity,
+          quantity: qtyDec,
           unitCost,
           totalCost,
           reason: data.reason,
@@ -100,7 +115,7 @@ router.post('/', async (req: Request, res: Response) => {
           action: 'CREATE',
           entity: 'StockShrinkage',
           entityId: rec.id,
-          newValues: { productName: product.name, quantity: data.quantity, reason: data.reason, totalCost } as object,
+          newValues: { productName: product.name, quantity: qtyDec, reason: data.reason, totalCost } as object,
         },
       });
 

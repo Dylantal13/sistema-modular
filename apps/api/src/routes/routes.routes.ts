@@ -486,6 +486,39 @@ router.post('/:id/stops', async (req: Request, res: Response) => {
       stops: z.array(stopInputSchema).min(1),
     }).parse(Array.isArray(req.body?.stops) ? req.body : { stops: [req.body] });
 
+    // Validar aislamiento multi-tenant de referencias externas (clientId, orderId, priceListId)
+    const reqClientIds = Array.from(new Set(payload.stops.map((s) => s.clientId).filter((id): id is string => Boolean(id))));
+    const reqOrderIds = Array.from(new Set(payload.stops.map((s) => s.orderId).filter((id): id is string => Boolean(id))));
+    const reqPriceListIds = Array.from(new Set(payload.stops.map((s) => s.priceListId).filter((id): id is string => Boolean(id))));
+    const [validClients, validOrders, validPriceLists] = await Promise.all([
+      reqClientIds.length > 0
+        ? prisma.client.findMany({ where: { tenantId, id: { in: reqClientIds } }, select: { id: true } })
+        : Promise.resolve([]),
+      reqOrderIds.length > 0
+        ? prisma.menuOrder.findMany({ where: { tenantId, id: { in: reqOrderIds } }, select: { id: true } })
+        : Promise.resolve([]),
+      reqPriceListIds.length > 0
+        ? prisma.priceList.findMany({ where: { tenantId, id: { in: reqPriceListIds } }, select: { id: true } })
+        : Promise.resolve([]),
+    ]);
+    const validClientSet = new Set(validClients.map((c) => c.id));
+    const validOrderSet = new Set(validOrders.map((o) => o.id));
+    const validPriceListSet = new Set(validPriceLists.map((p) => p.id));
+    for (const s of payload.stops) {
+      if (s.clientId && !validClientSet.has(s.clientId)) {
+        res.status(400).json({ error: 'Uno de los clientes seleccionados no pertenece a este comercio.' });
+        return;
+      }
+      if (s.orderId && !validOrderSet.has(s.orderId)) {
+        res.status(400).json({ error: 'Uno de los pedidos seleccionados no pertenece a este comercio.' });
+        return;
+      }
+      if (s.priceListId && !validPriceListSet.has(s.priceListId)) {
+        res.status(400).json({ error: 'Una de las listas de precios seleccionadas no pertenece a este comercio.' });
+        return;
+      }
+    }
+
     const maxOrder = route.stops.reduce((m, s) => Math.max(m, s.sortOrder), -1);
 
     await prisma.deliveryRouteStop.createMany({
@@ -1260,6 +1293,11 @@ router.post('/:id/stops/:stopId/collect', async (req: Request, res: Response) =>
       return;
     }
 
+    if (stop.status === 'COMPLETED') {
+      res.status(409).json({ error: 'Esta parada ya fue cobrada y completada anteriormente.' });
+      return;
+    }
+
     const disabledSet = new Set(tenant?.disabledPaymentMethods ?? []);
     const METHOD_LABELS: Record<string, string> = {
       CASH: 'Efectivo',
@@ -1317,6 +1355,15 @@ router.post('/:id/stops/:stopId/collect', async (req: Request, res: Response) =>
     });
 
     const result = await prisma.$transaction(async (tx) => {
+      // Reclamo atómico de la parada (impide doble cobro por doble tap / concurrencia)
+      const claimedStop = await tx.deliveryRouteStop.updateMany({
+        where: { id: stop.id, tenantId, status: { not: 'COMPLETED' } },
+        data: { status: 'COMPLETED', completedAt: new Date() },
+      });
+      if (claimedStop.count === 0) {
+        throw new Error('STOP_ALREADY_COMPLETED');
+      }
+
       for (const pay of payments) {
         if (pay.method === 'CREDIT_ACCOUNT') {
           if (!resolvedClientId) {
@@ -1380,11 +1427,21 @@ router.post('/:id/stops/:stopId/collect', async (req: Request, res: Response) =>
             where: { tenantId, clientId: resolvedClientId },
           });
           if (creditAcc) {
-            const nextBal = Math.round((Number(creditAcc.balance) + Number(pay.amount)) * 100) / 100;
-            await tx.creditAccount.update({
-              where: { id: creditAcc.id },
-              data: { balance: nextBal },
-            });
+            const limitNum = Number(creditAcc.limit);
+            if (limitNum > 0) {
+              const incRes = await tx.creditAccount.updateMany({
+                where: { id: creditAcc.id, tenantId, balance: { lte: limitNum - Number(pay.amount) } },
+                data: { balance: { increment: pay.amount } },
+              });
+              if (incRes.count === 0) {
+                throw new Error(`CREDIT_LIMIT:${(Number(creditAcc.balance) + Number(pay.amount)).toFixed(2)}:${limitNum.toFixed(2)}`);
+              }
+            } else {
+              await tx.creditAccount.update({
+                where: { id: creditAcc.id },
+                data: { balance: { increment: pay.amount } },
+              });
+            }
             await tx.creditMovement.create({
               data: {
                 creditAccountId: creditAcc.id,
@@ -1409,21 +1466,17 @@ router.post('/:id/stops/:stopId/collect', async (req: Request, res: Response) =>
       }
 
       if (linkedOrder) {
-        await tx.menuOrder.update({
-          where: { id: linkedOrder.id },
-          data: {
-            saleId: createdSale.id,
-            status: 'DELIVERED',
-          },
+        const claimedOrder = await tx.menuOrder.updateMany({
+          where: { id: linkedOrder.id, tenantId, saleId: null },
+          data: { saleId: createdSale.id, status: 'DELIVERED' },
         });
+        if (claimedOrder.count === 0) {
+          throw new Error('ORDER_ALREADY_COLLECTED');
+        }
       }
 
-      const updatedStop = await tx.deliveryRouteStop.update({
+      const updatedStop = await tx.deliveryRouteStop.findUnique({
         where: { id: stop.id },
-        data: {
-          status: 'COMPLETED',
-          completedAt: new Date(),
-        },
       });
 
       return { createdSale, updatedStop };
@@ -1443,6 +1496,10 @@ router.post('/:id/stops/:stopId/collect', async (req: Request, res: Response) =>
       stop: result.updatedStop,
     });
   } catch (err: any) {
+    if (err?.message === 'STOP_ALREADY_COMPLETED' || err?.message === 'ORDER_ALREADY_COLLECTED') {
+      res.status(409).json({ error: 'Esta parada o pedido ya fue cobrado anteriormente.' });
+      return;
+    }
     if (err?.message === 'CREDIT_NO_CLIENT') {
       res.status(400).json({ error: 'Esta parada no tiene un cliente vinculado para cobrar con Cuenta Corriente.' });
       return;

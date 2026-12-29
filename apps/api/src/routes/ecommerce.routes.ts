@@ -80,7 +80,13 @@ router.post('/tn/webhook', async (req: Request, res: Response) => {
       return;
     }
 
-    if (sig && !verifyTiendanubeHmac(rawBody, sig)) {
+    const isProd = process.env.NODE_ENV === 'production';
+    if (!sig) {
+      if (isProd || Boolean(process.env.TN_CLIENT_SECRET)) {
+        res.status(401).json({ error: 'Firma HMAC requerida' });
+        return;
+      }
+    } else if (!verifyTiendanubeHmac(rawBody, sig)) {
       res.status(401).json({ error: 'Firma HMAC inválida' });
       return;
     }

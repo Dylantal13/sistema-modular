@@ -395,13 +395,13 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
     const pmRows = pack.paymentMethods
       .map((m) => `<tr><td>${esc(m.method)}</td><td style="text-align:right">${m.count}</td><td style="text-align:right"><strong>${fmtARS(m.total)}</strong></td></tr>`)
       .join('');
-    win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Resumen Contable ${fromDate} a ${toDate}</title><style>
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Resumen Contable ${esc(fromDate)} a ${esc(toDate)}</title><style>
       body{font-family:system-ui,sans-serif;font-size:12px;color:#111;padding:24px;max-width:780px;margin:0 auto;}
       h1{font-size:18px;margin:0 0 4px;} h2{font-size:13px;margin:16px 0 6px;border-bottom:1.5px solid #222;padding-bottom:3px;}
       table{width:100%;border-collapse:collapse;margin-bottom:10px;} th,td{border:1px solid #d1d5db;padding:6px 8px;} th{background:#f3f4f6;text-align:left;}
     </style></head><body>
       <h1>Resumen Contable — ${esc(pack.tenant.name)}</h1>
-      <div style="color:#555;margin-bottom:12px;">Período: ${fromDate} a ${toDate} · Condición: ${esc(pack.tenant.taxCondition)}</div>
+      <div style="color:#555;margin-bottom:12px;">Período: ${esc(fromDate)} a ${esc(toDate)} · Condición: ${esc(pack.tenant.taxCondition)}</div>
       <h2>Resumen IVA (Ventas y Compras)</h2>
       <table><tbody>
         <tr><td>Ventas Brutas (${pack.ivaSummary.salesCount})</td><td style="text-align:right">${fmtARS(pack.ivaSummary.salesGross)}</td></tr>

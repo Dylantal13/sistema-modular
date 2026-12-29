@@ -45,6 +45,18 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `security/fix(audit-v3)` (14:20) — Auditoría integral post-pull (`6a68daf`), blindaje de cobro en Rutas, Mermas decimales atómicas, webhook Tiendanube fail-closed y fix de exportación CSV
+- **Integridad financiera y concurrencia (`routes.routes.ts`, `shrinkage.routes.ts`):**
+  - Cerrada race condition de doble cobro en `POST /api/routes/:id/stops/:stopId/collect`: reclamo atómico de la parada (`status: { not: 'COMPLETED' }`) y del pedido (`saleId: null`) dentro de `$transaction`, e incremento atómico (`{ increment }`) con guarda de límite en `CreditAccount`.
+  - Validado aislamiento multi-tenant de `clientId`, `orderId` y `priceListId` en `POST /api/routes/:id/stops`.
+  - Corregido `POST /api/shrinkage`: preserva cantidades decimales (productos pesables ya no se redondean a `1`), decrementa stock de forma atómica y exige `requireEmployeeModule('mod:inventory')`.
+- **Seguridad y fixes (`ecommerce.routes.ts`, `inventory/page.tsx`, `AccountantPackModal.tsx`, `next.config.mjs`, `auth.routes.ts`, `platformApi.ts`):**
+  - Webhook Tiendanube (`POST /api/ecommerce/tn/webhook`) ahora es **fail-closed** (`401` si falta o falla la firma HMAC en producción / con `TN_CLIENT_SECRET`).
+  - Corregida exportación CSV de Inventario (`handleExport`): eliminada lectura rota de `localStorage.getItem('token')` (`Authorization: Bearer null` → `401`) y reemplazada por `credentials: 'include'` contra cookie `HttpOnly` `sm_session`.
+  - Escapados `fromDate` y `toDate` en `document.write` de `AccountantPackModal.tsx`, removido `https://api.qrserver.com` de `connect-src` en `next.config.mjs`, corregido edge case `user.tenantId` en `PATCH /api/auth/profile` (`switch-branch`) y eliminado código legacy `platform_token` en `platformApi.ts`.
+- **Documentación y verificación:** Actualizados `docs/AUDITORIA_ACTUAL.md`, `docs/ESTADO_PROYECTO.md` y `CHANGELOG.md`. Verificados en verde: `db:generate`, `tsc` (API+Web), `eslint` (0 errores), `npm test` (6/6) y `npm run build`.
+- **Archivos:** `apps/api/src/routes/routes.routes.ts`, `apps/api/src/routes/shrinkage.routes.ts`, `apps/api/src/routes/ecommerce.routes.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/billing/AccountantPackModal.tsx`, `apps/web/next.config.mjs`, `apps/web/src/lib/platformApi.ts`, `docs/AUDITORIA_ACTUAL.md`, `docs/ESTADO_PROYECTO.md`, `CHANGELOG.md`.
+
 ### `feat(client-route-assign-billing-contabilidad-proforma-light-rules)` (14:16) — Asignación de ruta/zona desde Clientes, separación de Contabilidad/Factura Manual/Proforma, submenú de hojas en Herramientas, visibilidad condicional en IVA Digital y reglas de Modo Claro
 - **Clientes con Ruta / Zona asignada y creación inline (`CreateRouteModal.tsx`, `ClientFormModal.tsx`):**
   - Nuevo componente reutilizable `CreateRouteModal` idéntico al modal de `/rutas`.
