@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import {
-  Package, Upload, Crop, Trash2, X, Plus, Loader2, Link2, Layers, Scale,
+  Package, Upload, Crop, Trash2, X, Plus, Loader2, Link2, Layers, Scale, Info,
 } from 'lucide-react';
 import { isProtectedSystemTag } from '@/lib/product-tags';
 import { TagIcon } from '@/components/ui/ProductTagBadge';
@@ -154,6 +154,7 @@ export default function ProductFormModal({
   }, [autoFocusName]);
 
   const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
+  const [showPricingInfo, setShowPricingInfo] = useState(false);
   const [localSuppliers, setLocalSuppliers] = useState<Array<{ id: string; name: string }>>([]);
   const allSuppliers = [...suppliers, ...localSuppliers.filter((ls) => !suppliers.some((s) => s.id === ls.id))];
 
@@ -449,13 +450,17 @@ export default function ProductFormModal({
                           <CustomSelect
                             value={form.sellByPieceVariableWeight ? 'piece_kg' : unit}
                             onChange={handleUnitChange}
-                            options={[
-                              ...PRODUCT_UNIT_OPTIONS.map((opt) => ({
-                                value: opt.value,
-                                label: opt.label,
-                              })),
-                              { value: 'piece_kg', label: 'Pieza / Unidad (Stock en u. · Venta por kg)' },
-                            ]}
+                            options={(() => {
+                              const kgOpt = PRODUCT_UNIT_OPTIONS.find((o) => o.value === 'kg');
+                              const uOpt = PRODUCT_UNIT_OPTIONS.find((o) => o.value === 'u');
+                              const rest = PRODUCT_UNIT_OPTIONS.filter((o) => o.value !== 'kg' && o.value !== 'u');
+                              return [
+                                ...(kgOpt ? [{ value: kgOpt.value, label: kgOpt.label }] : []),
+                                { value: 'piece_kg', label: 'Pieza (se vende por kg)' },
+                                ...(uOpt ? [{ value: uOpt.value, label: uOpt.label }] : []),
+                                ...rest.map((o) => ({ value: o.value, label: o.label })),
+                              ];
+                            })()}
                             buttonClassName="!py-1.5 !px-2.5 !text-xs !font-medium !rounded-xl !border-ivory/15"
                           />
                         </div>
@@ -463,34 +468,18 @@ export default function ProductFormModal({
                     </div>
                   )}
                   {scaleEnabled && form.sellByPieceVariableWeight && itemMode === 'PRODUCT' && (
-                    <div className="rounded-xl border border-gold/25 bg-gold/[0.06] p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="sm:col-span-2 text-[11px] text-gold font-semibold">
-                        Modo dual activo: el stock se controla en <strong>piezas / unidades</strong> y el precio (+ Listas de Precios) se calcula <strong>por kg al pesar</strong>.
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-ivory/60 mb-1">Peso promedio por pieza (kg)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={form.estimatedPieceWeight}
-                          onChange={(e) => setForm((f) => ({ ...f, estimatedPieceWeight: e.target.value }))}
-                          placeholder="Ej: 1.0"
-                          className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-ivory/60 mb-1">Margen máx. superior en Tienda Online (g)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="10"
-                          value={form.maxWeightMarginGrams}
-                          onChange={(e) => setForm((f) => ({ ...f, maxWeightMarginGrams: e.target.value.replace(/\D/g, '') }))}
-                          placeholder="Ej: 300 (+300g máx.)"
-                          className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                        />
-                      </div>
+                    <div className="rounded-xl border border-gold/25 bg-gold/[0.06] p-2.5">
+                      <label className="block text-[11px] font-medium text-ivory/70 mb-1">Cota máxima superior en Tienda Online (g)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="10"
+                        inputMode="numeric"
+                        value={form.maxWeightMarginGrams}
+                        onChange={(e) => setForm((f) => ({ ...f, maxWeightMarginGrams: e.target.value.replace(/\D/g, '') }))}
+                        placeholder="Ej: 300 (+300g máx.)"
+                        className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                      />
                     </div>
                   )}
                   {showUrlField && (
@@ -552,7 +541,11 @@ export default function ProductFormModal({
                     </div>
                     <div>
                       <label className="block text-[11px] font-medium text-ivory/55 mb-1" title="Avisa cuando el stock cae por debajo">
-                        {isFractionalUnit ? `Stock mínimo (${unit})` : 'Stock mínimo'}
+                        {form.sellByPieceVariableWeight
+                          ? 'Stock mínimo (piezas / u.)'
+                          : isFractionalUnit
+                            ? `Stock mínimo (${unit})`
+                            : 'Stock mínimo (u.)'}
                       </label>
                       <input
                         type="number"
@@ -749,22 +742,35 @@ export default function ProductFormModal({
             <div className="space-y-3.5">
               {/* Bloque unificado: Precio de venta + Costo + Impuestos + Ganancia neta */}
               <div className="rounded-xl border border-ivory/15 p-3.5 space-y-3 bg-white/[0.025]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-semibold text-ivory">Costo, margen y precio de venta</p>
-                    <p className="text-[11px] text-ivory/45">
-                      {itemMode === 'INTERNAL'
-                        ? 'Cargá el costo de reposición del insumo.'
-                        : 'Si cargás solo Costo, se usa ese valor como precio en todo el sistema (incluido el sitio web). Si agregás Margen o Precio de venta, se muestra el Precio de venta.'}
-                    </p>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-xs font-semibold text-ivory">Costo, margen y precio de venta</p>
+                      {itemMode !== 'INTERNAL' && (
+                        <button
+                          type="button"
+                          onClick={() => setShowPricingInfo((v) => !v)}
+                          title="Cómo se calcula el precio con Listas de Precios"
+                          className="p-0.5 rounded-full text-ivory/45 hover:text-gold hover:bg-gold/10 transition-colors"
+                          aria-label="Información sobre cálculo de precio"
+                        >
+                          <Info className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
+                  {itemMode !== 'INTERNAL' && showPricingInfo && (
+                    <p className="text-[11px] text-ivory/65 bg-gold/10 border border-gold/25 rounded-lg px-2.5 py-1.5 leading-snug">
+                      Si cargás solo el <strong>Costo</strong> y dejás vacío <strong>Precio de venta</strong>, el precio final se calcula automáticamente según la Lista de Precios elegida.
+                    </p>
+                  )}
                 </div>
 
                 <div className={`grid grid-cols-1 ${itemMode === 'INTERNAL' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-2.5`}>
                   {/* 1° Costo unitario */}
                   <div>
                     <label className="block text-[11px] font-semibold text-ivory/75 mb-1">
-                      Costo unitario {itemMode === 'INTERNAL' ? '*' : <span className="text-ivory/35 font-normal">(opc.)</span>}
+                      Costo unitario {itemMode !== 'INTERNAL' && <span className="text-ivory/35 font-normal">(opc.)</span>}
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/40 text-xs">$</span>
@@ -808,7 +814,6 @@ export default function ProductFormModal({
                       <div className="flex items-center justify-between mb-1">
                         <label className="text-[11px] font-semibold text-ivory/80">
                           {isFractionalUnit ? `Precio de venta / ${unit}` : 'Precio de venta'}
-                          {!hasCost && <span className="text-gold"> *</span>}
                         </label>
                         {tenant?.multiCurrencyEnabled && (
                           <div className="inline-flex rounded bg-white/5 p-0.5">
@@ -1017,14 +1022,11 @@ export default function ProductFormModal({
                     )}
                   </div>
 
-                  {/* Modo dual: se pide por pieza/unidad y se cobra por peso real + cota máxima en Tienda Online */}
+                  {/* Cota máxima superior en Tienda Online */}
                   <div className="pt-2.5 border-t border-ivory/10 space-y-2.5">
                     <label className="flex items-start justify-between gap-3 cursor-pointer">
                       <div>
-                        <span className="text-xs font-semibold text-ivory">Por pieza / unidad con peso variable</span>
-                        <p className="text-[10px] text-ivory/45 mt-0.5">
-                          Ideal para quesos, hormas o cortes: el cliente pide por pieza y en depósito se carga el peso real.
-                        </p>
+                        <span className="text-xs font-semibold text-ivory">Pieza (se vende por kg)</span>
                       </div>
                       <button
                         type="button"
@@ -1040,45 +1042,19 @@ export default function ProductFormModal({
                         />
                       </button>
                     </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {form.sellByPieceVariableWeight && (
-                        <div>
-                          <label className="block text-[10px] text-ivory/50 mb-1">Peso estimado por pieza ({unit})</label>
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={form.estimatedPieceWeight}
-                            onChange={(e) => setForm((f) => ({ ...f, estimatedPieceWeight: e.target.value }))}
-                            placeholder="Ej: 1.0"
-                            className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
-                          />
-                        </div>
-                      )}
-                      <div>
-                        <label className="block text-[10px] text-ivory/50 mb-1">Margen máximo superior en Tienda Online (g)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="10"
-                          value={form.maxWeightMarginGrams}
-                          onChange={(e) => setForm((f) => ({ ...f, maxWeightMarginGrams: e.target.value.replace(/\D/g, '') }))}
-                          placeholder="Ej: 300 (+300g máx.)"
-                          className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
-                        />
-                      </div>
+                    <div>
+                      <label className="block text-[10px] text-ivory/50 mb-1">Cota máxima superior en Tienda Online (g)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="10"
+                        inputMode="numeric"
+                        value={form.maxWeightMarginGrams}
+                        onChange={(e) => setForm((f) => ({ ...f, maxWeightMarginGrams: e.target.value.replace(/\D/g, '') }))}
+                        placeholder="Ej: 300 (+300g máx.)"
+                        className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                      />
                     </div>
-                    {Number.isFinite(priceNum) && priceNum > 0 && Number(form.maxWeightMarginGrams) > 0 && (
-                      <div className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1.5 tabular-nums">
-                        {(() => {
-                          const baseKg = form.sellByPieceVariableWeight && Number(form.estimatedPieceWeight) > 0 ? Number(form.estimatedPieceWeight) : 1;
-                          const maxKg = baseKg + Number(form.maxWeightMarginGrams) / 1000;
-                          const estPrice = Math.round(priceNum * baseKg);
-                          const maxPrice = Math.round(priceNum * maxKg);
-                          return `En Tienda Online: Precio aprox. ${fmt(estPrice)} · Máximo estimado (+${form.maxWeightMarginGrams}g): ${fmt(maxPrice)}`;
-                        })()}
-                      </div>
-                    )}
                   </div>
                 </div>
               )}

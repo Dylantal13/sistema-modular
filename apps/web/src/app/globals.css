@@ -770,6 +770,21 @@ html.theme-transitioning *::after {
     background-color: #e2e8f0 !important;
   }
 
+  /* Switches apagados (track + perilla) siempre bien visibles en Modo Claro */
+  html.light .rounded-full.bg-white\/15,
+  html.light .rounded-full.bg-white\/10,
+  html.light .rounded-full.bg-white\/20 {
+    background-color: #cbd5e1 !important; /* Slate 300 */
+    border: 1px solid #94a3b8 !important;
+  }
+  html.light .rounded-full.bg-white\/15 > span.rounded-full,
+  html.light .rounded-full.bg-white\/10 > span.rounded-full,
+  html.light .rounded-full.bg-white\/20 > span.rounded-full,
+  html.light .rounded-full.bg-gold > span.rounded-full {
+    background-color: #ffffff !important;
+    box-shadow: 0 1px 3px rgb(15 23 42 / 0.25) !important;
+  }
+
   /* Scrollbar legible en modo claro */
   html.light ::-webkit-scrollbar-thumb {
     background-color: rgb(15 23 42 / 0.22);

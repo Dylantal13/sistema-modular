@@ -1491,17 +1491,6 @@ tr:nth-child(even) td{background:#fafafa}
                   <div className="absolute right-0 mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
                     <button
                       type="button"
-                      onClick={() => { setIoMenuOpen(false); setPriceListsModalOpen(true); }}
-                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
-                    >
-                      <Layers className="w-4 h-4 text-gold shrink-0 mt-0.5" />
-                      <div>
-                        <p className="text-xs font-bold text-ivory">Listas de precios</p>
-                        <p className="text-[10px] text-ivory/45">Ver, crear y exportar en Excel o PDF</p>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => { setIoMenuOpen(false); setCostExportModalOpen(true); }}
                       disabled={exportingCosts}
                       className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors disabled:opacity-50"

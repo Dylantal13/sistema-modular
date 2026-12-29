@@ -3,14 +3,14 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Layers, Plus, Search, Printer, MessageCircle, FileDown, Trash2,
-  Loader2, Check, X, Globe,
+  Loader2, Check, X, Globe, Upload,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MarqueeText } from '@/components/ui/MarqueeText';
-import { exportSheetsToExcel } from '@/lib/excel-io';
+import { exportSheetsToExcel, readSpreadsheetObjects } from '@/lib/excel-io';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 interface PriceListDTO {
@@ -84,6 +84,112 @@ export default function PriceListsSheetView() {
   }, [loadAll]);
 
   const activeList = useMemo(() => lists.find((l) => l.id === activeListId) ?? null, [lists, activeListId]);
+
+  // Importación Excel/CSV directo en esta lista (crea/vincula en Inventario automáticamente)
+  const [importOpen, setImportOpen] = useState(false);
+  const [importDefaultUnit, setImportDefaultUnit] = useState<'piece_kg' | 'kg' | 'u'>('piece_kg');
+  const [importRows, setImportRows] = useState<Array<{
+    name: string;
+    price: number;
+    cost?: number | null;
+    unit?: string | null;
+    category?: string | null;
+    sku?: string | null;
+    exists: boolean;
+  }>>([]);
+  const [importing, setImporting] = useState(false);
+
+  const handleDownloadImportTemplate = async () => {
+    try {
+      await exportSheetsToExcel(
+        [
+          {
+            name: 'Lista de Precios',
+            rows: [
+              { Producto: 'Queso Cremoso Horma', Precio: 9500, Unidad: 'pieza', Categoría: 'Lácteos', Costo: 7200, SKU: '' },
+              { Producto: 'Jamón Cocido Feteado', Precio: 12400, Unidad: 'kg', Categoría: 'Fiambres', Costo: 9100, SKU: '' },
+              { Producto: 'Pan Lactal Grande', Precio: 3200, Unidad: 'u', Categoría: 'Panificados', Costo: 2300, SKU: '' },
+            ],
+          },
+        ],
+        'plantilla-lista-precios.xlsx',
+      );
+    } catch {
+      toast.error('No se pudo generar la plantilla');
+    }
+  };
+
+  const handleImportFileChange = async (file: File) => {
+    try {
+      const buf = await file.arrayBuffer();
+      const rawObjs = await readSpreadsheetObjects(buf);
+      const existingNames = new Set(products.map((p) => p.name.trim().toLowerCase()));
+      const existingSkus = new Set(products.map((p) => (p.sku ?? '').trim().toLowerCase()).filter(Boolean));
+
+      const parseNum = (v: unknown): number => {
+        const clean = String(v ?? '').replace(/[^\d.,-]/g, '').replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.');
+        const n = parseFloat(clean);
+        return Number.isFinite(n) && n >= 0 ? n : 0;
+      };
+
+      const pick = (row: Record<string, string>, keys: string[]): string => {
+        for (const [k, v] of Object.entries(row)) {
+          const nk = k.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          if (keys.some((t) => nk === t || nk.includes(t))) {
+            const val = String(v ?? '').trim();
+            if (val) return val;
+          }
+        }
+        return '';
+      };
+
+      const parsed = rawObjs
+        .map((r) => {
+          const name = pick(r, ['producto', 'nombre', 'articulo', 'descripcion', 'item']);
+          const price = parseNum(pick(r, ['precio', 'valor', 'importe', 'venta']));
+          const costRaw = pick(r, ['costo']);
+          const cost = costRaw ? parseNum(costRaw) : null;
+          const unit = pick(r, ['unidad', 'tipo', 'medida']) || null;
+          const category = pick(r, ['categoria', 'rubro', 'marca', 'familia']) || null;
+          const sku = pick(r, ['sku', 'codigo', 'cod']) || null;
+          if (!name) return null;
+          const exists = existingNames.has(name.toLowerCase()) || Boolean(sku && existingSkus.has(sku.toLowerCase()));
+          return { name, price, cost, unit, category, sku, exists };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      if (parsed.length === 0) {
+        toast.warning('No se encontraron filas válidas (asegurate de tener columnas "Producto" y "Precio")');
+        return;
+      }
+      setImportRows(parsed);
+    } catch {
+      toast.error('No se pudo leer el archivo Excel/CSV');
+    }
+  };
+
+  const handleConfirmImport = async () => {
+    if (!activeList || importRows.length === 0) return;
+    setImporting(true);
+    try {
+      const { data } = await api.post<{ createdCount: number; updatedCount: number }>(`/price-lists/${activeList.id}/import`, {
+        defaultUnitMode: importDefaultUnit,
+        rows: importRows.map(({ name, price, cost, unit, category, sku }) => ({
+          name, price, cost, unit, category, sku,
+        })),
+      });
+      toast.success(
+        `Importación lista: ${data.createdCount} creado(s) en Inventario · ${data.updatedCount} actualizado(s) en "${activeList.name}"`,
+      );
+      setImportOpen(false);
+      setImportRows([]);
+      await loadAll();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'Error al importar la lista');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const categories = useMemo(() => {
     const map = new Map<string, string>();
@@ -383,7 +489,14 @@ export default function PriceListsSheetView() {
           </div>
 
           {activeList && (
-            <div className="grid grid-cols-3 sm:flex sm:items-center gap-1.5 shrink-0">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => { setImportRows([]); setImportOpen(true); }}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold"
+              >
+                <Upload className="w-3.5 h-3.5 shrink-0" /> Importar Excel
+              </button>
               <button
                 type="button"
                 onClick={handlePrintPdf}
@@ -627,6 +740,119 @@ export default function PriceListsSheetView() {
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+      {/* Modal Importar Excel en esta Lista de Precios */}
+      {importOpen && activeList && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="bg-navy-light border border-gold/25 rounded-2xl shadow-2xl w-full max-w-lg p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center text-gold">
+                  <Upload className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-ivory">Importar Excel a &ldquo;{activeList.name}&rdquo;</h3>
+                  <p className="text-[11px] text-ivory/50">Crea productos nuevos en Inventario y actualiza precios en esta lista</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImportOpen(false)}
+                className="p-1.5 text-ivory/45 hover:text-ivory rounded-lg hover:bg-white/5"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-ivory/70 mb-1">
+                  Para productos nuevos sin columna &ldquo;Unidad&rdquo;, cargar como:
+                </label>
+                <CustomSelect
+                  value={importDefaultUnit}
+                  onChange={(v) => setImportDefaultUnit(v as 'piece_kg' | 'kg' | 'u')}
+                  options={[
+                    { value: 'piece_kg', label: 'Pieza (se vende por kg)' },
+                    { value: 'kg',       label: 'Kilogramo (kg)' },
+                    { value: 'u',        label: 'Unidad (u)' },
+                  ]}
+                  buttonClassName="!py-2 !px-3 !text-xs !rounded-xl"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <label className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-navy border border-dashed border-gold/40 hover:border-gold text-xs font-bold text-ivory cursor-pointer transition-colors">
+                  <Upload className="w-4 h-4 text-gold" />
+                  Elegir archivo Excel (.xlsx) o CSV
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (f) void handleImportFileChange(f);
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={handleDownloadImportTemplate}
+                  className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75"
+                >
+                  <FileDown className="w-3.5 h-3.5 text-sky-400" /> Plantilla
+                </button>
+              </div>
+
+              {importRows.length > 0 && (
+                <div className="rounded-xl bg-navy/70 border border-ivory/15 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-ivory">{importRows.length} filas listas</span>
+                    <span className="text-[11px] text-emerald-400 font-semibold">
+                      {importRows.filter((r) => !r.exists).length} nuevos en Inventario · {importRows.filter((r) => r.exists).length} existentes
+                    </span>
+                  </div>
+                  <div className="max-h-40 overflow-y-auto divide-y divide-ivory/10 text-[11px]">
+                    {importRows.slice(0, 12).map((r, idx) => (
+                      <div key={idx} className="py-1.5 flex items-center justify-between gap-2">
+                        <span className="truncate text-ivory/85">
+                          <span className={`inline-block mr-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${r.exists ? 'bg-sky-500/15 text-sky-300' : 'bg-emerald-500/15 text-emerald-300'}`}>
+                            {r.exists ? 'ACTUALIZA' : 'NUEVO'}
+                          </span>
+                          {r.name}
+                        </span>
+                        <span className="font-bold text-gold tabular-nums shrink-0">{fmtARS(r.price)}</span>
+                      </div>
+                    ))}
+                    {importRows.length > 12 && (
+                      <p className="pt-1.5 text-center text-ivory/45">+{importRows.length - 12} productos más...</p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setImportOpen(false)}
+                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={importing || importRows.length === 0}
+                onClick={handleConfirmImport}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-40"
+              >
+                {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                Confirmar importación
+              </button>
+            </div>
           </div>
         </div>
       )}

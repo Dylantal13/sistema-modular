@@ -5,7 +5,6 @@ export type ModuleGroupTitle =
   | 'Operación / Ventas'
   | 'Catálogo y Stock'
   | 'Finanzas y Facturación'
-  | 'Clientes'
   | 'Analítica y Comunicaciones';
 
 export type ModuleAudience = 'BOTH' | 'GASTRONOMY' | 'RETAIL';
@@ -30,7 +29,6 @@ const GROUP_ORDER: ModuleGroupTitle[] = [
   'Operación / Ventas',
   'Catálogo y Stock',
   'Finanzas y Facturación',
-  'Clientes',
   'Analítica y Comunicaciones',
 ];
 
@@ -191,12 +189,21 @@ export const MODULE_BANK: BankModuleDef[] = [
   // ── Finanzas y Facturación ────────────────────────────────────────────
   {
     key: 'hasBilling',
-    group: 'Finanzas y Facturación',
+    group: 'Operación / Ventas',
     label: 'Facturación ARCA / AFIP',
-    desc: 'Emisión de comprobantes electrónicos y remitos.',
+    desc: 'Emisión de comprobantes electrónicos, proformas y remitos.',
     audience: 'BOTH',
     showInWizard: true,
     isAvailable: (s) => Boolean(s?.hasBilling),
+  },
+  {
+    key: 'hasCRM',
+    group: 'Operación / Ventas',
+    label: 'Clientes y Puntos (CRM)',
+    desc: 'Base de clientes, pedidos rápidos, cuenta corriente en ficha 360° y puntos.',
+    audience: 'BOTH',
+    showInWizard: true,
+    isAvailable: (s) => Boolean(s?.hasCRM),
   },
   {
     key: 'hasPaymentGateway',
@@ -211,10 +218,19 @@ export const MODULE_BANK: BankModuleDef[] = [
     key: 'hasCreditAccount',
     group: 'Finanzas y Facturación',
     label: 'Cuenta Corriente (Fiado)',
-    desc: 'Ventas a crédito, saldos y pagos de clientes.',
+    desc: 'Saldos y pagos en la ficha de cada cliente + resumen de deudores en Estadísticas.',
     audience: 'BOTH',
     showInWizard: true,
     isAvailable: (s) => Boolean(s?.hasCreditAccount),
+  },
+  {
+    key: 'mod:abonos',
+    group: 'Finanzas y Facturación',
+    label: 'Abonos y Cuotas',
+    desc: 'Planes mensuales, vencimientos y cobros (requiere Clientes).',
+    audience: 'RETAIL',
+    showInWizard: true,
+    isAvailable: (s) => Boolean(s?.hasCRM),
   },
   {
     key: 'hasExpenses',
@@ -233,26 +249,6 @@ export const MODULE_BANK: BankModuleDef[] = [
     audience: 'BOTH',
     showInWizard: true,
     isAvailable: (s) => Boolean(s?.hasFinancialReports),
-  },
-
-  // ── Clientes ──────────────────────────────────────────────────────────
-  {
-    key: 'hasCRM',
-    group: 'Clientes',
-    label: 'Clientes y Puntos (CRM)',
-    desc: 'Base de clientes, historial de compras, puntos y etiquetas.',
-    audience: 'BOTH',
-    showInWizard: true,
-    isAvailable: (s) => Boolean(s?.hasCRM),
-  },
-  {
-    key: 'mod:abonos',
-    group: 'Clientes',
-    label: 'Abonos y Cuotas',
-    desc: 'Planes mensuales, vencimientos y cobros (requiere CRM).',
-    audience: 'RETAIL',
-    showInWizard: true,
-    isAvailable: (s) => Boolean(s?.hasCRM),
   },
 
   // ── Analítica y Comunicaciones ────────────────────────────────────────

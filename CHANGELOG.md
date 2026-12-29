@@ -45,6 +45,21 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(price-list-excel-import-product-form-piece-ux-light-switches)` (02:54) — Importar Excel en Listas de Precios (vinculado a Inventario), simplificación de Pieza/kg y Precios en Producto, contraste de switches en Modo Claro y alineación de Módulos en Configuración
+- **Importador inteligente de Excel en *Listas de Precios* (`price-lists.routes.ts`, `PriceListsSheetView.tsx`, `inventory/page.tsx`):**
+  - Nuevo endpoint `POST /api/price-lists/:id/import` y botón **Importar Excel** con plantilla descargable y vista previa dentro de la pestaña *Listas de Precios*: crea automáticamente los productos nuevos en Inventario (detectando `pieza / kg / u` o usando el modo por defecto elegido) y actualiza los existentes sin duplicar.
+  - Eliminado el acceso repetido *Listas de precios* del desplegable *Importar / Exportar*.
+- **Formulario de Producto más limpio (`ProductFormModal.tsx`):**
+  - Unidad reordenada a **Kilogramo (kg) → Pieza (se vende por kg) → Unidad (u)** (y resto abajo).
+  - Eliminados el texto largo de modo dual y el campo *Peso promedio por pieza*, dejando solo **Cota máxima superior en Tienda Online (g)**.
+  - **Stock mínimo** ahora refleja dinámicamente la unidad elegida (`piezas / u.`, `kg`, `u.`).
+  - En *Precios y Reposición* se quitaron los asteriscos `*` de obligatorio y se reemplazó el párrafo largo por un botón **`ⓘ`** que explica el cálculo automático desde Costo + Lista de Precios.
+- **Modo Claro, Configuración y accesibilidad (`globals.css`, `module-registry.ts`, `MarqueeText.tsx`):**
+  - Switches apagados (`rounded-full bg-white/10–20`) ahora tienen track `#cbd5e1` y perilla blanca con sombra en Modo Claro para verse siempre nítidos.
+  - Alineado `module-registry.ts` en **Configuración → Módulos** moviendo **Clientes** y **Facturación ARCA** a *Operación / Ventas* y **Abonos** a *Finanzas y Facturación*.
+  - `MarqueeInput` genera `id`/`name` automáticos vía `useId()` eliminando avisos informativos en Chrome DevTools.
+- **Archivos:** `apps/api/src/routes/price-lists.routes.ts`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/globals.css`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/components/ui/MarqueeText.tsx`, `apps/web/src/lib/module-registry.ts`, `CHANGELOG.md`.
+
 ### `feat(stats-tabs-pdf-reports-debtors-marquee-input-sidebar-ops)` (02:29) — Estadísticas en pestañas con Reportes PDF vectoriales, Deudores por Ruta, Top Productos filtrables, Clientes/ARCA en Operación y `MarqueeInput` para placeholders
 - **Estadísticas en 4 pestañas + Reportes PDF con gráficos SVG (`stats/page.tsx`, `stats-report-pdf.ts`, `stats.routes.ts`):**
   - Organizado `/stats` en 4 pestañas limpias (**Resumen**, **Productos**, **Rentabilidad**, **Deudores**).

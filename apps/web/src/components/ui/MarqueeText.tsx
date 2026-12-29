@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef, memo, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, memo, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 
 interface MarqueeTextProps {
@@ -97,10 +97,15 @@ export const MarqueeInput = forwardRef<HTMLInputElement, MarqueeInputProps>(func
     className,
     value,
     defaultValue,
+    id,
+    name,
     ...rest
   },
   ref,
 ) {
+  const autoId = useId();
+  const resolvedId = id ?? autoId;
+  const resolvedName = name ?? resolvedId;
   const hasValue = value !== undefined
     ? String(value).length > 0
     : defaultValue !== undefined
@@ -116,6 +121,8 @@ export const MarqueeInput = forwardRef<HTMLInputElement, MarqueeInputProps>(func
       )}
       <input
         ref={ref}
+        id={resolvedId}
+        name={resolvedName}
         value={value}
         defaultValue={defaultValue}
         placeholder=""

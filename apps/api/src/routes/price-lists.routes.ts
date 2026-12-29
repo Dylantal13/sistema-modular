@@ -236,6 +236,176 @@ router.patch('/:id/entry', requireAdmin, async (req: Request, res: Response) => 
   }
 });
 
+const importRowsSchema = z.object({
+  defaultUnitMode: z.enum(['piece_kg', 'kg', 'u']).default('piece_kg'),
+  rows: z.array(z.object({
+    name: z.string().trim().min(1).max(160),
+    price: z.coerce.number().min(0),
+    cost: z.coerce.number().min(0).optional().nullable(),
+    unit: z.string().trim().max(40).optional().nullable(),
+    category: z.string().trim().max(80).optional().nullable(),
+    sku: z.string().trim().max(60).optional().nullable(),
+  })).min(1).max(1500),
+});
+
+function resolveImportUnit(rawUnit: string | null | undefined, defaultMode: 'piece_kg' | 'kg' | 'u') {
+  const norm = (rawUnit ?? '').trim().toLowerCase();
+  if (norm) {
+    if (/(pieza|horma|pza|u\/kg|pieza\/kg|dual)/i.test(norm)) {
+      return { unit: 'kg', sellByWeight: true, sellByPieceVariableWeight: true, priceDisplayUnit: 'kg' };
+    }
+    if (/^(kg|kilo|kilos|kilogramo|kilogramos)$/i.test(norm)) {
+      return { unit: 'kg', sellByWeight: true, sellByPieceVariableWeight: false, priceDisplayUnit: 'kg' };
+    }
+    if (/^(u|un|uni|unidad|unidades|ud)$/i.test(norm)) {
+      return { unit: 'u', sellByWeight: false, sellByPieceVariableWeight: false, priceDisplayUnit: null };
+    }
+  }
+  if (defaultMode === 'piece_kg') {
+    return { unit: 'kg', sellByWeight: true, sellByPieceVariableWeight: true, priceDisplayUnit: 'kg' };
+  }
+  if (defaultMode === 'kg') {
+    return { unit: 'kg', sellByWeight: true, sellByPieceVariableWeight: false, priceDisplayUnit: 'kg' };
+  }
+  return { unit: 'u', sellByWeight: false, sellByPieceVariableWeight: false, priceDisplayUnit: null };
+}
+
+// POST /api/price-lists/:id/import — Importar filas de Excel/CSV: crea/vincula en Inventario y guarda precio en esta lista
+router.post('/:id/import', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const pl = await prisma.priceList.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!pl) {
+      res.status(404).json({ error: 'Lista de precios no encontrada' });
+      return;
+    }
+
+    const body = importRowsSchema.parse(req.body);
+
+    const [existingProducts, existingCategories] = await Promise.all([
+      prisma.product.findMany({
+        where: { tenantId, deletedAt: null },
+        select: { id: true, name: true, sku: true, costPrice: true, price: true },
+      }),
+      prisma.category.findMany({
+        where: { tenantId },
+        select: { id: true, name: true },
+      }),
+    ]);
+
+    const bySku = new Map<string, (typeof existingProducts)[number]>();
+    const byName = new Map<string, (typeof existingProducts)[number]>();
+    for (const p of existingProducts) {
+      if (p.sku) bySku.set(p.sku.trim().toLowerCase(), p);
+      byName.set(p.name.trim().toLowerCase(), p);
+    }
+
+    const catByName = new Map<string, string>();
+    for (const c of existingCategories) {
+      catByName.set(c.name.trim().toLowerCase(), c.id);
+    }
+
+    let defaultCategoryId = existingCategories[0]?.id ?? null;
+    if (!defaultCategoryId) {
+      const createdDefaultCat = await prisma.category.create({
+        data: { tenantId, name: 'General' },
+        select: { id: true },
+      });
+      defaultCategoryId = createdDefaultCat.id;
+      catByName.set('general', defaultCategoryId);
+    }
+
+    let createdCount = 0;
+    let updatedCount = 0;
+
+    for (const row of body.rows) {
+      const skuKey = row.sku ? row.sku.trim().toLowerCase() : '';
+      const nameKey = row.name.trim().toLowerCase();
+      let matched = (skuKey ? bySku.get(skuKey) : undefined) ?? byName.get(nameKey);
+
+      let productId: string;
+      if (matched) {
+        productId = matched.id;
+        if (row.cost != null && row.cost > 0) {
+          await prisma.product.update({
+            where: { id: productId },
+            data: { costPrice: row.cost },
+          });
+        }
+        updatedCount += 1;
+      } else {
+        let catId = defaultCategoryId;
+        if (row.category && row.category.trim()) {
+          const ck = row.category.trim().toLowerCase();
+          const foundCat = catByName.get(ck);
+          if (foundCat) {
+            catId = foundCat;
+          } else {
+            const newCat = await prisma.category.create({
+              data: { tenantId, name: row.category.trim() },
+              select: { id: true },
+            });
+            catId = newCat.id;
+            catByName.set(ck, catId);
+          }
+        }
+
+        const unitCfg = resolveImportUnit(row.unit, body.defaultUnitMode);
+        const created = await prisma.product.create({
+          data: {
+            tenantId,
+            categoryId: catId,
+            name: row.name.trim(),
+            sku: row.sku?.trim() || null,
+            price: row.price,
+            costPrice: row.cost != null && row.cost > 0 ? row.cost : 0,
+            stock: 0,
+            minStock: 0,
+            unit: unitCfg.unit,
+            sellByWeight: unitCfg.sellByWeight,
+            sellByPieceVariableWeight: unitCfg.sellByPieceVariableWeight,
+            priceDisplayUnit: unitCfg.priceDisplayUnit,
+            isActive: true,
+          },
+          select: { id: true, name: true, sku: true, costPrice: true, price: true },
+        });
+        productId = created.id;
+        byName.set(nameKey, created);
+        if (skuKey) bySku.set(skuKey, created);
+        createdCount += 1;
+      }
+
+      if (row.price > 0) {
+        await prisma.productPrice.upsert({
+          where: { productId_priceListId: { productId, priceListId: pl.id } },
+          update: { price: row.price, marginPct: null },
+          create: {
+            tenantId,
+            productId,
+            priceListId: pl.id,
+            price: row.price,
+            marginPct: null,
+          },
+        });
+      }
+    }
+
+    res.json({
+      ok: true,
+      createdCount,
+      updatedCount,
+      totalProcessed: createdCount + updatedCount,
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: 'Formato de filas inválido', details: err.errors });
+      return;
+    }
+    console.error('[POST /api/price-lists/:id/import]', err);
+    res.status(500).json({ error: 'No se pudo importar la lista de precios' });
+  }
+});
+
 // DELETE /api/price-lists/:id — Eliminar lista de precios
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
