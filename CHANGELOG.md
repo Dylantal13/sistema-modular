@@ -45,6 +45,15 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(offline-redesign-and-price-list-edit)` (16:40) — Rediseño autocontenido de `/offline` y edición + botones más grandes en Listas de Precios
+- **Pantalla Sin conexión (`/offline/page.tsx`):**
+  - Rediseñada con estilos 100% autocontenidos (`<style>` inline, cero dependencia de Tailwind externo) para que se vea siempre impecable incluso cuando el navegador carga la página sin caché CSS.
+  - Incluye fondo oscuro Prisma POS, logo proporcionado, pill de estado, tarjeta destacada de recomendación multi-equipo y botones amplios de **Reintentar conexión** y **Volver**.
+- **Planilla de Listas de Precios (`PriceListsSheetView.tsx`):**
+  - Agregado botón **Editar (lápiz)** + modal para editar **nombre**, **margen (%)** y **base de cálculo** (`PATCH /price-lists/:id`) de cualquier lista existente, tanto en desktop como en mobile.
+  - Agrandados todos los botones de acción de cada columna de lista (`Editar`, `Imprimir/PDF`, `WhatsApp`, `Tienda Online`, `Eliminar`) a `32×32 px` con íconos `16px` y bordes explícitos compatibles con Modo Claro y Oscuro.
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/app/offline/page.tsx`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`.
+
 ### `feat(compras-product-category-and-inventory-modal)` (16:30) — Categoría en Orden de Compra, lista vacía inicial y alta con modal de Inventario (solo Básico, stock inicial 0)
 - **Nueva Orden de Compra (`compras/page.tsx`):**
   - Cada producto elegido en **2. Productos** (y en el desplegable del buscador) muestra ahora su **categoría** junto al nombre y unidad.

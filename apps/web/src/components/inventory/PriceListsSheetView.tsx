@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Layers, Plus, Search, Printer, MessageCircle, FileDown, Trash2,
-  Loader2, Check, X, Globe, Upload, ChevronDown,
+  Loader2, Check, X, Globe, Upload, ChevronDown, Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -92,6 +92,13 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
   const [newMargin, setNewMargin] = useState('25');
   const [newBaseSource, setNewBaseSource] = useState<'COST' | 'PRICE'>('COST');
   const [savingList, setSavingList] = useState(false);
+
+  // Editar lista existente (nombre, margen y base)
+  const [editingList, setEditingList] = useState<PriceListDTO | null>(null);
+  const [editListName, setEditListName] = useState('');
+  const [editListMargin, setEditListMargin] = useState('');
+  const [editListBaseSource, setEditListBaseSource] = useState<'COST' | 'PRICE'>('COST');
+  const [savingEditList, setSavingEditList] = useState(false);
 
   // Edición inline de Costo (por producto) o Precio puntual (por celda producto+lista)
   const [editingCostId, setEditingCostId] = useState<string | null>(null);
@@ -193,6 +200,50 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
       toast.error(err?.response?.data?.error ?? 'No se pudo crear la lista');
     } finally {
       setSavingList(false);
+    }
+  };
+
+  const openEditList = (list: PriceListDTO) => {
+    setEditingList(list);
+    setEditListName(list.name);
+    setEditListMargin(String(Number(list.adjustmentPct || 0)));
+    setEditListBaseSource(list.baseSource === 'PRICE' ? 'PRICE' : 'COST');
+  };
+
+  const handleSaveEditList = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingList) return;
+    const cleanName = editListName.trim();
+    if (!cleanName) {
+      toast.error('Ingresá un nombre para la lista');
+      return;
+    }
+    setSavingEditList(true);
+    try {
+      const nextPct = parseFloat(editListMargin.replace(',', '.')) || 0;
+      const { data } = await api.patch<PriceListDTO>(`/price-lists/${editingList.id}`, {
+        name: cleanName,
+        adjustmentPct: nextPct,
+        baseSource: editListBaseSource,
+      });
+      setLists((prev) =>
+        prev.map((l) =>
+          l.id === editingList.id
+            ? {
+                ...l,
+                name: data?.name ?? cleanName,
+                adjustmentPct: data?.adjustmentPct ?? nextPct,
+                baseSource: data?.baseSource ?? editListBaseSource,
+              }
+            : l,
+        ),
+      );
+      setEditingList(null);
+      toast.success(`Lista "${cleanName}" actualizada`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo actualizar la lista');
+    } finally {
+      setSavingEditList(false);
     }
   };
 
@@ -682,7 +733,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                 </button>
               </div>
               {lists.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {lists.map((l) => {
                     const pct = Number(l.adjustmentPct || 0);
                     const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
@@ -690,41 +741,49 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                     return (
                       <div
                         key={l.id}
-                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-navy-light border border-ivory/15 text-[11px]"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-navy-light border border-ivory/15 text-xs"
                       >
-                        <span className="font-bold text-ivory truncate max-w-[110px]">{l.name}</span>
-                        <span className="px-1 py-0.5 rounded bg-gold/15 text-gold text-[9px] font-extrabold">{pctTxt}</span>
+                        <span className="font-bold text-ivory truncate max-w-[120px]" title={l.name}>{l.name}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-gold/15 text-gold text-[10px] font-extrabold">{pctTxt}</span>
+                        <button
+                          type="button"
+                          onClick={() => openEditList(l)}
+                          title={`Editar "${l.name}"`}
+                          className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/15 border border-ivory/15 text-ivory/75 hover:text-gold transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => handlePrintPdf(l)}
                           title={`Imprimir / PDF "${l.name}"`}
-                          className="p-1 rounded bg-white/5 border border-ivory/15 text-ivory/70 hover:text-gold"
+                          className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/15 border border-ivory/15 text-ivory/75 hover:text-gold transition-colors"
                         >
-                          <Printer className="w-3 h-3" />
+                          <Printer className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleShareWhatsapp(l)}
                           title={`Enviar "${l.name}" por WhatsApp`}
-                          className="p-1 rounded bg-emerald-500/15 text-emerald-400"
+                          className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 transition-colors"
                         >
-                          <MessageCircle className="w-3 h-3" />
+                          <MessageCircle className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleSetWebDefault(l)}
                           title={isWeb ? 'Activa en Tienda Online' : 'Usar en Tienda Online'}
-                          className={`p-1 rounded ${isWeb ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/5 border border-ivory/15 text-ivory/50'}`}
+                          className={`w-7 h-7 inline-flex items-center justify-center rounded-lg border transition-colors ${isWeb ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-white/5 border-ivory/15 text-ivory/55 hover:text-gold'}`}
                         >
-                          <Globe className="w-3 h-3" />
+                          <Globe className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteList(l)}
                           title={`Eliminar "${l.name}"`}
-                          className="p-1 rounded bg-white/5 border border-ivory/15 text-ivory/50 hover:text-red-400"
+                          className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-red-500/15 border border-ivory/15 text-ivory/55 hover:text-red-400 transition-colors"
                         >
-                          <Trash2 className="w-3 h-3" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     );
@@ -884,46 +943,54 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                     const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
                     const isWeb = l.publicVisibility === 'PRIMARY';
                     return (
-                      <th key={l.id} className="text-right px-3 py-2 font-bold min-w-[155px] border-l border-ivory/10">
-                        <div className="flex flex-col items-end gap-1">
-                          <div className="flex items-center gap-1 justify-end max-w-[150px]">
-                            <MarqueeText text={l.name} className="text-[11px] font-extrabold text-ivory normal-case" />
-                            <span className="px-1.5 py-0.5 rounded bg-gold/15 text-gold text-[9px] font-extrabold shrink-0">
+                      <th key={l.id} className="text-right px-3 py-2.5 font-bold min-w-[200px] border-l border-ivory/10">
+                        <div className="flex flex-col items-end gap-1.5">
+                          <div className="flex items-center gap-1.5 justify-end max-w-[190px]">
+                            <MarqueeText text={l.name} className="text-xs font-extrabold text-ivory normal-case" />
+                            <span className="px-1.5 py-0.5 rounded-md bg-gold/15 text-gold text-[10px] font-extrabold shrink-0">
                               {pctTxt}
                             </span>
                           </div>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditList(l)}
+                              title={`Editar nombre o margen de "${l.name}"`}
+                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/15 border border-ivory/15 text-ivory/75 hover:text-gold transition-colors"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
                             <button
                               type="button"
                               onClick={() => handlePrintPdf(l)}
                               title={`Imprimir / PDF solo "${l.name}"`}
-                              className="p-1 rounded bg-white/5 hover:bg-white/15 text-ivory/65 hover:text-gold"
+                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/15 border border-ivory/15 text-ivory/75 hover:text-gold transition-colors"
                             >
-                              <Printer className="w-3 h-3" />
+                              <Printer className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleShareWhatsapp(l)}
                               title={`Enviar "${l.name}" por WhatsApp`}
-                              className="p-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400"
+                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 transition-colors"
                             >
-                              <MessageCircle className="w-3 h-3" />
+                              <MessageCircle className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleSetWebDefault(l)}
                               title={isWeb ? 'Activa en Tienda Online' : 'Usar en Tienda Online'}
-                              className={`p-1 rounded ${isWeb ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/5 text-ivory/45 hover:text-gold'}`}
+                              className={`w-8 h-8 inline-flex items-center justify-center rounded-lg border transition-colors ${isWeb ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-white/5 border-ivory/15 text-ivory/55 hover:text-gold'}`}
                             >
-                              <Globe className="w-3 h-3" />
+                              <Globe className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteList(l)}
                               title={`Eliminar "${l.name}"`}
-                              className="p-1 rounded bg-white/5 hover:bg-red-500/20 text-ivory/45 hover:text-red-400"
+                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-red-500/15 border border-ivory/15 text-ivory/55 hover:text-red-400 transition-colors"
                             >
-                              <Trash2 className="w-3 h-3" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
                         </div>
@@ -1065,6 +1132,87 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
           </>
         )}
       </div>
+
+      {/* Modal de edición de lista de precios (nombre, margen y base) */}
+      {editingList && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={() => setEditingList(null)} />
+          <form
+            onSubmit={handleSaveEditList}
+            className="relative w-full max-w-md bg-navy border border-ivory/15 rounded-2xl shadow-2xl p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-ivory">Editar lista de precios</h3>
+              <button
+                type="button"
+                onClick={() => setEditingList(null)}
+                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/5 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-ivory/75 mb-1">Nombre de la lista *</label>
+                <input
+                  required
+                  autoFocus
+                  value={editListName}
+                  onChange={(e) => setEditListName(e.target.value)}
+                  placeholder="Ej: 8%, Mayorista, Minorista..."
+                  className="w-full px-3 py-2 rounded-xl bg-navy-light border border-ivory/15 focus:border-gold text-sm text-ivory outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-ivory/75 mb-1">Margen (%)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    inputMode="decimal"
+                    value={editListMargin}
+                    onChange={(e) => setEditListMargin(e.target.value)}
+                    placeholder="Ej: 8"
+                    className="w-full px-3 py-2 rounded-xl bg-navy-light border border-ivory/15 focus:border-gold text-sm tabular-nums text-ivory outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-ivory/75 mb-1">Base de cálculo</label>
+                  <CustomSelect
+                    value={editListBaseSource}
+                    onChange={(v) => setEditListBaseSource(v as 'COST' | 'PRICE')}
+                    options={[
+                      { value: 'COST', label: 'Sobre costo' },
+                      { value: 'PRICE', label: 'Sobre precio base' },
+                    ]}
+                    buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-ivory/10">
+              <button
+                type="button"
+                onClick={() => setEditingList(null)}
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingEditList}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors disabled:opacity-50"
+              >
+                {savingEditList ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                Guardar cambios
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Modal Importar Excel en una Lista de Precios */}
       {importOpen && lists.length > 0 && (
