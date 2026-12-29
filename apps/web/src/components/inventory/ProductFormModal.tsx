@@ -95,6 +95,8 @@ interface Props {
   autoFocusName?: boolean;
   onReadScaleNow?: () => void;
   readingScale?: boolean;
+  /** Modo alta rápida desde Nueva Orden de Compra: solo pestaña Básico y stock inicial 0 (solo stock mínimo editable). */
+  quickPurchaseMode?: boolean;
 }
 
 const fmt = (n: number) =>
@@ -132,6 +134,7 @@ export default function ProductFormModal({
   autoFocusName,
   onReadScaleNow,
   readingScale,
+  quickPurchaseMode = false,
 }: Props) {
   const [tab, setTab] = useState<'basic' | 'pricing' | 'variants'>('basic');
   const [showUrlField, setShowUrlField] = useState(
@@ -254,7 +257,7 @@ export default function ProductFormModal({
       : 'Visible en POS y Tienda Online mientras tenga stock.';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+    <div className={`fixed inset-0 ${quickPurchaseMode ? 'z-[60]' : 'z-50'} flex items-center justify-center p-3 sm:p-4`}>
       <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={onClose} />
 
       <div className="relative w-full max-w-3xl h-[90dvh] sm:h-[680px] max-h-[92dvh] flex flex-col bg-navy border border-ivory/15 rounded-2xl shadow-2xl shadow-black/60 overflow-hidden">
@@ -280,7 +283,7 @@ export default function ProductFormModal({
               <div className="inline-flex rounded-xl bg-white/[0.04] border border-ivory/10 p-0.5">
                 {([
                   { key: 'PRODUCT',  label: 'Producto',       show: true },
-                  { key: 'SERVICE',  label: 'Servicio',       show: true },
+                  { key: 'SERVICE',  label: 'Servicio',       show: !quickPurchaseMode },
                   {
                     key: 'INTERNAL',
                     label: 'Insumo interno',
@@ -306,11 +309,11 @@ export default function ProductFormModal({
             <div className="flex items-center gap-4 border-b border-transparent">
               {([
                 { key: 'basic' as const,    label: 'Básico', show: true },
-                { key: 'pricing' as const,  label: 'Precios y Reposición', show: true },
+                { key: 'pricing' as const,  label: 'Precios y Reposición', show: !quickPurchaseMode },
                 {
                   key: 'variants' as const,
                   label: `Variantes${form.hasVariants && form.variants.length > 0 ? ` (${form.variants.length})` : ''}`,
-                  show: itemMode !== 'SERVICE',
+                  show: !quickPurchaseMode && itemMode !== 'SERVICE',
                 },
               ]).filter((t) => t.show).map((t) => (
                 <button
@@ -501,44 +504,53 @@ export default function ProductFormModal({
                   </div>
                 ) : (
                   <>
-                    <div>
-                      <label className="block text-[11px] font-medium text-ivory/55 mb-1">
-                        {variantStockSum !== null
-                          ? 'Stock (variantes)'
-                          : form.sellByPieceVariableWeight
-                            ? 'Stock (en piezas / unidades)'
+                    {!quickPurchaseMode && (
+                      <div>
+                        <label className="block text-[11px] font-medium text-ivory/55 mb-1">
+                          {variantStockSum !== null
+                            ? 'Stock (variantes)'
+                            : form.sellByPieceVariableWeight
+                              ? 'Stock (en piezas / unidades)'
+                              : isFractionalUnit
+                                ? `Stock (${unit})`
+                                : 'Stock'}
+                        </label>
+                        {variantStockSum !== null ? (
+                          <button
+                            type="button"
+                            onClick={() => setTab('variants')}
+                            className="w-full text-left bg-white/[0.04] border border-ivory/15 hover:border-gold/40 text-ivory/80 text-sm tabular-nums rounded-xl px-3 py-2 transition-colors"
+                            title="Editá el stock desde la pestaña Variantes"
+                          >
+                            {variantStockSum} {unit === 'u' ? 'u.' : unit}
+                          </button>
+                        ) : (
+                          <input
+                            type="number"
+                            min={0}
+                            step={isFractionalUnit ? 'any' : '1'}
+                            value={form.stock}
+                            onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
+                            className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-sm tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                        )}
+                      </div>
+                    )}
+                    <div className={quickPurchaseMode ? 'sm:col-span-2' : ''}>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-[11px] font-medium text-ivory/55" title="Avisa cuando el stock cae por debajo">
+                          {form.sellByPieceVariableWeight
+                            ? 'Stock mínimo (piezas / u.)'
                             : isFractionalUnit
-                              ? `Stock (${unit})`
-                              : 'Stock'}
-                      </label>
-                      {variantStockSum !== null ? (
-                        <button
-                          type="button"
-                          onClick={() => setTab('variants')}
-                          className="w-full text-left bg-white/[0.04] border border-ivory/15 hover:border-gold/40 text-ivory/80 text-sm tabular-nums rounded-xl px-3 py-2 transition-colors"
-                          title="Editá el stock desde la pestaña Variantes"
-                        >
-                          {variantStockSum} {unit === 'u' ? 'u.' : unit}
-                        </button>
-                      ) : (
-                        <input
-                          type="number"
-                          min={0}
-                          step={isFractionalUnit ? 'any' : '1'}
-                          value={form.stock}
-                          onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
-                          className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-sm tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                        />
-                      )}
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-ivory/55 mb-1" title="Avisa cuando el stock cae por debajo">
-                        {form.sellByPieceVariableWeight
-                          ? 'Stock mínimo (piezas / u.)'
-                          : isFractionalUnit
-                            ? `Stock mínimo (${unit})`
-                            : 'Stock mínimo (u.)'}
-                      </label>
+                              ? `Stock mínimo (${unit})`
+                              : 'Stock mínimo (u.)'}
+                        </label>
+                        {quickPurchaseMode && (
+                          <span className="text-[10px] text-ivory/45">
+                            Stock inicial: 0 (se suma con la orden de compra)
+                          </span>
+                        )}
+                      </div>
                       <input
                         type="number"
                         min={0}
@@ -549,7 +561,7 @@ export default function ProductFormModal({
                         className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       />
                     </div>
-                    {!editMode && hasExpiry && (
+                    {!quickPurchaseMode && !editMode && hasExpiry && (
                       <div className="sm:col-span-2">
                         <label className="block text-[11px] font-medium text-ivory/55 mb-1">
                           Vencimiento inicial <span className="text-ivory/35 font-normal">(opc. · crea lote en Vencimientos)</span>
@@ -1174,7 +1186,7 @@ export default function ProductFormModal({
             >
               Cancelar
             </button>
-            {!editMode && tab === 'basic' && itemMode !== 'INTERNAL' && !hasPrice ? (
+            {!quickPurchaseMode && !editMode && tab === 'basic' && itemMode !== 'INTERNAL' && !hasPrice ? (
               <button
                 type="button"
                 onClick={() => {

@@ -45,6 +45,15 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(compras-product-category-and-inventory-modal)` (16:30) — Categoría en Orden de Compra, lista vacía inicial y alta con modal de Inventario (solo Básico, stock inicial 0)
+- **Nueva Orden de Compra (`compras/page.tsx`):**
+  - Cada producto elegido en **2. Productos** (y en el desplegable del buscador) muestra ahora su **categoría** junto al nombre y unidad.
+  - Eliminado el formulario inline de "Producto nuevo": la orden arranca vacía con estado vacío claro hasta elegir del inventario o tocar **`+ Producto nuevo`**.
+  - Al tocar **`+ Producto nuevo`** (o escanear un código inexistente), se abre el modal de registro de Inventario (`ProductFormModal` en `quickPurchaseMode`) por encima de la orden de compra, crea el producto con **stock inicial `0`** y **solo `Stock mínimo` configurable**, y lo suma automáticamente como línea a la orden.
+- **Modal de Producto (`ProductFormModal.tsx`):**
+  - Agregada prop `quickPurchaseMode`: oculta las pestañas **Precios y Reposición** y **Variantes** (solo muestra **Básico**), oculta el campo **Stock** (solo muestra **Stock mínimo**), oculta **Servicio** y **Vencimiento inicial**, y muestra directamente el botón **Crear**.
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`.
+
 ### `fix(piece-kg-cost-per-piece-and-disable-sale-price)` (16:08) — Costo por pieza (`/pz`) y bloqueo de Precio de venta en productos Pieza pesable (`/kg`)
 - **Modal de Producto (`ProductFormModal.tsx`):**
   - Para productos configurados como **Pieza pesable (`/kg`)** (`sellByPieceVariableWeight`), el campo de costo ahora muestra explícitamente **`Costo por pieza`** con sufijo **`/pz`** (ya no `/ kg`).

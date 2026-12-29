@@ -15,6 +15,8 @@ import { PRODUCT_UNIT_OPTIONS, formatStockWithUnit, type BaseWeightUnit } from '
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MarqueeInput } from '@/components/ui/MarqueeText';
 import QuickSupplierModal from '@/components/suppliers/QuickSupplierModal';
+import ProductFormModal, { type ProductFormState } from '@/components/inventory/ProductFormModal';
+import { getTenantProductTags } from '@/lib/product-tags';
 
 interface Supplier { id: string; name: string; }
 interface Category { id: string; name: string; }
@@ -41,6 +43,7 @@ interface PurchaseItemDraft {
   sku: string;
   barcode: string;
   categoryId: string;
+  categoryName?: string;
   unit: BaseWeightUnit;
   sellByPieceVariableWeight?: boolean;
   quantity: string;
@@ -106,9 +109,47 @@ const fmt = (n: number | string) =>
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
+const EMPTY_NEW_PRODUCT_FORM: ProductFormState = {
+  name: '',
+  sku: '',
+  barcode: '',
+  description: '',
+  imageUrl: '',
+  price: '',
+  costPrice: '',
+  stock: '0',
+  minStock: '0',
+  defaultSupplierId: '',
+  ivaRate: 'IVA_21',
+  categoryId: '',
+  extraCategoryIds: [],
+  menuTags: [],
+  isPromo: false,
+  isService: false,
+  isInternalSupply: false,
+  showInMenu: true,
+  durationMin: '',
+  hasVariants: false,
+  variants: [],
+  priceOverrides: {},
+  priceOverrideMargins: {},
+  sellByWeight: false,
+  unit: 'u',
+  scalePlu: '',
+  sellByPieceVariableWeight: false,
+  estimatedPieceWeight: '',
+  maxWeightMarginGrams: '',
+  storageLocation: '',
+  initialExpiryDate: '',
+  priceDisplayQty: '',
+  priceDisplayUnit: 'kg',
+  currency: 'ARS',
+};
+
 export default function ComprasPage() {
-  const { subscription, tenant } = useAuth();
+  const { subscription, tenant, user } = useAuth();
   const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN';
 
   const [purchases,  setPurchases]  = useState<Purchase[]>([]);
   const [suppliers,  setSuppliers]  = useState<Supplier[]>([]);
@@ -140,6 +181,22 @@ export default function ComprasPage() {
   const [saving,              setSaving]              = useState(false);
   const [formError,           setFormError]           = useState<string | null>(null);
   const [productSearch,       setProductSearch]       = useState('');
+
+  // ── Modal de registro de producto de Inventario (solo pestaña Básico) ────
+  const [newProductModalOpen, setNewProductModalOpen] = useState(false);
+  const [newProductForm,      setNewProductForm]      = useState<ProductFormState>(EMPTY_NEW_PRODUCT_FORM);
+  const [savingNewProduct,    setSavingNewProduct]    = useState(false);
+  const [newProductError,     setNewProductError]     = useState<string | null>(null);
+  const [newTagInput,         setNewTagInput]         = useState('');
+  const [localCustomTags,     setLocalCustomTags]     = useState<string[]>([]);
+  const [quickCatModalOpen,   setQuickCatModalOpen]   = useState(false);
+  const [quickCatName,        setQuickCatName]        = useState('');
+  const [savingQuickCat,      setSavingQuickCat]      = useState(false);
+
+  const availableTags = useMemo(() => {
+    const base = getTenantProductTags(tenant?.customProductTags, tenant?.businessProfile);
+    return Array.from(new Set([...base, ...localCustomTags]));
+  }, [tenant?.customProductTags, tenant?.businessProfile, localCustomTags]);
 
   // ── Borrador automático al cerrar por accidente ──────────────────────────
   const draftStorageKey = `sm_purchase_draft_${tenant?.id ?? 'default'}`;
@@ -203,13 +260,13 @@ export default function ComprasPage() {
   ]);
 
   useEffect(() => {
-    if (!modal) return;
+    if (!modal || newProductModalOpen || quickCatModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeModalWithAutoDraft();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [modal, closeModalWithAutoDraft]);
+  }, [modal, newProductModalOpen, quickCatModalOpen, closeModalWithAutoDraft]);
 
   const resumePurchaseDraft = () => {
     if (!savedDraft) return;
@@ -218,7 +275,7 @@ export default function ComprasPage() {
     setShowNewSupplier(suppliers.length === 0);
     setPurchaseDate(savedDraft.purchaseDate || todayIso());
     setNotes(savedDraft.notes || '');
-    setItems(Array.isArray(savedDraft.items) ? savedDraft.items : []);
+    setItems(Array.isArray(savedDraft.items) ? savedDraft.items.filter((it) => !it.isNew && it.productId) : []);
     setUpdateCost(savedDraft.updateCost ?? true);
     setExtraCosts(savedDraft.extraCosts || '');
     setExtraCostsNotes(savedDraft.extraCostsNotes || '');
@@ -304,22 +361,27 @@ export default function ComprasPage() {
     setPaidAmount('');
     setDueDate('');
     setItems(
-      p.items.map((it, idx) => ({
-        key: `cp_${it.product.id}_${idx}`,
-        isNew: false,
-        productId: it.product.id,
-        name: it.product.name,
-        sku: it.product.sku ?? '',
-        barcode: '',
-        categoryId: '',
-        unit: ((it.unit || it.product.unit || 'u') as BaseWeightUnit),
-        quantity: String(it.quantity),
-        unitCost: String(parseFloat(it.unitCost)),
-        salePrice: '',
-        lotNumber: it.lotNumber ?? '',
-        expiryDate: it.expiryDate ? it.expiryDate.slice(0, 10) : '',
-        imageUrl: it.product.imageUrl ?? '',
-      })),
+      p.items.map((it, idx) => {
+        const prod = products.find((pr) => pr.id === it.product.id);
+        return {
+          key: `cp_${it.product.id}_${idx}`,
+          isNew: false,
+          productId: it.product.id,
+          name: it.product.name,
+          sku: it.product.sku ?? '',
+          barcode: prod?.barcode ?? '',
+          categoryId: prod?.category?.id ?? '',
+          categoryName: prod?.category?.name ?? '',
+          unit: ((it.unit || it.product.unit || 'u') as BaseWeightUnit),
+          sellByPieceVariableWeight: Boolean(it.product.sellByPieceVariableWeight ?? prod?.sellByPieceVariableWeight),
+          quantity: String(it.quantity),
+          unitCost: String(parseFloat(it.unitCost)),
+          salePrice: '',
+          lotNumber: it.lotNumber ?? '',
+          expiryDate: it.expiryDate ? it.expiryDate.slice(0, 10) : '',
+          imageUrl: it.product.imageUrl ?? '',
+        };
+      }),
     );
     setFormError(null);
     setProductSearch('');
@@ -457,10 +519,11 @@ export default function ComprasPage() {
         sku: p.sku ?? '',
         barcode: p.barcode ?? '',
         categoryId: p.category?.id ?? '',
+        categoryName: p.category?.name ?? '',
         unit: ((p.unit || 'u') as BaseWeightUnit),
         sellByPieceVariableWeight: Boolean(p.sellByPieceVariableWeight),
         quantity: '1',
-        unitCost: p.costPrice ? String(parseFloat(p.costPrice)) : String(parseFloat(p.price)),
+        unitCost: p.costPrice ? String(parseFloat(p.costPrice)) : (parseFloat(p.price) > 0 ? String(parseFloat(p.price)) : ''),
         salePrice: String(parseFloat(p.price)),
         lotNumber: '',
         expiryDate: '',
@@ -471,26 +534,122 @@ export default function ComprasPage() {
     setProductDropdownOpen(false);
   };
 
-  const addNewProductItem = (prefillBarcode = '') => {
-    setItems((prev) => [
-      ...prev,
-      {
-        key: `new_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        isNew: true,
-        name: prefillBarcode ? '' : productSearch.trim(),
-        sku: '',
-        barcode: prefillBarcode,
-        categoryId: categories[0]?.id ?? '',
-        unit: 'u',
-        quantity: '1',
-        unitCost: '',
-        salePrice: '',
-        lotNumber: '',
-        expiryDate: '',
-        imageUrl: '',
-      },
-    ]);
-    setProductSearch('');
+  const openNewProductModal = (prefill: { name?: string; barcode?: string } = {}) => {
+    setNewProductForm({
+      ...EMPTY_NEW_PRODUCT_FORM,
+      name: prefill.name ?? (prefill.barcode ? '' : productSearch.trim()),
+      barcode: prefill.barcode ?? '',
+      defaultSupplierId: supplierId || '',
+    });
+    setNewProductError(null);
+    setNewTagInput('');
+    setProductDropdownOpen(false);
+    setNewProductModalOpen(true);
+  };
+
+  const handleNewProductPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, {
+        maxWidth: 800,
+        maxHeight: 600,
+        quality: 0.8,
+        maxBytes: 2 * 1024 * 1024,
+      });
+      setNewProductForm((f) => ({ ...f, imageUrl: dataUrl }));
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo procesar la foto');
+    }
+  };
+
+  const handleCreateQuickCategory = async () => {
+    const clean = quickCatName.trim();
+    if (!clean) return;
+    setSavingQuickCat(true);
+    try {
+      const { data: created } = await api.post<Category>('/categories', { name: clean });
+      setCategories((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'es')));
+      setNewProductForm((f) => (!f.categoryId ? { ...f, categoryId: created.id } : { ...f, extraCategoryIds: [...f.extraCategoryIds, created.id] }));
+      setQuickCatName('');
+      setQuickCatModalOpen(false);
+      toast.success(`Categoría "${created.name}" creada`);
+    } catch (err: unknown) {
+      toast.error(
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        'No se pudo crear la categoría',
+      );
+    } finally {
+      setSavingQuickCat(false);
+    }
+  };
+
+  const handleSaveNewProduct = async () => {
+    if (!newProductForm.name.trim()) {
+      setNewProductError('El nombre es obligatorio.');
+      return;
+    }
+    setSavingNewProduct(true);
+    setNewProductError(null);
+    try {
+      const unit = (newProductForm.unit || 'u') as BaseWeightUnit;
+      const isFractional = unit !== 'u' && unit !== 'pz';
+      const parsedMinStock = isFractional
+        ? Math.max(0, Math.round((parseFloat(newProductForm.minStock) || 0) * 1000) / 1000)
+        : Math.max(0, parseInt(newProductForm.minStock) || 0);
+      const effectiveInternal = Boolean(newProductForm.isInternalSupply);
+
+      const { data: created } = await api.post<Product>('/products', {
+        name: newProductForm.name.trim(),
+        sku: newProductForm.sku.trim() || undefined,
+        barcode: newProductForm.barcode.trim() || null,
+        description: newProductForm.description.trim() || undefined,
+        imageUrl: newProductForm.imageUrl.trim() || null,
+        price: 0,
+        stock: 0,
+        minStock: parsedMinStock,
+        defaultSupplierId: supplierId || null,
+        categoryId: newProductForm.categoryId || null,
+        extraCategoryIds: newProductForm.extraCategoryIds,
+        menuTags: newProductForm.menuTags,
+        isPromo: newProductForm.isPromo,
+        isService: false,
+        isInternalSupply: effectiveInternal,
+        showInMenu: !effectiveInternal,
+        sellByWeight: isFractional,
+        unit,
+        sellByPieceVariableWeight: isFractional && Boolean(newProductForm.sellByPieceVariableWeight),
+        estimatedPieceWeight:
+          isFractional && newProductForm.sellByPieceVariableWeight && newProductForm.estimatedPieceWeight.trim() !== '' && Number(newProductForm.estimatedPieceWeight) > 0
+            ? Number(newProductForm.estimatedPieceWeight)
+            : null,
+      });
+
+      const resolvedCat =
+        created.category ??
+        (newProductForm.categoryId
+          ? categories.find((c) => c.id === newProductForm.categoryId) ?? null
+          : null);
+      const hydratedProduct: Product = {
+        ...created,
+        category: resolvedCat,
+        unit: created.unit ?? unit,
+        sellByPieceVariableWeight: created.sellByPieceVariableWeight ?? (isFractional && Boolean(newProductForm.sellByPieceVariableWeight)),
+      };
+
+      setProducts((prev) => [hydratedProduct, ...prev.filter((p) => p.id !== hydratedProduct.id)]);
+      addExistingItem(hydratedProduct);
+      setNewProductModalOpen(false);
+      toast.success(`"${hydratedProduct.name}" creado en Inventario (stock 0) y agregado a la compra`);
+    } catch (err: unknown) {
+      setNewProductError(
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        'No se pudo crear el producto.',
+      );
+    } finally {
+      setSavingNewProduct(false);
+    }
   };
 
   const handlePurchaseBarcodeScan = (rawCode: string) => {
@@ -506,8 +665,8 @@ export default function ComprasPage() {
       addExistingItem(match);
       toast.success(`+1 ${match.name} agregado a la compra`);
     } else {
-      addNewProductItem(code);
-      toast.info(`Código "${code}" nuevo · completá nombre y costo`);
+      openNewProductModal({ barcode: code });
+      toast.info(`Código "${code}" nuevo · crealo en Inventario para sumarlo a la compra`);
     }
   };
 
@@ -515,7 +674,7 @@ export default function ComprasPage() {
   const purchaseScanBufRef = useRef('');
   const purchaseScanLastRef = useRef(0);
   useEffect(() => {
-    if (!modal) return;
+    if (!modal || newProductModalOpen || quickCatModalOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -548,7 +707,7 @@ export default function ComprasPage() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modal, products, items]);
+  }, [modal, newProductModalOpen, quickCatModalOpen, products, items]);
 
   const updateItemField = <K extends keyof PurchaseItemDraft>(idx: number, field: K, val: PurchaseItemDraft[K]) =>
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, [field]: val } : it)));
@@ -1177,7 +1336,7 @@ export default function ComprasPage() {
                   <label className="text-xs font-semibold text-ivory">Productos de la compra ({items.length})</label>
                   <button
                     type="button"
-                    onClick={() => addNewProductItem()}
+                    onClick={() => openNewProductModal()}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-semibold text-gold transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" /> Producto nuevo
@@ -1219,8 +1378,8 @@ export default function ComprasPage() {
                               )}
                               <div className="min-w-0">
                                 <p className="text-xs font-medium text-ivory truncate">{p.name}</p>
-                                <p className="text-[10px] text-ivory/50">
-                                  {p.sku ? `${p.sku} · ` : ''}{unitBadge}
+                                <p className="text-[10px] text-ivory/50 truncate">
+                                  {p.category?.name ? `${p.category.name} · ` : ''}{p.sku ? `${p.sku} · ` : ''}{unitBadge}
                                   {p.stock != null ? ` · Stock: ${p.stock} ${p.sellByPieceVariableWeight ? 'pzas' : (p.unit || 'u')}` : ''}
                                 </p>
                               </div>
@@ -1235,7 +1394,7 @@ export default function ComprasPage() {
                         <button
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => addNewProductItem()}
+                          onClick={() => openNewProductModal({ name: productSearch.trim() })}
                           className="w-full flex items-center gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-gold hover:bg-gold/10 transition-colors"
                         >
                           <Plus className="w-3.5 h-3.5" /> Crear producto nuevo &ldquo;{productSearch.trim()}&rdquo;
@@ -1252,7 +1411,14 @@ export default function ComprasPage() {
               </div>
 
               {/* Lista de ítems agregados */}
-              {items.length > 0 && (
+              {items.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-ivory/15 bg-white/[0.015] px-4 py-8 text-center space-y-1">
+                  <p className="text-xs font-medium text-ivory/65">Todavía no agregaste productos a esta orden.</p>
+                  <p className="text-[11px] text-ivory/45">
+                    Buscá un producto del inventario arriba o tocá <strong className="text-gold">+ Producto nuevo</strong> para registrarlo.
+                  </p>
+                </div>
+              ) : (
                 <div className="space-y-2.5">
                   {items.map((it, idx) => {
                     const q = parseFloat(it.quantity) || 0;
@@ -1260,10 +1426,15 @@ export default function ComprasPage() {
                     const lineSub = q * c;
                     const effCost = effectiveCostsByKey[it.key] ?? c;
                     const isFractional = it.unit !== 'u' && it.unit !== 'pz';
+                    const catName =
+                      it.categoryName ||
+                      categories.find((cat) => cat.id === it.categoryId)?.name ||
+                      products.find((p) => p.id === it.productId)?.category?.name ||
+                      null;
 
                     return (
                       <div key={it.key} className="rounded-xl border border-ivory/15 bg-white/[0.025] p-3 space-y-2.5">
-                        {/* Cabecera de la línea: Foto + Nombre/Badge + Quitar */}
+                        {/* Cabecera de la línea: Foto + Nombre/Categoría/Unidad + Quitar */}
                         <div className="flex items-start gap-3">
                           <label className="relative w-12 h-12 rounded-xl bg-navy-light border border-ivory/15 hover:border-gold/50 overflow-hidden flex items-center justify-center cursor-pointer shrink-0 group" title="Subir o cambiar foto del producto">
                             {it.imageUrl ? (
@@ -1280,57 +1451,18 @@ export default function ComprasPage() {
                           </label>
 
                           <div className="flex-1 min-w-0">
-                            {it.isNew ? (
-                              <div className="space-y-2">
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                  <input
-                                    value={it.name}
-                                    onChange={(e) => updateItemField(idx, 'name', e.target.value)}
-                                    placeholder="Nombre del producto nuevo *"
-                                    className="sm:col-span-2 bg-navy-light border border-gold/30 focus:border-gold text-ivory placeholder-ivory/30 text-xs font-medium rounded-lg px-2.5 py-1.5 outline-none"
-                                  />
-                                  <CustomSelect
-                                    value={it.categoryId}
-                                    onChange={(val) => updateItemField(idx, 'categoryId', val)}
-                                    options={[
-                                      { value: '', label: 'Sin categoría' },
-                                      ...categories.map((cat) => ({ value: cat.id, label: cat.name })),
-                                    ]}
-                                    buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg"
-                                  />
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                  <input
-                                    value={it.sku}
-                                    onChange={(e) => updateItemField(idx, 'sku', e.target.value)}
-                                    placeholder="SKU interno (opc.)"
-                                    className="bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/30 text-xs rounded-lg px-2.5 py-1.5 outline-none"
-                                  />
-                                  <input
-                                    data-barcode-field="true"
-                                    value={it.barcode}
-                                    onChange={(e) => updateItemField(idx, 'barcode', e.target.value)}
-                                    onFocus={(e) => e.currentTarget.select()}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
-                                    placeholder="Código de barras EAN-13 (escaneá para cargar/sobreescribir)"
-                                    className="bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/30 text-xs font-mono rounded-lg px-2.5 py-1.5 outline-none"
-                                  />
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <p className="text-xs font-semibold text-ivory">{it.name}</p>
-                                {it.sku && <span className="text-[10px] font-mono text-ivory/40">{it.sku}</span>}
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-gold/10 border border-gold/25 text-gold">
-                                  {it.sellByPieceVariableWeight ? 'Pieza (se compra en piezas)' : `Unidad: ${it.unit}`}
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="text-xs font-semibold text-ivory">{it.name}</p>
+                              {it.sku && <span className="text-[10px] font-mono text-ivory/40">{it.sku}</span>}
+                              {catName && (
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-ivory/75">
+                                  {catName}
                                 </span>
-                              </div>
-                            )}
-                            {it.isNew && (
-                              <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-semibold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-md">
-                                <Layers className="w-2.5 h-2.5" /> Se creará automáticamente en Inventario
+                              )}
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-gold/10 border border-gold/25 text-gold">
+                                {it.sellByPieceVariableWeight ? 'Pieza (se compra en piezas)' : `Unidad: ${it.unit}`}
                               </span>
-                            )}
+                            </div>
                           </div>
 
                           <button
@@ -1343,23 +1475,8 @@ export default function ComprasPage() {
                           </button>
                         </div>
 
-                        {/* Campos: Unidad (editable solo si es producto nuevo), Cantidad, Costo unitario, Precio venta (si es nuevo), Lote, Vencimiento */}
-                        <div className={`grid grid-cols-2 ${scaleEnabled && it.isNew ? 'sm:grid-cols-6' : 'sm:grid-cols-5'} gap-2`}>
-                          {scaleEnabled && it.isNew && (
-                            <div>
-                              <label className="block text-[10px] text-ivory/45 mb-0.5">Unidad</label>
-                              <CustomSelect
-                                value={it.unit}
-                                onChange={(val) => updateItemField(idx, 'unit', val as BaseWeightUnit)}
-                                options={PRODUCT_UNIT_OPTIONS.map((opt) => ({
-                                  value: opt.value,
-                                  label: opt.shortLabel,
-                                }))}
-                                buttonClassName="!py-1.5 !px-2 !text-xs !rounded-lg"
-                              />
-                            </div>
-                          )}
-
+                        {/* Campos: Cantidad, Costo unitario, Lote, Vencimiento */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                           <div>
                             <label className="block text-[10px] text-ivory/45 mb-0.5">
                               {it.sellByPieceVariableWeight
@@ -1399,23 +1516,6 @@ export default function ComprasPage() {
                             />
                           </div>
 
-                          {it.isNew && (
-                            <div>
-                              <label className="block text-[10px] text-ivory/45 mb-0.5">
-                                {scaleEnabled && isFractional ? `Precio venta / ${it.unit}` : 'Precio venta ($)'}
-                              </label>
-                              <input
-                                type="number"
-                                min={0}
-                                step="any"
-                                value={it.salePrice}
-                                onChange={(e) => updateItemField(idx, 'salePrice', e.target.value)}
-                                placeholder="Opc."
-                                className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
-                              />
-                            </div>
-                          )}
-
                           <div>
                             <label className="block text-[10px] text-ivory/45 mb-0.5">Lote (opc.)</label>
                             <input
@@ -1445,7 +1545,7 @@ export default function ComprasPage() {
                           </span>
                           {extraCostsNum > 0 && (
                             <span className="text-emerald-400 tabular-nums font-medium">
-                              Costo real puesto en local: <strong>{fmt(effCost)} / {it.unit}</strong>
+                              Costo real puesto en local: <strong>{fmt(effCost)} / {it.sellByPieceVariableWeight ? 'pz' : it.unit}</strong>
                             </span>
                           )}
                         </div>
@@ -1596,6 +1696,95 @@ export default function ComprasPage() {
             setSupplierId(sup.id);
           }}
         />
+      )}
+      {newProductModalOpen && (
+        <ProductFormModal
+          editMode={false}
+          quickPurchaseMode
+          singularLabel="Producto"
+          isGastroSuppliesOnly={false}
+          isAdmin={isAdmin}
+          tenant={tenant}
+          form={newProductForm}
+          setForm={setNewProductForm}
+          categories={categories}
+          suppliers={suppliers}
+          priceLists={[]}
+          availableTags={availableTags}
+          newTagInput={newTagInput}
+          setNewTagInput={setNewTagInput}
+          savingTags={false}
+          onAddCustomTag={() => {
+            const clean = newTagInput.trim();
+            if (!clean) return;
+            setLocalCustomTags((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+            setNewProductForm((f) => ({
+              ...f,
+              menuTags: f.menuTags.includes(clean) ? f.menuTags : [...f.menuTags, clean],
+            }));
+            setNewTagInput('');
+          }}
+          onRemoveCustomTag={(tag) => {
+            setLocalCustomTags((prev) => prev.filter((t) => t !== tag));
+            setNewProductForm((f) => ({ ...f, menuTags: f.menuTags.filter((t) => t !== tag) }));
+          }}
+          onPhotoUpload={handleNewProductPhotoUpload}
+          onOpenCrop={() => {}}
+          onOpenCategories={() => setQuickCatModalOpen(true)}
+          onOpenPriceLists={() => {}}
+          onSave={handleSaveNewProduct}
+          onClose={() => setNewProductModalOpen(false)}
+          saving={savingNewProduct}
+          formError={newProductError}
+          autoFocusName
+        />
+      )}
+      {quickCatModalOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={() => setQuickCatModalOpen(false)} />
+          <div className="relative w-full max-w-sm bg-navy border border-ivory/15 rounded-2xl p-5 shadow-2xl space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-semibold text-ivory">Nueva categoría</h4>
+              <button
+                type="button"
+                onClick={() => setQuickCatModalOpen(false)}
+                className="p-1 text-ivory/40 hover:text-ivory rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              autoFocus
+              value={quickCatName}
+              onChange={(e) => setQuickCatName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleCreateQuickCategory();
+                }
+              }}
+              placeholder="Ej: Fiambres, Lácteos, Bebidas..."
+              className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/30 text-sm rounded-xl px-3 py-2 outline-none"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setQuickCatModalOpen(false)}
+                className="px-3.5 py-1.5 text-xs font-medium text-ivory/65 hover:text-ivory bg-white/5 hover:bg-white/10 border border-ivory/15 rounded-xl transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={savingQuickCat || !quickCatName.trim()}
+                onClick={handleCreateQuickCategory}
+                className="px-4 py-1.5 text-xs font-bold rounded-xl bg-gold hover:bg-gold-light text-navy transition-colors disabled:opacity-45"
+              >
+                {savingQuickCat ? 'Creando...' : 'Crear'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
