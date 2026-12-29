@@ -45,6 +45,14 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(stock-control-tool-and-route-weighed-badge)` (19:14) — Herramienta Control de Stock en Inventario y badge de peso real en Hoja de Ruta
+- **Control de Stock en Inventario (`StockControlView.tsx`, `inventory/page.tsx`):**
+  - Agregada nueva pestaña **`Control de Stock`** junto a *Productos* y *Listas de Precios*.
+  - Muestra **Producto**, **Categoría**, **Stock software**, campo editable **Stock real** y **Diferencia** en vivo (`OK`, `+N`, `-N`), con buscador, filtro por categoría, filtro *Solo con diferencia*, impresión en PDF (con fecha y hora 24h) y botón **Aplicar ajustes** con confirmación para actualizar el inventario masivamente.
+- **Hoja de Ruta (`RouteLogisticsModal.tsx`):**
+  - Cada ítem pesable en **Hoja de Ruta** muestra ahora un badge claro **`Pesado: X kg`** (con el peso real cargado en **Hoja de Pesables**) o **`Sin pesar`** si todavía falta pesarlo.
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/components/inventory/StockControlView.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`.
+
 ### `feat(pedidos-responsive-tickets-sync-edit-and-sheets-ux)` (19:08) — Pedidos responsive, Tickets sincronizados por estado, edición/cancelación en vivo, Hojas de Depósito con selector de ruta y unidad `Piezas / Kg`
 - **Pedidos 100% responsive y acciones ordenadas (`pedidos/page.tsx`):**
   - Header limpio con **`Hojas de Depósito`** + **`Acciones ▾`** + **`↻`**, ocultando controles de Envío si envío a domicilio está desactivado.

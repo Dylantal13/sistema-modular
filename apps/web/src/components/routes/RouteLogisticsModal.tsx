@@ -913,10 +913,20 @@ export default function RouteLogisticsModal({
                             ) : (
                               <Square className="w-3.5 h-3.5 text-ivory/35 shrink-0" />
                             )}
-                            <span className="truncate">
-                              {it.quantity} {it.sellByPieceVariableWeight ? 'pz' : it.unit} · {it.name}
-                              {it.actualWeight != null && (
-                                <span className="text-emerald-300 ml-1">(Real: {it.actualWeight} {it.unit})</span>
+                            <span className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <span className="truncate">
+                                {it.quantity} {it.sellByPieceVariableWeight ? 'pz' : it.unit} · {it.name}
+                              </span>
+                              {it.isWeighable && (
+                                it.actualWeight != null ? (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300 shrink-0 tabular-nums">
+                                    Pesado: {it.actualWeight} {it.unit}
+                                  </span>
+                                ) : (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-300 shrink-0">
+                                    Sin pesar
+                                  </span>
+                                )
                               )}
                             </span>
                           </span>
