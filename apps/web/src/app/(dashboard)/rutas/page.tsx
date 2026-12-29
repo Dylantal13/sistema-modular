@@ -9,7 +9,7 @@ import {
   Trash2, Copy, ArrowUp, ArrowDown, MessageCircle, ShoppingBag,
   Users, Layers, X, Loader2, ExternalLink, Map as MapIcon, ShoppingCart, Package,
   Bookmark, AlertTriangle, Pencil, Check, Search, Play, Bell, Smartphone,
-  ChevronDown, ChevronUp, FileText, Flag, HelpCircle, Minus, Building2, ArrowRight,
+  ChevronDown, ChevronUp, FileText, Flag, HelpCircle, Minus, Building2, ArrowRight, Banknote,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -20,6 +20,7 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 const PriceListsModal = dynamic(() => import('@/components/inventory/PriceListsModal'), { ssr: false });
 const RouteLogisticsModal = dynamic(() => import('@/components/routes/RouteLogisticsModal'), { ssr: false });
+const RouteCollectModal = dynamic(() => import('@/components/routes/RouteCollectModal'), { ssr: false });
 
 interface RouteStop {
   id: string;
@@ -43,6 +44,8 @@ interface RouteStop {
     total: number;
     items: Array<{ name: string; quantity: number; subtotal: number }>;
     saleId: string | null;
+    paymentMethod?: string | null;
+    payments?: Array<{ method: string; amount: number }>;
     document: { id: string; docType: string; invoiceNumber: number | null; cae: string | null } | null;
   } | null;
 }
@@ -261,6 +264,8 @@ export default function RutasPage() {
   const router = useRouter();
   const { subscription, tenant, user } = useAuth();
   const { isInstalled, isIOS, promptInstall, setShowIosGuide } = usePwa();
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN';
+  const [collectStop, setCollectStop] = useState<RouteStop | null>(null);
 
   const [routes, setRoutes] = useState<DeliveryRoute[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -1180,13 +1185,15 @@ export default function RutasPage() {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-sm font-bold transition-colors shadow-sm shrink-0"
-        >
-          <Plus className="w-4 h-4" /> Nueva ruta
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-sm font-bold transition-colors shadow-sm shrink-0"
+          >
+            <Plus className="w-4 h-4" /> Nueva ruta
+          </button>
+        )}
       </div>
 
       {/* Aviso de WebApp instalada para notificaciones en barra (iOS y Android) */}
@@ -1254,9 +1261,11 @@ export default function RutasPage() {
           <p className="text-sm text-ivory/45">
             {filterTab === 'templates' ? 'Sin plantillas guardadas' : 'Sin rutas en esta sección'}
           </p>
-          <button type="button" onClick={openCreateModal} className="text-xs font-bold text-gold hover:underline">
-            + Crear {filterTab === 'templates' ? 'primera plantilla' : 'primera ruta'}
-          </button>
+          {isAdmin && (
+            <button type="button" onClick={openCreateModal} className="text-xs font-bold text-gold hover:underline">
+              + Crear {filterTab === 'templates' ? 'primera plantilla' : 'primera ruta'}
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -1427,22 +1436,26 @@ export default function RutasPage() {
                               />
                             </div>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => handleCloneRoute(selectedRoute)}
-                            title="Copiar esta ruta para hoy"
-                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-gold shrink-0"
-                          >
-                            <Copy className="w-3.5 h-3.5" /> Usar hoy
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteRoute(selectedRoute)}
-                            className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 shrink-0"
-                            title="Eliminar ruta"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {isAdmin && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleCloneRoute(selectedRoute)}
+                                title="Copiar esta ruta para hoy"
+                                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-gold shrink-0"
+                              >
+                                <Copy className="w-3.5 h-3.5" /> Usar hoy
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteRoute(selectedRoute)}
+                                className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 shrink-0"
+                                title="Eliminar ruta"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
 
@@ -1467,28 +1480,32 @@ export default function RutasPage() {
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => { setPendingClientPrompt(null); setAddStopTab(pendingOrders.length > 0 ? 'orders' : 'clients'); setAddStopOpen(true); }}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Agregar parada
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => { setPendingClientPrompt(null); setAddStopTab(pendingOrders.length > 0 ? 'orders' : 'clients'); setAddStopOpen(true); }}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Agregar parada
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={handleOptimizeRoute}
-                    disabled={optimizing || totalStops < 2 || missingAddressStops.length > 0}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                    title={
-                      missingAddressStops.length > 0
-                        ? 'Cargá la dirección de todas las paradas antes de optimizar'
-                        : 'Ordena las paradas en el recorrido geográfico más corto'
-                    }
-                  >
-                    {optimizing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Compass className="w-3.5 h-3.5" />}
-                    Optimizar
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={handleOptimizeRoute}
+                      disabled={optimizing || totalStops < 2 || missingAddressStops.length > 0}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={
+                        missingAddressStops.length > 0
+                          ? 'Cargá la dirección de todas las paradas antes de optimizar'
+                          : 'Ordena las paradas en el recorrido geográfico más corto'
+                      }
+                    >
+                      {optimizing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Compass className="w-3.5 h-3.5" />}
+                      Optimizar
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -1513,6 +1530,47 @@ export default function RutasPage() {
                     </a>
                   )}
                 </div>
+
+                {/* Resumen en vivo de recaudación de la ruta */}
+                {(() => {
+                  const totalsByMethod: Record<string, number> = {};
+                  let grandCollected = 0;
+                  let collectedStops = 0;
+                  for (const s of selectedRoute.stops) {
+                    if (s.orderMeta?.saleId) {
+                      collectedStops += 1;
+                      const pays = s.orderMeta.payments && s.orderMeta.payments.length > 0
+                        ? s.orderMeta.payments
+                        : [{ method: s.orderMeta.paymentMethod || 'CASH', amount: s.orderMeta.total }];
+                      for (const p of pays) {
+                        totalsByMethod[p.method] = (totalsByMethod[p.method] ?? 0) + Number(p.amount || 0);
+                        grandCollected += Number(p.amount || 0);
+                      }
+                    }
+                  }
+                  if (collectedStops === 0) return null;
+                  const LABELS: Record<string, string> = {
+                    CASH: 'Efectivo',
+                    TRANSFER: 'Transferencia',
+                    CARD: 'Tarjeta',
+                    CREDIT_ACCOUNT: 'Cta. Cte.',
+                  };
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
+                        <Banknote className="w-3.5 h-3.5 shrink-0" />
+                        Recaudado ({collectedStops} cobro{collectedStops === 1 ? '' : 's'}): {fmtARS(grandCollected)}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-ivory/75">
+                        {Object.entries(totalsByMethod).map(([m, amt]) => (
+                          <span key={m} className="px-2 py-0.5 rounded-md bg-navy/60 border border-ivory/10 tabular-nums">
+                            {LABELS[m] ?? m}: <strong>{fmtARS(amt)}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Alerta compacta si faltan direcciones */}
                 {missingAddressStops.length > 0 && (
@@ -1682,35 +1740,37 @@ export default function RutasPage() {
                                   {isStopExpanded ? <ChevronUp className="w-4 h-4 text-gold" /> : <ChevronDown className="w-4 h-4" />}
                                 </span>
 
-                                {/* Orden / quitar en escritorio */}
-                                <div className="hidden sm:flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleMoveStop(stop.id, -1)}
-                                    disabled={idx === 0}
-                                    className="p-1 text-ivory/35 hover:text-ivory disabled:opacity-20"
-                                    title="Subir"
-                                  >
-                                    <ArrowUp className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleMoveStop(stop.id, 1)}
-                                    disabled={idx === selectedRoute.stops.length - 1}
-                                    className="p-1 text-ivory/35 hover:text-ivory disabled:opacity-20"
-                                    title="Bajar"
-                                  >
-                                    <ArrowDown className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteStop(stop.id)}
-                                    className="p-1 text-ivory/35 hover:text-red-400"
-                                    title="Quitar"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
+                                {/* Orden / quitar en escritorio (solo ADMIN) */}
+                                {isAdmin && (
+                                  <div className="hidden sm:flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMoveStop(stop.id, -1)}
+                                      disabled={idx === 0}
+                                      className="p-1 text-ivory/35 hover:text-ivory disabled:opacity-20"
+                                      title="Subir"
+                                    >
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMoveStop(stop.id, 1)}
+                                      disabled={idx === selectedRoute.stops.length - 1}
+                                      className="p-1 text-ivory/35 hover:text-ivory disabled:opacity-20"
+                                      title="Bajar"
+                                    >
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteStop(stop.id)}
+                                      className="p-1 text-ivory/35 hover:text-red-400"
+                                      title="Quitar"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                )}
                               </div>
 
                               {/* Cuerpo desplegable en móvil (siempre visible en sm+) */}
@@ -1747,38 +1807,40 @@ export default function RutasPage() {
                                   <p className="text-[11px] text-ivory/45 italic truncate">“{stop.notes}”</p>
                                 )}
 
-                                {/* Orden / quitar compacto en móvil */}
-                                <div className="flex sm:hidden items-center justify-between gap-2 pt-1.5 border-t border-ivory/8">
-                                  {selectedRoute.stops.length > 1 ? (
-                                    <div className="flex items-center gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => handleMoveStop(stop.id, -1)}
-                                        disabled={idx === 0}
-                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-ivory/75 text-[11px] disabled:opacity-30"
-                                      >
-                                        <ArrowUp className="w-3 h-3" /> Subir
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleMoveStop(stop.id, 1)}
-                                        disabled={idx === selectedRoute.stops.length - 1}
-                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-ivory/75 text-[11px] disabled:opacity-30"
-                                      >
-                                        <ArrowDown className="w-3 h-3" /> Bajar
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <span className="text-[10px] text-ivory/40">Parada única</span>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteStop(stop.id)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/10 text-red-400 text-[11px] font-semibold"
-                                  >
-                                    <Trash2 className="w-3 h-3" /> Quitar
-                                  </button>
-                                </div>
+                                {/* Orden / quitar compacto en móvil (solo ADMIN) */}
+                                {isAdmin && (
+                                  <div className="flex sm:hidden items-center justify-between gap-2 pt-1.5 border-t border-ivory/8">
+                                    {selectedRoute.stops.length > 1 ? (
+                                      <div className="flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleMoveStop(stop.id, -1)}
+                                          disabled={idx === 0}
+                                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-ivory/75 text-[11px] disabled:opacity-30"
+                                        >
+                                          <ArrowUp className="w-3 h-3" /> Subir
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleMoveStop(stop.id, 1)}
+                                          disabled={idx === selectedRoute.stops.length - 1}
+                                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 text-ivory/75 text-[11px] disabled:opacity-30"
+                                        >
+                                          <ArrowDown className="w-3 h-3" /> Bajar
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <span className="text-[10px] text-ivory/40">Parada única</span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteStop(stop.id)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/10 text-red-400 text-[11px] font-semibold"
+                                    >
+                                      <Trash2 className="w-3 h-3" /> Quitar
+                                    </button>
+                                  </div>
+                                )}
 
                                 {/* Acciones compactas responsivas */}
                                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2 border-t border-ivory/8">
@@ -1816,23 +1878,40 @@ export default function RutasPage() {
                                   )}
                                 </div>
 
-                                {!isDone ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleStopStatusByIds(selectedRoute.id, stop.id, 'COMPLETED')}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-1.5 sm:py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
-                                  >
-                                    <CheckCircle2 className="w-3.5 h-3.5" /> Completada
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleStopStatusByIds(selectedRoute.id, stop.id, 'PENDING')}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-lg bg-white/5 text-ivory/60 hover:text-ivory text-[11px] font-semibold"
-                                  >
-                                    <Clock className="w-3 h-3" /> Reabrir
-                                  </button>
-                                )}
+                                <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-end">
+                                  {stop.orderMeta?.saleId ? (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold">
+                                      <Banknote className="w-3 h-3" /> Cobrado
+                                    </span>
+                                  ) : Number(stop.orderMeta?.total ?? stop.amountToCollect ?? 0) > 0 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setCollectStop(stop)}
+                                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 px-3 py-1.5 sm:py-1 rounded-lg bg-gold hover:bg-gold-light text-navy text-[11px] font-extrabold shadow-xs"
+                                    >
+                                      <Banknote className="w-3.5 h-3.5" />
+                                      Cobrar {fmtARS(stop.orderMeta?.total ?? stop.amountToCollect ?? 0)}
+                                    </button>
+                                  ) : null}
+
+                                  {!isDone ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStopStatusByIds(selectedRoute.id, stop.id, 'COMPLETED')}
+                                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 px-3 py-1.5 sm:py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+                                    >
+                                      <CheckCircle2 className="w-3.5 h-3.5" /> Completada
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStopStatusByIds(selectedRoute.id, stop.id, 'PENDING')}
+                                      className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-lg bg-white/5 text-ivory/60 hover:text-ivory text-[11px] font-semibold"
+                                    >
+                                      <Clock className="w-3 h-3" /> Reabrir
+                                    </button>
+                                  )}
+                                </div>
                                 </div>
                               </div>
                             </div>
@@ -2317,8 +2396,8 @@ export default function RutasPage() {
         </div>
       )}
 
-      {/* Modal: Preventa / Mini-POS en 1 viewport (2 cols en PC/tablet, 2 pestañas en móvil) */}
-      {presaleStop && (
+      {/* Modal: Preventa / Mini-POS (solo ADMIN) */}
+      {isAdmin && presaleStop && (
         <div
           className="fixed inset-0 z-[85] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm"
           onClick={() => { setPresaleStop(null); setPresaleHelpOpen(false); }}
@@ -2749,6 +2828,19 @@ export default function RutasPage() {
       )}
 
       {/* Modal de Depósito: Hojas de Carga, Pesaje Real, Hoja de Ruta y Etiquetas */}
+      {collectStop && selectedRoute && (
+        <RouteCollectModal
+          routeId={selectedRoute.id}
+          stop={collectStop}
+          disabledPaymentMethods={tenant?.disabledPaymentMethods ?? []}
+          onClose={() => setCollectStop(null)}
+          onCollected={() => {
+            setCollectStop(null);
+            void loadAll();
+          }}
+        />
+      )}
+
       {logisticsModalOpen && selectedRoute && (
         <RouteLogisticsModal
           routeId={selectedRoute.id}

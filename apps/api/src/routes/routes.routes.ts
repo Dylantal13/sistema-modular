@@ -183,6 +183,8 @@ const updateStopSchema = z.object({
   notes:           z.string().trim().max(400).optional().nullable(),
 });
 
+const isAdminRole = (role?: string) => role === 'ADMIN' || role === 'FRANCHISE_ADMIN';
+
 // GET /api/routes — Listar rutas del comercio (enriqueciendo pedidos/comprobantes vinculados)
 router.get('/', async (req: Request, res: Response) => {
   try {
@@ -204,6 +206,8 @@ router.get('/', async (req: Request, res: Response) => {
       total: number;
       items: Array<{ name: string; quantity: number; subtotal: number }>;
       saleId: string | null;
+      paymentMethod: string | null;
+      payments: Array<{ method: string; amount: number }>;
       document: { id: string; docType: string; invoiceNumber: number | null; cae: string | null } | null;
     }>();
 
@@ -214,20 +218,39 @@ router.get('/', async (req: Request, res: Response) => {
       });
       const saleIds = orders.map((o) => o.saleId).filter(Boolean) as string[];
       const docsBySale = new Map<string, { id: string; docType: string; invoiceNumber: number | null; cae: string | null }>();
+      const saleInfoBySale = new Map<string, { paymentMethod: string; payments: Array<{ method: string; amount: number }> }>();
       if (saleIds.length > 0) {
-        const docs = await prisma.saleDocument.findMany({
-          where: { saleId: { in: saleIds }, tenantId },
-          orderBy: { createdAt: 'desc' },
-          select: { id: true, saleId: true, docType: true, invoiceNumber: true, cae: true },
-        });
+        const [docs, salesRows] = await Promise.all([
+          prisma.saleDocument.findMany({
+            where: { saleId: { in: saleIds }, tenantId },
+            orderBy: { createdAt: 'desc' },
+            select: { id: true, saleId: true, docType: true, invoiceNumber: true, cae: true },
+          }),
+          prisma.sale.findMany({
+            where: { id: { in: saleIds }, tenantId, deletedAt: null },
+            select: {
+              id: true,
+              paymentMethod: true,
+              total: true,
+              payments: { select: { method: true, amount: true } },
+            },
+          }),
+        ]);
         for (const d of docs) {
           if (!docsBySale.has(d.saleId)) {
             docsBySale.set(d.saleId, { id: d.id, docType: d.docType, invoiceNumber: d.invoiceNumber, cae: d.cae });
           }
         }
+        for (const sr of salesRows) {
+          const pays = sr.payments.length > 0
+            ? sr.payments.map((p) => ({ method: p.method, amount: Number(p.amount) }))
+            : [{ method: sr.paymentMethod, amount: Number(sr.total) }];
+          saleInfoBySale.set(sr.id, { paymentMethod: sr.paymentMethod, payments: pays });
+        }
       }
       for (const o of orders) {
         const rawItems = Array.isArray(o.items) ? (o.items as Array<{ name?: string; quantity?: number; subtotal?: number }>) : [];
+        const sInfo = o.saleId ? saleInfoBySale.get(o.saleId) : undefined;
         orderMetaMap.set(o.id, {
           orderNumber: o.orderNumber,
           total: Number(o.total),
@@ -237,6 +260,8 @@ router.get('/', async (req: Request, res: Response) => {
             subtotal: Number(it.subtotal ?? 0),
           })),
           saleId: o.saleId,
+          paymentMethod: sInfo?.paymentMethod ?? null,
+          payments: sInfo?.payments ?? [],
           document: o.saleId ? (docsBySale.get(o.saleId) ?? null) : null,
         });
       }
@@ -292,7 +317,11 @@ router.get('/pending-orders', async (req: Request, res: Response) => {
 // POST /api/routes — Crear nueva ruta (o plantilla)
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
+    const { tenantId, role } = req.user!;
+    if (!isAdminRole(role)) {
+      res.status(403).json({ error: 'Solo los administradores pueden crear rutas.' });
+      return;
+    }
     const data = createRouteSchema.parse(req.body);
 
     const route = await prisma.deliveryRoute.create({
@@ -341,7 +370,11 @@ router.post('/', async (req: Request, res: Response) => {
 // POST /api/routes/:id/clone — Clonar plantilla o ruta anterior para hoy
 router.post('/:id/clone', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
+    const { tenantId, role } = req.user!;
+    if (!isAdminRole(role)) {
+      res.status(403).json({ error: 'Solo los administradores pueden clonar rutas.' });
+      return;
+    }
     const source = await prisma.deliveryRoute.findFirst({
       where: { id: req.params.id, tenantId, deletedAt: null },
       include: { stops: { orderBy: { sortOrder: 'asc' } } },
@@ -438,7 +471,11 @@ router.patch('/:id', async (req: Request, res: Response) => {
 // POST /api/routes/:id/stops — Agregar una o varias paradas a la ruta
 router.post('/:id/stops', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
+    const { tenantId, role } = req.user!;
+    if (!isAdminRole(role)) {
+      res.status(403).json({ error: 'Solo los administradores pueden agregar paradas.' });
+      return;
+    }
     const route = await prisma.deliveryRoute.findFirst({
       where: { id: req.params.id, tenantId, deletedAt: null },
       include: { stops: { select: { sortOrder: true } } },
@@ -548,7 +585,11 @@ router.patch('/:id/stops/:stopId', async (req: Request, res: Response) => {
 // DELETE /api/routes/:id/stops/:stopId (1 sola query atómica sin roundtrip extra)
 router.delete('/:id/stops/:stopId', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
+    const { tenantId, role } = req.user!;
+    if (!isAdminRole(role)) {
+      res.status(403).json({ error: 'Solo los administradores pueden quitar paradas.' });
+      return;
+    }
     const deleted = await prisma.deliveryRouteStop.deleteMany({
       where: { id: req.params.stopId, routeId: req.params.id, tenantId },
     });
@@ -563,7 +604,11 @@ router.delete('/:id/stops/:stopId', async (req: Request, res: Response) => {
 // PATCH /api/routes/:id/reorder — Reordenar paradas manualmente
 router.patch('/:id/reorder', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
+    const { tenantId, role } = req.user!;
+    if (!isAdminRole(role)) {
+      res.status(403).json({ error: 'Solo los administradores pueden reordenar paradas.' });
+      return;
+    }
     const route = await prisma.deliveryRoute.findFirst({
       where: { id: req.params.id, tenantId, deletedAt: null },
     });
@@ -593,7 +638,11 @@ router.patch('/:id/reorder', async (req: Request, res: Response) => {
 // POST /api/routes/:id/optimize — Geocodificar con Nominatim (gratis) y optimizar recorrido más corto
 router.post('/:id/optimize', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
+    const { tenantId, role } = req.user!;
+    if (!isAdminRole(role)) {
+      res.status(403).json({ error: 'Solo los administradores pueden optimizar rutas.' });
+      return;
+    }
     const route = await prisma.deliveryRoute.findFirst({
       where: { id: req.params.id, tenantId, deletedAt: null },
       include: { stops: { orderBy: { sortOrder: 'asc' } } },
@@ -695,7 +744,11 @@ router.post('/:id/optimize', async (req: Request, res: Response) => {
 // POST /api/routes/:id/stops/:stopId/presale — Tomar pedido de preventa directo desde la parada
 router.post('/:id/stops/:stopId/presale', async (req: Request, res: Response) => {
   try {
-    const { tenantId, userId } = req.user!;
+    const { tenantId, userId, role } = req.user!;
+    if (!isAdminRole(role)) {
+      res.status(403).json({ error: 'Solo los administradores pueden cargar preventas en ruta.' });
+      return;
+    }
     const stop = await prisma.deliveryRouteStop.findFirst({
       where: { id: req.params.stopId, routeId: req.params.id, tenantId },
       include: { route: { select: { id: true, name: true } } },
@@ -1172,9 +1225,249 @@ router.post('/:id/confirm-load', async (req: Request, res: Response) => {
 });
 
 // DELETE /api/routes/:id — Soft delete
+// POST /api/routes/:id/stops/:stopId/collect — Cobrar y entregar parada directo desde Hojas de Ruta (ADMIN y EMPLOYEE)
+const collectStopSchema = z.object({
+  payments: z.array(z.object({
+    method: z.enum(['CASH', 'CARD', 'TRANSFER', 'CREDIT_ACCOUNT']),
+    amount: z.number().positive('El monto debe ser mayor a 0'),
+    reference: z.string().trim().max(120).optional().nullable(),
+  })).min(1, 'Seleccioná al menos un medio de pago').max(4),
+  notes: z.string().trim().max(300).optional().nullable(),
+});
+
+router.post('/:id/stops/:stopId/collect', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const parsed = collectStopSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Datos de cobro inválidos' });
+      return;
+    }
+    const { payments, notes } = parsed.data;
+
+    const [tenant, stop] = await Promise.all([
+      prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { disabledPaymentMethods: true },
+      }),
+      prisma.deliveryRouteStop.findFirst({
+        where: { id: req.params.stopId, routeId: req.params.id, tenantId },
+      }),
+    ]);
+
+    if (!stop) {
+      res.status(404).json({ error: 'Parada no encontrada' });
+      return;
+    }
+
+    const disabledSet = new Set(tenant?.disabledPaymentMethods ?? []);
+    const METHOD_LABELS: Record<string, string> = {
+      CASH: 'Efectivo',
+      CARD: 'Tarjeta',
+      TRANSFER: 'Transferencia',
+      CREDIT_ACCOUNT: 'Cuenta Corriente',
+    };
+    for (const p of payments) {
+      if (disabledSet.has(p.method)) {
+        res.status(400).json({
+          error: `El medio de pago "${METHOD_LABELS[p.method] ?? p.method}" está deshabilitado en Configuración.`,
+        });
+        return;
+      }
+    }
+
+    const linkedOrder = stop.orderId
+      ? await prisma.menuOrder.findFirst({
+          where: { id: stop.orderId, tenantId },
+        })
+      : null;
+
+    if (linkedOrder?.saleId) {
+      res.status(409).json({ error: 'Este pedido ya fue cobrado anteriormente.' });
+      return;
+    }
+
+    const expectedTotal = Math.round(
+      Number(linkedOrder ? linkedOrder.total : (stop.amountToCollect ?? 0)) * 100,
+    ) / 100;
+    if (expectedTotal <= 0) {
+      res.status(400).json({ error: 'Esta parada no tiene un monto pendiente para cobrar.' });
+      return;
+    }
+
+    const paidTotal = Math.round(payments.reduce((acc, p) => acc + Number(p.amount), 0) * 100) / 100;
+    if (Math.abs(paidTotal - expectedTotal) > 0.05) {
+      res.status(400).json({
+        error: `La suma de los pagos ($${paidTotal.toFixed(2)}) debe coincidir con el total a cobrar ($${expectedTotal.toFixed(2)}).`,
+      });
+      return;
+    }
+
+    const resolvedClientId = linkedOrder?.clientId ?? stop.clientId ?? null;
+    const primaryMethod = payments.length === 1 ? payments[0].method : 'MIXED';
+    const salePaymentMethod: 'CASH' | 'CARD' | 'TRANSFER' =
+      payments.length === 1 && (payments[0].method === 'CASH' || payments[0].method === 'CARD' || payments[0].method === 'TRANSFER')
+        ? payments[0].method
+        : 'CASH';
+
+    const openRegister = await prisma.cashRegister.findFirst({
+      where: { tenantId, status: 'OPEN' },
+      orderBy: { openedAt: 'desc' },
+      select: { id: true },
+    });
+
+    const result = await prisma.$transaction(async (tx) => {
+      for (const pay of payments) {
+        if (pay.method === 'CREDIT_ACCOUNT') {
+          if (!resolvedClientId) {
+            throw new Error('CREDIT_NO_CLIENT');
+          }
+          const creditAcc = await tx.creditAccount.findFirst({
+            where: { tenantId, clientId: resolvedClientId },
+          });
+          if (!creditAcc) {
+            throw new Error('CREDIT_NOT_ENABLED');
+          }
+          const nextBal = Math.round((Number(creditAcc.balance) + Number(pay.amount)) * 100) / 100;
+          if (Number(creditAcc.limit) > 0 && nextBal > Number(creditAcc.limit)) {
+            throw new Error(`CREDIT_LIMIT:${nextBal.toFixed(2)}:${Number(creditAcc.limit).toFixed(2)}`);
+          }
+        }
+      }
+
+      const rawItems = Array.isArray(linkedOrder?.items)
+        ? (linkedOrder!.items as Array<{ productId?: string; name?: string; quantity?: number; unitPrice?: number; subtotal?: number }>)
+        : [];
+      const validProductIds = rawItems.map((i) => i.productId).filter((id): id is string => Boolean(id));
+      const existingProducts = validProductIds.length > 0
+        ? await tx.product.findMany({
+            where: { tenantId, id: { in: validProductIds } },
+            select: { id: true, name: true },
+          })
+        : [];
+      const existingProdSet = new Set(existingProducts.map((p) => p.id));
+
+      const createdSale = await tx.sale.create({
+        data: {
+          tenantId,
+          userId,
+          clientId: resolvedClientId,
+          cashRegisterId: openRegister?.id ?? null,
+          paymentMethod: salePaymentMethod,
+          discount: 0,
+          total: expectedTotal,
+          notes: [
+            `Cobro en ruta · ${stop.label}`,
+            linkedOrder ? `Pedido #${linkedOrder.orderNumber}` : null,
+            notes?.trim() || null,
+          ].filter(Boolean).join(' · '),
+          items: {
+            create: rawItems
+              .filter((it) => it.productId && existingProdSet.has(it.productId))
+              .map((it) => ({
+                productId: it.productId!,
+                quantity: Math.max(1, Number(it.quantity ?? 1)),
+                unitPrice: Number(it.unitPrice ?? 0),
+                subtotal: Number(it.subtotal ?? 0),
+              })),
+          },
+        },
+      });
+
+      for (const pay of payments) {
+        if (pay.method === 'CREDIT_ACCOUNT' && resolvedClientId) {
+          const creditAcc = await tx.creditAccount.findFirst({
+            where: { tenantId, clientId: resolvedClientId },
+          });
+          if (creditAcc) {
+            const nextBal = Math.round((Number(creditAcc.balance) + Number(pay.amount)) * 100) / 100;
+            await tx.creditAccount.update({
+              where: { id: creditAcc.id },
+              data: { balance: nextBal },
+            });
+            await tx.creditMovement.create({
+              data: {
+                creditAccountId: creditAcc.id,
+                type: 'CHARGE',
+                amount: pay.amount,
+                saleId: createdSale.id,
+                description: `Cobro en ruta · ${stop.label}`,
+              } as any,
+            });
+          }
+        }
+
+        await tx.salePayment.create({
+          data: {
+            tenantId,
+            saleId: createdSale.id,
+            method: pay.method,
+            amount: pay.amount,
+            reference: pay.reference || null,
+          },
+        });
+      }
+
+      if (linkedOrder) {
+        await tx.menuOrder.update({
+          where: { id: linkedOrder.id },
+          data: {
+            saleId: createdSale.id,
+            status: 'DELIVERED',
+          },
+        });
+      }
+
+      const updatedStop = await tx.deliveryRouteStop.update({
+        where: { id: stop.id },
+        data: {
+          status: 'COMPLETED',
+          completedAt: new Date(),
+        },
+      });
+
+      return { createdSale, updatedStop };
+    });
+
+    if (linkedOrder) {
+      realtimeBus.publish(tenantId, 'kds:updated', { entityId: linkedOrder.id, actorId: userId });
+    }
+    realtimeBus.publish(tenantId, 'sale:created', { entityId: result.createdSale.id, actorId: userId });
+
+    res.status(201).json({
+      ok: true,
+      saleId: result.createdSale.id,
+      total: expectedTotal,
+      paymentMethod: primaryMethod,
+      payments,
+      stop: result.updatedStop,
+    });
+  } catch (err: any) {
+    if (err?.message === 'CREDIT_NO_CLIENT') {
+      res.status(400).json({ error: 'Esta parada no tiene un cliente vinculado para cobrar con Cuenta Corriente.' });
+      return;
+    }
+    if (err?.message === 'CREDIT_NOT_ENABLED') {
+      res.status(400).json({ error: 'El cliente no tiene una Cuenta Corriente habilitada.' });
+      return;
+    }
+    if (typeof err?.message === 'string' && err.message.startsWith('CREDIT_LIMIT:')) {
+      const [, bal, lim] = err.message.split(':');
+      res.status(400).json({ error: `El saldo ($${bal}) supera el límite de Cuenta Corriente ($${lim}).` });
+      return;
+    }
+    console.error('[POST /api/routes/:id/stops/:stopId/collect]', err);
+    res.status(500).json({ error: 'Error al registrar el cobro en ruta' });
+  }
+});
+
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
+    const { tenantId, role } = req.user!;
+    if (!isAdminRole(role)) {
+      res.status(403).json({ error: 'Solo los administradores pueden eliminar rutas.' });
+      return;
+    }
     const existing = await prisma.deliveryRoute.findFirst({
       where: { id: req.params.id, tenantId, deletedAt: null },
     });

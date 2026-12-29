@@ -45,6 +45,18 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(routes-direct-collect-employee-guards-dashboard-kpi-cards)` (13:48) — Cobro directo en Hojas de Ruta con medios de pago aceptados, permisos estrictos de empleados y rediseño limpio de tarjetas de Inicio
+- **Cobro directo en Hojas de Ruta (`routes.routes.ts`, `RouteCollectModal.tsx`, `rutas/page.tsx`):**
+  - Nuevo endpoint `POST /api/routes/:id/stops/:stopId/collect` (disponible para `ADMIN` y `EMPLOYEE`) y botón **Cobrar** en cada parada pendiente.
+  - Respeta estrictamente `tenant.disabledPaymentMethods` tanto en el modal como en la validación del servidor (Efectivo, Transferencia, Tarjeta, Cuenta Corriente si la parada tiene cliente), con soporte de pago simple o mixto.
+  - Crea la `Sale` real + `SalePayment` + cargo en `CreditAccount` si corresponde, vincula `MenuOrder.saleId`, marca la parada `COMPLETED` y el pedido `DELIVERED`, y actualiza en vivo el resumen de **Recaudación de la ruta** por medio de pago.
+- **Permisos estrictos para Empleados en Rutas (`routes.routes.ts`, `rutas/page.tsx`):**
+  - Los empleados (`EMPLOYEE`) solo ven los pedidos/paradas, navegan con Maps, descargan la **Hoja de Carga / Hoja de Ruta** y cobran/completan entregas.
+  - Bloqueados en UI y con `403` en el backend para empleados: **Preventas** (`POST /:id/stops/:stopId/presale`), crear/clonar/eliminar rutas, agregar/quitar/reordenar paradas y optimizar recorridos.
+- **Tarjetas KPI de Inicio (`dashboard/page.tsx`):**
+  - Reemplazado `border-2 border-l-4` por borde limpio de `1px` parejo (`border-ivory/15`) con altura alineada en las 4 tarjetas en Modo Claro y Oscuro.
+- **Archivos:** `apps/api/src/routes/routes.routes.ts`, `apps/web/src/app/(dashboard)/dashboard/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/components/routes/RouteCollectModal.tsx`, `CHANGELOG.md`.
+
 ### `feat(iva-digital-4-exports-wsfe-tributos-province-billing-ux)` (12:56) — IVA Digital completo (Detalles, Alícuotas, Rentas ATM Misiones, Percepción IVA), Tributos WSFEv1 en ARCA, Provincia + Alícuotas por CUIT, envío por Email/WhatsApp y responsividad de Facturación
 - **IVA Digital 4 exportaciones + rango Desde/Hasta + envío Email/WhatsApp (`iva-digital.service.ts`, `IvaDigitalExportModal.tsx`, `billing.routes.ts`, `whatsapp.service.ts`):**
   - Período flexible **Desde / Hasta** (con atajos *Mes actual* / *Mes anterior*) sobre comprobantes legales.

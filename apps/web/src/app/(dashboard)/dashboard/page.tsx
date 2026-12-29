@@ -86,10 +86,10 @@ export default function DashboardPage() {
   });
 
   const kpis = [
-    { label: 'Productos activos', value: stats ? String(stats.productCount) : '—', icon: Package,      cardCls: 'border-2 border-blue-500/40 border-l-4 border-l-blue-600',       iconCls: 'bg-blue-600 text-white',    labelCls: 'text-blue-400' },
-    { label: 'Ventas hoy',        value: stats ? String(stats.todayCount)    : '—', icon: ShoppingCart, cardCls: 'border-2 border-emerald-500/40 border-l-4 border-l-emerald-600', iconCls: 'bg-emerald-600 text-white', labelCls: 'text-emerald-400' },
-    { label: 'Ingresos hoy',      value: stats ? fmt(stats.todayRevenue)     : '—', icon: TrendingUp,   cardCls: 'border-2 border-violet-500/40 border-l-4 border-l-violet-600',   iconCls: 'bg-violet-600 text-white',  labelCls: 'text-violet-400' },
-    { label: 'Usuarios',          value: stats ? String(stats.userCount)     : '—', icon: Users,        cardCls: 'border-2 border-orange-500/40 border-l-4 border-l-orange-500',   iconCls: 'bg-orange-500 text-white',  labelCls: 'text-orange-400' },
+    { label: 'Productos activos', value: stats ? String(stats.productCount) : '—', icon: Package,      iconCls: 'bg-blue-600 text-white',    labelCls: 'text-blue-400' },
+    { label: 'Ventas hoy',        value: stats ? String(stats.todayCount)    : '—', icon: ShoppingCart, iconCls: 'bg-emerald-600 text-white', labelCls: 'text-emerald-400' },
+    { label: 'Ingresos hoy',      value: stats ? fmt(stats.todayRevenue)     : '—', icon: TrendingUp,   iconCls: 'bg-violet-600 text-white',  labelCls: 'text-violet-400' },
+    { label: 'Usuarios',          value: stats ? String(stats.userCount)     : '—', icon: Users,        iconCls: 'bg-orange-500 text-white',  labelCls: 'text-orange-400' },
   ];
 
   const quickActions = [
@@ -135,22 +135,22 @@ export default function DashboardPage() {
       </div>
 
       {/* KPI cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {kpis.map(({ label, value, icon: Icon, cardCls, iconCls, labelCls }, i) => (
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {kpis.map(({ label, value, icon: Icon, iconCls, labelCls }, i) => (
           <motion.div
             key={label}
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: i * 0.05 }}
-            className={`bg-navy-light rounded-2xl p-5 shadow-sm transition-colors ${cardCls}`}
+            className="bg-navy-light border border-ivory/15 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-3 transition-colors"
           >
-            <div className="flex items-center justify-between mb-3">
-              <p className={`text-xs font-bold uppercase tracking-wide ${labelCls}`}>{label}</p>
-              <div className={`p-2 rounded-xl shadow-xs ${iconCls}`}>
+            <div className="flex items-start justify-between gap-2">
+              <p className={`text-[11px] sm:text-xs font-bold uppercase tracking-wide leading-tight ${labelCls}`}>{label}</p>
+              <div className={`p-2 rounded-xl shadow-xs shrink-0 ${iconCls}`}>
                 <Icon className="w-4 h-4" />
               </div>
             </div>
-            <p className="text-2xl sm:text-3xl font-extrabold text-ivory tabular-nums">{value}</p>
+            <p className="text-2xl sm:text-3xl font-extrabold text-ivory tabular-nums leading-none">{value}</p>
           </motion.div>
         ))}
       </div>
