@@ -45,6 +45,17 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(compras-edit-delete-filters-supplier-link-and-cost-alert)` (18:01) — Edición y eliminación de Compras, filtros por proveedor/fecha, link desde Proveedores y aviso de variación de costo
+- **Backend Compras (`purchases.routes.ts`):**
+  - Agregados **`PATCH /api/purchases/:id`** (edición atómica de orden de compra revirtiendo stock previo y aplicando el nuevo stock/costo real) y **`DELETE /api/purchases/:id`** (soft-delete con reversión automática de stock en Inventario y auditoría).
+- **Frontend Compras (`compras/page.tsx`):**
+  - Agregados botones **Editar** y **Eliminar** en cada compra desplegada, más layout responsivo corregido (barra de acciones fuera del scroll horizontal, tabla desktop con padding uniforme y tarjetas compactas en mobile).
+  - Agregada barra de **filtros por Proveedor** (con soporte de `?supplierId=` desde URL) y rango de **Fecha (`Desde` / `Hasta`)**.
+  - Agregado **aviso en vivo de variación de costo** (`Costo anterior → Nuevo (+X% / -X%)`) al cargar o editar un ítem en la orden de compra, con recordatorio para revisar el **Precio base `/kg`** en productos `Pieza (se vende por kg)`.
+- **Proveedores (`proveedores/page.tsx`):**
+  - Hacer clic en un proveedor abre directamente **Compras** filtrado por ese proveedor (`/compras?supplierId=<id>`).
+- **Archivos:** `CHANGELOG.md`, `apps/api/src/routes/purchases.routes.ts`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/app/(dashboard)/proveedores/page.tsx`.
+
 ### `feat(price-lists-centered-print-modal-and-hide-internal-meta)` (17:45) — Planilla centrada con toggle de proveedor, modal de impresión configurable y ocultamiento de listas en Tienda Online y Empleados
 - **Planilla de Listas de Precios (`PriceListsSheetView.tsx`):**
   - La planilla desktop ahora se adapta al ancho del contenido (`md:w-fit md:max-w-full md:mx-auto`) y queda siempre centrada.

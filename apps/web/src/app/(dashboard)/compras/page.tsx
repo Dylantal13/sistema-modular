@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 import {
-  ShoppingBag, Plus, ChevronDown, ChevronUp, X, Check,
+  ShoppingBag, Plus, ChevronDown, ChevronUp, X, Check, Pencil,
   Trash2, Package, Camera, Truck, Calendar, Layers, FileText, Upload, Building2, Copy, RotateCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -77,6 +78,9 @@ interface Purchase {
   invoiceNumber?: string | null;
   invoiceFileUrl?: string | null;
   invoiceFileName?: string | null;
+  paymentStatus?: 'PAID' | 'PARTIAL' | 'UNPAID';
+  paidAmount?: string | number | null;
+  dueDate?: string | null;
   notes: string | null;
   createdAt: string;
   supplier: { id: string; name: string };
@@ -147,6 +151,7 @@ const EMPTY_NEW_PRODUCT_FORM: ProductFormState = {
 };
 
 export default function ComprasPage() {
+  const pathname = usePathname();
   const { subscription, tenant, user } = useAuth();
   const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN';
@@ -158,8 +163,36 @@ export default function ComprasPage() {
   const [isLoading,  setIsLoading]  = useState(true);
   const [expanded,   setExpanded]   = useState<string | null>(null);
 
-  // ── New purchase modal ────────────────────────────────────────────────────
+  // ── Filtros de historial de compras (Proveedor + Fecha desde/hasta) ───────
+  const [filterSupplierId, setFilterSupplierId] = useState('');
+  const [filterDateFrom,   setFilterDateFrom]   = useState('');
+  const [filterDateTo,     setFilterDateTo]     = useState('');
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || pathname !== '/compras') return;
+    const params = new URLSearchParams(window.location.search);
+    const sup = params.get('supplierId');
+    if (sup !== null) {
+      setFilterSupplierId(sup);
+    }
+  }, [pathname]);
+
+  const filteredPurchases = useMemo(() => {
+    return purchases.filter((p) => {
+      if (filterSupplierId && p.supplier.id !== filterSupplierId) return false;
+      const d = (p.purchaseDate || p.createdAt).slice(0, 10);
+      if (filterDateFrom && d < filterDateFrom) return false;
+      if (filterDateTo && d > filterDateTo) return false;
+      return true;
+    });
+  }, [purchases, filterSupplierId, filterDateFrom, filterDateTo]);
+
+  const hasActiveFilters = Boolean(filterSupplierId || filterDateFrom || filterDateTo);
+
+  // ── New / Edit purchase modal ─────────────────────────────────────────────
   const [modal,               setModal]               = useState(false);
+  const [editingPurchaseId,   setEditingPurchaseId]   = useState<string | null>(null);
+  const [deletingId,          setDeletingId]          = useState<string | null>(null);
   const [purchaseTab,         setPurchaseTab]         = useState<'info' | 'items' | 'extras'>('info');
   const [repeatingId,         setRepeatingId]         = useState<string | null>(null);
   const [supplierId,          setSupplierId]          = useState('');
@@ -226,7 +259,7 @@ export default function ComprasPage() {
     invoiceFileUrl.length > 0;
 
   const closeModalWithAutoDraft = useCallback(() => {
-    if (hasDraftData()) {
+    if (!editingPurchaseId && hasDraftData()) {
       const draft: SavedPurchaseDraft = {
         savedAt: new Date().toISOString(),
         purchaseTab,
@@ -256,7 +289,7 @@ export default function ComprasPage() {
     draftStorageKey, purchaseTab, supplierId, purchaseDate, notes, items,
     updateCost, extraCosts, extraCostsNotes, extraCostsSplitMode,
     invoiceType, invoiceNumber, invoiceFileUrl, invoiceFileName,
-    paymentStatus, paidAmount, dueDate,
+    paymentStatus, paidAmount, dueDate, editingPurchaseId,
   ]);
 
   useEffect(() => {
@@ -321,6 +354,7 @@ export default function ComprasPage() {
   useEffect(() => { load(); }, [load]);
 
   const openModal = () => {
+    setEditingPurchaseId(null);
     setPurchaseTab('info');
     setSupplierId(suppliers[0]?.id ?? '');
     setShowNewSupplier(false);
@@ -345,7 +379,78 @@ export default function ComprasPage() {
     setModal(true);
   };
 
+  const handleEditPurchase = (p: Purchase) => {
+    setEditingPurchaseId(p.id);
+    setSupplierId(p.supplier.id || suppliers[0]?.id || '');
+    setShowNewSupplier(false);
+    setPurchaseDate((p.purchaseDate || p.createdAt).slice(0, 10));
+    setNotes(p.notes ?? '');
+    setExtraCosts(Number(p.extraCosts ?? 0) > 0 ? String(Number(p.extraCosts)) : '');
+    setExtraCostsNotes(p.extraCostsNotes ?? '');
+    setExtraCostsSplitMode(p.extraCostsSplitMode === 'PER_UNIT' ? 'PER_UNIT' : 'PROPORTIONAL');
+    setInvoiceType((p.invoiceType === 'FA' || p.invoiceType === 'FB' || p.invoiceType === 'FC' || p.invoiceType === 'REMITO') ? p.invoiceType : '');
+    setInvoiceNumber(p.invoiceNumber ?? '');
+    setInvoiceFileUrl(p.invoiceFileUrl ?? '');
+    setInvoiceFileName(p.invoiceFileName ?? '');
+    setPaymentStatus(p.paymentStatus === 'PARTIAL' || p.paymentStatus === 'UNPAID' ? p.paymentStatus : 'PAID');
+    setPaidAmount(p.paidAmount != null && Number(p.paidAmount) > 0 ? String(Number(p.paidAmount)) : '');
+    setDueDate(p.dueDate ? p.dueDate.slice(0, 10) : '');
+    setItems(
+      p.items.map((it, idx) => {
+        const prod = products.find((pr) => pr.id === it.product.id);
+        return {
+          key: `ed_${it.product.id}_${idx}`,
+          isNew: false,
+          productId: it.product.id,
+          name: it.product.name,
+          sku: it.product.sku ?? '',
+          barcode: prod?.barcode ?? '',
+          categoryId: prod?.category?.id ?? '',
+          categoryName: prod?.category?.name ?? '',
+          unit: ((it.unit || it.product.unit || 'u') as BaseWeightUnit),
+          sellByPieceVariableWeight: Boolean(it.product.sellByPieceVariableWeight ?? prod?.sellByPieceVariableWeight),
+          quantity: String(it.quantity),
+          unitCost: String(parseFloat(it.unitCost)),
+          salePrice: '',
+          lotNumber: it.lotNumber ?? '',
+          expiryDate: it.expiryDate ? it.expiryDate.slice(0, 10) : '',
+          imageUrl: it.product.imageUrl ?? '',
+        };
+      }),
+    );
+    setFormError(null);
+    setProductSearch('');
+    setPurchaseTab('items');
+    setModal(true);
+  };
+
+  const handleDeletePurchase = async (p: Purchase) => {
+    const ok = await confirmDialog({
+      title: 'Eliminar orden de compra',
+      message: `¿Eliminás la compra a "${p.supplier.name}" (${fmt(p.total)})? También se descontará el stock que había ingresado al Inventario.`,
+      confirmLabel: 'Eliminar compra',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    setDeletingId(p.id);
+    try {
+      await api.delete(`/purchases/${p.id}`);
+      setPurchases((prev) => prev.filter((row) => row.id !== p.id));
+      if (expanded === p.id) setExpanded(null);
+      toast.success('Compra eliminada y stock revertido en Inventario');
+      load(true);
+    } catch (err: unknown) {
+      toast.error(
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        'No se pudo eliminar la orden de compra',
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const handleCopyAndEdit = (p: Purchase) => {
+    setEditingPurchaseId(null);
     setSupplierId(p.supplier.id || suppliers[0]?.id || '');
     setShowNewSupplier(false);
     setPurchaseDate(todayIso());
@@ -791,7 +896,7 @@ export default function ComprasPage() {
     setSaving(true);
     setFormError(null);
     try {
-      await api.post('/purchases', {
+      const requestPayload = {
         supplierId,
         purchaseDate: purchaseDate ? new Date(`${purchaseDate}T12:00:00`).toISOString() : undefined,
         notes: notes.trim() || undefined,
@@ -830,10 +935,18 @@ export default function ComprasPage() {
         paymentStatus,
         paidAmount: paymentStatus === 'PARTIAL' ? (parseFloat(paidAmount) || 0) : undefined,
         dueDate: paymentStatus !== 'PAID' && dueDate ? dueDate : undefined,
-      });
-      setModal(false);
-      clearPurchaseDraft();
-      toast.success('Compra registrada y stock/costos actualizados en Inventario');
+      };
+      if (editingPurchaseId) {
+        await api.patch(`/purchases/${editingPurchaseId}`, requestPayload);
+        setModal(false);
+        setEditingPurchaseId(null);
+        toast.success('Compra actualizada y stock/costos recalculados en Inventario');
+      } else {
+        await api.post('/purchases', requestPayload);
+        setModal(false);
+        clearPurchaseDraft();
+        toast.success('Compra registrada y stock/costos actualizados en Inventario');
+      }
       load();
     } catch (err: unknown) {
       setFormError(
@@ -940,22 +1053,85 @@ export default function ComprasPage() {
         </div>
       )}
 
+      {/* ── Filtros: Proveedor y Fecha ── */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="w-full sm:w-64">
+          <CustomSelect
+            value={filterSupplierId}
+            onChange={setFilterSupplierId}
+            searchable={suppliers.length > 5}
+            options={[
+              { value: '', label: 'Todos los proveedores' },
+              ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+            ]}
+            buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+          />
+        </div>
+        <div className="flex-1 min-w-[140px] sm:flex-none sm:w-40">
+          <CustomDatePicker
+            value={filterDateFrom}
+            onChange={setFilterDateFrom}
+            allowClear
+            placeholder="Desde"
+            buttonClassName="!py-2 !px-3 !rounded-xl !bg-navy-light"
+          />
+        </div>
+        <div className="flex-1 min-w-[140px] sm:flex-none sm:w-40">
+          <CustomDatePicker
+            value={filterDateTo}
+            onChange={setFilterDateTo}
+            allowClear
+            placeholder="Hasta"
+            buttonClassName="!py-2 !px-3 !rounded-xl !bg-navy-light"
+          />
+        </div>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={() => {
+              setFilterSupplierId('');
+              setFilterDateFrom('');
+              setFilterDateTo('');
+            }}
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75 hover:text-ivory transition-colors"
+          >
+            <X className="w-3.5 h-3.5" /> Limpiar ({filteredPurchases.length}/{purchases.length})
+          </button>
+        )}
+      </div>
+
       {/* ── List ── */}
       <div className="flex-1 overflow-y-auto space-y-2.5">
         {isLoading ? (
           <div className="flex items-center justify-center h-48">
             <div className="w-6 h-6 border-2 border-gold/30 border-t-gold rounded-full animate-spin" />
           </div>
-        ) : purchases.length === 0 ? (
+        ) : filteredPurchases.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-48 gap-3 text-ivory/25">
             <ShoppingBag className="w-10 h-10" />
-            <p className="text-sm">No hay compras registradas</p>
-            <button type="button" onClick={openModal} className="text-xs text-gold hover:underline">
-              Registrar primera compra
-            </button>
+            <p className="text-sm">
+              {hasActiveFilters ? 'No hay compras para los filtros seleccionados' : 'No hay compras registradas'}
+            </p>
+            {hasActiveFilters ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterSupplierId('');
+                  setFilterDateFrom('');
+                  setFilterDateTo('');
+                }}
+                className="text-xs text-gold hover:underline"
+              >
+                Ver todas las compras
+              </button>
+            ) : (
+              <button type="button" onClick={openModal} className="text-xs text-gold hover:underline">
+                Registrar primera compra
+              </button>
+            )}
           </div>
         ) : (
-          purchases.map((p) => {
+          filteredPurchases.map((p) => {
             const extraVal = Number(p.extraCosts ?? 0);
             const displayDate = p.purchaseDate || p.createdAt;
             return (
@@ -1000,9 +1176,16 @@ export default function ComprasPage() {
                 </button>
 
                 {expanded === p.id && (
-                  <div className="border-t border-ivory/10 px-4 sm:px-5 py-3 overflow-x-auto">
-                    {/* Acciones rápidas: Copiar y editar / Repetir exacta */}
-                    <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+                  <div className="border-t border-ivory/10 px-4 sm:px-5 py-3.5 space-y-3">
+                    {/* Acciones rápidas: Editar / Eliminar / Copiar y editar / Repetir exacta */}
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleEditPurchase(p)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-semibold text-gold transition-colors"
+                      >
+                        <Pencil className="w-3.5 h-3.5" /> Editar
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleCopyAndEdit(p)}
@@ -1019,9 +1202,18 @@ export default function ComprasPage() {
                         <RotateCw className={`w-3.5 h-3.5 ${repeatingId === p.id ? 'animate-spin' : ''}`} />
                         {repeatingId === p.id ? 'Repitiendo...' : 'Repetir exacta'}
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePurchase(p)}
+                        disabled={deletingId === p.id}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-xs font-semibold text-red-400 transition-colors disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        {deletingId === p.id ? 'Eliminando...' : 'Eliminar'}
+                      </button>
                     </div>
                     {p.invoiceFileUrl && (
-                      <div className="mb-2.5 flex items-center justify-between gap-2 text-xs bg-white/[0.03] border border-ivory/15 rounded-xl px-3 py-2">
+                      <div className="flex items-center justify-between gap-2 text-xs bg-white/[0.03] border border-ivory/15 rounded-xl px-3 py-2">
                         <span className="inline-flex items-center gap-1.5 text-ivory/80 truncate">
                           <FileText className="w-3.5 h-3.5 text-gold shrink-0" />
                           Factura adjunta: <strong className="truncate">{p.invoiceFileName || 'Comprobante'}</strong>
@@ -1038,7 +1230,7 @@ export default function ComprasPage() {
                       </div>
                     )}
                     {extraVal > 0 && (
-                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-sky-500/10 border border-sky-500/25 rounded-xl px-3 py-2 text-sky-200">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-sky-500/10 border border-sky-500/25 rounded-xl px-3 py-2 text-sky-200">
                         <span className="inline-flex items-center gap-1.5">
                           <Truck className="w-3.5 h-3.5 text-sky-400" />
                           Costos extra: <strong>{fmt(extraVal)}</strong>
@@ -1049,62 +1241,102 @@ export default function ComprasPage() {
                         </span>
                       </div>
                     )}
-                    <table className="w-full text-xs sm:text-sm min-w-[540px]">
-                      <thead>
-                        <tr className="text-[11px] text-ivory/40 uppercase border-b border-ivory/10">
-                          <th className="text-left py-2">Producto</th>
-                          <th className="text-center py-2">Cantidad</th>
-                          <th className="text-left py-2">Lote / Vto.</th>
-                          <th className="text-right py-2">Costo base</th>
-                          {extraVal > 0 && <th className="text-right py-2">Costo real</th>}
-                          <th className="text-right py-2">Subtotal</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-ivory/5">
-                        {p.items.map((it) => {
-                          const u = it.product.sellByPieceVariableWeight ? 'pz' : (it.unit || it.product.unit || 'u');
-                          return (
-                            <tr key={it.id}>
-                              <td className="py-2.5">
-                                <div className="flex items-center gap-2.5">
-                                  {it.product.imageUrl ? (
-                                    <img src={it.product.imageUrl} alt={it.product.name} className="w-8 h-8 rounded-lg object-cover border border-ivory/15 shrink-0" />
-                                  ) : (
-                                    <div className="w-8 h-8 rounded-lg bg-white/5 border border-ivory/10 flex items-center justify-center shrink-0">
-                                      <Package className="w-3.5 h-3.5 text-ivory/30" />
-                                    </div>
-                                  )}
-                                  <div>
-                                    <p className="text-ivory font-medium">{it.product.name}</p>
-                                    {it.product.sku && <p className="text-[10px] text-ivory/35 font-mono">{it.product.sku}</p>}
+
+                    {/* Vista Mobile (< sm): tarjetas compactas sin corte horizontal */}
+                    <div className="sm:hidden space-y-2">
+                      {p.items.map((it) => {
+                        const u = it.product.sellByPieceVariableWeight ? 'pz' : (it.unit || it.product.unit || 'u');
+                        return (
+                          <div key={it.id} className="rounded-xl border border-ivory/10 bg-white/[0.02] p-3 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                {it.product.imageUrl ? (
+                                  <img src={it.product.imageUrl} alt={it.product.name} className="w-8 h-8 rounded-lg object-cover border border-ivory/15 shrink-0" />
+                                ) : (
+                                  <div className="w-8 h-8 rounded-lg bg-white/5 border border-ivory/10 flex items-center justify-center shrink-0">
+                                    <Package className="w-3.5 h-3.5 text-ivory/30" />
                                   </div>
+                                )}
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold text-ivory truncate">{it.product.name}</p>
+                                  <p className="text-[11px] text-ivory/55 tabular-nums">
+                                    {formatStockWithUnit(it.quantity, u)} × {fmt(it.unitCost)}{u !== 'u' ? ` /${u}` : ''}
+                                  </p>
                                 </div>
-                              </td>
-                              <td className="py-2.5 text-center text-ivory/75 tabular-nums whitespace-nowrap">
-                                {formatStockWithUnit(it.quantity, u)}
-                              </td>
-                              <td className="py-2.5 text-xs text-ivory/55 whitespace-nowrap">
-                                {it.lotNumber && <span className="font-mono text-ivory/75">Lote {it.lotNumber}</span>}
+                              </div>
+                              <span className="text-xs font-bold text-ivory tabular-nums shrink-0">{fmt(it.subtotal)}</span>
+                            </div>
+                            {(it.lotNumber || it.expiryDate) && (
+                              <p className="text-[10px] text-ivory/50">
+                                {it.lotNumber && <span className="font-mono">Lote {it.lotNumber}</span>}
                                 {it.lotNumber && it.expiryDate && ' · '}
                                 {it.expiryDate && <span>Vto. {fmtDate(it.expiryDate)}</span>}
-                                {!it.lotNumber && !it.expiryDate && <span className="text-ivory/25">—</span>}
-                              </td>
-                              <td className="py-2.5 text-right text-ivory/70 tabular-nums whitespace-nowrap">
-                                {fmt(it.unitCost)}{u !== 'u' ? ` /${u}` : ''}
-                              </td>
-                              {extraVal > 0 && (
-                                <td className="py-2.5 text-right font-semibold text-emerald-400 tabular-nums whitespace-nowrap">
-                                  {fmt(it.effectiveUnitCost ?? it.unitCost)}{u !== 'u' ? ` /${u}` : ''}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Vista Desktop (sm+): tabla con scroll propio y padding uniforme */}
+                    <div className="hidden sm:block overflow-x-auto rounded-xl border border-ivory/10">
+                      <table className="w-full text-xs sm:text-sm border-collapse">
+                        <thead>
+                          <tr className="text-[11px] text-ivory/45 uppercase border-b border-ivory/10 bg-white/[0.02]">
+                            <th className="text-left px-3 py-2.5">Producto</th>
+                            <th className="text-center px-3 py-2.5">Cantidad</th>
+                            <th className="text-left px-3 py-2.5">Lote / Vto.</th>
+                            <th className="text-right px-3 py-2.5">Costo base</th>
+                            {extraVal > 0 && <th className="text-right px-3 py-2.5">Costo real</th>}
+                            <th className="text-right px-3 py-2.5">Subtotal</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-ivory/5">
+                          {p.items.map((it) => {
+                            const u = it.product.sellByPieceVariableWeight ? 'pz' : (it.unit || it.product.unit || 'u');
+                            return (
+                              <tr key={it.id}>
+                                <td className="px-3 py-2.5">
+                                  <div className="flex items-center gap-2.5">
+                                    {it.product.imageUrl ? (
+                                      <img src={it.product.imageUrl} alt={it.product.name} className="w-8 h-8 rounded-lg object-cover border border-ivory/15 shrink-0" />
+                                    ) : (
+                                      <div className="w-8 h-8 rounded-lg bg-white/5 border border-ivory/10 flex items-center justify-center shrink-0">
+                                        <Package className="w-3.5 h-3.5 text-ivory/30" />
+                                      </div>
+                                    )}
+                                    <div>
+                                      <p className="text-ivory font-medium">{it.product.name}</p>
+                                      {it.product.sku && <p className="text-[10px] text-ivory/35 font-mono">{it.product.sku}</p>}
+                                    </div>
+                                  </div>
                                 </td>
-                              )}
-                              <td className="py-2.5 text-right font-semibold text-ivory tabular-nums whitespace-nowrap">
-                                {fmt(it.subtotal)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                                <td className="px-3 py-2.5 text-center text-ivory/75 tabular-nums whitespace-nowrap">
+                                  {formatStockWithUnit(it.quantity, u)}
+                                </td>
+                                <td className="px-3 py-2.5 text-xs text-ivory/55 whitespace-nowrap">
+                                  {it.lotNumber && <span className="font-mono text-ivory/75">Lote {it.lotNumber}</span>}
+                                  {it.lotNumber && it.expiryDate && ' · '}
+                                  {it.expiryDate && <span>Vto. {fmtDate(it.expiryDate)}</span>}
+                                  {!it.lotNumber && !it.expiryDate && <span className="text-ivory/25">—</span>}
+                                </td>
+                                <td className="px-3 py-2.5 text-right text-ivory/70 tabular-nums whitespace-nowrap">
+                                  {fmt(it.unitCost)}{u !== 'u' ? ` /${u}` : ''}
+                                </td>
+                                {extraVal > 0 && (
+                                  <td className="px-3 py-2.5 text-right font-semibold text-emerald-400 tabular-nums whitespace-nowrap">
+                                    {fmt(it.effectiveUnitCost ?? it.unitCost)}{u !== 'u' ? ` /${u}` : ''}
+                                  </td>
+                                )}
+                                <td className="px-3 py-2.5 text-right font-semibold text-ivory tabular-nums whitespace-nowrap">
+                                  {fmt(it.subtotal)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1127,9 +1359,13 @@ export default function ComprasPage() {
             <div className="px-5 pt-4 pb-3 border-b border-ivory/10 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-base font-bold text-ivory">Nueva Orden de Compra</h3>
+                  <h3 className="text-base font-bold text-ivory">
+                    {editingPurchaseId ? 'Editar Orden de Compra' : 'Nueva Orden de Compra'}
+                  </h3>
                   <p className="text-xs text-ivory/45 mt-0.5">
-                    Cargá datos del proveedor, productos y costos extra en pestañas ordenadas.
+                    {editingPurchaseId
+                      ? 'Al guardar, se ajusta automáticamente el stock y el costo en Inventario.'
+                      : 'Cargá datos del proveedor, productos y costos extra en pestañas ordenadas.'}
                   </p>
                 </div>
                 <button
@@ -1538,6 +1774,32 @@ export default function ComprasPage() {
                           </div>
                         </div>
 
+                        {/* Aviso en vivo si cambió el costo respecto al costo actual en Inventario */}
+                        {(() => {
+                          const catalogProd = it.productId ? products.find((pr) => pr.id === it.productId) : null;
+                          const prevCost = catalogProd?.costPrice != null && catalogProd.costPrice !== ''
+                            ? parseFloat(catalogProd.costPrice)
+                            : 0;
+                          if (!prevCost || prevCost <= 0 || c <= 0 || Math.abs(c - prevCost) < 0.01) return null;
+                          const diffPct = Math.round(((c - prevCost) / prevCost) * 1000) / 10;
+                          const isUp = c > prevCost;
+                          return (
+                            <div
+                              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-medium tabular-nums ${
+                                isUp
+                                  ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                                  : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                              }`}
+                            >
+                              Costo anterior: <strong>{fmt(prevCost)}</strong> → Nuevo: <strong>{fmt(c)}</strong>{' '}
+                              ({diffPct > 0 ? `+${diffPct}%` : `${diffPct}%`})
+                              {it.sellByPieceVariableWeight && (
+                                <span className="opacity-85"> · Recordá revisar el Precio base /kg en Listas de Precios</span>
+                              )}
+                            </div>
+                          );
+                        })()}
+
                         {/* Pie de línea: Subtotal + Costo real prorrateado */}
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-ivory/10 text-[11px]">
                           <span className="text-ivory/50 tabular-nums">
@@ -1680,7 +1942,7 @@ export default function ComprasPage() {
                     className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold rounded-xl bg-gold hover:bg-gold-light text-navy transition-colors disabled:opacity-45"
                   >
                     <Check className="w-4 h-4" />
-                    {saving ? 'Guardando...' : 'Registrar compra'}
+                    {saving ? 'Guardando...' : editingPurchaseId ? 'Guardar cambios' : 'Registrar compra'}
                   </button>
                 )}
               </div>

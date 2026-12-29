@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { Truck, Plus, Pencil, Trash2, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp, Loader2, Wallet, Upload, MessageCircle, Link2, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -44,6 +45,7 @@ interface SupplierForm { name: string; cuit: string; contact: string; email: str
 const EMPTY: SupplierForm = { name: '', cuit: '', contact: '', email: '', phone: '', address: '', notes: '' };
 
 export default function ProveedoresPage() {
+  const router = useRouter();
   const { subscription, user } = useAuth();
   const { pushAction } = useUndoRedo();
   const isAdmin = user?.role === 'ADMIN';
@@ -253,14 +255,26 @@ export default function ProveedoresPage() {
         ) : (
           <div className="divide-y divide-gold/5">
             {filtered.map((s) => (
-              <div key={s.id} className="flex items-start justify-between px-5 py-4 hover:bg-white/3 transition-colors group">
-                <div className="flex items-start gap-4 min-w-0 flex-1">
+              <div key={s.id} className="flex items-start justify-between gap-3 px-5 py-4 hover:bg-white/3 transition-colors group">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => router.push(`/compras?supplierId=${s.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      router.push(`/compras?supplierId=${s.id}`);
+                    }
+                  }}
+                  title={`Ver órdenes de compra de ${s.name}`}
+                  className="flex items-start gap-4 min-w-0 flex-1 cursor-pointer text-left"
+                >
                   <div className="w-9 h-9 bg-gold/10 border border-gold/15 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5">
                     <Truck className="w-4 h-4 text-gold/70" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-semibold text-ivory">{s.name}</p>
+                      <p className="font-semibold text-ivory group-hover:text-gold transition-colors">{s.name}</p>
                       {s.cuit && <span className="text-[11px] font-mono text-ivory/40">CUIT {s.cuit}</span>}
                       {(s.balanceOwed ?? 0) > 0 && (
                         <span className="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300">

@@ -332,4 +332,255 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
+// PATCH /api/purchases/:id — Editar una compra existente revirtiendo stock anterior y aplicando el nuevo de forma atómica
+router.patch('/:id', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.purchase.findFirst({
+      where: { id: req.params.id, tenantId, deletedAt: null },
+      include: { items: true },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Compra no encontrada' });
+      return;
+    }
+
+    const {
+      supplierId, purchaseDate, notes, items, updateCostPrice, recalculateSalePriceByMargin,
+      extraCosts, extraCostsNotes, extraCostsSplitMode,
+      invoiceNumber, invoiceType, invoiceFileUrl, invoiceFileName,
+      netAmount, ivaAmount,
+      paymentStatus, paidAmount, dueDate,
+    } = purchaseSchema.parse(req.body);
+
+    const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, tenantId } });
+    if (!supplier) { res.status(404).json({ error: 'Proveedor no encontrado' }); return; }
+
+    const existingIds = Array.from(new Set(items.map((i) => i.productId).filter((id): id is string => Boolean(id))));
+    const existingProducts = existingIds.length > 0
+      ? await prisma.product.findMany({ where: { id: { in: existingIds }, tenantId } })
+      : [];
+    if (existingProducts.length !== existingIds.length) {
+      res.status(400).json({ error: 'Uno o más productos no encontrados' }); return;
+    }
+    const existingMap = new Map(existingProducts.map((p) => [p.id, p]));
+
+    const itemsSubtotal = items.reduce((sum, i) => sum + i.quantity * i.unitCost, 0);
+    const totalQty = items.reduce((sum, i) => sum + i.quantity, 0);
+    const resolvedExtraCosts = round2(extraCosts ?? 0);
+    const total = round2(itemsSubtotal + resolvedExtraCosts);
+
+    const resolvedPaid = paymentStatus === 'PAID'
+      ? total
+      : paymentStatus === 'UNPAID'
+        ? 0
+        : Math.min(total, Math.max(0, paidAmount ?? 0));
+    const resolvedStatus = resolvedPaid >= total - 0.01 ? 'PAID' : resolvedPaid > 0 ? 'PARTIAL' : 'UNPAID';
+
+    const resolvedPurchaseDate = purchaseDate ? new Date(purchaseDate) : existing.purchaseDate;
+    if (Number.isNaN(resolvedPurchaseDate.getTime())) {
+      res.status(400).json({ error: 'Fecha de compra inválida' }); return;
+    }
+
+    const computedItems = items.map((i) => {
+      const qty = round3(i.quantity);
+      const baseCost = round2(i.unitCost);
+      const sub = round2(qty * baseCost);
+      let effectiveCost = baseCost;
+      if (resolvedExtraCosts > 0 && qty > 0) {
+        if (extraCostsSplitMode === 'PROPORTIONAL' && itemsSubtotal > 0) {
+          const extraForLine = resolvedExtraCosts * (sub / itemsSubtotal);
+          effectiveCost = round2(baseCost + extraForLine / qty);
+        } else if (totalQty > 0) {
+          effectiveCost = round2(baseCost + resolvedExtraCosts / totalQty);
+        }
+      }
+      return { raw: i, qty, baseCost, sub, effectiveCost };
+    });
+
+    const updated = await prisma.$transaction(async (tx) => {
+      // 1. Revertir stock de los ítems anteriores
+      for (const oldIt of existing.items) {
+        const prod = await tx.product.findFirst({ where: { id: oldIt.productId, tenantId }, select: { id: true, stock: true } });
+        if (prod) {
+          const nextStock = Math.max(0, round3(Number(prod.stock) - Number(oldIt.quantity)));
+          await tx.product.update({
+            where: { id: prod.id },
+            data: { stock: nextStock },
+          });
+        }
+      }
+
+      // 2. Eliminar líneas viejas
+      await tx.purchaseItem.deleteMany({ where: { purchaseId: existing.id } });
+
+      // 3. Aplicar nuevas líneas + stock + costo
+      const resolvedRows: Array<{
+        productId: string;
+        qty: number;
+        unit: string;
+        baseCost: number;
+        effectiveCost: number;
+        sub: number;
+        lotNumber: string | null;
+        expiryDate: Date | null;
+      }> = [];
+      const updatedProductIds: string[] = [];
+
+      for (const entry of computedItems) {
+        const { raw, qty, baseCost, sub, effectiveCost } = entry;
+        const productId = raw.productId!;
+        const prev = existingMap.get(productId);
+        const unit = raw.unit || prev?.unit || 'u';
+        const isFractional = unit !== 'u' && unit !== 'pz';
+        let nextPrice: number | undefined = undefined;
+        if (recalculateSalePriceByMargin && prev && prev.costPrice && Number(prev.costPrice) > 0 && Number(prev.price) > 0) {
+          const ratio = Number(prev.price) / Number(prev.costPrice);
+          nextPrice = round2(effectiveCost * ratio);
+        }
+        await tx.product.update({
+          where: { id: productId },
+          data: {
+            stock: { increment: qty },
+            ...(updateCostPrice ? { costPrice: effectiveCost } : {}),
+            ...(nextPrice !== undefined ? { price: nextPrice } : {}),
+            ...(raw.unit && raw.unit !== prev?.unit ? { unit, sellByWeight: isFractional } : {}),
+            ...(raw.imageUrl !== undefined && raw.imageUrl ? { imageUrl: raw.imageUrl } : {}),
+          },
+        });
+        updatedProductIds.push(productId);
+
+        resolvedRows.push({
+          productId,
+          qty,
+          unit,
+          baseCost,
+          effectiveCost,
+          sub,
+          lotNumber: raw.lotNumber?.trim() || null,
+          expiryDate: raw.expiryDate ? new Date(raw.expiryDate) : null,
+        });
+      }
+
+      // 4. Actualizar cabecera y crear nuevas líneas
+      const p = await tx.purchase.update({
+        where: { id: existing.id },
+        data: {
+          supplierId,
+          total,
+          purchaseDate: resolvedPurchaseDate,
+          extraCosts: resolvedExtraCosts,
+          extraCostsNotes: extraCostsNotes?.trim() || null,
+          extraCostsSplitMode,
+          invoiceNumber: invoiceNumber || null,
+          invoiceType: invoiceType || null,
+          invoiceFileUrl: invoiceFileUrl ?? null,
+          invoiceFileName: invoiceFileName ?? null,
+          netAmount: netAmount ?? null,
+          ivaAmount: ivaAmount ?? null,
+          paymentStatus: resolvedStatus,
+          paidAmount: resolvedPaid,
+          dueDate: dueDate ? new Date(dueDate) : null,
+          notes: notes ?? null,
+          items: {
+            create: resolvedRows.map((r) => ({
+              productId: r.productId,
+              quantity: r.qty,
+              unit: r.unit,
+              unitCost: r.baseCost,
+              effectiveUnitCost: r.effectiveCost,
+              subtotal: r.sub,
+              lotNumber: r.lotNumber,
+              expiryDate: r.expiryDate,
+              remainingQuantity: r.qty,
+            })),
+          },
+        },
+        include: {
+          supplier: { select: { id: true, name: true } },
+          user: { select: { id: true, name: true } },
+          items: {
+            include: {
+              product: { select: { id: true, name: true, sku: true, imageUrl: true, unit: true, sellByPieceVariableWeight: true } },
+            },
+          },
+        },
+      });
+
+      if (updateCostPrice && updatedProductIds.length > 0) {
+        await recalculateRecipeCostsForIngredientsTx(tx, tenantId, updatedProductIds);
+      }
+
+      return p;
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'UPDATE',
+        entity: 'Purchase',
+        entityId: updated.id,
+        newValues: { supplierId, total, itemsCount: items.length },
+      },
+    });
+
+    res.json(updated);
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return;
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
+// DELETE /api/purchases/:id — Eliminar una compra y revertir el stock sumado en Inventario
+router.delete('/:id', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const existing = await prisma.purchase.findFirst({
+      where: { id: req.params.id, tenantId, deletedAt: null },
+      include: { items: true },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Compra no encontrada' });
+      return;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      for (const it of existing.items) {
+        const prod = await tx.product.findFirst({ where: { id: it.productId, tenantId }, select: { id: true, stock: true } });
+        if (prod) {
+          const nextStock = Math.max(0, round3(Number(prod.stock) - Number(it.quantity)));
+          await tx.product.update({
+            where: { id: prod.id },
+            data: { stock: nextStock },
+          });
+        }
+      }
+      await tx.purchase.update({
+        where: { id: existing.id },
+        data: { deletedAt: new Date() },
+      });
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'DELETE',
+        entity: 'Purchase',
+        entityId: existing.id,
+        oldValues: { supplierId: existing.supplierId, total: Number(existing.total), itemsCount: existing.items.length },
+      },
+    });
+
+    res.json({ ok: true, id: existing.id });
+  } catch (err: unknown) {
+    console.error(err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
+
 export default router;
