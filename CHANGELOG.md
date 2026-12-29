@@ -45,6 +45,14 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `fix(inventory-cost-price-columns-and-piece-switch)` (15:53) — Columnas separadas Costo y Precio en Inventario, fix del switch Pieza (/pz) y placeholder responsivo
+- **Tabla de Inventario desktop (`inventory/page.tsx`):**
+  - Separada la columna única en dos columnas explícitas **`COSTO`** y **`PRECIO`**: cuando el producto no tiene precio base cargado (`price = 0`), muestra **`Desde listas`** en `PRECIO` y el valor real en `COSTO` (sin contradicciones).
+- **Modal de Producto (`ProductFormModal.tsx`):**
+  - Corregido el switch **Pieza (se vende por kg)**: al apagarlo ahora actualiza `unit = 'pz'`, `sellByWeight = false` y `sellByPieceVariableWeight = false` (antes dejaba `unit = 'kg'` trabado).
+  - Mostrada la unidad activa (`/ pz`, `/ kg`, etc.) tanto en **Costo unitario** como en **Precio de venta**, y acortado el placeholder a **`Desde listas`** para evitar solapamientos en mobile y desktop.
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`.
+
 ### `fix(inventory-price-cost-fallback-duplicate-badges-unit-labels)` (15:40) — Fix de autocompletado de precio con costo, badges duplicados en desktop, etiquetas cortas de unidad y campo duplicado de cota
 - **Precio de venta vacío no copia el Costo (`inventory/page.tsx`, `ProductFormModal.tsx`):**
   - Al guardar un producto solo con Costo y Precio de venta vacío, se guarda `price = 0` (ya no sobreescribe `price` con `costPrice`), y al abrir **Editar producto** el campo queda vacío (`Opcional · desde Listas`) hasta que se cargue un precio manual o desde Listas de Precios.

@@ -2179,7 +2179,7 @@ tr:nth-child(even) td{background:#fafafa}
               <tr className="border-b border-gold/10">
                 {(isGastroSuppliesOnly
                   ? ['SKU', 'Insumo', 'Categoría', 'Costo', 'Stock', 'Acciones']
-                  : ['SKU', 'Producto', 'Tipo', 'Categoría', 'Precio', 'Stock', 'Acciones']
+                  : ['SKU', 'Producto', 'Tipo', 'Categoría', 'Costo', 'Precio', 'Stock', 'Acciones']
                 ).map((h) => (
                   <th key={h} className={`px-4 py-3 text-xs font-medium text-ivory/35 uppercase tracking-wide whitespace-nowrap ${h === 'Acciones' ? 'text-right' : 'text-left'}`}>{h}</th>
                 ))}
@@ -2286,46 +2286,59 @@ tr:nth-child(even) td{background:#fafafa}
                       <span className="text-xs text-ivory/35 whitespace-nowrap">Sin categoría</span>
                     )}
                   </td>
-                  <td className="px-4 py-3.5 font-semibold text-gold tabular-nums whitespace-nowrap">
-                    {(() => {
-                      const costVal = p.costPrice != null && p.costPrice !== '' ? parseFloat(p.costPrice) : 0;
-                      const priceVal = parseFloat(p.price) || 0;
-                      const isCostOnly = isGastroSuppliesOnly || (costVal > 0 && (priceVal <= 0 || Math.abs(priceVal - costVal) < 0.01));
-                      const priceUnit = p.sellByPieceVariableWeight
-                        ? 'kg'
-                        : (p.unit === 'pz' ? 'pz' : (scaleEnabled && p.unit && p.unit !== 'u' ? p.unit : null));
-                      if (isCostOnly) {
-                        return (
-                          <div>
-                            <span className="block text-[9px] font-bold uppercase tracking-wider text-ivory/50">Costo</span>
+                  {(() => {
+                    const costVal = p.costPrice != null && p.costPrice !== '' ? parseFloat(p.costPrice) : 0;
+                    const priceVal = parseFloat(p.price) || 0;
+                    const priceUnit = p.sellByPieceVariableWeight
+                      ? 'kg'
+                      : (p.unit === 'pz' ? 'pz' : (scaleEnabled && p.unit && p.unit !== 'u' ? p.unit : null));
+                    if (isGastroSuppliesOnly) {
+                      return (
+                        <td className="px-4 py-3.5 font-semibold text-gold tabular-nums whitespace-nowrap">
+                          {costVal > 0 ? (
                             <span>
-                              {costVal > 0 ? fmt(costVal) : '—'}
+                              {fmt(costVal)}
                               {priceUnit && <span className="text-[11px] font-medium text-ivory/45"> / {priceUnit}</span>}
                             </span>
-                          </div>
-                        );
-                      }
-                      return (
-                        <div>
-                          <span>
-                            {fmt(priceVal)}
-                            {priceUnit && <span className="text-[11px] font-medium text-ivory/50"> / {priceUnit}</span>}
-                          </span>
-                          {costVal > 0 && (
-                            <span className="block text-[10px] font-medium text-ivory/50">
-                              Costo: {fmt(costVal)}
-                            </span>
-                          )}
-                          {p.currency && p.currency !== 'ARS' && p.foreignPrice != null && (
-                            <span className="block text-[10px] font-semibold text-emerald-400">
-                              {p.currency} {Number(p.foreignPrice).toLocaleString('es-AR', { maximumFractionDigits: 2 })}
-                              {priceUnit ? ` / ${priceUnit}` : ''}
-                            </span>
-                          )}
-                        </div>
+                          ) : '—'}
+                        </td>
                       );
-                    })()}
-                  </td>
+                    }
+                    return (
+                      <>
+                        <td className="px-4 py-3.5 font-semibold text-ivory/80 tabular-nums whitespace-nowrap">
+                          {costVal > 0 ? (
+                            <span>
+                              {fmt(costVal)}
+                              {priceUnit && <span className="text-[11px] font-medium text-ivory/45"> / {priceUnit}</span>}
+                            </span>
+                          ) : (
+                            <span className="text-ivory/35 font-normal">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 font-semibold text-gold tabular-nums whitespace-nowrap">
+                          {priceVal > 0 ? (
+                            <div>
+                              <span>
+                                {fmt(priceVal)}
+                                {priceUnit && <span className="text-[11px] font-medium text-ivory/50"> / {priceUnit}</span>}
+                              </span>
+                              {p.currency && p.currency !== 'ARS' && p.foreignPrice != null && (
+                                <span className="block text-[10px] font-semibold text-emerald-400">
+                                  {p.currency} {Number(p.foreignPrice).toLocaleString('es-AR', { maximumFractionDigits: 2 })}
+                                  {priceUnit ? ` / ${priceUnit}` : ''}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-[11px] font-medium text-ivory/55">
+                              Desde listas
+                            </span>
+                          )}
+                        </td>
+                      </>
+                    );
+                  })()}
                   <td className="px-4 py-3.5 whitespace-nowrap">
                     {p.isService ? (
                       <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/25 whitespace-nowrap">

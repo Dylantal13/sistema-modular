@@ -772,7 +772,7 @@ export default function ProductFormModal({
                   {/* 1° Costo unitario */}
                   <div>
                     <label className="block text-[11px] font-semibold text-ivory/75 mb-1">
-                      Costo unitario {itemMode !== 'INTERNAL' && <span className="text-ivory/35 font-normal">(opc.)</span>}
+                      Costo unitario {unit !== 'u' ? `/ ${unit} ` : ''}{itemMode !== 'INTERNAL' && <span className="text-ivory/35 font-normal">(opc.)</span>}
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/40 text-xs">$</span>
@@ -815,7 +815,7 @@ export default function ProductFormModal({
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label className="text-[11px] font-semibold text-ivory/80">
-                          {isFractionalUnit ? `Precio de venta / ${unit}` : 'Precio de venta'}
+                          {unit !== 'u' ? `Precio de venta / ${unit}` : 'Precio de venta'}
                         </label>
                         {tenant?.multiCurrencyEnabled && (
                           <div className="inline-flex rounded bg-white/5 p-0.5">
@@ -848,10 +848,10 @@ export default function ProductFormModal({
                             setDesiredMarginPct('');
                             setForm((f) => ({ ...f, price: e.target.value }));
                           }}
-                          placeholder="Opcional · desde Listas"
-                          className={`w-full bg-navy-light border border-gold/35 focus:border-gold text-ivory placeholder-ivory/35 text-sm font-semibold tabular-nums rounded-xl pl-7 ${isFractionalUnit ? 'pr-10' : 'pr-3'} py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
+                          placeholder="Desde listas"
+                          className={`w-full bg-navy-light border border-gold/35 focus:border-gold text-ivory placeholder-ivory/35 text-sm font-semibold tabular-nums rounded-xl pl-7 ${unit !== 'u' ? 'pr-10' : 'pr-3'} py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
                         />
-                        {isFractionalUnit && (
+                        {unit !== 'u' && (
                           <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-gold/80 pointer-events-none">
                             /{unit}
                           </span>
@@ -1035,7 +1035,13 @@ export default function ProductFormModal({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setForm((f) => ({ ...f, sellByPieceVariableWeight: !f.sellByPieceVariableWeight }))}
+                        onClick={() =>
+                          setForm((f) =>
+                            f.sellByPieceVariableWeight
+                              ? { ...f, unit: 'pz', sellByWeight: false, sellByPieceVariableWeight: false }
+                              : { ...f, unit: 'kg', sellByWeight: true, sellByPieceVariableWeight: true },
+                          )
+                        }
                         className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 mt-0.5 ${
                           form.sellByPieceVariableWeight ? 'bg-gold' : 'bg-white/15'
                         }`}
