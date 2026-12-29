@@ -87,8 +87,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/financiero',       label: 'Finanzas',         icon: MODULE_ICONS.hasFinancialReports, flag: 'hasFinancialReports', adminOnly: true, group: 'finanzas' },
 
   // Administración
-  { href: '/employees',                label: 'Personal y Usuarios', icon: MODULE_ICONS['mod:employees'],   flag: null,               moduleKey: 'mod:employees', adminOnly: true, group: 'sistema' },
-  { href: '/employees?tab=attendance', label: 'Nómina y RRHH',       icon: MODULE_ICONS['mod:employees'],   flag: 'hasHR',            adminOnly: true, group: 'sistema' },
+  { href: '/employees',                label: 'Personal y RRHH',     icon: MODULE_ICONS['mod:employees'],   flag: null,               moduleKey: 'mod:employees', adminOnly: true, group: 'sistema' },
   { href: '/franquicias',              label: 'Franquicias',         icon: MODULE_ICONS['mod:franquicias'], flag: null,               moduleKey: 'mod:franquicias', adminOnly: true, group: 'sistema' },
   { href: '/notificaciones', label: 'Alertas',           icon: MODULE_ICONS.hasNotifications,   flag: 'hasNotifications', adminOnly: true, group: 'sistema' },
   { href: '/audit',          label: 'Auditoría',         icon: MODULE_ICONS['mod:audit'],       flag: null,               moduleKey: 'mod:audit', adminOnly: true, group: 'sistema' },

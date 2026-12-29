@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { X, UserRound, Mail, Phone, FileText, MapPin, Trash2, Loader2, Check } from 'lucide-react';
+import { X, UserRound, Mail, Phone, FileText, MapPin, Trash2, Loader2, Check, Layers } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export interface ClientFormTarget {
   id: string;
@@ -14,6 +15,7 @@ export interface ClientFormTarget {
   address?: string | null;
   notes?: string | null;
   tags?: string | null;
+  defaultPriceListId?: string | null;
 }
 
 export interface SavedClientPayload {
@@ -52,7 +54,17 @@ export default function ClientFormModal({
   const [phone, setPhone] = useState(editing?.phone ?? initialPhone);
   const [document, setDocument] = useState(editing?.document ?? '');
   const [address, setAddress] = useState(editing?.address ?? '');
+  const [defaultPriceListId, setDefaultPriceListId] = useState(editing?.defaultPriceListId ?? '');
+  const [priceLists, setPriceLists] = useState<Array<{ id: string; name: string; adjustmentPct: string | number }>>([]);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api.get<Array<{ id: string; name: string; adjustmentPct: string | number }>>('/price-lists')
+      .then(({ data }) => {
+        if (Array.isArray(data)) setPriceLists(data);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -78,6 +90,7 @@ export default function ClientFormModal({
         phone: phone.trim() || null,
         document: document.trim() || null,
         address: address.trim() || null,
+        defaultPriceListId: defaultPriceListId || null,
       };
 
       if (editing && mode === 'clients') {
@@ -218,6 +231,30 @@ export default function ClientFormModal({
               className="w-full px-3 py-2.5 bg-navy border border-gold/20 focus:border-gold rounded-xl text-sm text-ivory placeholder:text-ivory/30 outline-none transition-colors"
             />
           </div>
+
+          {priceLists.length > 0 && (
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-ivory/65 flex items-center gap-1.5">
+                <Layers className="w-3 h-3 text-gold/80" />
+                Lista de precios habitual <span className="text-ivory/35 font-normal">(se aplica automático al crear pedidos)</span>
+              </label>
+              <CustomSelect
+                value={defaultPriceListId}
+                onChange={setDefaultPriceListId}
+                options={[
+                  { value: '', label: 'Precio base (sin lista específica)' },
+                  ...priceLists.map((pl) => {
+                    const pct = Number(pl.adjustmentPct || 0);
+                    return {
+                      value: pl.id,
+                      label: `${pl.name} (${pct >= 0 ? `+${pct}%` : `${pct}%`})`,
+                    };
+                  }),
+                ]}
+                buttonClassName="!py-2.5 !px-3 !text-sm !rounded-xl !border-gold/20 !bg-navy"
+              />
+            </div>
+          )}
 
           {/* Footer */}
           <div className="flex items-center justify-between gap-2 pt-3 border-t border-gold/10">

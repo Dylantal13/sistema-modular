@@ -569,8 +569,8 @@ export default function FranquiciasPage() {
   return (
     <div className="max-w-6xl mx-auto space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pb-1">
+        <div className="space-y-2 min-w-0">
           {franchise && isHeadquarters && editingHeaderName ? (
             <form
               onSubmit={(e) => {
@@ -611,13 +611,17 @@ export default function FranquiciasPage() {
               </button>
             </form>
           ) : (
-            <h2 className="text-xl font-bold text-ivory flex items-center gap-2 flex-wrap">
-              <Building2 className="w-5 h-5 text-gold" />
-              {franchise
-                ? isHeadquarters
-                  ? `${franchise.name} — ${isFranchiseMode ? 'Red de Franquicias' : 'Mis Sucursales'}`
-                  : `${franchise.name} — Sucursal vinculada`
-                : 'Multi-Sucursal y Franquicias'}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-lg sm:text-xl font-bold text-ivory flex items-center gap-2 leading-snug">
+                <Building2 className="w-5 h-5 text-gold shrink-0" />
+                <span>
+                  {franchise
+                    ? isHeadquarters
+                      ? `${franchise.name} — ${isFranchiseMode ? 'Red de Franquicias' : 'Mis Sucursales'}`
+                      : `${franchise.name} — Sucursal vinculada`
+                    : 'Multi-Sucursal y Franquicias'}
+                </span>
+              </h2>
               {franchise && isHeadquarters && (
                 <button
                   type="button"
@@ -626,14 +630,14 @@ export default function FranquiciasPage() {
                     setEditingHeaderName(true);
                   }}
                   title="Renombrar red / central"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70 hover:text-ivory transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/75 hover:text-ivory transition-colors"
                 >
                   <Pencil className="w-3 h-3 text-gold" /> Renombrar
                 </button>
               )}
-            </h2>
+            </div>
           )}
-          <p className="text-xs text-ivory/55 mt-0.5">
+          <p className="text-xs text-ivory/55 leading-relaxed max-w-2xl">
             {franchise && isHeadquarters
               ? `Cada sucursal opera con su propia suscripción independiente y reporta en tiempo real a ${franchise.name}.`
               : 'Administrá varias sucursales propias o una red de franquicias con catálogo sincronizado y reportes consolidados.'}
@@ -641,7 +645,7 @@ export default function FranquiciasPage() {
         </div>
 
         {franchise && isHeadquarters && (
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap shrink-0 pt-0.5">
             <CustomSelect
               value={String(days)}
               onChange={(v) => setDays(Number(v))}
@@ -659,14 +663,6 @@ export default function FranquiciasPage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy font-bold text-xs transition-colors"
             >
               <Link2 className="w-3.5 h-3.5" /> Vincular sucursal
-            </button>
-            <button
-              type="button"
-              onClick={load}
-              title="Actualizar"
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70"
-            >
-              <RefreshCw className="w-4 h-4" />
             </button>
           </div>
         )}

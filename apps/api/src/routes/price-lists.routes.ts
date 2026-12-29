@@ -169,6 +169,73 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
+// PATCH /api/price-lists/:id/entry — Editar margen puntual o precio fijo de un producto en esta lista
+router.patch('/:id/entry', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const pl = await prisma.priceList.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!pl) {
+      res.status(404).json({ error: 'Lista de precios no encontrada' });
+      return;
+    }
+    const body = z
+      .object({
+        productId: z.string().min(1),
+        price: z.number().min(0).nullable().optional(),
+        marginPct: z.number().min(-99).max(1000).nullable().optional(),
+      })
+      .parse(req.body);
+
+    const product = await prisma.product.findFirst({ where: { id: body.productId, tenantId } });
+    if (!product) {
+      res.status(404).json({ error: 'Producto no encontrado' });
+      return;
+    }
+
+    const hasMargin = body.marginPct !== undefined && body.marginPct !== null;
+    const hasPrice = body.price !== undefined && body.price !== null && body.price > 0;
+
+    if (!hasMargin && !hasPrice) {
+      await prisma.productPrice.deleteMany({
+        where: { priceListId: pl.id, productId: product.id },
+      });
+      res.json({ removed: true, productId: product.id });
+      return;
+    }
+
+    const baseVal =
+      pl.baseSource === 'COST' && Number(product.costPrice) > 0
+        ? Number(product.costPrice)
+        : Number(product.price);
+    const computedPrice = hasPrice
+      ? body.price!
+      : Math.round(baseVal * (1 + (body.marginPct ?? 0) / 100) * 100) / 100;
+
+    const entry = await prisma.productPrice.upsert({
+      where: { productId_priceListId: { productId: product.id, priceListId: pl.id } },
+      update: {
+        price: computedPrice,
+        marginPct: hasMargin ? body.marginPct! : null,
+      },
+      create: {
+        tenantId,
+        productId: product.id,
+        priceListId: pl.id,
+        price: computedPrice,
+        marginPct: hasMargin ? body.marginPct! : null,
+      },
+    });
+    res.json(entry);
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: 'Datos inválidos', details: err.errors });
+      return;
+    }
+    console.error('[PATCH /api/price-lists/:id/entry]', err);
+    res.status(500).json({ error: 'Error al guardar precio puntual' });
+  }
+});
+
 // DELETE /api/price-lists/:id — Eliminar lista de precios
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {

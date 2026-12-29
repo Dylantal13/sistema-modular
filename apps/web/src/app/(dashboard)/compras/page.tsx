@@ -12,6 +12,7 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { compressImageFile } from '@/lib/image-compress';
 import { PRODUCT_UNIT_OPTIONS, formatStockWithUnit, type BaseWeightUnit } from '@/lib/weight-display';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import QuickSupplierModal from '@/components/suppliers/QuickSupplierModal';
 
 interface Supplier { id: string; name: string; }
 interface Category { id: string; name: string; }
@@ -940,7 +941,7 @@ export default function ComprasPage() {
           onClick={closeModalWithAutoDraft}
         >
           <div
-            className="bg-navy border border-ivory/15 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[93vh] flex flex-col overflow-hidden"
+            className="bg-navy border border-ivory/15 rounded-2xl shadow-2xl w-full max-w-4xl h-[90dvh] sm:h-[680px] max-h-[92dvh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header + 3 Pestañas */}
@@ -993,10 +994,10 @@ export default function ComprasPage() {
                     {suppliers.length > 0 && (
                       <button
                         type="button"
-                        onClick={() => setShowNewSupplier((v) => !v)}
+                        onClick={() => setShowNewSupplier(true)}
                         className="text-[11px] font-semibold text-gold hover:underline"
                       >
-                        {showNewSupplier ? 'Cerrar' : '+ Nuevo'}
+                        + Nuevo
                       </button>
                     )}
                   </div>
@@ -1007,7 +1008,7 @@ export default function ComprasPage() {
                       className="w-full inline-flex items-center justify-center gap-1.5 bg-gold/15 hover:bg-gold/25 border border-gold/45 text-gold text-xs font-bold rounded-xl px-3 py-2.5 transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      {showNewSupplier ? 'Completá los datos abajo ↓' : 'Cargar primer proveedor'}
+                      Cargar primer proveedor
                     </button>
                   ) : (
                     <CustomSelect
@@ -1042,63 +1043,6 @@ export default function ComprasPage() {
                   />
                 </div>
               </div>
-
-              {/* Alta rápida de proveedor desplegable */}
-              {showNewSupplier && (
-                <div className="rounded-xl border border-gold/30 bg-gold/[0.05] p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-gold flex items-center gap-1.5">
-                      <Building2 className="w-3.5 h-3.5" /> Nuevo proveedor
-                    </span>
-                    {suppliers.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowNewSupplier(false)}
-                        className="text-ivory/40 hover:text-ivory p-0.5"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                    <input
-                      value={newSupName}
-                      onChange={(e) => setNewSupName(e.target.value)}
-                      placeholder="Nombre / Razón social *"
-                      className="sm:col-span-2 bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-3 py-1.5 text-xs text-ivory placeholder-ivory/30 outline-none"
-                    />
-                    <input
-                      value={newSupCuit}
-                      onChange={(e) => setNewSupCuit(e.target.value)}
-                      placeholder="CUIT (opc.)"
-                      className="bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-3 py-1.5 text-xs font-mono text-ivory placeholder-ivory/30 outline-none"
-                    />
-                    <input
-                      value={newSupPhone}
-                      onChange={(e) => setNewSupPhone(e.target.value)}
-                      placeholder="Teléfono (opc.)"
-                      className="bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-3 py-1.5 text-xs text-ivory placeholder-ivory/30 outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <input
-                      value={newSupEmail}
-                      onChange={(e) => setNewSupEmail(e.target.value)}
-                      placeholder="Email (opc.)"
-                      className="flex-1 min-w-[180px] bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-3 py-1.5 text-xs text-ivory placeholder-ivory/30 outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleCreateInlineSupplier}
-                      disabled={savingSup || !newSupName.trim()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors disabled:opacity-45"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      {savingSup ? 'Guardando...' : 'Guardar proveedor'}
-                    </button>
-                  </div>
-                </div>
-              )}
 
               {/* Fila 2: Comprobante + Adjunto factura (imagen o PDF) + Pago */}
               <div className="space-y-2.5 bg-white/[0.02] border border-ivory/10 rounded-xl p-3">
@@ -1592,6 +1536,15 @@ export default function ComprasPage() {
             </div>
           </div>
         </div>
+      )}
+      {showNewSupplier && (
+        <QuickSupplierModal
+          onClose={() => setShowNewSupplier(false)}
+          onCreated={(sup) => {
+            setSuppliers((prev) => [...prev, { id: sup.id, name: sup.name }].sort((a, b) => a.name.localeCompare(b.name)));
+            setSupplierId(sup.id);
+          }}
+        />
       )}
     </div>
   );

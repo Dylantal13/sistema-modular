@@ -14,6 +14,7 @@ import { useAuth } from '@/context/AuthContext';
 import { compressImageFile } from '@/lib/image-compress';
 import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { MarqueeText } from '@/components/ui/MarqueeText';
 
 type StoreTab = 'delivery' | 'design' | 'integrations';
 
@@ -539,12 +540,11 @@ export default function EcommercePage() {
 
       {/* Contenedor único con 3 pestañas minimalistas que entra en 1 viewport */}
       <div className="rounded-2xl bg-navy-light border border-ivory/10 overflow-hidden">
-        {/* Pestañas */}
+        {/* Pestañas (Integraciones externas oculta temporalmente) */}
         <div className="px-4 pt-2.5 border-b border-ivory/10 flex items-center gap-1.5 overflow-x-auto">
           {([
             { id: 'delivery' as const, label: 'Envíos y Retiro', icon: Truck },
             { id: 'design' as const, label: 'Diseño', icon: Palette },
-            { id: 'integrations' as const, label: `Integraciones${configs.length > 0 ? ` (${configs.length})` : ''}`, icon: Globe },
           ]).map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;
@@ -578,15 +578,15 @@ export default function EcommercePage() {
                     <button
                       type="button"
                       onClick={() => setDeliverySubTab('pickup')}
-                      className={`px-3.5 py-2.5 text-left transition-colors flex items-center justify-between gap-2 border-b-2 ${
+                      className={`px-2.5 sm:px-3.5 py-2.5 text-left transition-colors flex items-center justify-between gap-1.5 border-b-2 min-w-0 ${
                         deliverySubTab === 'pickup'
                           ? 'border-gold bg-gold/10 text-ivory'
                           : 'border-transparent text-ivory/55 hover:text-ivory'
                       }`}
                     >
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold truncate">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold min-w-0 flex-1">
                         <Store className={`w-3.5 h-3.5 shrink-0 ${deliverySubTab === 'pickup' ? 'text-gold' : 'text-ivory/40'}`} />
-                        Retiro en local
+                        <MarqueeText text="Retiro en local" />
                       </span>
                       <span
                         className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
@@ -602,15 +602,15 @@ export default function EcommercePage() {
                     <button
                       type="button"
                       onClick={() => setDeliverySubTab('delivery')}
-                      className={`px-3.5 py-2.5 text-left transition-colors flex items-center justify-between gap-2 border-b-2 border-l border-l-ivory/10 ${
+                      className={`px-2.5 sm:px-3.5 py-2.5 text-left transition-colors flex items-center justify-between gap-1.5 border-b-2 border-l border-l-ivory/10 min-w-0 ${
                         deliverySubTab === 'delivery'
                           ? 'border-gold bg-gold/10 text-ivory'
                           : 'border-transparent text-ivory/55 hover:text-ivory'
                       }`}
                     >
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold truncate">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold min-w-0 flex-1">
                         <Truck className={`w-3.5 h-3.5 shrink-0 ${deliverySubTab === 'delivery' ? 'text-gold' : 'text-ivory/40'}`} />
-                        Envío a domicilio
+                        <MarqueeText text="Envío a domicilio" />
                       </span>
                       <span
                         className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
@@ -710,7 +710,7 @@ export default function EcommercePage() {
                       {deliveryEnabled ? (
                         <div className="space-y-3">
                           {/* Selector de tarifa con radio visual inequívoco */}
-                          <div className="grid grid-cols-3 gap-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             {([
                               { id: 'FREE', label: 'Envío gratis', desc: 'Sin cargo' },
                               { id: 'FIXED', label: 'Precio fijo', desc: 'Tarifa única' },
@@ -722,18 +722,18 @@ export default function EcommercePage() {
                                   key={opt.id}
                                   type="button"
                                   onClick={() => setFeeMode(opt.id)}
-                                  className={`text-left px-3 py-2 rounded-xl border transition-all flex items-start justify-between gap-2 ${
+                                  className={`text-left px-3 py-2 rounded-xl border transition-all flex items-center sm:items-start justify-between gap-2 min-w-0 ${
                                     active
                                       ? 'bg-gold/15 border-gold text-ivory'
                                       : 'bg-navy/40 border-ivory/10 text-ivory/55 hover:border-ivory/25'
                                   }`}
                                 >
-                                  <div className="min-w-0">
-                                    <p className="text-xs font-bold leading-tight">{opt.label}</p>
-                                    <p className="text-[10px] opacity-65 mt-0.5 truncate">{opt.desc}</p>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-bold leading-tight"><MarqueeText text={opt.label} /></p>
+                                    <p className="text-[10px] opacity-65 mt-0.5"><MarqueeText text={opt.desc} /></p>
                                   </div>
                                   <span
-                                    className={`w-4 h-4 mt-0.5 rounded-full flex items-center justify-center flex-shrink-0 border ${
+                                    className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 border ${
                                       active ? 'bg-gold border-gold text-navy' : 'border-ivory/25'
                                     }`}
                                   >
@@ -891,9 +891,10 @@ export default function EcommercePage() {
                   )}
                 </div>
 
-                {/* ── Columna Derecha (5 cols): Correos automatizados + QR Mercado Pago ── */}
+                {/* ── Columna Derecha (5 cols): Correos automatizados (opt-in) + Guardar ── */}
                 <div className="xl:col-span-5 space-y-3">
-                  {/* Correos automatizados: Zippin / Envíopack */}
+                  {/* Correos automatizados: Zippin / Envíopack (oculto si está desactivado en Configuración → Integraciones) */}
+                  {!(tenant?.disabledModules ?? []).includes('mod:shipping_carriers') && (
                   <div className="rounded-xl bg-navy/50 border border-ivory/10 p-3.5 space-y-3">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
@@ -1020,6 +1021,7 @@ export default function EcommercePage() {
                       </div>
                     )}
                   </div>
+                  )}
 
                   <button
                     type="button"

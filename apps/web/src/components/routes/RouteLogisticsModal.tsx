@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   X, Scale, Package, Printer, CheckCircle2, ClipboardList, Tag,
-  Loader2, History, AlertTriangle, MapPin, Save, DollarSign,
+  Loader2, History, AlertTriangle, MapPin, Save, DollarSign, CheckSquare, Square,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -105,6 +105,7 @@ interface Props {
   routeName: string;
   storeName: string;
   isAdmin: boolean;
+  initialTab?: 'weigh' | 'full' | 'route';
   onClose: () => void;
   onUpdated?: () => void;
 }
@@ -119,21 +120,67 @@ export default function RouteLogisticsModal({
   routeId,
   routeName,
   storeName,
-  isAdmin,
+  initialTab = 'weigh',
   onClose,
   onUpdated,
 }: Props) {
-  const [tab, setTab] = useState<'weigh' | 'full' | 'route'>('weigh');
+  const [tab, setTab] = useState<'weigh' | 'full' | 'route'>(initialTab);
   const [data, setData] = useState<LoadSheetPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [weightDrafts, setWeightDrafts] = useState<Record<string, Record<number, string>>>({});
   const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [payingClientId, setPayingClientId] = useState<string | null>(null);
   const [partialPayAmount, setPartialPayAmount] = useState('');
   const [partialPayMethod, setPartialPayMethod] = useState<'CASH' | 'TRANSFER' | 'CARD'>('CASH');
   const [savingPartialPay, setSavingPartialPay] = useState(false);
+
+  // Checkboxes interactivos por ítem/pedido en la Hoja de Ruta (persistidos en el día)
+  const checklistStorageKey = useMemo(
+    () => `sm_route_checklist_${routeId}_${new Date().toLocaleDateString('en-CA')}`,
+    [routeId],
+  );
+  const [checkedKeys, setCheckedKeys] = useState<Record<string, boolean>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = localStorage.getItem(`sm_route_checklist_${routeId}_${new Date().toLocaleDateString('en-CA')}`);
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const persistChecklist = useCallback(
+    (next: Record<string, boolean>) => {
+      try {
+        localStorage.setItem(checklistStorageKey, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+    },
+    [checklistStorageKey],
+  );
+
+  const toggleItemChecked = (orderId: string, itemIdx: number) => {
+    const key = `${orderId}:${itemIdx}`;
+    setCheckedKeys((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      persistChecklist(next);
+      return next;
+    });
+  };
+
+  const toggleOrderChecked = (order: LoadSheetOrder) => {
+    const allChecked = order.items.length > 0 && order.items.every((it) => Boolean(checkedKeys[`${order.id}:${it.index}`]));
+    setCheckedKeys((prev) => {
+      const next = { ...prev };
+      for (const it of order.items) {
+        next[`${order.id}:${it.index}`] = !allChecked;
+      }
+      persistChecklist(next);
+      return next;
+    });
+  };
 
   const handleRegisterRoutePayment = async (clientId: string, customerName: string) => {
     const amount = parseFloat(partialPayAmount.replace(',', '.'));
@@ -239,20 +286,6 @@ export default function RouteLogisticsModal({
     }
   };
 
-  const handleConfirmLoad = async () => {
-    setConfirming(true);
-    try {
-      const { data: res } = await api.post<{ confirmedCount: number }>(`/routes/${routeId}/confirm-load`);
-      toast.success(`Carga confirmada (${res.confirmedCount} pedido/s listos para Hoja de Ruta y Facturación)`);
-      await load();
-      onUpdated?.();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'No se pudo confirmar la carga');
-    } finally {
-      setConfirming(false);
-    }
-  };
-
   const printHtml = (title: string, bodyHtml: string, pageCss = 'A4 portrait') => {
     const win = window.open('', '_blank', 'width=900,height=700');
     if (!win) {
@@ -301,26 +334,31 @@ export default function RouteLogisticsModal({
 
   const handlePrintFullRouteSheet = () => {
     if (!data) return;
-    const blocks = data.orders.map((o) => {
+    const blocks = data.orders.map((o, orderIdx) => {
       const rows = o.items
-        .map(
-          (it) => `<tr>
+        .map((it) => {
+          const isChecked = Boolean(checkedKeys[`${o.id}:${it.index}`]);
+          return `<tr>
+            <td style="text-align:center;width:28px;font-size:14px">${isChecked ? '☑' : '☐'}</td>
             <td>${esc(it.name)} <small style="color:#666">[${esc(it.storageLocation)}]</small></td>
             <td class="num">${it.quantity} ${esc(it.sellByPieceVariableWeight ? 'pz' : it.unit)}</td>
-            <td class="num">${it.actualWeight != null ? `${it.actualWeight} ${esc(it.unit)}` : it.estimatedWeight != null ? `~${it.estimatedWeight} ${esc(it.unit)}` : '—'}</td>
+            <td class="num">${it.actualWeight != null ? `<strong>${it.actualWeight} ${esc(it.unit)}</strong>` : it.estimatedWeight != null ? `~${it.estimatedWeight} ${esc(it.unit)}` : '—'}</td>
             <td class="num">${fmtARS(it.subtotal)}</td>
-          </tr>`,
-        )
+          </tr>`;
+        })
         .join('');
       const debtLine = o.clientCredit && o.clientCredit.balance > 0
         ? `<div style="margin-top:6px;padding:6px;background:#fff7ed;border:1px solid #f59e0b;"><strong>Deuda acumulada en Cta. Cte.:</strong> ${fmtARS(o.clientCredit.balance)}</div>`
         : '';
       return `<div class="box">
         <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">
-          <div><strong>Pedido #${String(o.orderNumber).padStart(3, '0')} · ${esc(o.customerName || 'Cliente')}</strong><br/><small>${esc(o.deliveryAddress || 'Sin dirección')} ${o.customerPhone ? `· Tel: ${esc(o.customerPhone)}` : ''}</small></div>
+          <div>
+            <strong>${orderIdx + 1}. Pedido #${String(o.orderNumber).padStart(3, '0')} · ${esc(o.customerName || 'Cliente')}</strong>
+            <br/><small>Ruta/Zona: ${esc(routeName)} · ${esc(o.deliveryAddress || 'Sin dirección')} ${o.customerPhone ? `· Tel: ${esc(o.customerPhone)}` : ''}</small>
+          </div>
           <div style="font-size:15px;font-weight:800;">Total: ${fmtARS(o.total)}</div>
         </div>
-        <table><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Peso</th><th class="num">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
+        <table><thead><tr><th style="width:28px;text-align:center">OK</th><th>Producto</th><th class="num">Cant.</th><th class="num">Peso</th><th class="num">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
         ${o.notes ? `<div style="font-size:11px;color:#444;">Obs: ${esc(o.notes)}</div>` : ''}
         ${debtLine}
       </div>`;
@@ -328,8 +366,25 @@ export default function RouteLogisticsModal({
     const grandTotal = data.orders.reduce((s, o) => s + o.total, 0);
     printHtml(
       `Hoja de Ruta — ${routeName}`,
-      `<h1>Hoja de Ruta Completa — ${esc(routeName)}</h1><div class="meta">${esc(storeName)} · Fecha: ${new Date().toLocaleDateString('es-AR')} · Repartidor: ${esc(data.route.assignedName || 'Sin asignar')} · Total Ruta: <strong>${fmtARS(grandTotal)}</strong></div>${blocks || '<p>No hay pedidos cargados en esta ruta.</p>'}`,
+      `<h1>Hoja de Ruta del Día — ${esc(routeName)}</h1><div class="meta">${esc(storeName)} · Fecha: ${new Date().toLocaleDateString('es-AR')} · Pedidos discriminados: ${data.orders.length} · Repartidor: ${esc(data.route.assignedName || 'Sin asignar')} · Total Ruta: <strong>${fmtARS(grandTotal)}</strong></div>${blocks || '<p>No hay pedidos cargados en esta ruta.</p>'}`,
     );
+  };
+
+  const renderOrderLabelHtml = (o: LoadSheetOrder) => `<div class="label-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid #000;padding-bottom:4px;margin-bottom:6px;">
+      <span style="font-size:11px;font-weight:700;text-transform:uppercase;">ZONA / RUTA: ${esc(routeName)}</span>
+      <span style="font-size:14px;font-weight:900;">TICKET #${String(o.orderNumber).padStart(3, '0')}</span>
+    </div>
+    <div style="font-size:18px;font-weight:900;margin-bottom:4px;">${esc(o.customerName || 'Cliente')}</div>
+    ${o.deliveryAddress ? `<div style="font-size:12px;margin-bottom:4px;">${esc(o.deliveryAddress)}</div>` : ''}
+    <div style="font-size:11px;color:#333;display:flex;justify-content:space-between;">
+      <span>Ítems: ${o.items.length} · Total: <strong>${fmtARS(o.total)}</strong></span>
+      <span>${new Date(o.createdAt).toLocaleDateString('es-AR')}</span>
+    </div>
+  </div>`;
+
+  const handlePrintSingleBoxLabel = (o: LoadSheetOrder) => {
+    printHtml(`Etiqueta Ticket #${String(o.orderNumber).padStart(3, '0')} — ${routeName}`, renderOrderLabelHtml(o));
   };
 
   const handlePrintBoxLabels = () => {
@@ -337,28 +392,13 @@ export default function RouteLogisticsModal({
       toast.warning('No hay pedidos en esta ruta para generar etiquetas');
       return;
     }
-    const labels = data.orders
-      .map(
-        (o) => `<div class="label-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid #000;padding-bottom:4px;margin-bottom:6px;">
-            <span style="font-size:11px;font-weight:700;text-transform:uppercase;">ZONA / RUTA: ${esc(routeName)}</span>
-            <span style="font-size:14px;font-weight:900;">TICKET #${String(o.orderNumber).padStart(3, '0')}</span>
-          </div>
-          <div style="font-size:18px;font-weight:900;margin-bottom:4px;">${esc(o.customerName || 'Cliente')}</div>
-          ${o.deliveryAddress ? `<div style="font-size:12px;margin-bottom:4px;">${esc(o.deliveryAddress)}</div>` : ''}
-          <div style="font-size:11px;color:#333;display:flex;justify-content:space-between;">
-            <span>Ítems: ${o.items.length} · Total: <strong>${fmtARS(o.total)}</strong></span>
-            <span>${new Date(o.createdAt).toLocaleDateString('es-AR')}</span>
-          </div>
-        </div>`,
-      )
-      .join('');
+    const labels = data.orders.map(renderOrderLabelHtml).join('');
     printHtml(`Etiquetas de Bandeja / Caja — ${routeName}`, labels);
   };
 
   return (
     <div className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-      <div className="w-full max-w-4xl max-h-[92vh] bg-navy-light border border-gold/25 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-4xl h-[90dvh] sm:h-[680px] max-h-[92dvh] bg-navy-light border border-gold/25 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-gold/15 flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -462,15 +502,25 @@ export default function RouteLogisticsModal({
                               : 'Falta pesar'}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        disabled={savingOrderId === order.id}
-                        onClick={() => handleSaveWeights(order)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
-                      >
-                        {savingOrderId === order.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                        Guardar pesos
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handlePrintSingleBoxLabel(order)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold"
+                          title="Imprimir etiqueta de bandeja/caja (Cliente + Ruta + Ticket)"
+                        >
+                          <Tag className="w-3.5 h-3.5" /> Etiqueta / Ticket
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingOrderId === order.id}
+                          onClick={() => handleSaveWeights(order)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                        >
+                          {savingOrderId === order.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                          Guardar pesos
+                        </button>
+                      </div>
                     </div>
                     <div className="space-y-2">
                       {weighableItems.map((it) => {
@@ -489,6 +539,7 @@ export default function RouteLogisticsModal({
                             <div className="sm:col-span-4 flex items-center gap-1.5">
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 min="0"
                                 step="0.005"
                                 value={draftVal}
@@ -568,49 +619,80 @@ export default function RouteLogisticsModal({
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Acciones principales de salida */}
-              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-navy/60 border border-gold/20">
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={handlePrintFullRouteSheet}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-ivory"
-                  >
-                    <Printer className="w-3.5 h-3.5 text-gold" /> Hoja de Ruta Completa
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePrintBoxLabels}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-bold text-sky-300"
-                  >
-                    <Tag className="w-3.5 h-3.5" /> Etiquetas Bandeja / Caja
-                  </button>
-                </div>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    disabled={confirming}
-                    onClick={handleConfirmLoad}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-navy text-xs font-extrabold disabled:opacity-50"
-                  >
-                    {confirming ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                    Confirmar Carga Final (Admin)
-                  </button>
-                )}
-              </div>
-
-              {/* Revisión pedido por pedido + deuda + historial */}
-              {data.orders.map((order) => (
-                <div key={order.id} className="rounded-xl border border-ivory/15 bg-navy/50 p-3.5 space-y-2">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-bold text-ivory">
-                        <span className="text-gold">Pedido #{String(order.orderNumber).padStart(3, '0')}</span> · {order.customerName || 'Cliente'}
-                      </p>
-                      <p className="text-[11px] text-ivory/45">{order.deliveryAddress || 'Sin dirección'}</p>
+              {/* Acciones principales dinámicas (sin bloqueo de confirmación — PDF en todo momento) */}
+              {(() => {
+                const readyOrdersCount = data.orders.filter(
+                  (o) => o.items.length > 0 && o.items.every((it) => Boolean(checkedKeys[`${o.id}:${it.index}`])),
+                ).length;
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-navy/60 border border-gold/20">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handlePrintFullRouteSheet}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Descargar / Imprimir Hoja de Ruta (PDF)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handlePrintBoxLabels}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-bold text-sky-300"
+                      >
+                        <Tag className="w-3.5 h-3.5" /> Etiquetas Bandeja / Caja
+                      </button>
                     </div>
-                    <div className="text-right">
-                      <p className="text-sm font-extrabold text-gold tabular-nums">{fmtARS(order.total)}</p>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-bold text-emerald-300 tabular-nums">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      {readyOrdersCount} / {data.orders.length} pedido(s) controlados
+                    </span>
+                  </div>
+                );
+              })()}
+
+              {/* Revisión discriminada pedido por pedido con checkboxes interactivos + deuda + historial */}
+              {data.orders.map((order) => {
+                const orderChecked = order.items.length > 0 && order.items.every((it) => Boolean(checkedKeys[`${order.id}:${it.index}`]));
+                return (
+                <div
+                  key={order.id}
+                  className={`rounded-xl border p-3.5 space-y-2 transition-colors ${
+                    orderChecked ? 'border-emerald-500/45 bg-emerald-500/[0.05]' : 'border-ivory/15 bg-navy/50'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleOrderChecked(order)}
+                        title={orderChecked ? 'Desmarcar pedido' : 'Marcar pedido completo como controlado'}
+                        className="mt-0.5 text-gold hover:scale-105 transition-transform shrink-0"
+                      >
+                        {orderChecked ? (
+                          <CheckSquare className="w-4 h-4 text-emerald-400" />
+                        ) : (
+                          <Square className="w-4 h-4 text-ivory/40" />
+                        )}
+                      </button>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-ivory">
+                          <span className="text-gold">Pedido #{String(order.orderNumber).padStart(3, '0')}</span> · {order.customerName || 'Cliente'}
+                        </p>
+                        <p className="text-[11px] text-ivory/45">{order.deliveryAddress || 'Sin dirección'}</p>
+                      </div>
+                    </div>
+                    <div className="text-right flex flex-col items-end gap-1">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handlePrintSingleBoxLabel(order)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-[10px] font-bold text-sky-300"
+                          title="Imprimir etiqueta de bandeja/caja"
+                        >
+                          <Tag className="w-3 h-3" /> Etiqueta
+                        </button>
+                        <p className="text-sm font-extrabold text-gold tabular-nums">{fmtARS(order.total)}</p>
+                      </div>
                       {order.clientCredit && order.clientCredit.balance > 0 && (
                         <div className="flex flex-col items-end gap-1 mt-0.5">
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-300">
@@ -650,6 +732,7 @@ export default function RouteLogisticsModal({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <input
                           type="number"
+                          inputMode="decimal"
                           min="1"
                           value={partialPayAmount}
                           onChange={(e) => setPartialPayAmount(e.target.value)}
@@ -679,18 +762,37 @@ export default function RouteLogisticsModal({
                       </div>
                     </div>
                   )}
-                  <div className="text-[11px] text-ivory/70 space-y-0.5">
-                    {order.items.map((it) => (
-                      <div key={it.index} className="flex items-center justify-between gap-2">
-                        <span className="truncate">
-                          {it.quantity} {it.sellByPieceVariableWeight ? 'pz' : it.unit} · {it.name}
-                          {it.actualWeight != null && (
-                            <span className="text-emerald-300 ml-1">(Real: {it.actualWeight} {it.unit})</span>
-                          )}
-                        </span>
-                        <span className="tabular-nums font-semibold shrink-0">{fmtARS(it.subtotal)}</span>
-                      </div>
-                    ))}
+                  <div className="text-[11px] text-ivory/75 space-y-1 pt-1">
+                    {order.items.map((it) => {
+                      const itemDone = Boolean(checkedKeys[`${order.id}:${it.index}`]);
+                      return (
+                        <button
+                          key={it.index}
+                          type="button"
+                          onClick={() => toggleItemChecked(order.id, it.index)}
+                          className={`w-full text-left flex items-center justify-between gap-2 px-2 py-1 rounded-lg border transition-colors ${
+                            itemDone
+                              ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/55 line-through'
+                              : 'bg-navy/40 border-ivory/10 hover:border-ivory/25 text-ivory/85'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2 min-w-0">
+                            {itemDone ? (
+                              <CheckSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            ) : (
+                              <Square className="w-3.5 h-3.5 text-ivory/35 shrink-0" />
+                            )}
+                            <span className="truncate">
+                              {it.quantity} {it.sellByPieceVariableWeight ? 'pz' : it.unit} · {it.name}
+                              {it.actualWeight != null && (
+                                <span className="text-emerald-300 ml-1">(Real: {it.actualWeight} {it.unit})</span>
+                              )}
+                            </span>
+                          </span>
+                          <span className="tabular-nums font-semibold shrink-0">{fmtARS(it.subtotal)}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                   {order.auditHistory.length > 0 && (
                     <div className="pt-1.5 border-t border-ivory/10">
@@ -714,7 +816,8 @@ export default function RouteLogisticsModal({
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

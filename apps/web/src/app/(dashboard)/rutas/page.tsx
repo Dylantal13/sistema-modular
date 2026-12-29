@@ -1406,45 +1406,8 @@ export default function RutasPage() {
                     {/* Barra de controles de la ruta */}
                     <div className="px-3.5 sm:px-5 py-3.5 border-b border-ivory/10 bg-navy/45 space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                        {/* Selector de Lista de Precios editable + acceso rápido a precios */}
+                        {/* Distancia optimizada */}
                         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                          {priceLists.length > 0 ? (
-                            <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
-                              <div className="w-full sm:w-52">
-                                <CustomSelect
-                                  value={selectedRoute.priceListId ?? ''}
-                                  onChange={(val) => handleUpdateRoutePriceList(selectedRoute.id, val)}
-                                  options={[
-                                    { value: '', label: 'Lista: Precio base' },
-                                    ...priceLists.map((pl) => ({
-                                      value: pl.id,
-                                      label: `Lista: ${pl.name}`,
-                                    })),
-                                  ]}
-                                  buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-xl"
-                                />
-                              </div>
-                              {selectedRoute.priceListId && (
-                                <button
-                                  type="button"
-                                  onClick={() => { setPriceListSearch(''); setPriceListPreviewId(selectedRoute.priceListId!); }}
-                                  title="Consultar precios de esta lista"
-                                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gold/12 border border-gold/35 text-gold text-xs font-semibold hover:bg-gold/20"
-                                >
-                                  <Layers className="w-3.5 h-3.5" />
-                                  <span className="hidden sm:inline">Ver precios</span>
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setPriceListsModalOpen(true)}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/70 hover:text-gold"
-                            >
-                              <Layers className="w-3.5 h-3.5" /> + Crear lista de precios
-                            </button>
-                          )}
                           {lastOptimizedKm !== null && (
                             <span className="text-xs font-semibold text-emerald-300 tabular-nums">
                               ~{lastOptimizedKm} km
@@ -2064,49 +2027,14 @@ export default function RutasPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] font-semibold text-ivory/60">Lista de precios</label>
-                    <button
-                      type="button"
-                      onClick={() => setPriceListsModalOpen(true)}
-                      className="text-[10px] font-semibold text-gold hover:underline"
-                    >
-                      + Crear lista
-                    </button>
-                  </div>
-                  {priceLists.length === 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => setPriceListsModalOpen(true)}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/12 hover:bg-gold/20 border border-gold/40 text-gold text-xs font-bold transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Crear lista de precios
-                    </button>
-                  ) : (
-                    <CustomSelect
-                      value={newPriceListId}
-                      onChange={setNewPriceListId}
-                      allowClear
-                      placeholder="Precio estándar"
-                      options={priceLists.map((pl) => ({
-                        value: pl.id,
-                        label: `${pl.name} (${Number(pl.adjustmentPct) >= 0 ? `+${pl.adjustmentPct}%` : `${pl.adjustmentPct}%`})`,
-                      }))}
-                      buttonClassName="!py-2 !text-xs !rounded-xl"
-                    />
-                  )}
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-ivory/60 mb-1">Dirección de salida</label>
-                  <input
-                    value={newOrigin}
-                    onChange={(e) => setNewOrigin(e.target.value)}
-                    placeholder="Dirección del local / depósito"
-                    className="w-full px-3 py-2 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
-                  />
-                </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-ivory/60 mb-1">Dirección de salida</label>
+                <input
+                  value={newOrigin}
+                  onChange={(e) => setNewOrigin(e.target.value)}
+                  placeholder="Dirección del local / depósito"
+                  className="w-full px-3 py-2 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
+                />
               </div>
 
               <div>

@@ -24,7 +24,6 @@ const ProductTour = dynamic(() => import('@/components/onboarding/ProductTour'),
 const SimplifiedShell = dynamic(() => import('@/components/simplified/SimplifiedShell'), { ssr: false });
 const AccountSuspendedScreen = dynamic(() => import('@/components/billing/AccountSuspendedScreen'), { ssr: false });
 const BusinessSetupWizard = dynamic(() => import('@/components/onboarding/BusinessSetupWizard'), { ssr: false });
-const VirtualKeyboard = dynamic(() => import('@/components/ui/VirtualKeyboard'), { ssr: false });
 
 const DEFAULT_EMPLOYEE_MODULES = ['hasPOS', 'mod:inventory', 'hasMenu'];
 
@@ -334,7 +333,6 @@ export default function DashboardShell({ children }: DashboardShellProps) {
           </SimplifiedShell>
         </div>
         {showInitialWizard && <BusinessSetupWizard onClose={() => setWizardDismissed(true)} />}
-        <VirtualKeyboard />
       </div>
     );
   }
@@ -366,7 +364,6 @@ export default function DashboardShell({ children }: DashboardShellProps) {
       </div>
       <ProductTour />
       {showInitialWizard && <BusinessSetupWizard onClose={() => setWizardDismissed(true)} />}
-      <VirtualKeyboard />
     </div>
   );
 }

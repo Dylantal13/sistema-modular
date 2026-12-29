@@ -14,16 +14,17 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
-  theme: 'dark',
+  theme: 'light',
   toggleTheme: () => {},
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [theme, setTheme] = useState<Theme>('dark');
+  const [theme, setTheme] = useState<Theme>('light');
 
   useEffect(() => {
-    const saved = (localStorage.getItem('theme') as Theme) ?? 'dark';
+    const raw = localStorage.getItem('theme');
+    const saved: Theme = raw === 'dark' || raw === 'light' ? raw : 'light';
     setTheme(saved);
     const allowLight = isTenantLightModeAllowed(pathname);
     document.documentElement.classList.toggle('light', allowLight && saved === 'light');

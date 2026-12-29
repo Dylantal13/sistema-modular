@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   ChefHat, RefreshCw, CheckCircle2, Bell, DollarSign, XCircle, Loader2,
   Maximize2, Minimize2, Clock, UtensilsCrossed, ShoppingCart, Printer, FileDown, AlertTriangle, X, Package,
-  Search, Truck, Store, ExternalLink, MapPin, MessageCircle, Building2,
+  Search, Truck, Store, ExternalLink, MapPin, MessageCircle, Building2, Scale,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -16,6 +17,8 @@ import { MODULE_ICONS } from '@/lib/module-icons';
 import { ACTION_BTN } from '@/lib/color-system';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
+
+const RouteLogisticsModal = dynamic(() => import('@/components/routes/RouteLogisticsModal'), { ssr: false });
 import {
   resolveTicketSettings,
   openBrowserPrintTicket,
@@ -220,6 +223,7 @@ export default function MonitorPedidosPage() {
   const [dateTo, setDateTo] = useState('');
   const [routeFilter, setRouteFilter] = useState('');
   const [availableRoutes, setAvailableRoutes] = useState<Array<{ id: string; name: string }>>([]);
+  const [logisticsRoute, setLogisticsRoute] = useState<{ id: string; name: string } | null>(null);
 
   useEffect(() => {
     if (!subscription?.hasRoutes) return;
@@ -776,6 +780,33 @@ export default function MonitorPedidosPage() {
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              {availableRoutes.length > 0 && (
+                availableRoutes.length === 1 || routeFilter ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = availableRoutes.find((r) => r.id === routeFilter) ?? availableRoutes[0];
+                      if (target) setLogisticsRoute(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors"
+                  >
+                    <Scale className="w-3.5 h-3.5" /> Hoja de Carga (Depósito)
+                  </button>
+                ) : (
+                  <div className="w-48">
+                    <CustomSelect
+                      value=""
+                      placeholder="Hoja de Carga..."
+                      onChange={(rid) => {
+                        const target = availableRoutes.find((r) => r.id === rid);
+                        if (target) setLogisticsRoute(target);
+                      }}
+                      options={availableRoutes.map((r) => ({ value: r.id, label: `Carga: ${r.name}` }))}
+                      buttonClassName="!py-2 !px-3 !text-xs !font-bold !rounded-xl !border-amber-500/40 !bg-amber-500/15 !text-amber-300"
+                    />
+                  </div>
+                )
+              )}
               {tenant?.slug && (
                 <a
                   href={`/tienda/${tenant.slug}`}
@@ -1692,6 +1723,17 @@ export default function MonitorPedidosPage() {
             </div>
           </div>
         </div>
+      )}
+      {logisticsRoute && (
+        <RouteLogisticsModal
+          routeId={logisticsRoute.id}
+          routeName={logisticsRoute.name}
+          storeName={tenant?.name ?? 'Comercio'}
+          isAdmin={user?.role === 'ADMIN'}
+          initialTab="weigh"
+          onClose={() => setLogisticsRoute(null)}
+          onUpdated={() => loadOrders(true)}
+        />
       )}
     </div>
   );

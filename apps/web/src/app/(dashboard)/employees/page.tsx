@@ -10,6 +10,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { MarqueeText } from '@/components/ui/MarqueeText';
 import HrPayrollPanel from '@/components/hr/HrPayrollPanel';
 
 interface CustomTaxRule {
@@ -404,9 +405,9 @@ export default function EmployeesPage() {
         </button>
       </div>
 
-      {/* ── Pestañas minimalistas con línea inferior ── */}
+      {/* ── Pestañas minimalistas con línea inferior (3 columnas parejas en mobile) ── */}
       {hasHR && (
-        <div className="flex items-center gap-6 overflow-x-auto border-b border-ivory/10">
+        <div className="grid grid-cols-3 sm:flex sm:items-center sm:gap-6 border-b border-ivory/10">
           {([
             { id: 'team',       label: 'Equipo y Sueldos',       icon: Users },
             { id: 'attendance', label: 'Asistencia y Fichajes',  icon: Clock },
@@ -418,12 +419,12 @@ export default function EmployeesPage() {
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`relative inline-flex items-center gap-1.5 pb-2.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                className={`relative inline-flex items-center justify-center sm:justify-start gap-1.5 px-1.5 sm:px-0 pb-2.5 text-xs font-bold transition-colors min-w-0 ${
                   active ? 'text-ivory' : 'text-ivory/45 hover:text-ivory/80'
                 }`}
               >
-                <t.icon className={`w-3.5 h-3.5 ${active ? 'text-gold' : 'text-ivory/40'}`} />
-                {t.label}
+                <t.icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-gold' : 'text-ivory/40'}`} />
+                <MarqueeText text={t.label} />
                 {active && <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-gold" />}
               </button>
             );

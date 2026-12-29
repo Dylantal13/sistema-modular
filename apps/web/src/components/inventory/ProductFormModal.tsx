@@ -8,6 +8,7 @@ import {
 import { isProtectedSystemTag } from '@/lib/product-tags';
 import { TagIcon } from '@/components/ui/ProductTagBadge';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import QuickSupplierModal from '@/components/suppliers/QuickSupplierModal';
 import { ACTION_BTN } from '@/lib/color-system';
 import {
   computeDisplayPrice,
@@ -152,6 +153,10 @@ export default function ProductFormModal({
     }
   }, [autoFocusName]);
 
+  const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
+  const [localSuppliers, setLocalSuppliers] = useState<Array<{ id: string; name: string }>>([]);
+  const allSuppliers = [...suppliers, ...localSuppliers.filter((ls) => !suppliers.some((s) => s.id === ls.id))];
+
   const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
   const unit = scaleEnabled ? (form.unit || 'u') : 'u';
   const isFractionalUnit = scaleEnabled && unit !== 'u';
@@ -246,7 +251,7 @@ export default function ProductFormModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
       <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="relative w-full max-w-3xl max-h-[94vh] flex flex-col bg-navy border border-ivory/15 rounded-2xl shadow-2xl shadow-black/60 overflow-hidden">
+      <div className="relative w-full max-w-3xl h-[90dvh] sm:h-[680px] max-h-[92dvh] flex flex-col bg-navy border border-ivory/15 rounded-2xl shadow-2xl shadow-black/60 overflow-hidden">
         {/* Header limpio */}
         <div className="px-5 pt-3.5 pb-2.5 border-b border-ivory/10 space-y-2.5">
           <div className="flex items-start justify-between gap-3">
@@ -910,25 +915,30 @@ export default function ProductFormModal({
                     <div className={!isRI && itemMode !== 'INTERNAL' ? 'sm:col-span-2' : ''}>
                       <div className="flex items-center justify-between mb-1">
                         <label className="text-[11px] font-medium text-ivory/55">Proveedor habitual</label>
-                        <a href="/proveedores" className="text-[10px] font-semibold text-gold hover:underline">
-                          + Proveedores
-                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setQuickSupplierOpen(true)}
+                          className="text-[10px] font-semibold text-gold hover:underline"
+                        >
+                          + Nuevo proveedor
+                        </button>
                       </div>
-                      {suppliers.length === 0 ? (
-                        <a
-                          href="/proveedores"
+                      {allSuppliers.length === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => setQuickSupplierOpen(true)}
                           className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/12 hover:bg-gold/20 border border-gold/40 text-gold text-xs font-bold transition-colors"
                         >
                           <Plus className="w-3.5 h-3.5" /> Cargar primer proveedor
-                        </a>
+                        </button>
                       ) : (
                         <CustomSelect
                           value={form.defaultSupplierId}
                           onChange={(v) => setForm((f) => ({ ...f, defaultSupplierId: v }))}
-                          searchable={suppliers.length > 5}
+                          searchable={allSuppliers.length > 5}
                           options={[
                             { value: '', label: 'Sin proveedor asignado' },
-                            ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+                            ...allSuppliers.map((s) => ({ value: s.id, label: s.name })),
                           ]}
                           buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
                         />
@@ -951,110 +961,6 @@ export default function ProductFormModal({
                   </div>
                 )}
               </div>
-
-              {/* Listas de precios */}
-              {itemMode !== 'INTERNAL' && (
-                <div className="rounded-xl border border-ivory/10 p-3.5 space-y-2.5 bg-white/[0.02]">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold text-ivory">Listas de precios</p>
-                      <p className="text-[11px] text-ivory/45">
-                        Si dejás vacío, se calcula automáticamente con el % de la lista.
-                      </p>
-                    </div>
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={onOpenPriceLists}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-gold hover:underline shrink-0"
-                      >
-                        <Layers className="w-3 h-3" /> Administrar listas
-                      </button>
-                    )}
-                  </div>
-
-                  {priceLists.length === 0 ? (
-                    <p className="text-[11px] text-ivory/40 py-2">
-                      Todavía no tenés listas creadas (ej: Efectivo -10%, Mayorista). Podés crearlas desde “Administrar listas”.
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-ivory/10">
-                      {priceLists.map((pl) => {
-                        const pct = Number(pl.adjustmentPct || 0);
-                        const isCostBase = (pl as { baseSource?: string }).baseSource === 'COST';
-                        const effectiveBase = isCostBase && hasCost
-                          ? costNum
-                          : (Number.isFinite(priceNum) && priceNum > 0 ? priceNum : (hasCost ? costNum : 0));
-                        const customMarginStr = form.priceOverrideMargins?.[pl.id] ?? '';
-                        const customMarginNum = customMarginStr.trim() !== '' && Number.isFinite(Number(customMarginStr))
-                          ? Number(customMarginStr)
-                          : null;
-                        const activePct = customMarginNum !== null ? customMarginNum : pct;
-                        const autoPrice = effectiveBase > 0
-                          ? Math.round(effectiveBase * (1 + activePct / 100) * 100) / 100
-                          : null;
-                        return (
-                          <div key={pl.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <span className="text-xs font-medium text-ivory">{pl.name}</span>
-                              <span className="ml-2 text-[11px] text-ivory/45 tabular-nums">
-                                ({customMarginNum !== null
-                                  ? `${customMarginNum >= 0 ? `+${customMarginNum}%` : `${customMarginNum}%`} puntual`
-                                  : pct > 0 ? `+${pct}%` : pct < 0 ? `${pct}%` : 'base'} {isCostBase ? 's/ costo' : 's/ precio'}
-                                {autoPrice !== null ? ` · ${fmt(autoPrice)}` : ''})
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <div className="relative w-24">
-                                <input
-                                  type="number"
-                                  min={-99}
-                                  max={1000}
-                                  step="any"
-                                  value={customMarginStr}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    setForm((f) => ({
-                                      ...f,
-                                      priceOverrideMargins: { ...(f.priceOverrideMargins ?? {}), [pl.id]: val },
-                                      ...(val.trim() !== '' ? { priceOverrides: { ...f.priceOverrides, [pl.id]: '' } } : {}),
-                                    }));
-                                  }}
-                                  placeholder={`${pct}%`}
-                                  title="Porcentaje/margen puntual para este producto en esta lista"
-                                  className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg pl-2 pr-6 py-1 text-xs tabular-nums text-ivory placeholder-ivory/30 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                />
-                                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-ivory/35">%</span>
-                              </div>
-                              <span className="text-[10px] text-ivory/30">o</span>
-                              <div className="relative w-28">
-                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-ivory/35">$</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  step="any"
-                                  value={form.priceOverrides[pl.id] ?? ''}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    setForm((f) => ({
-                                      ...f,
-                                      priceOverrides: { ...f.priceOverrides, [pl.id]: val },
-                                      ...(val.trim() !== '' ? { priceOverrideMargins: { ...(f.priceOverrideMargins ?? {}), [pl.id]: '' } } : {}),
-                                    }));
-                                  }}
-                                  placeholder={autoPrice !== null ? String(autoPrice) : 'Auto'}
-                                  title="Precio fijo puntual en pesos para este producto en esta lista"
-                                  className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg pl-6 pr-2 py-1 text-xs tabular-nums text-ivory placeholder-ivory/30 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
 
               {/* Opciones de balanza / PLU / exhibición (solo si está habilitada en Configuración y la unidad no es 'u') */}
               {scaleEnabled && isFractionalUnit && itemMode === 'PRODUCT' && (
@@ -1173,21 +1079,49 @@ export default function ProductFormModal({
                 </div>
               )}
 
-              {/* Ubicación física dentro del local/depósito (opt-in si hay ubicaciones cargadas en Configuración) */}
-              {Array.isArray(tenant?.storageLocations) && tenant.storageLocations.length > 0 && itemMode !== 'SERVICE' && (
-                <div className="rounded-xl border border-ivory/10 p-3.5 bg-white/[0.02] space-y-1.5">
+              {/* Ubicación física dentro del local/depósito (siempre visible para productos físicos) */}
+              {itemMode !== 'SERVICE' && (
+                <div className="rounded-xl border border-ivory/10 p-3.5 bg-white/[0.02] space-y-2">
                   <label className="block text-xs font-semibold text-ivory">Ubicación en local / depósito</label>
-                  <CustomSelect
-                    value={form.storageLocation || ''}
-                    onChange={(v) => setForm((f) => ({ ...f, storageLocation: v }))}
-                    options={[
-                      { value: '', label: 'Sin ubicación asignada' },
-                      ...tenant.storageLocations.map((loc: string) => ({ value: loc, label: loc })),
-                    ]}
-                    buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
-                  />
+                  {Array.isArray(tenant?.storageLocations) && tenant.storageLocations.length > 0 ? (
+                    <CustomSelect
+                      value={form.storageLocation || ''}
+                      onChange={(v) => setForm((f) => ({ ...f, storageLocation: v }))}
+                      options={[
+                        { value: '', label: 'Sin ubicación asignada' },
+                        ...tenant.storageLocations.map((loc: string) => ({ value: loc, label: loc })),
+                      ]}
+                      buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                    />
+                  ) : (
+                    <div className="space-y-1.5">
+                      <input
+                        type="text"
+                        value={form.storageLocation || ''}
+                        onChange={(e) => setForm((f) => ({ ...f, storageLocation: e.target.value }))}
+                        placeholder="Ej: Cámara, Secos, Depósito, Camión..."
+                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs text-ivory placeholder-ivory/30 outline-none"
+                      />
+                      <div className="flex flex-wrap gap-1.5">
+                        {['Cámara', 'Secos', 'Depósito', 'Camión'].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setForm((f) => ({ ...f, storageLocation: preset }))}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold border transition-colors ${
+                              form.storageLocation === preset
+                                ? 'bg-gold text-navy border-gold'
+                                : 'bg-white/5 border-ivory/15 text-ivory/60 hover:text-ivory'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <p className="text-[10px] text-ivory/45">
-                    Se usa para agrupar y ordenar la Hoja de Carga en el depósito.
+                    Sirve para filtrar tu inventario y agrupar la Hoja de Carga en el depósito.
                   </p>
                 </div>
               )}
@@ -1254,6 +1188,15 @@ export default function ProductFormModal({
           </div>
         </div>
       </div>
+      {quickSupplierOpen && (
+        <QuickSupplierModal
+          onClose={() => setQuickSupplierOpen(false)}
+          onCreated={(sup) => {
+            setLocalSuppliers((prev) => [...prev, { id: sup.id, name: sup.name }]);
+            setForm((f) => ({ ...f, defaultSupplierId: sup.id }));
+          }}
+        />
+      )}
     </div>
   );
 }

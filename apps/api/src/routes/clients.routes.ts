@@ -18,6 +18,7 @@ const clientSchema = z.object({
   address: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
   tags: z.string().optional().nullable(),
+  defaultPriceListId: z.string().optional().nullable(),
 });
 
 // POST /api/clients/import — Importación masiva desde Excel/CSV con detección de duplicados
@@ -425,6 +426,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
           address: data.address || null,
           notes: data.notes || null,
           tags: data.tags || null,
+          defaultPriceListId: data.defaultPriceListId || null,
           source: 'MANUAL',
         } as any,
       });

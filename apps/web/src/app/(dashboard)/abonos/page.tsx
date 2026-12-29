@@ -623,9 +623,98 @@ export default function AbonosPage() {
         </div>
       </div>
 
-      {/* Table */}
-      <div className="bg-navy-light border border-gold/10 rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
+      {/* Lista responsive: Tarjetas en mobile + Tabla en escritorio */}
+      <div className="md:bg-navy-light md:border md:border-gold/10 md:rounded-2xl overflow-hidden">
+        {/* Vista mobile en tarjetas */}
+        <div className="md:hidden space-y-2.5">
+          {loading ? (
+            <div className="bg-navy-light border border-gold/10 rounded-2xl py-10 flex items-center justify-center">
+              <div className="w-6 h-6 border-2 border-gold border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : subs.length === 0 ? (
+            <div className="bg-navy-light border border-gold/10 rounded-2xl px-4 py-10 text-center text-ivory/45 text-xs">
+              No hay abonos registrados con este filtro. Creá el primero con &quot;Nuevo Abono&quot;.
+            </div>
+          ) : (
+            subs.map((s) => {
+              const badge = DUE_BADGE[s.dueStatus] ?? DUE_BADGE.UP_TO_DATE;
+              return (
+                <div key={`mob-${s.id}`} className="bg-navy-light border border-ivory/15 rounded-2xl p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-ivory truncate">{s.client.name}</p>
+                      <p className="text-xs text-ivory/50 truncate">
+                        {s.name} · {FREQ_LABEL[s.frequency]} (día {s.billingDay})
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-base font-extrabold text-gold tabular-nums">{fmt(s.amount)}</p>
+                      <span className={`inline-flex px-2 py-0.5 text-[10px] rounded-lg border font-semibold mt-0.5 ${badge.cls}`}>
+                        {badge.label}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-ivory/60 pt-1.5 border-t border-ivory/10">
+                    <span>
+                      Vto: <strong className="text-ivory/85">{new Date(s.nextDueDate).toLocaleDateString('es-AR')}</strong>
+                    </span>
+                    <span className="tabular-nums">
+                      {s.weeklyLimit
+                        ? `${s.weekCheckIns ?? 0}/${s.weeklyLimit} sem`
+                        : s.monthlyLimit
+                          ? `${s.monthCheckIns ?? 0}/${s.monthlyLimit} mes`
+                          : `Pase Libre (${s.monthCheckIns ?? 0} mes)`}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5 flex-wrap pt-1">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => openCheckInModal(s)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-semibold"
+                      >
+                        <UserCheck className="w-3.5 h-3.5" /> Check-in
+                      </button>
+                      <button
+                        onClick={() => { setPayingSub(s); setPayAmount(String(s.amount)); }}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold"
+                      >
+                        Cobrar
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {s.client.phone && (
+                        <a
+                          href={buildWhatsappUrl(s)}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Enviar recordatorio por WhatsApp"
+                          className="p-1.5 rounded-lg bg-green-500/10 hover:bg-green-500/20 text-green-400 border border-green-500/20"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                      <button onClick={() => setHistorySub(s)} title="Historial de pagos" className="p-1.5 rounded-lg bg-white/5 text-ivory/60 hover:text-ivory">
+                        <History className="w-3.5 h-3.5" />
+                      </button>
+                      <button onClick={() => openEdit(s)} title="Editar abono" className="p-1.5 rounded-lg bg-white/5 text-ivory/60 hover:text-gold">
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button onClick={() => togglePause(s)} title={s.status === 'ACTIVE' ? 'Pausar' : 'Reactivar'} className="p-1.5 rounded-lg bg-white/5 text-ivory/60 hover:text-ivory">
+                        {s.status === 'ACTIVE' ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                      </button>
+                      <button onClick={() => handleDelete(s)} title="Eliminar" className="p-1.5 rounded-lg bg-white/5 text-ivory/40 hover:text-red-400">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Vista escritorio en tabla */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gold/10 text-xs text-ivory/45">

@@ -322,6 +322,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.location.pathname === '/login' &&
+      window.location.search.includes('logged_out=1')
+    ) {
+      clearClientAuthState();
+      try {
+        window.history.replaceState(null, '', '/login');
+      } catch { /* ignore */ }
+      setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isLoading: false, isAuthenticated: false });
+      return;
+    }
+
     if (hasSessionIndicator()) {
       // Hidratación optimista: si existe snapshot válido, pintar la app al instante
       // y revalidar /auth/me en segundo plano vía cookie HttpOnly

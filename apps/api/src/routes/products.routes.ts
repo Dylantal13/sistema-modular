@@ -259,7 +259,8 @@ router.get('/', async (req: Request, res: Response) => {
       andFilters.push({ defaultSupplierId: supplierId });
     }
 
-    const networkCtx = onlyOwn
+    const franchiseDisabled = (tenant?.disabledModules ?? []).includes('mod:franquicias');
+    const networkCtx = onlyOwn || franchiseDisabled
       ? { tenantIds: [tenantId], allPeerTenantIds: [tenantId], franchiseId: null }
       : await getApprovedNetworkTenantIds(tenantId);
     const networkTenantIds = networkCtx.tenantIds;

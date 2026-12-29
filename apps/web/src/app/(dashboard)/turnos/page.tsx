@@ -314,19 +314,19 @@ export default function AppointmentsPage() {
   const todayIso = toDateISO(new Date());
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-ivory flex items-center gap-2">
-            <CalendarCheck className="w-5 h-5 text-gold" /> Turnos y Agenda
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
+      {/* Header compacto con grilla pareja de botones en mobile */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-xl font-bold text-ivory flex items-center gap-2">
+            <CalendarCheck className="w-5 h-5 text-gold shrink-0" /> Turnos y Agenda
           </h1>
-          <p className="text-xs text-ivory/50 mt-0.5">
-            Hacé clic en cualquier franja horaria disponible para agendar un turno al instante.
+          <p className="text-[11px] sm:text-xs text-ivory/50 mt-0.5">
+            Tocá un día del calendario para ver o agendar turnos al instante.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 sm:gap-2">
           {tenant?.slug && (
             <>
               <button
@@ -339,15 +339,15 @@ export default function AppointmentsPage() {
                     setTimeout(() => setCopiedBookingLink(false), 2000);
                   }).catch(() => {});
                 }}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 font-semibold text-xs rounded-xl transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 font-semibold text-xs rounded-xl transition-colors whitespace-nowrap"
               >
-                {copiedBookingLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                Copiar link reservas
+                {copiedBookingLink ? <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
+                Copiar link
               </button>
               <button
                 type="button"
                 onClick={() => setConfigModalOpen(true)}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 font-semibold text-xs rounded-xl transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 font-semibold text-xs rounded-xl transition-colors whitespace-nowrap"
               >
                 Configurar agenda
               </button>
@@ -355,29 +355,29 @@ export default function AppointmentsPage() {
                 href={`/reservas/${tenant.slug}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-gold/15 hover:bg-gold/25 border border-gold/35 text-gold font-bold text-xs rounded-xl transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 bg-gold/15 hover:bg-gold/25 border border-gold/35 text-gold font-bold text-xs rounded-xl transition-colors whitespace-nowrap"
               >
-                Web de reservas <ExternalLink className="w-3.5 h-3.5" />
+                Web reservas <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               </a>
             </>
           )}
           <button
             onClick={() => openNewAt(selectedDate, '09:00')}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-gold hover:bg-gold-light text-navy font-bold text-sm rounded-xl transition-colors shadow-lg shadow-gold/20"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-gold hover:bg-gold-light text-navy font-extrabold text-xs rounded-xl transition-colors shadow-sm whitespace-nowrap"
           >
-            <Plus className="w-4 h-4" /> Nuevo turno
+            <Plus className="w-3.5 h-3.5 shrink-0" /> Nuevo turno
           </button>
         </div>
       </div>
 
       {/* Calendario mensual minimalista (izq.) + Panel de turnos del día (der.) en 1 viewport */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
         {/* Columna izquierda: Calendario mensual minimalista */}
-        <div className="lg:col-span-8 bg-navy-light border border-ivory/10 rounded-2xl p-3.5 flex flex-col gap-2.5">
+        <div className="lg:col-span-8 bg-navy-light border border-ivory/10 rounded-2xl p-2.5 sm:p-3.5 flex flex-col gap-2">
           {/* Header del mes */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-base sm:text-lg font-extrabold text-ivory capitalize">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm sm:text-base font-extrabold text-ivory capitalize">
                 {viewMonth.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}
               </h2>
               <button
@@ -387,12 +387,12 @@ export default function AppointmentsPage() {
                   setViewMonth(new Date(now.getFullYear(), now.getMonth(), 1));
                   setSelectedDate(todayIso);
                 }}
-                className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-gold/15 border border-ivory/15 text-[11px] font-semibold text-ivory/75 hover:text-gold transition-colors"
+                className="px-2 py-0.5 rounded-full bg-white/5 hover:bg-gold/15 border border-ivory/15 text-[11px] font-semibold text-ivory/75 hover:text-gold transition-colors"
               >
                 Hoy
               </button>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => shiftMonth(-1)}
@@ -413,7 +413,7 @@ export default function AppointmentsPage() {
           </div>
 
           {/* Cabecera LUN..DOM */}
-          <div className="grid grid-cols-7 gap-1.5">
+          <div className="grid grid-cols-7 gap-1">
             {['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'].map((d) => (
               <div key={d} className="text-center text-[10px] font-bold tracking-wider text-ivory/40">
                 {d}
@@ -423,11 +423,11 @@ export default function AppointmentsPage() {
 
           {/* Celdas del mes */}
           {loading ? (
-            <div className="flex items-center justify-center py-20">
-              <Loader2 className="w-7 h-7 text-gold animate-spin" />
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="w-6 h-6 text-gold animate-spin" />
             </div>
           ) : (
-            <div className="grid grid-cols-7 gap-1.5 flex-1">
+            <div className="grid grid-cols-7 gap-1 flex-1">
               {monthGridDays.map((cell) => {
                 const dayApps = (appointmentsByDay.get(cell.iso) ?? []).filter((a) => a.status !== 'cancelled');
                 const isToday = cell.iso === todayIso;
@@ -438,7 +438,7 @@ export default function AppointmentsPage() {
                     type="button"
                     onClick={() => setSelectedDate(cell.iso)}
                     className={clsx(
-                      'min-h-[54px] sm:min-h-[60px] rounded-xl p-1.5 border text-left flex flex-col justify-between transition-all',
+                      'min-h-[38px] sm:min-h-[50px] rounded-lg sm:rounded-xl p-1 sm:p-1.5 border text-left flex flex-col justify-between transition-all',
                       isSelected
                         ? 'bg-gold/12 border-gold/70 shadow-sm'
                         : isToday
@@ -448,10 +448,10 @@ export default function AppointmentsPage() {
                             : 'bg-navy/25 border-ivory/5 opacity-40 hover:opacity-65',
                     )}
                   >
-                    <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center justify-between gap-0.5">
                       <span
                         className={clsx(
-                          'w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold tabular-nums',
+                          'w-5 h-5 sm:w-6 sm:h-6 rounded-full inline-flex items-center justify-center text-[11px] sm:text-xs font-bold tabular-nums',
                           isToday
                             ? 'bg-sky-500 text-white'
                             : isSelected
@@ -471,11 +471,11 @@ export default function AppointmentsPage() {
                     </div>
 
                     {dayApps.length > 0 && (
-                      <div className="flex items-center gap-1 flex-wrap mt-1">
+                      <div className="flex items-center gap-0.5 flex-wrap mt-0.5">
                         {dayApps.slice(0, 4).map((a) => (
                           <span
                             key={a.id}
-                            className="w-2 h-2 rounded-full"
+                            className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full"
                             style={{ backgroundColor: a.service?.color || '#f5ba46' }}
                             title={`${new Date(a.date).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} · ${a.service?.name ?? 'Turno general'}`}
                           />
@@ -493,18 +493,18 @@ export default function AppointmentsPage() {
         </div>
 
         {/* Columna derecha: Detalle de turnos del día seleccionado */}
-        <div className="lg:col-span-4 bg-navy-light border border-ivory/10 rounded-2xl p-3.5 flex flex-col justify-between gap-2.5 max-h-[465px]">
-          <div className="flex items-start justify-between gap-2 pb-3 border-b border-ivory/10">
+        <div className="lg:col-span-4 bg-navy-light border border-ivory/10 rounded-2xl p-3 flex flex-col justify-between gap-2 lg:max-h-[420px]">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-ivory/10">
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Agenda del día</p>
-              <h3 className="text-sm font-extrabold text-ivory capitalize truncate mt-0.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-gold">Agenda del día</p>
+              <h3 className="text-xs sm:text-sm font-extrabold text-ivory capitalize truncate">
                 {new Date(`${selectedDate}T12:00:00`).toLocaleDateString('es-AR', {
                   weekday: 'long',
                   day: 'numeric',
                   month: 'long',
                 })}
               </h3>
-              <p className="text-[11px] text-ivory/45 mt-0.5">
+              <p className="text-[10px] text-ivory/45">
                 {selectedDayAppointments.filter((a) => a.status !== 'cancelled').length} turno(s) agendado(s)
               </p>
             </div>
@@ -517,15 +517,15 @@ export default function AppointmentsPage() {
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-2.5 pr-0.5">
+          <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
             {selectedDayAppointments.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center py-10 px-4 space-y-2.5">
-                <div className="w-11 h-11 rounded-2xl bg-white/5 border border-ivory/10 flex items-center justify-center text-ivory/35">
-                  <CalendarIcon className="w-5 h-5" />
+              <div className="flex flex-col items-center justify-center text-center py-4 sm:py-6 px-3 space-y-1.5">
+                <div className="w-9 h-9 rounded-xl bg-white/5 border border-ivory/10 flex items-center justify-center text-ivory/35">
+                  <CalendarIcon className="w-4 h-4" />
                 </div>
                 <p className="text-xs font-semibold text-ivory/70">Sin turnos para este día</p>
                 <p className="text-[11px] text-ivory/45">
-                  Tocá en <strong>Agendar</strong> para cargar un turno o compartí tu link de reservas.
+                  Tocá <strong>Agendar</strong> o compartí tu link de reservas.
                 </p>
               </div>
             ) : (

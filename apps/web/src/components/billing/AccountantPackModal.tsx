@@ -570,7 +570,7 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
 
   return (
     <div className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-      <div className="w-full max-w-4xl max-h-[92vh] bg-navy-light border border-gold/25 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-4xl h-[90dvh] sm:h-[680px] max-h-[92dvh] bg-navy-light border border-gold/25 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
         <div className="px-5 py-3.5 border-b border-gold/15 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-ivory">Contabilidad y Facturación Independiente (ARCA)</h2>
@@ -988,48 +988,78 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                 </div>
 
                 <div className="space-y-2">
-                  {items.map((it, idx) => (
-                    <div key={it.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-navy/50 border border-ivory/10 rounded-xl p-2.5">
-                      <input
-                        required
-                        value={it.description}
-                        onChange={(e) => setItems((prev) => prev.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))}
-                        placeholder="Descripción del producto o servicio..."
-                        className="sm:col-span-5 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                      />
-                      <input
-                        type="number"
-                        min="0.001"
-                        step="any"
-                        value={it.quantity}
-                        onChange={(e) => setItems((prev) => prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)))}
-                        placeholder="Cant."
-                        className="sm:col-span-2 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                      />
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        required
-                        value={it.unitPrice}
-                        onChange={(e) => setItems((prev) => prev.map((r, i) => (i === idx ? { ...r, unitPrice: e.target.value } : r)))}
-                        placeholder="Precio unit. $"
-                        className="sm:col-span-2 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                      />
-                      <div className="sm:col-span-2">
-                        <CustomSelect
-                          value={it.ivaRate}
-                          onChange={(v) => setItems((prev) => prev.map((r, i) => (i === idx ? { ...r, ivaRate: v as ManualItemDraft['ivaRate'] } : r)))}
-                          options={[
-                            { value: 'IVA_21', label: 'IVA 21%' },
-                            { value: 'IVA_105', label: 'IVA 10,5%' },
-                            { value: 'IVA_27', label: 'IVA 27%' },
-                            { value: 'IVA_0', label: 'Exento 0%' },
-                          ]}
-                          buttonClassName="!py-1.5 !px-2 !text-[11px] !rounded-lg !border-ivory/15"
+                  {items.map((it, idx) => {
+                    const lineSub = (parseFloat(it.quantity.replace(',', '.')) || 0) * (parseFloat(it.unitPrice.replace(',', '.')) || 0);
+                    return (
+                    <div key={it.id} className="bg-navy/50 border border-ivory/10 rounded-xl p-2.5 space-y-2 sm:space-y-0 sm:grid sm:grid-cols-12 sm:gap-2 sm:items-center">
+                      <div className="sm:col-span-5">
+                        <div className="flex items-center justify-between sm:hidden mb-1">
+                          <span className="text-[10px] font-semibold text-ivory/50 uppercase">Ítem #{idx + 1} · Descripción</span>
+                          <div className="flex items-center gap-2">
+                            {lineSub > 0 && <span className="text-[11px] font-bold text-gold tabular-nums">{fmtARS(lineSub)}</span>}
+                            {items.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                                className="p-1 text-ivory/40 hover:text-red-400"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <input
+                          required
+                          value={it.description}
+                          onChange={(e) => setItems((prev) => prev.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))}
+                          placeholder="Descripción del producto o servicio..."
+                          className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
                         />
                       </div>
-                      <div className="sm:col-span-1 flex justify-end">
+                      <div className="grid grid-cols-12 gap-1.5 sm:contents">
+                        <div className="col-span-3 sm:col-span-2">
+                          <label className="block sm:hidden text-[10px] text-ivory/45 mb-0.5">Cant.</label>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min="0.001"
+                            step="any"
+                            value={it.quantity}
+                            onChange={(e) => setItems((prev) => prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)))}
+                            placeholder="Cant."
+                            className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2 py-1.5 text-xs text-ivory outline-none tabular-nums"
+                          />
+                        </div>
+                        <div className="col-span-5 sm:col-span-2">
+                          <label className="block sm:hidden text-[10px] text-ivory/45 mb-0.5">Precio unit. ($)</label>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="any"
+                            required
+                            value={it.unitPrice}
+                            onChange={(e) => setItems((prev) => prev.map((r, i) => (i === idx ? { ...r, unitPrice: e.target.value } : r)))}
+                            placeholder="Precio $"
+                            className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2 py-1.5 text-xs text-ivory outline-none tabular-nums"
+                          />
+                        </div>
+                        <div className="col-span-4 sm:col-span-2">
+                          <label className="block sm:hidden text-[10px] text-ivory/45 mb-0.5">Alícuota</label>
+                          <CustomSelect
+                            value={it.ivaRate}
+                            onChange={(v) => setItems((prev) => prev.map((r, i) => (i === idx ? { ...r, ivaRate: v as ManualItemDraft['ivaRate'] } : r)))}
+                            options={[
+                              { value: 'IVA_21', label: 'IVA 21%' },
+                              { value: 'IVA_105', label: 'IVA 10,5%' },
+                              { value: 'IVA_27', label: 'IVA 27%' },
+                              { value: 'IVA_0', label: 'Exento 0%' },
+                            ]}
+                            buttonClassName="!py-1.5 !px-2 !text-[11px] !rounded-lg !border-ivory/15"
+                          />
+                        </div>
+                      </div>
+                      <div className="hidden sm:flex sm:col-span-1 justify-end">
                         {items.length > 1 && (
                           <button
                             type="button"
@@ -1041,7 +1071,8 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                         )}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 

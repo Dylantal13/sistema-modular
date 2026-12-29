@@ -232,12 +232,36 @@ export default function PlatformTenantsPage() {
       setSeedingDemos(false);
     }
   };
+  const DYNAMIC_MODULE_FLAGS: Array<{ key: string; label: string }> = [
+    { key: 'hasPOS', label: 'Punto de Venta (POS)' },
+    { key: 'hasCashRegister', label: 'Caja y Turnos' },
+    { key: 'hasBilling', label: 'Facturación ARCA' },
+    { key: 'hasStats', label: 'Estadísticas' },
+    { key: 'hasCRM', label: 'Clientes (CRM)' },
+    { key: 'hasCreditAccount', label: 'Cuenta Corriente' },
+    { key: 'hasRoutes', label: 'Rutas y Reparto' },
+    { key: 'hasEcommerce', label: 'Tienda Online' },
+    { key: 'hasOnlineOrders', label: 'Pedidos Online' },
+    { key: 'hasMenu', label: 'Carta Digital QR' },
+    { key: 'hasTables', label: 'Mesas / Salón' },
+    { key: 'hasAppointments', label: 'Turnos y Agenda' },
+    { key: 'hasHR', label: 'Personal y RRHH' },
+    { key: 'hasWhatsapp', label: 'WhatsApp Bot' },
+    { key: 'hasFranchise', label: 'Franquicias' },
+    { key: 'hasSuppliers', label: 'Proveedores y Compras' },
+    { key: 'hasExpenses', label: 'Gastos' },
+    { key: 'hasExpiry', label: 'Vencimientos y Lotes' },
+    { key: 'hasReturns', label: 'Devoluciones' },
+    { key: 'hasFinancialReports', label: 'Reportes Financieros' },
+  ];
+
   const [newForm, setNewForm] = useState({
     name: '',
     slug: '',
     email: '',
     phone: '',
     address: '',
+    businessProfile: 'RETAIL' as 'RETAIL' | 'GASTRONOMY' | 'SERVICES' | 'HYBRID',
     adminName: '',
     adminEmail: '',
     adminPassword: '',
@@ -245,6 +269,29 @@ export default function PlatformTenantsPage() {
     preset: 'BASIC_POS' as 'BASIC_POS' | 'MENU_ONLY' | 'FULL',
     price: '',
   });
+  const [newFeatureFlags, setNewFeatureFlags] = useState<Record<string, boolean>>({
+    hasPOS: true,
+    hasCashRegister: true,
+    hasStats: true,
+    hasCRM: true,
+    hasSuppliers: true,
+  });
+
+  const applyPlanFlagsToForm = (planId: string) => {
+    const selected = plans.find((p) => p.id === planId) as (PlanOption & Record<string, unknown>) | undefined;
+    setNewForm((prev) => ({
+      ...prev,
+      planId,
+      price: selected ? String(selected.monthlyPrice) : prev.price,
+    }));
+    if (selected) {
+      const next: Record<string, boolean> = {};
+      for (const m of DYNAMIC_MODULE_FLAGS) {
+        next[m.key] = selected[m.key] === true;
+      }
+      setNewFeatureFlags(next);
+    }
+  };
 
   const fetchTenants = useCallback(async () => {
     setLoading(true);
@@ -295,11 +342,13 @@ export default function PlatformTenantsPage() {
         email: newForm.email.trim(),
         phone: newForm.phone.trim() || null,
         address: newForm.address.trim() || null,
+        businessProfile: newForm.businessProfile,
         adminName: newForm.adminName.trim(),
         adminEmail: newForm.adminEmail.trim(),
         adminPassword: newForm.adminPassword,
         planId: newForm.planId || null,
         preset: newForm.planId ? undefined : newForm.preset,
+        featureFlags: newFeatureFlags,
         price: newForm.price ? Number(newForm.price) : null,
       };
       const { data: created } = await platformApi.post('/platform/tenants', payload);
@@ -307,9 +356,11 @@ export default function PlatformTenantsPage() {
       setCreateOpen(false);
       setNewForm({
         name: '', slug: '', email: '', phone: '', address: '',
+        businessProfile: 'RETAIL',
         adminName: '', adminEmail: '', adminPassword: '',
         planId: '', preset: 'BASIC_POS', price: '',
       });
+      setNewFeatureFlags({ hasPOS: true, hasCashRegister: true, hasStats: true, hasCRM: true, hasSuppliers: true });
       fetchTenants();
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'Error al crear el cliente');
@@ -814,6 +865,29 @@ export default function PlatformTenantsPage() {
                       className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
                     />
                   </div>
+                  <div>
+                    <label className="block text-xs text-ivory/50 mb-1">Rubro / Perfil operativo *</label>
+                    <CustomSelect
+                      value={newForm.businessProfile}
+                      onChange={(val) => setNewForm({ ...newForm, businessProfile: val as 'RETAIL' | 'GASTRONOMY' | 'SERVICES' | 'HYBRID' })}
+                      options={[
+                        { value: 'RETAIL', label: 'Comercio / Distribuidora' },
+                        { value: 'GASTRONOMY', label: 'Gastronomía / Restaurante' },
+                        { value: 'SERVICES', label: 'Servicios / Turnos' },
+                        { value: 'HYBRID', label: 'Híbrido (Comercio + Carta)' },
+                      ]}
+                      buttonClassName="!py-2 !bg-navy-light !border-gold/15"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-ivory/50 mb-1">Dirección (opc.)</label>
+                    <input
+                      value={newForm.address}
+                      onChange={(e) => setNewForm({ ...newForm, address: e.target.value })}
+                      placeholder="Ej: Av. San Martín 1234"
+                      className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
+                    />
+                  </div>
                 </div>
 
                 <p className="text-xs font-semibold uppercase tracking-wider text-gold pt-2">2. Usuario Administrador Inicial</p>
@@ -853,43 +927,21 @@ export default function PlatformTenantsPage() {
                   </div>
                 </div>
 
-                <p className="text-xs font-semibold uppercase tracking-wider text-gold pt-2">3. Plan y Módulos Iniciales</p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-gold pt-2">3. Plan y Módulos Dinámicos</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-ivory/50 mb-1">Plan del catálogo</label>
+                    <label className="block text-xs text-ivory/50 mb-1">Plan del catálogo (carga módulos y precio)</label>
                     <CustomSelect
                       value={newForm.planId}
-                      onChange={(val) => {
-                        const selected = plans.find((p) => p.id === val);
-                        setNewForm({
-                          ...newForm,
-                          planId: val,
-                          price: selected ? String(selected.monthlyPrice) : newForm.price,
-                        });
-                      }}
+                      onChange={applyPlanFlagsToForm}
                       searchable={plans.length > 6}
                       options={[
-                        { value: '', label: 'Usar preset rápido...' },
-                        ...plans.map((p) => ({ value: p.id, label: `${p.name} ($${p.monthlyPrice})` })),
+                        { value: '', label: 'Personalizado (elegir módulos abajo)' },
+                        ...plans.map((p) => ({ value: p.id, label: `${p.name} ($${Number(p.monthlyPrice).toLocaleString('es-AR')})` })),
                       ]}
                       buttonClassName="!py-2 !bg-navy-light !border-gold/15"
                     />
                   </div>
-                  {!newForm.planId && (
-                    <div>
-                      <label className="block text-xs text-ivory/50 mb-1">Preset de módulos</label>
-                      <CustomSelect
-                        value={newForm.preset}
-                        onChange={(val) => setNewForm({ ...newForm, preset: val as 'BASIC_POS' | 'MENU_ONLY' | 'FULL' })}
-                        options={[
-                          { value: 'BASIC_POS', label: 'POS + Caja + Stats' },
-                          { value: 'MENU_ONLY', label: 'Solo Carta Digital QR' },
-                          { value: 'FULL', label: 'Todos los módulos (Full)' },
-                        ]}
-                        buttonClassName="!py-2 !bg-navy-light !border-gold/15"
-                      />
-                    </div>
-                  )}
                   <div>
                     <label className="block text-xs text-ivory/50 mb-1">Cuota mensual (ARS)</label>
                     <input
@@ -900,6 +952,54 @@ export default function PlatformTenantsPage() {
                       placeholder="0"
                       className="w-full px-3 py-2 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
                     />
+                  </div>
+                </div>
+
+                {/* Selector dinámico 1 a 1 de módulos */}
+                <div className="rounded-2xl bg-navy-light/70 border border-ivory/10 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-ivory">
+                      Módulos habilitados ({Object.values(newFeatureFlags).filter(Boolean).length} activos)
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const all: Record<string, boolean> = {};
+                          for (const m of DYNAMIC_MODULE_FLAGS) all[m.key] = true;
+                          setNewFeatureFlags(all);
+                        }}
+                        className="px-2 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 text-[10px] font-bold text-gold"
+                      >
+                        Activar todos
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewFeatureFlags({ hasPOS: true, hasCashRegister: true, hasStats: true })}
+                        className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-[10px] font-semibold text-ivory/65"
+                      >
+                        Solo básicos
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {DYNAMIC_MODULE_FLAGS.map((m) => {
+                      const active = Boolean(newFeatureFlags[m.key]);
+                      return (
+                        <button
+                          key={m.key}
+                          type="button"
+                          onClick={() => setNewFeatureFlags((prev) => ({ ...prev, [m.key]: !prev[m.key] }))}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border text-left transition-colors truncate ${
+                            active
+                              ? 'bg-gold/15 border-gold/45 text-gold'
+                              : 'bg-navy border-ivory/10 text-ivory/50 hover:text-ivory/80'
+                          }`}
+                        >
+                          {active ? '✓ ' : ''}{m.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

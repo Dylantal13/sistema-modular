@@ -24,8 +24,8 @@ import {
   clearOfflineEmergencyMode,
 } from '@/lib/offline-device';
 import { CustomSelect, CustomMultiSelect } from '@/components/ui/CustomSelect';
+import { MarqueeText } from '@/components/ui/MarqueeText';
 import { useUiMode } from '@/context/UiModeContext';
-import TouchNumpad from '@/components/ui/TouchNumpad';
 import {
   resolveTicketSettings,
   getConnectedPrinters,
@@ -58,7 +58,6 @@ const PosSplitPaymentModal = dynamic(() => import('@/components/pos/PosSplitPaym
 const PosDivideBillModal = dynamic(() => import('@/components/pos/PosDivideBillModal'), { ssr: false });
 const BranchStockLookupModal = dynamic(() => import('@/components/pos/BranchStockLookupModal'), { ssr: false });
 const ClientFormModal = dynamic(() => import('@/components/clients/ClientFormModal'), { ssr: false });
-import { triggerVirtualKeyboard } from '@/components/ui/VirtualKeyboard';
 const QuickProformaModal = dynamic(() => import('@/components/billing/QuickProformaModal'), { ssr: false });
 import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
@@ -2856,7 +2855,7 @@ export default function POSPage() {
            RIGHT — Ticket de venta
          ══════════════════════════════════════════════════════════════ */}
       <div className={clsx(
-        'flex-col bg-navy-light',
+        'flex-col bg-navy-light min-w-0 w-full max-w-full overflow-x-hidden',
         showCart ? 'flex flex-1' : 'hidden lg:flex lg:w-[360px] xl:w-[420px] 2xl:w-[480px] lg:flex-shrink-0',
       )}>
 
@@ -3014,7 +3013,7 @@ export default function POSPage() {
         )}
 
         {/* Aviso inteligente en POS cuando falta stock local pero hay disponible en otra tienda vinculada */}
-        {!saleResult && cart.length > 0 && (() => {
+        {!saleResult && !(tenant?.disabledModules ?? []).includes('mod:franquicias') && cart.length > 0 && (() => {
           const myTenantId = tenant?.id;
           const allowCrossSale = tenant?.franchisePolicies?.allowCrossBranchPosSales !== false;
           const warnings: Array<{ name: string; text: string; mustUseOrder: boolean }> = [];
@@ -3728,13 +3727,12 @@ export default function POSPage() {
                         </button>
                         <input
                           type="number"
+                          inputMode="numeric"
                           min={1}
                           max={item.stock}
                           step={1}
-                          data-vk="numeric"
                           aria-label={`Cantidad de ${item.name}`}
                           value={item.qty}
-                          onFocus={(e) => e.currentTarget.select()}
                           onChange={(e) => {
                             const v = parseInt(e.target.value, 10);
                             if (Number.isFinite(v) && v >= 1) setItemQty(item.productId, v);
@@ -4231,12 +4229,38 @@ export default function POSPage() {
                     </div>
                   )}
 
-                  <TouchNumpad
-                    compact
-                    quickAmounts={[total, 5000, 10000, 20000]}
-                    value={cashReceived}
-                    onChange={setCashReceived}
-                  />
+                  <div className="space-y-2">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      step="any"
+                      min={0}
+                      autoFocus
+                      value={cashReceived}
+                      onChange={(e) => setCashReceived(e.target.value)}
+                      placeholder={String(total)}
+                      className="w-full bg-navy border border-gold/30 focus:border-gold rounded-xl px-4 py-3 text-lg font-extrabold text-ivory text-right tabular-nums outline-none"
+                    />
+                    <div className="grid grid-cols-4 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setCashReceived(String(total))}
+                        className="py-2 rounded-xl bg-white/5 hover:bg-gold/15 border border-ivory/15 text-xs font-bold text-ivory"
+                      >
+                        Exacto
+                      </button>
+                      {[5000, 10000, 20000].map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => setCashReceived(String((parseFloat(cashReceived) || 0) + amt))}
+                          className="py-2 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/25 text-xs font-bold text-gold tabular-nums"
+                        >
+                          +{amt / 1000}k
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
                   <button
                     type="button"
@@ -4321,13 +4345,12 @@ export default function POSPage() {
                         </button>
                         <input
                           type="number"
+                          inputMode="numeric"
                           min={1}
                           max={item.stock}
                           step={1}
-                          data-vk="numeric"
                           aria-label={`Cantidad de ${item.name}`}
                           value={item.qty}
-                          onFocus={(e) => e.currentTarget.select()}
                           onChange={(e) => {
                             const v = parseInt(e.target.value, 10);
                             if (Number.isFinite(v) && v >= 1) setItemQty(item.productId, v);
@@ -4420,42 +4443,131 @@ export default function POSPage() {
               );
             })()}
 
-            {/* ── PESTAÑA 2: COBRAR (toda la altura dedicada a medios de pago, promos, vuelto y ARCA) ── */}
+            {/* ── PESTAÑA 2: COBRAR (jerarquía clara: Total → Medios de pago → Opciones → Cobrar) ── */}
             {rightPanelTab === 'checkout' && (cart.length > 0 || Boolean(selectedTable?.activeSession)) && (
-              <div className="flex-1 overflow-y-auto min-h-0 bg-navy-light px-4 py-3.5 space-y-3">
-                {/* Resumen compacto con acceso rápido para volver a editar productos */}
-                <div className="rounded-xl bg-navy/60 border border-ivory/10 px-3 py-2 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-ivory/75 font-medium truncate">
-                      {selectedTable?.activeSession ? (
-                        <>
-                          Mesa {selectedTable.number} ·{' '}
-                          {selectedTable.activeSession.items.filter((i) => i.kdsStatus !== 'VOIDED' && !i.isPaid).length} consumo(s)
-                          {cart.length > 0 ? ` + ${cart.reduce((s, i) => s + i.qty, 0)} nuevo(s)` : ''}
-                        </>
-                      ) : (
-                        <>{cart.reduce((s, i) => s + i.qty, 0)} producto(s) en el ticket</>
-                      )}
-                      {selectedClient ? ` · ${selectedClient.name}` : ''}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setRightPanelTab('ticket')}
-                      className="text-[11px] font-bold text-gold hover:underline flex-shrink-0"
-                    >
-                      ← Editar ticket
-                    </button>
+              <div className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 min-w-0 bg-navy-light px-3.5 py-3 space-y-3">
+                {/* Resumen solo cuando es Mesa activa con consumos previos */}
+                {selectedTable?.activeSession && (
+                  <div className="rounded-xl bg-navy/60 border border-ivory/10 px-3 py-2 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-ivory/75 font-medium truncate">
+                        Mesa {selectedTable.number} ·{' '}
+                        {selectedTable.activeSession.items.filter((i) => i.kdsStatus !== 'VOIDED' && !i.isPaid).length} consumo(s)
+                        {cart.length > 0 ? ` + ${cart.reduce((s, i) => s + i.qty, 0)} nuevo(s)` : ''}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRightPanelTab('ticket')}
+                        className="text-[11px] font-bold text-gold hover:underline flex-shrink-0"
+                      >
+                        Editar
+                      </button>
+                    </div>
+                    {selectedTable.activeSession.items.some((i) => i.kdsStatus !== 'VOIDED' && !i.isPaid) && (
+                      <div className="pt-1 border-t border-ivory/10 max-h-24 overflow-y-auto space-y-0.5">
+                        {selectedTable.activeSession.items
+                          .filter((i) => i.kdsStatus !== 'VOIDED' && !i.isPaid)
+                          .map((it) => (
+                            <div key={it.id} className="flex items-center justify-between gap-2 text-[11px] text-ivory/65">
+                              <span className="truncate">{it.quantity}× {it.name}</span>
+                              <span className="tabular-nums shrink-0">{fmt(Number(it.unitPrice) * it.quantity)}</span>
+                            </div>
+                          ))}
+                      </div>
+                    )}
                   </div>
-                  {selectedTable?.activeSession && selectedTable.activeSession.items.some((i) => i.kdsStatus !== 'VOIDED' && !i.isPaid) && (
-                    <div className="pt-1 border-t border-ivory/10 max-h-28 overflow-y-auto space-y-0.5">
-                      {selectedTable.activeSession.items
-                        .filter((i) => i.kdsStatus !== 'VOIDED' && !i.isPaid)
-                        .map((it) => (
-                          <div key={it.id} className="flex items-center justify-between gap-2 text-[11px] text-ivory/65">
-                            <span className="truncate">{it.quantity}× {it.name}</span>
-                            <span className="tabular-nums shrink-0">{fmt(Number(it.unitPrice) * it.quantity)}</span>
-                          </div>
-                        ))}
+                )}
+
+                {/* 1. Tarjeta Total + Vuelto/Descuento + Promos */}
+                <div className="rounded-2xl bg-navy/70 border border-gold/20 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-bold text-ivory/50 uppercase tracking-wider">Total a cobrar</span>
+                        {discountAmount > 0 && (
+                          <span className="text-[10px] font-bold text-emerald-400 tabular-nums">
+                            (-{fmt(discountAmount)})
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-2xl sm:text-3xl font-extrabold text-gold tabular-nums leading-tight block mt-0.5">
+                        {fmt(total)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowCheckoutExtras((v) => !v)}
+                        className={clsx(
+                          'inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-colors',
+                          showCheckoutExtras || discountAmount > 0 || notes.trim() || cashReceived !== '' || appliedPromoIds.length > 0
+                            ? 'bg-gold/15 border-gold/45 text-gold'
+                            : 'bg-navy-light border-ivory/20 text-ivory/80 hover:border-gold/50 hover:text-gold',
+                        )}
+                      >
+                        <Percent className="w-3 h-3 shrink-0" />
+                        <span>{showCheckoutExtras ? 'Ocultar' : 'Desc. / Vuelto'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Promociones rápidas con MarqueeText */}
+                  {cart.length > 0 && promotions.length > 0 && (
+                    <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-ivory/10">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-ivory/45 flex items-center gap-1">
+                        <Percent className="w-3 h-3 text-gold" /> Promos:
+                      </span>
+                      {promotions.slice(0, 3).map((p) => {
+                        const active = appliedPromoIds.includes(p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              const next = active
+                                ? appliedPromoIds.filter((id) => id !== p.id)
+                                : [...appliedPromoIds, p.id];
+                              handlePromosChange(next);
+                            }}
+                            className={clsx(
+                              'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all max-w-[180px] min-w-0',
+                              active
+                                ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                                : 'bg-white/5 border-ivory/15 text-ivory/75 hover:border-gold/40 hover:text-ivory',
+                            )}
+                          >
+                            <MarqueeText text={p.name} className="max-w-[110px]" />
+                            <span className="text-[10px] opacity-80 tabular-nums shrink-0">
+                              {p.type === 'PERCENTAGE' ? `-${Number(p.value)}%` : `-${fmt(Number(p.value))}`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      {promotions.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowCheckoutExtras(true)}
+                          className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/5 border border-ivory/15 text-ivory/60 hover:text-gold hover:border-gold/35 transition-colors"
+                        >
+                          +{promotions.length - 3} más
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Resumen rápido de vuelto si ya se ingresó y el panel está cerrado */}
+                  {!showCheckoutExtras && paymentMethod === 'CASH' && change !== null && (
+                    <div
+                      className={clsx(
+                        'flex items-center justify-between px-3 py-1.5 rounded-lg border text-xs',
+                        change < 0
+                          ? 'bg-red-500/12 border-red-500/30 text-red-300'
+                          : 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300',
+                      )}
+                    >
+                      <span className="font-semibold">{change < 0 ? 'Falta' : 'Vuelto'}</span>
+                      <span className="font-extrabold tabular-nums">{fmt(Math.abs(change))}</span>
                     </div>
                   )}
                 </div>
@@ -4505,8 +4617,8 @@ export default function POSPage() {
                           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
                           <input
                             ref={discountInputRef}
-                            data-vk-inline="true"
                             type="number"
+                            inputMode="decimal"
                             step="any"
                             min={0}
                             max={subtotal}
@@ -4577,8 +4689,8 @@ export default function POSPage() {
                             <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
                             <input
                               ref={cashReceivedInputRef}
-                              data-vk-inline="true"
                               type="number"
+                              inputMode="decimal"
                               step="any"
                               min={0}
                               aria-label="Monto recibido ($)"
@@ -4662,198 +4774,96 @@ export default function POSPage() {
                   </div>
                 )}
 
-                {/* Promociones activas en 1 click (sin fila redundante de porcentajes DESC) */}
-                {cart.length > 0 && promotions.length > 0 && (
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-ivory/45 flex items-center gap-1 mr-0.5">
-                      <Percent className="w-3 h-3 text-gold" /> Promos:
-                    </span>
-                    {promotions.slice(0, 3).map((p) => {
-                      const active = appliedPromoIds.includes(p.id);
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            const next = active
-                              ? appliedPromoIds.filter((id) => id !== p.id)
-                              : [...appliedPromoIds, p.id];
-                            handlePromosChange(next);
-                          }}
-                          className={clsx(
-                            'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all',
-                            active
-                              ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
-                              : 'bg-white/5 border-ivory/15 text-ivory/75 hover:border-gold/40 hover:text-ivory',
-                          )}
-                        >
-                          <span className="truncate max-w-[110px]">{p.name}</span>
-                          <span className="text-[10px] opacity-80 tabular-nums">
-                            {p.type === 'PERCENTAGE' ? `-${Number(p.value)}%` : `-${fmt(Number(p.value))}`}
-                          </span>
-                        </button>
-                      );
-                    })}
-                    {promotions.length > 3 && (
+                {/* 2. Medio de pago en grilla pareja (incluye Mixto / Cuotas aquí para limpiar el pie) */}
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-ivory/45 px-0.5">Medio de pago</p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {enabledPaymentOptions.map(({ value, label, icon: Icon }) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => setPaymentMethod(value)}
+                        className={clsx(
+                          'flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-bold transition-all border min-w-0',
+                          paymentMethod === value
+                            ? 'bg-gold text-navy border-gold shadow-sm'
+                            : 'bg-navy/70 border-ivory/15 text-ivory/80 hover:border-gold/50 hover:text-ivory',
+                        )}
+                      >
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <MarqueeText text={label} />
+                      </button>
+                    ))}
+                    {hasPosQr && (
                       <button
                         type="button"
-                        onClick={() => setShowCheckoutExtras(true)}
-                        className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/5 border border-ivory/15 text-ivory/60 hover:text-gold hover:border-gold/35 transition-colors"
+                        disabled={cart.length === 0 || isProcessing}
+                        onClick={openPosQrFlow}
+                        title={activePosWallets.length >= 2 ? 'Elegir billetera para generar QR' : 'Cobrar con QR / Billetera'}
+                        className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-bold transition-all border bg-cyan-500/12 hover:bg-cyan-500/20 border-cyan-500/35 text-cyan-300 disabled:opacity-40 min-w-0"
                       >
-                        +{promotions.length - 3} más
+                        <QrCode className="w-3.5 h-3.5 flex-shrink-0" />
+                        <MarqueeText text={posQrLabel} />
                       </button>
                     )}
-                  </div>
-                )}
-
-                {/* Fila Total + toggle compacto de Opciones/Vuelto/Descuento */}
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-ivory/50 uppercase tracking-wider">Total</span>
-                      {discountAmount > 0 && (
-                        <span className="text-[10px] font-semibold text-emerald-400 tabular-nums">
-                          (-{fmt(discountAmount)})
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-2xl font-extrabold text-gold tabular-nums leading-tight block">
-                      {fmt(total)}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const isDiscountFocused = document.activeElement === discountInputRef.current;
-                        const preferCash = paymentMethod === 'CASH' && !isDiscountFocused;
-                        if (!showCheckoutExtras) setShowCheckoutExtras(true);
-                        setTimeout(() => {
-                          const target = preferCash
-                            ? (cashReceivedInputRef.current ?? discountInputRef.current)
-                            : (discountInputRef.current ?? cashReceivedInputRef.current);
-                          if (target) triggerVirtualKeyboard(target, 'numeric');
-                        }, 30);
-                      }}
-                      title={
-                        paymentMethod === 'CASH'
-                          ? 'Teclado numérico (apunta a Recibido por defecto)'
-                          : 'Teclado numérico (Descuento manual)'
-                      }
-                      aria-label="Abrir teclado numérico"
-                      className="inline-flex items-center justify-center p-1.5 rounded-xl border bg-navy-light border-ivory/25 text-ivory/80 hover:border-gold/50 hover:text-gold hover:bg-gold/10 transition-colors"
-                    >
-                      <Calculator className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowCheckoutExtras((v) => !v)}
-                      className={clsx(
-                        'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors',
-                        showCheckoutExtras || discountAmount > 0 || notes.trim() || cashReceived !== '' || appliedPromoIds.length > 0
-                          ? 'bg-gold/15 border-gold/45 text-gold'
-                          : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-gold/50 hover:text-gold',
-                      )}
-                    >
-                      <Percent className="w-3 h-3" />
-                      {showCheckoutExtras ? 'Ocultar' : 'Vuelto / Descuento'}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Resumen rápido de vuelto si ya se ingresó y el panel está cerrado */}
-                {!showCheckoutExtras && paymentMethod === 'CASH' && change !== null && (
-                  <div
-                    className={clsx(
-                      'flex items-center justify-between px-3 py-1 rounded-lg border text-xs',
-                      change < 0
-                        ? 'bg-red-500/12 border-red-500/30 text-red-300'
-                        : 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300',
+                    {creditAccountPaymentEnabled && (
+                      <button
+                        type="button"
+                        disabled={(cart.length === 0 && !selectedTable?.activeSession) || isProcessing}
+                        onClick={() => {
+                          if (!selectedClient) {
+                            toast.warning('Seleccioná un cliente arriba para vender a Cuenta Corriente (Fiado)');
+                            return;
+                          }
+                          const creditTotal = selectedTable
+                            ? Math.max(0, (selectedTable.activeSession?.remainingAmount ?? 0) + total)
+                            : total;
+                          const creditPayload = {
+                            payments: [{
+                              method: 'CREDIT_ACCOUNT' as const,
+                              amount: creditTotal,
+                              installments: 1,
+                              surchargePct: 0,
+                              surchargeAmount: 0,
+                            }],
+                            paymentMethodLabel: 'Cuenta Corriente (Fiado)',
+                          };
+                          if (selectedTable) {
+                            handleCheckoutSelectedTable(creditPayload);
+                          } else {
+                            handleProcessSale(false, creditPayload);
+                          }
+                        }}
+                        title="Cargar el total a la Cuenta Corriente (Fiado) del cliente seleccionado"
+                        className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-bold transition-all border bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30 text-amber-300 disabled:opacity-40 min-w-0"
+                      >
+                        <Wallet className="w-3.5 h-3.5 flex-shrink-0" />
+                        <MarqueeText text="Fiado / Cta. Cte." />
+                      </button>
                     )}
-                  >
-                    <span className="font-semibold">{change < 0 ? 'Falta' : 'Vuelto'}</span>
-                    <span className="font-extrabold tabular-nums">{fmt(Math.abs(change))}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSplitModalOpen(true)}
+                      disabled={isProcessing || (cart.length === 0 && !selectedTable?.activeSession)}
+                      title="Cobro mixto, cuotas, cuenta corriente y propina"
+                      className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-bold transition-all border bg-navy/70 hover:bg-white/10 border-ivory/15 hover:border-gold/45 text-ivory/80 disabled:opacity-40 min-w-0"
+                    >
+                      <CreditCard className="w-3.5 h-3.5 shrink-0 text-gold" />
+                      <MarqueeText text="Mixto / Cuotas" />
+                    </button>
                   </div>
-                )}
-
-                {/* Medio de pago compacto */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                  {enabledPaymentOptions.map(({ value, label, icon: Icon }) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setPaymentMethod(value)}
-                      className={clsx(
-                        'flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all border',
-                        paymentMethod === value
-                          ? 'bg-gold text-navy border-gold shadow-sm'
-                          : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-gold/50 hover:text-ivory',
-                      )}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                      <span className="truncate">{label}</span>
-                    </button>
-                  ))}
-                  {hasPosQr && (
-                    <button
-                      type="button"
-                      disabled={cart.length === 0 || isProcessing}
-                      onClick={openPosQrFlow}
-                      title={activePosWallets.length >= 2 ? 'Elegir billetera para generar QR' : 'Cobrar con QR / Billetera'}
-                      className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all border bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-300 disabled:opacity-40"
-                    >
-                      <QrCode className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span className="truncate">{posQrLabel}</span>
-                    </button>
-                  )}
-                  {creditAccountPaymentEnabled && (
-                    <button
-                      type="button"
-                      disabled={(cart.length === 0 && !selectedTable?.activeSession) || isProcessing}
-                      onClick={() => {
-                        if (!selectedClient) {
-                          toast.warning('Seleccioná un cliente arriba para vender a Cuenta Corriente (Fiado)');
-                          return;
-                        }
-                        const creditTotal = selectedTable
-                          ? Math.max(0, (selectedTable.activeSession?.remainingAmount ?? 0) + total)
-                          : total;
-                        const creditPayload = {
-                          payments: [{
-                            method: 'CREDIT_ACCOUNT' as const,
-                            amount: creditTotal,
-                            installments: 1,
-                            surchargePct: 0,
-                            surchargeAmount: 0,
-                          }],
-                          paymentMethodLabel: 'Cuenta Corriente (Fiado)',
-                        };
-                        if (selectedTable) {
-                          handleCheckoutSelectedTable(creditPayload);
-                        } else {
-                          handleProcessSale(false, creditPayload);
-                        }
-                      }}
-                      title="Cargar el total a la Cuenta Corriente (Fiado) del cliente seleccionado"
-                      className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all border bg-amber-500/12 hover:bg-amber-500/22 border-amber-500/35 text-amber-300 disabled:opacity-40"
-                    >
-                      <Wallet className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span className="truncate">Fiado / Cta. Cte.</span>
-                    </button>
-                  )}
                 </div>
 
                 {/* Alerta compacta de caja cerrada */}
                 {subscription?.hasCashRegister && cashOpen === false && (
-                  <div className="flex items-center justify-between gap-2 bg-amber-500/15 border-2 border-amber-500/50 rounded-xl px-3 py-1.5">
+                  <div className="flex items-center justify-between gap-2 bg-amber-500/12 border border-amber-500/40 rounded-xl px-3 py-2">
                     <span className="text-[11px] font-bold text-amber-300 inline-flex items-center gap-1.5">
                       <Wallet className="w-3.5 h-3.5 flex-shrink-0" /> Caja cerrada
                     </span>
                     <button
                       type="button"
                       onClick={() => setCashAlertOpen(true)}
-                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-[11px] font-bold shadow-xs transition-colors flex-shrink-0"
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition-colors flex-shrink-0"
                     >
                       Abrir Caja
                     </button>
@@ -4867,8 +4877,9 @@ export default function POSPage() {
                   </div>
                 )}
 
+                {/* 3. Opciones de comprobante + CTA Principal Full-Width */}
                 {selectedTable ? (
-                  <div className="space-y-2">
+                  <div className="space-y-2 pt-1">
                     <div className="grid grid-cols-2 gap-2">
                       {cart.length > 0 && (
                         <button
@@ -4888,7 +4899,7 @@ export default function POSPage() {
                         onClick={() => handleCheckoutSelectedTable()}
                         disabled={isProcessing || sendingToTable || (cart.length === 0 && !selectedTable.activeSession)}
                         className={clsx(
-                          'min-h-[44px] bg-gold hover:bg-gold-light active:scale-[0.99] disabled:opacity-40 text-navy font-bold text-xs py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-gold/20',
+                          'min-h-[44px] bg-gold hover:bg-gold-light active:scale-[0.99] disabled:opacity-40 text-navy font-extrabold text-sm py-3 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-gold/20',
                           cart.length === 0 && 'col-span-2',
                         )}
                       >
@@ -4896,43 +4907,32 @@ export default function POSPage() {
                         Cobrar {fmt((selectedTable.activeSession?.remainingAmount ?? 0) + total)}
                       </button>
                     </div>
-                    <div className={clsx('grid gap-2', tenant?.businessProfile === 'GASTRONOMY' ? 'grid-cols-2' : 'grid-cols-1')}>
+                    {tenant?.businessProfile === 'GASTRONOMY' && (
                       <button
                         type="button"
-                        onClick={() => setSplitModalOpen(true)}
+                        onClick={() => setDivideBillOpen(true)}
                         disabled={isProcessing || sendingToTable || (cart.length === 0 && !selectedTable.activeSession)}
-                        title="Cobro mixto, cuotas, cuenta corriente y propina"
-                        className="flex items-center justify-center gap-1.5 bg-navy-light hover:bg-white/10 border border-ivory/20 hover:border-gold/50 disabled:opacity-40 text-ivory text-xs font-bold px-3 py-2.5 rounded-xl transition-colors"
+                        title="Dividir la cuenta en partes iguales entre comensales"
+                        className="w-full flex items-center justify-center gap-1.5 bg-navy/70 hover:bg-white/10 border border-ivory/15 hover:border-gold/45 disabled:opacity-40 text-ivory text-xs font-bold py-2.5 rounded-xl transition-colors"
                       >
-                        Mixto / Cuotas
+                        <Users className="w-3.5 h-3.5 text-gold" />
+                        Dividir cuenta
                       </button>
-                      {tenant?.businessProfile === 'GASTRONOMY' && (
-                        <button
-                          type="button"
-                          onClick={() => setDivideBillOpen(true)}
-                          disabled={isProcessing || sendingToTable || (cart.length === 0 && !selectedTable.activeSession)}
-                          title="Dividir la cuenta en partes iguales entre comensales"
-                          className="flex items-center justify-center gap-1.5 bg-navy-light hover:bg-white/10 border border-ivory/20 hover:border-gold/50 disabled:opacity-40 text-ivory text-xs font-bold px-3 py-2.5 rounded-xl transition-colors"
-                        >
-                          <Users className="w-3.5 h-3.5 text-gold" />
-                          Dividir cuenta
-                        </button>
-                      )}
-                    </div>
+                    )}
                   </div>
                 ) : (
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-1.5">
+                  <div className="space-y-2 pt-1">
+                    <div className="grid grid-cols-2 gap-1.5">
                       {billingEnabled && (
                         <label className={clsx(
-                          'flex-1 flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border cursor-pointer select-none transition-colors',
+                          'flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl border cursor-pointer select-none transition-colors',
                           autoInvoiceArca
                             ? 'bg-sky-500/15 border-sky-500/50 text-sky-300 font-bold'
-                            : 'bg-navy-light border-ivory/25 text-ivory/80 hover:border-sky-500/45 hover:bg-sky-500/10 font-semibold',
+                            : 'bg-navy/70 border-ivory/15 text-ivory/75 hover:border-sky-500/40 font-semibold',
                         )}>
                           <span className="inline-flex items-center gap-1.5 text-[11px] truncate">
-                            <Receipt className={clsx('w-3.5 h-3.5 shrink-0', autoInvoiceArca ? 'text-sky-400' : 'text-ivory/60')} />
-                            ARCA
+                            <Receipt className={clsx('w-3.5 h-3.5 shrink-0', autoInvoiceArca ? 'text-sky-400' : 'text-ivory/50')} />
+                            Facturar ARCA
                           </span>
                           <input
                             type="checkbox"
@@ -4947,49 +4947,41 @@ export default function POSPage() {
                         disabled={cart.length === 0}
                         onClick={() => setProformaOpen(true)}
                         title="Guardar este carrito como Proforma / Presupuesto o emitir Factura directa"
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-navy-light hover:bg-gold/15 border border-ivory/20 hover:border-gold/45 text-[11px] font-bold text-ivory/85 hover:text-gold disabled:opacity-35 transition-colors shrink-0"
-                      >
-                        <FileDown className="w-3.5 h-3.5 text-gold" />
-                        Proforma / Factura
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-12 gap-2">
-                      <button
-                        ref={chargeButtonRef}
-                        data-tour="pos-checkout"
-                        onClick={() => (isSimplifiedMode ? setConfirmSimpleCharge(true) : handleProcessSale(false))}
-                        disabled={isProcessing || cart.length === 0}
-                        className="col-span-8 flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-sm font-extrabold py-3 rounded-xl transition-colors shadow-lg shadow-gold/20"
-                      >
-                        {isProcessing ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            Procesando...
-                          </>
-                        ) : (
-                          <>
-                            <Receipt className="w-4 h-4" />
-                            Cobrar {fmt(total)}
-                          </>
+                        className={clsx(
+                          'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-navy/70 hover:bg-gold/15 border border-ivory/15 hover:border-gold/45 text-[11px] font-bold text-ivory/80 hover:text-gold disabled:opacity-35 transition-colors',
+                          !billingEnabled && 'col-span-2',
                         )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSplitModalOpen(true)}
-                        disabled={isProcessing || cart.length === 0}
-                        title="Cobro mixto, cuotas, cuenta corriente y propina"
-                        className="col-span-4 flex items-center justify-center gap-1 bg-navy-light hover:bg-white/10 border border-ivory/20 hover:border-gold/50 disabled:opacity-40 text-ivory text-xs font-bold px-2 py-3 rounded-xl transition-colors"
                       >
-                        Mixto / Cuotas
+                        <FileDown className="w-3.5 h-3.5 text-gold shrink-0" />
+                        <MarqueeText text="Proforma / Factura" />
                       </button>
                     </div>
+                    <button
+                      ref={chargeButtonRef}
+                      data-tour="pos-checkout"
+                      onClick={() => (isSimplifiedMode ? setConfirmSimpleCharge(true) : handleProcessSale(false))}
+                      disabled={isProcessing || cart.length === 0}
+                      className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-gold-light active:bg-gold-dark disabled:bg-gold/30 disabled:cursor-not-allowed text-navy text-base font-extrabold py-3.5 rounded-xl transition-colors shadow-lg shadow-gold/25"
+                    >
+                      {isProcessing ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          Procesando...
+                        </>
+                      ) : (
+                        <>
+                          <Receipt className="w-4 h-4" />
+                          Cobrar {fmt(total)}
+                        </>
+                      )}
+                    </button>
                     {tenant?.businessProfile === 'GASTRONOMY' && (
                       <button
                         type="button"
                         onClick={() => setDivideBillOpen(true)}
                         disabled={isProcessing || cart.length === 0}
                         title="Dividir la cuenta en partes iguales entre comensales"
-                        className="w-full flex items-center justify-center gap-1.5 bg-navy-light hover:bg-white/10 border border-ivory/20 hover:border-gold/50 disabled:opacity-40 text-ivory text-xs font-bold py-2.5 rounded-xl transition-colors"
+                        className="w-full flex items-center justify-center gap-1.5 bg-navy/70 hover:bg-white/10 border border-ivory/15 hover:border-gold/45 disabled:opacity-40 text-ivory text-xs font-bold py-2 rounded-xl transition-colors"
                       >
                         <Users className="w-3.5 h-3.5 text-gold" />
                         Dividir cuenta entre personas

@@ -10,7 +10,7 @@ export default function ActingBranchBanner() {
   const { tenant, actingFromHq } = useAuth();
   const [returning, setReturning] = useState(false);
 
-  if (!actingFromHq) return null;
+  if (!actingFromHq || (tenant?.disabledModules ?? []).includes('mod:franquicias')) return null;
 
   const handleReturnHq = async () => {
     setReturning(true);

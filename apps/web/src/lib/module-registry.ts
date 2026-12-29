@@ -295,20 +295,11 @@ export const MODULE_BANK: BankModuleDef[] = [
   {
     key: 'mod:employees',
     group: 'Analítica y Comunicaciones',
-    label: 'Personal y Usuarios',
-    desc: 'Alta de empleados, roles, PIN operativo y permisos por módulo.',
+    label: 'Personal y RRHH',
+    desc: 'Usuarios, roles, PIN operativo, fichajes, asistencia y liquidación de sueldos.',
     audience: 'BOTH',
     showInWizard: false,
     isAvailable: () => true,
-  },
-  {
-    key: 'hasHR',
-    group: 'Analítica y Comunicaciones',
-    label: 'Nómina y Asistencia (RRHH)',
-    desc: 'Fichajes, horas extras, liquidación de sueldos e impuestos.',
-    audience: 'BOTH',
-    showInWizard: false,
-    isAvailable: (s) => Boolean(s?.hasHR),
   },
   {
     key: 'mod:franquicias',

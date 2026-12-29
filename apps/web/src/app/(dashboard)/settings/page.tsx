@@ -760,8 +760,9 @@ export default function SettingsPage() {
   );
   const [savingCreditAlerts, setSavingCreditAlerts] = useState(false);
   const [opsSubTab, setOpsSubTab] = useState<'operativa' | 'deposito' | 'pagos' | 'precios' | null>(null);
-  const [showAccountColors, setShowAccountColors] = useState(false);
-  const [showAccountHours, setShowAccountHours] = useState(false);
+  const [showAccountHours, setShowAccountHours] = useState(() =>
+    Boolean(tenant?.menuHoursEnabled || tenant?.autoCashOpenEnabled || tenant?.autoCashCloseEnabled || tenant?.autoCashEnabled),
+  );
 
   const disabledSet = new Set(tenant?.disabledModules ?? []);
   const employeeAllowedSet = new Set(tenant?.employeeAllowedModules ?? ['hasPOS', 'mod:inventory', 'hasMenu']);
@@ -1394,16 +1395,40 @@ export default function SettingsPage() {
               />
             )}
 
-            {editingProfile ? (
+            {editingProfile ? (() => {
+              const profileUnlocked = profileForm.currentPassword.trim().length > 0;
+              return (
               <form onSubmit={handleSaveProfile} className="space-y-3.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Paso 1: Contraseña actual para desbloquear todos los campos */}
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
+                  <label className="block text-xs font-bold text-amber-300">
+                    1. Ingresá tu contraseña actual para desbloquear la edición *
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    autoFocus
+                    value={profileForm.currentPassword}
+                    onChange={(e) => setProfileForm({ ...profileForm, currentPassword: e.target.value })}
+                    placeholder="Escribí tu contraseña actual para habilitar los campos..."
+                    className="w-full bg-navy border border-amber-500/35 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
+                  />
+                  {!profileUnlocked && (
+                    <p className="text-[11px] text-amber-200/75">
+                      Los campos de abajo permanecen bloqueados hasta que ingreses tu contraseña actual.
+                    </p>
+                  )}
+                </div>
+
+                <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 transition-opacity ${!profileUnlocked ? 'opacity-50' : ''}`}>
                   <div>
                     <label className="block text-xs text-ivory/55 mb-1">Nombre *</label>
                     <input
                       required
+                      disabled={!profileUnlocked}
                       value={profileForm.name}
                       onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                      className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                      className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none disabled:cursor-not-allowed"
                     />
                   </div>
                   <div>
@@ -1412,14 +1437,15 @@ export default function SettingsPage() {
                       <input
                         type="email"
                         required
+                        disabled={!profileUnlocked}
                         value={profileForm.email}
                         onChange={(e) => {
                           setProfileForm({ ...profileForm, email: e.target.value });
                           setEmailCodeSent(false);
                         }}
-                        className="flex-1 bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                        className="flex-1 bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none disabled:cursor-not-allowed"
                       />
-                      {profileForm.email.trim().toLowerCase() !== (user?.email ?? '').toLowerCase() && (
+                      {profileUnlocked && profileForm.email.trim().toLowerCase() !== (user?.email ?? '').toLowerCase() && (
                         <button
                           type="button"
                           disabled={sendingEmailCode}
@@ -1433,7 +1459,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                {emailCodeSent && (
+                {emailCodeSent && profileUnlocked && (
                   <div className="p-3 rounded-xl bg-gold/10 border border-gold/25 space-y-2">
                     <label className="block text-xs font-semibold text-gold">
                       Código de verificación enviado al nuevo correo
@@ -1450,15 +1476,16 @@ export default function SettingsPage() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 transition-opacity ${!profileUnlocked ? 'opacity-50' : ''}`}>
                   <div>
                     <label className="block text-xs text-ivory/55 mb-1">Nueva contraseña (opcional)</label>
                     <input
                       type="password"
+                      disabled={!profileUnlocked}
                       value={profileForm.newPassword}
                       onChange={(e) => setProfileForm({ ...profileForm, newPassword: e.target.value })}
                       placeholder="Dejar vacío para no cambiar"
-                      className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none"
+                      className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory outline-none disabled:cursor-not-allowed"
                     />
                   </div>
                   <div>
@@ -1467,26 +1494,13 @@ export default function SettingsPage() {
                       type="password"
                       inputMode="numeric"
                       maxLength={4}
+                      disabled={!profileUnlocked}
                       value={profileForm.pin}
                       onChange={(e) => setProfileForm({ ...profileForm, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
                       placeholder="••••"
-                      className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory tracking-[0.4em] text-center outline-none"
+                      className="w-full bg-white/5 border border-gold/20 focus:border-gold/50 rounded-xl px-3 py-2 text-sm text-ivory tracking-[0.4em] text-center outline-none disabled:cursor-not-allowed"
                     />
                   </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-1.5">
-                  <label className="block text-xs font-semibold text-amber-300">
-                    Verificación de seguridad: ingresá tu contraseña actual *
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    value={profileForm.currentPassword}
-                    onChange={(e) => setProfileForm({ ...profileForm, currentPassword: e.target.value })}
-                    placeholder="Tu contraseña actual para confirmar cambios"
-                    className="w-full bg-navy border border-amber-500/30 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold"
-                  />
                 </div>
 
                 <div className="flex justify-end gap-2 pt-1">
@@ -1503,15 +1517,16 @@ export default function SettingsPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={profileSaving}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-50"
+                    disabled={profileSaving || !profileUnlocked}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {profileSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                     Confirmar y guardar
                   </button>
                 </div>
               </form>
-            ) : (
+              );
+            })() : (
               <>
                 <Row label="Nombre">{user?.name ?? '—'}</Row>
                 <Row label="Email">{user?.email ?? '—'}</Row>
@@ -1526,87 +1541,59 @@ export default function SettingsPage() {
                 </Row>
               </>
             )}
-
-            {/* ── Cambiar contraseña (integrado en Mi cuenta) ── */}
-            <div className="pt-3 border-t border-gold/10">
-              <div className="bg-navy/50 border border-gold/15 rounded-xl overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setPwSection((v) => !v)}
-                  className="w-full px-4 py-3 flex items-center justify-between hover:bg-white/[0.03] transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <KeyRound className="w-3.5 h-3.5 text-gold/80" />
-                    <span className="text-xs font-semibold text-ivory">Cambiar contraseña</span>
-                  </div>
-                  <Shield className={`w-3.5 h-3.5 transition-transform ${pwSection ? 'text-gold' : 'text-ivory/35'}`} />
-                </button>
-
-                {pwSection && (
-                  <div className="border-t border-gold/10 px-4 py-4 space-y-3">
-                    <PwField label="Contraseña actual" value={currentPw} onChange={setCurrentPw} show={showCurrent} onToggle={() => setShowCurrent(v => !v)} />
-                    <PwField label="Nueva contraseña" value={newPw} onChange={setNewPw} show={showNew} onToggle={() => setShowNew(v => !v)} />
-                    <PwField label="Confirmar nueva contraseña" value={confirmPw} onChange={setConfirmPw} show={showNew} onToggle={() => setShowNew(v => !v)} />
-                    <div className="flex justify-end pt-1">
-                      <button
-                        type="button"
-                        onClick={handleChangePassword}
-                        disabled={pwSaving || !currentPw || !newPw || !confirmPw}
-                        className="px-4 py-2 bg-gold text-navy text-xs font-bold rounded-xl hover:bg-gold-light disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                      >
-                        {pwSaving ? 'Guardando…' : 'Actualizar contraseña'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
           </div>
         )}
-        {user?.role === 'ADMIN' && (
-          <div className="space-y-3">
-            {/* Acordeón opcional: Colores del sistema */}
-            <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setShowAccountColors((v) => !v)}
-                className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Palette className="w-4 h-4 text-gold" />
-                  <div>
-                    <p className="text-sm font-semibold text-ivory">Colores del sistema</p>
-                    <p className="text-[11px] text-ivory/45">Personalizá el color principal de botones y acentos del panel.</p>
-                  </div>
-                </div>
-                {showAccountColors ? <ChevronUp className="w-4 h-4 text-gold" /> : <ChevronDown className="w-4 h-4 text-ivory/50" />}
-              </button>
-              {showAccountColors && (
-                <div className="p-4 border-t border-gold/10">
-                  <ThemeColorsCard />
-                </div>
-              )}
-            </div>
+        {user?.role === 'ADMIN' && accountTab === 'store' && (
+          <div className="space-y-4">
+            {/* Colores del sistema en 1 sola caja limpia (sin doble contenedor) */}
+            <ThemeColorsCard />
 
-            {/* Acordeón opcional: Horarios de atención */}
+            {/* Horarios de atención en 1 sola caja con switch ON/OFF */}
             {Boolean(subscription?.hasCashRegister || subscription?.hasMenu) && (
               <div className="bg-navy-light border border-gold/15 rounded-2xl overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setShowAccountHours((v) => !v)}
-                  className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Clock className="w-4 h-4 text-gold" />
-                    <div>
-                      <p className="text-sm font-semibold text-ivory">Horarios de atención y caja automática (opcional)</p>
-                      <p className="text-[11px] text-ivory/45">Configurá días y turnos solo si necesitás apertura/cierre automático o horarios públicos.</p>
+                <div className="px-5 py-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Clock className="w-4 h-4 text-gold shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-ivory">Horarios de atención y caja automática</p>
+                      <p className="text-[11px] text-ivory/45">
+                        Activá si querés mostrar horarios públicos o programar apertura y cierre automático de caja.
+                      </p>
                     </div>
                   </div>
-                  {showAccountHours ? <ChevronUp className="w-4 h-4 text-gold" /> : <ChevronDown className="w-4 h-4 text-ivory/50" />}
-                </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showAccountHours}
+                    onClick={async () => {
+                      const next = !showAccountHours;
+                      setShowAccountHours(next);
+                      if (!next) {
+                        try {
+                          await api.patch('/auth/tenant', {
+                            menuHoursEnabled: false,
+                            autoCashOpenEnabled: false,
+                            autoCashCloseEnabled: false,
+                            autoCashEnabled: false,
+                          });
+                          await refreshSession();
+                          toast.info('Horarios de atención desactivados');
+                        } catch { /* ignore */ }
+                      }
+                    }}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0 ${
+                      showAccountHours ? 'bg-gold' : 'bg-white/15 hover:bg-white/25'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-navy shadow transition-transform ${
+                        showAccountHours ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
                 {showAccountHours && (
-                  <div className="p-4 border-t border-gold/10">
+                  <div className="border-t border-gold/10 [&>div]:border-0 [&>div]:rounded-none [&>div]:bg-transparent [&>div]:shadow-none">
                     <BusinessHoursCard />
                   </div>
                 )}
@@ -2744,6 +2731,66 @@ export default function SettingsPage() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* ── Correo automatizado (Zippin / Envíopack) ────────────────── */}
+      {activeSection === 'integrations' && user?.role === 'ADMIN' && (
+        <div className="bg-navy-light border border-gold/10 rounded-2xl px-5 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Truck className="w-4 h-4 text-gold shrink-0" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-semibold text-ivory">Correo automatizado (Zippin / Envíopack)</h3>
+                <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                  !disabledSet.has('mod:shipping_carriers')
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                    : 'bg-white/5 text-ivory/45 border-ivory/15'
+                }`}>
+                  {!disabledSet.has('mod:shipping_carriers') ? 'Activado' : 'Desactivado'}
+                </span>
+              </div>
+              <p className="text-[11px] text-ivory/45 mt-0.5">
+                Si está desactivado, se oculta por completo el bloque de Zippin y Envíopack en Tienda Online / Ecommerce.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!disabledSet.has('mod:shipping_carriers')}
+            disabled={togglingMod === 'mod:shipping_carriers'}
+            onClick={async () => {
+              setTogglingMod('mod:shipping_carriers');
+              try {
+                const current = tenant?.disabledModules ?? [];
+                const isCurrentlyOff = current.includes('mod:shipping_carriers');
+                const next = isCurrentlyOff
+                  ? current.filter((m) => m !== 'mod:shipping_carriers')
+                  : [...new Set([...current, 'mod:shipping_carriers'])];
+                await api.patch('/auth/tenant', { disabledModules: next });
+                await refreshSession();
+                toast.success(
+                  isCurrentlyOff
+                    ? 'Correo automatizado (Zippin / Envíopack) activado en Tienda Online'
+                    : 'Correo automatizado ocultado de Tienda Online',
+                );
+              } catch {
+                toast.error('No se pudo actualizar la configuración');
+              } finally {
+                setTogglingMod(null);
+              }
+            }}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0 ${
+              !disabledSet.has('mod:shipping_carriers') ? 'bg-gold' : 'bg-white/15 hover:bg-white/25'
+            } disabled:opacity-50`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-navy shadow transition-transform ${
+                !disabledSet.has('mod:shipping_carriers') ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
         </div>
       )}
 

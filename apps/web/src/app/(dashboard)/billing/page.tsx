@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { MarqueeText } from '@/components/ui/MarqueeText';
 import { useAuth } from '@/context/AuthContext';
 import { useConnectivityStatus } from '@/hooks/useConnectivityStatus';
 import { syncManager } from '@/lib/sync-manager';
@@ -383,10 +384,38 @@ function printDoc(sale: Sale, doc: SaleDocument, tenantName: string) {
 // ════════════════════════════════════════════════════════════════════════════
 
 export default function BillingPage() {
-  const { subscription, tenant } = useAuth();
+  const { subscription, tenant, patchTenantLocal } = useAuth();
   const { isOnline, pendingInvoices } = useConnectivityStatus();
   const [billingTab, setBillingTab] = useState<'docs' | 'fiscal' | 'config'>('docs');
   const [accountantModal, setAccountantModal] = useState<'pack' | 'manual' | null>(null);
+  const [paperSize, setPaperSize] = useState<'58mm' | '80mm' | 'A4'>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('sm_billing_paper_size');
+      if (saved === '58mm' || saved === '80mm' || saved === 'A4') return saved;
+    }
+    return resolveTicketSettings(tenant).paperSize;
+  });
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && localStorage.getItem('sm_billing_paper_size')) return;
+    setPaperSize(resolveTicketSettings(tenant).paperSize);
+  }, [tenant]);
+
+  const handleChangePaperSize = async (next: string) => {
+    if (next !== '58mm' && next !== '80mm' && next !== 'A4') return;
+    setPaperSize(next);
+    try {
+      localStorage.setItem('sm_billing_paper_size', next);
+    } catch { /* ignore */ }
+    patchTenantLocal({ ticketPaperSize: next });
+    try {
+      await api.patch('/auth/tenant', { ticketPaperSize: next });
+      const label = next === 'A4' ? 'Hoja A4' : next === '80mm' ? 'Térmica 80mm' : 'Térmica 58mm';
+      toast.success(`Formato de hoja por defecto: ${label}`);
+    } catch {
+      /* guardado local en este equipo igualmente */
+    }
+  };
 
   const handlePrintSampleInvoice = (kind: 'AFIP_C' | 'REMITO') => {
     const sampleSale: Sale = {
@@ -567,7 +596,7 @@ export default function BillingPage() {
     meta?: AfipMeta | null,
     simulated = false,
   ) => {
-    const cfg = resolveTicketSettings(tenant);
+    const cfg = { ...resolveTicketSettings(tenant), paperSize };
     if (cfg.paperSize === '58mm' || cfg.paperSize === '80mm') {
       openBrowserPrintInvoice(buildPrintableInvoice(sale, doc, meta, simulated), cfg);
     } else {
@@ -858,8 +887,8 @@ export default function BillingPage() {
   return (
     <div className="space-y-5 w-full">
 
-      {/* ── Header con acciones principales ─────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* ── Header con acciones principales + formato de hoja rápido ── */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-ivory flex items-center gap-2">
             <Receipt className="w-4 h-4 text-gold shrink-0" />
@@ -869,32 +898,44 @@ export default function BillingPage() {
             Comprobantes ARCA/AFIP, posición mensual de IVA, Ingresos Brutos y Libro IVA
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2">
           <button
             type="button"
             onClick={() => {
               setProformaSale(null);
               setProformaOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-sky-500/15 border border-ivory/15 hover:border-sky-500/35 text-xs font-semibold text-ivory hover:text-sky-300 transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-sky-500/15 border border-ivory/15 hover:border-sky-500/35 text-xs font-semibold text-ivory hover:text-sky-300 transition-colors"
           >
-            <FileText className="w-3.5 h-3.5 text-sky-400" /> Proforma
+            <FileText className="w-3.5 h-3.5 text-sky-400 shrink-0" /> Proforma
           </button>
           <button
             type="button"
             onClick={() => setAccountantModal('manual')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors shadow-sm"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors shadow-sm"
           >
-            <FilePenLine className="w-3.5 h-3.5" /> Factura Manual
+            <FilePenLine className="w-3.5 h-3.5 shrink-0" /> Factura Manual
           </button>
           <button
             type="button"
             onClick={() => setAccountantModal('pack')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 transition-colors"
           >
-            <FileDown className="w-3.5 h-3.5" /> Paquete Contador
+            <FileDown className="w-3.5 h-3.5 shrink-0" /> Paquete Contador
           </button>
-          <div className="w-40">
+          <div className="min-w-0 sm:w-40">
+            <CustomSelect
+              value={paperSize}
+              onChange={handleChangePaperSize}
+              options={[
+                { value: '80mm', label: 'Hoja: Térmica 80mm' },
+                { value: '58mm', label: 'Hoja: Térmica 58mm' },
+                { value: 'A4', label: 'Hoja: A4' },
+              ]}
+              buttonClassName="!py-2 !px-2.5 !text-xs !font-semibold !rounded-xl !border-gold/30 !bg-gold/10 !text-gold"
+            />
+          </div>
+          <div className="col-span-2 sm:col-span-1 sm:w-36">
             <CustomSelect
               value=""
               placeholder="Herramientas..."
@@ -949,8 +990,8 @@ export default function BillingPage() {
         </div>
       )}
 
-      {/* ── Barra de pestañas dedicada (separada de las acciones) ── */}
-      <div className="border-b border-ivory/10 flex items-center gap-1 overflow-x-auto no-scrollbar">
+      {/* ── Barra de pestañas dedicada (3 columnas parejas en mobile, sin cortes) ── */}
+      <div className="border-b border-ivory/10 grid grid-cols-3 sm:flex sm:items-center gap-1">
         {([
           { id: 'docs',   label: 'Comprobantes y ARCA',         icon: Receipt },
           { id: 'fiscal', label: 'Posición Fiscal e Impuestos', icon: Calculator },
@@ -963,14 +1004,14 @@ export default function BillingPage() {
               type="button"
               onClick={() => setBillingTab(t.id)}
               className={clsx(
-                'inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-all whitespace-nowrap shrink-0',
+                'inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2 sm:px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-all min-w-0',
                 active
                   ? 'border-gold text-gold bg-gold/[0.08]'
                   : 'border-transparent text-ivory/55 hover:text-ivory hover:bg-white/[0.03]',
               )}
             >
-              <t.icon className="w-4 h-4 shrink-0" />
-              {t.label}
+              <t.icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <MarqueeText text={t.label} />
             </button>
           );
         })}

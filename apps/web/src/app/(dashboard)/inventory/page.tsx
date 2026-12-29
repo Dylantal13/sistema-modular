@@ -21,6 +21,7 @@ const SmartExcelImportModal = dynamic(() => import('@/components/products/SmartE
 const PriceListsModal = dynamic(() => import('@/components/inventory/PriceListsModal'), { ssr: false });
 const QuickProformaModal = dynamic(() => import('@/components/billing/QuickProformaModal'), { ssr: false });
 const ProductFormModal = dynamic(() => import('@/components/inventory/ProductFormModal'), { ssr: false });
+const PriceListsSheetView = dynamic(() => import('@/components/inventory/PriceListsSheetView'), { ssr: false });
 const ExportPriceListsModal = dynamic(() => import('@/components/inventory/ExportPriceListsModal'), { ssr: false });
 import type { PriceListItem } from '@/components/inventory/PriceListsModal';
 import { getTenantProductTags, isProtectedSystemTag, EMPTY_TAGS_SENTINEL } from '@/lib/product-tags';
@@ -169,6 +170,7 @@ export default function InventoryPage() {
     (tenant?.posCatalogSource === 'BOTH' ||
       (Boolean(subscription?.hasEcommerce) && !(tenant?.disabledModules ?? []).includes('hasEcommerce')));
   const isGastroSuppliesOnly = tenant?.businessProfile === 'GASTRONOMY' && !isGastroHybrid;
+  const franchiseEnabled = !(tenant?.disabledModules ?? []).includes('mod:franquicias');
   const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
   const [products,   setProducts]   = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -176,6 +178,8 @@ export default function InventoryPage() {
   const [search,     setSearch]     = useState('');
   const [catFilter,  setCatFilter]  = useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
+  const [locationFilter, setLocationFilter] = useState('');
+  const [inventorySection, setInventorySection] = useState<'products' | 'price-lists'>('products');
   const [supplyTab,  setSupplyTab]  = useState<'ALL' | 'SALE' | 'INTERNAL'>(isGastroSuppliesOnly ? 'INTERNAL' : 'ALL');
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [deleting,     setDeleting]     = useState(false);
@@ -706,10 +710,23 @@ export default function InventoryPage() {
     setEditTarget(null);
     setScaleNotice(null);
     setAutoFocusName(false);
+    let savedDefaults: Partial<typeof EMPTY_FORM> = {};
+    try {
+      const raw = localStorage.getItem('sm_last_product_defaults_v1');
+      if (raw) savedDefaults = JSON.parse(raw) as Partial<typeof EMPTY_FORM>;
+    } catch { /* ignore */ }
     setForm({
       ...EMPTY_FORM,
-      categoryId: categories[0]?.id ?? '',
-      isService: isGastroSuppliesOnly ? false : domainLabels.serviceCatalogMode,
+      unit: savedDefaults.unit || 'u',
+      sellByWeight: Boolean(savedDefaults.sellByWeight),
+      sellByPieceVariableWeight: Boolean(savedDefaults.sellByPieceVariableWeight),
+      storageLocation: savedDefaults.storageLocation || '',
+      defaultSupplierId: savedDefaults.defaultSupplierId || '',
+      categoryId:
+        (savedDefaults.categoryId && categories.some((c) => c.id === savedDefaults.categoryId))
+          ? savedDefaults.categoryId
+          : (categories[0]?.id ?? ''),
+      isService: isGastroSuppliesOnly ? false : (savedDefaults.isService ?? domainLabels.serviceCatalogMode),
       isInternalSupply: isGastroSuppliesOnly,
       showInMenu: false,
     });
@@ -1003,6 +1020,20 @@ export default function InventoryPage() {
         });
       } else {
         await api.post('/products', payload);
+        try {
+          localStorage.setItem(
+            'sm_last_product_defaults_v1',
+            JSON.stringify({
+              unit,
+              sellByWeight: isFractional,
+              sellByPieceVariableWeight: isFractional && Boolean(form.sellByPieceVariableWeight),
+              storageLocation: form.storageLocation.trim(),
+              defaultSupplierId: form.defaultSupplierId || '',
+              categoryId: form.categoryId || '',
+              isService: isGastroSuppliesOnly ? false : form.isService,
+            }),
+          );
+        } catch { /* ignore */ }
         clearProductDraft();
         toast.success('Producto creado');
       }
@@ -1494,6 +1525,37 @@ tr:nth-child(even) td{background:#fafafa}
         </div>
       </div>
 
+      {/* Pestañas principales de Inventario: Productos | Listas de Precios */}
+      {isAdmin && !isGastroSuppliesOnly && (
+        <div className="border-b border-ivory/10 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setInventorySection('products')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors ${
+              inventorySection === 'products'
+                ? 'border-gold text-gold bg-gold/[0.08]'
+                : 'border-transparent text-ivory/55 hover:text-ivory'
+            }`}
+          >
+            <Package className="w-4 h-4" /> Productos
+          </button>
+          <button
+            type="button"
+            onClick={() => setInventorySection('price-lists')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors ${
+              inventorySection === 'price-lists'
+                ? 'border-gold text-gold bg-gold/[0.08]'
+                : 'border-transparent text-ivory/55 hover:text-ivory'
+            }`}
+          >
+            <Layers className="w-4 h-4" /> Listas de Precios
+          </button>
+        </div>
+      )}
+
+      {inventorySection === 'price-lists' && isAdmin && !isGastroSuppliesOnly ? (
+        <PriceListsSheetView />
+      ) : (<>
       {/* Filters unificados en 1 barra + tira de categorías */}
       <div className="space-y-2.5">
         <div className="flex items-center gap-2 flex-wrap">
@@ -1588,7 +1650,7 @@ tr:nth-child(even) td{background:#fafafa}
           )}
         </div>
         {suppliers.length > 0 && (
-          <div className="sm:w-52 shrink-0">
+          <div className="sm:w-48 shrink-0">
             <CustomSelect
               value={supplierFilter}
               onChange={handleSupplierFilter}
@@ -1600,11 +1662,31 @@ tr:nth-child(even) td{background:#fafafa}
             />
           </div>
         )}
+        {(() => {
+          const locSet = new Set<string>();
+          (tenant?.storageLocations ?? []).forEach((l: string) => { if (l?.trim()) locSet.add(l.trim()); });
+          products.forEach((p) => { if (p.storageLocation?.trim()) locSet.add(p.storageLocation.trim()); });
+          const allLocs = Array.from(locSet).sort((a, b) => a.localeCompare(b, 'es'));
+          if (allLocs.length === 0) return null;
+          return (
+            <div className="sm:w-44 shrink-0">
+              <CustomSelect
+                value={locationFilter}
+                onChange={setLocationFilter}
+                options={[
+                  { value: '', label: 'Todas las ubicaciones' },
+                  ...allLocs.map((loc) => ({ value: loc, label: loc })),
+                ]}
+                buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
+              />
+            </div>
+          );
+        })()}
         </div>
       </div>
 
-      {/* Filtro rápido de origen 100% dinámico por tienda (sin botones manuales de sincronización) */}
-      {(() => {
+      {/* Filtro rápido de origen 100% dinámico por tienda (solo si Franquicias está activo) */}
+      {franchiseEnabled && (() => {
         const myTenantId = tenant?.id;
         const externalStoresMap = new Map<string, { id: string; name: string; count: number }>();
         let ownCount = 0;
@@ -1753,11 +1835,12 @@ tr:nth-child(even) td{background:#fafafa}
             {(() => {
               const myTenantId = tenant?.id;
               const hasAnyExternal = products.some((item) => Boolean(item.tenantId && myTenantId && item.tenantId !== myTenantId));
-              const filteredByOrigin = originFilter === 'ALL'
+              const filteredByOrigin = (originFilter === 'ALL'
                 ? products
                 : originFilter === 'LOCAL'
                   ? products.filter((item) => !item.tenantId || !myTenantId || item.tenantId === myTenantId)
-                  : products.filter((item) => item.tenantId === originFilter);
+                  : products.filter((item) => item.tenantId === originFilter)
+              ).filter((item) => !locationFilter || (item.storageLocation ?? '').trim() === locationFilter);
 
               return filteredByOrigin.map((p) => {
                 const isExternal = Boolean(p.tenantId && myTenantId && p.tenantId !== myTenantId);
@@ -1839,9 +1922,14 @@ tr:nth-child(even) td{background:#fafafa}
                             Propio
                           </span>
                         ) : null}
-                        {typeof p.networkTotalStock === 'number' && p.networkBreakdown && p.networkBreakdown.length > 1 && (
+                        {franchiseEnabled && typeof p.networkTotalStock === 'number' && p.networkBreakdown && p.networkBreakdown.length > 1 && (
                           <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 text-[10px] font-semibold text-sky-300 tabular-nums">
                             Red: {formatStockWithUnit(p.networkTotalStock, scaleEnabled ? p.unit : 'u')}
+                          </span>
+                        )}
+                        {p.storageLocation && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-gold/10 border border-gold/25 text-[10px] font-semibold text-gold">
+                            {p.storageLocation}
                           </span>
                         )}
                         {Array.isArray(p.activeLots) && p.activeLots.length > 0 && (
@@ -1949,6 +2037,11 @@ tr:nth-child(even) td{background:#fafafa}
                       )}
                       <div className="min-w-0">
                         <span className="font-semibold text-ivory leading-snug block">{p.name}</span>
+                        {p.storageLocation && (
+                          <span className="mt-1 mr-1 inline-flex items-center px-1.5 py-0.5 rounded-md bg-gold/10 border border-gold/25 text-[10px] font-semibold text-gold">
+                            {p.storageLocation}
+                          </span>
+                        )}
                         {isExternal ? (
                           <span
                             title={`Stock en vivo de ${ownerStoreName}`}
@@ -2029,12 +2122,17 @@ tr:nth-child(even) td{background:#fafafa}
                             {formatStockWithUnit(p.stock, scaleEnabled ? p.unit : 'u')}
                           </span>
                         </div>
-                        {typeof p.networkTotalStock === 'number' && p.networkBreakdown && p.networkBreakdown.length > 1 && (
+                        {franchiseEnabled && typeof p.networkTotalStock === 'number' && p.networkBreakdown && p.networkBreakdown.length > 1 && (
                           <span
                             title={p.networkBreakdown.map((b) => `${b.tenantName}: ${b.stock}`).join(' · ')}
                             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 text-[10px] font-semibold text-sky-300 tabular-nums"
                           >
                             Total red: {formatStockWithUnit(p.networkTotalStock, scaleEnabled ? p.unit : 'u')}
+                          </span>
+                        )}
+                        {p.storageLocation && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-gold/10 border border-gold/25 text-[10px] font-semibold text-gold">
+                            {p.storageLocation}
                           </span>
                         )}
                         {Array.isArray(p.activeLots) && p.activeLots.length > 0 && (
@@ -2136,6 +2234,7 @@ tr:nth-child(even) td{background:#fafafa}
           </div>
         </div>
       )}
+      </>)}
 
       {/* ── Bulk price update modal (Inflación / Porcentaje) ─────────── */}
       {bulkOpen && (

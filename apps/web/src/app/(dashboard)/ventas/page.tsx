@@ -615,8 +615,26 @@ export default function VentasPage() {
                   {ticket.items.length} producto{ticket.items.length !== 1 ? 's' : ''}
                 </p>
               </div>
-              <div className="overflow-x-auto">
-              <table className="w-full text-sm min-w-[360px]">
+              {/* Vista mobile compacta sin scroll horizontal */}
+              <div className="sm:hidden divide-y divide-gold/10">
+                {ticket.items.map((it) => (
+                  <div key={it.id} className="px-3.5 py-2.5 flex items-start justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-ivory leading-snug">{it.product.name}</p>
+                      <p className="text-[11px] text-ivory/45 tabular-nums mt-0.5">
+                        {it.quantity} × {fmt(it.unitPrice)}
+                        {it.product.sku ? <span className="font-mono text-ivory/30 ml-1.5">· {it.product.sku}</span> : null}
+                      </p>
+                    </div>
+                    <span className="text-xs font-bold text-ivory tabular-nums shrink-0 pt-0.5">
+                      {fmt(it.subtotal)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {/* Vista escritorio en tabla */}
+              <div className="hidden sm:block overflow-x-auto">
+              <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-gold/5">
                     <th className="text-left px-4 py-2 text-xs text-ivory/30">Producto</th>

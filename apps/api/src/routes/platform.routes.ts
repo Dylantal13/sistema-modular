@@ -455,11 +455,13 @@ const createTenantSchema = z.object({
   email: z.string().email('Email de negocio inválido'),
   phone: z.string().optional().nullable(),
   address: z.string().optional().nullable(),
+  businessProfile: z.enum(['RETAIL', 'GASTRONOMY', 'SERVICES', 'HYBRID']).optional(),
   adminName: z.string().min(2, 'Nombre del administrador requerido'),
   adminEmail: z.string().email('Email del administrador inválido'),
   adminPassword: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres'),
   planId: z.string().optional().nullable(),
   preset: z.enum(['FULL', 'MENU_ONLY', 'BASIC_POS']).optional(),
+  featureFlags: z.record(z.boolean()).optional(),
   price: nullableNumberSchema,
 });
 
@@ -502,6 +504,19 @@ router.post('/tenants', authenticate, requireSuperAdmin, async (req: Request, re
       planEnum = 'BASIC';
     }
 
+    if (d.featureFlags) {
+      for (const f of FEATURE_FLAGS) {
+        if (typeof d.featureFlags[f] === 'boolean') {
+          subFlags[f] = d.featureFlags[f];
+        }
+      }
+      const activeCount = FEATURE_FLAGS.filter((f) => subFlags[f]).length;
+      if (activeCount >= 12) planEnum = 'ENTERPRISE';
+      else if (activeCount >= 6) planEnum = 'PRO';
+    }
+
+    const effectiveProfile = d.businessProfile ?? 'RETAIL';
+
     const created = await prisma.$transaction(async (tx) => {
       const tenant = await tx.tenant.create({
         data: {
@@ -510,6 +525,8 @@ router.post('/tenants', authenticate, requireSuperAdmin, async (req: Request, re
           email: d.email.trim(),
           phone: d.phone?.trim() || null,
           address: d.address?.trim() || null,
+          businessProfile: effectiveProfile,
+          posCatalogSource: effectiveProfile === 'GASTRONOMY' ? 'MENU' : 'INVENTORY',
           planId: d.planId || null,
           isActive: true,
         },
