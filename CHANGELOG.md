@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(price-lists-compact-actions-menu)` (17:25) — Menú desplegable "Acciones" por columna en Listas de Precios (mobile y desktop)
+- **Planilla de Listas de Precios (`PriceListsSheetView.tsx`):**
+  - Reemplazados los 5 botones sueltos de cada lista por un único botón **`Acciones ▾`** compacto (tanto en columnas desktop como en chips mobile), reduciendo el ancho mínimo de cada columna de `200px` a `135px` y evitando misclicks en mobile.
+  - El menú desplegable se monta en portal sobre `#tenant-dashboard-root` (para no recortarse con el scroll horizontal de la planilla) con opciones claras y legibles: **Editar nombre / margen**, **Imprimir / PDF**, **Enviar por WhatsApp**, **Usar en Tienda Online** y **Eliminar lista**.
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`.
+
 ### `feat(piece-kg-base-price-pdf-timestamp-and-modules-audit)` (17:10) — Precio base `/kg` para piezas pesables en Listas de Precios, fecha/hora en PDF y auditoría de módulos (`Pedidos` y `Estadísticas`)
 - **Precio base `/kg` exclusivo para `Pieza (se vende por kg)` (`sellByPieceVariableWeight`):**
   - En la planilla de **Listas de Precios** (`PriceListsSheetView.tsx`), los productos `Pieza (se vende por kg)` muestran y editan en la columna **Costo / Base** su **Precio base `/kg`** (`price`, sin tocar el `costPrice` por pieza de Inventario y Compras). Mientras esté vacío, muestra **`Completar /kg`** y las columnas de márgenes muestran **`—`** en lugar de calcular sobre el costo por pieza.

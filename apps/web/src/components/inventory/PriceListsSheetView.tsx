@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Layers, Plus, Search, Printer, MessageCircle, FileDown, Trash2,
   Loader2, Check, X, Globe, Upload, ChevronDown, Pencil,
@@ -102,6 +103,37 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
   const [editListMargin, setEditListMargin] = useState('');
   const [editListBaseSource, setEditListBaseSource] = useState<'COST' | 'PRICE'>('COST');
   const [savingEditList, setSavingEditList] = useState(false);
+
+  // Menú contextual "Acciones" por columna/lista (portal para no recortarse con overflow-x-auto)
+  const [listMenu, setListMenu] = useState<{ list: PriceListDTO; top: number; left: number } | null>(null);
+
+  const openListMenu = (list: PriceListDTO, e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (listMenu?.list.id === list.id) {
+      setListMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 216;
+    const menuHeight = 235;
+    const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
+    const top = Math.max(12, Math.min(rect.bottom + 6, window.innerHeight - menuHeight - 12));
+    setListMenu({ list, top, left });
+  };
+
+  useEffect(() => {
+    if (!listMenu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setListMenu(null);
+    };
+    const onScrollOrResize = () => setListMenu(null);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onScrollOrResize);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onScrollOrResize);
+    };
+  }, [listMenu]);
 
   // Edición inline de Costo (por producto) o Precio puntual (por celda producto+lista)
   const [editingCostId, setEditingCostId] = useState<string | null>(null);
@@ -765,45 +797,18 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                       >
                         <span className="font-bold text-ivory truncate max-w-[120px]" title={l.name}>{l.name}</span>
                         <span className="px-1.5 py-0.5 rounded bg-gold/15 text-gold text-[10px] font-extrabold">{pctTxt}</span>
+                        {isWeb && (
+                          <span title="Activa en Tienda Online" className="text-emerald-400">
+                            <Globe className="w-3.5 h-3.5" />
+                          </span>
+                        )}
                         <button
                           type="button"
-                          onClick={() => openEditList(l)}
-                          title={`Editar "${l.name}"`}
-                          className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/15 border border-ivory/15 text-ivory/75 hover:text-gold transition-colors"
+                          onClick={(e) => openListMenu(l, e)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-ivory/15 text-[11px] font-semibold text-ivory/80 hover:text-gold transition-colors"
                         >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handlePrintPdf(l)}
-                          title={`Imprimir / PDF "${l.name}"`}
-                          className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/15 border border-ivory/15 text-ivory/75 hover:text-gold transition-colors"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleShareWhatsapp(l)}
-                          title={`Enviar "${l.name}" por WhatsApp`}
-                          className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 transition-colors"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSetWebDefault(l)}
-                          title={isWeb ? 'Activa en Tienda Online' : 'Usar en Tienda Online'}
-                          className={`w-7 h-7 inline-flex items-center justify-center rounded-lg border transition-colors ${isWeb ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-white/5 border-ivory/15 text-ivory/55 hover:text-gold'}`}
-                        >
-                          <Globe className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteList(l)}
-                          title={`Eliminar "${l.name}"`}
-                          className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-red-500/15 border border-ivory/15 text-ivory/55 hover:text-red-400 transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Acciones</span>
+                          <ChevronDown className="w-3 h-3" />
                         </button>
                       </div>
                     );
@@ -970,56 +975,27 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                     const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
                     const isWeb = l.publicVisibility === 'PRIMARY';
                     return (
-                      <th key={l.id} className="text-right px-3 py-2.5 font-bold min-w-[200px] border-l border-ivory/10">
+                      <th key={l.id} className="text-right px-3 py-2.5 font-bold min-w-[135px] border-l border-ivory/10">
                         <div className="flex flex-col items-end gap-1.5">
-                          <div className="flex items-center gap-1.5 justify-end max-w-[190px]">
+                          <div className="flex items-center gap-1.5 justify-end max-w-[140px]">
+                            {isWeb && (
+                              <span title="Activa en Tienda Online" className="text-emerald-400 shrink-0">
+                                <Globe className="w-3.5 h-3.5" />
+                              </span>
+                            )}
                             <MarqueeText text={l.name} className="text-xs font-extrabold text-ivory normal-case" />
                             <span className="px-1.5 py-0.5 rounded-md bg-gold/15 text-gold text-[10px] font-extrabold shrink-0">
                               {pctTxt}
                             </span>
                           </div>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openEditList(l)}
-                              title={`Editar nombre o margen de "${l.name}"`}
-                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/15 border border-ivory/15 text-ivory/75 hover:text-gold transition-colors"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handlePrintPdf(l)}
-                              title={`Imprimir / PDF solo "${l.name}"`}
-                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/15 border border-ivory/15 text-ivory/75 hover:text-gold transition-colors"
-                            >
-                              <Printer className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleShareWhatsapp(l)}
-                              title={`Enviar "${l.name}" por WhatsApp`}
-                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 transition-colors"
-                            >
-                              <MessageCircle className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleSetWebDefault(l)}
-                              title={isWeb ? 'Activa en Tienda Online' : 'Usar en Tienda Online'}
-                              className={`w-8 h-8 inline-flex items-center justify-center rounded-lg border transition-colors ${isWeb ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-white/5 border-ivory/15 text-ivory/55 hover:text-gold'}`}
-                            >
-                              <Globe className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteList(l)}
-                              title={`Eliminar "${l.name}"`}
-                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-white/5 hover:bg-red-500/15 border border-ivory/15 text-ivory/55 hover:text-red-400 transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => openListMenu(l, e)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-ivory/15 text-[11px] font-semibold text-ivory/80 hover:text-gold normal-case tracking-normal transition-colors"
+                          >
+                            <span>Acciones</span>
+                            <ChevronDown className="w-3 h-3" />
+                          </button>
                         </div>
                       </th>
                     );
@@ -1171,6 +1147,87 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
           </>
         )}
       </div>
+
+      {/* Menú desplegable "Acciones" de cada lista (en portal para evitar recorte horizontal) */}
+      {listMenu && typeof document !== 'undefined' && createPortal(
+        <>
+          <div className="fixed inset-0 z-[65]" onClick={() => setListMenu(null)} />
+          <div
+            style={{ top: listMenu.top, left: listMenu.left }}
+            className="fixed z-[66] w-[216px] rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 space-y-0.5"
+          >
+            <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-ivory/45 truncate">
+              {listMenu.list.name}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const target = listMenu.list;
+                setListMenu(null);
+                openEditList(target);
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-ivory hover:bg-white/10 transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5 text-gold shrink-0" />
+              Editar nombre / margen
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = listMenu.list;
+                setListMenu(null);
+                handlePrintPdf(target);
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-ivory hover:bg-white/10 transition-colors"
+            >
+              <Printer className="w-3.5 h-3.5 text-ivory/75 shrink-0" />
+              Imprimir / PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = listMenu.list;
+                setListMenu(null);
+                handleShareWhatsapp(target);
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-emerald-400 hover:bg-emerald-500/15 transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+              Enviar por WhatsApp
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = listMenu.list;
+                setListMenu(null);
+                handleSetWebDefault(target);
+              }}
+              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold transition-colors ${
+                listMenu.list.publicVisibility === 'PRIMARY'
+                  ? 'text-emerald-400 hover:bg-emerald-500/15'
+                  : 'text-ivory hover:bg-white/10'
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              {listMenu.list.publicVisibility === 'PRIMARY' ? 'Activa en Tienda Online ✓' : 'Usar en Tienda Online'}
+            </button>
+            <div className="my-1 border-t border-ivory/10" />
+            <button
+              type="button"
+              onClick={() => {
+                const target = listMenu.list;
+                setListMenu(null);
+                handleDeleteList(target);
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-red-400 hover:bg-red-500/15 transition-colors"
+            >
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              Eliminar lista
+            </button>
+          </div>
+        </>,
+        document.getElementById('tenant-dashboard-root') ?? document.body,
+      )}
 
       {/* Modal de edición de lista de precios (nombre, margen y base) */}
       {editingList && (
