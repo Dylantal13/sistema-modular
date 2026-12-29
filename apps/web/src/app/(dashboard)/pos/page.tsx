@@ -2529,8 +2529,9 @@ export default function POSPage() {
             )}
           </div>
 
-          {/* Category tabs — scrollable horizontal con flechas y rueda del mouse */}
-          <div className="flex items-center gap-1">
+          {/* Categorías + filtro por proveedor (apilados limpiamente en mobile, en línea en escritorio) */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div className="flex items-center gap-1 min-w-0 flex-1">
             {categories.length > 3 && (
               <button
                 type="button"
@@ -2594,8 +2595,9 @@ export default function POSPage() {
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             )}
+            </div>
             {posSuppliers.length > 0 && (
-              <div className="w-44 shrink-0">
+              <div className="w-full sm:w-44 shrink-0">
                 <CustomSelect
                   value={activeSupplierId}
                   onChange={setActiveSupplierId}
