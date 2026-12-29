@@ -393,4 +393,254 @@ router.get('/profitability', async (req: Request, res: Response) => {
   }
 });
 
+// ── GET /api/stats/debtors — Resumen de deudores (Cuenta Corriente) con filtro por Ruta / Zona ──
+router.get('/debtors', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const routeIdFilter = typeof req.query.routeId === 'string' && req.query.routeId.trim() ? req.query.routeId.trim() : '';
+
+    const [accounts, routes, stops] = await Promise.all([
+      prisma.creditAccount.findMany({
+        where: { tenantId, isActive: true, balance: { gt: 0 } },
+        include: {
+          client: { select: { id: true, name: true, phone: true, email: true, address: true } },
+        },
+        orderBy: { balance: 'desc' },
+      }),
+      prisma.deliveryRoute.findMany({
+        where: { tenantId, status: { not: 'CANCELLED' } },
+        select: { id: true, name: true },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      prisma.deliveryRouteStop.findMany({
+        where: { tenantId, clientId: { not: null }, route: { status: { not: 'CANCELLED' } } },
+        select: { clientId: true, routeId: true, route: { select: { id: true, name: true } } },
+      }),
+    ]);
+
+    const routesByClient = new Map<string, Array<{ id: string; name: string }>>();
+    for (const s of stops) {
+      if (!s.clientId || !s.route) continue;
+      const list = routesByClient.get(s.clientId) ?? [];
+      if (!list.some((r) => r.id === s.route.id)) {
+        list.push({ id: s.route.id, name: s.route.name });
+        routesByClient.set(s.clientId, list);
+      }
+    }
+
+    const allDebtors = accounts.map((a) => ({
+      accountId: a.id,
+      clientId: a.client.id,
+      name: a.client.name,
+      phone: a.client.phone,
+      email: a.client.email,
+      address: a.client.address,
+      balance: Number(a.balance),
+      limit: Number(a.limit),
+      routes: routesByClient.get(a.client.id) ?? [],
+    }));
+
+    const filtered = routeIdFilter === 'UNASSIGNED'
+      ? allDebtors.filter((d) => d.routes.length === 0)
+      : routeIdFilter
+        ? allDebtors.filter((d) => d.routes.some((r) => r.id === routeIdFilter))
+        : allDebtors;
+
+    const totalDebt = Math.round(filtered.reduce((acc, d) => acc + d.balance, 0) * 100) / 100;
+
+    res.json({
+      totalDebt,
+      debtorsCount: filtered.length,
+      routes,
+      debtors: filtered,
+    });
+  } catch (err: unknown) {
+    console.error('[GET /api/stats/debtors]', err);
+    res.status(500).json({ error: 'Error al cargar resumen de deudores' });
+  }
+});
+
+// ── GET /api/stats/top-products-filtered — Productos más vendidos por Ruta/Zona, Categoría (Marca) y Proveedor ──
+router.get('/top-products-filtered', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const days = Math.min(365, Math.max(1, parseInt(String(req.query.days || '30'), 10) || 30));
+    const routeId = typeof req.query.routeId === 'string' && req.query.routeId.trim() ? req.query.routeId.trim() : '';
+    const categoryId = typeof req.query.categoryId === 'string' && req.query.categoryId.trim() ? req.query.categoryId.trim() : '';
+    const supplierId = typeof req.query.supplierId === 'string' && req.query.supplierId.trim() ? req.query.supplierId.trim() : '';
+
+    const since = new Date();
+    since.setDate(since.getDate() - days);
+
+    const [routes, categories, suppliers, products] = await Promise.all([
+      prisma.deliveryRoute.findMany({
+        where: { tenantId, status: { not: 'CANCELLED' } },
+        select: { id: true, name: true },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      prisma.category.findMany({
+        where: { tenantId },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.supplier.findMany({
+        where: { tenantId, deletedAt: null },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.product.findMany({
+        where: { tenantId },
+        select: {
+          id: true,
+          name: true,
+          unit: true,
+          categoryId: true,
+          defaultSupplierId: true,
+        },
+      }),
+    ]);
+
+    const catNameById = new Map(categories.map((c) => [c.id, c.name]));
+    const supNameById = new Map(suppliers.map((s) => [s.id, s.name]));
+    const productMeta = new Map(products.map((p) => [p.id, p]));
+    const agg = new Map<string, {
+      productId: string;
+      name: string;
+      unit: string;
+      categoryName: string;
+      supplierName: string | null;
+      qty: number;
+      revenue: number;
+    }>();
+
+    const matchesMeta = (pid: string | null | undefined): boolean => {
+      if (!categoryId && !supplierId) return true;
+      if (!pid) return false;
+      const meta = productMeta.get(pid);
+      if (!meta) return false;
+      if (categoryId && meta.categoryId !== categoryId) return false;
+      if (supplierId && meta.defaultSupplierId !== supplierId) return false;
+      return true;
+    };
+
+    if (routeId) {
+      // Ventas por ruta: pedidos asignados a esa ruta + ventas directas de clientes que pertenecen a esa ruta
+      const [routeOrders, routeStops] = await Promise.all([
+        prisma.menuOrder.findMany({
+          where: { tenantId, routeId, status: { not: 'CANCELLED' }, createdAt: { gte: since } },
+          select: { items: true },
+        }),
+        prisma.deliveryRouteStop.findMany({
+          where: { tenantId, routeId, clientId: { not: null } },
+          select: { clientId: true },
+        }),
+      ]);
+
+      for (const ord of routeOrders) {
+        const items = Array.isArray(ord.items) ? (ord.items as Array<Record<string, any>>) : [];
+        for (const it of items) {
+          const pid = String(it.productId || '');
+          if (!matchesMeta(pid)) continue;
+          const meta = pid ? productMeta.get(pid) : undefined;
+          const key = pid || String(it.name || 'Producto');
+          const qty = Number(it.actualWeight ?? it.estimatedWeight ?? it.quantity ?? 0);
+          const unitPrice = Number(it.unitPrice ?? it.price ?? 0);
+          const rev = Number(it.subtotal ?? qty * unitPrice);
+          const prev = agg.get(key) ?? {
+            productId: key,
+            name: meta?.name ?? String(it.name || 'Producto'),
+            unit: meta?.unit ?? String(it.unit || 'u'),
+            categoryName: (meta?.categoryId ? catNameById.get(meta.categoryId) : null) ?? 'Sin categoría',
+            supplierName: meta?.defaultSupplierId ? (supNameById.get(meta.defaultSupplierId) ?? null) : null,
+            qty: 0,
+            revenue: 0,
+          };
+          prev.qty += qty;
+          prev.revenue += rev;
+          agg.set(key, prev);
+        }
+      }
+
+      const routeClientIds = Array.from(new Set(routeStops.map((s) => s.clientId).filter(Boolean) as string[]));
+      if (routeClientIds.length > 0 && routeOrders.length === 0) {
+        const saleItems = await prisma.saleItem.findMany({
+          where: {
+            sale: { tenantId, deletedAt: null, clientId: { in: routeClientIds }, createdAt: { gte: since } },
+          },
+          select: { productId: true, quantity: true, subtotal: true },
+        });
+        for (const it of saleItems) {
+          if (!matchesMeta(it.productId)) continue;
+          const meta = productMeta.get(it.productId);
+          const prev = agg.get(it.productId) ?? {
+            productId: it.productId,
+            name: meta?.name ?? 'Producto',
+            unit: meta?.unit ?? 'u',
+            categoryName: (meta?.categoryId ? catNameById.get(meta.categoryId) : null) ?? 'Sin categoría',
+            supplierName: meta?.defaultSupplierId ? (supNameById.get(meta.defaultSupplierId) ?? null) : null,
+            qty: 0,
+            revenue: 0,
+          };
+          prev.qty += Number(it.quantity);
+          prev.revenue += Number(it.subtotal);
+          agg.set(it.productId, prev);
+        }
+      }
+    } else {
+      const saleItems = await prisma.saleItem.findMany({
+        where: {
+          sale: { tenantId, deletedAt: null, createdAt: { gte: since } },
+          ...(categoryId || supplierId
+            ? {
+                product: {
+                  ...(categoryId ? { categoryId } : {}),
+                  ...(supplierId ? { defaultSupplierId: supplierId } : {}),
+                },
+              }
+            : {}),
+        },
+        select: { productId: true, quantity: true, subtotal: true },
+      });
+
+      for (const it of saleItems) {
+        const meta = productMeta.get(it.productId);
+        const prev = agg.get(it.productId) ?? {
+          productId: it.productId,
+          name: meta?.name ?? 'Producto',
+          unit: meta?.unit ?? 'u',
+          categoryName: (meta?.categoryId ? catNameById.get(meta.categoryId) : null) ?? 'Sin categoría',
+          supplierName: meta?.defaultSupplierId ? (supNameById.get(meta.defaultSupplierId) ?? null) : null,
+          qty: 0,
+          revenue: 0,
+        };
+        prev.qty += Number(it.quantity);
+        prev.revenue += Number(it.subtotal);
+        agg.set(it.productId, prev);
+      }
+    }
+
+    const items = Array.from(agg.values())
+      .map((r) => ({
+        ...r,
+        qty: Math.round(r.qty * 100) / 100,
+        revenue: Math.round(r.revenue * 100) / 100,
+      }))
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 20);
+
+    res.json({
+      days,
+      items,
+      routes,
+      categories,
+      suppliers,
+    });
+  } catch (err: unknown) {
+    console.error('[GET /api/stats/top-products-filtered]', err);
+    res.status(500).json({ error: 'Error al consultar productos más vendidos' });
+  }
+});
+
 export default router;

@@ -24,7 +24,7 @@ import {
   clearOfflineEmergencyMode,
 } from '@/lib/offline-device';
 import { CustomSelect, CustomMultiSelect } from '@/components/ui/CustomSelect';
-import { MarqueeText } from '@/components/ui/MarqueeText';
+import { MarqueeText, MarqueeInput } from '@/components/ui/MarqueeText';
 import { useUiMode } from '@/context/UiModeContext';
 import {
   resolveTicketSettings,
@@ -2400,31 +2400,30 @@ export default function POSPage() {
         {/* Search + Modo Tablet button + category tabs */}
         <div className="flex-shrink-0 px-4 sm:px-5 pt-4 sm:pt-5 pb-3 space-y-3 border-b border-gold/10">
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="relative flex-1 min-w-[160px]">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ivory/30 pointer-events-none" />
-              <input
-                ref={searchInputRef}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    setSearch('');
-                    e.currentTarget.blur();
-                  } else if (e.key === 'Enter') {
-                    const q = search.trim();
-                    if (!q) return;
-                    e.preventDefault();
-                    handleBarcodeScan(q, true);
-                    setSearch('');
-                  }
-                }}
-                placeholder="Buscar por nombre, SKU o escanear código de barras... (/)"
-                className={clsx(
-                  'w-full bg-navy-light border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/25 text-sm rounded-xl pl-10 pr-4 outline-none transition-colors',
-                  isTabletMode ? 'min-h-[48px] text-base' : 'py-2.5',
-                )}
-              />
-            </div>
+            <MarqueeInput
+              ref={searchInputRef}
+              wrapperClassName="flex-1 min-w-[160px]"
+              leftIcon={<Search className="w-4 h-4 text-ivory/30" />}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setSearch('');
+                  e.currentTarget.blur();
+                } else if (e.key === 'Enter') {
+                  const q = search.trim();
+                  if (!q) return;
+                  e.preventDefault();
+                  handleBarcodeScan(q, true);
+                  setSearch('');
+                }
+              }}
+              placeholder="Buscar por nombre, SKU o escanear código de barras... (/)"
+              className={clsx(
+                'bg-navy-light border border-gold/15 focus:border-gold/40 text-ivory text-sm rounded-xl outline-none transition-colors',
+                isTabletMode ? 'min-h-[48px] text-base' : 'py-2.5',
+              )}
+            />
             {appointmentsEnabled && (() => {
               const ApptIcon = MODULE_ICONS.hasAppointments;
               return (

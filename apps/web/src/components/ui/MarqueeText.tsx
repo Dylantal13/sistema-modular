@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useRef, useState } from 'react';
+import { forwardRef, memo, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 
 interface MarqueeTextProps {
@@ -69,6 +69,85 @@ export const MarqueeText = memo(function MarqueeText({ text, className, innerCla
         {text}
       </span>
     </span>
+  );
+});
+
+export interface MarqueeInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'placeholder'> {
+  placeholder?: string;
+  leftIcon?: ReactNode;
+  rightSlot?: ReactNode;
+  wrapperClassName?: string;
+  placeholderClassName?: string;
+  inputClassName?: string;
+}
+
+/**
+ * Input con placeholder inteligente: si el placeholder no entra en el ancho disponible
+ * (típico en buscadores mobile), se desplaza suavemente con `MarqueeText` cuando el
+ * campo está vacío para que nunca quede cortado.
+ */
+export const MarqueeInput = forwardRef<HTMLInputElement, MarqueeInputProps>(function MarqueeInput(
+  {
+    placeholder,
+    leftIcon,
+    rightSlot,
+    wrapperClassName,
+    placeholderClassName,
+    inputClassName,
+    className,
+    value,
+    defaultValue,
+    ...rest
+  },
+  ref,
+) {
+  const hasValue = value !== undefined
+    ? String(value).length > 0
+    : defaultValue !== undefined
+      ? String(defaultValue).length > 0
+      : false;
+
+  return (
+    <div className={clsx('relative min-w-0', wrapperClassName)}>
+      {leftIcon && (
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 z-10 flex items-center">
+          {leftIcon}
+        </span>
+      )}
+      <input
+        ref={ref}
+        value={value}
+        defaultValue={defaultValue}
+        placeholder=""
+        aria-label={rest['aria-label'] || placeholder}
+        className={clsx(
+          'w-full',
+          leftIcon ? 'pl-10' : 'pl-3.5',
+          rightSlot ? 'pr-10' : 'pr-4',
+          className,
+          inputClassName,
+        )}
+        {...rest}
+      />
+      {placeholder && !hasValue && (
+        <span
+          aria-hidden="true"
+          className={clsx(
+            'pointer-events-none absolute inset-y-0 flex items-center min-w-0 overflow-hidden text-sm text-ivory/35',
+            leftIcon ? 'left-10' : 'left-3.5',
+            rightSlot ? 'right-10' : 'right-3.5',
+            placeholderClassName,
+          )}
+        >
+          <MarqueeText text={placeholder} className="w-full" />
+        </span>
+      )}
+      {rightSlot && (
+        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 flex items-center">
+          {rightSlot}
+        </span>
+      )}
+    </div>
   );
 });
 

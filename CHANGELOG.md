@@ -45,6 +45,18 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(stats-tabs-pdf-reports-debtors-marquee-input-sidebar-ops)` (02:29) — Estadísticas en pestañas con Reportes PDF vectoriales, Deudores por Ruta, Top Productos filtrables, Clientes/ARCA en Operación y `MarqueeInput` para placeholders
+- **Estadísticas en 4 pestañas + Reportes PDF con gráficos SVG (`stats/page.tsx`, `stats-report-pdf.ts`, `stats.routes.ts`):**
+  - Organizado `/stats` en 4 pestañas limpias (**Resumen**, **Productos**, **Rentabilidad**, **Deudores**).
+  - Nuevos endpoints `GET /api/stats/top-products-filtered` (ranking filtrable por **Período 7/30/90 días**, **Ruta/Zona**, **Categoría/Marca** y **Proveedor**) y `GET /api/stats/debtors` (resumen de Cuenta Corriente filtrable por **Ruta/Zona**, con opción *"Sin ruta asignada"* y acceso directo a la ficha 360° para cobrar).
+  - Botón **Exportar PDF** con selector de secciones (*Reporte completo* o *Solo pestaña actual*) que genera un A4 profesional con **gráficos SVG vectoriales puros** (evolución de ingresos 7 días, Top 10 horizontal por facturación, rentabilidad por zona/ruta y tablas con totalizadores).
+- **Menú lateral y Clientes (`Sidebar.tsx`, `clientes/page.tsx`, `cuenta-corriente/page.tsx`):**
+  - **Clientes** y **Facturación ARCA** movidos a **Operación** junto a *Pedidos* y *Rutas*; eliminado *Cta. Corriente* suelto del menú (`/cuenta-corriente` redirige a `/stats#deudores`; el estado individual de Cuenta Corriente se ve y cobra al clickear cualquier cliente en su ficha 360°).
+  - Botones del encabezado de Clientes en grilla pareja mobile (`grid-cols-2`).
+- **`MarqueeInput` y Regla #5 en `AGENTS.md` (`AGENTS.md`, `MarqueeText.tsx`, `clientes/page.tsx`, `inventory/page.tsx`, `pos/page.tsx`):**
+  - Nuevo componente reutilizable `MarqueeInput` que desplaza suavemente los placeholders largos cuando no entran en mobile; aplicado en Clientes, Inventario y POS y documentado como regla permanente en `AGENTS.md`.
+- **Archivos:** `AGENTS.md`, `apps/api/src/routes/stats.routes.ts`, `apps/web/src/app/(dashboard)/clientes/page.tsx`, `apps/web/src/app/(dashboard)/cuenta-corriente/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/app/(dashboard)/stats/page.tsx`, `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/components/ui/MarqueeText.tsx`, `apps/web/src/lib/stats-report-pdf.ts`, `CHANGELOG.md`.
+
 ### `feat(arca-status-card-franchise-unlink-inventory-supplies-modal)` (02:14) — Tarjeta de estado y edición retrocompatible de ARCA, desvinculación instantánea de franquicias y modal de insumos internos en Inventario
 - **Facturación ARCA en Configuración (`settings/page.tsx`, `afip.service.ts`):** cuando ARCA ya está configurado muestra una tarjeta limpia de estado (*Conectado y verificado* con fecha, CUIT, Punto de Venta, Certificado cargado + días restantes y Clave encriptada) con acciones directas (`Probar conexión ARCA`, `Editar configuración`, `Eliminar`). Al editar conserva automáticamente el certificado y la clave guardados si se dejan vacíos (100% retrocompatible). `Probar conexión ARCA` ahora consulta también Factura A además de B y C.
 - **Desvinculación completa e instantánea de franquicias (`franchise.routes.ts`, `api.ts`, `franquicias/page.tsx`, `inventory/page.tsx`):** al desvincular una sucursal se invalida la caché GET en RAM (`/products`, `/categories`, `/menu`, `/sales`, `/stats`, `/franchise`), se emite `tenant:updated` en SSE, y `/inventory` exige `Boolean(tenant?.franchiseId)` y recarga automáticamente sus productos propios limpiando el filtro de origen por tienda.

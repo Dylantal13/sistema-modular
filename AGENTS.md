@@ -28,8 +28,8 @@ description: Reglas permanentes del repositorio Sistema Modular (actualización 
 - Usar siempre `CustomSelect` (o `CustomMultiSelect` para selección múltiple) desde `@/components/ui/CustomSelect`, pasando `options: SelectOption[]`, `value`, `onChange` y `buttonClassName` si necesitás ajustar padding/tamaño/ancho compacto.
 - Al revisar o crear cualquier pantalla/modal con selectores, confirmar con `git grep -n "<select\b" apps/web/src` que no queden `<select>` nativos.
 
-## 5. Textos largos en campos, pestañas y tarjetas (OBLIGATORIO — desplazamiento suave)
-- **Cuando un texto de una sola línea no entra en su contenedor** (pestañas, chips, badges, botones compactos, opciones de tarjetas o etiquetas en mobile), **no dejarlo cortado con `truncate` / `...` si impide leerlo**.
-- Usar el componente reutilizable `MarqueeText` desde `@/components/ui/MarqueeText` (`<MarqueeText text="..." />`), que mide automáticamente si el texto desborda y aplica la animación de desplazamiento suave (`.sm-marquee-active`) solo cuando hace falta.
+## 5. Textos largos en campos, pestañas, tarjetas y placeholders (OBLIGATORIO — desplazamiento suave)
+- **Cuando un texto de una sola línea no entra en su contenedor** (pestañas, chips, badges, botones compactos, opciones de tarjetas, etiquetas o **placeholders de inputs / buscadores** en mobile), **no dejarlo cortado con `truncate` / `...` si impide leerlo**.
+- Usar el componente reutilizable `MarqueeText` desde `@/components/ui/MarqueeText` (`<MarqueeText text="..." />`) para textos y etiquetas, y **`MarqueeInput`** desde `@/components/ui/MarqueeText` para buscadores e inputs con placeholders largos: ambos miden automáticamente si el texto desborda y aplican la animación de desplazamiento suave (`.sm-marquee-active`) solo cuando hace falta.
 - En contenedores flex/grid que envuelvan textos largos o `MarqueeText`, incluir siempre `min-w-0` para evitar desbordes horizontales en mobile.
 - En modales con pestañas (formularios multi-paso), usar altura fija estable (`h-[90dvh] sm:h-[680px] max-h-[92dvh]`) con cuerpo scrolleable (`flex-1 overflow-y-auto`) para que el modal no salte ni cambie de tamaño al cambiar de pestaña.

@@ -12,6 +12,7 @@ import { useAuth } from '@/context/AuthContext';
 import { resolveDomainLabels } from '@/lib/business-profiles';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { MarqueeInput } from '@/components/ui/MarqueeText';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { compressImageFile } from '@/lib/image-compress';
 
@@ -1585,15 +1586,14 @@ tr:nth-child(even) td{background:#fafafa}
       {/* Filters unificados en 1 barra + tira de categorías */}
       <div className="space-y-2.5">
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ivory/35 pointer-events-none" />
-            <input
-              value={search}
-              onChange={(e) => handleSearch(e.target.value)}
-              placeholder="Buscar por nombre, SKU o código de barras..."
-              className="w-full bg-navy-light border border-ivory/15 text-ivory placeholder-ivory/30 text-sm rounded-xl pl-10 pr-4 py-2 outline-none focus:border-gold/50 transition-colors"
-            />
-          </div>
+          <MarqueeInput
+            wrapperClassName="flex-1 min-w-[220px]"
+            leftIcon={<Search className="w-4 h-4 text-ivory/35" />}
+            value={search}
+            onChange={(e) => handleSearch(e.target.value)}
+            placeholder="Buscar por nombre, SKU o código de barras..."
+            className="bg-navy-light border border-ivory/15 text-ivory text-sm rounded-xl py-2 outline-none focus:border-gold/50 transition-colors"
+          />
           {!isGastroSuppliesOnly && internalSuppliesEnabled && (
             <div data-tour="inventory-tabs" className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex rounded-xl bg-navy-light border border-ivory/15 p-0.5 shrink-0">
               {[

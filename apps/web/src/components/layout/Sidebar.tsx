@@ -61,6 +61,9 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/ecommerce',    label: 'Tienda Online',    icon: MODULE_ICONS.hasEcommerce,       flag: 'hasEcommerce',    group: 'operacion' },
   { href: '/mesas',        label: 'Mesas',            icon: MODULE_ICONS.hasTables,          flag: 'hasTables',       group: 'operacion' },
   { href: '/pedidos',      label: 'Pedidos',          icon: MODULE_ICONS['mod:pedidos'],     flag: 'hasOnlineOrders', moduleKey: 'mod:pedidos', group: 'operacion' },
+  { href: '/clientes',     label: 'Clientes',         icon: MODULE_ICONS.hasCRM,             flag: 'hasCRM',          group: 'operacion' },
+  { href: '/rutas',        label: 'Rutas',            icon: MODULE_ICONS.hasRoutes,          flag: 'hasRoutes',       group: 'operacion' },
+  { href: '/billing',      label: 'Facturación ARCA', icon: MODULE_ICONS.hasBilling,         flag: 'hasBilling',      group: 'operacion' },
   { href: '/promociones',  label: 'Descuentos',       icon: MODULE_ICONS['mod:promociones'], flag: null,              moduleKey: 'mod:promociones', group: 'operacion' },
   { href: '/ventas',       label: 'Ventas',           icon: MODULE_ICONS['mod:ventas'],      flag: 'hasPOS',          moduleKey: 'mod:ventas', group: 'operacion' },
   { href: '/caja',         label: 'Caja',             icon: MODULE_ICONS.hasCashRegister,    flag: 'hasCashRegister', group: 'operacion' },
@@ -76,11 +79,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/expiry',       label: 'Vencimientos',     icon: MODULE_ICONS.hasExpiry,          flag: 'hasExpiry',       group: 'catalogo' },
 
   // Facturación y Finanzas
-  { href: '/billing',          label: 'Facturación ARCA', icon: MODULE_ICONS.hasBilling,          flag: 'hasBilling',          group: 'finanzas' },
-  { href: '/clientes',         label: 'Clientes',         icon: MODULE_ICONS.hasCRM,              flag: 'hasCRM',              group: 'finanzas' },
   { href: '/abonos',           label: 'Abonos / Cuotas',  icon: MODULE_ICONS['mod:abonos'],       flag: 'hasCRM',              moduleKey: 'mod:abonos', group: 'finanzas' },
-  { href: '/cuenta-corriente', label: 'Cta. Corriente',   icon: MODULE_ICONS.hasCreditAccount,    flag: 'hasCreditAccount',    group: 'finanzas' },
-  { href: '/rutas',            label: 'Rutas',            icon: MODULE_ICONS.hasRoutes,           flag: 'hasRoutes',           group: 'operacion' },
   { href: '/devoluciones',     label: 'Devoluciones',     icon: MODULE_ICONS.hasReturns,          flag: 'hasReturns',          group: 'finanzas' },
   { href: '/gastos',           label: 'Gastos',           icon: MODULE_ICONS.hasExpenses,         flag: 'hasExpenses',         adminOnly: true, group: 'finanzas' },
   { href: '/stats',            label: 'Estadísticas',     icon: MODULE_ICONS.hasStats,            flag: 'hasStats',            group: 'finanzas' },
