@@ -277,8 +277,11 @@ function clearClientAuthState(): void {
   localStorage.removeItem('auth_token');
   sessionStorage.removeItem('auth_token');
   clearSessionSnapshot();
-  document.cookie = 'sm_logged_in=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
-  document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `sm_logged_in=; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0; path=/; SameSite=Lax${secure}`;
+  document.cookie = 'sm_logged_in=; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0; path=/';
+  document.cookie = `auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0; path=/; SameSite=Lax${secure}`;
+  document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0; path=/';
 }
 
 // ── Provider ─────────────────────────────────────────────────────────────────
@@ -371,13 +374,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  /** Logout: limpia estado + cookie HttpOnly + almacenamiento + redirige */
+  /** Logout: limpia estado + espera borrado de cookie HttpOnly + redirige sin race condition */
   const logout = () => {
     invalidateApiCache();
     clearClientAuthState();
-    api.post('/auth/logout').catch(() => {});
-    setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isLoading: false, isAuthenticated: false });
-    window.location.href = '/login';
+    setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isLoading: true, isAuthenticated: false });
+    void Promise.race([
+      api.post('/auth/logout').catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 1500)),
+    ]).finally(() => {
+      clearClientAuthState();
+      window.location.replace('/login?logged_out=1');
+    });
   };
 
   /** PIN login: POST /api/auth/pin-login */

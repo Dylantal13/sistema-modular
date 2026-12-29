@@ -623,7 +623,10 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               </div>
             </Link>
             <button
-              onClick={logout}
+              onClick={() => {
+                onClose();
+                logout();
+              }}
               title="Cerrar sesión"
               className={clsx('p-1.5 text-ivory/40 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors flex-shrink-0', collapsed && 'md:hidden')}
             >

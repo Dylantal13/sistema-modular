@@ -58,6 +58,15 @@ export function middleware(request: NextRequest) {
     return NextResponse.next(); // muestra landing page
   }
 
+  // Si viene de cerrar sesión (?logged_out=1), nunca rebotar al dashboard y asegurar borrado de cookies
+  if (pathname === '/login' && request.nextUrl.searchParams.get('logged_out') === '1') {
+    const res = NextResponse.next();
+    res.cookies.delete('sm_logged_in');
+    res.cookies.delete('sm_session');
+    res.cookies.delete('auth_token');
+    return res;
+  }
+
   // Si ya está autenticado y va al login → dashboard
   if (pathname === '/login' && hasSession) {
     return NextResponse.redirect(new URL('/dashboard', request.url));

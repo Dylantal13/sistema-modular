@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-28
 
+### `fix(mobile-logout-black-screen)` (22:46) — Corregir pantalla negra al cerrar sesión en versión mobile
+- **Race condition en `logout()` (`AuthContext.tsx`):** `api.post('/auth/logout')` se ejecutaba sin esperar antes de `window.location.href = '/login'`, por lo que en redes móviles se cancelaba la petición antes de borrar la cookie `HttpOnly` `sm_session` y el middleware rebotaba de vuelta al dashboard mientras `DashboardShell` devolvía `null` (pantalla negra). Ahora `logout()` espera el borrado de sesión (con timeout máximo de 1,5 s), borra cookies con `SameSite=Lax; Secure; max-age=0` y navega con `window.location.replace('/login?logged_out=1')`.
+- **Respaldo en middleware y shell (`middleware.ts`, `DashboardShell.tsx`, `Sidebar.tsx`):** `/login?logged_out=1` limpia explícitamente las cookies `sm_logged_in`, `sm_session` y `auth_token` en la respuesta del middleware y nunca rebota al dashboard; `DashboardShell` muestra un spinner limpio en lugar de `null` durante la redirección y el botón de salir cierra el cajón mobile antes de cerrar sesión.
+- **Archivos:** `apps/web/src/context/AuthContext.tsx`, `apps/web/src/middleware.ts`, `apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/components/layout/Sidebar.tsx`, `CHANGELOG.md`.
+
 ### `fix(billing-header-tabs-hierarchy)` (19:55) — Separar barra de pestañas y ordenar acciones en Facturación e Impuestos
 - **Jerarquía visual limpia (`billing/page.tsx`):** separadas las 3 pestañas principales (*Comprobantes y ARCA*, *Posición Fiscal e Impuestos*, *Configuración Fiscal*) en una barra de pestañas dedicada con subrayado activo (`border-b-2`), evitando que se mezclen o envuelvan con los botones de acción.
 - **Acciones agrupadas en el encabezado:** dejados los 3 accesos principales (*Proforma*, *Factura Manual*, *Paquete Contador*) + menú compacto **Herramientas...** (`Probar Factura + QR`, `Probar Remito`, `Libro IVA Digital .txt / Excel`), eliminando el botón duplicado de Libro IVA y el botón redundante de recargar.

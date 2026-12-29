@@ -199,7 +199,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      router.push('/login');
+      router.replace('/login');
     }
   }, [isAuthenticated, isLoading, router]);
 
@@ -228,7 +228,16 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     );
   }
 
-  if (!isAuthenticated) return null;
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-navy flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 border-2 border-gold border-t-transparent rounded-full animate-spin" />
+          <p className="text-sm text-ivory/50">Redirigiendo al inicio de sesión...</p>
+        </div>
+      </div>
+    );
+  }
 
   // Bloqueo automático por mora (>= 3 días de gracia vencidos o comprobante rechazado)
   if (subscription?.billingStatus?.isBlocked || subscription?.isBlocked) {
