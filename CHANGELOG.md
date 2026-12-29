@@ -45,6 +45,20 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(deposit-sheets-split-quick-order-ux-and-employee-orders)` (18:35) — Hoja de Pesables y No Pesables, acceso de empleados a Pedidos con Rutas, mejoras en Nuevo Pedido y modal de Nueva Lista
+- **Hojas de Depósito separadas (`RouteLogisticsModal.tsx`, `routes.routes.ts`, `pedidos/page.tsx`, `rutas/page.tsx`, `permissions.ts`, `employees/page.tsx`, `HrPayrollPanel.tsx`, `settings/page.tsx`, `ProductFormModal.tsx`):**
+  - Renombradas y separadas en **Hoja de Pesables** (solo pesables con carga de pesos reales en app + PDF sin precios), **Hoja de No Pesables** (solo artículos por unidad con checklist interactivo en app + PDF sin precios) y **Hoja de Ruta y Etiquetas** (incluye todo con subtotal por producto y total por cliente).
+  - `GET /api/routes/:id/load-sheet` devuelve ahora `nonWeighableSummary` separado de `weighableSummary`.
+- **Acceso automático de Empleados a Pedidos cuando Rutas está activo (`Sidebar.tsx`, `DashboardShell.tsx`, `dashboard/page.tsx`, `SimplifiedShell.tsx`):**
+  - Si el módulo **Rutas** está activo, los empleados acceden automáticamente a **Pedidos** para actualizar estados y operar las **Hojas de Depósito** (sin ver costos ni listas de precios).
+- **Nuevo Pedido desde Cliente y Pedidos en tiempo real (`ClientQuickOrderModal.tsx`, `clients.routes.ts`, `api.ts`, `pedidos/page.tsx`, `ClientHistoryDrawer.tsx`):**
+  - Tarjetas de producto en Nuevo Pedido ahora muestran **foto**, **marca/categoría**, **proveedor**, stock, precio, suma `+1` al tocar **y** control `− [cantidad editable] +` para escribir cualquier cantidad directo.
+  - Respetado `tenant.deliveryModes` en `ClientQuickOrderModal` y `POST /api/clients/:id/direct-order` (nunca fuerza `Envío a domicilio` si está desactivado).
+  - Emitido evento SSE `kds:updated`, invalidada caché `/menu` al mutar `/clients` y recarga sin caché al abrir `/pedidos` para aparición instantánea; quitado el prefijo *"Carta QR"* en el historial del cliente.
+- **Modal de Nueva Lista de Precios (`PriceListsSheetView.tsx`):**
+  - Reemplazado el formulario inline arriba de la tabla por un modal centrado limpio.
+- **Archivos:** `CHANGELOG.md`, `apps/api/src/lib/permissions.ts`, `apps/api/src/routes/clients.routes.ts`, `apps/api/src/routes/routes.routes.ts`, `apps/web/src/lib/api.ts`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/components/clients/ClientHistoryDrawer.tsx`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/components/simplified/SimplifiedShell.tsx`, `apps/web/src/components/hr/HrPayrollPanel.tsx`, `apps/web/src/app/(dashboard)/dashboard/page.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/app/(dashboard)/employees/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`.
+
 ### `feat(compras-edit-delete-filters-supplier-link-and-cost-alert)` (18:01) — Edición y eliminación de Compras, filtros por proveedor/fecha, link desde Proveedores y aviso de variación de costo
 - **Backend Compras (`purchases.routes.ts`):**
   - Agregados **`PATCH /api/purchases/:id`** (edición atómica de orden de compra revirtiendo stock previo y aplicando el nuevo stock/costo real) y **`DELETE /api/purchases/:id`** (soft-delete con reversión automática de stock en Inventario y auditoría).

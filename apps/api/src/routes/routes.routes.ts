@@ -1012,6 +1012,7 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
     };
     const fullMap = new Map<string, SummaryRow>();
     const weighableMap = new Map<string, SummaryRow>();
+    const nonWeighableMap = new Map<string, SummaryRow>();
 
     const enrichedOrders = orders.map((o) => {
       const rawItems = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
@@ -1056,6 +1057,7 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
         };
         bump(fullMap);
         if (isWeighable) bump(weighableMap);
+        else bump(nonWeighableMap);
 
         return {
           index: idx,
@@ -1111,6 +1113,7 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
       },
       orders: enrichedOrders,
       weighableSummary: Array.from(weighableMap.values()).sort(sortByLocation),
+      nonWeighableSummary: Array.from(nonWeighableMap.values()).sort(sortByLocation),
       fullSummary: Array.from(fullMap.values()).sort(sortByLocation),
     });
   } catch (err) {

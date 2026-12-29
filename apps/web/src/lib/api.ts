@@ -108,7 +108,7 @@ function invalidateApiCacheForMutation(url?: string): void {
     return;
   }
   if (clean.startsWith('/clients') || clean.startsWith('/credit-accounts') || clean.startsWith('/loyalty')) {
-    ['/clients', '/credit-accounts', '/loyalty'].forEach(invalidateApiCache);
+    ['/clients', '/credit-accounts', '/loyalty', '/menu'].forEach(invalidateApiCache);
     return;
   }
   if (clean.startsWith('/billing') || clean.startsWith('/afip')) {

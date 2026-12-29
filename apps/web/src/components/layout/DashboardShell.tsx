@@ -162,16 +162,17 @@ export default function DashboardShell({ children }: DashboardShellProps) {
         if (isGastroProfile) {
           if (!subscription?.hasOnlineOrders || disabled.includes('hasMenu')) return false;
         } else {
-          if (!subscription?.hasOnlineOrders && !subscription?.hasEcommerce) return false;
+          if (!subscription?.hasOnlineOrders && !subscription?.hasEcommerce && !subscription?.hasRoutes) return false;
         }
       }
       if (route === '/caja' && !subscription?.hasCashRegister) return false;
       if (route === '/billing' && !subscription?.hasBilling) return false;
       if (route === '/clientes' && !subscription?.hasCRM) return false;
-      if (route === '/stats' && !subscription?.hasStats) return false;
+      if (route === '/stats' && !subscription?.hasStats && !subscription?.hasFinancialReports) return false;
       if (route === '/live' && !subscription?.hasLiveDashboard) return false;
       if (route === '/employees' && !subscription?.hasHR) return false;
-      if (user?.role === 'EMPLOYEE' && gKey && !empAllowed.has(gKey)) return false;
+      const routesActive = Boolean(subscription?.hasRoutes && !disabled.includes('hasRoutes'));
+      if (user?.role === 'EMPLOYEE' && gKey && !empAllowed.has(gKey) && !(gKey === 'mod:pedidos' && routesActive)) return false;
       return true;
     };
 
@@ -206,11 +207,12 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   }, [isAuthenticated, isLoading]);
 
   const employeeAllowedSet = new Set(tenant?.employeeAllowedModules ?? DEFAULT_EMPLOYEE_MODULES);
+  const routesActiveForEmp = Boolean(subscription?.hasRoutes && !(tenant?.disabledModules ?? []).includes('hasRoutes'));
   const guardKey = ROUTE_MODULE_GUARD[pathname];
   const isEmployeeBlockedRoute = Boolean(
     isAuthenticated &&
     user?.role === 'EMPLOYEE' &&
-    (ADMIN_ONLY_ROUTES.has(pathname) || (guardKey && !employeeAllowedSet.has(guardKey))),
+    (ADMIN_ONLY_ROUTES.has(pathname) || (guardKey && !employeeAllowedSet.has(guardKey) && !(guardKey === 'mod:pedidos' && routesActiveForEmp))),
   );
 
   useEffect(() => {
@@ -292,10 +294,10 @@ export default function DashboardShell({ children }: DashboardShellProps) {
       if (isGastroProfile) {
         if (!subscription?.hasOnlineOrders || disabledModules.includes('hasMenu')) return false;
       } else {
-        if (!subscription?.hasOnlineOrders && !subscription?.hasEcommerce) return false;
+        if (!subscription?.hasOnlineOrders && !subscription?.hasEcommerce && !subscription?.hasRoutes) return false;
       }
     }
-    if (user?.role === 'EMPLOYEE' && gKey && !employeeAllowedSet.has(gKey)) return false;
+    if (user?.role === 'EMPLOYEE' && gKey && !employeeAllowedSet.has(gKey) && !(gKey === 'mod:pedidos' && routesActiveForEmp)) return false;
     return true;
   };
 

@@ -276,6 +276,8 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     // Restricción dinámica por módulo para empleados (configurable en Configuración > Módulos)
     if (user?.role === 'EMPLOYEE') {
       const empKey = item.moduleKey ?? (item.flag ? String(item.flag) : null);
+      const routesActive = Boolean(subscription?.hasRoutes && !disabledSet.has('hasRoutes'));
+      if (empKey === 'mod:pedidos' && routesActive) return true;
       if (!empKey || !employeeAllowedSet.has(empKey)) return false;
     }
     return true;
@@ -287,7 +289,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       const isGastro = tenant?.businessProfile === 'GASTRONOMY' || tenant?.businessProfile === 'HYBRID';
       return isGastro
         ? !(subscription.hasMenu && subscription.hasOnlineOrders)
-        : !(subscription.hasOnlineOrders || subscription.hasEcommerce);
+        : !(subscription.hasOnlineOrders || subscription.hasEcommerce || subscription.hasRoutes);
     }
     if (item.href === '/stats') {
       return !(subscription.hasStats || subscription.hasFinancialReports);

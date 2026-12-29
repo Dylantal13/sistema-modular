@@ -19,7 +19,7 @@ const PERMISSIONS_CATALOG = [
   { key: 'apply_discount',      label: 'Aplicar descuentos' },
   { key: 'manage_cash',         label: 'Abrir / cerrar caja' },
   { key: 'manage_inventory',    label: 'Gestionar inventario' },
-  { key: 'manage_orders',       label: 'Pedidos y Hojas de Carga' },
+  { key: 'manage_orders',       label: 'Pedidos y Hojas de Depósito' },
   { key: 'manage_routes',       label: 'Rutas y entregas' },
   { key: 'manage_clients',      label: 'Clientes y Cta. Corriente' },
   { key: 'manage_billing',      label: 'Facturación ARCA / Proformas' },

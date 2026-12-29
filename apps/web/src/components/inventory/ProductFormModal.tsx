@@ -1144,7 +1144,7 @@ export default function ProductFormModal({
                     </div>
                   )}
                   <p className="text-[10px] text-ivory/45">
-                    Sirve para filtrar tu inventario y agrupar la Hoja de Carga en el depósito.
+                    Sirve para filtrar tu inventario y agrupar las Hojas de Depósito (Pesables / No Pesables).
                   </p>
                 </div>
               )}

@@ -1512,7 +1512,7 @@ export default function RutasPage() {
                     type="button"
                     onClick={() => setLogisticsModalOpen(true)}
                     className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold transition-colors"
-                    title="Hojas de carga, pesaje real en depósito, Hoja de Ruta y etiquetas de caja"
+                    title="Hoja de Pesables, Hoja de No Pesables, Hoja de Ruta y etiquetas de caja"
                   >
                     <Package className="w-3.5 h-3.5" />
                     <span>Depósito / Hojas</span>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
@@ -126,9 +127,10 @@ interface QuickMenuItem {
 }
 
 export default function MonitorPedidosPage() {
+  const pathname = usePathname();
   const { subscription, tenant, user } = useAuth();
   const isGastro = tenant?.businessProfile === 'GASTRONOMY';
-  const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon);
+  const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon, tenant?.businessProfile);
   const monitorTitle = getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile);
   const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
   const [orders, setOrders] = useState<MenuOrder[]>([]);
@@ -262,7 +264,7 @@ export default function MonitorPedidosPage() {
       }
       const qs = params.toString();
       const [ordRes, menuRes] = await Promise.all([
-        api.get<MenuOrder[]>(`/menu/orders${qs ? `?${qs}` : ''}`),
+        api.get<MenuOrder[]>(`/menu/orders${qs ? `?${qs}` : ''}`, { headers: { 'x-skip-cache': '1' } }),
         api.get<{ items: QuickMenuItem[] }>('/menu/items').catch(() => ({ data: { items: [] } })),
       ]);
       const rawOrders = Array.isArray(ordRes.data) ? ordRes.data : [];
@@ -297,6 +299,12 @@ export default function MonitorPedidosPage() {
       document.removeEventListener('fullscreenchange', onFs);
     };
   }, [loadOrders]);
+
+  useEffect(() => {
+    if (pathname === '/pedidos') {
+      loadOrders(true);
+    }
+  }, [pathname, loadOrders]);
 
   useRealtime(['kds:updated', 'table:updated', 'menu:updated'], () => {
     loadOrders(true);
@@ -791,18 +799,18 @@ export default function MonitorPedidosPage() {
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors"
                   >
-                    <Scale className="w-3.5 h-3.5" /> Hoja de Carga (Depósito)
+                    <Scale className="w-3.5 h-3.5" /> Hojas de Depósito
                   </button>
                 ) : (
                   <div className="w-48">
                     <CustomSelect
                       value=""
-                      placeholder="Hoja de Carga..."
+                      placeholder="Hojas de Depósito..."
                       onChange={(rid) => {
                         const target = availableRoutes.find((r) => r.id === rid);
                         if (target) setLogisticsRoute(target);
                       }}
-                      options={availableRoutes.map((r) => ({ value: r.id, label: `Carga: ${r.name}` }))}
+                      options={availableRoutes.map((r) => ({ value: r.id, label: `Hojas: ${r.name}` }))}
                       buttonClassName="!py-2 !px-3 !text-xs !font-bold !rounded-xl !border-amber-500/40 !bg-amber-500/15 !text-amber-300"
                     />
                   </div>

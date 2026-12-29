@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { X, Search, Plus, Minus, ShoppingBag, Printer, Loader2, CheckCircle2, Trash2, ArrowRight, ClipboardList } from 'lucide-react';
+import { X, Search, Plus, Minus, ShoppingBag, Printer, Loader2, CheckCircle2, Trash2, ArrowRight, ClipboardList, Package } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -12,8 +12,10 @@ interface LiteProduct {
   id: string;
   name: string;
   sku?: string | null;
+  imageUrl?: string | null;
   categoryId?: string | null;
   category?: { id: string; name: string } | null;
+  defaultSupplierId?: string | null;
   price: string | number;
   costPrice?: string | number | null;
   unit?: string;
@@ -62,6 +64,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
   const [clientsList, setClientsList] = useState<Array<{ id: string; name: string; phone?: string | null; document?: string | null; address?: string | null; defaultPriceListId?: string | null }>>([]);
   const [selectedClientId, setSelectedClientId] = useState<string>(client?.id ?? '');
   const [products, setProducts] = useState<LiteProduct[]>([]);
+  const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string }>>([]);
   const [priceLists, setPriceLists] = useState<PriceListOption[]>([]);
   const [routes, setRoutes] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
@@ -70,9 +73,15 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
   const [highlightedIdx, setHighlightedIdx] = useState(0);
   const [priceListId, setPriceListId] = useState(client?.defaultPriceListId ?? '');
   const [routeId, setRouteId] = useState('');
+  const deliveryModes = Array.isArray(tenant?.deliveryModes) ? tenant!.deliveryModes : [];
+  const deliveryEnabled = deliveryModes.includes('DELIVERY');
+  const takeawayEnabled = deliveryModes.includes('TAKEAWAY') || !deliveryEnabled;
+  const [orderType, setOrderType] = useState<'DELIVERY' | 'TAKEAWAY'>(deliveryEnabled ? 'DELIVERY' : 'TAKEAWAY');
   const [notes, setNotes] = useState('');
   const [cart, setCart] = useState<CartRow[]>([]);
   const [submitting, setSubmitting] = useState(false);
+
+  const supplierNameById = useMemo(() => new Map(suppliers.map((s) => [s.id, s.name])), [suppliers]);
 
   const activeClient = useMemo(
     () => client ?? clientsList.find((c) => c.id === selectedClientId) ?? null,
@@ -88,15 +97,17 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
 
   useEffect(() => {
     Promise.all([
-      api.get<LiteProduct[]>('/products?lite=true&forSale=true'),
+      api.get<LiteProduct[]>('/products?forSale=true'),
       api.get<PriceListOption[]>('/price-lists').catch(() => ({ data: [] })),
       subscription?.hasRoutes ? api.get<Array<{ id: string; name: string }>>('/routes').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
       !client ? api.get<{ clients?: Array<{ id: string; name: string; phone?: string | null; document?: string | null; address?: string | null }> }>('/clients?limit=50').catch(() => ({ data: { clients: [] } })) : Promise.resolve({ data: { clients: [] } }),
+      subscription?.hasSuppliers ? api.get<Array<{ id: string; name: string }>>('/suppliers').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
     ])
-      .then(([pRes, plRes, rRes, cRes]) => {
+      .then(([pRes, plRes, rRes, cRes, sRes]) => {
         setProducts(Array.isArray(pRes.data) ? pRes.data : []);
         setPriceLists(Array.isArray(plRes.data) ? plRes.data : []);
         setRoutes(Array.isArray(rRes.data) ? rRes.data.map((r) => ({ id: r.id, name: r.name })) : []);
+        setSuppliers(Array.isArray(sRes.data) ? sRes.data.map((s) => ({ id: s.id, name: s.name })) : []);
         const clist = Array.isArray(cRes.data?.clients) ? cRes.data.clients : [];
         if (clist.length > 0) {
           setClientsList(clist);
@@ -105,7 +116,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
       })
       .catch(() => toast.error('No se pudo cargar el catálogo'))
       .finally(() => setLoading(false));
-  }, [subscription?.hasRoutes, client]);
+  }, [subscription?.hasRoutes, subscription?.hasSuppliers, client]);
 
   const resolvePrice = (p: LiteProduct, plId: string): number => {
     const basePrice = Number(p.price) || 0;
@@ -152,6 +163,21 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
   useEffect(() => {
     setHighlightedIdx(0);
   }, [search, activeCategory]);
+
+  const setProductQuantity = (p: LiteProduct, nextQty: number) => {
+    const unitPrice = resolvePrice(p, priceListId);
+    const cleanQty = Number.isFinite(nextQty) ? Math.max(0, Math.round(nextQty * 1000) / 1000) : 0;
+    setCart((prev) => {
+      if (cleanQty <= 0) return prev.filter((r) => r.product.id !== p.id);
+      const idx = prev.findIndex((r) => r.product.id === p.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { ...next[idx], quantity: cleanQty, unitPrice };
+        return next;
+      }
+      return [...prev, { product: p, quantity: cleanQty, unitPrice }];
+    });
+  };
 
   const addProduct = (p: LiteProduct) => {
     const unitPrice = resolvePrice(p, priceListId);
@@ -219,8 +245,11 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
     }
     setSubmitting(true);
     try {
+      const effectiveOrderType: 'DELIVERY' | 'TAKEAWAY' =
+        routeId ? 'DELIVERY' : (deliveryEnabled ? orderType : 'TAKEAWAY');
       const { data } = await api.post(`/clients/${activeClient.id}/direct-order`, {
         mode: 'ORDER',
+        orderType: effectiveOrderType,
         routeId: routeId || null,
         notes: notes.trim() || null,
         items: cart.map((r) => ({
@@ -379,38 +408,122 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
                     const pr = resolvePrice(p, priceListId);
                     const isHighlighted = idx === highlightedIdx;
                     const inCartQty = cart.find((c) => c.product.id === p.id)?.quantity ?? 0;
+                    const supName = p.defaultSupplierId ? supplierNameById.get(p.defaultSupplierId) : null;
+                    const unitLbl = p.sellByPieceVariableWeight ? 'pz' : (p.unit || 'u');
+                    const isFractional = !p.sellByPieceVariableWeight && p.sellByWeight && unitLbl !== 'u' && unitLbl !== 'pz';
                     return (
-                      <button
+                      <div
                         key={p.id}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         onMouseEnter={() => setHighlightedIdx(idx)}
                         onClick={() => addProduct(p)}
-                        className={`text-left p-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2 min-w-0 ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            addProduct(p);
+                          }
+                        }}
+                        className={`text-left p-2.5 rounded-xl border transition-colors flex flex-col gap-2 min-w-0 cursor-pointer ${
                           inCartQty > 0
-                            ? 'bg-gold/12 border-gold/55'
+                            ? 'bg-gold/10 border-gold/55'
                             : isHighlighted
                               ? 'bg-gold/10 border-gold/40'
-                              : 'bg-navy/60 hover:bg-gold/10 border-ivory/10 hover:border-gold/35'
+                              : 'bg-navy/60 hover:bg-gold/10 border-ivory/15 hover:border-gold/35'
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <p className="text-xs font-semibold text-ivory min-w-0 flex-1">
-                              <MarqueeText text={p.name} />
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          {p.imageUrl ? (
+                            <img
+                              src={p.imageUrl}
+                              alt={p.name}
+                              className="w-11 h-11 rounded-lg object-cover border border-ivory/15 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-11 h-11 rounded-lg bg-white/5 border border-ivory/15 flex items-center justify-center shrink-0">
+                              <Package className="w-4 h-4 text-ivory/35" />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-xs font-semibold text-ivory min-w-0 flex-1 leading-snug">
+                                <MarqueeText text={p.name} />
+                              </p>
+                              <div className="text-right shrink-0">
+                                <p className="text-xs font-extrabold text-gold tabular-nums">
+                                  {fmtARS(pr)}
+                                </p>
+                                {p.sellByPieceVariableWeight && (
+                                  <span className="block text-[9px] text-ivory/45">/kg</span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1 mt-1">
+                              {p.category?.name && (
+                                <span className="px-1.5 py-0.5 rounded bg-white/5 border border-ivory/15 text-[10px] font-semibold text-ivory/75">
+                                  {p.category.name}
+                                </span>
+                              )}
+                              {supName && (
+                                <span className="text-[10px] text-ivory/50 truncate max-w-[130px]">
+                                  {supName}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] text-ivory/45 mt-1">
+                              Stock: {p.stock} {unitLbl}
+                              {p.sellByPieceVariableWeight ? ' · se vende /kg' : ''}
                             </p>
-                            {inCartQty > 0 && (
-                              <span className="px-1.5 py-0.5 rounded bg-gold text-navy text-[10px] font-extrabold tabular-nums shrink-0">
-                                ×{inCartQty}
-                              </span>
-                            )}
                           </div>
-                          <p className="text-[10px] text-ivory/45 mt-0.5">
-                            Stock: {p.stock} {p.sellByPieceVariableWeight ? 'pz' : (p.unit || 'u')}
-                            {p.sellByPieceVariableWeight ? ' · $/kg' : ''}
-                          </p>
                         </div>
-                        <span className="text-xs font-bold text-gold tabular-nums shrink-0">{fmtARS(pr)}</span>
-                      </button>
+
+                        {inCartQty > 0 && (
+                          <div
+                            className="flex items-center justify-between gap-2 pt-1.5 border-t border-ivory/10"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <span className="text-[10px] font-semibold text-ivory/60">
+                              Cantidad ({unitLbl})
+                            </span>
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setProductQuantity(p, inCartQty - 1)}
+                                className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 flex items-center justify-center text-ivory"
+                                title="Restar 1"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <input
+                                type="number"
+                                min={0}
+                                step={isFractional ? 'any' : '1'}
+                                inputMode={isFractional ? 'decimal' : 'numeric'}
+                                value={inCartQty}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  if (raw === '') {
+                                    setProductQuantity(p, 0);
+                                    return;
+                                  }
+                                  const parsed = parseFloat(raw.replace(',', '.'));
+                                  if (Number.isFinite(parsed)) setProductQuantity(p, parsed);
+                                }}
+                                onFocus={(e) => e.currentTarget.select()}
+                                className="w-14 h-7 rounded-lg bg-navy border border-gold/40 focus:border-gold text-center text-xs font-bold text-ivory tabular-nums outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setProductQuantity(p, inCartQty + 1)}
+                                className="w-7 h-7 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 flex items-center justify-center text-gold"
+                                title="Sumar 1"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     );
                   })
                 )}
@@ -450,6 +563,36 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
                     }
                     buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
                   />
+                </div>
+              )}
+
+              {deliveryEnabled && takeawayEnabled && !routeId && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Modalidad de entrega</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setOrderType('TAKEAWAY')}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold border transition-colors ${
+                        orderType === 'TAKEAWAY'
+                          ? 'bg-gold/15 border-gold/45 text-gold'
+                          : 'bg-white/5 border-ivory/15 text-ivory/65 hover:text-ivory'
+                      }`}
+                    >
+                      Retiro en local
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOrderType('DELIVERY')}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold border transition-colors ${
+                        orderType === 'DELIVERY'
+                          ? 'bg-gold/15 border-gold/45 text-gold'
+                          : 'bg-white/5 border-ivory/15 text-ivory/65 hover:text-ivory'
+                      }`}
+                    >
+                      Envío a domicilio
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -507,7 +650,18 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
                           >
                             <Minus className="w-3 h-3" />
                           </button>
-                          <span className="w-7 text-center text-xs font-bold text-ivory tabular-nums">{row.quantity}</span>
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={row.quantity}
+                            onChange={(e) => {
+                              const parsed = parseFloat(e.target.value.replace(',', '.'));
+                              if (Number.isFinite(parsed)) setProductQuantity(row.product, parsed);
+                            }}
+                            onFocus={(e) => e.currentTarget.select()}
+                            className="w-14 h-7 rounded-lg bg-navy-light border border-ivory/15 focus:border-gold text-center text-xs font-bold text-ivory tabular-nums outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
                           <button
                             type="button"
                             onClick={() =>

@@ -73,12 +73,13 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
     !disabledSet.has('hasCashRegister') &&
     (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('hasCashRegister')),
   );
+  const routesActive = Boolean(subscription?.hasRoutes && !disabledSet.has('hasRoutes'));
   const pedidosVisible = Boolean(
     !disabledSet.has('mod:pedidos') &&
     (isGastro
       ? subscription?.hasMenu && subscription?.hasOnlineOrders && !disabledSet.has('hasMenu')
-      : (subscription?.hasOnlineOrders || subscription?.hasEcommerce) && (subscription?.hasOnlineOrders || !disabledSet.has('hasEcommerce'))) &&
-    (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('mod:pedidos')),
+      : (subscription?.hasOnlineOrders || subscription?.hasEcommerce || subscription?.hasRoutes)) &&
+    (user?.role !== 'EMPLOYEE' || employeeAllowedSet.has('mod:pedidos') || routesActive),
   );
 
   // Estado de caja y pedidos pendientes en vivo
@@ -207,10 +208,10 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
       if (item.href === '/pedidos') {
         const hasPlan = isGastro
           ? Boolean(subscription?.hasMenu && subscription?.hasOnlineOrders)
-          : Boolean(subscription?.hasOnlineOrders || subscription?.hasEcommerce);
+          : Boolean(subscription?.hasOnlineOrders || subscription?.hasEcommerce || subscription?.hasRoutes);
         if (!hasPlan) return false;
         if (isGastro && disabledSet.has('hasMenu')) return false;
-        if (!isGastro && !subscription?.hasOnlineOrders && disabledSet.has('hasEcommerce')) return false;
+        if (!isGastro && !subscription?.hasOnlineOrders && !subscription?.hasRoutes && disabledSet.has('hasEcommerce')) return false;
       } else if (item.href === '/stats') {
         if (subscription && !subscription.hasStats && !subscription.hasFinancialReports) return false;
       } else if (item.flag && subscription && subscription[item.flag] !== true) {
@@ -220,6 +221,7 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
       if (item.moduleKey && disabledSet.has(item.moduleKey)) return false;
       if (user?.role === 'EMPLOYEE') {
         const empKey = item.moduleKey ?? (item.flag ? String(item.flag) : null);
+        if (empKey === 'mod:pedidos' && routesActive) return true;
         if (!empKey || !employeeAllowedSet.has(empKey)) return false;
       }
       return true;

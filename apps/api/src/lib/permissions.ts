@@ -25,7 +25,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, { label: string; desc: str
   apply_discount:      { label: 'Aplicar descuentos',         desc: 'Permite otorgar descuentos manuales o modificar precios en POS y pedidos.' },
   manage_cash:         { label: 'Abrir / cerrar caja',        desc: 'Permite abrir turnos de caja, registrar retiros y realizar arqueos.' },
   manage_tables:       { label: 'Gestionar mesas y salón',    desc: 'Permite abrir mesas, dividir cuentas, transferir y editar mapa.' },
-  manage_orders:       { label: 'Pedidos y Hojas de Carga',   desc: 'Permite tomar pedidos, actualizar estados y completar pesos en Hojas de Carga.' },
+  manage_orders:       { label: 'Pedidos y Hojas de Depósito', desc: 'Permite tomar pedidos, actualizar estados y completar Hojas de Pesables y No Pesables.' },
   manage_routes:       { label: 'Rutas y entregas',           desc: 'Permite operar hojas de ruta, marcar entregas y cobrar en calle.' },
   manage_clients:      { label: 'Clientes y Cta. Corriente',  desc: 'Permite crear/editar clientes, asignar listas de precios y registrar pagos.' },
   manage_billing:      { label: 'Facturación ARCA / Proformas', desc: 'Permite emitir facturas electrónicas, remitos y proformas.' },

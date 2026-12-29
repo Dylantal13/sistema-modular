@@ -97,6 +97,7 @@ interface LoadSheetPayload {
   };
   orders: LoadSheetOrder[];
   weighableSummary: SummaryRow[];
+  nonWeighableSummary?: SummaryRow[];
   fullSummary: SummaryRow[];
 }
 
@@ -238,15 +239,16 @@ export default function RouteLogisticsModal({
     load();
   }, [load]);
 
-  const groupedFull = useMemo(() => {
+  const groupedNonWeighable = useMemo(() => {
+    const source = data?.nonWeighableSummary ?? (data?.fullSummary ?? []).filter((r) => !r.isWeighable);
     const groups = new Map<string, SummaryRow[]>();
-    for (const row of data?.fullSummary ?? []) {
+    for (const row of source) {
       const arr = groups.get(row.storageLocation) ?? [];
       arr.push(row);
       groups.set(row.storageLocation, arr);
     }
     return Array.from(groups.entries());
-  }, [data?.fullSummary]);
+  }, [data?.nonWeighableSummary, data?.fullSummary]);
 
   const groupedWeighable = useMemo(() => {
     const groups = new Map<string, SummaryRow[]>();
@@ -302,33 +304,54 @@ export default function RouteLogisticsModal({
       .num{text-align:right;font-variant-numeric:tabular-nums;}
       .box{border:1.5px dashed #333;padding:10px;margin-bottom:10px;page-break-inside:avoid;}
       .label-card{border:2px solid #000;border-radius:6px;padding:10px 12px;margin-bottom:10px;page-break-inside:avoid;}
-      @media print{@page{size:${pageCss};margin:10mm;}}
+      @media print{@page{size:${pageCss};margin:0;}body{padding:12mm;}}
     </style></head><body>${bodyHtml}<script>window.onload=function(){window.print();};</script></body></html>`);
     win.document.close();
   };
 
   const handlePrintLoadSheet = (onlyWeighable: boolean) => {
     if (!data) return;
-    const groups = onlyWeighable ? groupedWeighable : groupedFull;
+    const groups = onlyWeighable ? groupedWeighable : groupedNonWeighable;
     const title = onlyWeighable
-      ? `Hoja de Carga (Solo Pesables) — ${routeName}`
-      : `Hoja de Carga Completa — ${routeName}`;
+      ? `Hoja de Pesables — ${routeName}`
+      : `Hoja de No Pesables — ${routeName}`;
+    const printedAt = new Date().toLocaleString('es-AR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
     const sections = groups.map(([loc, rows]) => {
+      if (onlyWeighable) {
+        const trs = rows
+          .map(
+            (r) => `<tr>
+              <td><strong>${esc(r.name)}</strong>${r.sellByPieceVariableWeight ? ' <small>(por pieza)</small>' : ''}</td>
+              <td class="num">${r.totalQty} ${esc(r.sellByPieceVariableWeight ? 'pz' : r.unit)}</td>
+              <td class="num">${r.totalEstimatedWeight.toFixed(3)} ${esc(r.unit)}</td>
+              <td class="num">${r.totalActualWeight > 0 ? `<strong>${r.totalActualWeight.toFixed(3)} ${esc(r.unit)}</strong>` : '<span style="color:#888">_________</span>'}</td>
+            </tr>`,
+          )
+          .join('');
+        return `<h2>Sector: ${esc(loc)}</h2><table><thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Peso Est.</th><th class="num">Peso Real</th></tr></thead><tbody>${trs}</tbody></table>`;
+      }
       const trs = rows
         .map(
           (r) => `<tr>
-            <td><strong>${esc(r.name)}</strong>${r.sellByPieceVariableWeight ? ' <small>(por pieza)</small>' : ''}</td>
-            <td class="num">${r.totalQty} ${esc(r.sellByPieceVariableWeight ? 'pz' : r.unit)}</td>
-            <td class="num">${r.isWeighable ? `${r.totalEstimatedWeight.toFixed(3)} ${esc(r.unit)}` : '—'}</td>
-            <td class="num">${r.totalActualWeight > 0 ? `<strong>${r.totalActualWeight.toFixed(3)} ${esc(r.unit)}</strong>` : '<span style="color:#888">_________</span>'}</td>
+            <td style="text-align:center;width:28px;font-size:14px">☐</td>
+            <td><strong>${esc(r.name)}</strong></td>
+            <td class="num"><strong>${r.totalQty} ${esc(r.unit)}</strong></td>
+            <td class="num">${r.orderCount} pedido/s</td>
           </tr>`,
         )
         .join('');
-      return `<h2>Sector: ${esc(loc)}</h2><table><thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Peso Est.</th><th class="num">Peso Real</th></tr></thead><tbody>${trs}</tbody></table>`;
+      return `<h2>Sector: ${esc(loc)}</h2><table><thead><tr><th style="width:28px"></th><th>Producto</th><th class="num">Cantidad</th><th class="num">Pedidos</th></tr></thead><tbody>${trs}</tbody></table>`;
     }).join('');
     printHtml(
       title,
-      `<h1>${esc(title)}</h1><div class="meta">${esc(storeName)} · Fecha: ${new Date().toLocaleDateString('es-AR')} · Pedidos: ${data.orders.length}</div>${sections || '<p>No hay ítems para mostrar.</p>'}`,
+      `<h1>${esc(title)}</h1><div class="meta">${esc(storeName)} · Impreso: ${esc(printedAt)} · Pedidos: ${data.orders.length}</div>${sections || '<p>No hay ítems para mostrar.</p>'}`,
     );
   };
 
@@ -409,7 +432,7 @@ export default function RouteLogisticsModal({
               <h2 className="text-sm sm:text-base font-bold text-ivory truncate">{routeName}</h2>
             </div>
             <p className="text-[11px] text-ivory/50 mt-0.5">
-              Hojas de carga, pesaje real digital, confirmación de salida y etiquetas para bandeja/caja.
+              Hoja de Pesables, Hoja de No Pesables, Hoja de Ruta y etiquetas para bandeja/caja.
             </p>
           </div>
           <button
@@ -424,8 +447,8 @@ export default function RouteLogisticsModal({
         {/* Tabs */}
         <div className="px-4 sm:px-5 pt-2.5 border-b border-ivory/10 flex flex-wrap gap-1.5 bg-navy/40">
           {([
-            { id: 'weigh' as const, label: 'Pesaje Depósito (Solo Pesables)', icon: Scale },
-            { id: 'full' as const, label: 'Hoja de Carga Completa', icon: Package },
+            { id: 'weigh' as const, label: 'Hoja de Pesables', icon: Scale },
+            { id: 'full' as const, label: 'Hoja de No Pesables', icon: Package },
             { id: 'route' as const, label: 'Hoja de Ruta y Etiquetas', icon: ClipboardList },
           ]).map((t) => {
             const Icon = t.icon;
@@ -459,7 +482,7 @@ export default function RouteLogisticsModal({
               <Package className="w-8 h-8 text-ivory/25 mx-auto" />
               <p className="text-sm font-semibold text-ivory/70">Todavía no hay pedidos vinculados a esta ruta</p>
               <p className="text-xs text-ivory/45">
-                Usá &ldquo;Tomar pedido&rdquo; en las paradas de la ruta para que aparezcan automáticamente en la Hoja de Carga.
+                Usá &ldquo;Tomar pedido&rdquo; en las paradas de la ruta o desde Clientes para que aparezcan automáticamente en estas hojas.
               </p>
             </div>
           ) : tab === 'weigh' ? (
@@ -473,7 +496,7 @@ export default function RouteLogisticsModal({
                   onClick={() => handlePrintLoadSheet(true)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
                 >
-                  <Printer className="w-3.5 h-3.5 text-gold" /> Imprimir solo pesables
+                  <Printer className="w-3.5 h-3.5 text-gold" /> Descargar / Imprimir Hoja de Pesables (PDF)
                 </button>
               </div>
 
@@ -568,7 +591,7 @@ export default function RouteLogisticsModal({
 
               {data.weighableSummary.length === 0 && (
                 <div className="p-6 rounded-xl border border-ivory/10 bg-navy/40 text-center text-xs text-ivory/55">
-                  Ninguno de los pedidos de esta ruta contiene productos pesables. Pasá a &ldquo;Hoja de Carga Completa&rdquo;.
+                  Ninguno de los pedidos de esta ruta contiene productos pesables. Pasá a &ldquo;Hoja de No Pesables&rdquo;.
                 </div>
               )}
             </div>
@@ -576,46 +599,100 @@ export default function RouteLogisticsModal({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-ivory/60">
-                  Consolidado de todos los productos de la ruta agrupados por ubicación de depósito.
+                  Artículos por unidad (no pesables): consolidado por sector y checklist por pedido para completar directo en la app.
                 </p>
                 <button
                   type="button"
                   onClick={() => handlePrintLoadSheet(false)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold"
                 >
-                  <Printer className="w-3.5 h-3.5" /> Imprimir Hoja Completa
+                  <Printer className="w-3.5 h-3.5" /> Descargar / Imprimir Hoja de No Pesables (PDF)
                 </button>
               </div>
-              {groupedFull.map(([loc, rows]) => (
-                <div key={loc} className="rounded-xl border border-ivory/15 bg-navy/50 overflow-hidden">
-                  <div className="px-3.5 py-2 bg-white/[0.03] border-b border-ivory/10 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-gold" />
-                    <span className="text-xs font-bold uppercase tracking-wider text-gold">{loc}</span>
-                  </div>
-                  <div className="divide-y divide-ivory/10">
-                    {rows.map((r) => (
-                      <div key={`${r.productId}-${r.storageLocation}`} className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-ivory truncate">{r.name}</p>
-                          <p className="text-[10px] text-ivory/45">{r.orderCount} pedido/s</p>
-                        </div>
-                        <div className="text-right tabular-nums shrink-0">
-                          <p className="font-bold text-ivory">
-                            {r.totalQty} {r.sellByPieceVariableWeight ? 'pz' : r.unit}
-                          </p>
-                          {r.isWeighable && (
-                            <p className="text-[10px] text-gold">
-                              {r.totalActualWeight > 0
-                                ? `Real: ${r.totalActualWeight.toFixed(3)} ${r.unit}`
-                                : `Est.: ${r.totalEstimatedWeight.toFixed(3)} ${r.unit}`}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+              {groupedNonWeighable.length === 0 ? (
+                <div className="p-6 rounded-xl border border-ivory/10 bg-navy/40 text-center text-xs text-ivory/55">
+                  Ninguno de los pedidos de esta ruta contiene productos no pesables. Pasá a &ldquo;Hoja de Pesables&rdquo;.
                 </div>
-              ))}
+              ) : (
+                <>
+                  {groupedNonWeighable.map(([loc, rows]) => (
+                    <div key={loc} className="rounded-xl border border-ivory/15 bg-navy/50 overflow-hidden">
+                      <div className="px-3.5 py-2 bg-white/[0.03] border-b border-ivory/10 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-gold" />
+                        <span className="text-xs font-bold uppercase tracking-wider text-gold">{loc}</span>
+                      </div>
+                      <div className="divide-y divide-ivory/10">
+                        {rows.map((r) => (
+                          <div key={`${r.productId}-${r.storageLocation}`} className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-ivory truncate">{r.name}</p>
+                              <p className="text-[10px] text-ivory/45">{r.orderCount} pedido/s</p>
+                            </div>
+                            <div className="text-right tabular-nums shrink-0">
+                              <p className="font-bold text-ivory">
+                                {r.totalQty} {r.unit}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* Checklist interactivo por pedido para completar en la app (sin precios) */}
+                  <div className="space-y-2.5 pt-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-ivory/55">
+                      Completar preparado por pedido
+                    </p>
+                    {data.orders.map((order) => {
+                      const nonWeighItems = order.items.filter((i) => !i.isWeighable);
+                      if (nonWeighItems.length === 0) return null;
+                      return (
+                        <div key={order.id} className="rounded-xl border border-ivory/15 bg-navy/50 p-3 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-ivory">
+                              <span className="text-gold">Pedido #{String(order.orderNumber).padStart(3, '0')}</span>
+                              <span className="ml-2">{order.customerName || 'Cliente'}</span>
+                            </p>
+                            <span className="text-[10px] text-ivory/50 tabular-nums">
+                              {nonWeighItems.filter((it) => Boolean(checkedKeys[`${order.id}:${it.index}`])).length}/{nonWeighItems.length} listos
+                            </span>
+                          </div>
+                          <div className="space-y-1">
+                            {nonWeighItems.map((it) => {
+                              const checked = Boolean(checkedKeys[`${order.id}:${it.index}`]);
+                              return (
+                                <label
+                                  key={it.index}
+                                  className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border cursor-pointer transition-colors ${
+                                    checked
+                                      ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/60 line-through'
+                                      : 'bg-navy-light/50 border-ivory/10 text-ivory hover:border-gold/35'
+                                  }`}
+                                >
+                                  <span className="inline-flex items-center gap-2 min-w-0 text-xs">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleItemChecked(order.id, it.index)}
+                                      className="accent-gold rounded"
+                                    />
+                                    <span className="truncate font-medium">{it.name}</span>
+                                    <span className="text-[10px] text-ivory/45 shrink-0">[{it.storageLocation}]</span>
+                                  </span>
+                                  <span className="text-xs font-bold tabular-nums shrink-0">
+                                    {it.quantity} {it.unit}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="space-y-4">

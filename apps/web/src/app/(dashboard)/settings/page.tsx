@@ -791,7 +791,7 @@ export default function SettingsPage() {
     {
       id: 'deposito',
       label: 'Depósito / Armado',
-      desc: 'Inventario, Pedidos, Rutas (Hojas de Carga) y Vencimientos',
+      desc: 'Inventario, Pedidos, Rutas (Hojas de Depósito) y Vencimientos',
       modules: ['mod:inventory', 'mod:pedidos', 'hasRoutes', 'hasExpiry', 'mod:compras'],
     },
     {
@@ -2352,7 +2352,7 @@ export default function SettingsPage() {
                   <div>
                     <h3 className="text-sm font-semibold text-ivory">Ubicaciones dentro del local / depósito</h3>
                     <p className="text-[11px] text-ivory/45">
-                      Opcional. Si cargás sectores (ej. Secos, Cámara, Camión), vas a poder asignar cada producto y agrupar las Hojas de Carga por sector.
+                      Opcional. Si cargás sectores (ej. Secos, Cámara, Camión), vas a poder asignar cada producto y agrupar las Hojas de Depósito por sector.
                     </p>
                   </div>
                 </div>

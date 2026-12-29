@@ -56,10 +56,10 @@ export default function DashboardPage() {
       const isGastro = tenant?.businessProfile === 'GASTRONOMY' || tenant?.businessProfile === 'HYBRID';
       const hasPlan = isGastro
         ? Boolean(subscription?.hasMenu && subscription?.hasOnlineOrders)
-        : Boolean(subscription?.hasOnlineOrders || subscription?.hasEcommerce);
+        : Boolean(subscription?.hasOnlineOrders || subscription?.hasEcommerce || subscription?.hasRoutes);
       if (!hasPlan) return false;
       if (isGastro && disabledSet.has('hasMenu')) return false;
-      if (!isGastro && !subscription?.hasOnlineOrders && disabledSet.has('hasEcommerce')) return false;
+      if (!isGastro && !subscription?.hasOnlineOrders && !subscription?.hasRoutes && disabledSet.has('hasEcommerce')) return false;
     } else if (opts.href === '/stats') {
       if (!subscription?.hasStats && !subscription?.hasFinancialReports) return false;
     } else if (opts.flag && subscription?.[opts.flag] !== true) {
@@ -69,6 +69,8 @@ export default function DashboardPage() {
     if (opts.moduleKey && disabledSet.has(opts.moduleKey)) return false;
     if (user?.role === 'EMPLOYEE') {
       const empKey = opts.moduleKey ?? (opts.flag ? String(opts.flag) : null);
+      const routesActive = Boolean(subscription?.hasRoutes && !disabledSet.has('hasRoutes'));
+      if (empKey === 'mod:pedidos' && routesActive) return true;
       if (!empKey || !employeeAllowedSet.has(empKey)) return false;
     }
     return true;

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
+import { realtimeBus } from '../lib/realtime';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
@@ -237,6 +238,7 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
 
     const parsed = z.object({
       mode: z.enum(['ORDER', 'SALE']).default('ORDER'),
+      orderType: z.enum(['DELIVERY', 'TAKEAWAY']).optional(),
       paymentMethod: z.enum(['CASH', 'CARD', 'TRANSFER', 'CREDIT_ACCOUNT']).default('CASH'),
       paidAmount: z.number().min(0).optional(),
       routeId: z.string().cuid().optional().nullable(),
@@ -249,7 +251,7 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
     }).parse(req.body);
 
     const productIds = parsed.items.map((i) => i.productId);
-    const [dbProducts, actor, route] = await Promise.all([
+    const [dbProducts, actor, route, tenantRow] = await Promise.all([
       prisma.product.findMany({
         where: { id: { in: productIds }, tenantId, deletedAt: null },
         select: {
@@ -261,7 +263,15 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
       parsed.routeId
         ? prisma.deliveryRoute.findFirst({ where: { id: parsed.routeId, tenantId, deletedAt: null }, select: { id: true, name: true } })
         : Promise.resolve(null),
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { deliveryModes: true } }),
     ]);
+    const deliveryEnabled = Array.isArray(tenantRow?.deliveryModes) && tenantRow!.deliveryModes.includes('DELIVERY');
+    const resolvedOrderType: 'DELIVERY' | 'TAKEAWAY' =
+      parsed.orderType === 'TAKEAWAY'
+        ? 'TAKEAWAY'
+        : parsed.orderType === 'DELIVERY'
+          ? (deliveryEnabled || Boolean(route) ? 'DELIVERY' : 'TAKEAWAY')
+          : (deliveryEnabled || Boolean(route) ? 'DELIVERY' : 'TAKEAWAY');
     const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
 
     let hasWeighable = false;
@@ -306,10 +316,10 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
           data: {
             tenantId,
             orderNumber: nextNum,
-            orderType: 'DELIVERY',
+            orderType: resolvedOrderType,
             customerName: client.name,
             customerPhone: client.phone || null,
-            deliveryAddress: client.address || null,
+            deliveryAddress: resolvedOrderType === 'DELIVERY' ? (client.address || null) : null,
             clientId: client.id,
             routeId: route?.id ?? null,
             routeName: route?.name ?? null,
@@ -327,6 +337,7 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
           },
         });
       });
+      realtimeBus.publish(tenantId, 'kds:updated', { entityId: createdOrder.id });
       res.status(201).json({ mode: 'ORDER', order: { ...createdOrder, total: Number(createdOrder.total) } });
       return;
     }

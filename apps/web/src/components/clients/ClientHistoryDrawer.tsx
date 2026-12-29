@@ -533,7 +533,7 @@ export default function ClientHistoryDrawer({ clientId, onClose, onPointsChanged
                       ...data.menuOrders.map((o) => ({
                         key: `qr-${o.id}`,
                         date: o.createdAt,
-                        title: `Pedido Carta QR #${String(o.orderNumber).padStart(3, '0')}`,
+                        title: `Pedido #${String(o.orderNumber).padStart(3, '0')}`,
                         source: 'QR',
                         total: o.total,
                         pointsEarned: o.pointsEarned,
