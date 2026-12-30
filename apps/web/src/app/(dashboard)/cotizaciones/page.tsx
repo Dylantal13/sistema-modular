@@ -12,6 +12,7 @@ import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 const STATUS_CFG = {
   DRAFT:    { label: 'Borrador',  color: 'text-ivory/65',   bg: 'bg-white/5 border-ivory/15',         icon: Clock },
@@ -641,8 +642,7 @@ export default function PresupuestosPage() {
                     </div>
                     <div className="col-span-5 sm:col-span-3">
                       <label className="sm:hidden block text-[10px] text-ivory/40 mb-0.5">P. Unit ($)</label>
-                      <input
-                        type="number"
+                      <DecimalInput
                         min={0}
                         step="any"
                         value={item.unitPrice}
@@ -676,8 +676,7 @@ export default function PresupuestosPage() {
                 <Truck className="w-3.5 h-3.5 text-sky-400" />
                 Costo de envío ($)
               </label>
-              <input
-                type="number"
+              <DecimalInput
                 min={0}
                 step="any"
                 value={shippingCost}
@@ -698,8 +697,7 @@ export default function PresupuestosPage() {
             </div>
             <div>
               <label className="text-[11px] font-medium text-ivory/55 mb-1 block">Descuento ($)</label>
-              <input
-                type="number"
+              <DecimalInput
                 min={0}
                 step="any"
                 value={discount}

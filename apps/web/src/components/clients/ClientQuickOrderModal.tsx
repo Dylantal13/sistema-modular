@@ -7,6 +7,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MarqueeText } from '@/components/ui/MarqueeText';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface LiteProduct {
   id: string;
@@ -48,7 +49,9 @@ interface Props {
     document?: string | null;
     address?: string | null;
     defaultPriceListId?: string | null;
+    routes?: Array<{ id: string; name: string }>;
   } | null;
+  lockedRoute?: { id: string; name: string } | null;
   defaultMode?: 'ORDER' | 'SALE';
   onClose: () => void;
   onSuccess?: () => void;
@@ -59,21 +62,21 @@ const fmtARS = (n: number) =>
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Props) {
+export default function ClientQuickOrderModal({ client, lockedRoute, onClose, onSuccess }: Props) {
   const { tenant, subscription } = useAuth();
   const [activeTab, setActiveTab] = useState<'products' | 'summary'>('products');
-  const [clientsList, setClientsList] = useState<Array<{ id: string; name: string; phone?: string | null; document?: string | null; address?: string | null; defaultPriceListId?: string | null }>>([]);
+  const [clientsList, setClientsList] = useState<Array<{ id: string; name: string; phone?: string | null; document?: string | null; address?: string | null; defaultPriceListId?: string | null; routes?: Array<{ id: string; name: string }> }>>([]);
   const [selectedClientId, setSelectedClientId] = useState<string>(client?.id ?? '');
   const [products, setProducts] = useState<LiteProduct[]>([]);
   const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string }>>([]);
   const [priceLists, setPriceLists] = useState<PriceListOption[]>([]);
-  const [routes, setRoutes] = useState<Array<{ id: string; name: string }>>([]);
+  const [routes, setRoutes] = useState<Array<{ id: string; name: string; clientIds: string[] }>>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const [highlightedIdx, setHighlightedIdx] = useState(0);
   const [priceListId, setPriceListId] = useState(client?.defaultPriceListId ?? '');
-  const [routeId, setRouteId] = useState('');
+  const [routeId, setRouteId] = useState(lockedRoute?.id ?? client?.routes?.[0]?.id ?? '');
   const deliveryModes = Array.isArray(tenant?.deliveryModes) ? tenant!.deliveryModes : [];
   const delCfg = tenant?.deliveryConfig as { deliveryEnabled?: boolean; pickupEnabled?: boolean } | null | undefined;
   const deliveryEnabled = typeof delCfg?.deliveryEnabled === 'boolean' ? delCfg.deliveryEnabled : deliveryModes.includes('DELIVERY');
@@ -90,6 +93,26 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
     [client, clientsList, selectedClientId],
   );
 
+  // Detectar si el cliente ya tiene una ruta asignada (por contexto, ficha o paradas existentes)
+  const assignedClientRoute = useMemo(() => {
+    if (lockedRoute) return lockedRoute;
+    if (activeClient?.routes && activeClient.routes.length > 0) return activeClient.routes[0];
+    if (activeClient?.id) {
+      const found = routes.find((r) => r.clientIds.includes(activeClient.id));
+      if (found) return { id: found.id, name: found.name };
+    }
+    return null;
+  }, [lockedRoute, activeClient?.id, activeClient?.routes, routes]);
+
+  // Sincronizar routeId con la ruta asignada del cliente (si ya tiene una)
+  useEffect(() => {
+    if (assignedClientRoute) {
+      setRouteId(assignedClientRoute.id);
+    } else {
+      setRouteId('');
+    }
+  }, [assignedClientRoute]);
+
   // Auto-aplicar la lista de precios habitual del cliente seleccionado
   useEffect(() => {
     if (activeClient?.defaultPriceListId) {
@@ -101,14 +124,24 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
     Promise.all([
       api.get<LiteProduct[]>('/products?forSale=true'),
       api.get<PriceListOption[]>('/price-lists').catch(() => ({ data: [] })),
-      subscription?.hasRoutes ? api.get<Array<{ id: string; name: string }>>('/routes').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-      !client ? api.get<{ clients?: Array<{ id: string; name: string; phone?: string | null; document?: string | null; address?: string | null }> }>('/clients?limit=50').catch(() => ({ data: { clients: [] } })) : Promise.resolve({ data: { clients: [] } }),
+      subscription?.hasRoutes ? api.get<Array<{ id: string; name: string; stops?: Array<{ clientId?: string | null }> }>>('/routes').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+      !client ? api.get<{ clients?: Array<{ id: string; name: string; phone?: string | null; document?: string | null; address?: string | null; routes?: Array<{ id: string; name: string }> }> }>('/clients?limit=50').catch(() => ({ data: { clients: [] } })) : Promise.resolve({ data: { clients: [] } }),
       subscription?.hasSuppliers ? api.get<Array<{ id: string; name: string }>>('/suppliers').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
     ])
       .then(([pRes, plRes, rRes, cRes, sRes]) => {
         setProducts(Array.isArray(pRes.data) ? pRes.data : []);
         setPriceLists(Array.isArray(plRes.data) ? plRes.data : []);
-        setRoutes(Array.isArray(rRes.data) ? rRes.data.map((r) => ({ id: r.id, name: r.name })) : []);
+        setRoutes(
+          Array.isArray(rRes.data)
+            ? rRes.data.map((r) => ({
+                id: r.id,
+                name: r.name,
+                clientIds: Array.isArray(r.stops)
+                  ? r.stops.map((s) => s.clientId).filter((id): id is string => Boolean(id))
+                  : [],
+              }))
+            : [],
+        );
         setSuppliers(Array.isArray(sRes.data) ? sRes.data.map((s) => ({ id: s.id, name: s.name })) : []);
         const clist = Array.isArray(cRes.data?.clients) ? cRes.data.clients : [];
         if (clist.length > 0) {
@@ -253,12 +286,13 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
     }
     setSubmitting(true);
     try {
+      const effectiveRouteId = assignedClientRoute?.id ?? (routeId || null);
       const effectiveOrderType: 'DELIVERY' | 'TAKEAWAY' =
-        routeId ? 'DELIVERY' : (deliveryEnabled ? orderType : 'TAKEAWAY');
+        effectiveRouteId ? 'DELIVERY' : (deliveryEnabled ? orderType : 'TAKEAWAY');
       const { data } = await api.post(`/clients/${activeClient.id}/direct-order`, {
         mode: 'ORDER',
         orderType: effectiveOrderType,
-        routeId: routeId || null,
+        routeId: effectiveRouteId,
         notes: notes.trim() || null,
         items: cart.map((r) => ({
           productId: r.product.id,
@@ -528,10 +562,9 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
                               >
                                 <Minus className="w-3 h-3" />
                               </button>
-                              <input
-                                type="number"
+                              <DecimalInput
                                 min={0}
-                                step={isFractional ? 'any' : '1'}
+                                allowDecimals={Boolean(isFractional)}
                                 inputMode={isFractional ? 'decimal' : 'numeric'}
                                 value={inCartQty}
                                 onChange={(e) => {
@@ -600,7 +633,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
                 </div>
               )}
 
-              {deliveryEnabled && takeawayEnabled && !routeId && (
+              {deliveryEnabled && takeawayEnabled && !assignedClientRoute && !routeId && (
                 <div>
                   <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Modalidad de entrega</label>
                   <div className="grid grid-cols-2 gap-2">
@@ -630,7 +663,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
                 </div>
               )}
 
-              {routes.length > 0 && (
+              {!assignedClientRoute && routes.length > 0 && (
                 <div>
                   <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Ruta / Zona de entrega</label>
                   <CustomSelect
@@ -684,8 +717,7 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
                           >
                             <Minus className="w-3 h-3" />
                           </button>
-                          <input
-                            type="number"
+                          <DecimalInput
                             min={0}
                             step="any"
                             value={row.quantity}
@@ -722,12 +754,13 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Observaciones (opcional)</label>
-                <input
+                <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Observaciones del pedido (opcional)</label>
+                <textarea
+                  rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Ej: Entregar por la tarde, tocar timbre..."
-                  className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
+                  placeholder="Ej: Entregar por la tarde, tocar timbre, separar en dos bolsas..."
+                  className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none resize-none"
                 />
               </div>
             </div>

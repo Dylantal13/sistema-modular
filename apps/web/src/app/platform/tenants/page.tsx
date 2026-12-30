@@ -34,6 +34,7 @@ import {
 } from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface Tenant {
   id: string;
@@ -975,8 +976,7 @@ export default function PlatformTenantsPage() {
                     <label className="block text-xs text-ivory/50 mb-1">
                       Cuota mensual (ARS) {!newForm.planId && <span className="text-gold/80">· suma automática</span>}
                     </label>
-                    <input
-                      type="number"
+                    <DecimalInput
                       min={0}
                       value={newForm.price}
                       onChange={(e) => setNewForm({ ...newForm, price: e.target.value })}

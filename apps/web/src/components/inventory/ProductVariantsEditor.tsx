@@ -3,6 +3,7 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 export interface VariantDraft {
   id?: string;
@@ -188,8 +189,7 @@ export default function ProductVariantsEditor({ enabled, variants, basePrice, on
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
-                          <input
-                            type="number"
+                          <DecimalInput
                             min={0}
                             step="any"
                             value={v.price}

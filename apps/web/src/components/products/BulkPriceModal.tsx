@@ -5,6 +5,7 @@ import { X, Percent, TrendingUp, TrendingDown, Loader2, CheckCircle2 } from 'luc
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface BulkPriceCategory {
   id: string;
@@ -153,8 +154,7 @@ export default function BulkPriceModal({ scope, categories, onClose, onSuccess }
           {/* Porcentaje + chips rápidos */}
           <div className="space-y-2">
             <label className="block text-xs font-semibold text-ivory/60">Porcentaje (%)</label>
-            <input
-              type="number"
+            <DecimalInput
               min={0.1}
               max={1000}
               step={0.5}

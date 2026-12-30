@@ -62,6 +62,7 @@ const QuickProformaModal = dynamic(() => import('@/components/billing/QuickProfo
 import { getCategoryBadgeClasses, ACTION_BTN } from '@/lib/color-system';
 import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
 import { ProductTagBadge } from '@/components/ui/ProductTagBadge';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -3194,8 +3195,7 @@ export default function POSPage() {
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-ivory/60 mb-1">Envío ($)</label>
-                      <input
-                        type="number"
+                      <DecimalInput
                         min={0}
                         step="any"
                         value={dispatchFee}
@@ -3881,8 +3881,7 @@ export default function POSPage() {
                 {tabletDrawer === 'discount' && (
                   <div className="flex items-center gap-2 rounded-xl bg-white/5 border border-gold/15 px-3 py-1.5">
                     <span className="text-[11px] text-ivory/55">Desc. manual ($)</span>
-                    <input
-                      type="number"
+                    <DecimalInput
                       min={0}
                       max={subtotal}
                       value={discount}
@@ -4232,8 +4231,7 @@ export default function POSPage() {
                   )}
 
                   <div className="space-y-2">
-                    <input
-                      type="number"
+                    <DecimalInput
                       inputMode="decimal"
                       step="any"
                       min={0}
@@ -4617,9 +4615,8 @@ export default function POSPage() {
                         </div>
                         <div className="relative">
                           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
-                          <input
+                          <DecimalInput
                             ref={discountInputRef}
-                            type="number"
                             inputMode="decimal"
                             step="any"
                             min={0}
@@ -4689,9 +4686,8 @@ export default function POSPage() {
                           <label className="text-[11px] text-ivory/50 flex-shrink-0">Recibido</label>
                           <div className="relative flex-1">
                             <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ivory/30 text-xs pointer-events-none">$</span>
-                            <input
+                            <DecimalInput
                               ref={cashReceivedInputRef}
-                              type="number"
                               inputMode="decimal"
                               step="any"
                               min={0}
@@ -5186,8 +5182,7 @@ export default function POSPage() {
 
             <div className="bg-navy/70 border border-ivory/10 rounded-xl p-3.5 space-y-2">
               <label className="text-xs font-medium text-ivory/70 block">Monto inicial en caja ($)</label>
-              <input
-                type="number"
+              <DecimalInput
                 min={0}
                 value={openingCashAmount}
                 onChange={(e) => setOpeningCashAmount(e.target.value)}

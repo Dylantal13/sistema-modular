@@ -10,6 +10,7 @@ import {
 import api from '@/lib/api';
 import { toast } from 'sonner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface Suggestion {
   productId: string;
@@ -423,8 +424,7 @@ export default function AutoPurchasePage() {
                         />
                       </td>
                       <td className="px-3 py-2.5 text-right">
-                        <input
-                          type="number"
+                        <DecimalInput
                           min="0"
                           value={unitCost}
                           onChange={(e) =>

@@ -20,6 +20,7 @@ import { resolveBusinessProfile, resolveDomainLabels } from '@/lib/business-prof
 import { getOrderMonitorIcon } from '@/components/ui/OrderMonitorIcon';
 import BrandLogo from '@/components/ui/BrandLogo';
 import api from '@/lib/api';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 const fmtARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
@@ -650,8 +651,7 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
             </div>
             <div>
               <label className="block text-xs font-semibold text-ivory/75 mb-1.5">Monto inicial ($)</label>
-              <input
-                type="number"
+              <DecimalInput
                 min={0}
                 value={cashAmountInput}
                 onChange={(e) => setCashAmountInput(e.target.value)}
@@ -696,8 +696,7 @@ export default function SimplifiedShell({ children }: { children: React.ReactNod
             </div>
             <div>
               <label className="block text-xs font-semibold text-ivory/75 mb-1.5">Efectivo contado al cierre ($)</label>
-              <input
-                type="number"
+              <DecimalInput
                 min={0}
                 value={cashAmountInput}
                 onChange={(e) => setCashAmountInput(e.target.value)}

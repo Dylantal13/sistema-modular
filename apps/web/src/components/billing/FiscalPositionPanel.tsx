@@ -12,6 +12,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { ACTION_BTN } from '@/lib/color-system';
 import { ARGENTINA_PROVINCES } from '@/lib/argentina-provinces';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface CustomBusinessTax {
   name: string;
@@ -356,8 +357,7 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
 
             <div>
               <label className="block text-xs font-semibold text-ivory/70 mb-1.5">Ingresos Brutos — IIBB (%)</label>
-              <input
-                type="number"
+              <DecimalInput
                 min={0}
                 max={25}
                 step="0.1"
@@ -400,8 +400,7 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-ivory/70 mb-1.5">Cuota mensual Monotributo ($)</label>
-                  <input
-                    type="number"
+                  <DecimalInput
                     min={0}
                     value={feeInput}
                     onChange={(e) => setFeeInput(e.target.value)}
@@ -461,8 +460,7 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-ivory/70 mb-1">Alícuota Percepción IIBB / Rentas (%)</label>
-                    <input
-                      type="number"
+                    <DecimalInput
                       min={0}
                       max={25}
                       step="0.01"
@@ -474,8 +472,7 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-ivory/70 mb-1">Alícuota Percepción IVA (%)</label>
-                    <input
-                      type="number"
+                    <DecimalInput
                       min={0}
                       max={25}
                       step="0.01"
@@ -515,8 +512,7 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
                           placeholder="CUIT (11 dígitos)"
                           className="w-36 bg-navy border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none focus:border-gold"
                         />
-                        <input
-                          type="number"
+                        <DecimalInput
                           min={0}
                           max={25}
                           step="0.01"
@@ -629,8 +625,7 @@ export default function FiscalPositionPanel({ mode, onGoToConfig }: FiscalPositi
                 placeholder="Ej: Tasa Seguridad e Higiene"
                 className="flex-1 min-w-[180px] bg-navy border border-ivory/15 rounded-xl px-3 py-2 text-xs text-ivory outline-none focus:border-gold"
               />
-              <input
-                type="number"
+              <DecimalInput
                 min={0}
                 max={50}
                 step="0.1"

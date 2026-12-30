@@ -504,25 +504,25 @@ const updateTenantSelfSchema = z.object({
     catalogOnly: z.boolean().optional(),
     province: z.string().trim().max(40).nullable().optional(),
     isPerceptionAgent: z.boolean().optional(),
-    perceptionIibbRate: z.number().min(0).max(25).optional(),
-    perceptionIvaRate: z.number().min(0).max(25).optional(),
+    perceptionIibbRate: z.number().min(0).max(25).nullable().optional(),
+    perceptionIvaRate: z.number().min(0).max(25).nullable().optional(),
     pickupEnabled: z.boolean().optional(),
-    pickupInstructions: z.string().trim().max(180).optional(),
+    pickupInstructions: z.string().trim().max(180).nullable().optional(),
     deliveryEnabled: z.boolean().optional(),
-    coverageArea: z.string().trim().max(140).optional(),
-    feeMode: z.enum(['FREE', 'FIXED', 'COORDINATE']).optional(),
-    fixedFee: z.number().min(0).max(1_000_000).optional(),
+    coverageArea: z.string().trim().max(140).nullable().optional(),
+    feeMode: z.enum(['FREE', 'FIXED', 'COORDINATE']).nullable().optional(),
+    fixedFee: z.number().min(0).max(1_000_000).nullable().optional(),
     freeAbove: z.number().min(0).max(100_000_000).nullable().optional(),
     minOrder: z.number().min(0).max(100_000_000).nullable().optional(),
-    estimatedTime: z.string().trim().max(60).optional(),
-    whatsappNumber: z.string().trim().max(30).optional(),
+    estimatedTime: z.string().trim().max(60).nullable().optional(),
+    whatsappNumber: z.string().trim().max(30).nullable().optional(),
     allowMpOnline: z.boolean().optional(),
     zones: z.array(z.object({
       id: z.string().min(1).max(40),
       name: z.string().trim().min(1).max(60),
       fee: z.number().min(0).max(1_000_000),
-      estimatedTime: z.string().trim().max(40).optional(),
-    })).max(20).optional(),
+      estimatedTime: z.string().trim().max(40).nullable().optional(),
+    })).max(20).nullable().optional(),
   }).nullable().optional(),
   bookingConfig: z.object({
     slotIntervalMin: z.number().int().min(5).max(180).optional(),
@@ -598,6 +598,7 @@ router.patch('/tenant', authenticate, tenantGuard, requireAdmin, async (req: Req
         orderNotifyWhatsappEnabled: true,
         orderNotifyWhatsappPhones: true,
         whatsappEverConnected: true,
+        deliveryConfig: true,
       },
     });
 
@@ -733,7 +734,18 @@ router.patch('/tenant', authenticate, tenantGuard, requireAdmin, async (req: Req
         ...(d.orderNotifyWhatsappEnabled !== undefined ? { orderNotifyWhatsappEnabled: d.orderNotifyWhatsappEnabled } : {}),
         ...(d.orderNotifyWhatsappPhones !== undefined ? { orderNotifyWhatsappPhones: d.orderNotifyWhatsappPhones.map((p) => p.replace(/\D/g, '')).filter(Boolean) } : {}),
         ...(waUnlockedNow && !currentTenant?.whatsappEverConnected ? { whatsappEverConnected: true } : {}),
-        ...(d.deliveryConfig !== undefined ? { deliveryConfig: d.deliveryConfig as any } : {}),
+        ...(d.deliveryConfig !== undefined
+          ? {
+              deliveryConfig: (d.deliveryConfig === null
+                ? null
+                : {
+                    ...((currentTenant?.deliveryConfig && typeof currentTenant.deliveryConfig === 'object' && !Array.isArray(currentTenant.deliveryConfig))
+                      ? (currentTenant.deliveryConfig as Record<string, unknown>)
+                      : {}),
+                    ...d.deliveryConfig,
+                  }) as any,
+            }
+          : {}),
         ...(d.bookingConfig !== undefined ? { bookingConfig: d.bookingConfig as any } : {}),
         ...(d.onboardingCompleted !== undefined ? { onboardingCompleted: d.onboardingCompleted } : {}),
         ...(d.showWholesaleInStore !== undefined ? { showWholesaleInStore: d.showWholesaleInStore } : {}),

@@ -13,6 +13,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MarqueeInput, MarqueeText } from '@/components/ui/MarqueeText';
 import { exportSheetsToExcel, readSpreadsheetObjects } from '@/lib/excel-io';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface PriceListDTO {
   id: string;
@@ -861,8 +862,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                       </span>
                       {isEditingCost ? (
                         <div className="inline-flex items-center gap-1">
-                          <input
-                            type="number"
+                          <DecimalInput
                             step="any"
                             inputMode="decimal"
                             autoFocus
@@ -922,8 +922,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                             </div>
                             {isEditing ? (
                               <div className="flex items-center gap-1">
-                                <input
-                                  type="number"
+                                <DecimalInput
                                   step="any"
                                   inputMode="decimal"
                                   autoFocus
@@ -1054,8 +1053,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                       <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
                         {isEditingCost ? (
                           <div className="inline-flex items-center gap-1">
-                            <input
-                              type="number"
+                            <DecimalInput
                               step="any"
                               inputMode="decimal"
                               autoFocus
@@ -1108,8 +1106,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                           <td key={l.id} className="px-3 py-2.5 text-right tabular-nums border-l border-ivory/10">
                             {isEditing ? (
                               <div className="inline-flex items-center gap-1">
-                                <input
-                                  type="number"
+                                <DecimalInput
                                   step="any"
                                   inputMode="decimal"
                                   autoFocus
@@ -1397,8 +1394,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-ivory/75 mb-1">Margen (%)</label>
-                  <input
-                    type="number"
+                  <DecimalInput
                     step="0.5"
                     inputMode="decimal"
                     value={newMargin}
@@ -1549,8 +1545,7 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-ivory/75 mb-1">Margen (%)</label>
-                  <input
-                    type="number"
+                  <DecimalInput
                     step="0.5"
                     inputMode="decimal"
                     value={editListMargin}

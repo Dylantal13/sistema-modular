@@ -13,6 +13,7 @@ import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import IvaDigitalExportModal from '@/components/billing/IvaDigitalExportModal';
 import { exportSheetsToExcel } from '@/lib/excel-io';
 import { renderAfipQrSvg } from '@/lib/ticket-printer';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface AccountantPackData {
   period: { from: string; to: string };
@@ -1039,8 +1040,7 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                       <div className="grid grid-cols-12 gap-1.5 sm:contents">
                         <div className="col-span-3 sm:col-span-2">
                           <label className="block sm:hidden text-[10px] text-ivory/45 mb-0.5">Cant.</label>
-                          <input
-                            type="number"
+                          <DecimalInput
                             inputMode="decimal"
                             min="0.001"
                             step="any"
@@ -1052,8 +1052,7 @@ export default function AccountantPackModal({ initialTab = 'pack', onClose, onIn
                         </div>
                         <div className="col-span-5 sm:col-span-2">
                           <label className="block sm:hidden text-[10px] text-ivory/45 mb-0.5">Precio unit. ($)</label>
-                          <input
-                            type="number"
+                          <DecimalInput
                             inputMode="decimal"
                             min="0"
                             step="any"

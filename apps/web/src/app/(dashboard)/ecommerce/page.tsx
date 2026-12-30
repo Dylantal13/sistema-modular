@@ -15,6 +15,7 @@ import { compressImageFile } from '@/lib/image-compress';
 import { MODULE_ICONS, getModuleIcon } from '@/lib/module-icons';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MarqueeText } from '@/components/ui/MarqueeText';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 type StoreTab = 'delivery' | 'design' | 'integrations';
 
@@ -383,10 +384,8 @@ export default function EcommercePage() {
     setCatalogOnly(next);
     setSavingCatalogOnly(true);
     try {
-      const currentCfg = tenant?.deliveryConfig ?? {};
       await api.patch('/auth/tenant', {
         deliveryConfig: {
-          ...currentCfg,
           catalogOnly: next,
         },
       });
@@ -469,12 +468,12 @@ export default function EcommercePage() {
           aria-checked={catalogOnly}
           disabled={savingCatalogOnly}
           onClick={handleToggleCatalogOnly}
-          className={`relative w-10 h-5 rounded-full transition-colors shrink-0 disabled:opacity-50 ${
-            catalogOnly ? 'bg-gold' : 'bg-white/15'
+          className={`relative w-10 h-5 rounded-full border transition-colors shrink-0 disabled:opacity-50 ${
+            catalogOnly ? 'bg-gold border-gold' : 'bg-ivory/20 border-ivory/25'
           }`}
         >
           <span
-            className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-navy transition-transform ${
+            className={`absolute top-0.5 left-0.5 w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
               catalogOnly ? 'translate-x-5' : 'translate-x-0'
             }`}
           />
@@ -724,8 +723,7 @@ export default function EcommercePage() {
                             {feeMode === 'FIXED' && (
                               <div>
                                 <label className="block text-[10px] text-ivory/55 mb-1">Costo envío ($)</label>
-                                <input
-                                  type="number"
+                                <DecimalInput
                                   data-vk-inline="true"
                                   min="0"
                                   value={fixedFee}
@@ -738,8 +736,7 @@ export default function EcommercePage() {
                             {(feeMode !== 'FREE' || zones.length > 0) && (
                               <div>
                                 <label className="block text-[10px] text-ivory/55 mb-1">Gratis desde ($)</label>
-                                <input
-                                  type="number"
+                                <DecimalInput
                                   data-vk-inline="true"
                                   min="0"
                                   value={freeAbove}
@@ -751,8 +748,7 @@ export default function EcommercePage() {
                             )}
                             <div>
                               <label className="block text-[10px] text-ivory/55 mb-1">Pedido mínimo ($)</label>
-                              <input
-                                type="number"
+                              <DecimalInput
                                 data-vk-inline="true"
                                 min="0"
                                 value={minOrder}
@@ -835,8 +831,7 @@ export default function EcommercePage() {
                                       className="w-20 bg-navy border border-ivory/10 rounded-lg px-2 py-0.5 text-[11px] text-ivory/80 outline-none"
                                     />
                                     <span className="text-[11px] text-ivory/40">$</span>
-                                    <input
-                                      type="number"
+                                    <DecimalInput
                                       data-vk-inline="true"
                                       min="0"
                                       value={z.fee}
@@ -944,7 +939,7 @@ export default function EcommercePage() {
                         <div className="grid grid-cols-4 gap-1.5">
                           <div>
                             <label className="block text-[10px] text-ivory/45 mb-0.5">Peso (g)</label>
-                            <input type="number" min={50} value={shipWeight} onChange={(e) => setShipWeight(e.target.value)} className="w-full bg-navy border border-ivory/15 rounded-lg px-2 py-1 text-xs text-ivory tabular-nums outline-none" />
+                            <DecimalInput min={50} value={shipWeight} onChange={(e) => setShipWeight(e.target.value)} className="w-full bg-navy border border-ivory/15 rounded-lg px-2 py-1 text-xs text-ivory tabular-nums outline-none" />
                           </div>
                           <div>
                             <label className="block text-[10px] text-ivory/45 mb-0.5">Largo</label>

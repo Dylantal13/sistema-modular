@@ -20,6 +20,7 @@ import {
 } from '@/lib/weight-display';
 import type { PriceListItem } from '@/components/inventory/PriceListsModal';
 import type { VariantDraft } from '@/components/inventory/ProductVariantsEditor';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 const ProductVariantsEditor = dynamic(
   () => import('@/components/inventory/ProductVariantsEditor'),
@@ -525,10 +526,9 @@ export default function ProductFormModal({
                             {variantStockSum} {unit === 'u' ? 'u.' : unit}
                           </button>
                         ) : (
-                          <input
-                            type="number"
+                          <DecimalInput
                             min={0}
-                            step={isFractionalUnit ? 'any' : '1'}
+                            allowDecimals={Boolean(isFractionalUnit)}
                             value={form.stock}
                             onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
                             className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-sm tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
@@ -551,10 +551,9 @@ export default function ProductFormModal({
                           </span>
                         )}
                       </div>
-                      <input
-                        type="number"
+                      <DecimalInput
                         min={0}
-                        step={isFractionalUnit ? 'any' : '1'}
+                        allowDecimals={Boolean(isFractionalUnit)}
                         value={form.minStock}
                         onChange={(e) => setForm((f) => ({ ...f, minStock: e.target.value }))}
                         placeholder="0"
@@ -795,8 +794,7 @@ export default function ProductFormModal({
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ivory/40 text-xs">$</span>
-                      <input
-                        type="number"
+                      <DecimalInput
                         min={0}
                         step="any"
                         value={form.costPrice}
@@ -862,9 +860,8 @@ export default function ProductFormModal({
                         <span className={`absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold ${isWeighablePiece ? 'text-ivory/35' : 'text-gold'}`}>
                           {form.currency === 'EUR' ? '€' : '$'}
                         </span>
-                        <input
+                        <DecimalInput
                           ref={priceInputRef}
-                          type="number"
                           min={0}
                           step="any"
                           disabled={isWeighablePiece}
@@ -943,8 +940,7 @@ export default function ProductFormModal({
                       <label className="block text-[11px] font-medium text-ivory/55 mb-1">
                         Otros impuestos / tasas (%) <span className="text-ivory/30">(opc.)</span>
                       </label>
-                      <input
-                        type="number"
+                      <DecimalInput
                         min={0}
                         max={80}
                         step="0.5"
@@ -1029,8 +1025,7 @@ export default function ProductFormModal({
                     </div>
                     <div>
                       <label className="block text-[10px] text-ivory/50 mb-1">Mostrar en tienda por</label>
-                      <input
-                        type="number"
+                      <DecimalInput
                         min="0"
                         step="any"
                         value={form.priceDisplayQty}

@@ -8,6 +8,7 @@ import {
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface ItemRuleDraft {
   id: string;
@@ -414,8 +415,7 @@ function LoyaltySettingsCard({ embedded = false }, ref) {
                 <div className="px-3.5 pb-3.5 pt-2 border-t border-ivory/10 space-y-2.5 text-xs text-ivory/75">
                   <div className="flex flex-wrap items-center gap-2">
                     <span>Sumar</span>
-                    <input
-                      type="number"
+                    <DecimalInput
                       min={1}
                       value={pointsPerAmount}
                       onChange={(e) => setPointsPerAmount(Number(e.target.value) || 1)}
@@ -673,8 +673,7 @@ function LoyaltySettingsCard({ embedded = false }, ref) {
                           </div>
                           <div>
                             <label className="block text-[10px] text-ivory/45 mb-1">Costo ({labelShort})</label>
-                            <input
-                              type="number"
+                            <DecimalInput
                               min={1}
                               value={rw.pointsCost}
                               onChange={(e) =>
@@ -770,8 +769,7 @@ function LoyaltySettingsCard({ embedded = false }, ref) {
                         ) : (
                           <div className="flex items-center gap-2 text-xs text-ivory/75">
                             <span>{rw.rewardType === 'DISCOUNT_FIXED' ? 'Descuento fijo ($):' : 'Porcentaje (%):'}</span>
-                            <input
-                              type="number"
+                            <DecimalInput
                               min={1}
                               max={rw.rewardType === 'DISCOUNT_PERCENT' ? 100 : undefined}
                               value={rw.discountValue}

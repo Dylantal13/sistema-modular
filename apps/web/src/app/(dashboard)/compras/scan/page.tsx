@@ -11,6 +11,7 @@ import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface ParsedItem {
   description: string;
@@ -331,8 +332,7 @@ export default function OcrScanPage() {
                     className="w-16 bg-white/5 border border-gold/15 rounded-lg px-2 py-1.5 text-xs text-ivory text-center"
                     placeholder="Cant"
                   />
-                  <input
-                    type="number"
+                  <DecimalInput
                     value={item.unitCost || ''}
                     onChange={(e) => {
                       const updated = [...reviewItems];

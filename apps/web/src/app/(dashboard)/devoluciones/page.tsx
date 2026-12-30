@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 const REASONS = [
   { value: 'DEFECTIVE',       label: 'Producto defectuoso',  color: 'text-red-400',    bg: 'bg-red-500/10' },
@@ -334,7 +335,7 @@ export default function DevolucionesPage() {
                         className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory tabular-nums outline-none focus:border-gold/40 text-center" />
                     </div>
                     <div className="col-span-3">
-                      <input type="number" value={item.unitPrice} onChange={(e) => updateItem(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
+                      <DecimalInput value={item.unitPrice} onChange={(e) => updateItem(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
                         className="w-full bg-white/5 border border-ivory/15 rounded-xl px-3 py-2 text-sm text-ivory tabular-nums outline-none focus:border-gold/40" />
                     </div>
                     <div className="col-span-2 text-right text-xs text-ivory/60 tabular-nums">
@@ -446,8 +447,7 @@ export default function DevolucionesPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="text-[11px] text-ivory/50 mb-1 block">Monto ($)</label>
-                  <input
-                    type="number"
+                  <DecimalInput
                     min={1}
                     value={gcAmount}
                     onChange={(e) => setGcAmount(e.target.value)}

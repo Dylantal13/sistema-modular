@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import { X, Banknote, CreditCard, ArrowLeftRight, BookOpen, Plus, Trash2, Loader2, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 type PayMethod = 'CASH' | 'TRANSFER' | 'CARD' | 'CREDIT_ACCOUNT';
 
@@ -209,8 +210,7 @@ export default function RouteCollectModal({
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[10px] text-ivory/50 mb-1">Monto ($)</label>
-                      <input
-                        type="number"
+                      <DecimalInput
                         step="0.01"
                         min="0.01"
                         required

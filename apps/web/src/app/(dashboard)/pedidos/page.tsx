@@ -8,7 +8,7 @@ import Link from 'next/link';
 import {
   ChefHat, RefreshCw, CheckCircle2, Bell, DollarSign, XCircle, Loader2,
   Maximize2, Minimize2, Clock, UtensilsCrossed, ShoppingCart, Printer, FileDown, AlertTriangle, X, Package,
-  Search, Truck, Store, ExternalLink, MapPin, MessageCircle, Building2, Scale, ChevronDown, Pencil, Trash2, SlidersHorizontal,
+  Search, Truck, Store, ExternalLink, MapPin, MessageCircle, Building2, ClipboardList, ChevronDown, Pencil, Trash2, SlidersHorizontal, FileText,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -24,6 +24,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
 
 const RouteLogisticsModal = dynamic(() => import('@/components/routes/RouteLogisticsModal'), { ssr: false });
+const OrderDocumentsHistoryModal = dynamic(() => import('@/components/orders/OrderDocumentsHistoryModal'), { ssr: false });
 import {
   resolveTicketSettings,
   printTicketSmart,
@@ -32,9 +33,15 @@ import {
   saveTicketPdfToFolder,
   deleteTicketPdfFromFolder,
   getLocalTicketTrack,
+  openBrowserPrintInvoice,
+  openBrowserPrintBatchDocuments,
+  saveInvoicePdfToFolder,
+  saveProformaPdfToFolder,
+  type PrintableInvoiceData,
   type PrintableTicketData,
   type TicketPaperSize,
 } from '@/lib/ticket-printer';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface MenuOrderItem {
   productId: string;
@@ -279,8 +286,144 @@ export default function MonitorPedidosPage() {
   const [routeFilter, setRouteFilter] = useState('');
   const [availableRoutes, setAvailableRoutes] = useState<Array<{ id: string; name: string }>>([]);
   const [logisticsRoute, setLogisticsRoute] = useState<{ id: string; name: string } | null>(null);
+  const [docsHistoryOpen, setDocsHistoryOpen] = useState(false);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [docConfirmOrder, setDocConfirmOrder] = useState<MenuOrder | null>(null);
+  const [docArcaType, setDocArcaType] = useState<'AFIP_B' | 'AFIP_A' | 'AFIP_C'>('AFIP_B');
+  const [docConfirmBusy, setDocConfirmBusy] = useState(false);
+  const isAdminUser = user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN';
   const editingOrderRef = useRef<MenuOrder | null>(null);
   editingOrderRef.current = editingOrder;
+
+  const toggleSelectOrder = (id: string) => {
+    setSelectedOrderIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const buildProformaData = (order: MenuOrder): PrintableInvoiceData => ({
+    documentId: `proforma-${order.id}`,
+    invoiceType: 'PROFORMA',
+    docNumber: `PF-${String(order.orderNumber).padStart(4, '0')}`,
+    storeName: tenant?.name ?? 'Comercio',
+    storeAddress: tenant?.address ?? null,
+    storePhone: tenant?.phone ?? null,
+    dateLabel: new Date(order.createdAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }),
+    createdAt: order.createdAt,
+    recipientName: order.customerName || 'Consumidor Final',
+    recipientDoc: null,
+    paymentMethodLabel: order.paymentMethod || 'A convenir',
+    items: (order.items ?? []).map((it) => ({
+      name: it.name,
+      qty: Number(it.quantity ?? 1),
+      unitPrice: Number(it.unitPrice ?? 0),
+      subtotal: Number(it.subtotal ?? 0),
+    })),
+    total: Number(order.total ?? 0),
+    cae: null,
+    caeExpiry: null,
+    afipQrUrl: null,
+  });
+
+  const handleConfirmOrderDocument = async (order: MenuOrder, mode: 'PROFORMA' | 'ARCA') => {
+    setDocConfirmBusy(true);
+    try {
+      const { data } = await api.post<{
+        mode: 'PROFORMA' | 'ARCA';
+        saleId?: string | null;
+        recipientName?: string | null;
+        recipientDoc?: string | null;
+        document: PrintableInvoiceData;
+      }>(`/menu/orders/${order.id}/confirm-document`, { mode });
+
+      const settings = resolveTicketSettings(tenant);
+
+      if (mode === 'PROFORMA') {
+        openBrowserPrintInvoice(data.document, settings);
+        const saved = await saveProformaPdfToFolder(data.document, settings, { skipDownloadFallback: true });
+        toast.success(
+          saved.ok && saved.mode === 'folder'
+            ? `Prefactura ${data.document.docNumber} generada y guardada en ${saved.relativePath}`
+            : `Prefactura ${data.document.docNumber} generada (se sincronizará en tu PC)`,
+        );
+      } else {
+        if (!data.saleId) {
+          toast.error('No se pudo vincular la venta para facturar en ARCA');
+          return;
+        }
+        const emitRes = await api.post<{
+          document?: {
+            id: string;
+            docType: string;
+            puntoVenta?: number;
+            invoiceNumber?: number;
+            cae?: string | null;
+            caeExpiry?: string | null;
+            afipQrUrl?: string | null;
+            netAmount?: number | null;
+            ivaAmount?: number | null;
+            total?: number;
+          };
+        }>(`/billing/emit/${data.saleId}`, {
+          invoiceType: docArcaType,
+          recipientName: data.recipientName || 'Consumidor Final',
+          ...(data.recipientDoc ? { recipientDoc: data.recipientDoc } : {}),
+        });
+        const emitted = emitRes.data?.document;
+        if (emitted) {
+          const pv = String(emitted.puntoVenta ?? 1).padStart(4, '0');
+          const num = String(emitted.invoiceNumber ?? 0).padStart(8, '0');
+          const invDoc: PrintableInvoiceData = {
+            ...data.document,
+            documentId: emitted.id,
+            invoiceType: emitted.docType || docArcaType,
+            docNumber: `${pv}-${num}`,
+            netAmount: emitted.netAmount ?? null,
+            ivaAmount: emitted.ivaAmount ?? null,
+            total: Number(emitted.total ?? data.document.total),
+            cae: emitted.cae ?? null,
+            caeExpiry: emitted.caeExpiry ? new Date(emitted.caeExpiry).toLocaleDateString('es-AR') : null,
+            afipQrUrl: emitted.afipQrUrl ?? null,
+          };
+          openBrowserPrintInvoice(invDoc, settings);
+          const saved = await saveInvoicePdfToFolder(invDoc, settings, { skipDownloadFallback: true });
+          toast.success(
+            saved.ok && saved.mode === 'folder'
+              ? `Factura ARCA ${invDoc.docNumber} emitida y guardada en ${saved.relativePath}`
+              : `Factura ARCA ${invDoc.docNumber} emitida${invDoc.cae ? ` · CAE ${invDoc.cae}` : ''}`,
+          );
+        } else {
+          toast.success('Factura ARCA enviada correctamente');
+        }
+      }
+      setDocConfirmOrder(null);
+      await loadOrders(true);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo emitir el comprobante');
+    } finally {
+      setDocConfirmBusy(false);
+    }
+  };
+
+  const handlePrintSelectedBatch = async () => {
+    const selected = filteredStoreOrders.filter((o) => selectedOrderIds.includes(o.id) && o.status !== 'CANCELLED');
+    if (selected.length === 0) return;
+    const settings = resolveTicketSettings(tenant);
+    const docs = selected.map((o) => buildProformaData(o));
+    const opened = openBrowserPrintBatchDocuments(docs, settings);
+    if (!opened) {
+      toast.error('Habilitá las ventanas emergentes para imprimir el lote');
+      return;
+    }
+    let savedToFolder = 0;
+    for (const d of docs) {
+      const r = await saveProformaPdfToFolder(d, settings, { skipDownloadFallback: true });
+      if (r.ok && r.mode === 'folder' && !r.skippedDuplicate) savedToFolder++;
+    }
+    toast.success(
+      savedToFolder > 0
+        ? `Imprimiendo ${docs.length} comprobante(s) · ${savedToFolder} guardado(s) en /proformas`
+        : `Imprimiendo ${docs.length} comprobante(s) juntos`,
+    );
+  };
 
   const openOrderActionMenu = (order: MenuOrder, e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -954,7 +1097,7 @@ export default function MonitorPedidosPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto">
               {availableRoutes.length > 0 && (
                 <button
                   type="button"
@@ -964,11 +1107,22 @@ export default function MonitorPedidosPage() {
                   }}
                   title="Hojas de Depósito"
                   aria-label="Hojas de Depósito"
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 transition-colors shrink-0"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors shrink-0"
                 >
-                  <Scale className="w-4 h-4" />
+                  <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                  <span>Depósito</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => setDocsHistoryOpen(true)}
+                title="Historial de Facturas y Proformas"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory transition-colors shrink-0"
+              >
+                <FileText className="w-3.5 h-3.5 text-gold shrink-0" />
+                <span>Documentos</span>
+              </button>
 
               {(tenant?.slug || deliveryEnabled || posEnabled) && (
                 <div className="relative">
@@ -1252,19 +1406,75 @@ export default function MonitorPedidosPage() {
             </div>
           ) : (
             <div className="space-y-2.5">
+              {isAdminUser && filteredStoreOrders.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-navy-light border border-ivory/15">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-ivory/80 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={
+                        filteredStoreOrders.length > 0 &&
+                        filteredStoreOrders.every((o) => selectedOrderIds.includes(o.id))
+                      }
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedOrderIds(filteredStoreOrders.map((o) => o.id));
+                        } else {
+                          setSelectedOrderIds([]);
+                        }
+                      }}
+                      className="w-4 h-4 accent-gold rounded"
+                    />
+                    <span>
+                      {selectedOrderIds.length > 0
+                        ? `${selectedOrderIds.length} pedido(s) seleccionado(s)`
+                        : 'Seleccionar pedidos para imprimir juntos'}
+                    </span>
+                  </label>
+                  {selectedOrderIds.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handlePrintSelectedBatch()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Imprimir todos ({selectedOrderIds.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrderIds([])}
+                        className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75"
+                      >
+                        Limpiar
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
               {filteredStoreOrders.map((order) => {
                 const stMeta = STORE_STATUS_BADGE[order.status] ?? STORE_STATUS_BADGE.PENDING;
                 const isDelivery = order.orderType === 'DELIVERY';
+                const isSelected = selectedOrderIds.includes(order.id);
                 return (
                   <div
                     key={order.id}
-                    className="rounded-2xl bg-navy-light border border-ivory/12 hover:border-gold/35 p-4 transition-colors"
+                    className={`rounded-2xl bg-navy-light border p-4 transition-colors ${
+                      isSelected ? 'border-gold/55 bg-gold/10' : 'border-ivory/12 hover:border-gold/35'
+                    }`}
                   >
                     <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                       {/* Izquierda: Identidad + Cliente + Entrega + Ítems */}
                       <div className="flex-1 min-w-0 space-y-2.5">
                         {/* Fila de badges */}
                         <div className="flex items-center gap-2 flex-wrap">
+                          {isAdminUser && (
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelectOrder(order.id)}
+                              aria-label={`Seleccionar pedido #${order.orderNumber}`}
+                              className="w-4 h-4 accent-gold rounded shrink-0 cursor-pointer"
+                            />
+                          )}
                           <span className="text-sm font-extrabold text-gold tabular-nums">
                             #{order.orderNumber}
                           </span>
@@ -1487,6 +1697,18 @@ export default function MonitorPedidosPage() {
                                   <CheckCircle2 className="w-3.5 h-3.5" /> Entregado
                                 </button>
                               )
+                            )}
+
+                            {isAdminUser && order.status !== 'CANCELLED' && (
+                              <button
+                                type="button"
+                                onClick={() => setDocConfirmOrder(order)}
+                                title="Confirmar y emitir Prefactura o Factura ARCA"
+                                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors"
+                              >
+                                <FileText className="w-3.5 h-3.5 shrink-0" />
+                                <span className="hidden sm:inline">Prefactura / ARCA</span>
+                              </button>
                             )}
 
                             <button
@@ -2070,8 +2292,7 @@ export default function MonitorPedidosPage() {
                       <p className="text-[10px] text-ivory/50 tabular-nums">{fmtARS(it.unitPrice)} c/u</p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <input
-                        type="number"
+                      <DecimalInput
                         min={0}
                         step="any"
                         value={it.quantity}
@@ -2137,11 +2358,99 @@ export default function MonitorPedidosPage() {
           initialDateFrom={dateFrom}
           initialDateTo={dateTo}
           storeName={tenant?.name ?? 'Comercio'}
-          isAdmin={user?.role === 'ADMIN'}
+          isAdmin={isAdminUser}
           initialTab="weigh"
           onClose={() => setLogisticsRoute(null)}
           onUpdated={() => loadOrders(true)}
         />
+      )}
+
+      {docsHistoryOpen && (
+        <OrderDocumentsHistoryModal onClose={() => setDocsHistoryOpen(false)} />
+      )}
+
+      {docConfirmOrder && (
+        <div className="fixed inset-0 z-[105] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-md rounded-2xl bg-navy-light border border-gold/25 shadow-2xl p-4 sm:p-5 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold text-ivory">
+                  Confirmar Pedido #{docConfirmOrder.orderNumber}
+                </h3>
+                <p className="text-xs text-ivory/55 truncate">
+                  {docConfirmOrder.customerName || 'Consumidor Final'} · {fmtARS(docConfirmOrder.total)}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={docConfirmBusy}
+                onClick={() => setDocConfirmOrder(null)}
+                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled={docConfirmBusy}
+                onClick={() => void handleConfirmOrderDocument(docConfirmOrder, 'PROFORMA')}
+                className="w-full text-left p-3.5 rounded-xl bg-navy/60 hover:bg-navy border border-ivory/15 hover:border-gold/45 transition-colors space-y-1 disabled:opacity-50"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-ivory flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-gold" /> Emitir Prefactura / Proforma (sin ARCA)
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-sky-500/15 text-sky-400">
+                    /proformas
+                  </span>
+                </div>
+                <p className="text-[11px] text-ivory/55">
+                  Confirma el pedido, imprime el comprobante no fiscal y guarda el PDF en tu carpeta local.
+                </p>
+              </button>
+
+              {subscription?.hasBilling && (
+                <div className="p-3.5 rounded-xl bg-navy/60 border border-ivory/15 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-ivory flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Facturar en ARCA (Oficial con CAE)
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">
+                      /facturas
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(['AFIP_B', 'AFIP_A', 'AFIP_C'] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setDocArcaType(t)}
+                        className={`py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                          docArcaType === t
+                            ? 'bg-gold text-navy border-gold'
+                            : 'bg-white/5 border-ivory/15 text-ivory/75 hover:text-ivory'
+                        }`}
+                      >
+                        {t.replace('AFIP_', 'Factura ')}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={docConfirmBusy}
+                    onClick={() => void handleConfirmOrderDocument(docConfirmOrder, 'ARCA')}
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-50"
+                  >
+                    {docConfirmBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
+                    Confirmar y Emitir {docArcaType.replace('AFIP_', 'Factura ')}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

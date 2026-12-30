@@ -5,6 +5,7 @@ import { AlertTriangle, X, Loader2, CheckCircle2, History, PlusCircle } from 'lu
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface ProductLite {
   id: string;
@@ -243,8 +244,7 @@ export default function ShrinkageModal({ open, products, onClose, onSaved }: Pro
                     Cantidad a descontar ({unitLabel})
                   </label>
                   <div className="relative">
-                    <input
-                      type="number"
+                    <DecimalInput
                       step="any"
                       min="0.01"
                       value={quantity}

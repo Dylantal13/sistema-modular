@@ -13,6 +13,7 @@ import api from '@/lib/api';
 import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import PinClockModal from '@/components/hr/PinClockModal';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 const PERMISSIONS_CATALOG = [
   { key: 'void_item',           label: 'Anular ítems / ventas' },
@@ -421,15 +422,15 @@ export default function HrPayrollPanel({ forcedTab, onRulesChanged }: HrPayrollP
                     </div>
                     <div>
                       <label className="text-ivory/50 block mb-1">Sueldo Fijo ($)</label>
-                      <input type="number" min={0} value={profileForm.baseSalary} onChange={(e) => setProfileForm({ ...profileForm, baseSalary: e.target.value })} className="w-full bg-white/5 border border-ivory/15 rounded-lg px-2.5 py-2 text-ivory" />
+                      <DecimalInput min={0} value={profileForm.baseSalary} onChange={(e) => setProfileForm({ ...profileForm, baseSalary: e.target.value })} className="w-full bg-white/5 border border-ivory/15 rounded-lg px-2.5 py-2 text-ivory" />
                     </div>
                     <div>
                       <label className="text-ivory/50 block mb-1">Valor Hora ($)</label>
-                      <input type="number" min={0} value={profileForm.hourlyRate} onChange={(e) => setProfileForm({ ...profileForm, hourlyRate: e.target.value })} className="w-full bg-white/5 border border-ivory/15 rounded-lg px-2.5 py-2 text-ivory" />
+                      <DecimalInput min={0} value={profileForm.hourlyRate} onChange={(e) => setProfileForm({ ...profileForm, hourlyRate: e.target.value })} className="w-full bg-white/5 border border-ivory/15 rounded-lg px-2.5 py-2 text-ivory" />
                     </div>
                     <div>
                       <label className="text-ivory/50 block mb-1">Comisión ventas (%)</label>
-                      <input type="number" step="0.5" min={0} max={50} value={profileForm.commissionPct} onChange={(e) => setProfileForm({ ...profileForm, commissionPct: e.target.value })} className="w-full bg-white/5 border border-ivory/15 rounded-lg px-2.5 py-2 text-ivory" />
+                      <DecimalInput step="0.5" min={0} max={50} value={profileForm.commissionPct} onChange={(e) => setProfileForm({ ...profileForm, commissionPct: e.target.value })} className="w-full bg-white/5 border border-ivory/15 rounded-lg px-2.5 py-2 text-ivory" />
                     </div>
                   </div>
 
@@ -721,7 +722,7 @@ export default function HrPayrollPanel({ forcedTab, onRulesChanged }: HrPayrollP
                       { value: 'EMPLOYER_CONTRIBUTION', label: 'Contribución patronal' },
                     ]}
                   />
-                  <input type="number" step="0.1" min={0} max={80} value={newRule.ratePercent} onChange={(e) => setNewRule({ ...newRule, ratePercent: e.target.value })} className="w-20 bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory" />
+                  <DecimalInput step="0.1" min={0} max={80} value={newRule.ratePercent} onChange={(e) => setNewRule({ ...newRule, ratePercent: e.target.value })} className="w-20 bg-white/5 border border-ivory/15 rounded-xl px-3 py-1.5 text-xs text-ivory" />
                   <button type="button" onClick={handleAddTaxRule} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-gold">
                     <Plus className="w-3.5 h-3.5" /> Agregar regla
                   </button>

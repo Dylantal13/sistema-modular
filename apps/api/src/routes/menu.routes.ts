@@ -87,7 +87,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         mpPointEnabled: true, mpAccessTokenEnc: true,
         orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, whatsappEverConnected: true,
         businessHours: true,
-        subscription: { select: { plan: true, hasOnlineOrders: true } },
+        subscription: { select: { plan: true, hasOnlineOrders: true, hasEcommerce: true } },
       },
     });
     if (!tenant || !tenant.isActive) {
@@ -274,6 +274,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
       !storeReadOnly &&
       Boolean(
         tenant.subscription?.hasOnlineOrders ||
+        tenant.subscription?.hasEcommerce ||
         tenant.subscription?.plan === 'BASIC' ||
         tenant.subscription?.plan === 'PLUS' ||
         tenant.subscription?.plan === 'PRO',
@@ -489,7 +490,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
         businessHours: true,
         businessProfile: true,
         showWholesaleInStore: true,
-        subscription: { select: { plan: true, hasOnlineOrders: true } },
+        subscription: { select: { plan: true, hasOnlineOrders: true, hasEcommerce: true } },
       },
     });
     if (!tenant || !tenant.isActive) {
@@ -508,6 +509,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
 
     const canOrderOnline = Boolean(
       tenant.subscription?.hasOnlineOrders ||
+      tenant.subscription?.hasEcommerce ||
       tenant.subscription?.plan === 'BASIC' ||
       tenant.subscription?.plan === 'PLUS' ||
       tenant.subscription?.plan === 'PRO',
@@ -1968,6 +1970,280 @@ router.get('/orders', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('[Menu orders GET]', err);
     res.status(500).json({ error: 'Error al cargar pedidos' });
+  }
+});
+
+// GET /api/menu/orders/documents-sync — Metadatos livianos de Facturas ARCA y Proformas para sincronizar carpeta local en PC (0 MB en servidor)
+router.get('/orders/documents-sync', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const sinceRaw = typeof req.query.since === 'string' ? req.query.since : '';
+    const parsedSince = sinceRaw ? new Date(sinceRaw) : null;
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const cutoff = parsedSince && !Number.isNaN(parsedSince.getTime()) && parsedSince > thirtyDaysAgo
+      ? parsedSince
+      : thirtyDaysAgo;
+
+    const [tenant, afipCfg, confirmedOrders, saleDocs] = await Promise.all([
+      prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { name: true, address: true, phone: true },
+      }),
+      prisma.afipConfig.findUnique({
+        where: { tenantId },
+        select: { cuit: true, puntoVenta: true },
+      }),
+      prisma.menuOrder.findMany({
+        where: {
+          tenantId,
+          status: { not: 'CANCELLED' },
+          confirmedAt: { gte: cutoff },
+        },
+        orderBy: { confirmedAt: 'desc' },
+        take: 120,
+      }),
+      prisma.saleDocument.findMany({
+        where: {
+          tenantId,
+          docType: { in: ['AFIP_A', 'AFIP_B', 'AFIP_C', 'CREDIT_NOTE_A', 'CREDIT_NOTE_B', 'CREDIT_NOTE_C'] },
+          createdAt: { gte: cutoff },
+        },
+        include: {
+          sale: {
+            include: {
+              items: { include: { product: { select: { name: true } } } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 120,
+      }),
+    ]);
+
+    const pmLabel = (pm?: string | null) => {
+      switch (pm) {
+        case 'CASH': return 'Efectivo';
+        case 'CARD': return 'Tarjeta';
+        case 'TRANSFER': return 'Transferencia';
+        case 'MERCADOPAGO': return 'Mercado Pago';
+        case 'CREDIT_ACCOUNT': return 'Cuenta Corriente';
+        default: return 'A convenir';
+      }
+    };
+
+    const proformaDocs = confirmedOrders.map((o) => {
+      const rawItems = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
+      const createdRef = o.confirmedAt ?? o.createdAt;
+      return {
+        documentId: `proforma-${o.id}`,
+        orderId: o.id,
+        invoiceType: 'PROFORMA',
+        docNumber: `PF-${String(o.orderNumber).padStart(4, '0')}`,
+        storeName: tenant?.name ?? 'Comercio',
+        storeAddress: tenant?.address ?? null,
+        storePhone: tenant?.phone ?? null,
+        emitterCuit: afipCfg?.cuit ?? null,
+        puntoVenta: afipCfg?.puntoVenta ?? null,
+        dateLabel: createdRef.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }),
+        createdAt: createdRef.toISOString(),
+        recipientName: o.customerName || 'Consumidor Final',
+        recipientDoc: null,
+        paymentMethodLabel: pmLabel(o.paymentMethod),
+        items: rawItems.map((it) => ({
+          name: String(it.name ?? 'Producto'),
+          qty: Number(it.actualWeight ?? it.quantity ?? 1),
+          unitPrice: Number(it.unitPrice ?? 0),
+          subtotal: Number(it.subtotal ?? 0),
+        })),
+        total: Number(o.total),
+        cae: null,
+        caeExpiry: null,
+        afipQrUrl: null,
+      };
+    });
+
+    const invoiceDocs = saleDocs.map((d) => {
+      const pv = String(afipCfg?.puntoVenta ?? 1).padStart(4, '0');
+      const num = String(d.invoiceNumber ?? 0).padStart(8, '0');
+      const saleItems = d.sale?.items ?? [];
+      return {
+        documentId: d.id,
+        saleId: d.saleId,
+        invoiceType: d.docType,
+        docNumber: `${pv}-${num}`,
+        storeName: tenant?.name ?? 'Comercio',
+        storeAddress: tenant?.address ?? null,
+        storePhone: tenant?.phone ?? null,
+        emitterCuit: afipCfg?.cuit ?? null,
+        puntoVenta: afipCfg?.puntoVenta ?? null,
+        dateLabel: d.createdAt.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }),
+        createdAt: d.createdAt.toISOString(),
+        recipientName: d.recipientName || d.sale?.recipientName || 'Consumidor Final',
+        recipientDoc: d.recipientDoc || d.sale?.recipientDoc || null,
+        paymentMethodLabel: pmLabel(d.sale?.paymentMethod),
+        items: saleItems.map((it) => ({
+          name: it.product?.name ?? 'Producto',
+          qty: Number(it.quantity),
+          unitPrice: Number(it.unitPrice),
+          subtotal: Number(it.subtotal),
+        })),
+        netAmount: null,
+        ivaAmount: null,
+        total: Number(d.sale?.total ?? 0),
+        cae: d.cae ?? null,
+        caeExpiry: d.caeExpiry ? d.caeExpiry.toLocaleDateString('es-AR') : null,
+        afipQrUrl: null,
+      };
+    });
+
+    const documents = [...invoiceDocs, ...proformaDocs].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+
+    res.json({ documents });
+  } catch (err) {
+    console.error('[GET /api/menu/orders/documents-sync]', err);
+    res.status(500).json({ error: 'Error al consultar documentos para sincronizar' });
+  }
+});
+
+// POST /api/menu/orders/:id/confirm-document — Admin confirma pedido para generar Prefactura (sin ARCA) o preparar venta para Factura ARCA
+router.post('/orders/:id/confirm-document', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    if (role !== 'ADMIN' && role !== 'FRANCHISE_ADMIN') {
+      res.status(403).json({ error: 'Solo el administrador puede confirmar y emitir documentos de pedidos' });
+      return;
+    }
+
+    const parsed = z.object({
+      mode: z.enum(['PROFORMA', 'ARCA']).default('PROFORMA'),
+    }).parse(req.body);
+
+    const [order, actor, tenant, afipCfg] = await Promise.all([
+      prisma.menuOrder.findFirst({ where: { id: req.params.id, tenantId } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true, address: true, phone: true } }),
+      prisma.afipConfig.findUnique({ where: { tenantId }, select: { cuit: true, puntoVenta: true } }),
+    ]);
+    if (!order) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+    if (order.status === 'CANCELLED') { res.status(400).json({ error: 'No se puede confirmar un pedido cancelado' }); return; }
+
+    const now = new Date();
+    const actorName = actor?.name ?? 'Administrador';
+    const rawItems = Array.isArray(order.items) ? (order.items as Array<Record<string, any>>) : [];
+    const prevHistory = Array.isArray(order.auditHistory) ? (order.auditHistory as Array<Record<string, any>>) : [];
+
+    let saleId = order.saleId;
+    if (parsed.mode === 'ARCA' && !saleId) {
+      const validItems = rawItems.filter((it) => typeof it.productId === 'string' && it.productId.length > 0);
+      const salePm: 'CASH' | 'CARD' | 'TRANSFER' =
+        order.paymentMethod === 'CARD'
+          ? 'CARD'
+          : order.paymentMethod === 'TRANSFER' || order.paymentMethod === 'MERCADOPAGO'
+            ? 'TRANSFER'
+            : 'CASH';
+      const createdSale = await prisma.sale.create({
+        data: {
+          tenantId,
+          userId,
+          clientId: order.clientId || null,
+          recipientName: order.customerName || 'Consumidor Final',
+          paymentMethod: salePm,
+          total: Number(order.total),
+          notes: `Pedido #${String(order.orderNumber).padStart(3, '0')}${order.notes ? ` · ${order.notes}` : ''}`,
+          ...(validItems.length > 0
+            ? {
+                items: {
+                  create: validItems.map((it) => ({
+                    productId: String(it.productId),
+                    quantity: Number(it.actualWeight ?? it.quantity ?? 1),
+                    unitPrice: Number(it.unitPrice ?? 0),
+                    subtotal: Number(it.subtotal ?? 0),
+                  })),
+                },
+              }
+            : {}),
+        },
+        select: { id: true },
+      });
+      saleId = createdSale.id;
+    }
+
+    const nextStatus =
+      order.status === 'PENDING' || order.status === 'PREPARING' ? 'READY' : order.status;
+
+    const updatedOrder = await prisma.menuOrder.update({
+      where: { id: order.id },
+      data: {
+        status: nextStatus,
+        weighingStatus: 'CONFIRMED',
+        confirmedAt: order.confirmedAt ?? now,
+        confirmedByName: order.confirmedByName ?? actorName,
+        ...(saleId ? { saleId } : {}),
+        auditHistory: [
+          ...prevHistory,
+          {
+            at: now.toISOString(),
+            action: parsed.mode === 'ARCA' ? 'ARCA_CONFIRMED' : 'PROFORMA_ISSUED',
+            actor: actorName,
+            detail: parsed.mode === 'ARCA'
+              ? 'Pedido confirmado para Facturación ARCA'
+              : `Prefactura PF-${String(order.orderNumber).padStart(4, '0')} generada`,
+          },
+        ] as any,
+      },
+    });
+
+    let recipientDoc: string | null = null;
+    if (order.clientId) {
+      const cli = await prisma.client.findFirst({
+        where: { id: order.clientId, tenantId },
+        select: { document: true },
+      });
+      recipientDoc = cli?.document ?? null;
+    }
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: order.id, actorId: userId });
+
+    const proformaDoc = {
+      documentId: `proforma-${order.id}`,
+      orderId: order.id,
+      invoiceType: 'PROFORMA',
+      docNumber: `PF-${String(order.orderNumber).padStart(4, '0')}`,
+      storeName: tenant?.name ?? 'Comercio',
+      storeAddress: tenant?.address ?? null,
+      storePhone: tenant?.phone ?? null,
+      emitterCuit: afipCfg?.cuit ?? null,
+      puntoVenta: afipCfg?.puntoVenta ?? null,
+      dateLabel: now.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }),
+      createdAt: now.toISOString(),
+      recipientName: order.customerName || 'Consumidor Final',
+      recipientDoc,
+      paymentMethodLabel: order.paymentMethod || 'A convenir',
+      items: rawItems.map((it) => ({
+        name: String(it.name ?? 'Producto'),
+        qty: Number(it.actualWeight ?? it.quantity ?? 1),
+        unitPrice: Number(it.unitPrice ?? 0),
+        subtotal: Number(it.subtotal ?? 0),
+      })),
+      total: Number(updatedOrder.total),
+      cae: null,
+      caeExpiry: null,
+      afipQrUrl: null,
+    };
+
+    res.json({
+      mode: parsed.mode,
+      saleId,
+      recipientName: order.customerName || 'Consumidor Final',
+      recipientDoc,
+      document: proformaDoc,
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
+    console.error('[POST /api/menu/orders/:id/confirm-document]', err);
+    res.status(500).json({ error: 'No se pudo confirmar el documento del pedido' });
   }
 });
 

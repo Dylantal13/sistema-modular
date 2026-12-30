@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Plus, Trash2, ChefHat, SlidersHorizontal, Loader2, AlertTriangle } from 'lucide-react';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 export interface ModifierOption {
   id: string;
@@ -296,8 +297,7 @@ export default function RecipeModifiersEditor({
                       <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-gold/80">
                         +$
                       </span>
-                      <input
-                        type="number"
+                      <DecimalInput
                         inputMode="decimal"
                         data-vk-inline="true"
                         min="0"
@@ -399,9 +399,8 @@ export default function RecipeModifiersEditor({
                       buttonClassName="!py-1.5 !px-2 !text-xs !rounded-lg !bg-navy !border-ivory/15"
                     />
 
-                    <input
-                      type="number"
-                      step={isWeighted ? '0.01' : '1'}
+                    <DecimalInput
+                      allowDecimals={Boolean(isWeighted)}
                       min="0.001"
                       value={row.amount}
                       onChange={(e) =>

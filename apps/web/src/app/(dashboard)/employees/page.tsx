@@ -12,6 +12,7 @@ import { useUndoRedo } from '@/context/UndoRedoContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MarqueeText } from '@/components/ui/MarqueeText';
 import HrPayrollPanel from '@/components/hr/HrPayrollPanel';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface CustomTaxRule {
   name: string;
@@ -922,8 +923,7 @@ export default function EmployeesPage() {
                       {(form.payType === 'FIXED' || form.payType === 'MIXED') && (
                         <div>
                           <label className="block text-xs text-ivory/60 mb-1">Sueldo base bruto ($/mes)</label>
-                          <input
-                            type="number"
+                          <DecimalInput
                             min={0}
                             value={form.baseSalary}
                             onChange={(e) => setForm({ ...form, baseSalary: e.target.value })}
@@ -935,8 +935,7 @@ export default function EmployeesPage() {
                       {(form.payType === 'HOURLY' || form.payType === 'MIXED') && (
                         <div>
                           <label className="block text-xs text-ivory/60 mb-1">Valor hora ($)</label>
-                          <input
-                            type="number"
+                          <DecimalInput
                             min={0}
                             value={form.hourlyRate}
                             onChange={(e) => setForm({ ...form, hourlyRate: e.target.value })}
@@ -957,8 +956,7 @@ export default function EmployeesPage() {
                           <label className="block text-xs font-semibold text-ivory/80 mb-1">
                             Comisión sobre ventas (%)
                           </label>
-                          <input
-                            type="number"
+                          <DecimalInput
                             min={0}
                             max={50}
                             step="0.5"
@@ -1078,8 +1076,7 @@ export default function EmployeesPage() {
                                 { value: 'EMPLOYER_CONTRIBUTION', label: 'Patronal' },
                               ]}
                             />
-                            <input
-                              type="number"
+                            <DecimalInput
                               min={0}
                               max={80}
                               step="0.5"

@@ -39,6 +39,7 @@ import {
 import { toast } from 'sonner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface SubscriptionData {
   id: string;
@@ -704,8 +705,7 @@ export default function TenantDetailPage() {
               </div>
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Precio mensual (ARS)</label>
-                <input
-                  type="number"
+                <DecimalInput
                   min={0}
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}

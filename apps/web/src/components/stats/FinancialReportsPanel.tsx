@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { TrendingUp, TrendingDown, DollarSign, Save, Loader2 } from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface PnL {
   month: string;
@@ -205,8 +206,7 @@ export default function FinancialReportsPanel() {
                           <p className="text-[10px] text-ivory/45">{m.category}</p>
                         </td>
                         <td className="px-3 py-2 text-right">
-                          <input
-                            type="number"
+                          <DecimalInput
                             inputMode="decimal"
                             value={row.cost}
                             onChange={(e) => updateRowField(m, 'cost', e.target.value)}
@@ -214,8 +214,7 @@ export default function FinancialReportsPanel() {
                           />
                         </td>
                         <td className="px-3 py-2 text-right">
-                          <input
-                            type="number"
+                          <DecimalInput
                             inputMode="decimal"
                             value={row.price}
                             onChange={(e) => updateRowField(m, 'price', e.target.value)}
@@ -223,8 +222,7 @@ export default function FinancialReportsPanel() {
                           />
                         </td>
                         <td className="px-3 py-2 text-right">
-                          <input
-                            type="number"
+                          <DecimalInput
                             inputMode="decimal"
                             value={row.margin}
                             onChange={(e) => updateRowField(m, 'margin', e.target.value)}

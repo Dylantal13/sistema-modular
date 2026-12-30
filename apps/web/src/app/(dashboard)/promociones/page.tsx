@@ -12,6 +12,7 @@ import { clsx } from 'clsx';
 import api from '@/lib/api';
 import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { useAuth } from '@/context/AuthContext';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface Promotion {
   id: string;
@@ -475,8 +476,7 @@ export default function PromocionesPage() {
                     <label className="block text-xs font-semibold text-ivory/75 mb-1">
                       {form.type === 'PERCENTAGE' ? 'Porcentaje (%)' : 'Descuento ($)'} *
                     </label>
-                    <input
-                      type="number"
+                    <DecimalInput
                       min="1"
                       max={form.type === 'PERCENTAGE' ? '100' : undefined}
                       required

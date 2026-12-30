@@ -7,6 +7,7 @@ import { Layers, Plus, Trash2, X, Loader2, Check, FileSpreadsheet } from 'lucide
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 export interface PriceListItem {
   id: string;
@@ -155,8 +156,7 @@ export default function PriceListsModal({ onClose, onChanged, onExportClick }: P
               className="sm:col-span-6 bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs text-ivory placeholder-ivory/30 outline-none"
             />
             <div className="sm:col-span-3 relative">
-              <input
-                type="number"
+              <DecimalInput
                 step="0.5"
                 value={adjustmentPct}
                 onChange={(e) => setAdjustmentPct(e.target.value)}

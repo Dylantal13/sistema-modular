@@ -11,6 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import EntityExcelImportModal from '@/components/ui/EntityExcelImportModal';
 import ClientFormModal from '@/components/clients/ClientFormModal';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MarqueeInput, MarqueeText } from '@/components/ui/MarqueeText';
 
 const ClientHistoryDrawer = dynamic(() => import('@/components/clients/ClientHistoryDrawer'), { ssr: false });
@@ -41,6 +42,8 @@ export default function ClientsPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [routeFilter, setRouteFilter] = useState('');
+  const [availableRoutes, setAvailableRoutes] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const hasLoadedRef = useRef(false);
   const [showForm, setShowForm] = useState(false);
@@ -61,11 +64,30 @@ export default function ClientsPage() {
     return () => clearTimeout(t);
   }, [search]);
 
+  useEffect(() => {
+    if (!routesEnabled) {
+      setAvailableRoutes([]);
+      setRouteFilter('');
+      return;
+    }
+    api.get('/routes')
+      .then((res) => {
+        const list = Array.isArray(res.data?.routes) ? res.data.routes : Array.isArray(res.data) ? res.data : [];
+        setAvailableRoutes(
+          list
+            .filter((r: any) => r && r.id && r.name)
+            .map((r: any) => ({ id: String(r.id), name: String(r.name) })),
+        );
+      })
+      .catch(() => {});
+  }, [routesEnabled]);
+
   const fetchClients = useCallback(async () => {
     if (!hasLoadedRef.current) setLoading(true);
     try {
       const params = new URLSearchParams({ page: String(page), limit: '20' });
       if (debouncedSearch) params.set('search', debouncedSearch);
+      if (routeFilter) params.set('routeId', routeFilter);
       const { data } = await api.get(`/clients?${params}`);
       setClients(data.clients);
       setTotal(data.total);
@@ -73,7 +95,7 @@ export default function ClientsPage() {
       hasLoadedRef.current = true;
     } catch { toast.error('Error al cargar clientes'); }
     finally { setLoading(false); }
-  }, [page, debouncedSearch]);
+  }, [page, debouncedSearch, routeFilter]);
 
   useEffect(() => { fetchClients(); }, [fetchClients]);
 
@@ -146,13 +168,31 @@ export default function ClientsPage() {
         </div>
       </div>
 
-      <MarqueeInput
-        value={search}
-        onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-        leftIcon={<Search className="w-4 h-4 text-ivory/30" />}
-        placeholder="Buscar por nombre, código, teléfono, email o documento..."
-        className="py-2.5 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
-      />
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <div className="flex-1 min-w-0">
+          <MarqueeInput
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            leftIcon={<Search className="w-4 h-4 text-ivory/30" />}
+            placeholder="Buscar por nombre, código, teléfono, email o documento..."
+            className="py-2.5 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
+          />
+        </div>
+        {routesEnabled && (
+          <div className="w-full sm:w-64 shrink-0">
+            <CustomSelect
+              value={routeFilter}
+              onChange={(v) => { setRouteFilter(v); setPage(1); }}
+              options={[
+                { value: '', label: 'Todas las rutas / zonas' },
+                { value: 'UNASSIGNED', label: 'Sin ruta asignada' },
+                ...availableRoutes.map((r) => ({ value: r.id, label: r.name })),
+              ]}
+              buttonClassName="!py-2.5 !px-3 !text-sm !rounded-xl !bg-navy-light !border-gold/15"
+            />
+          </div>
+        )}
+      </div>
 
       {showForm && (
         <ClientFormModal

@@ -34,6 +34,7 @@ import {
   getDefaultDisplayUnitForBase,
   type DisplayWeightUnit,
 } from '@/lib/weight-display';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface MenuOrderItem {
   productId: string;
@@ -2064,8 +2065,7 @@ export default function CartaAdminPage() {
                           )}
                         </div>
                         <div className="relative">
-                          <input
-                            type="number" min="0" step="any" required
+                          <DecimalInput min="0" step="any" required
                             value={dishForm.price}
                             onChange={(e) => setDishForm({ ...dishForm, price: e.target.value })}
                             placeholder={dishForm.currency !== 'ARS' ? 'ej: 12.50' : dishForm.sellByWeight ? 'ej: 40000' : '9500'}
@@ -2327,8 +2327,7 @@ export default function CartaAdminPage() {
                         Mostrar precio en Carta por <span className="font-normal text-ivory/40">(opcional · ej: 100 g)</span>
                       </label>
                       <div className="grid grid-cols-2 gap-2">
-                        <input
-                          type="number"
+                        <DecimalInput
                           min="0"
                           step="any"
                           value={dishForm.priceDisplayQty}

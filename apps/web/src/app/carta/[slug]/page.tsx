@@ -18,6 +18,7 @@ import { computeDisplayPrice, getPublicWeightPresets } from '@/lib/weight-displa
 import PublicPriceBlock from '@/components/public/PublicPriceBlock';
 import type { PublicPriceEntry, PublicPriceList } from '@/lib/public-price-lists';
 import { computeThemeAccentCssVars } from '@/lib/theme-accent';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface MenuProduct {
   id: string;
@@ -1585,8 +1586,7 @@ export default function PublicCartaPage() {
                       })}
                     </div>
                     <div className="flex items-center gap-2">
-                      <input
-                        type="number"
+                      <DecimalInput
                         step="0.05"
                         min="0.05"
                         value={dishWeight}

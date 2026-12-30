@@ -12,6 +12,7 @@ import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface ClientOption {
   id: string;
@@ -929,9 +930,8 @@ export default function AbonosPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs text-ivory/50 mb-1">Monto de cuota (ARS) *</label>
-                    <input
+                    <DecimalInput
                       required
-                      type="number"
                       min={1}
                       value={form.amount}
                       onChange={(e) => setForm({ ...form, amount: e.target.value })}
@@ -1064,9 +1064,8 @@ export default function AbonosPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs text-ivory/50 mb-1">Monto (ARS) *</label>
-                    <input
+                    <DecimalInput
                       required
-                      type="number"
                       min={1}
                       value={planForm.amount}
                       onChange={(e) => setPlanForm({ ...planForm, amount: e.target.value })}
@@ -1260,8 +1259,7 @@ export default function AbonosPage() {
               <div className="space-y-3">
                 <div>
                   <label className="block text-xs text-ivory/50 mb-1">Monto cobrado (ARS)</label>
-                  <input
-                    type="number"
+                  <DecimalInput
                     required
                     min={1}
                     value={payAmount}

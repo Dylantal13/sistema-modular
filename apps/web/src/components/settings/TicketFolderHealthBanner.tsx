@@ -1,40 +1,92 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { FolderOpen, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+import api from '@/lib/api';
 import {
   checkTicketFolderHealth,
+  getLocalFolderLastSyncAt,
+  getOrCreateDeviceId,
+  isDirectoryPickerSupported,
+  isMobileDevice,
   reactivateTicketFolderPermission,
+  saveInvoicePdfToFolder,
+  saveProformaPdfToFolder,
+  setLocalFolderLastSyncAt,
   verifyAndRepairTicketFolder,
+  type PrintableInvoiceData,
   type TicketFolderHealthStatus,
 } from '@/lib/ticket-printer';
 
 /**
- * Ejecuta la verificación silenciosa de la carpeta de tickets al cargar POS / Pedidos.
- * Si la carpeta está sana, no muestra absolutamente nada.
- * Solo si el permiso venció (al reiniciar Chrome) o la carpeta raíz fue movida/borrada,
- * muestra un aviso compacto de 1 clic para reactivarla.
+ * Ejecuta la verificación silenciosa de la carpeta local en PC al cargar POS / Pedidos.
+ * - En teléfonos/tablets móviles (iOS/Android) se omite automáticamente (no molesta).
+ * - En PC con carpeta habilitada, sincroniza automáticamente Facturas ARCA y Proformas
+ *   generadas desde otros dispositivos (ej. celular) guardándolas en `facturas/` y `proformas/`.
  */
 export default function TicketFolderHealthBanner() {
   const [status, setStatus] = useState<TicketFolderHealthStatus>('ok');
   const [folderName, setFolderName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const syncedRef = useRef(false);
+
+  const syncPendingDocsToPcFolder = useCallback(async () => {
+    if (syncedRef.current) return;
+    syncedRef.current = true;
+    try {
+      getOrCreateDeviceId();
+      const since = getLocalFolderLastSyncAt();
+      const params = new URLSearchParams();
+      if (since) params.set('since', since);
+      const { data } = await api.get<{ documents?: PrintableInvoiceData[] }>(
+        `/menu/orders/documents-sync${params.toString() ? `?${params}` : ''}`,
+      );
+      const docs = Array.isArray(data?.documents) ? data.documents : [];
+      let savedFacturas = 0;
+      let savedProformas = 0;
+      for (const doc of docs) {
+        const res = doc.invoiceType === 'PROFORMA'
+          ? await saveProformaPdfToFolder(doc, undefined, { skipDownloadFallback: true })
+          : await saveInvoicePdfToFolder(doc, undefined, { skipDownloadFallback: true });
+        if (res.ok && res.mode === 'folder' && !res.skippedDuplicate) {
+          if (doc.invoiceType === 'PROFORMA') savedProformas++;
+          else savedFacturas++;
+        }
+      }
+      setLocalFolderLastSyncAt(new Date().toISOString());
+      const totalSaved = savedFacturas + savedProformas;
+      if (totalSaved > 0) {
+        const parts: string[] = [];
+        if (savedFacturas > 0) parts.push(`${savedFacturas} factura${savedFacturas === 1 ? '' : 's'}`);
+        if (savedProformas > 0) parts.push(`${savedProformas} proforma${savedProformas === 1 ? '' : 's'}`);
+        toast.success(`Carpeta local sincronizada: ${parts.join(' y ')} guardada${totalSaved === 1 ? '' : 's'}`);
+      }
+    } catch {
+      /* silencioso */
+    }
+  }, []);
 
   const check = useCallback(async () => {
+    if (isMobileDevice() || !isDirectoryPickerSupported()) {
+      setStatus('ok');
+      return;
+    }
     const res = await checkTicketFolderHealth();
     setStatus(res.status);
     setFolderName(res.folderName);
     if (res.status === 'ok') {
-      // Auto-reparación silenciosa (carpetas renombradas o PDFs sueltos)
+      // Auto-reparación silenciosa + sincronización de documentos pendientes generados desde móvil/otras PCs
       verifyAndRepairTicketFolder().catch(() => {});
+      void syncPendingDocsToPcFolder();
     }
-  }, []);
+  }, [syncPendingDocsToPcFolder]);
 
   useEffect(() => {
     check();
   }, [check]);
 
+  if (isMobileDevice() || !isDirectoryPickerSupported()) return null;
   if (status !== 'needs_permission' && status !== 'missing') return null;
 
   const handleFix = async () => {
@@ -43,7 +95,9 @@ export default function TicketFolderHealthBanner() {
       const res = await reactivateTicketFolderPermission();
       if (res.ok) {
         setStatus('ok');
-        toast.success(`Carpeta de tickets reactivada${res.folderName ? ` (/${res.folderName})` : ''}`);
+        toast.success(`Carpeta local reactivada${res.folderName ? ` (/${res.folderName})` : ''}`);
+        syncedRef.current = false;
+        void syncPendingDocsToPcFolder();
       } else if (res.error) {
         toast.error(res.error);
       }
@@ -58,8 +112,8 @@ export default function TicketFolderHealthBanner() {
         <FolderOpen className="w-3.5 h-3.5 text-amber-400 shrink-0" />
         <span className="truncate">
           {status === 'missing'
-            ? `La carpeta de tickets${folderName ? ` (/${folderName})` : ''} fue movida o eliminada.`
-            : `Reactivá el acceso a la carpeta de tickets${folderName ? ` (/${folderName})` : ''} para seguir guardando PDFs automáticamente.`}
+            ? `La carpeta local${folderName ? ` (/${folderName})` : ''} fue movida o eliminada.`
+            : `Reactivá el acceso a la carpeta local${folderName ? ` (/${folderName})` : ''} para sincronizar tickets, facturas y proformas.`}
         </span>
       </div>
       <button

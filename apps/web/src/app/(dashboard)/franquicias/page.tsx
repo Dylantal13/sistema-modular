@@ -12,6 +12,7 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import api, { invalidateApiCache } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface FranchiseDTO {
   id: string;
@@ -736,8 +737,7 @@ export default function FranquiciasPage() {
                 {hqForm.mode === 'FRANCHISE' && (
                   <div>
                     <label className="block text-[11px] font-semibold text-ivory/65 mb-1">Regalías (%)</label>
-                    <input
-                      type="number"
+                    <DecimalInput
                       min="0"
                       max="50"
                       step="0.5"
@@ -1944,8 +1944,7 @@ export default function FranquiciasPage() {
                     <div className="pt-2 flex items-end gap-2">
                       <div className="flex-1">
                         <label className="block text-[11px] text-ivory/55 mb-1">Regalías sobre facturación (%)</label>
-                        <input
-                          type="number"
+                        <DecimalInput
                           min="0"
                           max="50"
                           step="0.5"

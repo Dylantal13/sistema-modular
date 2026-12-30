@@ -1036,6 +1036,30 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
     const weighableMap = new Map<string, SummaryRow>();
     const nonWeighableMap = new Map<string, SummaryRow>();
 
+    const extractSheetConfirmations = (history: unknown) => {
+      const list = Array.isArray(history) ? (history as Array<Record<string, any>>) : [];
+      let weighablesConfirmedAt: string | null = null;
+      let weighablesConfirmedBy: string | null = null;
+      let nonWeighablesConfirmedAt: string | null = null;
+      let nonWeighablesConfirmedBy: string | null = null;
+      for (const entry of list) {
+        if (entry?.action === 'SHEET_CONFIRMED_WEIGHABLES' || entry?.action === 'CONFIRMED') {
+          weighablesConfirmedAt = typeof entry.at === 'string' ? entry.at : weighablesConfirmedAt;
+          weighablesConfirmedBy = typeof entry.actor === 'string' ? entry.actor : weighablesConfirmedBy;
+        }
+        if (entry?.action === 'SHEET_CONFIRMED_NON_WEIGHABLES' || entry?.action === 'CONFIRMED') {
+          nonWeighablesConfirmedAt = typeof entry.at === 'string' ? entry.at : nonWeighablesConfirmedAt;
+          nonWeighablesConfirmedBy = typeof entry.actor === 'string' ? entry.actor : nonWeighablesConfirmedBy;
+        }
+      }
+      return {
+        weighablesConfirmedAt,
+        weighablesConfirmedBy,
+        nonWeighablesConfirmedAt,
+        nonWeighablesConfirmedBy,
+      };
+    };
+
     const enrichedOrders = orders.map((o) => {
       const rawItems = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
       const items = rawItems.map((it, idx) => {
@@ -1097,8 +1121,26 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
           maxWeightMarginGrams: prod?.maxWeightMarginGrams ?? null,
           storageLocation: loc,
           weighingNotes: typeof it.weighingNotes === 'string' ? it.weighingNotes : null,
+          weighedByName: typeof it.weighedByName === 'string' ? it.weighedByName : (actWeight != null ? o.weighedByName ?? null : null),
+          weighedAt: typeof it.weighedAt === 'string' ? it.weighedAt : (actWeight != null && o.weighedAt ? o.weighedAt.toISOString() : null),
+          prepared: Boolean(it.prepared),
+          preparedByName: typeof it.preparedByName === 'string' ? it.preparedByName : null,
+          preparedAt: typeof it.preparedAt === 'string' ? it.preparedAt : null,
         };
       });
+
+      const weighableItems = items.filter((it) => it.isWeighable);
+      const nonWeighableItems = items.filter((it) => !it.isWeighable);
+      const hasWeighables = weighableItems.length > 0;
+      const hasNonWeighables = nonWeighableItems.length > 0;
+      const weighablesFilled = !hasWeighables || weighableItems.every((it) => it.actualWeight != null && it.actualWeight > 0);
+      const nonWeighablesFilled = !hasNonWeighables || nonWeighableItems.every((it) => it.prepared);
+      const sheetConf = extractSheetConfirmations(o.auditHistory);
+      const weighablesConfirmed = !hasWeighables || Boolean(sheetConf.weighablesConfirmedAt);
+      const nonWeighablesConfirmed = !hasNonWeighables || Boolean(sheetConf.nonWeighablesConfirmedAt);
+      const weighablesComplete = weighablesFilled && weighablesConfirmed;
+      const nonWeighablesComplete = nonWeighablesFilled && nonWeighablesConfirmed;
+      const isReadyForRouteSheet = items.length > 0 && weighablesComplete && nonWeighablesComplete;
 
       return {
         id: o.id,
@@ -1113,11 +1155,24 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
         weighedByName: o.weighedByName,
         confirmedAt: o.confirmedAt,
         confirmedByName: o.confirmedByName,
+        weighablesConfirmedAt: sheetConf.weighablesConfirmedAt,
+        weighablesConfirmedBy: sheetConf.weighablesConfirmedBy,
+        nonWeighablesConfirmedAt: sheetConf.nonWeighablesConfirmedAt,
+        nonWeighablesConfirmedBy: sheetConf.nonWeighablesConfirmedBy,
         auditHistory: Array.isArray(o.auditHistory) ? o.auditHistory : [],
         notes: o.notes,
         total: Number(o.total),
         createdAt: o.createdAt,
         items,
+        hasWeighables,
+        hasNonWeighables,
+        weighablesFilled,
+        nonWeighablesFilled,
+        weighablesConfirmed,
+        nonWeighablesConfirmed,
+        weighablesComplete,
+        nonWeighablesComplete,
+        isReadyForRouteSheet,
         clientCredit: o.clientId ? (creditByClient.get(o.clientId) ?? null) : null,
       };
     });
@@ -1163,6 +1218,19 @@ router.patch('/:id/orders/:orderId/weigh', async (req: Request, res: Response) =
     ]);
     if (!order) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
 
+    const existingHistoryW = Array.isArray(order.auditHistory) ? (order.auditHistory as Array<Record<string, any>>) : [];
+    const weighSheetLocked = existingHistoryW.some(
+      (h) => h?.action === 'SHEET_CONFIRMED_WEIGHABLES' || h?.action === 'CONFIRMED',
+    );
+    if (weighSheetLocked) {
+      res.status(409).json({ error: 'La Hoja de Pesables de este pedido ya fue confirmada y cerrada.' });
+      return;
+    }
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const actorName = actor?.name ?? 'Depósito';
+
     const rawItems = Array.isArray(order.items) ? [...(order.items as Array<Record<string, any>>)] : [];
     const weightMap = new Map(parsed.items.map((w) => [w.index, w]));
     const updatedItems = rawItems.map((it, idx) => {
@@ -1174,6 +1242,9 @@ router.patch('/:id/orders/:orderId/weigh', async (req: Request, res: Response) =
         ...it,
         actualWeight: Math.round(w.actualWeight * 1000) / 1000,
         subtotal: nextSubtotal,
+        weighedByName: actorName,
+        weighedById: userId,
+        weighedAt: nowIso,
         ...(w.notes !== undefined ? { weighingNotes: w.notes || null } : {}),
       };
     });
@@ -1186,9 +1257,9 @@ router.patch('/:id/orders/:orderId/weigh', async (req: Request, res: Response) =
     const nextHistory = [
       ...prevHistory,
       {
-        at: new Date().toISOString(),
+        at: nowIso,
         action: 'WEIGHED',
-        actor: actor?.name ?? 'Depósito',
+        actor: actorName,
         detail: `Pesos reales cargados (${parsed.items.length} ítem/s) · Total actualizado: $${Math.round(nextTotal).toLocaleString('es-AR')}`,
       },
     ];
@@ -1200,8 +1271,9 @@ router.patch('/:id/orders/:orderId/weigh', async (req: Request, res: Response) =
           items: updatedItems as any,
           total: nextTotal,
           weighingStatus: 'WEIGHED',
-          weighedAt: new Date(),
-          weighedByName: actor?.name ?? 'Depósito',
+          weighedAt: now,
+          weighedByName: actorName,
+          ...(order.status === 'PENDING' ? { status: 'PREPARING' } : {}),
           auditHistory: nextHistory as any,
         },
       });
@@ -1218,6 +1290,242 @@ router.patch('/:id/orders/:orderId/weigh', async (req: Request, res: Response) =
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Pesos inválidos' }); return; }
     console.error('[PATCH /api/routes/:id/orders/:orderId/weigh]', err);
     res.status(500).json({ error: 'No se pudieron guardar los pesos reales' });
+  }
+});
+
+// PATCH /api/routes/:id/orders/:orderId/prepare-items — Marcar ítems no pesables como preparados con trazabilidad por empleado
+router.patch('/:id/orders/:orderId/prepare-items', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const parsed = z.object({
+      items: z.array(z.object({
+        index: z.number().int().min(0),
+        prepared: z.boolean(),
+      })).min(1),
+    }).parse(req.body);
+
+    const [order, actor] = await Promise.all([
+      prisma.menuOrder.findFirst({ where: { id: req.params.orderId, tenantId } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+    ]);
+    if (!order) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+
+    const existingHistoryP = Array.isArray(order.auditHistory) ? (order.auditHistory as Array<Record<string, any>>) : [];
+    const nonWeighSheetLocked = existingHistoryP.some(
+      (h) => h?.action === 'SHEET_CONFIRMED_NON_WEIGHABLES' || h?.action === 'CONFIRMED',
+    );
+    if (nonWeighSheetLocked) {
+      res.status(409).json({ error: 'La Hoja de No Pesables de este pedido ya fue confirmada y cerrada.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const actorName = actor?.name ?? 'Depósito';
+    const rawItems = Array.isArray(order.items) ? [...(order.items as Array<Record<string, any>>)] : [];
+    const prepMap = new Map(parsed.items.map((p) => [p.index, p.prepared]));
+    const changedLabels: string[] = [];
+
+    const updatedItems = rawItems.map((it, idx) => {
+      if (!prepMap.has(idx)) return it;
+      const prepared = Boolean(prepMap.get(idx));
+      changedLabels.push(`${prepared ? '✓' : '✗'} ${String(it.name ?? 'Producto')}`);
+      return {
+        ...it,
+        prepared,
+        preparedByName: prepared ? actorName : null,
+        preparedById: prepared ? userId : null,
+        preparedAt: prepared ? nowIso : null,
+      };
+    });
+
+    const prevHistory = Array.isArray(order.auditHistory) ? (order.auditHistory as Array<Record<string, any>>) : [];
+    const nextHistory = [
+      ...prevHistory,
+      {
+        at: nowIso,
+        action: 'PREPARED_ITEMS',
+        actor: actorName,
+        detail: `No pesables actualizados: ${changedLabels.join(', ')}`,
+      },
+    ];
+
+    const updatedOrder = await prisma.menuOrder.update({
+      where: { id: order.id },
+      data: {
+        items: updatedItems as any,
+        ...(order.status === 'PENDING' ? { status: 'PREPARING' } : {}),
+        auditHistory: nextHistory as any,
+      },
+    });
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: order.id, actorId: userId });
+    res.json({ order: { ...updatedOrder, total: Number(updatedOrder.total) } });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
+    console.error('[PATCH /api/routes/:id/orders/:orderId/prepare-items]', err);
+    res.status(500).json({ error: 'No se pudo actualizar el estado de preparación' });
+  }
+});
+
+// POST /api/routes/:id/confirm-sheet — Solo Admin confirma Hoja de Pesables o No Pesables; al confirmar ambas se desbloquea Hoja de Ruta y pasa a READY
+router.post('/:id/confirm-sheet', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    if (role !== 'ADMIN' && role !== 'FRANCHISE_ADMIN') {
+      res.status(403).json({ error: 'Solo el administrador puede confirmar las hojas de depósito' });
+      return;
+    }
+
+    const parsed = z.object({
+      sheetType: z.enum(['WEIGHABLES', 'NON_WEIGHABLES']),
+      orderIds: z.array(z.string().min(1)).min(1),
+    }).parse(req.body);
+
+    const route = await prisma.deliveryRoute.findFirst({
+      where: { id: req.params.id, tenantId, deletedAt: null },
+      select: { id: true, name: true },
+    });
+    if (!route) { res.status(404).json({ error: 'Ruta no encontrada' }); return; }
+
+    const [orders, actor] = await Promise.all([
+      prisma.menuOrder.findMany({
+        where: {
+          tenantId,
+          id: { in: parsed.orderIds },
+          status: { not: 'CANCELLED' },
+        },
+      }),
+      prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+    ]);
+
+    if (orders.length === 0) {
+      res.status(404).json({ error: 'No se encontraron pedidos válidos para confirmar' });
+      return;
+    }
+
+    // Enriquecer productos para saber con exactitud qué ítems son pesables vs no pesables
+    const allProdIds = new Set<string>();
+    for (const o of orders) {
+      const items = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
+      for (const it of items) {
+        if (typeof it.productId === 'string') allProdIds.add(it.productId);
+      }
+    }
+    const dbProds = allProdIds.size > 0
+      ? await prisma.product.findMany({
+          where: { tenantId, id: { in: Array.from(allProdIds) } },
+          select: { id: true, sellByWeight: true, sellByPieceVariableWeight: true },
+        })
+      : [];
+    const prodMap = new Map(dbProds.map((p) => [p.id, p]));
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const actorName = actor?.name ?? 'Administrador';
+    const actionKey = parsed.sheetType === 'WEIGHABLES' ? 'SHEET_CONFIRMED_WEIGHABLES' : 'SHEET_CONFIRMED_NON_WEIGHABLES';
+    const sheetLabel = parsed.sheetType === 'WEIGHABLES' ? 'Hoja de Pesables' : 'Hoja de No Pesables';
+
+    // Validar que todos los ítems de la hoja a confirmar estén completos
+    for (const o of orders) {
+      const rawItems = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
+      const weighItems = rawItems.filter((it) => {
+        const prod = typeof it.productId === 'string' ? prodMap.get(it.productId) : undefined;
+        return Boolean(it.sellByWeight || it.sellByPieceVariableWeight || prod?.sellByWeight || prod?.sellByPieceVariableWeight);
+      });
+      const nonWeighItems = rawItems.filter((it) => {
+        const prod = typeof it.productId === 'string' ? prodMap.get(it.productId) : undefined;
+        return !Boolean(it.sellByWeight || it.sellByPieceVariableWeight || prod?.sellByWeight || prod?.sellByPieceVariableWeight);
+      });
+
+      if (parsed.sheetType === 'WEIGHABLES') {
+        const missing = weighItems.filter((it) => !(Number(it.actualWeight) > 0));
+        if (missing.length > 0) {
+          res.status(400).json({
+            error: `Falta cargar el peso real de ${missing.length} producto(s) en el Pedido #${String(o.orderNumber).padStart(3, '0')} antes de confirmar.`,
+          });
+          return;
+        }
+      } else {
+        const missing = nonWeighItems.filter((it) => !Boolean(it.prepared));
+        if (missing.length > 0) {
+          res.status(400).json({
+            error: `Falta marcar ${missing.length} producto(s) no pesable(s) en el Pedido #${String(o.orderNumber).padStart(3, '0')} antes de confirmar.`,
+          });
+          return;
+        }
+      }
+    }
+
+    let closedCount = 0;
+    await prisma.$transaction(
+      orders.map((o) => {
+        const rawItems = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
+        const hasWeigh = rawItems.some((it) => {
+          const prod = typeof it.productId === 'string' ? prodMap.get(it.productId) : undefined;
+          return Boolean(it.sellByWeight || it.sellByPieceVariableWeight || prod?.sellByWeight || prod?.sellByPieceVariableWeight);
+        });
+        const hasNonWeigh = rawItems.some((it) => {
+          const prod = typeof it.productId === 'string' ? prodMap.get(it.productId) : undefined;
+          return !Boolean(it.sellByWeight || it.sellByPieceVariableWeight || prod?.sellByWeight || prod?.sellByPieceVariableWeight);
+        });
+
+        const prevHistory = Array.isArray(o.auditHistory) ? (o.auditHistory as Array<Record<string, any>>) : [];
+        const alreadyHasAction = prevHistory.some((h) => h?.action === actionKey || h?.action === 'CONFIRMED');
+        const nextHistory = alreadyHasAction
+          ? prevHistory
+          : [
+              ...prevHistory,
+              {
+                at: nowIso,
+                action: actionKey,
+                actor: actorName,
+                detail: `${sheetLabel} confirmada y cerrada en ruta "${route.name}"`,
+              },
+            ];
+
+        const weighConfirmedNow = !hasWeigh || nextHistory.some((h) => h?.action === 'SHEET_CONFIRMED_WEIGHABLES' || h?.action === 'CONFIRMED');
+        const nonWeighConfirmedNow = !hasNonWeigh || nextHistory.some((h) => h?.action === 'SHEET_CONFIRMED_NON_WEIGHABLES' || h?.action === 'CONFIRMED');
+        const bothConfirmed = weighConfirmedNow && nonWeighConfirmedNow;
+        if (bothConfirmed) closedCount++;
+
+        const nextStatus =
+          o.status === 'DELIVERED' || o.status === 'CANCELLED'
+            ? o.status
+            : bothConfirmed
+              ? 'READY'
+              : o.status === 'PENDING'
+                ? 'PREPARING'
+                : o.status;
+
+        return prisma.menuOrder.update({
+          where: { id: o.id },
+          data: {
+            status: nextStatus,
+            ...(bothConfirmed
+              ? {
+                  weighingStatus: 'CONFIRMED',
+                  confirmedAt: o.confirmedAt ?? now,
+                  confirmedByName: o.confirmedByName ?? actorName,
+                }
+              : {}),
+            auditHistory: nextHistory as any,
+          },
+        });
+      }),
+    );
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: route.id, actorId: userId });
+    res.json({
+      confirmedCount: orders.length,
+      closedCount,
+      sheetType: parsed.sheetType,
+      confirmedBy: actorName,
+      confirmedAt: nowIso,
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
+    console.error('[POST /api/routes/:id/confirm-sheet]', err);
+    res.status(500).json({ error: 'No se pudo confirmar la hoja de depósito' });
   }
 });
 

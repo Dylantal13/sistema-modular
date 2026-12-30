@@ -10,6 +10,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 export interface PaymentMethodRuleDTO {
   id?: string;
@@ -414,8 +415,7 @@ export default function PricingRulesCard() {
 
                   {r.direction !== 'NONE' && (
                     <div className="flex items-center gap-1">
-                      <input
-                        type="number"
+                      <DecimalInput
                         step="0.5"
                         min={0}
                         max={300}
@@ -487,8 +487,7 @@ export default function PricingRulesCard() {
           </div>
           <div className="sm:col-span-2">
             <label className="block text-[11px] text-ivory/55 mb-1">Recargo %</label>
-            <input
-              type="number"
+            <DecimalInput
               step="0.5"
               min={0}
               max={300}
@@ -607,8 +606,7 @@ export default function PricingRulesCard() {
               </div>
               <div className="w-24">
                 <label className="block text-[10px] font-semibold text-ivory/50 uppercase mb-1">Mínimo</label>
-                <input
-                  type="number"
+                <DecimalInput
                   step="any"
                   min="0.01"
                   value={bulkMinQty}
@@ -618,8 +616,7 @@ export default function PricingRulesCard() {
               </div>
               <div className="w-24">
                 <label className="block text-[10px] font-semibold text-ivory/50 uppercase mb-1">Desc. %</label>
-                <input
-                  type="number"
+                <DecimalInput
                   step="0.5"
                   min="0"
                   max="99"
@@ -720,8 +717,7 @@ export default function PricingRulesCard() {
                         </td>
                         <td className="px-3 py-2">
                           <div className="inline-flex items-center gap-1">
-                            <input
-                              type="number"
+                            <DecimalInput
                               step="any"
                               min="0"
                               placeholder="ej: 6"
@@ -735,8 +731,7 @@ export default function PricingRulesCard() {
                           </div>
                         </td>
                         <td className="px-3 py-2">
-                          <input
-                            type="number"
+                          <DecimalInput
                             step="any"
                             min="0"
                             placeholder="ej: 1900"

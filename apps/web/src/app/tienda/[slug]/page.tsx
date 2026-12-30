@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import PublicPriceBlock from '@/components/public/PublicPriceBlock';
 import type { PublicPriceEntry, PublicPriceList } from '@/lib/public-price-lists';
 import { computeThemeAccentCssVars } from '@/lib/theme-accent';
 import { SITE_NAME, SITE_URL } from '@/lib/site-config';
@@ -1066,13 +1065,9 @@ export default function OnlineStorePage() {
                               <span className="text-[11px] line-through opacity-45 tabular-nums">{fmtARS(promo.basePrice)}</span>
                             </div>
                           ) : (
-                            <PublicPriceBlock
-                              basePrice={Number(p.price)}
-                              publicPriceLists={data?.publicPriceLists}
-                              priceEntries={p.priceEntries}
-                              dark={!isLight}
-                              priceClassName="text-base font-extrabold tabular-nums"
-                            />
+                            <span className="text-base font-extrabold tabular-nums">
+                              {fmtARS(Number(p.price))}
+                            </span>
                           )}
                           {!soldOut && p.stock <= 5 && (
                             <p className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 mt-0.5">
@@ -1085,14 +1080,25 @@ export default function OnlineStorePage() {
                             const marginG = Number(p.maxWeightMarginGrams) > 0 ? Number(p.maxWeightMarginGrams) : 0;
                             const maxPrice = marginG > 0 ? Math.round(basePriceNum * (baseKg + marginG / 1000)) : null;
                             return (
-                              <div className="mt-1 rounded-lg px-2 py-1 text-[10px] leading-snug bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300">
+                              <div
+                                className={`mt-1.5 rounded-lg px-2 py-1.5 text-[10px] leading-snug border ${
+                                  isLight
+                                    ? 'bg-slate-100 border-slate-200 text-black'
+                                    : 'bg-white/5 border-white/15 text-white/90'
+                                }`}
+                              >
                                 <span className="font-semibold">Precio aprox.</span> según peso real
                                 {p.sellByPieceVariableWeight && Number(p.estimatedPieceWeight) > 0 && (
                                   <span> (~{Number(p.estimatedPieceWeight)} {p.unit || 'kg'}/pieza)</span>
                                 )}
+                                {marginG > 0 && (
+                                  <span className="block mt-0.5">
+                                    Variación de peso: <span className="font-bold">±{marginG}g</span>
+                                  </span>
+                                )}
                                 {maxPrice !== null && (
                                   <span className="block font-bold">
-                                    Máximo estimado (+{marginG}g): {fmtARS(maxPrice)}
+                                    Máximo a pagar: {fmtARS(maxPrice)}
                                   </span>
                                 )}
                               </div>

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import type { PaymentMethodRuleDTO, InstallmentPlanDTO } from '@/components/settings/PricingRulesCard';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 export type SplitPaymentMethod = 'CASH' | 'DEBIT' | 'CREDIT' | 'TRANSFER' | 'QR' | 'CREDIT_ACCOUNT';
 
@@ -248,8 +249,7 @@ export default function PosSplitPaymentModal({
 
                   <div className="sm:col-span-4">
                     <label className="block text-[11px] text-ivory/50 mb-1">Monto base ($)</label>
-                    <input
-                      type="number"
+                    <DecimalInput
                       step="0.01"
                       min="0"
                       value={line.baseAmount}

@@ -11,6 +11,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MarqueeInput } from '@/components/ui/MarqueeText';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { formatStockWithUnit } from '@/lib/weight-display';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface StockProduct {
   id: string;
@@ -414,10 +415,9 @@ export default function StockControlView({ onClose, onStockUpdated }: Props) {
 
                         <div className="inline-flex items-center gap-1.5">
                           <span className="text-[11px] text-ivory/55 sm:hidden">Real:</span>
-                          <input
-                            type="number"
+                          <DecimalInput
                             min={0}
-                            step={allowDecimals ? 'any' : '1'}
+                            allowDecimals={Boolean(allowDecimals)}
                             inputMode={allowDecimals ? 'decimal' : 'numeric'}
                             value={raw}
                             onChange={(e) => setRealDrafts((prev) => ({ ...prev, [p.id]: e.target.value }))}

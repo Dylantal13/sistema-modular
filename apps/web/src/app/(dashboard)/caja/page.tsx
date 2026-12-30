@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface SaleMethod { total: number; count: number; }
 
@@ -636,7 +637,7 @@ export default function CajaPage() {
               </div>
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Monto inicial en caja *</label>
-                <input type="number" min={0} value={openAmount} onChange={(e) => setOpenAmount(e.target.value)}
+                <DecimalInput min={0} value={openAmount} onChange={(e) => setOpenAmount(e.target.value)}
                   placeholder="0.00" className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none" />
               </div>
               <div>
@@ -683,7 +684,7 @@ export default function CajaPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Monto contado en caja *</label>
-                <input type="number" min={0} value={closeAmount} onChange={(e) => setCloseAmount(e.target.value)}
+                <DecimalInput min={0} value={closeAmount} onChange={(e) => setCloseAmount(e.target.value)}
                   placeholder="0.00" className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none" />
               </div>
               <div>
@@ -721,7 +722,7 @@ export default function CajaPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Monto *</label>
-                <input type="number" min={0} value={movAmount} onChange={(e) => setMovAmount(e.target.value)}
+                <DecimalInput min={0} value={movAmount} onChange={(e) => setMovAmount(e.target.value)}
                   placeholder="0.00" className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2.5 outline-none" />
               </div>
               <div>

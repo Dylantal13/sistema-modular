@@ -9,6 +9,7 @@ import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 const ClientQuickOrderModal = dynamic(() => import('./ClientQuickOrderModal'), { ssr: false });
 
@@ -290,8 +291,7 @@ export default function ClientHistoryDrawer({ clientId, onClose, onPointsChanged
                   <form onSubmit={handleCreditPayment} className="pt-2.5 border-t border-ivory/10 space-y-2">
                     <p className="text-[11px] font-semibold text-ivory/70">Registrar pago parcial o total</p>
                     <div className="flex flex-wrap gap-1.5">
-                      <input
-                        type="number"
+                      <DecimalInput
                         min="1"
                         step="any"
                         value={payAmount}
@@ -412,8 +412,7 @@ export default function ClientHistoryDrawer({ clientId, onClose, onPointsChanged
                       <Minus className="w-3 h-3" /> Restar
                     </button>
                   </div>
-                  <input
-                    type="number"
+                  <DecimalInput
                     min={1}
                     value={adjAmount}
                     onChange={(e) => setAdjAmount(e.target.value)}

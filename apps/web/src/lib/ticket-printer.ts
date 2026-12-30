@@ -330,6 +330,49 @@ export function isDirectoryPickerSupported(): boolean {
   return typeof window !== 'undefined' && typeof (window as any).showDirectoryPicker === 'function';
 }
 
+/** Detecta si el dispositivo actual es un teléfono/tablet móvil (donde no existe acceso directo a carpetas locales) */
+export function isMobileDevice(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+}
+
+const DEVICE_ID_KEY = 'sm_local_device_id';
+const FOLDER_SYNC_AT_KEY = 'sm_local_folder_last_sync_at';
+
+/** Identificador persistente por dispositivo para separar configuración de carpetas entre PCs y teléfonos */
+export function getOrCreateDeviceId(): string {
+  if (typeof window === 'undefined') return 'server';
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (!id) {
+      id = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'unknown';
+  }
+}
+
+export function getLocalFolderLastSyncAt(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return localStorage.getItem(FOLDER_SYNC_AT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setLocalFolderLastSyncAt(iso: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(FOLDER_SYNC_AT_KEY, iso);
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function pickTicketDirectory(options?: {
   commit?: boolean;
 }): Promise<{ ok: boolean; folderName?: string; handle?: any; error?: string }> {
@@ -366,6 +409,7 @@ const DATE_FOLDER_RE = /^\d{2}-\d{2}-\d{4}$/;
 const TICKET_PDF_RE = /^(ticket|cancelado)-[a-zA-Z0-9_-]+\.pdf$/i;
 const INVOICE_PDF_RE = /^(factura|nota-credito)-[a-zA-Z0-9_-]+\.pdf$/i;
 const FACTURAS_ROOT = 'facturas';
+const PROFORMAS_ROOT = 'proformas';
 let lastVerifyAt = 0;
 
 async function ensureDayFolderMeta(dayDir: any, dateFolder: string): Promise<void> {
@@ -552,7 +596,7 @@ export async function verifyAndRepairTicketFolder(options?: {
 
       // 3. Subcarpetas que NO matchean DD-MM-YYYY -> chequear si fueron renombradas por error
       if (handle.kind === 'directory' && !DATE_FOLDER_RE.test(name)) {
-        if (name === FACTURAS_ROOT) {
+        if (name === FACTURAS_ROOT || name === PROFORMAS_ROOT) {
           // También auto-verificar subcarpetas DD-MM-YYYY dentro de /facturas
           try {
             for await (const [subName, subHandle] of handle.entries()) {
@@ -673,7 +717,7 @@ export async function inspectTicketFolderForMigration(oldDirHandle: any): Promis
       if (handle.kind === 'file' && TICKET_PDF_RE.test(name)) {
         totalFiles += 1;
       } else if (handle.kind === 'directory') {
-        if (name === FACTURAS_ROOT) {
+        if (name === FACTURAS_ROOT || name === PROFORMAS_ROOT) {
           for await (const [subName, subHandle] of handle.entries()) {
             if (subHandle.kind === 'file' && INVOICE_PDF_RE.test(subName)) {
               totalFiles += 1;
@@ -742,7 +786,7 @@ export async function migrateTicketFolder(
           fileHandle: handle,
         });
       } else if (handle.kind === 'directory') {
-        if (name === FACTURAS_ROOT) {
+        if (name === FACTURAS_ROOT || name === PROFORMAS_ROOT) {
           for await (const [subName, subHandle] of handle.entries()) {
             if (subHandle.kind === 'file' && INVOICE_PDF_RE.test(subName)) {
               const file = await subHandle.getFile();
@@ -1386,6 +1430,7 @@ function getInvoiceLetterAndMeta(type: string): { letter: string; code: string; 
     case 'CREDIT_NOTE_B': return { letter: 'B', code: 'Cod. 08', title: 'NOTA DE CREDITO B', isCreditNote: true };
     case 'NC_C':
     case 'CREDIT_NOTE_C': return { letter: 'C', code: 'Cod. 13', title: 'NOTA DE CREDITO C', isCreditNote: true };
+    case 'PROFORMA':      return { letter: 'X', code: 'Sin validez fiscal', title: 'PREFACTURA / PROFORMA', isCreditNote: false };
     default:              return { letter: 'C', code: 'Cod. 11', title: 'FACTURA ELECTRONICA', isCreditNote: false };
   }
 }
@@ -1393,6 +1438,9 @@ function getInvoiceLetterAndMeta(type: string): { letter: string; code: string; 
 export function getCanonicalInvoiceFileName(inv: Pick<PrintableInvoiceData, 'invoiceType' | 'docNumber'>): string {
   const meta = getInvoiceLetterAndMeta(inv.invoiceType);
   const cleanNum = inv.docNumber.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (inv.invoiceType === 'PROFORMA') {
+    return `proforma-${cleanNum}.pdf`;
+  }
   const prefix = meta.isCreditNote ? 'nota-credito' : 'factura';
   return `${prefix}-${meta.letter}-${cleanNum}.pdf`;
 }
@@ -1533,21 +1581,24 @@ export function buildInvoicePdfBlob(inv: PrintableInvoiceData, settings: TicketP
 export async function saveInvoicePdfToFolder(
   inv: PrintableInvoiceData,
   settings = getTicketSettings(),
+  options?: { skipDownloadFallback?: boolean },
 ): Promise<{
   ok: boolean;
-  mode: 'folder' | 'download';
+  mode: 'folder' | 'download' | 'skipped';
   fileName: string;
   relativePath: string;
   skippedDuplicate?: boolean;
   error?: string;
 }> {
+  const isProforma = inv.invoiceType === 'PROFORMA';
+  const rootFolder = isProforma ? PROFORMAS_ROOT : FACTURAS_ROOT;
   const dateFolder = getDateFolderName(inv.createdAt);
   const fileName = getCanonicalInvoiceFileName(inv);
-  const relativePath = `${FACTURAS_ROOT}/${dateFolder}/${fileName}`;
-  const trackKey = `invoice:${inv.documentId}`;
+  const relativePath = `${rootFolder}/${dateFolder}/${fileName}`;
+  const trackKey = `${isProforma ? 'proforma' : 'invoice'}:${inv.documentId}`;
 
   const track = getLocalTicketTrack(trackKey);
-  if (track.pdfSaved) {
+  if (track.pdfSaved && !options?.skipDownloadFallback) {
     return { ok: true, mode: 'folder', fileName, relativePath, skippedDuplicate: true };
   }
 
@@ -1556,12 +1607,12 @@ export async function saveInvoicePdfToFolder(
   if (dirHandle) {
     try {
       let perm = await dirHandle.queryPermission?.({ mode: 'readwrite' });
-      if (perm !== 'granted') {
+      if (perm !== 'granted' && !options?.skipDownloadFallback) {
         perm = await dirHandle.requestPermission?.({ mode: 'readwrite' });
       }
       if (perm === 'granted') {
-        const facturasDir = await dirHandle.getDirectoryHandle(FACTURAS_ROOT, { create: true });
-        const dayDir = await facturasDir.getDirectoryHandle(dateFolder, { create: true });
+        const rootDir = await dirHandle.getDirectoryHandle(rootFolder, { create: true });
+        const dayDir = await rootDir.getDirectoryHandle(dateFolder, { create: true });
         await ensureDayFolderMeta(dayDir, dateFolder);
 
         try {
@@ -1581,9 +1632,13 @@ export async function saveInvoicePdfToFolder(
       }
     } catch (err: any) {
       if (err?.name !== 'NotFoundError') {
-        return { ok: false, mode: 'folder', fileName, relativePath, error: err?.message ?? 'Error al guardar factura PDF' };
+        return { ok: false, mode: 'folder', fileName, relativePath, error: err?.message ?? 'Error al guardar PDF' };
       }
     }
+  }
+
+  if (options?.skipDownloadFallback) {
+    return { ok: false, mode: 'skipped', fileName, relativePath };
   }
 
   // Fallback: descarga directa
@@ -1597,6 +1652,180 @@ export async function saveInvoicePdfToFolder(
   URL.revokeObjectURL(url);
   markLocalTicketPdfSaved(trackKey, relativePath, dateFolder);
   return { ok: true, mode: 'download', fileName, relativePath };
+}
+
+export async function saveProformaPdfToFolder(
+  proforma: PrintableInvoiceData,
+  settings = getTicketSettings(),
+  options?: { skipDownloadFallback?: boolean },
+) {
+  return saveInvoicePdfToFolder({ ...proforma, invoiceType: 'PROFORMA' }, settings, options);
+}
+
+export interface LocalFolderDocumentEntry {
+  kind: 'FACTURA' | 'PROFORMA';
+  dateFolder: string;
+  fileName: string;
+  relativePath: string;
+  size: number;
+  lastModified: number;
+}
+
+/** Lista los PDFs guardados en las subcarpetas `facturas/` y `proformas/` de la carpeta local del usuario */
+export async function listLocalFolderDocuments(): Promise<{
+  supported: boolean;
+  hasFolder: boolean;
+  folderName: string | null;
+  documents: LocalFolderDocumentEntry[];
+}> {
+  if (!isDirectoryPickerSupported() || isMobileDevice()) {
+    return { supported: false, hasFolder: false, folderName: null, documents: [] };
+  }
+  const dirHandle = await getTicketDirHandle();
+  if (!dirHandle) {
+    return { supported: true, hasFolder: false, folderName: null, documents: [] };
+  }
+  try {
+    const perm = await dirHandle.queryPermission?.({ mode: 'read' });
+    if (perm !== 'granted') {
+      return { supported: true, hasFolder: false, folderName: dirHandle.name ?? null, documents: [] };
+    }
+    const docs: LocalFolderDocumentEntry[] = [];
+    const scanRoot = async (rootName: string, kind: 'FACTURA' | 'PROFORMA') => {
+      try {
+        const rootDir = await dirHandle.getDirectoryHandle(rootName, { create: false });
+        for await (const [dayName, dayEntry] of rootDir.entries()) {
+          if (dayEntry.kind !== 'directory') continue;
+          for await (const [fileName, fileEntry] of dayEntry.entries()) {
+            if (fileEntry.kind !== 'file' || !fileName.toLowerCase().endsWith('.pdf')) continue;
+            try {
+              const f = await fileEntry.getFile();
+              docs.push({
+                kind,
+                dateFolder: dayName,
+                fileName,
+                relativePath: `${rootName}/${dayName}/${fileName}`,
+                size: f.size,
+                lastModified: f.lastModified,
+              });
+            } catch {
+              /* ignore unreadable file */
+            }
+          }
+        }
+      } catch {
+        /* subfolder doesn't exist yet */
+      }
+    };
+    await scanRoot(FACTURAS_ROOT, 'FACTURA');
+    await scanRoot(PROFORMAS_ROOT, 'PROFORMA');
+    docs.sort((a, b) => b.lastModified - a.lastModified);
+    return {
+      supported: true,
+      hasFolder: true,
+      folderName: dirHandle.name ?? null,
+      documents: docs,
+    };
+  } catch {
+    return { supported: true, hasFolder: false, folderName: dirHandle.name ?? null, documents: [] };
+  }
+}
+
+/** Abre un PDF directamente desde la carpeta local del usuario (sin descargarlo del servidor) */
+export async function openLocalFolderDocument(relativePath: string): Promise<boolean> {
+  const dirHandle = await getTicketDirHandle();
+  if (!dirHandle) return false;
+  try {
+    const parts = relativePath.split('/').filter(Boolean);
+    if (parts.length < 2) return false;
+    let cur = dirHandle;
+    for (let i = 0; i < parts.length - 1; i++) {
+      cur = await cur.getDirectoryHandle(parts[i], { create: false });
+    }
+    const fh = await cur.getFileHandle(parts[parts.length - 1], { create: false });
+    const file = await fh.getFile();
+    const url = URL.createObjectURL(file);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Imprime 1 o múltiples Prefacturas / Facturas ARCA juntas en un solo documento multipágina */
+export function openBrowserPrintBatchDocuments(
+  docs: PrintableInvoiceData[],
+  settings = getTicketSettings(),
+): boolean {
+  if (docs.length === 0) return false;
+  if (docs.length === 1) return openBrowserPrintInvoice(docs[0], settings);
+  const win = window.open('', '_blank', settings.paperSize === 'A4' ? 'width=860,height=920' : 'width=440,height=720');
+  if (!win) return false;
+
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const pageWidthCss =
+    settings.paperSize === '58mm' ? '54mm' : settings.paperSize === 'A4' ? '185mm' : '72mm';
+  const pageSizeCss =
+    settings.paperSize === '58mm' ? '58mm auto' : settings.paperSize === 'A4' ? 'A4 portrait' : '80mm auto';
+  const fontSizeCss = settings.paperSize === '58mm' ? '10px' : settings.paperSize === 'A4' ? '13px' : '12px';
+
+  const pagesHtml = docs.map((inv, idx) => {
+    const meta = getInvoiceLetterAndMeta(inv.invoiceType);
+    const itemsHtml = inv.items
+      .map(
+        (it) => `<tr>
+          <td>${esc(it.name)}</td>
+          <td style="text-align:right">${it.qty}</td>
+          <td style="text-align:right">$${Math.round(it.unitPrice).toLocaleString('es-AR')}</td>
+          <td style="text-align:right"><strong>$${Math.round(it.subtotal).toLocaleString('es-AR')}</strong></td>
+        </tr>`,
+      )
+      .join('');
+    const qrHtml = inv.afipQrUrl
+      ? `<div style="text-align:center;margin-top:8px;"><img src="https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(inv.afipQrUrl)}" style="width:96px;height:96px;" /></div>`
+      : '';
+    return `<div class="doc-page"${idx < docs.length - 1 ? ' style="page-break-after:always;"' : ''}>
+      <div class="head">
+        <div class="letter">${esc(meta.letter)}</div>
+        <div>
+          <div class="title">${esc(meta.title)}</div>
+          <div class="sub">${esc(meta.code)} · Nro: ${esc(inv.docNumber)}</div>
+          <div class="sub">${esc(inv.storeName)} · ${esc(inv.dateLabel)}</div>
+          ${inv.storeAddress ? `<div class="sub">${esc(inv.storeAddress)}</div>` : ''}
+        </div>
+      </div>
+      <div class="meta">
+        <div><strong>Cliente:</strong> ${esc(inv.recipientName || 'Consumidor Final')}${inv.recipientDoc ? ` · Doc: ${esc(inv.recipientDoc)}` : ''}</div>
+        <div><strong>Forma de pago:</strong> ${esc(inv.paymentMethodLabel)}</div>
+      </div>
+      <table>
+        <thead><tr><th>Producto</th><th style="text-align:right">Cant.</th><th style="text-align:right">Unit.</th><th style="text-align:right">Subt.</th></tr></thead>
+        <tbody>${itemsHtml}</tbody>
+      </table>
+      <div class="tot">TOTAL: $${Math.round(inv.total).toLocaleString('es-AR')}</div>
+      ${inv.cae ? `<div class="cae">CAE: <strong>${esc(inv.cae)}</strong>${inv.caeExpiry ? ` · Vto: ${esc(inv.caeExpiry)}` : ''}</div>` : `<div class="cae">Documento no válido como factura fiscal</div>`}
+      ${qrHtml}
+    </div>`;
+  }).join('');
+
+  win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Comprobantes (${docs.length})</title><style>
+    @page { size: ${pageSizeCss}; margin: 8mm; }
+    body { font-family: system-ui, -apple-system, sans-serif; font-size: ${fontSizeCss}; color: #111; margin: 0 auto; width: ${pageWidthCss}; }
+    .doc-page { padding: 8px 0; }
+    .head { display: flex; align-items: center; gap: 10px; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 8px; }
+    .letter { width: 34px; height: 34px; border: 2px solid #111; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; flex-shrink: 0; }
+    .title { font-weight: 900; font-size: 1.15em; }
+    .sub { font-size: 0.85em; color: #444; }
+    .meta { font-size: 0.9em; margin-bottom: 8px; line-height: 1.4; }
+    table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+    th, td { border-bottom: 1px solid #d1d5db; padding: 4px 3px; text-align: left; }
+    th { font-size: 0.85em; text-transform: uppercase; color: #555; }
+    .tot { font-size: 1.25em; font-weight: 900; text-align: right; margin-top: 8px; border-top: 2px solid #111; padding-top: 6px; }
+    .cae { font-size: 0.82em; color: #444; text-align: center; margin-top: 8px; }
+  </style></head><body>${pagesHtml}<script>window.onload=function(){window.print();};</script></body></html>`);
+  win.document.close();
+  return true;
 }
 
 /** Imprime una Factura Electrónica ARCA respetando el tamaño de hoja configurado (58mm, 80mm o A4) con QR oficial */

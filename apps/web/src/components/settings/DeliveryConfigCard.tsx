@@ -5,6 +5,7 @@ import { Truck, Plus, Trash2, Save, Loader2, ExternalLink, Copy, Check, QrCode }
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 export interface DeliveryZoneItem {
   id: string;
@@ -171,8 +172,7 @@ export default function DeliveryConfigCard() {
         {feeMode === 'FIXED' && (
           <div>
             <label className="block text-[11px] text-ivory/55 mb-1">Costo de envío ($)</label>
-            <input
-              type="number"
+            <DecimalInput
               min="0"
               value={fixedFee}
               onChange={(e) => setFixedFee(e.target.value)}
@@ -183,8 +183,7 @@ export default function DeliveryConfigCard() {
         )}
         <div>
           <label className="block text-[11px] text-ivory/55 mb-1">Envío gratis desde ($)</label>
-          <input
-            type="number"
+          <DecimalInput
             min="0"
             value={freeAbove}
             onChange={(e) => setFreeAbove(e.target.value)}
@@ -194,8 +193,7 @@ export default function DeliveryConfigCard() {
         </div>
         <div>
           <label className="block text-[11px] text-ivory/55 mb-1">Pedido mínimo delivery ($)</label>
-          <input
-            type="number"
+          <DecimalInput
             min="0"
             value={minOrder}
             onChange={(e) => setMinOrder(e.target.value)}
@@ -251,8 +249,7 @@ export default function DeliveryConfigCard() {
                   className="flex-1 min-w-0 bg-transparent text-xs text-ivory px-2 py-1 outline-none"
                 />
                 <span className="text-[11px] text-ivory/40">$</span>
-                <input
-                  type="number"
+                <DecimalInput
                   min="0"
                   value={z.fee}
                   onChange={(e) => setZones((prev) => prev.map((it) => (it.id === z.id ? { ...it, fee: Number(e.target.value) || 0 } : it)))}

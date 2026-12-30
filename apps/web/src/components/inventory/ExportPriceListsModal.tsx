@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import type { PriceListItem } from '@/components/inventory/PriceListsModal';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface CategoryOption { id: string; name: string; }
 
@@ -572,8 +573,7 @@ tr:nth-child(even) td{background:#fafafa}
                         className="flex-1 min-w-0 bg-transparent text-xs font-medium text-ivory placeholder-ivory/30 outline-none"
                       />
                       <div className="relative w-20 shrink-0">
-                        <input
-                          type="number"
+                        <DecimalInput
                           step="0.5"
                           value={col.pct}
                           onChange={(e) => updateColumn(col.id, 'pct', e.target.value)}

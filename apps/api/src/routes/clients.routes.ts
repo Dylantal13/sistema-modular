@@ -117,9 +117,15 @@ router.get('/', async (req: Request, res: Response) => {
     const limit = Math.min(50, parseInt(req.query.limit as string) || 20);
     const search = (req.query.search as string) || '';
     const active = req.query.active as string;
+    const routeId = typeof req.query.routeId === 'string' ? req.query.routeId.trim() : '';
 
     const where: any = { tenantId, isActive: true, deletedAt: null };
     if (active === 'inactive') { where.isActive = false; delete where.deletedAt; }
+    if (routeId === 'UNASSIGNED') {
+      where.deliveryRouteStops = { none: { route: { deletedAt: null } } };
+    } else if (routeId) {
+      where.deliveryRouteStops = { some: { routeId, route: { deletedAt: null } } };
+    }
     if (search) {
       const digits = search.replace(/\D/g, '');
       where.OR = [
@@ -252,7 +258,7 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
     }).parse(req.body);
 
     const productIds = parsed.items.map((i) => i.productId);
-    const [dbProducts, actor, route, tenantRow] = await Promise.all([
+    const [dbProducts, actor, existingClientStop, requestedRoute, tenantRow] = await Promise.all([
       prisma.product.findMany({
         where: { id: { in: productIds }, tenantId, deletedAt: null },
         select: {
@@ -261,11 +267,18 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
         },
       }),
       prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+      prisma.deliveryRouteStop.findFirst({
+        where: { tenantId, clientId: client.id, route: { deletedAt: null } },
+        select: { route: { select: { id: true, name: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
       parsed.routeId
         ? prisma.deliveryRoute.findFirst({ where: { id: parsed.routeId, tenantId, deletedAt: null }, select: { id: true, name: true } })
         : Promise.resolve(null),
       prisma.tenant.findUnique({ where: { id: tenantId }, select: { deliveryModes: true, deliveryConfig: true } }),
     ]);
+    // Si el cliente ya tiene una ruta asignada, siempre respetarla para evitar duplicados o conflictos en BD
+    const route = existingClientStop?.route ?? requestedRoute ?? null;
     const delCfg = (tenantRow?.deliveryConfig as { deliveryEnabled?: boolean } | null) ?? null;
     const deliveryEnabled =
       typeof delCfg?.deliveryEnabled === 'boolean'
@@ -320,7 +333,7 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
           select: { orderNumber: true },
         });
         const nextNum = (lastOrder?.orderNumber ?? 0) + 1;
-        return tx.menuOrder.create({
+        const order = await tx.menuOrder.create({
           data: {
             tenantId,
             orderNumber: nextNum,
@@ -344,6 +357,32 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
             notes: parsed.notes || null,
           },
         });
+
+        // Si el pedido pertenece a una ruta, crear la parada vinculada para que aparezca inmediatamente en Rutas
+        if (route) {
+          const maxSort = await tx.deliveryRouteStop.aggregate({
+            where: { tenantId, routeId: route.id },
+            _max: { sortOrder: true },
+          });
+          await tx.deliveryRouteStop.create({
+            data: {
+              tenantId,
+              routeId: route.id,
+              sortOrder: (maxSort._max.sortOrder ?? -1) + 1,
+              stopType: 'DELIVERY',
+              clientId: client.id,
+              orderId: order.id,
+              label: client.name,
+              address: client.address || 'Sin dirección',
+              phone: client.phone || null,
+              amountToCollect: total,
+              notes: parsed.notes || null,
+              status: 'PENDING',
+            },
+          });
+        }
+
+        return order;
       });
       realtimeBus.publish(tenantId, 'kds:updated', { entityId: createdOrder.id });
       res.status(201).json({ mode: 'ORDER', order: { ...createdOrder, total: Number(createdOrder.total) } });

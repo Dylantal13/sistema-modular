@@ -10,6 +10,7 @@ import api from '@/lib/api';
 import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface ExpiryBatch {
   id: string;
@@ -420,8 +421,7 @@ export default function ExpiryPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-ivory/70 mb-1">Cantidad del lote</label>
-                  <input
-                    type="number"
+                  <DecimalInput
                     min="0.01"
                     step="any"
                     inputMode="decimal"

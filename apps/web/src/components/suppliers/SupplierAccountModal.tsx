@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface AccountData {
   supplier: { id: string; name: string; cuit?: string | null };
@@ -167,8 +168,7 @@ export default function SupplierAccountModal({ supplierId, onClose, onUpdated }:
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label className="block text-[11px] text-ivory/50 mb-1">Monto a pagar ($)</label>
-                    <input
-                      type="number"
+                    <DecimalInput
                       min={1}
                       step="any"
                       value={amount}

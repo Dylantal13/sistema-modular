@@ -7,6 +7,7 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import api from '@/lib/api';
 import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 const CATEGORIES = [
   { value: 'RENT',        label: 'Alquiler',       color: 'text-red-400',    bg: 'bg-red-500/10' },
@@ -134,7 +135,7 @@ export default function GastosPage() {
             </div>
             <div>
               <label className="text-xs text-ivory/40 mb-1 block">Monto (ARS) *</label>
-              <input type="number" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
+              <DecimalInput value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
                 placeholder="0"
                 className="w-full bg-white/5 border border-gold/15 rounded-xl px-3 py-2 text-sm text-ivory outline-none focus:border-gold/40" />
             </div>

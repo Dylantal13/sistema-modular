@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { isWebSerialSupported, readScaleWeightWebSerial } from '@/lib/scale-parser';
 import type { ModifierGroup } from '@/components/products/RecipeModifiersEditor';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
@@ -85,8 +86,7 @@ export function PosWeightModal({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold text-ivory/75 mb-1">Cantidad ({unit})</label>
-            <input
-              type="number"
+            <DecimalInput
               step="0.005"
               min="0.001"
               value={weightStr}
@@ -97,8 +97,7 @@ export function PosWeightModal({
           </div>
           <div>
             <label className="block text-xs font-semibold text-ivory/75 mb-1">O por importe ($)</label>
-            <input
-              type="number"
+            <DecimalInput
               min="1"
               value={amountStr}
               onChange={(e) => handleAmountChange(e.target.value)}

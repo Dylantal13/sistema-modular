@@ -34,6 +34,7 @@ import { getOrCreateBrowserDeviceKey } from '@/components/settings/LinkedDevices
 import { normalizePlanKey, PLAN_TIER_RANK } from '@/lib/plan-catalog';
 import { getLocalDeviceId, detectDefaultDeviceName } from '@/lib/offline-device';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 type ShiftRange = { open: string; close: string };
@@ -1723,8 +1724,7 @@ export default function BusinessSetupWizard({
                       </div>
                       {r.mode !== 'none' && (
                         <div className="inline-flex items-center gap-1">
-                          <input
-                            type="number"
+                          <DecimalInput
                             min={0}
                             max={200}
                             step="0.5"

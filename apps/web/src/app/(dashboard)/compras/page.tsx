@@ -18,6 +18,7 @@ import { MarqueeInput } from '@/components/ui/MarqueeText';
 import QuickSupplierModal from '@/components/suppliers/QuickSupplierModal';
 import ProductFormModal, { type ProductFormState } from '@/components/inventory/ProductFormModal';
 import { getTenantProductTags } from '@/lib/product-tags';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface Supplier { id: string; name: string; }
 interface Category { id: string; name: string; }
@@ -1523,8 +1524,7 @@ export default function ComprasPage() {
                   {paymentStatus === 'PARTIAL' ? (
                     <div>
                       <label className="block text-[10px] text-ivory/50 mb-1">Monto abonado ($)</label>
-                      <input
-                        type="number"
+                      <DecimalInput
                         min={0}
                         step="any"
                         value={paidAmount}
@@ -1743,10 +1743,9 @@ export default function ComprasPage() {
                                   ? `Cantidad (${it.unit})`
                                   : 'Cantidad'}
                             </label>
-                            <input
-                              type="number"
+                            <DecimalInput
                               min={0}
-                              step={it.sellByPieceVariableWeight ? '1' : scaleEnabled && isFractional ? 'any' : '1'}
+                              allowDecimals={!(it.sellByPieceVariableWeight) && Boolean(scaleEnabled && isFractional)}
                               inputMode={it.sellByPieceVariableWeight || !isFractional ? 'numeric' : 'decimal'}
                               value={it.quantity}
                               onChange={(e) => updateItemField(idx, 'quantity', e.target.value)}
@@ -1762,8 +1761,7 @@ export default function ComprasPage() {
                                   ? `Costo / ${it.unit} ($)`
                                   : 'Costo unit. ($)'}
                             </label>
-                            <input
-                              type="number"
+                            <DecimalInput
                               min={0}
                               step="any"
                               inputMode="decimal"
@@ -1853,8 +1851,7 @@ export default function ComprasPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label className="block text-[10px] text-ivory/50 mb-1">Monto extra ($)</label>
-                    <input
-                      type="number"
+                    <DecimalInput
                       min={0}
                       step="any"
                       value={extraCosts}

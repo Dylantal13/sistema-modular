@@ -22,6 +22,7 @@ import {
   setPerfModePreference,
   type PerfModePreference,
 } from '@/lib/perf-mode';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 
 interface KitchenSector {
   id: string;
@@ -1103,8 +1104,7 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                           <label className="block text-[11px] font-semibold text-ivory/70 mb-1">
                             1 USD en ARS {usdRateMode !== 'MANUAL' && <span className="text-emerald-400 font-normal">(auto)</span>}
                           </label>
-                          <input
-                            type="number"
+                          <DecimalInput
                             min="1"
                             step="any"
                             disabled={usdRateMode !== 'MANUAL'}
@@ -1118,8 +1118,7 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                           <label className="block text-[11px] font-semibold text-ivory/70 mb-1">
                             1 EUR en ARS {usdRateMode !== 'MANUAL' && <span className="text-emerald-400 font-normal">(auto)</span>}
                           </label>
-                          <input
-                            type="number"
+                          <DecimalInput
                             min="1"
                             step="any"
                             disabled={usdRateMode !== 'MANUAL'}
