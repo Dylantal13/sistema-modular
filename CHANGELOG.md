@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `fix(route-sheet-responsive-and-order-hierarchy)` (23:54) — Hoja de Ruta responsive, acciones centradas y mayor peso visual en los pedidos
+- **Hojas de Depósito → Hoja de Ruta (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
+  - Reordenado el filtro de fechas (`Desde` / `Hasta` en grilla 2 columnas en mobile para que no se corte el año, con `Hoy` y `Todo` centrados).
+  - Compactada y centrada la barra superior de utilidades (`Imprimir PDF`, `Etiquetas` y contador de pedidos controlados en estilo sobrio) para que no compita visualmente con los pedidos.
+  - Elevado el protagonismo visual de cada tarjeta de pedido: cabecera clara con `#Pedido`, nombre del cliente destacado y total grande a la derecha (`tabular-nums`), ítems con mayor legibilidad y pie discreto para `Historial trazable` y `Etiqueta`.
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`.
+
 ### `fix(routes-minimal-light-mode-ui)` (23:38) — Simplificación de Rutas de Reparto (un solo botón Nueva ruta, vista compacta y paleta sobria en Modo Claro)
 - **Eliminación de botón duplicado y ruido visual (`apps/web/src/app/(dashboard)/rutas/page.tsx`):**
   - Se dejó un único botón **`+ Nueva ruta`** en el header (se quitó el duplicado `+ Agregar ruta` de la barra de pestañas).

@@ -516,45 +516,49 @@ export default function RouteLogisticsModal({
         </div>
 
         {/* Filtro de período / día específico de los pedidos en las hojas */}
-        <div className="px-4 sm:px-5 py-2 border-b border-ivory/10 bg-navy/30 flex flex-wrap items-center gap-2">
-          <div className="flex-1 min-w-[125px] sm:flex-none sm:w-36">
-            <CustomDatePicker
-              value={sheetFrom}
-              onChange={setSheetFrom}
-              allowClear
-              placeholder="Desde"
-              buttonClassName="!py-1 !px-2.5 !text-xs !rounded-lg !bg-navy"
-            />
+        <div className="px-3.5 sm:px-5 py-2.5 border-b border-ivory/10 bg-navy/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 min-w-0">
+            <div className="min-w-0 sm:w-40">
+              <CustomDatePicker
+                value={sheetFrom}
+                onChange={setSheetFrom}
+                allowClear
+                placeholder="Desde"
+                buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg !bg-navy"
+              />
+            </div>
+            <div className="min-w-0 sm:w-40">
+              <CustomDatePicker
+                value={sheetTo}
+                onChange={setSheetTo}
+                allowClear
+                placeholder="Hasta"
+                buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg !bg-navy"
+              />
+            </div>
           </div>
-          <div className="flex-1 min-w-[125px] sm:flex-none sm:w-36">
-            <CustomDatePicker
-              value={sheetTo}
-              onChange={setSheetTo}
-              allowClear
-              placeholder="Hasta"
-              buttonClassName="!py-1 !px-2.5 !text-xs !rounded-lg !bg-navy"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => { setSheetFrom(todayIso); setSheetTo(todayIso); }}
-            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
-              sheetFrom === todayIso && sheetTo === todayIso
-                ? 'bg-gold/15 border-gold/40 text-gold'
-                : 'bg-white/5 border-ivory/15 text-ivory/70 hover:text-ivory'
-            }`}
-          >
-            Hoy
-          </button>
-          {(sheetFrom || sheetTo) && (
+          <div className="flex items-center justify-center sm:justify-end gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => { setSheetFrom(''); setSheetTo(''); }}
-              className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70"
+              onClick={() => { setSheetFrom(todayIso); setSheetTo(todayIso); }}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
+                sheetFrom === todayIso && sheetTo === todayIso
+                  ? 'bg-gold/15 border-gold/40 text-gold'
+                  : 'bg-white/5 border-ivory/15 text-ivory/70 hover:text-ivory'
+              }`}
             >
-              Todo
+              Hoy
             </button>
-          )}
+            {(sheetFrom || sheetTo) && (
+              <button
+                type="button"
+                onClick={() => { setSheetFrom(''); setSheetTo(''); }}
+                className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/70"
+              >
+                Todo
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Tabs en 1 sola fila pareja (responsive en mobile) */}
@@ -793,84 +797,101 @@ export default function RouteLogisticsModal({
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Acciones principales dinámicas (sin bloqueo de confirmación — PDF en todo momento) */}
+              {/* Barra compacta y centrada de utilidades (secundaria frente a los pedidos) */}
               {(() => {
                 const readyOrdersCount = data.orders.filter(
                   (o) => o.items.length > 0 && o.items.every((it) => Boolean(checkedKeys[`${o.id}:${it.index}`])),
                 ).length;
                 return (
-                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-navy/60 border border-gold/20">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pb-3 border-b border-ivory/10">
+                    <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
                       <button
                         type="button"
                         onClick={handlePrintFullRouteSheet}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory transition-colors"
                       >
-                        <Printer className="w-3.5 h-3.5" /> Descargar / Imprimir Hoja de Ruta (PDF)
+                        <Printer className="w-3.5 h-3.5 text-gold shrink-0" />
+                        <span className="truncate">Imprimir PDF</span>
                       </button>
                       <button
                         type="button"
                         onClick={handlePrintBoxLabels}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-bold text-sky-300"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory transition-colors"
                       >
-                        <Tag className="w-3.5 h-3.5" /> Etiquetas Bandeja / Caja
+                        <Tag className="w-3.5 h-3.5 text-ivory/70 shrink-0" />
+                        <span className="truncate">Etiquetas</span>
                       </button>
                     </div>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-bold text-emerald-300 tabular-nums">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      {readyOrdersCount} / {data.orders.length} pedido(s) controlados
+                    <span className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-ivory/65 tabular-nums">
+                      <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${readyOrdersCount === data.orders.length && data.orders.length > 0 ? 'text-emerald-500' : 'text-ivory/45'}`} />
+                      {readyOrdersCount} de {data.orders.length} {data.orders.length === 1 ? 'pedido controlado' : 'pedidos controlados'}
                     </span>
                   </div>
                 );
               })()}
 
-              {/* Revisión discriminada pedido por pedido con checkboxes interactivos + deuda + historial */}
-              {data.orders.map((order) => {
-                const orderChecked = order.items.length > 0 && order.items.every((it) => Boolean(checkedKeys[`${order.id}:${it.index}`]));
-                return (
-                <div
-                  key={order.id}
-                  className={`rounded-xl border p-3.5 space-y-2 transition-colors ${
-                    orderChecked ? 'border-emerald-500/45 bg-emerald-500/[0.05]' : 'border-ivory/15 bg-navy/50'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => toggleOrderChecked(order)}
-                        title={orderChecked ? 'Desmarcar pedido' : 'Marcar pedido completo como controlado'}
-                        className="mt-0.5 text-gold hover:scale-105 transition-transform shrink-0"
-                      >
-                        {orderChecked ? (
-                          <CheckSquare className="w-4 h-4 text-emerald-400" />
-                        ) : (
-                          <Square className="w-4 h-4 text-ivory/40" />
-                        )}
-                      </button>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-ivory">
-                          <span className="text-gold">Pedido #{String(order.orderNumber).padStart(3, '0')}</span> · {order.customerName || 'Cliente'}
-                        </p>
-                        <p className="text-[11px] text-ivory/45">{order.deliveryAddress || 'Sin dirección'}</p>
+              {/* Pedidos destacados como foco principal */}
+              <div className="space-y-3">
+                {data.orders.map((order) => {
+                  const orderChecked = order.items.length > 0 && order.items.every((it) => Boolean(checkedKeys[`${order.id}:${it.index}`]));
+                  return (
+                    <div
+                      key={order.id}
+                      className={`rounded-2xl border overflow-hidden transition-colors shadow-sm ${
+                        orderChecked
+                          ? 'border-emerald-500/45 bg-emerald-500/10'
+                          : 'border-ivory/20 bg-navy-light'
+                      }`}
+                    >
+                      {/* Cabecera prominente del pedido */}
+                      <div className="px-4 py-3.5 bg-navy/40 border-b border-ivory/10 flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleOrderChecked(order)}
+                            title={orderChecked ? 'Desmarcar pedido' : 'Marcar pedido completo como controlado'}
+                            className="mt-0.5 text-gold hover:scale-105 transition-transform shrink-0"
+                          >
+                            {orderChecked ? (
+                              <CheckSquare className="w-5 h-5 text-emerald-500" />
+                            ) : (
+                              <Square className="w-5 h-5 text-ivory/45" />
+                            )}
+                          </button>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-extrabold text-gold uppercase tracking-wide">
+                                Pedido #{String(order.orderNumber).padStart(3, '0')}
+                              </span>
+                              {orderChecked && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-500">
+                                  Controlado
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-base font-extrabold text-ivory leading-snug break-words">
+                              {order.customerName || 'Cliente'}
+                            </p>
+                            <p className="text-xs text-ivory/60 break-words">
+                              {order.deliveryAddress || 'Sin dirección'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <p className="text-[10px] font-semibold text-ivory/50 uppercase tracking-wide">Total</p>
+                          <p className="text-lg sm:text-xl font-extrabold text-ivory tabular-nums leading-tight">
+                            {fmtARS(order.total)}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                    <div className="text-right flex flex-col items-end gap-1">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handlePrintSingleBoxLabel(order)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-[10px] font-bold text-sky-300"
-                          title="Imprimir etiqueta de bandeja/caja"
-                        >
-                          <Tag className="w-3 h-3" /> Etiqueta
-                        </button>
-                        <p className="text-sm font-extrabold text-gold tabular-nums">{fmtARS(order.total)}</p>
-                      </div>
+
+                      {/* Deuda en cuenta corriente (si corresponde) */}
                       {order.clientCredit && order.clientCredit.balance > 0 && (
-                        <div className="flex flex-col items-end gap-1 mt-0.5">
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-300">
-                            <AlertTriangle className="w-3 h-3" /> Debe {fmtARS(order.clientCredit.balance)} en Cta. Cte.
+                        <div className="px-4 py-2 bg-amber-500/10 border-b border-ivory/10 flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            Debe {fmtARS(order.clientCredit.balance)} en Cta. Cte.
                           </span>
                           {order.clientId && (
                             <button
@@ -879,129 +900,146 @@ export default function RouteLogisticsModal({
                                 setPayingClientId((prev) => (prev === order.clientId ? null : order.clientId));
                                 setPartialPayAmount(String(Math.round(order.clientCredit!.balance)));
                               }}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[10px] font-bold text-emerald-300"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory"
                             >
-                              <DollarSign className="w-3 h-3" /> Cobrar / Pago parcial
+                              <DollarSign className="w-3.5 h-3.5 text-emerald-500" /> Cobrar / Pago parcial
                             </button>
                           )}
                         </div>
                       )}
-                    </div>
-                  </div>
-                  {order.clientId && payingClientId === order.clientId && order.clientCredit && (
-                    <div className="p-2.5 rounded-lg bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
-                      <p className="text-[11px] font-bold text-emerald-300">
-                        Registrar entrega parcial o total · Saldo actual: {fmtARS(order.clientCredit.balance)}
-                      </p>
-                      {order.clientCredit.recentMovements.filter((m) => m.type === 'CHARGE').length > 0 && (
-                        <div className="text-[10px] text-ivory/60 space-y-0.5 max-h-20 overflow-y-auto">
-                          {order.clientCredit.recentMovements.filter((m) => m.type === 'CHARGE').slice(0, 5).map((m) => (
-                            <div key={m.id} className="flex justify-between">
-                              <span className="truncate">{m.description || 'Ticket impago'} ({new Date(m.createdAt).toLocaleDateString('es-AR')})</span>
-                              <span className="tabular-nums font-semibold text-amber-300 shrink-0">{fmtARS(m.amount)}</span>
+
+                      {order.clientId && payingClientId === order.clientId && order.clientCredit && (
+                        <div className="mx-4 mt-3 p-3 rounded-xl bg-navy/50 border border-ivory/15 space-y-2">
+                          <p className="text-xs font-bold text-ivory">
+                            Registrar entrega parcial o total · Saldo actual: {fmtARS(order.clientCredit.balance)}
+                          </p>
+                          {order.clientCredit.recentMovements.filter((m) => m.type === 'CHARGE').length > 0 && (
+                            <div className="text-[11px] text-ivory/60 space-y-0.5 max-h-20 overflow-y-auto">
+                              {order.clientCredit.recentMovements.filter((m) => m.type === 'CHARGE').slice(0, 5).map((m) => (
+                                <div key={m.id} className="flex justify-between gap-2">
+                                  <span className="truncate">{m.description || 'Ticket impago'} ({new Date(m.createdAt).toLocaleDateString('es-AR')})</span>
+                                  <span className="tabular-nums font-semibold text-amber-400 shrink-0">{fmtARS(m.amount)}</span>
+                                </div>
+                              ))}
                             </div>
-                          ))}
+                          )}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min="1"
+                              value={partialPayAmount}
+                              onChange={(e) => setPartialPayAmount(e.target.value)}
+                              placeholder="Monto entregado"
+                              className="w-32 bg-navy border border-ivory/20 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                            />
+                            {(['CASH', 'TRANSFER', 'CARD'] as const).map((pm) => (
+                              <button
+                                key={pm}
+                                type="button"
+                                onClick={() => setPartialPayMethod(pm)}
+                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${
+                                  partialPayMethod === pm ? 'bg-gold text-navy border-gold' : 'bg-navy border-ivory/15 text-ivory/75'
+                                }`}
+                              >
+                                {pm === 'CASH' ? 'Efectivo' : pm === 'TRANSFER' ? 'Transf.' : 'Tarjeta'}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              disabled={savingPartialPay}
+                              onClick={() => handleRegisterRoutePayment(order.clientId!, order.customerName || 'Cliente')}
+                              className="px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-50"
+                            >
+                              {savingPartialPay ? '...' : 'Registrar pago'}
+                            </button>
+                          </div>
                         </div>
                       )}
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          min="1"
-                          value={partialPayAmount}
-                          onChange={(e) => setPartialPayAmount(e.target.value)}
-                          placeholder="Monto entregado"
-                          className="w-32 bg-navy border border-ivory/20 rounded-lg px-2.5 py-1 text-xs text-ivory outline-none"
-                        />
-                        {(['CASH', 'TRANSFER', 'CARD'] as const).map((pm) => (
-                          <button
-                            key={pm}
-                            type="button"
-                            onClick={() => setPartialPayMethod(pm)}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
-                              partialPayMethod === pm ? 'bg-gold text-navy border-gold' : 'bg-navy border-ivory/15 text-ivory/70'
-                            }`}
-                          >
-                            {pm === 'CASH' ? 'Efectivo' : pm === 'TRANSFER' ? 'Transf.' : 'Tarjeta'}
-                          </button>
-                        ))}
+
+                      {/* Ítems del pedido */}
+                      <div className="p-3.5 sm:px-4 space-y-2">
+                        {order.items.map((it) => {
+                          const itemDone = Boolean(checkedKeys[`${order.id}:${it.index}`]);
+                          return (
+                            <button
+                              key={it.index}
+                              type="button"
+                              onClick={() => toggleItemChecked(order.id, it.index)}
+                              className={`w-full text-left flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border transition-colors ${
+                                itemDone
+                                  ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/55 line-through'
+                                  : 'bg-navy/35 border-ivory/15 hover:border-ivory/30 text-ivory'
+                              }`}
+                            >
+                              <span className="inline-flex items-center gap-2.5 min-w-0">
+                                {itemDone ? (
+                                  <CheckSquare className="w-4 h-4 text-emerald-500 shrink-0" />
+                                ) : (
+                                  <Square className="w-4 h-4 text-ivory/40 shrink-0" />
+                                )}
+                                <span className="flex flex-wrap items-center gap-1.5 min-w-0 text-xs sm:text-sm">
+                                  <span className="font-semibold break-words">
+                                    {it.quantity} {it.sellByPieceVariableWeight ? 'pz' : it.unit} · {it.name}
+                                  </span>
+                                  {it.isWeighable && (
+                                    it.actualWeight != null ? (
+                                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-500 shrink-0 tabular-nums">
+                                        Pesado: {it.actualWeight} {it.unit}
+                                      </span>
+                                    ) : (
+                                      <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-500 shrink-0">
+                                        Sin pesar
+                                      </span>
+                                    )
+                                  )}
+                                </span>
+                              </span>
+                              <span className="text-xs sm:text-sm tabular-nums font-extrabold text-ivory shrink-0">
+                                {fmtARS(it.subtotal)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Pie discreto: Historial trazable + Etiqueta individual */}
+                      <div className="px-4 py-2.5 bg-navy/25 border-t border-ivory/10 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          {order.auditHistory.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedHistoryId((prev) => (prev === order.id ? null : order.id))}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-ivory/60 hover:text-ivory"
+                            >
+                              <History className="w-3.5 h-3.5" />
+                              Historial trazable ({order.auditHistory.length})
+                            </button>
+                          )}
+                        </div>
                         <button
                           type="button"
-                          disabled={savingPartialPay}
-                          onClick={() => handleRegisterRoutePayment(order.clientId!, order.customerName || 'Cliente')}
-                          className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-navy text-xs font-extrabold disabled:opacity-50"
+                          onClick={() => handlePrintSingleBoxLabel(order)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-ivory"
+                          title="Imprimir etiqueta de bandeja/caja"
                         >
-                          {savingPartialPay ? '...' : 'Registrar pago'}
+                          <Tag className="w-3.5 h-3.5 shrink-0" /> Etiqueta
                         </button>
                       </div>
-                    </div>
-                  )}
-                  <div className="text-[11px] text-ivory/75 space-y-1 pt-1">
-                    {order.items.map((it) => {
-                      const itemDone = Boolean(checkedKeys[`${order.id}:${it.index}`]);
-                      return (
-                        <button
-                          key={it.index}
-                          type="button"
-                          onClick={() => toggleItemChecked(order.id, it.index)}
-                          className={`w-full text-left flex items-center justify-between gap-2 px-2 py-1 rounded-lg border transition-colors ${
-                            itemDone
-                              ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/55 line-through'
-                              : 'bg-navy/40 border-ivory/10 hover:border-ivory/25 text-ivory/85'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-2 min-w-0">
-                            {itemDone ? (
-                              <CheckSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                            ) : (
-                              <Square className="w-3.5 h-3.5 text-ivory/35 shrink-0" />
-                            )}
-                            <span className="flex flex-wrap items-center gap-1.5 min-w-0">
-                              <span className="truncate">
-                                {it.quantity} {it.sellByPieceVariableWeight ? 'pz' : it.unit} · {it.name}
-                              </span>
-                              {it.isWeighable && (
-                                it.actualWeight != null ? (
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300 shrink-0 tabular-nums">
-                                    Pesado: {it.actualWeight} {it.unit}
-                                  </span>
-                                ) : (
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-300 shrink-0">
-                                    Sin pesar
-                                  </span>
-                                )
-                              )}
-                            </span>
-                          </span>
-                          <span className="tabular-nums font-semibold shrink-0">{fmtARS(it.subtotal)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {order.auditHistory.length > 0 && (
-                    <div className="pt-1.5 border-t border-ivory/10">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedHistoryId((prev) => (prev === order.id ? null : order.id))}
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-ivory/50 hover:text-gold"
-                      >
-                        <History className="w-3 h-3" />
-                        Historial trazable ({order.auditHistory.length})
-                      </button>
-                      {expandedHistoryId === order.id && (
-                        <div className="mt-1.5 space-y-1 pl-2 border-l border-gold/25">
+
+                      {order.auditHistory.length > 0 && expandedHistoryId === order.id && (
+                        <div className="px-4 pb-3 pt-1 space-y-1 bg-navy/25 border-t border-ivory/10">
                           {order.auditHistory.map((h, i) => (
-                            <p key={i} className="text-[10px] text-ivory/60">
-                              <span className="text-ivory/40">{new Date(h.at).toLocaleString('es-AR')}</span> · <strong>{h.actor}</strong>: {h.detail}
+                            <p key={i} className="text-[11px] text-ivory/65">
+                              <span className="text-ivory/45">{new Date(h.at).toLocaleString('es-AR')}</span> · <strong>{h.actor}</strong>: {h.detail}
                             </p>
                           ))}
                         </div>
                       )}
                     </div>
-                  )}
-                </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
