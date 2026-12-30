@@ -203,8 +203,10 @@ router.get('/', async (req: Request, res: Response) => {
     );
     const orderMetaMap = new Map<string, {
       orderNumber: number;
+      status: string;
+      createdAt: string;
       total: number;
-      items: Array<{ name: string; quantity: number; subtotal: number }>;
+      items: Array<{ name: string; quantity: number; subtotal: number; actualWeightKg?: number | null; unit?: string | null }>;
       saleId: string | null;
       paymentMethod: string | null;
       payments: Array<{ method: string; amount: number }>;
@@ -214,7 +216,7 @@ router.get('/', async (req: Request, res: Response) => {
     if (orderIds.length > 0) {
       const orders = await prisma.menuOrder.findMany({
         where: { id: { in: orderIds }, tenantId },
-        select: { id: true, orderNumber: true, total: true, items: true, saleId: true },
+        select: { id: true, orderNumber: true, status: true, createdAt: true, total: true, items: true, saleId: true },
       });
       const saleIds = orders.map((o) => o.saleId).filter(Boolean) as string[];
       const docsBySale = new Map<string, { id: string; docType: string; invoiceNumber: number | null; cae: string | null }>();
@@ -249,15 +251,21 @@ router.get('/', async (req: Request, res: Response) => {
         }
       }
       for (const o of orders) {
-        const rawItems = Array.isArray(o.items) ? (o.items as Array<{ name?: string; quantity?: number; subtotal?: number }>) : [];
+        const rawItems = Array.isArray(o.items)
+          ? (o.items as Array<{ name?: string; quantity?: number; subtotal?: number; actualWeightKg?: number | null; unit?: string | null }>)
+          : [];
         const sInfo = o.saleId ? saleInfoBySale.get(o.saleId) : undefined;
         orderMetaMap.set(o.id, {
           orderNumber: o.orderNumber,
+          status: o.status,
+          createdAt: o.createdAt.toISOString(),
           total: Number(o.total),
           items: rawItems.map((it) => ({
             name: String(it.name ?? 'Producto'),
             quantity: Number(it.quantity ?? 1),
             subtotal: Number(it.subtotal ?? 0),
+            actualWeightKg: it.actualWeightKg != null ? Number(it.actualWeightKg) : null,
+            unit: it.unit ?? null,
           })),
           saleId: o.saleId,
           paymentMethod: sInfo?.paymentMethod ?? null,

@@ -40,7 +40,12 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
   const showPos = mode === 'pos' || mode === 'all';
   const { tenant, subscription, refreshSession } = useAuth();
   const tierRank = PLAN_TIER_RANK[normalizePlanKey(subscription?.plan)];
-  const canCashDrawer = Boolean(subscription?.hasPOS);
+  const canCashDrawer = Boolean(
+    subscription?.hasPOS ||
+    subscription?.hasCashRegister ||
+    subscription?.hasOnlineOrders ||
+    subscription?.plan === 'CUSTOM',
+  );
   const canPlusOps = tierRank >= 2;
   const canMpPoint = Boolean(subscription?.hasPaymentGateway || tierRank >= 3);
 
@@ -342,32 +347,43 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         {/* 1. Cajón de dinero */}
         {showHardware && (
-        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
+        <div className="rounded-2xl bg-navy/50 border border-ivory/15 p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5">
+            <div className="flex items-start gap-2.5 min-w-0">
               <Wallet className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm font-bold text-ivory flex items-center gap-2 flex-wrap">
                   Cajón de dinero físico (ESC/POS por RJ11)
                   {!canCashDrawer && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">Plan Inicial+</span>
                   )}
                 </p>
-                <p className="text-xs text-ivory/55 mt-0.5">
+                <p className="text-xs text-ivory/60 mt-0.5">
                   Conectado atrás de tu impresora térmica USB. Habilita el botón <strong>Abrir cajón</strong> en POS y Caja con registro en auditoría.
                 </p>
               </div>
             </div>
-            <input
-              type="checkbox"
+            <button
+              type="button"
+              role="switch"
+              aria-checked={canCashDrawer && cashDrawerEnabled}
               disabled={!canCashDrawer}
-              checked={canCashDrawer && cashDrawerEnabled}
-              onChange={(e) => setCashDrawerEnabled(e.target.checked)}
-              className="w-4 h-4 accent-gold cursor-pointer mt-1 disabled:opacity-40 disabled:cursor-not-allowed"
-            />
+              onClick={() => setCashDrawerEnabled((v) => !v)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors mt-0.5 disabled:opacity-40 disabled:cursor-not-allowed ${
+                canCashDrawer && cashDrawerEnabled
+                  ? 'bg-gold border-gold'
+                  : 'bg-ivory/20 border-ivory/25'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                  canCashDrawer && cashDrawerEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
           </div>
           {cashDrawerEnabled && (
-            <div className="pl-6 pt-2.5 border-t border-ivory/10 flex flex-wrap items-center justify-between gap-3">
+            <div className="pl-6 pt-2.5 border-t border-ivory/15 flex flex-wrap items-center justify-between gap-3">
               <label className="inline-flex items-center gap-2 text-xs text-ivory/80 cursor-pointer">
                 <input
                   type="checkbox"
@@ -393,29 +409,40 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
 
         {/* 2. Pantalla cliente */}
         {showHardware && (
-        <div className="rounded-2xl bg-navy/60 border border-ivory/10 p-4 space-y-3">
+        <div className="rounded-2xl bg-navy/50 border border-ivory/15 p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5">
+            <div className="flex items-start gap-2.5 min-w-0">
               <Monitor className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm font-bold text-ivory flex items-center gap-2 flex-wrap">
                   Pantalla Cliente (/visor-cliente)
                   {!canPlusOps && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gold/15 text-gold border border-gold/35">Plan Plus+</span>
                   )}
                 </p>
-                <p className="text-xs text-ivory/55 mt-0.5">
+                <p className="text-xs text-ivory/60 mt-0.5">
                   Muestra el detalle del ticket en tiempo real, total grande y QR de cobro en un segundo monitor o tablet de mostrador.
                 </p>
               </div>
             </div>
-            <input
-              type="checkbox"
+            <button
+              type="button"
+              role="switch"
+              aria-checked={canPlusOps && customerDisplayEnabled}
               disabled={!canPlusOps}
-              checked={canPlusOps && customerDisplayEnabled}
-              onChange={(e) => setCustomerDisplayEnabled(e.target.checked)}
-              className="w-4 h-4 accent-gold cursor-pointer mt-1 disabled:opacity-40 disabled:cursor-not-allowed"
-            />
+              onClick={() => setCustomerDisplayEnabled((v) => !v)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors mt-0.5 disabled:opacity-40 disabled:cursor-not-allowed ${
+                canPlusOps && customerDisplayEnabled
+                  ? 'bg-gold border-gold'
+                  : 'bg-ivory/20 border-ivory/25'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                  canPlusOps && customerDisplayEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
           </div>
           {customerDisplayEnabled && (
             <div className="pl-6 pt-2.5 border-t border-ivory/10 flex items-center justify-between gap-2">

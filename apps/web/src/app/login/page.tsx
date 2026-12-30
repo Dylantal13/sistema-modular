@@ -305,15 +305,20 @@ export default function LoginPage() {
                   Cuentas de prueba
                 </h2>
                 <p className="text-xs text-ivory/50 mt-1 leading-relaxed">
-                  Entrá con datos precargados para recorrer el sistema según tu rubro, sin registrarte.
+                  Entrá con datos precargados por 2 minutos para recorrer el sistema según tu rubro (los cambios son temporales).
                 </p>
               </div>
+
+              {typeof window !== 'undefined' && window.location.search.includes('demoExpired=1') && (
+                <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-xs text-amber-200 leading-relaxed">
+                  Tu sesión de prueba de 2 minutos finalizó. Podés volver a ingresar o crear tu propia cuenta.
+                </div>
+              )}
 
               <div className="divide-y divide-white/10 border-y border-white/10">
                 {([
                   { profile: 'GASTRONOMY',  label: 'Gastronomía',                 sub: 'Carta QR, Mesas, KDS y POS (Plan Pro)', icon: UtensilsCrossed },
                   { profile: 'RETAIL',      label: 'Comercio y Servicios',        sub: 'Stock, Tienda Online, Turnos y POS (Plan Pro)', icon: Wrench },
-                  { profile: 'RETAIL_PLUS', label: 'Sucursal Norte (Plan Plus)',  sub: '2do comercio para probar Franquicias', icon: Store },
                 ] as const).map((d) => (
                   <button
                     key={d.profile}

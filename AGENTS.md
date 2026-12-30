@@ -40,3 +40,9 @@ description: Reglas permanentes del repositorio Sistema Modular (actualización 
 - Usar el componente reutilizable `MarqueeText` desde `@/components/ui/MarqueeText` (`<MarqueeText text="..." />`) para textos y etiquetas, y **`MarqueeInput`** desde `@/components/ui/MarqueeText` para buscadores e inputs con placeholders largos: ambos miden automáticamente si el texto desborda y aplican la animación de desplazamiento suave (`.sm-marquee-active`) solo cuando hace falta.
 - En contenedores flex/grid que envuelvan textos largos o `MarqueeText`, incluir siempre `min-w-0` para evitar desbordes horizontales en mobile.
 - En modales con pestañas (formularios multi-paso), usar altura fija estable (`h-[90dvh] sm:h-[680px] max-h-[92dvh]`) con cuerpo scrolleable (`flex-1 overflow-y-auto`) para que el modal no salte ni cambie de tamaño al cambiar de pestaña.
+
+## 6. Verificación punta a punta, estados visuales y efectos colaterales (OBLIGATORIO)
+Antes de dar por terminado cualquier cambio, verificar siempre sin que el usuario tenga que pedirlo:
+1. **Punta a punta (Frontend → API → Zod/BD):** seguir el payload real hasta el endpoint que lo recibe (validaciones Zod, middlewares, permisos por rol, migraciones o defaults en BD) para asegurar que la funcionalidad realmente guarde y funcione de extremo a extremo.
+2. **Todos los estados visuales:** revisar cómo queda el layout tanto en estado activo como desactivado/vacío (que no queden columnas fantasma ni botones flotando solos), en **mobile y desktop**, y en **Modo Claro y Modo Oscuro** (switches apagados visibles con `bg-ivory/20 border-ivory/25` y bolita blanca, pills con borde `border-ivory/15`, textos con contraste).
+3. **Efectos colaterales en otros módulos:** buscar con `git grep` todos los lugares que consumen el mismo dato o regla de negocio (ej. Tienda Pública, Pedidos, Empleados, Planes Personalizados, SuperAdmin) para actualizarlos en conjunto y no dejar funcionalidades a medias.

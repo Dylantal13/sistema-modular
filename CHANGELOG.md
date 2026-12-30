@@ -45,6 +45,27 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(demo-2min-offline-autosync-ecommerce-and-routes-redesign)` (22:22) — Modo Demo 2 min aislado, Hardware/Impresión Modo Claro + Cajón en Plan Pers., Auto-sync Offline, Envíos y Retiro punta a punta y Rutas simplificadas sin mapas
+- **Modo Demo de 2 minutos 100% aislado (`auth.ts`, `auth.routes.ts`, `AuthContext.tsx`, `DashboardShell.tsx`, `login/page.tsx`):**
+  - Eliminado el 3er usuario demo (`RETAIL_PLUS` / Franquicias); quedan únicamente las 2 demos (**Gastronomía** y **Comercio y Servicios**).
+  - JWT y cookie demo emitidos con vencimiento estricto de **2 minutos** (`isDemo: true`), barra con cuenta regresiva en vivo y expulsión automática a `/login?demoExpired=1`.
+  - Middleware de autenticación simula respuestas `200 OK` en mutaciones **exclusivamente cuando `isDemo === true`** (sin escribir en PostgreSQL ni tocar jamás usuarios reales) y al cambiar de módulo se desmonta la pantalla y limpia la caché para borrar cambios temporales.
+- **Impresión, Hardware en Modo Claro y Cajón de dinero en Plan Personalizado (`PrintingSettingsCard.tsx`, `HardwareOperationsCard.tsx`):**
+  - Habilitado **Cajón de dinero físico** para comercios con POS, Caja, Pedidos o **Plan Personalizado (`CUSTOM`)**.
+  - Corregido contraste, bordes (`border-ivory/15`) y switches apagados visibles en Modo Claro (`bg-ivory/20 border-ivory/25` con bolita blanca).
+- **Modo sin conexión con sincronización automática (`sync-manager.ts`, `OfflineDeviceCard.tsx`, `DashboardShell.tsx`):**
+  - Agregado `syncManager.startAutoSync()` para usuarios reales (al iniciar sesión, cada 5 minutos con pestaña visible y al recuperar conexión `online`), actualizando *"Última copia local"* en vivo.
+- **Envíos y Retiro punta a punta (`auth.routes.ts`, `ecommerce/page.tsx`, `tienda/[slug]/page.tsx`):**
+  - Eliminado `.min(1)` en `deliveryModes` de `PATCH /api/auth/tenant` para permitir guardar con Retiro y Envío ambos desactivados (`deliveryModes: []`) sin error 400.
+  - Eliminada la columna derecha vacía en `ecommerce/page.tsx` cuando no hay correo automatizado, ubicando **`Guardar configuración`** en un pie limpio y corrigiendo switches/pills en Modo Claro.
+  - Actualizada Tienda Pública (`/tienda/[slug]`) para respetar `pickupEnabled: false` + `deliveryEnabled: false` sin volver a mostrar ambas opciones por fallback.
+- **Rutas simplificadas sin mapas (`rutas/page.tsx`, `routes.routes.ts`):**
+  - Eliminados el mapa embebido de Google Maps (desktop y mobile), botones de Maps/Optimizar y la separación *Plantillas vs Rutas del día*.
+  - Vista directa por **rutas fijas** con **clientes agrupados y sus pedidos**, peso real (`X kg`), WhatsApp, filtro temporal (`Hoy` / `Todos` / `Desde - Hasta`), buscador, acceso a **Hojas de Depósito**, **Entregado**, **Cobrar** y **+ Pedido** en tiempo real.
+- **Reglas permanentes (`AGENTS.md`):**
+  - Agregada la regla **6. Verificación punta a punta, estados visuales y efectos colaterales (OBLIGATORIO)**.
+- **Archivos:** `AGENTS.md`, `CHANGELOG.md`, `apps/api/src/middleware/auth.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/routes.routes.ts`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/app/login/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `apps/web/src/components/settings/OfflineDeviceCard.tsx`, `apps/web/src/components/settings/PrintingSettingsCard.tsx`, `apps/web/src/context/AuthContext.tsx`, `apps/web/src/lib/sync-manager.ts`.
+
 ### `feat(ux-mobile-tickets-logo-and-dynamic-plans)` (21:10) — Control de Stock en Herramientas, Hojas de Depósito por fecha, mobile UX (Pedidos, Listas de Precios, Proveedores, Compras), Logo centralizado, Tickets térmicos en Pedidos y Planes dinámicos (`Plan Pers.`) en SuperAdmin
 - **Inventario (`inventory/page.tsx`, `StockControlView.tsx`):**
   - Movido **Control de Stock** a un modal accesible desde **`Herramientas ▾` → `Control de stock`** (dejando solo 2 pestañas: *Productos* y *Listas de Precios*).

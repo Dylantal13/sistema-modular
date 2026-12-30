@@ -51,7 +51,7 @@ function resolveCookieSameSite(req?: Request): 'lax' | 'none' {
   return 'none';
 }
 
-function setSessionCookie(res: Response, token: string, rememberMe = true) {
+function setSessionCookie(res: Response, token: string, rememberMe = true, customMaxAgeMs?: number) {
   const isProd = process.env.NODE_ENV === 'production';
   const sameSite = resolveCookieSameSite(res.req);
   res.cookie('sm_session', token, {
@@ -59,7 +59,11 @@ function setSessionCookie(res: Response, token: string, rememberMe = true) {
     secure: isProd,
     sameSite,
     path: '/',
-    ...(rememberMe ? { maxAge: 30 * 24 * 60 * 60 * 1000 } : {}),
+    ...(customMaxAgeMs != null
+      ? { maxAge: customMaxAgeMs }
+      : rememberMe
+        ? { maxAge: 30 * 24 * 60 * 60 * 1000 }
+        : {}),
   });
 }
 
@@ -381,6 +385,8 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       },
       subscription: subscription ? { ...subscription, hasOnlineOrders: Boolean(subscription.hasOnlineOrders || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), hasCRM: Boolean(subscription.hasCRM || subscription.plan === 'BASIC' || subscription.plan === 'PLUS' || subscription.plan === 'PRO'), planName, billingStatus } : null,
       actingFromHq,
+      isDemo: req.user?.isDemo === true,
+      demoExpiresAt: req.user?.isDemo === true && req.user.exp ? req.user.exp * 1000 : null,
     });
   } catch (err: unknown) {
     console.error(err);
@@ -397,7 +403,7 @@ const updateTenantSelfSchema = z.object({
   disabledModules: z.array(z.string()).optional(),
   employeeAllowedModules: z.array(z.string()).optional(),
   operatesWithTables: z.boolean().optional(),
-  deliveryModes: z.array(z.enum(['TABLE', 'TAKEAWAY', 'DELIVERY'])).min(1, 'Debe haber al menos una modalidad activa').optional(),
+  deliveryModes: z.array(z.enum(['TABLE', 'TAKEAWAY', 'DELIVERY'])).optional(),
   businessProfile: z.enum(['RETAIL', 'GASTRONOMY', 'SERVICES', 'HYBRID']).optional(),
   businessPreset: z.string().trim().max(60).nullable().optional(),
   applyPreset: z.boolean().optional(),
@@ -1328,12 +1334,12 @@ const DEMO_SPECS: Record<BusinessProfileKey | 'RETAIL_PLUS', {
 router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Response) => {
   try {
     const { profile } = z.object({
-      profile: z.enum(['GASTRONOMY', 'RETAIL', 'SERVICES', 'HYBRID', 'RETAIL_PLUS']),
+      profile: z.enum(['GASTRONOMY', 'RETAIL']),
     }).parse(req.body);
 
     const spec = DEMO_SPECS[profile];
-    const baseProfileKey = profile === 'RETAIL_PLUS' ? 'RETAIL' : profile;
-    const isPlusDemo = profile === 'RETAIL_PLUS';
+    const baseProfileKey = profile;
+    const isPlusDemo = false;
     const preset = BUSINESS_PROFILES[baseProfileKey];
     const proTier = PLAN_CATALOG.PRO;
     const plusTier = PLAN_CATALOG.PLUS;
@@ -1477,7 +1483,7 @@ router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Respo
       create: { tenantId: tenant.id, ...demoSubData },
     });
 
-    if (profile === 'RETAIL' || profile === 'RETAIL_PLUS') {
+    if (profile === 'RETAIL') {
       // Habilitar Turnos + Tienda Online en la demo unificada Comercio y Servicios
       const cleanDisabled = (tenant.disabledModules ?? []).filter(
         (m) => m !== 'hasAppointments' && m !== 'hasEcommerce',
@@ -1501,15 +1507,19 @@ router.post('/demo-login', sensitiveAuthLimiter, async (req: Request, res: Respo
         }).catch(() => {});
       }
     }
+    const demoTtlMs = 2 * 60 * 1000;
+    const demoExpiresAt = Date.now() + demoTtlMs;
     const token = jwt.sign(
-      { userId: user.id, tenantId: tenant.id, role: user.role },
+      { userId: user.id, tenantId: tenant.id, role: user.role, isDemo: true },
       process.env.API_SECRET_KEY as string,
-      { expiresIn: '8h' },
+      { expiresIn: '2m' },
     );
 
-    setSessionCookie(res, token, true);
+    setSessionCookie(res, token, false, demoTtlMs);
     res.json({
       token,
+      isDemo: true,
+      demoExpiresAt,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, hideOnboardingTour: user.hideOnboardingTour, avatarUrl: user.avatarUrl, permissions: user.permissions, uiMode: user.uiMode, franchiseId: user.franchiseId },
       tenant: {
         id: tenant.id, name: tenant.name, slug: tenant.slug, address: tenant.address, phone: tenant.phone,

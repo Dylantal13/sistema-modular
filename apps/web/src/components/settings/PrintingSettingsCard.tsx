@@ -306,7 +306,7 @@ export default function PrintingSettingsCard() {
           <button
             type="button"
             onClick={refreshPrinters}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/10 text-ivory/60 hover:text-gold transition-colors"
+            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/60 hover:text-gold transition-colors"
             title="Volver a comprobar"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${checkingPrinters ? 'animate-spin' : ''}`} />
@@ -405,11 +405,11 @@ export default function PrintingSettingsCard() {
                   className={`text-left rounded-xl p-3.5 border transition-all disabled:opacity-60 ${
                     active
                       ? 'bg-gold/15 border-gold text-ivory'
-                      : 'bg-navy/50 border-ivory/10 text-ivory/70 hover:border-gold/35'
+                      : 'bg-navy/50 border-ivory/15 text-ivory/75 hover:border-gold/35'
                   }`}
                 >
                   <p className={`text-sm font-bold ${active ? 'text-gold' : 'text-ivory'}`}>{p.title}</p>
-                  <p className="text-[11px] text-ivory/50 mt-0.5">{p.desc}</p>
+                  <p className="text-[11px] text-ivory/55 mt-0.5">{p.desc}</p>
                 </button>
               );
             })}
@@ -439,11 +439,11 @@ export default function PrintingSettingsCard() {
                     className={`text-left rounded-xl p-3 border transition-all disabled:opacity-60 ${
                       active
                         ? 'bg-gold/15 border-gold text-ivory'
-                        : 'bg-navy/50 border-ivory/10 text-ivory/70 hover:border-gold/35'
+                        : 'bg-navy/50 border-ivory/15 text-ivory/75 hover:border-gold/35'
                     }`}
                   >
                     <p className={`text-xs font-bold ${active ? 'text-gold' : 'text-ivory'}`}>{opt.title}</p>
-                    <p className="text-[11px] text-ivory/50 mt-0.5">{opt.desc}</p>
+                    <p className="text-[11px] text-ivory/55 mt-0.5">{opt.desc}</p>
                   </button>
                 );
               })}
@@ -593,12 +593,12 @@ export default function PrintingSettingsCard() {
                   next ? 'Guardado automático de PDF activado para el negocio' : 'Guardado automático de PDF desactivado',
                 );
               }}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0 disabled:opacity-50 ${
-                settings.autoSavePdf ? 'bg-gold' : 'bg-white/15'
+              className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors flex-shrink-0 disabled:opacity-50 ${
+                settings.autoSavePdf ? 'bg-gold border-gold' : 'bg-ivory/20 border-ivory/25'
               }`}
             >
               <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-navy shadow transition-transform ${
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
                   settings.autoSavePdf ? 'translate-x-6' : 'translate-x-1'
                 }`}
               />

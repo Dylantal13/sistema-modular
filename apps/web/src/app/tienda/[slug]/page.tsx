@@ -336,7 +336,7 @@ export default function OnlineStorePage() {
       const m: Array<'TAKEAWAY' | 'DELIVERY'> = [];
       if (cfg.deliveryEnabled !== false) m.push('DELIVERY');
       if (cfg.pickupEnabled !== false) m.push('TAKEAWAY');
-      return m.length > 0 ? m : (['TAKEAWAY', 'DELIVERY'] as Array<'TAKEAWAY' | 'DELIVERY'>);
+      return m;
     }
     const raw = (data?.tenant.deliveryModes ?? ['TAKEAWAY', 'DELIVERY']).filter((m) => m === 'TAKEAWAY' || m === 'DELIVERY') as Array<'TAKEAWAY' | 'DELIVERY'>;
     return raw.length > 0 ? raw : (['TAKEAWAY', 'DELIVERY'] as Array<'TAKEAWAY' | 'DELIVERY'>);

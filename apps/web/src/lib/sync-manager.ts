@@ -6,18 +6,56 @@ type SyncCallback = (status: 'syncing' | 'done' | 'error', details?: string) => 
 class SyncManager {
   private listeners: Set<SyncCallback> = new Set();
   private isSyncing = false;
+  private isSyncingCatalog = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private autoSyncInterval: ReturnType<typeof setInterval> | null = null;
+  private autoSyncInitTimer: ReturnType<typeof setTimeout> | null = null;
+  private autoSyncActive = false;
 
   constructor() {
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
         this.notify('syncing', 'Conexión restaurada');
-        this.syncPendingSales();
+        void this.syncPendingSales();
+        if (this.autoSyncActive) {
+          void this.syncCatalog();
+        }
       });
       window.addEventListener('offline', () => {
         this.notify('error', 'Sin conexión');
       });
     }
+  }
+
+  /**
+   * Mantiene sincronizado automáticamente el catálogo offline y las ventas pendientes
+   * siempre que haya internet (solo para sesiones reales autenticadas).
+   */
+  startAutoSync(): () => void {
+    if (typeof window === 'undefined') return () => {};
+    this.autoSyncActive = true;
+    const runIfOnline = () => {
+      if (!this.isOnline) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void this.syncCatalog();
+      void this.syncPendingSales();
+    };
+    if (this.autoSyncInitTimer) clearTimeout(this.autoSyncInitTimer);
+    this.autoSyncInitTimer = setTimeout(runIfOnline, 4000);
+    if (this.autoSyncInterval) clearInterval(this.autoSyncInterval);
+    this.autoSyncInterval = setInterval(runIfOnline, 5 * 60 * 1000);
+
+    return () => {
+      this.autoSyncActive = false;
+      if (this.autoSyncInitTimer) {
+        clearTimeout(this.autoSyncInitTimer);
+        this.autoSyncInitTimer = null;
+      }
+      if (this.autoSyncInterval) {
+        clearInterval(this.autoSyncInterval);
+        this.autoSyncInterval = null;
+      }
+    };
   }
 
   get isOnline(): boolean {
@@ -40,7 +78,8 @@ class SyncManager {
   }
 
   async syncCatalog(): Promise<void> {
-    if (!this.isOnline) return;
+    if (!this.isOnline || this.isSyncingCatalog) return;
+    this.isSyncingCatalog = true;
 
     try {
       const [prodRes, catRes] = await Promise.all([
@@ -87,9 +126,14 @@ class SyncManager {
         await db.categories.bulkAdd(categoryRows);
       });
 
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('sm:offline-catalog-synced'));
+      }
       this.notify('done', `Catálogo sincronizado: ${products.length} productos`);
     } catch (err) {
       console.error('[SyncManager] Error sincronizando catálogo:', err);
+    } finally {
+      this.isSyncingCatalog = false;
     }
   }
 

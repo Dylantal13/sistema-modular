@@ -540,31 +540,34 @@ export default function EcommercePage() {
 
         {/* Contenido de la pestaña activa */}
         <div className="p-4 sm:p-5">
-          {activeTab === 'delivery' && (
+          {activeTab === 'delivery' && (() => {
+            const showShippingCarriersCol =
+              deliveryEnabled && !(tenant?.disabledModules ?? []).includes('mod:shipping_carriers');
+            return (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-                {/* ── Columna Izquierda (7 cols): Retiro en local / Envío a domicilio en 2 pestañas claras ── */}
-                <div className="xl:col-span-7 rounded-xl bg-navy/40 border border-ivory/10 overflow-hidden">
+              <div className={showShippingCarriersCol ? 'grid grid-cols-1 xl:grid-cols-12 gap-4 items-start' : 'max-w-3xl space-y-4'}>
+                {/* ── Columna Izquierda: Retiro en local / Envío a domicilio en 2 pestañas claras ── */}
+                <div className={`${showShippingCarriersCol ? 'xl:col-span-7 ' : ''}rounded-xl bg-navy/40 border border-ivory/15 overflow-hidden`}>
                   {/* Selector de pestaña Retiro vs Envío */}
-                  <div className="grid grid-cols-2 border-b border-ivory/10 bg-navy/60">
+                  <div className="grid grid-cols-2 border-b border-ivory/15 bg-navy/60">
                     <button
                       type="button"
                       onClick={() => setDeliverySubTab('pickup')}
                       className={`px-2.5 sm:px-3.5 py-2.5 text-left transition-colors flex items-center justify-between gap-1.5 border-b-2 min-w-0 ${
                         deliverySubTab === 'pickup'
                           ? 'border-gold bg-gold/10 text-ivory'
-                          : 'border-transparent text-ivory/55 hover:text-ivory'
+                          : 'border-transparent text-ivory/60 hover:text-ivory'
                       }`}
                     >
                       <span className="inline-flex items-center gap-1.5 text-xs font-bold min-w-0 flex-1">
-                        <Store className={`w-3.5 h-3.5 shrink-0 ${deliverySubTab === 'pickup' ? 'text-gold' : 'text-ivory/40'}`} />
+                        <Store className={`w-3.5 h-3.5 shrink-0 ${deliverySubTab === 'pickup' ? 'text-gold' : 'text-ivory/45'}`} />
                         <MarqueeText text="Retiro en local" />
                       </span>
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                        className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${
                           pickupEnabled
-                            ? 'bg-emerald-500/15 text-emerald-400'
-                            : 'bg-white/5 text-ivory/40'
+                            ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                            : 'bg-white/5 border-ivory/15 text-ivory/55'
                         }`}
                       >
                         {pickupEnabled ? 'Activo' : 'Inactivo'}
@@ -574,21 +577,21 @@ export default function EcommercePage() {
                     <button
                       type="button"
                       onClick={() => setDeliverySubTab('delivery')}
-                      className={`px-2.5 sm:px-3.5 py-2.5 text-left transition-colors flex items-center justify-between gap-1.5 border-b-2 border-l border-l-ivory/10 min-w-0 ${
+                      className={`px-2.5 sm:px-3.5 py-2.5 text-left transition-colors flex items-center justify-between gap-1.5 border-b-2 border-l border-l-ivory/15 min-w-0 ${
                         deliverySubTab === 'delivery'
                           ? 'border-gold bg-gold/10 text-ivory'
-                          : 'border-transparent text-ivory/55 hover:text-ivory'
+                          : 'border-transparent text-ivory/60 hover:text-ivory'
                       }`}
                     >
                       <span className="inline-flex items-center gap-1.5 text-xs font-bold min-w-0 flex-1">
-                        <Truck className={`w-3.5 h-3.5 shrink-0 ${deliverySubTab === 'delivery' ? 'text-gold' : 'text-ivory/40'}`} />
+                        <Truck className={`w-3.5 h-3.5 shrink-0 ${deliverySubTab === 'delivery' ? 'text-gold' : 'text-ivory/45'}`} />
                         <MarqueeText text="Envío a domicilio" />
                       </span>
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                        className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${
                           deliveryEnabled
-                            ? 'bg-emerald-500/15 text-emerald-400'
-                            : 'bg-white/5 text-ivory/40'
+                            ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                            : 'bg-white/5 border-ivory/15 text-ivory/55'
                         }`}
                       >
                         {deliveryEnabled ? 'Activo' : 'Inactivo'}
@@ -599,23 +602,23 @@ export default function EcommercePage() {
                   {/* Contenido pestaña: Retiro en local */}
                   {deliverySubTab === 'pickup' && (
                     <div className="p-3.5 space-y-3">
-                      <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-navy/60 border border-ivory/10 cursor-pointer">
+                      <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-navy/60 border border-ivory/15 cursor-pointer">
                         <div>
                           <p className="text-xs font-bold text-ivory">Habilitar retiro en local</p>
-                          <p className="text-[11px] text-ivory/50">Los clientes pueden retirar su compra sin costo de envío.</p>
+                          <p className="text-[11px] text-ivory/55">Los clientes pueden retirar su compra sin costo de envío.</p>
                         </div>
                         <button
                           type="button"
                           role="switch"
                           aria-checked={pickupEnabled}
                           onClick={() => setPickupEnabled((v) => !v)}
-                          className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${
-                            pickupEnabled ? 'bg-gold' : 'bg-white/15'
+                          className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors shrink-0 ${
+                            pickupEnabled ? 'bg-gold border-gold' : 'bg-ivory/20 border-ivory/25'
                           }`}
                         >
                           <span
-                            className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-navy transition-transform ${
-                              pickupEnabled ? 'translate-x-5' : 'translate-x-0'
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                              pickupEnabled ? 'translate-x-6' : 'translate-x-1'
                             }`}
                           />
                         </button>
@@ -657,23 +660,23 @@ export default function EcommercePage() {
                   {/* Contenido pestaña: Envío a domicilio */}
                   {deliverySubTab === 'delivery' && (
                     <div className="p-3.5 space-y-3">
-                      <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-navy/60 border border-ivory/10 cursor-pointer">
+                      <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-navy/60 border border-ivory/15 cursor-pointer">
                         <div>
                           <p className="text-xs font-bold text-ivory">Habilitar envío a domicilio</p>
-                          <p className="text-[11px] text-ivory/50">Envío local, tarifa por zonas o correo integrado.</p>
+                          <p className="text-[11px] text-ivory/55">Envío local, tarifa por zonas o correo integrado.</p>
                         </div>
                         <button
                           type="button"
                           role="switch"
                           aria-checked={deliveryEnabled}
                           onClick={() => setDeliveryEnabled((v) => !v)}
-                          className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${
-                            deliveryEnabled ? 'bg-gold' : 'bg-white/15'
+                          className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors shrink-0 ${
+                            deliveryEnabled ? 'bg-gold border-gold' : 'bg-ivory/20 border-ivory/25'
                           }`}
                         >
                           <span
-                            className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-navy transition-transform ${
-                              deliveryEnabled ? 'translate-x-5' : 'translate-x-0'
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                              deliveryEnabled ? 'translate-x-6' : 'translate-x-1'
                             }`}
                           />
                         </button>
@@ -863,11 +866,11 @@ export default function EcommercePage() {
                   )}
                 </div>
 
-                {/* ── Columna Derecha (5 cols): Correos automatizados (opt-in) + Guardar ── */}
+                {/* ── Columna Derecha (5 cols) solo si corresponde mostrar Correo automatizado ── */}
+                {showShippingCarriersCol && (
                 <div className="xl:col-span-5 space-y-3">
                   {/* Correos automatizados: Zippin / Envíopack (oculto si está desactivado en Configuración → Integraciones) */}
-                  {!(tenant?.disabledModules ?? []).includes('mod:shipping_carriers') && (
-                  <div className="rounded-xl bg-navy/50 border border-ivory/10 p-3.5 space-y-3">
+                  <div className="rounded-xl bg-navy/50 border border-ivory/15 p-3.5 space-y-3">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <p className="text-xs font-bold text-ivory flex items-center gap-1.5">
                         <Plug className="w-3.5 h-3.5 text-gold" /> Correo automatizado
@@ -993,21 +996,30 @@ export default function EcommercePage() {
                       </div>
                     )}
                   </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleSaveDelivery}
-                    disabled={savingDelivery}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-xs font-bold transition-colors"
-                  >
-                    {savingDelivery ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                    Guardar configuración de envíos
-                  </button>
                 </div>
+                )}
+              </div>
+
+              {/* Pie de guardado alineado limpiamente (nunca flotando en una columna vacía) */}
+              <div className={`flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-ivory/10 ${showShippingCarriersCol ? '' : 'max-w-3xl'}`}>
+                <p className="text-[11px] text-ivory/55">
+                  {!pickupEnabled && !deliveryEnabled
+                    ? 'Retiro y envío desactivados: los pedidos se gestionan con tu propia logística / Rutas.'
+                    : 'Los cambios se aplican inmediatamente en tu Tienda Online y Pedidos.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleSaveDelivery}
+                  disabled={savingDelivery}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-xs font-bold transition-colors shrink-0"
+                >
+                  {savingDelivery ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  Guardar configuración
+                </button>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {activeTab === 'design' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

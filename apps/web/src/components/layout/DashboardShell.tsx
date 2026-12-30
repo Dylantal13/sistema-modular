@@ -18,6 +18,8 @@ import OperationalHealthBanner from './OperationalHealthBanner';
 import { applyThemeAccentColor, getSavedThemeAccent, TENANT_THEME_ROOT_ID } from '@/lib/theme-accent';
 import { applyPerfModeClass, isLowPerfActive } from '@/lib/perf-mode';
 import { KEEP_ALIVE_MODULES, preloadModulesIdle, warmupActiveModuleData } from '@/lib/keep-alive-registry';
+import { invalidateApiCache } from '@/lib/api';
+import { syncManager } from '@/lib/sync-manager';
 
 // Code splitting real: modales/overlays pesados cargados bajo demanda (no inflan el bundle inicial)
 const ProductTour = dynamic(() => import('@/components/onboarding/ProductTour'), { ssr: false });
@@ -69,16 +71,52 @@ interface DashboardShellProps {
 }
 
 export default function DashboardShell({ children }: DashboardShellProps) {
-  const { isAuthenticated, isLoading, tenant, user, subscription, refreshSession } = useAuth();
+  const { isAuthenticated, isLoading, tenant, user, subscription, isDemo, demoExpiresAt, logout, refreshSession } = useAuth();
   const { isSimplifiedMode } = useUiMode();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [wizardDismissed, setWizardDismissed] = useState(false);
   const [lowPerf, setLowPerf] = useState(false);
+  const [demoSecondsLeft, setDemoSecondsLeft] = useState<number | null>(null);
   const [mountedRoutes, setMountedRoutes] = useState<string[]>(() =>
     pathname && pathname in KEEP_ALIVE_MODULES ? [pathname] : [],
   );
+
+  // EXCLUSIVO PARA DEMOS (isDemo === true): cuenta regresiva de 2 min + expulsión automática al vencer
+  useEffect(() => {
+    if (!isDemo || !demoExpiresAt) {
+      setDemoSecondsLeft(null);
+      return;
+    }
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((demoExpiresAt - Date.now()) / 1000));
+      setDemoSecondsLeft(left);
+      if (left <= 0) {
+        invalidateApiCache();
+        logout();
+        window.location.replace('/login?demoExpired=1');
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [isDemo, demoExpiresAt, logout]);
+
+  // EXCLUSIVO PARA DEMOS: al cambiar de módulo, limpiar caché y desmontar el módulo anterior
+  // para que cualquier cambio hecho desaparezca al cambiar de pantalla.
+  useEffect(() => {
+    if (!isDemo) return;
+    invalidateApiCache();
+    setMountedRoutes([]);
+  }, [isDemo, pathname]);
+
+  // Sincronización automática del catálogo offline SOLO para usuarios reales (no demos)
+  useEffect(() => {
+    if (!isAuthenticated || isDemo || !tenant?.id) return;
+    const stop = syncManager.startAutoSync();
+    return stop;
+  }, [isAuthenticated, isDemo, tenant?.id]);
 
   // Aplicar Modo Rendimiento / PC Antigua (auto-detecta Win7 / Chrome <= 109 / <= 4GB RAM)
   useEffect(() => {
@@ -281,7 +319,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   ) : children;
 
   const isPos = pathname === '/pos';
-  const isKeepAliveActive = Boolean(pathname && pathname in KEEP_ALIVE_MODULES && !isRouteRestricted);
+  const isKeepAliveActive = Boolean(!isDemo && pathname && pathname in KEEP_ALIVE_MODULES && !isRouteRestricted);
   const disabledModules = tenant?.disabledModules ?? [];
   const canMountRoute = (route: string): boolean => {
     if (user?.role === 'EMPLOYEE' && ADMIN_ONLY_ROUTES.has(route)) return false;
@@ -324,9 +362,21 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     !wizardDismissed,
   );
 
+  const demoBanner = isDemo && demoSecondsLeft !== null ? (
+    <div className="px-4 py-1.5 bg-amber-500/15 border-b border-amber-500/35 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <span className="font-semibold">
+        Modo Demo · Los cambios son temporales y se borran al cambiar de módulo
+      </span>
+      <span className="font-mono font-extrabold text-amber-300 tabular-nums">
+        Tiempo restante: {String(Math.floor(demoSecondsLeft / 60)).padStart(2, '0')}:{String(demoSecondsLeft % 60).padStart(2, '0')}
+      </span>
+    </div>
+  ) : null;
+
   if (isSimplifiedMode) {
     return (
       <div id={TENANT_THEME_ROOT_ID} className="min-h-screen flex flex-col bg-navy">
+        {demoBanner}
         <ActingBranchBanner />
         <BillingGraceBanner />
         <OfflineBanner />
@@ -348,6 +398,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Topbar onMenuToggle={() => setSidebarOpen((o) => !o)} />
+        {demoBanner}
         <ActingBranchBanner />
         <BillingGraceBanner />
         <OfflineBanner />

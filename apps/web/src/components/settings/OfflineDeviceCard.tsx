@@ -36,6 +36,9 @@ export default function OfflineDeviceCard() {
     setDeviceId(getLocalDeviceId());
     setDeviceName(getLocalDeviceName());
     void loadStatus();
+    const onSynced = () => { void loadStatus(); };
+    window.addEventListener('sm:offline-catalog-synced', onSynced);
+    return () => window.removeEventListener('sm:offline-catalog-synced', onSynced);
   }, [loadStatus]);
 
   const isThisPrimary = Boolean(tenant?.offlinePrimaryDeviceId && tenant.offlinePrimaryDeviceId === deviceId);

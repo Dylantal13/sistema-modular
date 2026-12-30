@@ -188,6 +188,8 @@ interface AuthState {
   tenant: AuthTenant | null;
   subscription: AuthSubscription | null;
   actingFromHq: { hqTenantId: string; hqName: string } | null;
+  isDemo: boolean;
+  demoExpiresAt: number | null;
   isLoading: boolean;
   isAuthenticated: boolean;
 }
@@ -202,7 +204,7 @@ interface LoginCredentials {
 interface AuthContextType extends AuthState {
   login: (credentials: LoginCredentials) => Promise<void>;
   pinLogin: (pin: string, tenantSlug: string) => Promise<void>;
-  demoLogin: (profile: 'GASTRONOMY' | 'RETAIL' | 'SERVICES' | 'HYBRID' | 'RETAIL_PLUS') => Promise<void>;
+  demoLogin: (profile: 'GASTRONOMY' | 'RETAIL') => Promise<void>;
   logout: () => void;
   refreshSession: () => Promise<void>;
   patchTenantLocal: (partial: Partial<AuthTenant>) => void;
@@ -334,6 +336,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tenant: null,
     subscription: null,
     actingFromHq: null,
+    isDemo: false,
+    demoExpiresAt: null,
     isLoading: true,
     isAuthenticated: false,
   });
@@ -353,15 +357,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         tenant: AuthTenant;
         subscription: AuthSubscription;
         actingFromHq?: { hqTenantId: string; hqName: string } | null;
+        isDemo?: boolean;
+        demoExpiresAt?: number | null;
       }>('/auth/me');
       lastRevalidateRef.current = Date.now();
-      setLoggedInIndicator(true);
-      writeSessionSnapshot(data);
+      const isDemoSession = data.isDemo === true;
+      setLoggedInIndicator(!isDemoSession, isDemoSession ? 120 : undefined);
+      if (!isDemoSession) writeSessionSnapshot(data);
       setState({
         user: data.user,
         tenant: data.tenant,
         subscription: data.subscription,
         actingFromHq: data.actingFromHq ?? null,
+        isDemo: isDemoSession,
+        demoExpiresAt: isDemoSession ? (data.demoExpiresAt ?? null) : null,
         isLoading: false,
         isAuthenticated: true,
       });
@@ -372,7 +381,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (isAuthRejected) {
         // Sesión confirmadamente vencida/revocada → limpiar estado cliente
         clearClientAuthState();
-        setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isLoading: false, isAuthenticated: false });
+        setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isDemo: false, demoExpiresAt: null, isLoading: false, isAuthenticated: false });
         return;
       }
 
@@ -404,7 +413,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         window.history.replaceState(null, '', '/login');
       } catch { /* ignore */ }
-      setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isLoading: false, isAuthenticated: false });
+      setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isDemo: false, demoExpiresAt: null, isLoading: false, isAuthenticated: false });
       return;
     }
 
@@ -423,6 +432,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           tenant: snap.tenant,
           subscription: snap.subscription,
           actingFromHq: null,
+          isDemo: false,
+          demoExpiresAt: null,
           isLoading: false,
           isAuthenticated: true,
         });
@@ -482,6 +493,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       tenant: data.tenant,
       subscription: data.subscription,
       actingFromHq: null,
+      isDemo: false,
+      demoExpiresAt: null,
       isLoading: false,
       isAuthenticated: true,
     });
@@ -491,7 +504,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = () => {
     invalidateApiCache();
     clearClientAuthState();
-    setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isLoading: true, isAuthenticated: false });
+    setState({ user: null, tenant: null, subscription: null, actingFromHq: null, isDemo: false, demoExpiresAt: null, isLoading: true, isAuthenticated: false });
     void Promise.race([
       api.post('/auth/logout').catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, 1500)),
@@ -518,28 +531,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       tenant: data.tenant,
       subscription: data.subscription,
       actingFromHq: null,
+      isDemo: false,
+      demoExpiresAt: null,
       isLoading: false,
       isAuthenticated: true,
     });
   };
 
-  /** Demo Login por rubro: POST /api/auth/demo-login */
-  const demoLogin = async (profile: 'GASTRONOMY' | 'RETAIL' | 'SERVICES' | 'HYBRID' | 'RETAIL_PLUS') => {
+  /** Demo Login por rubro: POST /api/auth/demo-login (sesión temporal de 2 minutos) */
+  const demoLogin = async (profile: 'GASTRONOMY' | 'RETAIL') => {
     const { data } = await api.post<{
       token: string;
       user: AuthUser;
       tenant: AuthTenant;
       subscription: AuthSubscription;
+      isDemo?: boolean;
+      demoExpiresAt?: number;
     }>('/auth/demo-login', { profile });
 
-    setLoggedInIndicator(true, 8 * 60 * 60);
-    writeSessionSnapshot(data);
+    clearSessionSnapshot();
+    setLoggedInIndicator(false, 120);
 
     setState({
       user: data.user,
       tenant: data.tenant,
       subscription: data.subscription,
       actingFromHq: null,
+      isDemo: true,
+      demoExpiresAt: data.demoExpiresAt ?? (Date.now() + 2 * 60 * 1000),
       isLoading: false,
       isAuthenticated: true,
     });

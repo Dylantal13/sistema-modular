@@ -9,7 +9,9 @@ export interface JwtPayload {
   role?: string;
   franchiseId?: string;
   isSuperAdmin?: boolean;
+  isDemo?: boolean;
   iat?: number;
+  exp?: number;
 }
 
 declare global {
@@ -161,6 +163,27 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
   }
 
   req.user = payload;
+
+  // Protección estricta EXCLUSIVA para sesiones Demo (isDemo === true en JWT):
+  // Los usuarios reales jamás entran en esta rama. Permite probar acciones en pantalla
+  // sin modificar jamás la base de datos compartida de las cuentas demo.
+  if (
+    payload.isDemo === true &&
+    req.method !== 'GET' &&
+    req.method !== 'HEAD' &&
+    req.method !== 'OPTIONS' &&
+    !req.originalUrl.startsWith('/api/auth/logout')
+  ) {
+    const bodyObj = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    res.status(200).json({
+      ...bodyObj,
+      id: (req.params as Record<string, string> | undefined)?.id || `demo-${Date.now()}`,
+      ok: true,
+      demoSimulated: true,
+    });
+    return;
+  }
+
   next();
 }
 
