@@ -45,6 +45,33 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(ux-mobile-tickets-logo-and-dynamic-plans)` (21:10) — Control de Stock en Herramientas, Hojas de Depósito por fecha, mobile UX (Pedidos, Listas de Precios, Proveedores, Compras), Logo centralizado, Tickets térmicos en Pedidos y Planes dinámicos (`Plan Pers.`) en SuperAdmin
+- **Inventario (`inventory/page.tsx`, `StockControlView.tsx`):**
+  - Movido **Control de Stock** a un modal accesible desde **`Herramientas ▾` → `Control de stock`** (dejando solo 2 pestañas: *Productos* y *Listas de Precios*).
+  - Agregado toggle **`pz / kg`** para piezas pesables y alertas visuales de alto contraste ante cualquier diferencia entre stock de software y stock real.
+- **Listas de Precios mobile (`PriceListsSheetView.tsx`):**
+  - Simplificada la barra superior a 1 sola fila (`Buscador` + botón colapsable **`Filtros`** + **`Acciones ▾`**).
+  - Eliminado el bloque gigante de listas sobre las tarjetas en mobile y movida la gestión al modal **`Gestionar listas (N)`** desde `Acciones ▾`.
+- **Pedidos, Ecommerce y Hojas de Depósito (`ecommerce/page.tsx`, `pedidos/page.tsx`, `ClientQuickOrderModal.tsx`, `clients.routes.ts`, `RouteLogisticsModal.tsx`, `routes.routes.ts`):**
+  - Permitido desactivar **ambos** modos (Retiro en local y Envío a domicilio) en Tienda Online para comercios que operan por Rutas, ocultando filtros/etiquetas/acciones de envío o retiro cuando están apagados según `tenant.deliveryConfig`.
+  - Filtros de Pedidos colapsados en botón **`Filtros (N)`** al lado del buscador.
+  - **Hoja de No Pesables** simplificada a lista interactiva con checkboxes por pedido y botón PDF.
+  - Filtro de fechas (`Desde` / `Hasta` / `Hoy` / `Todo`) en `GET /api/routes/:id/load-sheet?from=...&to=...` y en `RouteLogisticsModal`, con impresión/PDF en 24h (`Impreso: DD/MM/AAAA, HH:MM`) y `@page { margin: 0 }` sin encabezados del navegador.
+- **Tickets e impresora térmica unificados en Pedidos (`ticket-printer.ts`, `pedidos/page.tsx`):**
+  - Agregado selector compacto de tamaño de hoja (`58mm` / `80mm` / `A4`) en la barra de Pedidos (disponible para admin y empleados), persistiendo el último tamaño elegido por dispositivo e indicando copias (`2×`) y térmica USB conectada.
+  - Agregados `printTicketWebUsb` (ESC/POS directo 58mm/80mm con 1 o 2 copias) y `printTicketSmart` (impresión directa WebUSB si hay térmica vinculada o diálogo de Chrome formateado automáticamente).
+- **Logo centralizado y Portal de Proveedores (`settings/page.tsx`, `ecommerce/page.tsx`, `proveedor/[token]/page.tsx`, `suppliers.routes.ts`):**
+  - Movida la carga/edición del **Logo del comercio** a *Configuración → Mi Negocio* (con acceso directo desde Diseño de Tienda Online).
+  - Mostrado el logo del comercio en el encabezado y pantalla de PIN del **Portal de Proveedores**.
+- **Responsividad mobile en Proveedores y Compras (`proveedores/page.tsx`, `compras/page.tsx`):**
+  - Reestructuradas las filas de Proveedores en diseño vertical mobile (`flex-col md:flex-row`) y KPIs en 1 columna para eliminar superposición de botones sobre el texto.
+  - Mejorados encabezado, filtros `Desde`/`Hasta` (2 columnas), tarjeta de orden y grilla de acciones 2×2 en Compras mobile.
+- **SuperAdmin: `Plan Pers.`, módulos dinámicos por plan y Rubro (`platform.routes.ts`, `pricing-config.ts`, `plan-catalog.ts`, `Sidebar.tsx`, `settings/page.tsx`, `platform/plans/page.tsx`, `platform/tenants/page.tsx`, `platform/tenants/[id]/page.tsx`, `platform/dashboard/page.tsx`):**
+  - Corregido el alta sin plan fijo en SuperAdmin para asignar siempre **`CUSTOM` (`Plan Pers.`)** en lugar de forzar `PRO`/`ENTERPRISE` por cantidad de módulos; badges y aclaraciones actualizadas a **`PLAN PERS.`** en Sidebar, Configuración y SuperAdmin.
+  - Agregado editor dinámico de módulos por plan (`PUT /api/platform/plans/:planKey/modules`) en `/platform/plans` con opción de sincronizar clientes existentes (actualizando solo flags de acceso sin borrar datos).
+  - Agregado selector de **Rubro / Perfil Operativo** (`Comercio / Servicios` vs `Gastronómico`) en la ficha del cliente (`/platform/tenants/[id]`) también para planes personalizados.
+- **Archivos:** `CHANGELOG.md`, `apps/api/src/lib/plan-catalog.ts`, `apps/api/src/lib/pricing-config.ts`, `apps/api/src/routes/clients.routes.ts`, `apps/api/src/routes/platform.routes.ts`, `apps/api/src/routes/routes.routes.ts`, `apps/api/src/routes/suppliers.routes.ts`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/proveedores/page.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/platform/dashboard/page.tsx`, `apps/web/src/app/platform/plans/page.tsx`, `apps/web/src/app/platform/tenants/[id]/page.tsx`, `apps/web/src/app/platform/tenants/page.tsx`, `apps/web/src/app/proveedor/[token]/page.tsx`, `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`, `apps/web/src/components/inventory/StockControlView.tsx`, `apps/web/src/components/layout/Sidebar.tsx`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/lib/plan-catalog.ts`, `apps/web/src/lib/ticket-printer.ts`.
+
 ### `feat(stock-control-tool-and-route-weighed-badge)` (19:14) — Herramienta Control de Stock en Inventario y badge de peso real en Hoja de Ruta
 - **Control de Stock en Inventario (`StockControlView.tsx`, `inventory/page.tsx`):**
   - Agregada nueva pestaña **`Control de Stock`** junto a *Productos* y *Listas de Precios*.

@@ -308,8 +308,8 @@ export default function PlatformDashboardPage() {
 
         <div className="bg-navy-light border border-gold/10 rounded-2xl p-5">
           <h2 className="text-sm font-semibold text-ivory/90 mb-3">Distribución por Plan</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {(['BASIC', 'PLUS', 'PRO'] as PlanTierKey[]).map((tierKey) => {
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {(['BASIC', 'PLUS', 'PRO', 'CUSTOM'] as PlanTierKey[]).map((tierKey) => {
               const meta = getPlanTierMeta(tierKey);
               const count = stats.tenantCountByPlan
                 .filter((g) => normalizePlanKey(g.plan) === tierKey)
@@ -317,10 +317,10 @@ export default function PlatformDashboardPage() {
               return (
                 <div
                   key={tierKey}
-                  className="p-3.5 rounded-xl bg-navy/60 border border-gold/10 flex items-center justify-between"
+                  className="p-3.5 rounded-xl bg-navy/60 border border-gold/10 flex items-center justify-between gap-2"
                 >
-                  <span className="text-sm font-semibold text-ivory">Plan {meta.name}</span>
-                  <span className={`px-2.5 py-0.5 rounded-lg border text-sm font-bold ${meta.badgeClass}`}>
+                  <span className="text-sm font-semibold text-ivory truncate">Plan {meta.shortName || meta.name}</span>
+                  <span className={`px-2.5 py-0.5 rounded-lg border text-sm font-bold shrink-0 ${meta.badgeClass}`}>
                     {count}
                   </span>
                 </div>
@@ -369,7 +369,7 @@ export default function PlatformDashboardPage() {
                         const meta = getPlanTierMeta(t.plan);
                         return (
                           <span className={`px-2 py-0.5 text-xs rounded-lg border font-medium ${meta.badgeClass}`}>
-                            Plan {meta.name}
+                            Plan {meta.shortName || meta.name}
                           </span>
                         );
                       })()}

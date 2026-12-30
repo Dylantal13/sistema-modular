@@ -186,7 +186,8 @@ export default function InventoryPage() {
   const [catFilter,  setCatFilter]  = useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
-  const [inventorySection, setInventorySection] = useState<'products' | 'price-lists' | 'stock-control'>('products');
+  const [inventorySection, setInventorySection] = useState<'products' | 'price-lists'>('products');
+  const [stockControlOpen, setStockControlOpen] = useState(false);
   const [supplyTab,  setSupplyTab]  = useState<'ALL' | 'SALE' | 'INTERNAL'>(isGastroSuppliesOnly ? 'INTERNAL' : 'ALL');
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [deleting,     setDeleting]     = useState(false);
@@ -1420,6 +1421,17 @@ tr:nth-child(even) td{background:#fafafa}
                     </button>
                     <button
                       type="button"
+                      onClick={() => { setToolsMenuOpen(false); setStockControlOpen(true); }}
+                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
+                    >
+                      <SlidersHorizontal className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-ivory">Control de stock</p>
+                        <p className="text-[10px] text-ivory/45">Conteo real, diferencias y ajustes</p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => { setToolsMenuOpen(false); setShrinkageModalOpen(true); }}
                       className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-white/10 transition-colors"
                     >
@@ -1543,13 +1555,13 @@ tr:nth-child(even) td{background:#fafafa}
         </div>
       </div>
 
-      {/* Pestañas principales de Inventario: Productos | Listas de Precios | Control de Stock */}
+      {/* Pestañas principales de Inventario: Productos | Listas de Precios */}
       {isAdmin && !isGastroSuppliesOnly && (
-        <div className="border-b border-ivory/10 grid grid-cols-3 sm:flex sm:items-center gap-1">
+        <div className="border-b border-ivory/10 grid grid-cols-2 sm:flex sm:items-center gap-1">
           <button
             type="button"
             onClick={() => setInventorySection('products')}
-            className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 text-[11px] sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors ${
+            className={`inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors ${
               inventorySection === 'products'
                 ? 'border-gold text-gold bg-gold/[0.08]'
                 : 'border-transparent text-ivory/55 hover:text-ivory'
@@ -1560,32 +1572,19 @@ tr:nth-child(even) td{background:#fafafa}
           <button
             type="button"
             onClick={() => setInventorySection('price-lists')}
-            className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 text-[11px] sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors ${
+            className={`inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors ${
               inventorySection === 'price-lists'
                 ? 'border-gold text-gold bg-gold/[0.08]'
                 : 'border-transparent text-ivory/55 hover:text-ivory'
             }`}
           >
-            <Layers className="w-4 h-4 shrink-0" /> <span className="truncate">Listas de Precios</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setInventorySection('stock-control')}
-            className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 text-[11px] sm:text-sm font-bold border-b-2 -mb-px rounded-t-xl transition-colors ${
-              inventorySection === 'stock-control'
-                ? 'border-gold text-gold bg-gold/[0.08]'
-                : 'border-transparent text-ivory/55 hover:text-ivory'
-            }`}
-          >
-            <SlidersHorizontal className="w-4 h-4 shrink-0" /> <span className="truncate">Control de Stock</span>
+            <Layers className="w-4 h-4 shrink-0" /> Listas de Precios
           </button>
         </div>
       )}
 
       {inventorySection === 'price-lists' && isAdmin && !isGastroSuppliesOnly ? (
         <PriceListsSheetView onProductsChanged={() => load(page, search, catFilter, supplyTab)} />
-      ) : inventorySection === 'stock-control' && isAdmin && !isGastroSuppliesOnly ? (
-        <StockControlView onStockUpdated={() => load(page, search, catFilter, supplyTab)} />
       ) : (<>
       {/* Filters unificados en 1 barra + panel colapsable Filtros en mobile + tira de categorías */}
       <div className="space-y-2.5">
@@ -2489,6 +2488,14 @@ tr:nth-child(even) td{background:#fafafa}
           categories={categories}
           onClose={() => setBulkOpen(false)}
           onSuccess={() => load(page, search, catFilter)}
+        />
+      )}
+
+      {/* ── Control de Stock (modal desde Herramientas ▾) ─────────────── */}
+      {stockControlOpen && (
+        <StockControlView
+          onClose={() => setStockControlOpen(false)}
+          onStockUpdated={() => load(page, search, catFilter, supplyTab)}
         />
       )}
 

@@ -264,9 +264,13 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
       parsed.routeId
         ? prisma.deliveryRoute.findFirst({ where: { id: parsed.routeId, tenantId, deletedAt: null }, select: { id: true, name: true } })
         : Promise.resolve(null),
-      prisma.tenant.findUnique({ where: { id: tenantId }, select: { deliveryModes: true } }),
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { deliveryModes: true, deliveryConfig: true } }),
     ]);
-    const deliveryEnabled = Array.isArray(tenantRow?.deliveryModes) && tenantRow!.deliveryModes.includes('DELIVERY');
+    const delCfg = (tenantRow?.deliveryConfig as { deliveryEnabled?: boolean } | null) ?? null;
+    const deliveryEnabled =
+      typeof delCfg?.deliveryEnabled === 'boolean'
+        ? delCfg.deliveryEnabled
+        : (Array.isArray(tenantRow?.deliveryModes) && tenantRow!.deliveryModes.includes('DELIVERY'));
     const resolvedOrderType: 'DELIVERY' | 'TAKEAWAY' =
       parsed.orderType === 'TAKEAWAY'
         ? 'TAKEAWAY'

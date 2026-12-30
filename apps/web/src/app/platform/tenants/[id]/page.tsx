@@ -60,6 +60,7 @@ interface TenantDetail {
   email: string;
   phone: string | null;
   address: string | null;
+  businessProfile?: 'RETAIL' | 'GASTRONOMY' | 'SERVICES' | 'HYBRID' | string | null;
   isActive: boolean;
   planId: string | null;
   plan: { id: string; name: string; monthlyPrice: number } | null;
@@ -186,6 +187,7 @@ export default function TenantDetailPage() {
   // Subscription state
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [planEnum, setPlanEnum] = useState('FREE');
+  const [businessProfile, setBusinessProfile] = useState<'RETAIL' | 'GASTRONOMY'>('RETAIL');
   const [price, setPrice] = useState('');
   const [paymentStatus, setPaymentStatus] = useState('pending');
   const [paymentDueDate, setPaymentDueDate] = useState('');
@@ -232,6 +234,7 @@ export default function TenantDetailPage() {
       setEmail(t.email);
       setPhone(t.phone ?? '');
       setAddress(t.address ?? '');
+      setBusinessProfile(t.businessProfile === 'GASTRONOMY' ? 'GASTRONOMY' : 'RETAIL');
       syncSubToForm(t.subscription, t.planId);
       setError('');
     } catch (err: any) {
@@ -341,6 +344,7 @@ export default function TenantDetailPage() {
       const body: Record<string, any> = {
         plan: planEnum,
         planId: selectedPlanId || null,
+        businessProfile,
         isActive: subActive,
         price: parsedPrice,
         paymentStatus,
@@ -350,9 +354,9 @@ export default function TenantDetailPage() {
       };
 
       const res = await platformApi.put(`/platform/tenants/${tenant.id}/subscription`, body);
-      setTenant((prev) => (prev ? { ...prev, subscription: res.data } : prev));
+      setTenant((prev) => (prev ? { ...prev, businessProfile, subscription: res.data } : prev));
       syncSubToForm(res.data, selectedPlanId || null);
-      toast.success('Suscripción y módulos guardados correctamente');
+      toast.success('Suscripción, rubro y módulos guardados correctamente');
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'Error al actualizar suscripción');
     } finally {
@@ -429,7 +433,7 @@ export default function TenantDetailPage() {
             <p className="text-xs text-ivory/45 mt-0.5 truncate">
               Slug: <span className="font-mono text-ivory/70">{tenant.slug}</span> · {tenant.email} · Plan:{' '}
               <span className="text-gold font-semibold">
-                Plan {getPlanTierMeta(tenant.subscription?.plan ?? tenant.plan?.name).name}
+                Plan {(() => { const m = getPlanTierMeta(tenant.subscription?.plan ?? tenant.plan?.name); return m.shortName || m.name; })()}
               </span>
             </p>
           </div>
@@ -633,7 +637,15 @@ export default function TenantDetailPage() {
                     setPlanEnum(nextTier);
                     setSelectedPlanId('');
                     if (nextTier !== 'CUSTOM') {
-                      setModules(computeDefaultModulesForTier(nextTier));
+                      const dynMods = livePricing.planModules?.[nextTier as 'MENU_ONLY' | 'BASIC' | 'PLUS' | 'PRO'];
+                      if (Array.isArray(dynMods) && dynMods.length > 0) {
+                        const modSet = new Set(dynMods);
+                        const nextMap: Record<string, boolean> = {};
+                        for (const m of ALL_MODULES) nextMap[m.key] = modSet.has(m.key);
+                        setModules(nextMap);
+                      } else {
+                        setModules(computeDefaultModulesForTier(nextTier));
+                      }
                     }
                     const tierMeta = buildPlanTiers(livePricing).find((t) => t.key === nextTier);
                     if (tierMeta) {
@@ -643,10 +655,36 @@ export default function TenantDetailPage() {
                   }}
                   options={buildPlanTiers(livePricing).map((t) => ({
                     value: t.key,
-                    label: `Plan ${t.name} (${formatCurrency(t.monthlyPrice)}/mes)`,
+                    label: t.key === 'CUSTOM'
+                      ? `Plan Pers. — Personalizado (módulos a medida, desde ${formatCurrency(t.monthlyPrice)}/mes)`
+                      : `Plan ${t.name} (${formatCurrency(t.monthlyPrice)}/mes)`,
                   }))}
                   buttonClassName="!py-2 !bg-navy !border-gold/15"
                 />
+                {planEnum === 'CUSTOM' ? (
+                  <p className="mt-1.5 text-[11px] text-amber-300/90 leading-snug">
+                    <strong>Plan Pers. (Personalizado):</strong> el cliente verá la insignia <strong>PLAN PERS.</strong> (no Básico, Plus ni Pro). Activá abajo solo los módulos acordados y definí el precio mensual.
+                  </p>
+                ) : (
+                  <p className="mt-1.5 text-[11px] text-ivory/45 leading-snug">
+                    Si armás una combinación a medida de módulos, elegí <strong>Plan Pers. (Personalizado)</strong>.
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className="block text-xs text-ivory/50 mb-1">Rubro / Perfil Operativo</label>
+                <CustomSelect
+                  value={businessProfile}
+                  onChange={(val) => setBusinessProfile(val === 'GASTRONOMY' ? 'GASTRONOMY' : 'RETAIL')}
+                  options={[
+                    { value: 'RETAIL', label: 'Comercio / Servicios (Tienda, Inventario, Rutas, Turnos)' },
+                    { value: 'GASTRONOMY', label: 'Gastronómico (Carta QR, Mesas, Comandas KDS)' },
+                  ]}
+                  buttonClassName="!py-2 !bg-navy !border-gold/15"
+                />
+                <p className="mt-1 text-[10.5px] text-ivory/45 leading-snug">
+                  Define el perfil del negocio (también en Plan Pers.) sin borrar datos existentes.
+                </p>
               </div>
               <div>
                 <label className="block text-xs text-ivory/50 mb-1">Suscripción</label>
@@ -714,7 +752,7 @@ export default function TenantDetailPage() {
                   Módulos habilitados ({activeModulesCount} de {ALL_MODULES.length})
                 </h2>
                 <p className="text-xs text-ivory/45 mt-0.5">
-                  Activá o desactivá módulos individuales para este cliente
+                  Activá o desactivá módulos individuales para este cliente. Bloquear un módulo solo oculta el acceso y <strong>jamás borra datos</strong>.
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">

@@ -12,6 +12,7 @@ export interface PlatformPricingData {
   };
   modules: Record<string, number>;
   moduleCatalog?: CustomModuleOption[];
+  planModules?: Partial<Record<'MENU_ONLY' | 'BASIC' | 'PLUS' | 'PRO', string[]>>;
 }
 
 export interface CustomModuleOption {
@@ -168,6 +169,7 @@ export function computeCustomMonthlyPrice(selected: string[], pricing: PlatformP
 export interface PlanTierUI {
   key: PlanTierKey;
   name: string;
+  shortName?: string;
   tagline: string;
   description: string;
   monthlyPrice: number;
@@ -254,6 +256,7 @@ export function buildPlanTiers(
       {
         key: 'CUSTOM',
         name: 'Personalizado',
+        shortName: 'Pers.',
         tagline: 'Elegí módulo por módulo',
         description: 'Armá tu plan a medida sumando solo los módulos que tu comercio o servicio usa, con dependencias automáticas.',
         monthlyPrice: p.CUSTOM_BASE,
@@ -343,6 +346,7 @@ export function buildPlanTiers(
     {
       key: 'CUSTOM',
       name: 'Personalizado',
+      shortName: 'Pers.',
       tagline: 'Elegí módulo por módulo',
       description: 'Armá tu plan a medida sumando solo los módulos que tu negocio usa, con dependencias automáticas.',
       monthlyPrice: p.CUSTOM_BASE,
@@ -372,7 +376,7 @@ export const PLAN_TIER_RANK: Record<PlanTierKey, number> = {
 export function normalizePlanKey(plan?: string | null): PlanTierKey {
   const norm = (plan ?? '').toUpperCase().trim();
   if (norm === 'MENU_ONLY' || norm === 'MENÚ QR' || norm === 'MENU QR') return 'MENU_ONLY';
-  if (norm === 'CUSTOM' || norm === 'PERSONALIZADO') return 'CUSTOM';
+  if (norm === 'CUSTOM' || norm === 'PERSONALIZADO' || norm === 'PERS.' || norm === 'PERS') return 'CUSTOM';
   if (norm === 'PRO' || norm === 'PREMIUM' || norm === 'ENTERPRISE') return 'PRO';
   if (norm === 'PLUS' || norm === 'PROFESIONAL') return 'PLUS';
   return 'BASIC';

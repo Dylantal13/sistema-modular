@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { compressImageFile } from '@/lib/image-compress';
 import { useUiMode, type UiMode } from '@/context/UiModeContext';
 import { ORDER_MONITOR_ICONS, BUSINESS_PRESET_LIST, type OrderMonitorIconKey } from '@/lib/business-profiles';
 import { getOrderMonitorIcon } from '@/components/ui/OrderMonitorIcon';
@@ -53,6 +54,7 @@ const PLAN_COLORS: Record<string, string> = {
   BASIC:      'bg-sky-500/15 text-sky-300 border-sky-500/30',
   PLUS:       'bg-gold/15 text-gold border-gold/35',
   PRO:        'bg-purple-500/15 text-purple-300 border-purple-500/30',
+  CUSTOM:     'bg-amber-500/15 text-amber-300 border-amber-500/35',
   ENTERPRISE: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
 };
 
@@ -115,6 +117,38 @@ export default function SettingsPage() {
 
   // ── Store info editing (item 07) ─────────────────────────────────────────
   const [editingStore, setEditingStore] = useState(false);
+  const [savingLogo, setSavingLogo] = useState(false);
+  const storeLogoInputRef = useRef<HTMLInputElement>(null);
+
+  const handleUploadStoreLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setSavingLogo(true);
+    try {
+      const dataUrl = await compressImageFile(file, { maxWidth: 400, maxHeight: 400, quality: 0.88 });
+      await api.patch('/auth/tenant', { logoUrl: dataUrl });
+      await refreshSession();
+      toast.success('Logo del comercio actualizado');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err?.message || 'No se pudo cargar el logo');
+    } finally {
+      setSavingLogo(false);
+    }
+  };
+
+  const handleRemoveStoreLogo = async () => {
+    setSavingLogo(true);
+    try {
+      await api.patch('/auth/tenant', { logoUrl: null });
+      await refreshSession();
+      toast.success('Logo eliminado');
+    } catch {
+      toast.error('No se pudo eliminar el logo');
+    } finally {
+      setSavingLogo(false);
+    }
+  };
   const [storeSaving,  setStoreSaving]  = useState(false);
   const [storeForm,    setStoreForm]    = useState({
     name: tenant?.name ?? '',
@@ -740,7 +774,7 @@ export default function SettingsPage() {
 
   const currentTier = getPlanTierMeta(subscription?.planName || subscription?.plan);
   const currentTierRank = PLAN_TIER_RANK[currentTier.key];
-  const planLabel = currentTier.name;
+  const planLabel = currentTier.shortName || currentTier.name;
 
   const [savingPaymentMethods, setSavingPaymentMethods] = useState(false);
   const [newStorageLoc, setNewStorageLoc] = useState('');
@@ -1241,6 +1275,55 @@ export default function SettingsPage() {
 
         {accountTab === 'store' ? (
           <div className="px-5 py-4 space-y-3">
+          {/* Logo del comercio (centralizado: Tienda Online, Carta QR, Reservas y Portal de Proveedores) */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-navy/50 border border-ivory/15">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-14 h-14 rounded-xl bg-navy border border-ivory/15 flex items-center justify-center overflow-hidden shrink-0">
+                {tenant?.logoUrl ? (
+                  <img src={tenant.logoUrl} alt={tenant.name || 'Logo'} className="w-full h-full object-contain p-1.5" />
+                ) : (
+                  <Store className="w-6 h-6 text-gold/60" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-ivory">Logo del comercio</p>
+                <p className="text-[11px] text-ivory/50 leading-snug">
+                  Se muestra automáticamente en tu Tienda Online, Carta Digital QR, Reservas y Portal de Proveedores.
+                </p>
+              </div>
+            </div>
+            {user?.role === 'ADMIN' && (
+              <div className="flex items-center gap-2 shrink-0">
+                <input
+                  ref={storeLogoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleUploadStoreLogo}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={savingLogo}
+                  onClick={() => storeLogoInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-bold transition-colors disabled:opacity-50"
+                >
+                  {savingLogo ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                  {tenant?.logoUrl ? 'Cambiar logo' : 'Subir logo'}
+                </button>
+                {tenant?.logoUrl && (
+                  <button
+                    type="button"
+                    disabled={savingLogo}
+                    onClick={handleRemoveStoreLogo}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/15 border border-red-500/25 text-red-400 text-xs font-semibold transition-colors disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Quitar
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
           {editingStore ? (
             <div className="space-y-3">
               <div>

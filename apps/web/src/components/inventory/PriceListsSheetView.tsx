@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Layers, Plus, Search, Printer, MessageCircle, FileDown, Trash2,
-  Loader2, Check, X, Globe, Upload, ChevronDown, Pencil,
+  Loader2, Check, X, Globe, Upload, ChevronDown, Pencil, SlidersHorizontal,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -88,7 +88,9 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const [manageListsOpen, setManageListsOpen] = useState(false);
 
   // Crear nueva lista (columna)
   const [creating, setCreating] = useState(false);
@@ -654,10 +656,12 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
     );
   }
 
+  const activeFiltersCount = (catFilter ? 1 : 0) + (supplierFilter ? 1 : 0) + (hideSupplier ? 1 : 0);
+
   return (
-    <div className="space-y-3.5">
-      {/* Barra compacta: solo Buscador + desplegable Acciones ▾ (súper limpio en mobile) */}
-      <div className="space-y-2.5">
+    <div className="space-y-3">
+      {/* Barra única compacta: Buscador + Filtros (colapsable) + Acciones ▾ */}
+      <div className="space-y-2">
         <div className="flex items-center gap-2">
           <MarqueeInput
             wrapperClassName="flex-1 min-w-0"
@@ -667,89 +671,138 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
             placeholder="Buscar producto, marca o proveedor en la planilla..."
             className="py-2 bg-navy-light border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
           />
+          <button
+            type="button"
+            onClick={() => { setShowFilters((v) => !v); setActionsMenuOpen(false); }}
+            aria-label="Filtros"
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-bold transition-colors shrink-0 ${
+              showFilters || activeFiltersCount > 0
+                ? 'bg-gold/15 border-gold/35 text-gold'
+                : 'bg-navy-light border-ivory/15 text-ivory/80 hover:border-gold/40 hover:text-ivory'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">Filtros</span>
+            {activeFiltersCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-md bg-gold text-navy text-[10px] font-extrabold leading-none">
+                {activeFiltersCount}
+              </span>
+            )}
+          </button>
           <div className="relative shrink-0">
             <button
               type="button"
-              onClick={() => setActionsMenuOpen((v) => !v)}
+              onClick={() => { setActionsMenuOpen((v) => !v); setShowFilters(false); }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
             >
               <span>Acciones</span>
               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${actionsMenuOpen ? 'rotate-180' : ''}`} />
             </button>
             {actionsMenuOpen && (
-              <div className="absolute right-0 mt-1.5 w-56 rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
-                <button
-                  type="button"
-                  onClick={() => { setActionsMenuOpen(false); setCreating(true); }}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
-                >
-                  <Plus className="w-3.5 h-3.5 text-gold shrink-0" /> Agregar columna de margen
-                </button>
-                {lists.length > 0 && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setActionsMenuOpen(false)} />
+                <div className="absolute right-0 mt-1.5 w-56 rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
                   <button
                     type="button"
-                    onClick={() => { setActionsMenuOpen(false); setImportRows([]); setImportOpen(true); }}
+                    onClick={() => { setActionsMenuOpen(false); setManageListsOpen(true); }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <Layers className="w-3.5 h-3.5 text-gold shrink-0" />
+                      <span className="truncate">Gestionar listas</span>
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-gold/15 text-gold text-[10px] font-extrabold shrink-0">
+                      {lists.length}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActionsMenuOpen(false); setCreating(true); }}
                     className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
                   >
-                    <Upload className="w-3.5 h-3.5 text-gold shrink-0" /> Importar Excel
+                    <Plus className="w-3.5 h-3.5 text-gold shrink-0" /> Nueva lista de margen
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => { setActionsMenuOpen(false); openPrintModal(); }}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
-                >
-                  <Printer className="w-3.5 h-3.5 text-gold shrink-0" /> Imprimir / PDF
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setActionsMenuOpen(false); handleExportExcel(); }}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
-                >
-                  <FileDown className="w-3.5 h-3.5 text-sky-400 shrink-0" /> Exportar Excel (.xlsx)
-                </button>
-              </div>
+                  <div className="my-1 border-t border-ivory/10" />
+                  {lists.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => { setActionsMenuOpen(false); setImportRows([]); setImportOpen(true); }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-gold shrink-0" /> Importar Excel
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => { setActionsMenuOpen(false); openPrintModal(); }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-gold shrink-0" /> Imprimir / PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActionsMenuOpen(false); handleExportExcel(); }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-ivory hover:bg-white/10"
+                  >
+                    <FileDown className="w-3.5 h-3.5 text-sky-400 shrink-0" /> Exportar Excel (.xlsx)
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {(categories.length > 0 || suppliers.length > 0) && (
-            <div className="flex-1 min-w-[240px] grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {categories.length > 0 && (
-                <CustomSelect
-                  value={catFilter}
-                  onChange={setCatFilter}
-                  options={[
-                    { value: '', label: 'Todas las marcas / categorías' },
-                    ...categories.map(([id, name]) => ({ value: id, label: name })),
-                  ]}
-                  buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
+        {/* Panel desplegable de filtros (oculto por defecto para no tapar los productos en mobile) */}
+        {showFilters && (
+          <div className="p-3 rounded-2xl bg-navy-light border border-ivory/15 space-y-2.5">
+            {(categories.length > 0 || suppliers.length > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {categories.length > 0 && (
+                  <CustomSelect
+                    value={catFilter}
+                    onChange={setCatFilter}
+                    options={[
+                      { value: '', label: 'Todas las marcas / categorías' },
+                      ...categories.map(([id, name]) => ({ value: id, label: name })),
+                    ]}
+                    buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                  />
+                )}
+                {suppliers.length > 0 && (
+                  <CustomSelect
+                    value={supplierFilter}
+                    onChange={setSupplierFilter}
+                    options={[
+                      { value: '', label: 'Todos los proveedores' },
+                      ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+                    ]}
+                    buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                  />
+                )}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-navy/50 border border-ivory/15 text-xs font-medium text-ivory/80 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={hideSupplier}
+                  onChange={(e) => toggleHideSupplier(e.target.checked)}
+                  className="accent-gold rounded"
                 />
-              )}
-              {suppliers.length > 0 && (
-                <CustomSelect
-                  value={supplierFilter}
-                  onChange={setSupplierFilter}
-                  options={[
-                    { value: '', label: 'Todos los proveedores' },
-                    ...suppliers.map((s) => ({ value: s.id, label: s.name })),
-                  ]}
-                  buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
-                />
+                Ocultar proveedor
+              </label>
+              {(catFilter || supplierFilter) && (
+                <button
+                  type="button"
+                  onClick={() => { setCatFilter(''); setSupplierFilter(''); }}
+                  className="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75"
+                >
+                  Limpiar filtros
+                </button>
               )}
             </div>
-          )}
-          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-navy-light border border-ivory/15 text-xs font-medium text-ivory/75 cursor-pointer select-none shrink-0">
-            <input
-              type="checkbox"
-              checked={hideSupplier}
-              onChange={(e) => toggleHideSupplier(e.target.checked)}
-              className="accent-gold rounded"
-            />
-            Ocultar proveedor
-          </label>
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Planilla estilo Excel: adaptada al contenido y siempre centrada */}
@@ -764,54 +817,20 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
           </div>
         ) : (
           <>
-          {/* Vista Mobile (< md): tarjetas por producto sin scroll horizontal */}
+          {/* Vista Mobile (< md): tarjetas directas por producto sin bloque gigante de listas encima */}
           <div className="md:hidden divide-y divide-ivory/10">
-            {/* Cabecera compacta de listas en mobile */}
-            <div className="p-3 bg-navy/40 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-ivory/60">
-                  Listas ({lists.length})
-                </p>
+            {lists.length === 0 && (
+              <div className="p-3 bg-navy/40 flex items-center justify-between gap-2">
+                <p className="text-xs text-ivory/65">Todavía no creaste listas de margen.</p>
                 <button
                   type="button"
                   onClick={() => setCreating(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-[11px] font-bold text-gold"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-[11px] font-bold text-gold shrink-0"
                 >
                   <Plus className="w-3 h-3" /> Nueva lista
                 </button>
               </div>
-              {lists.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {lists.map((l) => {
-                    const pct = Number(l.adjustmentPct || 0);
-                    const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
-                    const isWeb = l.publicVisibility === 'PRIMARY';
-                    return (
-                      <div
-                        key={l.id}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-navy-light border border-ivory/15 text-xs"
-                      >
-                        <span className="font-bold text-ivory truncate max-w-[120px]" title={l.name}>{l.name}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-gold/15 text-gold text-[10px] font-extrabold">{pctTxt}</span>
-                        {isWeb && (
-                          <span title="Activa en Tienda Online" className="text-emerald-400">
-                            <Globe className="w-3.5 h-3.5" />
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => openListMenu(l, e)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-ivory/15 text-[11px] font-semibold text-ivory/80 hover:text-gold transition-colors"
-                        >
-                          <span>Acciones</span>
-                          <ChevronDown className="w-3 h-3" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            )}
 
             {/* Tarjetas por producto en mobile */}
             {filteredProducts.map((p) => {
@@ -1227,6 +1246,120 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
           </div>
         </>,
         document.getElementById('tenant-dashboard-root') ?? document.body,
+      )}
+
+      {/* Modal de gestión de listas de precios (Opción A: mantiene la vista limpia sin saturar mobile) */}
+      {manageListsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={() => setManageListsOpen(false)} />
+          <div className="relative w-full max-w-md max-h-[85dvh] flex flex-col bg-navy border border-ivory/15 rounded-2xl shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-ivory/10 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-ivory">Listas de precios ({lists.length})</h3>
+                <p className="text-[11px] text-ivory/55">Editá márgenes, elegí cuál publicar en la tienda o compartí por WhatsApp.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManageListsOpen(false)}
+                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/5 transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              {lists.length === 0 ? (
+                <div className="py-8 text-center space-y-2">
+                  <Layers className="w-7 h-7 text-gold/40 mx-auto" />
+                  <p className="text-xs text-ivory/60">Todavía no tenés listas de precios creadas.</p>
+                </div>
+              ) : (
+                lists.map((l) => {
+                  const pct = Number(l.adjustmentPct || 0);
+                  const pctTxt = pct >= 0 ? `+${pct}%` : `${pct}%`;
+                  const isWeb = l.publicVisibility === 'PRIMARY';
+                  return (
+                    <div
+                      key={l.id}
+                      className="rounded-xl bg-navy-light border border-ivory/15 p-3 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-sm font-bold text-ivory truncate">{l.name}</span>
+                          <span className="px-1.5 py-0.5 rounded-md bg-gold/15 text-gold text-[11px] font-extrabold shrink-0">
+                            {pctTxt}
+                          </span>
+                        </div>
+                        {isWeb && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold shrink-0">
+                            <Globe className="w-3 h-3" /> Tienda
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-ivory/50">
+                        Base de cálculo: <strong className="text-ivory/75">{l.baseSource === 'PRICE' ? 'Precio base' : 'Costo'}</strong>
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setManageListsOpen(false);
+                            openEditList(l);
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/85 transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5 text-gold shrink-0" /> Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSetWebDefault(l)}
+                          className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                            isWeb
+                              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                              : 'bg-white/5 hover:bg-white/10 border-ivory/15 text-ivory/85'
+                          }`}
+                        >
+                          <Globe className="w-3.5 h-3.5 shrink-0" /> {isWeb ? 'En tienda ✓' : 'Usar en tienda'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleShareWhatsapp(l)}
+                          className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-emerald-400 transition-colors"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 shrink-0" /> WhatsApp
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteList(l)}
+                          className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/15 border border-red-500/25 text-xs font-semibold text-red-400 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" /> Eliminar
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="px-4 py-3 border-t border-ivory/10 flex items-center justify-between gap-2 shrink-0 bg-navy-light/50">
+              <button
+                type="button"
+                onClick={() => setManageListsOpen(false)}
+                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75 transition-colors"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => { setManageListsOpen(false); setCreating(true); }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" /> Nueva lista
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Modal de creación de nueva lista de precios */}

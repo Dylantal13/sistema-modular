@@ -213,20 +213,20 @@ export default function ProveedoresPage() {
 
       {/* ── Year summary cards ── */}
       {suppliers.length > 0 && (
-        <div className="grid grid-cols-3 gap-3">
-          <div className="bg-navy-light border border-gold/10 rounded-2xl p-4">
-            <p className="text-xs text-ivory/40 mb-1">Proveedores activos</p>
-            <p className="text-2xl font-bold text-ivory">{suppliers.filter((s) => s.isActive).length}</p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+          <div className="bg-navy-light border border-ivory/15 rounded-2xl p-3.5 sm:p-4">
+            <p className="text-xs text-ivory/45 mb-1">Proveedores activos</p>
+            <p className="text-xl sm:text-2xl font-bold text-ivory">{suppliers.filter((s) => s.isActive).length}</p>
           </div>
-          <div className="bg-navy-light border border-gold/10 rounded-2xl p-4">
-            <p className="text-xs text-ivory/40 mb-1">Compras este año</p>
-            <p className="text-2xl font-bold text-gold tabular-nums">
+          <div className="bg-navy-light border border-ivory/15 rounded-2xl p-3.5 sm:p-4">
+            <p className="text-xs text-ivory/45 mb-1">Compras este año</p>
+            <p className="text-xl sm:text-2xl font-bold text-gold tabular-nums truncate">
               ${suppliers.reduce((s, sup) => s + sup.yearPurchases.total, 0).toLocaleString('es-AR', { minimumFractionDigits: 0 })}
             </p>
           </div>
-          <div className="bg-navy-light border border-gold/10 rounded-2xl p-4">
-            <p className="text-xs text-ivory/40 mb-1">Órdenes este año</p>
-            <p className="text-2xl font-bold text-ivory">{suppliers.reduce((s, sup) => s + sup.yearPurchases.count, 0)}</p>
+          <div className="bg-navy-light border border-ivory/15 rounded-2xl p-3.5 sm:p-4">
+            <p className="text-xs text-ivory/45 mb-1">Órdenes este año</p>
+            <p className="text-xl sm:text-2xl font-bold text-ivory">{suppliers.reduce((s, sup) => s + sup.yearPurchases.count, 0)}</p>
           </div>
         </div>
       )}
@@ -236,7 +236,7 @@ export default function ProveedoresPage() {
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Buscar por nombre, email o teléfono..."
-        className="w-full max-w-sm bg-navy-light border border-gold/10 focus:border-gold/30 text-ivory placeholder-ivory/30 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors"
+        className="w-full sm:max-w-sm bg-navy-light border border-ivory/15 focus:border-gold text-ivory placeholder-ivory/35 text-sm rounded-xl px-4 py-2.5 outline-none transition-colors"
       />
 
       {/* ── List ── */}
@@ -253,9 +253,9 @@ export default function ProveedoresPage() {
             <p className="text-sm">{search ? 'Sin resultados' : 'No hay proveedores registrados'}</p>
           </div>
         ) : (
-          <div className="divide-y divide-gold/5">
+          <div className="divide-y divide-ivory/10">
             {filtered.map((s) => (
-              <div key={s.id} className="flex items-start justify-between gap-3 px-5 py-4 hover:bg-white/3 transition-colors group">
+              <div key={s.id} className="flex flex-col md:flex-row md:items-start md:justify-between gap-3 px-4 sm:px-5 py-4 hover:bg-white/5 transition-colors group">
                 <div
                   role="button"
                   tabIndex={0}
@@ -267,51 +267,51 @@ export default function ProveedoresPage() {
                     }
                   }}
                   title={`Ver órdenes de compra de ${s.name}`}
-                  className="flex items-start gap-4 min-w-0 flex-1 cursor-pointer text-left"
+                  className="flex items-start gap-3 sm:gap-4 min-w-0 flex-1 cursor-pointer text-left"
                 >
                   <div className="w-9 h-9 bg-gold/10 border border-gold/15 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5">
                     <Truck className="w-4 h-4 text-gold/70" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-semibold text-ivory group-hover:text-gold transition-colors">{s.name}</p>
-                      {s.cuit && <span className="text-[11px] font-mono text-ivory/40">CUIT {s.cuit}</span>}
+                      <p className="font-semibold text-ivory group-hover:text-gold transition-colors break-words">{s.name}</p>
+                      {s.cuit && <span className="text-[11px] font-mono text-ivory/45">CUIT {s.cuit}</span>}
                       {(s.balanceOwed ?? 0) > 0 && (
                         <span className="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300">
                           Saldo: ${Number(s.balanceOwed).toLocaleString('es-AR', { maximumFractionDigits: 0 })}
                         </span>
                       )}
-                      {!s.isActive && <span className="text-xs text-ivory/30 bg-white/5 px-1.5 py-0.5 rounded">Inactivo</span>}
+                      {!s.isActive && <span className="text-xs text-ivory/40 bg-white/5 border border-ivory/15 px-1.5 py-0.5 rounded">Inactivo</span>}
                     </div>
                     {s.contact && <p className="text-xs text-ivory/50 mt-0.5">{s.contact}</p>}
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5">
-                      {s.phone && <span className="flex items-center gap-1 text-xs text-ivory/40"><Phone className="w-3 h-3" /> {s.phone}</span>}
-                      {s.email && <span className="flex items-center gap-1 text-xs text-ivory/40"><Mail className="w-3 h-3" /> {s.email}</span>}
-                      {s.address && <span className="flex items-center gap-1 text-xs text-ivory/40"><MapPin className="w-3 h-3" /> {s.address}</span>}
+                      {s.phone && <span className="flex items-center gap-1 text-xs text-ivory/45"><Phone className="w-3 h-3 shrink-0" /> {s.phone}</span>}
+                      {s.email && <span className="flex items-center gap-1 text-xs text-ivory/45 break-all"><Mail className="w-3 h-3 shrink-0" /> {s.email}</span>}
+                      {s.address && <span className="flex items-center gap-1 text-xs text-ivory/45"><MapPin className="w-3 h-3 shrink-0" /> {s.address}</span>}
                     </div>
                     {/* Purchase stats */}
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
                       {s.lastPurchase ? (
-                        <span className="flex items-center gap-1 text-xs text-ivory/50">
-                          <ShoppingBag className="w-3 h-3 text-gold/50" />
+                        <span className="flex items-center gap-1 text-xs text-ivory/55">
+                          <ShoppingBag className="w-3 h-3 text-gold/60 shrink-0" />
                           Última compra: <span className="text-gold font-medium">${s.lastPurchase.total.toLocaleString('es-AR', { minimumFractionDigits: 0 })}</span>
                           &nbsp;·&nbsp;
                           {new Date(s.lastPurchase.createdAt).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' })}
                         </span>
                       ) : (
-                        <span className="text-xs text-ivory/25 italic">Sin compras registradas</span>
+                        <span className="text-xs text-ivory/35 italic">Sin compras registradas</span>
                       )}
                       {s.yearPurchases.count > 0 && (
-                        <span className="flex items-center gap-1 text-xs text-ivory/40">
-                          <CalendarDays className="w-3 h-3" />
-                          Este año: <span className="text-ivory/70 font-medium">${s.yearPurchases.total.toLocaleString('es-AR', { minimumFractionDigits: 0 })}</span> ({s.yearPurchases.count} órdenes)
+                        <span className="flex items-center gap-1 text-xs text-ivory/45">
+                          <CalendarDays className="w-3 h-3 shrink-0" />
+                          Este año: <span className="text-ivory/75 font-medium">${s.yearPurchases.total.toLocaleString('es-AR', { minimumFractionDigits: 0 })}</span> ({s.yearPurchases.count} órdenes)
                         </span>
                       )}
                     </div>
-                    {s.notes && <p className="text-xs text-ivory/30 mt-1.5 italic">{s.notes}</p>}
+                    {s.notes && <p className="text-xs text-ivory/35 mt-1.5 italic">{s.notes}</p>}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 flex-shrink-0 flex-wrap justify-end">
+                <div className="flex items-center gap-1.5 flex-wrap pt-2.5 border-t border-ivory/10 md:pt-0 md:border-t-0 md:flex-shrink-0 md:justify-end">
                   {s.phone && (() => {
                     const digits = s.phone.replace(/\D/g, '');
                     if (digits.length < 6) return null;
@@ -324,7 +324,7 @@ export default function ProveedoresPage() {
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 hover:text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 rounded-lg transition-colors"
                         title={`Escribir por WhatsApp a ${s.name} (${s.phone})`}
                       >
-                        <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                        <MessageCircle className="w-3.5 h-3.5 shrink-0" /> WhatsApp
                       </a>
                     );
                   })()}
@@ -336,7 +336,7 @@ export default function ProveedoresPage() {
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
                         s.portalEnabled
                           ? 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/35 text-sky-300'
-                          : 'bg-white/5 hover:bg-sky-500/15 border-ivory/10 text-ivory/70 hover:text-sky-300'
+                          : 'bg-white/5 hover:bg-sky-500/15 border-ivory/15 text-ivory/75 hover:text-sky-300'
                       }`}
                       title={
                         s.portalEnabled
@@ -344,30 +344,32 @@ export default function ProveedoresPage() {
                           : 'Activar y copiar link del portal en vivo para este proveedor'
                       }
                     >
-                      {portalBusyId === s.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : s.portalEnabled ? <Copy className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                      {portalBusyId === s.id ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : s.portalEnabled ? <Copy className="w-3.5 h-3.5 shrink-0" /> : <Link2 className="w-3.5 h-3.5 shrink-0" />}
                       {s.portalEnabled ? 'Copiar Portal' : 'Portal Link'}
                     </button>
                   )}
                   <button onClick={() => setAccountModalId(s.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 rounded-lg transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/15 rounded-lg transition-colors"
                     title="Cuenta corriente y pagos">
-                    <Wallet className="w-3.5 h-3.5" /> Cta. Cte.
+                    <Wallet className="w-3.5 h-3.5 shrink-0" /> Cta. Cte.
                   </button>
                   <button onClick={() => openHistory(s.id)}
-                    className="p-2 text-ivory/50 hover:text-gold bg-white/5 hover:bg-gold/10 rounded-lg transition-colors" title="Historial de compras">
-                    <History className="w-3.5 h-3.5" />
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/15 rounded-lg transition-colors"
+                    title="Historial de compras">
+                    <History className="w-3.5 h-3.5 shrink-0" />
+                    <span className="md:hidden">Historial</span>
                   </button>
                   {isAdmin && (
                     <>
                       <button onClick={() => openEdit(s)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-ivory/70 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/10 rounded-lg transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-ivory/75 hover:text-gold bg-white/5 hover:bg-gold/10 border border-ivory/15 rounded-lg transition-colors"
                         title="Editar proveedor">
-                        <Pencil className="w-3.5 h-3.5" /> Editar
+                        <Pencil className="w-3.5 h-3.5 shrink-0" /> Editar
                       </button>
                       <button onClick={() => setDeleteTarget(s)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-400/85 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-lg transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/15 border border-red-500/25 rounded-lg transition-colors"
                         title="Eliminar proveedor">
-                        <Trash2 className="w-3.5 h-3.5" /> Eliminar
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" /> Eliminar
                       </button>
                     </>
                   )}

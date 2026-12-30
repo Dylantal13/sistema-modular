@@ -260,10 +260,6 @@ export default function EcommercePage() {
   };
 
   const handleSaveDelivery = async () => {
-    if (!pickupEnabled && !deliveryEnabled) {
-      toast.error('Activá al menos Retiro en local o Envío a domicilio');
-      return;
-    }
     setSavingDelivery(true);
     try {
       const cleanZones = zones
@@ -306,19 +302,6 @@ export default function EcommercePage() {
     }
   };
 
-  const handleUploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const dataUrl = await compressImageFile(file, { maxWidth: 400, maxHeight: 400, quality: 0.88 });
-      setStoreLogoUrl(dataUrl);
-      toast.success('Logo cargado. Guardá el diseño para aplicarlo.');
-    } catch (err: any) {
-      toast.error(err?.message || 'No se pudo cargar el logo');
-    }
-  };
-
   const handleUploadBanner = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -336,7 +319,6 @@ export default function EcommercePage() {
     setSavingBrand(true);
     try {
       await api.patch('/auth/tenant', {
-        logoUrl: storeLogoUrl.trim() || null,
         menuBannerUrl: storeBannerUrl.trim() || null,
         menuSubtitle: storeSubtitle.trim() || null,
         menuPromoTitle: storePromoTitle.trim() || null,
@@ -1029,47 +1011,31 @@ export default function EcommercePage() {
 
           {activeTab === 'design' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* Columna izquierda: Logo, Banner y Textos */}
+              {/* Columna izquierda: Banner y Textos (el logo se gestiona en Configuración → Mi negocio) */}
               <div className="lg:col-span-7 space-y-3.5">
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
-                  {/* Logo */}
-                  <div className="sm:col-span-4 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[11px] font-semibold text-ivory/70">Logo</label>
-                      {storeLogoUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setStoreLogoUrl('')}
-                          className="text-[10px] text-red-400 hover:underline font-semibold"
-                        >
-                          Quitar
-                        </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-navy/50 border border-ivory/15 text-xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-navy border border-ivory/15 flex items-center justify-center overflow-hidden shrink-0">
+                      {tenant?.logoUrl ? (
+                        <img src={tenant.logoUrl} alt="Logo" className="w-full h-full object-contain p-1" />
+                      ) : (
+                        <Store className="w-4 h-4 text-gold/60" />
                       )}
                     </div>
-                    <input ref={logoInputRef} type="file" accept="image/*" onChange={handleUploadLogo} className="hidden" />
-                    <button
-                      type="button"
-                      onClick={() => logoInputRef.current?.click()}
-                      className="w-full h-24 rounded-xl border border-dashed border-ivory/20 hover:border-gold/50 bg-navy/50 flex flex-col items-center justify-center gap-1.5 overflow-hidden group relative transition-colors"
-                    >
-                      {storeLogoUrl ? (
-                        <>
-                          <img src={storeLogoUrl} alt="Logo" className="w-full h-full object-contain p-2" />
-                          <span className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-[11px] font-bold text-white transition-opacity">
-                            <Upload className="w-3.5 h-3.5 mr-1" /> Cambiar
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Upload className="w-4 h-4 text-gold" />
-                          <span className="text-[11px] font-semibold text-ivory/60">Subir logo</span>
-                        </>
-                      )}
-                    </button>
+                    <span className="text-ivory/70">
+                      El logo se configura desde <strong className="text-ivory">Configuración → Mi Negocio</strong>.
+                    </span>
                   </div>
+                  <Link
+                    href="/settings"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/30 text-[11px] font-bold text-gold shrink-0"
+                  >
+                    Cambiar logo <ArrowRight className="w-3 h-3" />
+                  </Link>
+                </div>
 
-                  {/* Banner / Portada */}
-                  <div className="sm:col-span-8 space-y-1.5">
+                {/* Banner / Portada */}
+                <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label className="text-[11px] font-semibold text-ivory/70">Banner / Portada</label>
                       {storeBannerUrl && (
@@ -1102,7 +1068,6 @@ export default function EcommercePage() {
                         </>
                       )}
                     </button>
-                  </div>
                 </div>
 
                 {/* Textos */}

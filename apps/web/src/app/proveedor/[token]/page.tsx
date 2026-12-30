@@ -39,7 +39,7 @@ export default function SupplierPublicPortalPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pinRequired, setPinRequired] = useState(false);
-  const [pinMeta, setPinMeta] = useState<{ supplierName?: string; storeName?: string }>({});
+  const [pinMeta, setPinMeta] = useState<{ supplierName?: string; storeName?: string; storeLogoUrl?: string | null }>({});
   const [pin, setPin] = useState('');
   const [fromDate, setFromDate] = useState(() => {
     const d = new Date();
@@ -63,7 +63,7 @@ export default function SupplierPublicPortalPage() {
       const json = await res.json();
       if (res.status === 401 && json?.pinRequired) {
         setPinRequired(true);
-        setPinMeta({ supplierName: json.supplierName, storeName: json.storeName });
+        setPinMeta({ supplierName: json.supplierName, storeName: json.storeName, storeLogoUrl: json.storeLogoUrl ?? null });
         if (json.error) setError(json.error);
         setData(null);
         return;
@@ -124,13 +124,19 @@ export default function SupplierPublicPortalPage() {
           onSubmit={(e) => { e.preventDefault(); load(pin); }}
           className="w-full max-w-sm bg-navy-light border border-gold/25 rounded-2xl p-6 space-y-4 shadow-2xl"
         >
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center">
-              <Lock className="w-5 h-5 text-gold" />
-            </div>
-            <div>
+          <div className="flex items-center gap-3">
+            {pinMeta.storeLogoUrl ? (
+              <div className="w-11 h-11 rounded-xl bg-navy border border-ivory/15 overflow-hidden flex items-center justify-center shrink-0">
+                <img src={pinMeta.storeLogoUrl} alt={pinMeta.storeName || 'Logo'} className="w-full h-full object-contain p-1" />
+              </div>
+            ) : (
+              <div className="w-10 h-10 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5 text-gold" />
+              </div>
+            )}
+            <div className="min-w-0">
               <h1 className="text-sm font-bold text-ivory">Portal de Proveedor</h1>
-              <p className="text-xs text-ivory/50">{pinMeta.supplierName} · {pinMeta.storeName}</p>
+              <p className="text-xs text-ivory/50 truncate">{pinMeta.supplierName} · {pinMeta.storeName}</p>
             </div>
           </div>
           {error && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/25 rounded-xl px-3 py-2">{error}</p>}
@@ -159,9 +165,15 @@ export default function SupplierPublicPortalPage() {
       <header className="border-b border-ivory/10 bg-navy-light/80 backdrop-blur-md sticky top-0 z-20">
         <div className="max-w-5xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center shrink-0">
-              <Store className="w-5 h-5 text-gold" />
-            </div>
+            {data?.store.logoUrl ? (
+              <div className="w-11 h-11 rounded-xl bg-navy border border-ivory/15 overflow-hidden flex items-center justify-center shrink-0">
+                <img src={data.store.logoUrl} alt={data.store.name || 'Logo'} className="w-full h-full object-contain p-1" />
+              </div>
+            ) : (
+              <div className="w-10 h-10 rounded-xl bg-gold/15 border border-gold/30 flex items-center justify-center shrink-0">
+                <Store className="w-5 h-5 text-gold" />
+              </div>
+            )}
             <div className="min-w-0">
               <p className="text-[11px] uppercase tracking-wider text-gold font-bold">
                 Portal en vivo · Proveedor

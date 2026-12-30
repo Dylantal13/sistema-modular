@@ -23,7 +23,25 @@ export interface PlatformPricingData {
   };
   modules: Record<string, number>;
   moduleCatalog?: ModuleCatalogItem[];
+  planModules?: Record<FixedPlanKey, string[]>;
 }
+
+export const DEFAULT_PLAN_MODULES: Record<FixedPlanKey, string[]> = {
+  MENU_ONLY: ['hasMenu'],
+  BASIC: ['hasMenu', 'hasPOS', 'hasCashRegister', 'hasReturns', 'hasStats', 'hasMobileApp', 'hasOnlineOrders', 'hasCRM'],
+  PLUS: [
+    'hasMenu', 'hasPOS', 'hasCashRegister', 'hasReturns', 'hasStats', 'hasFinancialReports', 'hasMobileApp',
+    'hasOnlineOrders', 'hasTables', 'hasHR', 'hasBilling', 'hasCRM', 'hasAppointments',
+    'hasSuppliers', 'hasExpenses', 'hasQuotes', 'hasCreditAccount', 'hasExpiry',
+  ],
+  PRO: [
+    'hasMenu', 'hasPOS', 'hasCashRegister', 'hasReturns', 'hasStats', 'hasFinancialReports', 'hasMobileApp',
+    'hasOnlineOrders', 'hasTables', 'hasHR', 'hasBilling', 'hasCRM', 'hasAppointments',
+    'hasSuppliers', 'hasExpenses', 'hasQuotes', 'hasCreditAccount', 'hasExpiry',
+    'hasLiveDashboard', 'hasAutoPurchases', 'hasNotifications', 'hasWhatsapp',
+    'hasPaymentGateway', 'hasEcommerce', 'hasRoutes', 'hasFranchise',
+  ],
+};
 
 /**
  * Fuente única de verdad de todos los módulos contratables en Plan Personalizado.
@@ -67,6 +85,7 @@ export const DEFAULT_PRICING: PlatformPricingData = {
   },
   modules: Object.fromEntries(DEFAULT_MODULE_CATALOG.map((m) => [m.key, m.defaultPrice])),
   moduleCatalog: DEFAULT_MODULE_CATALOG,
+  planModules: DEFAULT_PLAN_MODULES,
 };
 
 export const CUSTOM_MODULE_DEPENDENCIES: Record<string, string[]> = Object.fromEntries(
@@ -123,6 +142,17 @@ export function mergePlatformPricing(raw: unknown): PlatformPricingData {
     }
   }
 
+  const rawPlanMods = obj.planModules && typeof obj.planModules === 'object' ? obj.planModules : {};
+  const normalizeModList = (val: unknown, fallback: string[]): string[] =>
+    Array.isArray(val) ? Array.from(new Set(val.filter((x): x is string => typeof x === 'string' && x.startsWith('has')))) : fallback;
+
+  const planModules: Record<FixedPlanKey, string[]> = {
+    MENU_ONLY: normalizeModList(rawPlanMods.MENU_ONLY, DEFAULT_PLAN_MODULES.MENU_ONLY),
+    BASIC: normalizeModList(rawPlanMods.BASIC, DEFAULT_PLAN_MODULES.BASIC),
+    PLUS: normalizeModList(rawPlanMods.PLUS, DEFAULT_PLAN_MODULES.PLUS),
+    PRO: normalizeModList(rawPlanMods.PRO, DEFAULT_PLAN_MODULES.PRO),
+  };
+
   return {
     plans: {
       MENU_ONLY: safeNum(plansObj.MENU_ONLY, DEFAULT_PRICING.plans.MENU_ONLY),
@@ -136,6 +166,7 @@ export function mergePlatformPricing(raw: unknown): PlatformPricingData {
       ...DEFAULT_MODULE_CATALOG.map((m) => ({ ...m, defaultPrice: modules[m.key] ?? m.defaultPrice })),
       ...extraCatalog,
     ],
+    planModules,
   };
 }
 
@@ -178,6 +209,7 @@ export function calculatePlanPrice(
 export function buildSubscriptionFlagsForPlan(
   targetPlan: AnyPlanKey,
   customModules: string[] = [],
+  planModulesOverride?: Partial<Record<FixedPlanKey, string[]>>,
 ) {
   const baseFalse = {
     hasPOS: false,
@@ -210,6 +242,48 @@ export function buildSubscriptionFlagsForPlan(
     customModules: [] as string[],
     maxUsers: 1,
   };
+
+  if (targetPlan !== 'CUSTOM' && planModulesOverride && Array.isArray(planModulesOverride[targetPlan])) {
+    const set = new Set(planModulesOverride[targetPlan]);
+    const maxUsers =
+      targetPlan === 'PRO' || set.has('hasFranchise')
+        ? 999
+        : targetPlan === 'PLUS' || set.has('hasHR')
+          ? 6
+          : 1;
+    return {
+      plan: targetPlan,
+      ...baseFalse,
+      hasMenu: set.has('hasMenu') || targetPlan === 'MENU_ONLY',
+      hasPOS: set.has('hasPOS'),
+      hasCashRegister: set.has('hasCashRegister'),
+      hasReturns: set.has('hasReturns') || set.has('hasPOS'),
+      hasStats: set.has('hasStats') || set.has('hasPOS') || set.has('hasFinancialReports'),
+      hasBarcodeScanner: set.has('hasBarcodeScanner') || set.has('hasPOS'),
+      hasMobileApp: set.has('hasMobileApp') || targetPlan !== 'MENU_ONLY',
+      hasOnlineOrders: set.has('hasOnlineOrders') || set.has('hasEcommerce'),
+      hasTables: set.has('hasTables'),
+      hasHR: set.has('hasHR'),
+      hasBilling: set.has('hasBilling'),
+      hasCRM: set.has('hasCRM'),
+      hasCreditAccount: set.has('hasCreditAccount'),
+      hasAppointments: set.has('hasAppointments'),
+      hasSuppliers: set.has('hasSuppliers'),
+      hasExpenses: set.has('hasExpenses'),
+      hasQuotes: set.has('hasQuotes'),
+      hasExpiry: set.has('hasExpiry'),
+      hasFinancialReports: set.has('hasFinancialReports'),
+      hasLiveDashboard: set.has('hasLiveDashboard'),
+      hasWhatsapp: set.has('hasWhatsapp'),
+      hasAutoPurchases: set.has('hasAutoPurchases'),
+      hasNotifications: set.has('hasNotifications') || set.has('hasPOS'),
+      hasPaymentGateway: set.has('hasPaymentGateway'),
+      hasEcommerce: set.has('hasEcommerce'),
+      hasRoutes: set.has('hasRoutes'),
+      hasFranchise: set.has('hasFranchise'),
+      maxUsers,
+    };
+  }
 
   if (targetPlan === 'MENU_ONLY') {
     return { plan: 'MENU_ONLY' as const, ...baseFalse, hasMenu: true, maxUsers: 1 };

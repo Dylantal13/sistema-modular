@@ -2,21 +2,41 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Package, DollarSign, Users, Check, Loader2, ArrowRight } from 'lucide-react';
+import { Package, DollarSign, Users, Check, Loader2, ArrowRight, SlidersHorizontal, X, Save, ShieldCheck } from 'lucide-react';
+import { toast } from 'sonner';
 import platformApi from '@/lib/platformApi';
 import {
   DEFAULT_PRICING,
   buildPlanTiers,
+  getDynamicCustomModules,
   fmtARS,
   type PlatformPricingData,
 } from '@/lib/plan-catalog';
+
+const BASE_MODULE_EXTRAS = [
+  { key: 'hasMenu', label: 'Carta Digital QR', desc: 'Carta pública con QR y catálogo online base.', group: 'Base de Plataforma', audience: 'GASTRONOMY' as const },
+  { key: 'hasReturns', label: 'Devoluciones y Cambios', desc: 'Gestión de notas de crédito internas y reingreso de stock.', group: 'Operación y Ventas', audience: 'BOTH' as const },
+  { key: 'hasStats', label: 'Estadísticas y Reportes', desc: 'Dashboard de ventas, productos más vendidos y métricas.', group: 'Operación y Ventas', audience: 'BOTH' as const },
+  { key: 'hasBarcodeScanner', label: 'Lector de Códigos de Barras', desc: 'Soporte para escáner USB y generación de etiquetas.', group: 'Operación y Ventas', audience: 'RETAIL' as const },
+  { key: 'hasMobileApp', label: 'App Mobile (PWA)', desc: 'Acceso optimizado desde celular e instalación PWA.', group: 'Base de Plataforma', audience: 'BOTH' as const },
+  { key: 'hasNotifications', label: 'Alertas y Notificaciones', desc: 'Avisos en tiempo real de stock bajo, pedidos y caja.', group: 'Analítica y Expansión', audience: 'BOTH' as const },
+];
+
+type FixedPlanKey = 'MENU_ONLY' | 'BASIC' | 'PLUS' | 'PRO';
 
 export default function PlatformPlansPage() {
   const [pricing, setPricing] = useState<PlatformPricingData>(DEFAULT_PRICING);
   const [countsByPlan, setCountsByPlan] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  // Modal de edición dinámica de módulos por plan
+  const [editingPlan, setEditingPlan] = useState<{ key: FixedPlanKey; name: string } | null>(null);
+  const [selectedMods, setSelectedMods] = useState<string[]>([]);
+  const [syncExisting, setSyncExisting] = useState(false);
+  const [savingMods, setSavingMods] = useState(false);
+
+  const loadData = () => {
+    setLoading(true);
     Promise.all([
       platformApi.get<PlatformPricingData>('/platform/pricing').catch(() => ({ data: DEFAULT_PRICING })),
       platformApi.get<{ tenantCountByPlan?: Array<{ plan: string; count: number }> }>('/platform/stats').catch(() => ({ data: { tenantCountByPlan: [] } })),
@@ -30,7 +50,55 @@ export default function PlatformPlansPage() {
         setCountsByPlan(map);
       })
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadData();
   }, []);
+
+  const allBankModules = (() => {
+    const dynamic = getDynamicCustomModules(pricing);
+    const seen = new Set(dynamic.map((m) => m.key));
+    const extras = BASE_MODULE_EXTRAS.filter((m) => !seen.has(m.key));
+    return [...extras, ...dynamic];
+  })();
+
+  const openEditModules = (key: FixedPlanKey, name: string) => {
+    const current = pricing.planModules?.[key] ?? [];
+    setSelectedMods(current);
+    setSyncExisting(false);
+    setEditingPlan({ key, name });
+  };
+
+  const toggleMod = (modKey: string) => {
+    setSelectedMods((prev) => (prev.includes(modKey) ? prev.filter((k) => k !== modKey) : [...prev, modKey]));
+  };
+
+  const handleSavePlanModules = async () => {
+    if (!editingPlan) return;
+    if (selectedMods.length === 0) {
+      toast.error('Seleccioná al menos un módulo para este plan');
+      return;
+    }
+    setSavingMods(true);
+    try {
+      const { data } = await platformApi.put<{ ok: boolean; pricing: PlatformPricingData; syncedCount: number }>(
+        `/platform/plans/${editingPlan.key}/modules`,
+        { modules: selectedMods, syncExistingTenants: syncExisting },
+      );
+      if (data?.pricing) setPricing(data.pricing);
+      toast.success(
+        syncExisting
+          ? `Módulos de Plan ${editingPlan.name} guardados y sincronizados en ${data.syncedCount} cliente(s)`
+          : `Módulos de Plan ${editingPlan.name} actualizados`,
+      );
+      setEditingPlan(null);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudieron guardar los módulos del plan');
+    } finally {
+      setSavingMods(false);
+    }
+  };
 
   const tiers = buildPlanTiers(pricing);
 
@@ -74,18 +142,21 @@ export default function PlatformPlansPage() {
                 <th className="text-left px-5 py-3.5">Anual (-20%)</th>
                 <th className="text-left px-5 py-3.5">Clientes reales</th>
                 <th className="text-left px-5 py-3.5">Usuarios</th>
-                <th className="text-left px-5 py-3.5">Alcance</th>
+                <th className="text-left px-5 py-3.5">Módulos incluidos</th>
+                <th className="text-right px-5 py-3.5">Acción</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gold/5">
               {tiers.map((tier) => {
                 const count = countsByPlan[tier.key] ?? 0;
+                const isFixed = tier.key !== 'CUSTOM';
+                const assignedMods = isFixed ? (pricing.planModules?.[tier.key as FixedPlanKey] ?? []) : [];
                 return (
                   <tr key={tier.key} className="hover:bg-white/[0.02] transition-colors align-top">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className={`px-2.5 py-0.5 rounded-lg border text-xs font-bold ${tier.badgeClass}`}>
-                          {tier.name}
+                          Plan {tier.shortName || tier.name}
                         </span>
                         {tier.recommended && (
                           <span className="px-2 py-0.5 rounded-full bg-gold/20 text-gold text-[10px] font-bold uppercase">
@@ -111,14 +182,39 @@ export default function PlatformPlansPage() {
                       {tier.maxUsersLabel}
                     </td>
                     <td className="px-5 py-4">
-                      <ul className="space-y-1 max-w-md">
-                        {tier.features.slice(0, 3).map((f) => (
-                          <li key={f} className="flex items-start gap-1.5 text-[11px] text-ivory/70">
-                            <Check className="w-3 h-3 text-gold shrink-0 mt-0.5" />
-                            <span>{f}</span>
-                          </li>
-                        ))}
-                      </ul>
+                      {isFixed ? (
+                        <div className="space-y-1.5 max-w-md">
+                          <span className="inline-block px-2 py-0.5 rounded-md bg-gold/15 text-gold text-[11px] font-bold">
+                            {assignedMods.length} módulos configurados
+                          </span>
+                          <ul className="space-y-1">
+                            {tier.features.slice(0, 2).map((f) => (
+                              <li key={f} className="flex items-start gap-1.5 text-[11px] text-ivory/65">
+                                <Check className="w-3 h-3 text-gold shrink-0 mt-0.5" />
+                                <span>{f}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-ivory/60 max-w-xs">
+                          Módulos 100% a medida por cliente (elegidos en su ficha o al darlo de alta).
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-5 py-4 text-right whitespace-nowrap">
+                      {isFixed ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditModules(tier.key as FixedPlanKey, tier.name)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-xs font-bold text-gold transition-colors"
+                        >
+                          <SlidersHorizontal className="w-3.5 h-3.5" />
+                          Editar módulos
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-ivory/40 italic">Por cliente</span>
+                      )}
                     </td>
                   </tr>
                 );
@@ -127,6 +223,112 @@ export default function PlatformPlansPage() {
           </table>
         </div>
       </div>
+
+      {/* Modal: Banco dinámico de módulos por plan */}
+      {editingPlan && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-2xl bg-navy border border-ivory/15 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-ivory/10 flex items-center justify-between gap-2 shrink-0">
+              <div>
+                <h2 className="text-base font-bold text-ivory">
+                  Módulos incluidos — Plan {editingPlan.name}
+                </h2>
+                <p className="text-xs text-ivory/50">
+                  Elegí del banco de módulos qué herramientas incluye este plan ({selectedMods.length} seleccionados).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPlan(null)}
+                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/5"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {allBankModules.map((mod) => {
+                  const active = selectedMods.includes(mod.key);
+                  return (
+                    <label
+                      key={mod.key}
+                      className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-gold/10 border-gold/40 text-ivory'
+                          : 'bg-navy-light border-ivory/15 text-ivory/65 hover:border-ivory/30'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={active}
+                        onChange={() => toggleMod(mod.key)}
+                        className="mt-0.5 accent-gold rounded shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold leading-snug">{mod.label}</span>
+                          {mod.audience === 'GASTRONOMY' && (
+                            <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 text-[9px] font-bold uppercase">
+                              Gastro
+                            </span>
+                          )}
+                          {mod.audience === 'RETAIL' && (
+                            <span className="px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-300 text-[9px] font-bold uppercase">
+                              Comercio
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10.5px] text-ivory/50 leading-snug mt-0.5">{mod.desc}</p>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 space-y-2">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={syncExisting}
+                    onChange={(e) => setSyncExisting(e.target.checked)}
+                    className="mt-0.5 accent-gold rounded shrink-0"
+                  />
+                  <div className="text-xs text-ivory/90">
+                    <span className="font-bold">Sincronizar también a los clientes activos en Plan {editingPlan.name}</span>
+                    <p className="text-[11px] text-ivory/60 mt-0.5">
+                      Actualiza sus permisos de módulos automáticamente según esta selección.
+                    </p>
+                  </div>
+                </label>
+                <p className="flex items-center gap-1.5 text-[11px] text-emerald-300 font-medium pl-6">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  Bloquear un módulo jamás borra información del cliente: sus datos quedan intactos en la base de datos.
+                </p>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-ivory/10 flex items-center justify-end gap-2 shrink-0 bg-navy-light/50">
+              <button
+                type="button"
+                onClick={() => setEditingPlan(null)}
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={savingMods}
+                onClick={handleSavePlanModules}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-50"
+              >
+                {savingMods ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                Guardar módulos del plan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

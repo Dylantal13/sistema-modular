@@ -8,6 +8,7 @@ import {
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { useRealtime } from '@/context/RealtimeContext';
 
 interface LoadSheetItem {
@@ -109,6 +110,8 @@ interface Props {
   routeName: string;
   availableRoutes?: Array<{ id: string; name: string }>;
   onChangeRoute?: (next: { id: string; name: string }) => void;
+  initialDateFrom?: string;
+  initialDateTo?: string;
   storeName: string;
   isAdmin: boolean;
   initialTab?: 'weigh' | 'full' | 'route';
@@ -127,11 +130,16 @@ export default function RouteLogisticsModal({
   routeName,
   availableRoutes,
   onChangeRoute,
+  initialDateFrom,
+  initialDateTo,
   storeName,
   initialTab = 'weigh',
   onClose,
   onUpdated,
 }: Props) {
+  const todayIso = useMemo(() => new Date().toLocaleDateString('en-CA'), []);
+  const [sheetFrom, setSheetFrom] = useState<string>(initialDateFrom ?? todayIso);
+  const [sheetTo, setSheetTo] = useState<string>(initialDateTo ?? todayIso);
   const [tab, setTab] = useState<'weigh' | 'full' | 'route'>(initialTab);
   const [data, setData] = useState<LoadSheetPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -215,10 +223,18 @@ export default function RouteLogisticsModal({
     }
   };
 
+  const buildLoadSheetUrl = useCallback(() => {
+    const params = new URLSearchParams();
+    if (sheetFrom) params.set('from', sheetFrom);
+    if (sheetTo) params.set('to', sheetTo);
+    const qs = params.toString();
+    return `/routes/${routeId}/load-sheet${qs ? `?${qs}` : ''}`;
+  }, [routeId, sheetFrom, sheetTo]);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const { data: res } = await api.get<LoadSheetPayload>(`/routes/${routeId}/load-sheet`);
+      const { data: res } = await api.get<LoadSheetPayload>(buildLoadSheetUrl(), { headers: { 'x-skip-cache': '1' } });
       setData(res);
       const nextDrafts: Record<string, Record<number, string>> = {};
       for (const o of res.orders) {
@@ -236,11 +252,11 @@ export default function RouteLogisticsModal({
       }
       setWeightDrafts(nextDrafts);
     } catch {
-      toast.error('No se pudo cargar la hoja de carga');
+      toast.error('No se pudieron cargar las hojas de depósito');
     } finally {
       setLoading(false);
     }
-  }, [routeId]);
+  }, [buildLoadSheetUrl]);
 
   useEffect(() => {
     load();
@@ -248,7 +264,7 @@ export default function RouteLogisticsModal({
 
   useRealtime(['kds:updated', 'menu:updated'], () => {
     const prevOrders = data?.orders ?? [];
-    api.get<LoadSheetPayload>(`/routes/${routeId}/load-sheet`)
+    api.get<LoadSheetPayload>(buildLoadSheetUrl(), { headers: { 'x-skip-cache': '1' } })
       .then(({ data: fresh }) => {
         for (const prevOrd of prevOrders) {
           const hadDraft = weightDrafts[prevOrd.id] && Object.keys(weightDrafts[prevOrd.id]).length > 0;
@@ -413,9 +429,24 @@ export default function RouteLogisticsModal({
       </div>`;
     }).join('');
     const grandTotal = data.orders.reduce((s, o) => s + o.total, 0);
+    const printedAt = new Date().toLocaleString('es-AR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const periodLabel = sheetFrom && sheetTo
+      ? (sheetFrom === sheetTo ? sheetFrom.split('-').reverse().join('/') : `${sheetFrom.split('-').reverse().join('/')} a ${sheetTo.split('-').reverse().join('/')}`)
+      : sheetFrom
+        ? `Desde ${sheetFrom.split('-').reverse().join('/')}`
+        : sheetTo
+          ? `Hasta ${sheetTo.split('-').reverse().join('/')}`
+          : 'Todos los pedidos';
     printHtml(
       `Hoja de Ruta — ${routeName}`,
-      `<h1>Hoja de Ruta del Día — ${esc(routeName)}</h1><div class="meta">${esc(storeName)} · Fecha: ${new Date().toLocaleDateString('es-AR')} · Pedidos discriminados: ${data.orders.length} · Repartidor: ${esc(data.route.assignedName || 'Sin asignar')} · Total Ruta: <strong>${fmtARS(grandTotal)}</strong></div>${blocks || '<p>No hay pedidos cargados en esta ruta.</p>'}`,
+      `<h1>Hoja de Ruta — ${esc(routeName)}</h1><div class="meta">${esc(storeName)} · Período: ${esc(periodLabel)} · Impreso: <strong>${esc(printedAt)}</strong> · Pedidos: ${data.orders.length} · Repartidor: ${esc(data.route.assignedName || 'Sin asignar')} · Total Ruta: <strong>${fmtARS(grandTotal)}</strong></div>${blocks || '<p>No hay pedidos cargados en esta ruta.</p>'}`,
     );
   };
 
@@ -482,6 +513,48 @@ export default function RouteLogisticsModal({
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* Filtro de período / día específico de los pedidos en las hojas */}
+        <div className="px-4 sm:px-5 py-2 border-b border-ivory/10 bg-navy/30 flex flex-wrap items-center gap-2">
+          <div className="flex-1 min-w-[125px] sm:flex-none sm:w-36">
+            <CustomDatePicker
+              value={sheetFrom}
+              onChange={setSheetFrom}
+              allowClear
+              placeholder="Desde"
+              buttonClassName="!py-1 !px-2.5 !text-xs !rounded-lg !bg-navy"
+            />
+          </div>
+          <div className="flex-1 min-w-[125px] sm:flex-none sm:w-36">
+            <CustomDatePicker
+              value={sheetTo}
+              onChange={setSheetTo}
+              allowClear
+              placeholder="Hasta"
+              buttonClassName="!py-1 !px-2.5 !text-xs !rounded-lg !bg-navy"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => { setSheetFrom(todayIso); setSheetTo(todayIso); }}
+            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+              sheetFrom === todayIso && sheetTo === todayIso
+                ? 'bg-gold/15 border-gold/40 text-gold'
+                : 'bg-white/5 border-ivory/15 text-ivory/70 hover:text-ivory'
+            }`}
+          >
+            Hoy
+          </button>
+          {(sheetFrom || sheetTo) && (
+            <button
+              type="button"
+              onClick={() => { setSheetFrom(''); setSheetTo(''); }}
+              className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/70"
+            >
+              Todo
+            </button>
+          )}
         </div>
 
         {/* Tabs en 1 sola fila pareja (responsive en mobile) */}
@@ -650,17 +723,17 @@ export default function RouteLogisticsModal({
               )}
             </div>
           ) : tab === 'full' ? (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-ivory/60">
-                  Artículos por unidad (no pesables): consolidado por sector y checklist por pedido para completar directo en la app.
+                  Marcá con el tilde cada artículo por unidad a medida que lo preparás.
                 </p>
                 <button
                   type="button"
                   onClick={() => handlePrintLoadSheet(false)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold"
                 >
-                  <Printer className="w-3.5 h-3.5" /> Descargar / Imprimir Hoja de No Pesables (PDF)
+                  <Printer className="w-3.5 h-3.5" /> Descargar / Imprimir PDF
                 </button>
               </div>
               {groupedNonWeighable.length === 0 ? (
@@ -668,84 +741,54 @@ export default function RouteLogisticsModal({
                   Ninguno de los pedidos de esta ruta contiene productos no pesables. Pasá a &ldquo;Hoja de Pesables&rdquo;.
                 </div>
               ) : (
-                <>
-                  {groupedNonWeighable.map(([loc, rows]) => (
-                    <div key={loc} className="rounded-xl border border-ivory/15 bg-navy/50 overflow-hidden">
-                      <div className="px-3.5 py-2 bg-white/[0.03] border-b border-ivory/10 flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-gold" />
-                        <span className="text-xs font-bold uppercase tracking-wider text-gold">{loc}</span>
-                      </div>
-                      <div className="divide-y divide-ivory/10">
-                        {rows.map((r) => (
-                          <div key={`${r.productId}-${r.storageLocation}`} className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
-                            <div className="min-w-0">
-                              <p className="font-semibold text-ivory truncate">{r.name}</p>
-                              <p className="text-[10px] text-ivory/45">{r.orderCount} pedido/s</p>
-                            </div>
-                            <div className="text-right tabular-nums shrink-0">
-                              <p className="font-bold text-ivory">
-                                {r.totalQty} {r.unit}
-                              </p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Checklist interactivo por pedido para completar en la app (sin precios) */}
-                  <div className="space-y-2.5 pt-2">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-ivory/55">
-                      Completar preparado por pedido
-                    </p>
-                    {data.orders.map((order) => {
-                      const nonWeighItems = order.items.filter((i) => !i.isWeighable);
-                      if (nonWeighItems.length === 0) return null;
-                      return (
-                        <div key={order.id} className="rounded-xl border border-ivory/15 bg-navy/50 p-3 space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-bold text-ivory">
-                              <span className="text-gold">Pedido #{String(order.orderNumber).padStart(3, '0')}</span>
-                              <span className="ml-2">{order.customerName || 'Cliente'}</span>
-                            </p>
-                            <span className="text-[10px] text-ivory/50 tabular-nums">
-                              {nonWeighItems.filter((it) => Boolean(checkedKeys[`${order.id}:${it.index}`])).length}/{nonWeighItems.length} listos
-                            </span>
-                          </div>
-                          <div className="space-y-1">
-                            {nonWeighItems.map((it) => {
-                              const checked = Boolean(checkedKeys[`${order.id}:${it.index}`]);
-                              return (
-                                <label
-                                  key={it.index}
-                                  className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border cursor-pointer transition-colors ${
-                                    checked
-                                      ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/60 line-through'
-                                      : 'bg-navy-light/50 border-ivory/10 text-ivory hover:border-gold/35'
-                                  }`}
-                                >
-                                  <span className="inline-flex items-center gap-2 min-w-0 text-xs">
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      onChange={() => toggleItemChecked(order.id, it.index)}
-                                      className="accent-gold rounded"
-                                    />
-                                    <span className="truncate font-medium">{it.name}</span>
-                                    <span className="text-[10px] text-ivory/45 shrink-0">[{it.storageLocation}]</span>
-                                  </span>
-                                  <span className="text-xs font-bold tabular-nums shrink-0">
-                                    {it.quantity} {it.unit}
-                                  </span>
-                                </label>
-                              );
-                            })}
-                          </div>
+                <div className="space-y-2.5">
+                  {data.orders.map((order) => {
+                    const nonWeighItems = order.items.filter((i) => !i.isWeighable);
+                    if (nonWeighItems.length === 0) return null;
+                    return (
+                      <div key={order.id} className="rounded-xl border border-ivory/15 bg-navy/50 p-3 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-ivory">
+                            <span className="text-gold">Pedido #{String(order.orderNumber).padStart(3, '0')}</span>
+                            <span className="ml-2">{order.customerName || 'Cliente'}</span>
+                          </p>
+                          <span className="text-[10px] text-ivory/50 tabular-nums">
+                            {nonWeighItems.filter((it) => Boolean(checkedKeys[`${order.id}:${it.index}`])).length}/{nonWeighItems.length} listos
+                          </span>
                         </div>
-                      );
-                    })}
-                  </div>
-                </>
+                        <div className="space-y-1">
+                          {nonWeighItems.map((it) => {
+                            const checked = Boolean(checkedKeys[`${order.id}:${it.index}`]);
+                            return (
+                              <label
+                                key={it.index}
+                                className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border cursor-pointer transition-colors ${
+                                  checked
+                                    ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/60 line-through'
+                                    : 'bg-navy-light/50 border-ivory/10 text-ivory hover:border-gold/35'
+                                }`}
+                              >
+                                <span className="inline-flex items-center gap-2.5 min-w-0 text-xs">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleItemChecked(order.id, it.index)}
+                                    className="w-4 h-4 accent-gold rounded shrink-0"
+                                  />
+                                  <span className="truncate font-medium">{it.name}</span>
+                                  <span className="text-[10px] text-ivory/45 shrink-0">[{it.storageLocation}]</span>
+                                </span>
+                                <span className="text-xs font-bold tabular-nums shrink-0">
+                                  {it.quantity} {it.unit}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
           ) : (

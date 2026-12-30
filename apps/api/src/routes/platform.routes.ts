@@ -485,23 +485,29 @@ router.post('/tenants', authenticate, requireSuperAdmin, async (req: Request, re
     // Determinar flags iniciales
     let subFlags: Record<string, boolean> = {};
     let subPrice: number | null = d.price ?? null;
-    let planEnum: 'FREE' | 'BASIC' | 'PRO' | 'ENTERPRISE' = 'BASIC';
+    let planEnum: 'FREE' | 'MENU_ONLY' | 'BASIC' | 'PLUS' | 'PRO' | 'CUSTOM' | 'ENTERPRISE' = 'CUSTOM';
 
     if (d.planId) {
       const plan = await prisma.plan.findUnique({ where: { id: d.planId } });
       if (plan) {
         for (const f of FEATURE_FLAGS) subFlags[f] = (plan as any)[f] === true;
         if (subPrice === null) subPrice = Number(plan.monthlyPrice);
+        const normPlan = (plan.name || '').toUpperCase().trim();
+        if (normPlan.includes('MENÚ') || normPlan.includes('MENU')) planEnum = 'MENU_ONLY';
+        else if (normPlan.includes('PRO') || normPlan.includes('EMPRESARIAL')) planEnum = 'PRO';
+        else if (normPlan.includes('PLUS')) planEnum = 'PLUS';
+        else if (normPlan.includes('PERS') || normPlan.includes('CUSTOM')) planEnum = 'CUSTOM';
+        else planEnum = 'BASIC';
       }
     } else if (d.preset === 'MENU_ONLY') {
       subFlags = { hasMenu: true };
-      planEnum = 'BASIC';
+      planEnum = 'MENU_ONLY';
     } else if (d.preset === 'FULL') {
       for (const f of FEATURE_FLAGS) subFlags[f] = true;
-      planEnum = 'ENTERPRISE';
+      planEnum = 'CUSTOM';
     } else {
       subFlags = { hasPOS: true, hasCashRegister: true, hasStats: true };
-      planEnum = 'BASIC';
+      planEnum = 'CUSTOM';
     }
 
     if (d.featureFlags) {
@@ -510,9 +516,10 @@ router.post('/tenants', authenticate, requireSuperAdmin, async (req: Request, re
           subFlags[f] = d.featureFlags[f];
         }
       }
-      const activeCount = FEATURE_FLAGS.filter((f) => subFlags[f]).length;
-      if (activeCount >= 12) planEnum = 'ENTERPRISE';
-      else if (activeCount >= 6) planEnum = 'PRO';
+      // Si se eligieron módulos a medida sin plan fijo del catálogo, SIEMPRE es Plan Pers. (CUSTOM)
+      if (!d.planId) {
+        planEnum = 'CUSTOM';
+      }
     }
 
     const effectiveProfile = d.businessProfile ?? 'RETAIL';
@@ -856,6 +863,7 @@ const subscriptionFeatureShape = Object.fromEntries(
 const subscriptionUpdateSchema = z.object({
   plan: z.enum(['FREE', 'MENU_ONLY', 'BASIC', 'PLUS', 'PRO', 'CUSTOM', 'ENTERPRISE']).optional(),
   planId: z.string().nullable().optional(),
+  businessProfile: z.enum(['RETAIL', 'GASTRONOMY', 'SERVICES', 'HYBRID']).optional(),
   isActive: z.boolean().optional(),
   price: nullableNumberSchema,
   currency: z.string().optional(),
@@ -887,8 +895,10 @@ router.put('/tenants/:id/subscription', authenticate, requireSuperAdmin, async (
     }
 
     const data = parsed.data;
+    const requestedProfile = data.businessProfile;
     const cleanData: Record<string, any> = {};
     for (const [k, v] of Object.entries(data)) {
+      if (k === 'businessProfile') continue;
       if (v !== undefined) cleanData[k] = v;
     }
     // startsAt no es nullable en Prisma; si vino null, no lo pisamos
@@ -941,6 +951,10 @@ router.put('/tenants/:id/subscription', authenticate, requireSuperAdmin, async (
       where: { id: req.params.id },
       data: {
         ...(data.planId !== undefined ? { planId: data.planId } : {}),
+        ...(requestedProfile !== undefined ? {
+          businessProfile: requestedProfile,
+          posCatalogSource: requestedProfile === 'GASTRONOMY' ? 'MENU' : 'INVENTORY',
+        } : {}),
         disabledModules: nextDisabled,
       },
     });
@@ -1311,7 +1325,11 @@ router.get('/pricing', authenticate, requireSuperAdmin, async (_req: Request, re
 
 router.put('/pricing', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
   try {
-    const merged = mergePlatformPricing(req.body);
+    const existing = await getPlatformPricing();
+    const merged = mergePlatformPricing({
+      ...req.body,
+      planModules: req.body?.planModules ?? existing.planModules,
+    });
     await prisma.platformBillingConfig.upsert({
       where: { id: 'default' },
       create: {
@@ -1326,6 +1344,61 @@ router.put('/pricing', authenticate, requireSuperAdmin, async (req: Request, res
   } catch (err) {
     console.error('[Platform pricing PUT]', err);
     res.status(500).json({ error: 'Error al guardar precios' });
+  }
+});
+
+// ── PUT /api/platform/plans/:planKey/modules — Editor dinámico de módulos incluidos por plan ──
+const planModulesUpdateSchema = z.object({
+  modules: z.array(z.string()).min(1, 'Seleccioná al menos un módulo'),
+  syncExistingTenants: z.boolean().optional(),
+});
+
+router.put('/plans/:planKey/modules', authenticate, requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const planKey = String(req.params.planKey || '').toUpperCase() as 'MENU_ONLY' | 'BASIC' | 'PLUS' | 'PRO';
+    if (!['MENU_ONLY', 'BASIC', 'PLUS', 'PRO'].includes(planKey)) {
+      res.status(400).json({ error: 'Plan inválido (usar MENU_ONLY, BASIC, PLUS o PRO)' });
+      return;
+    }
+    const parsed = planModulesUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const existing = await getPlatformPricing();
+    const nextPlanModules = {
+      ...(existing.planModules ?? {}),
+      [planKey]: Array.from(new Set(parsed.data.modules)),
+    };
+    const merged = mergePlatformPricing({
+      ...existing,
+      planModules: nextPlanModules,
+    });
+
+    await prisma.platformBillingConfig.upsert({
+      where: { id: 'default' },
+      create: { id: 'default', pricingJson: merged as any },
+      update: { pricingJson: merged as any },
+    });
+
+    let syncedCount = 0;
+    if (parsed.data.syncExistingTenants) {
+      // Solo actualiza los flags booleanos de suscripción — jamás borra datos del comercio
+      const flags = buildSubscriptionFlagsForPlan(planKey, [], merged.planModules);
+      const { plan: _ignoredPlan, customModules: _ignoredCustom, ...flagUpdates } = flags;
+      const targetPlans = planKey === 'PRO' ? ['PRO', 'ENTERPRISE'] : [planKey];
+      const result = await prisma.subscription.updateMany({
+        where: { plan: { in: targetPlans as any } },
+        data: flagUpdates,
+      });
+      syncedCount = result.count;
+    }
+
+    res.json({ ok: true, pricing: merged, syncedCount });
+  } catch (err) {
+    console.error('[Platform plan modules PUT]', err);
+    res.status(500).json({ error: 'Error al guardar módulos del plan' });
   }
 });
 

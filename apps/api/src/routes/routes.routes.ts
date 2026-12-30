@@ -922,11 +922,24 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
     });
     if (!route) { res.status(404).json({ error: 'Ruta no encontrada' }); return; }
 
+    const fromRaw = typeof req.query.from === 'string' && req.query.from.trim() ? req.query.from.trim() : undefined;
+    const toRaw = typeof req.query.to === 'string' && req.query.to.trim() ? req.query.to.trim() : undefined;
+    const createdAtFilter: { gte?: Date; lte?: Date } = {};
+    if (fromRaw) {
+      const dFrom = new Date(fromRaw.length === 10 ? `${fromRaw}T00:00:00.000-03:00` : fromRaw);
+      if (!isNaN(dFrom.getTime())) createdAtFilter.gte = dFrom;
+    }
+    if (toRaw) {
+      const dTo = new Date(toRaw.length === 10 ? `${toRaw}T23:59:59.999-03:00` : toRaw);
+      if (!isNaN(dTo.getTime())) createdAtFilter.lte = dTo;
+    }
+
     const stopOrderIds = route.stops.map((s) => s.orderId).filter((id): id is string => Boolean(id));
     const orders = await prisma.menuOrder.findMany({
       where: {
         tenantId,
         status: { not: 'CANCELLED' },
+        ...(createdAtFilter.gte || createdAtFilter.lte ? { createdAt: createdAtFilter } : {}),
         OR: [
           { routeId: route.id },
           ...(stopOrderIds.length > 0 ? [{ id: { in: stopOrderIds } }] : []),

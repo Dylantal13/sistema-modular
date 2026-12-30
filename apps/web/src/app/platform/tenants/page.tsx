@@ -500,6 +500,7 @@ export default function PlatformTenantsPage() {
                 { value: 'BASIC', label: 'Plan Básico' },
                 { value: 'PLUS', label: 'Plan Plus' },
                 { value: 'PRO', label: 'Plan Pro' },
+                { value: 'CUSTOM', label: 'Plan Pers. (Personalizado)' },
               ]}
               buttonClassName="!py-2 !bg-navy !border-gold/15"
             />
@@ -587,7 +588,7 @@ export default function PlatformTenantsPage() {
                           const meta = getPlanTierMeta(sub?.plan ?? t.planName);
                           return (
                             <span className={`px-2 py-0.5 text-xs rounded-lg border font-medium ${meta.badgeClass}`}>
-                              Plan {meta.name}
+                              Plan {meta.shortName || meta.name}
                             </span>
                           );
                         })()}
@@ -966,11 +967,16 @@ export default function PlatformTenantsPage() {
                       onChange={applyPlanFlagsToForm}
                       searchable={plans.length > 6}
                       options={[
-                        { value: '', label: 'Personalizado (elegir módulos abajo)' },
+                        { value: '', label: 'Plan Pers. (Personalizado — elegir módulos abajo)' },
                         ...plans.map((p) => ({ value: p.id, label: `${p.name} ($${Number(p.monthlyPrice).toLocaleString('es-AR')})` })),
                       ]}
                       buttonClassName="!py-2 !bg-navy-light !border-gold/15"
                     />
+                    {!newForm.planId && (
+                      <p className="mt-1 text-[11px] text-amber-300/90 leading-snug">
+                        Se asignará como <strong>Plan Pers.</strong> (no Básico, Plus ni Pro).
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs text-ivory/50 mb-1">

@@ -301,7 +301,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const lockedItems = roleFiltered.filter((i) => isLocked(i));
 
   const activeTier = getPlanTierMeta(subscription?.planName || subscription?.plan);
-  const planLabel = `Plan ${activeTier.name}`;
+  const planLabel = `Plan ${activeTier.shortName || activeTier.name}`;
 
   return (
     <>

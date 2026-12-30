@@ -994,20 +994,20 @@ export default function ComprasPage() {
   return (
     <div className="h-full flex flex-col p-4 sm:p-6 gap-5">
       {/* ── Header ── */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 bg-gold/10 border border-gold/20 rounded-2xl flex items-center justify-center shrink-0">
             <ShoppingBag className="w-5 h-5 text-gold" />
           </div>
-          <div>
-            <h2 className="text-lg font-bold text-ivory">Compras</h2>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-ivory truncate">Compras</h2>
             <p className="text-xs text-ivory/45">{purchases.length} órdenes registradas · Actualizan stock y costo real en Inventario</p>
           </div>
         </div>
         <button
           type="button"
           onClick={openModal}
-          className="flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy transition-colors shadow-sm"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm font-bold px-4 py-2.5 sm:py-2 rounded-xl bg-gold hover:bg-gold-light text-navy transition-colors shadow-sm shrink-0"
         >
           <Plus className="w-4 h-4" /> Nueva Compra
         </button>
@@ -1054,7 +1054,7 @@ export default function ComprasPage() {
       )}
 
       {/* ── Filtros: Proveedor y Fecha ── */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
         <div className="w-full sm:w-64">
           <CustomSelect
             value={filterSupplierId}
@@ -1067,23 +1067,25 @@ export default function ComprasPage() {
             buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
           />
         </div>
-        <div className="flex-1 min-w-[140px] sm:flex-none sm:w-40">
-          <CustomDatePicker
-            value={filterDateFrom}
-            onChange={setFilterDateFrom}
-            allowClear
-            placeholder="Desde"
-            buttonClassName="!py-2 !px-3 !rounded-xl !bg-navy-light"
-          />
-        </div>
-        <div className="flex-1 min-w-[140px] sm:flex-none sm:w-40">
-          <CustomDatePicker
-            value={filterDateTo}
-            onChange={setFilterDateTo}
-            allowClear
-            placeholder="Hasta"
-            buttonClassName="!py-2 !px-3 !rounded-xl !bg-navy-light"
-          />
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+          <div className="sm:w-40 min-w-0">
+            <CustomDatePicker
+              value={filterDateFrom}
+              onChange={setFilterDateFrom}
+              allowClear
+              placeholder="Desde"
+              buttonClassName="!py-2 !px-3 !rounded-xl !bg-navy-light"
+            />
+          </div>
+          <div className="sm:w-40 min-w-0">
+            <CustomDatePicker
+              value={filterDateTo}
+              onChange={setFilterDateTo}
+              allowClear
+              placeholder="Hasta"
+              buttonClassName="!py-2 !px-3 !rounded-xl !bg-navy-light"
+            />
+          </div>
         </div>
         {hasActiveFilters && (
           <button
@@ -1093,7 +1095,7 @@ export default function ComprasPage() {
               setFilterDateFrom('');
               setFilterDateTo('');
             }}
-            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75 hover:text-ivory transition-colors"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75 hover:text-ivory transition-colors"
           >
             <X className="w-3.5 h-3.5" /> Limpiar ({filteredPurchases.length}/{purchases.length})
           </button>
@@ -1135,80 +1137,99 @@ export default function ComprasPage() {
             const extraVal = Number(p.extraCosts ?? 0);
             const displayDate = p.purchaseDate || p.createdAt;
             return (
-              <div key={p.id} className="bg-navy-light border border-ivory/10 rounded-2xl overflow-hidden">
+              <div key={p.id} className="bg-navy-light border border-ivory/15 rounded-2xl overflow-hidden">
                 <button
                   type="button"
-                  className="w-full flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-white/[0.025] transition-colors"
+                  className="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 px-4 sm:px-5 py-3.5 hover:bg-white/5 transition-colors text-left"
                   onClick={() => setExpanded(expanded === p.id ? null : p.id)}
                 >
-                  <div className="flex items-center gap-3.5 text-left min-w-0">
-                    <div className="w-8 h-8 bg-gold/10 rounded-xl flex items-center justify-center shrink-0">
-                      <ShoppingBag className="w-4 h-4 text-gold" />
+                  <div className="flex items-start sm:items-center justify-between gap-3 min-w-0 flex-1">
+                    <div className="flex items-center gap-3 text-left min-w-0 flex-1">
+                      <div className="w-8 h-8 bg-gold/10 rounded-xl flex items-center justify-center shrink-0">
+                        <ShoppingBag className="w-4 h-4 text-gold" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-ivory truncate">{p.supplier.name}</p>
+                        <p className="text-xs text-ivory/45 flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-ivory/35 shrink-0" />
+                            {fmtDate(displayDate)}
+                          </span>
+                          <span>·</span>
+                          <span className="truncate">{p.user.name}</span>
+                          {p.invoiceNumber && <span>· {p.invoiceType || 'Comp.'} {p.invoiceNumber}</span>}
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-ivory truncate">{p.supplier.name}</p>
-                      <p className="text-xs text-ivory/45 flex items-center gap-1.5 flex-wrap">
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar className="w-3 h-3 text-ivory/35" />
-                          {fmtDate(displayDate)}
-                        </span>
-                        <span>·</span>
-                        <span>{p.user.name}</span>
-                        {p.invoiceNumber && <span>· {p.invoiceType || 'Comp.'} {p.invoiceNumber}</span>}
-                      </p>
-                    </div>
-                    <div className="hidden sm:flex items-center gap-2 ml-2">
-                      <span className="text-[11px] bg-white/5 border border-ivory/10 text-ivory/65 px-2 py-0.5 rounded-lg">
+                    <span className="sm:hidden text-ivory/45 pt-1 shrink-0">
+                      {expanded === p.id ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </span>
+                    <div className="hidden sm:flex items-center gap-2 ml-2 shrink-0">
+                      <span className="text-[11px] bg-white/5 border border-ivory/15 text-ivory/70 px-2 py-0.5 rounded-lg">
                         {p.items.length} producto{p.items.length !== 1 ? 's' : ''}
                       </span>
                       {extraVal > 0 && (
-                        <span className="inline-flex items-center gap-1 text-[11px] bg-sky-500/12 border border-sky-500/30 text-sky-300 px-2 py-0.5 rounded-lg">
+                        <span className="inline-flex items-center gap-1 text-[11px] bg-sky-500/15 border border-sky-500/30 text-sky-300 px-2 py-0.5 rounded-lg">
                           <Truck className="w-3 h-3" /> +{fmt(extraVal)}
                         </span>
                       )}
                       {p.notes && <span className="text-xs text-ivory/35 italic truncate max-w-48">{p.notes}</span>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-base font-bold text-gold tabular-nums">{fmt(p.total)}</span>
-                    {expanded === p.id ? <ChevronUp className="w-4 h-4 text-ivory/40" /> : <ChevronDown className="w-4 h-4 text-ivory/40" />}
+                  <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3 pt-2 border-t border-ivory/10 sm:pt-0 sm:border-t-0 shrink-0">
+                    <div className="flex sm:hidden items-center gap-1.5 flex-wrap">
+                      <span className="text-[11px] bg-white/5 border border-ivory/15 text-ivory/70 px-2 py-0.5 rounded-lg">
+                        {p.items.length} prod.
+                      </span>
+                      {extraVal > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[11px] bg-sky-500/15 border border-sky-500/30 text-sky-300 px-2 py-0.5 rounded-lg">
+                          <Truck className="w-3 h-3" /> +{fmt(extraVal)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2.5 ml-auto sm:ml-0">
+                      <span className="text-base font-bold text-gold tabular-nums">{fmt(p.total)}</span>
+                      <span className="hidden sm:inline-flex text-ivory/40">
+                        {expanded === p.id ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                      </span>
+                    </div>
                   </div>
                 </button>
 
                 {expanded === p.id && (
                   <div className="border-t border-ivory/10 px-4 sm:px-5 py-3.5 space-y-3">
-                    {/* Acciones rápidas: Editar / Eliminar / Copiar y editar / Repetir exacta */}
-                    <div className="flex flex-wrap items-center justify-end gap-2">
+                    {/* Acciones rápidas: grilla 2x2 prolija en mobile, fila derecha en desktop */}
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => handleEditPurchase(p)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-semibold text-gold transition-colors"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-semibold text-gold transition-colors"
                       >
-                        <Pencil className="w-3.5 h-3.5" /> Editar
+                        <Pencil className="w-3.5 h-3.5 shrink-0" /> Editar
                       </button>
                       <button
                         type="button"
                         onClick={() => handleCopyAndEdit(p)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/85 hover:text-gold transition-colors"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/85 hover:text-gold transition-colors"
                       >
-                        <Copy className="w-3.5 h-3.5 text-gold" /> Copiar y editar
+                        <Copy className="w-3.5 h-3.5 text-gold shrink-0" /> Copiar y editar
                       </button>
                       <button
                         type="button"
                         onClick={() => handleRepeatExact(p)}
                         disabled={repeatingId === p.id}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-semibold text-emerald-300 transition-colors disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-semibold text-emerald-300 transition-colors disabled:opacity-50"
                       >
-                        <RotateCw className={`w-3.5 h-3.5 ${repeatingId === p.id ? 'animate-spin' : ''}`} />
+                        <RotateCw className={`w-3.5 h-3.5 shrink-0 ${repeatingId === p.id ? 'animate-spin' : ''}`} />
                         {repeatingId === p.id ? 'Repitiendo...' : 'Repetir exacta'}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDeletePurchase(p)}
                         disabled={deletingId === p.id}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-xs font-semibold text-red-400 transition-colors disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-red-500/10 hover:bg-red-500/15 border border-red-500/30 text-xs font-semibold text-red-400 transition-colors disabled:opacity-50"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
                         {deletingId === p.id ? 'Eliminando...' : 'Eliminar'}
                       </button>
                     </div>

@@ -27,11 +27,11 @@ router.get('/public/:token', async (req: Request, res: Response) => {
     if (supplier.portalPinHash) {
       const pin = typeof req.query.pin === 'string' ? req.query.pin.trim() : '';
       if (!pin) {
-        res.status(401).json({ pinRequired: true, supplierName: supplier.name, storeName: supplier.tenant.name });
+        res.status(401).json({ pinRequired: true, supplierName: supplier.name, storeName: supplier.tenant.name, storeLogoUrl: supplier.tenant.logoUrl });
         return;
       }
       if (hashPortalPin(pin) !== supplier.portalPinHash) {
-        res.status(401).json({ pinRequired: true, error: 'PIN incorrecto', supplierName: supplier.name, storeName: supplier.tenant.name });
+        res.status(401).json({ pinRequired: true, error: 'PIN incorrecto', supplierName: supplier.name, storeName: supplier.tenant.name, storeLogoUrl: supplier.tenant.logoUrl });
         return;
       }
     }

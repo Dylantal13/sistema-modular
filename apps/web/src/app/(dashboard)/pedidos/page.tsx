@@ -8,7 +8,7 @@ import Link from 'next/link';
 import {
   ChefHat, RefreshCw, CheckCircle2, Bell, DollarSign, XCircle, Loader2,
   Maximize2, Minimize2, Clock, UtensilsCrossed, ShoppingCart, Printer, FileDown, AlertTriangle, X, Package,
-  Search, Truck, Store, ExternalLink, MapPin, MessageCircle, Building2, Scale, ChevronDown, Pencil, Trash2,
+  Search, Truck, Store, ExternalLink, MapPin, MessageCircle, Building2, Scale, ChevronDown, Pencil, Trash2, SlidersHorizontal,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -26,11 +26,14 @@ import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBa
 const RouteLogisticsModal = dynamic(() => import('@/components/routes/RouteLogisticsModal'), { ssr: false });
 import {
   resolveTicketSettings,
-  openBrowserPrintTicket,
+  printTicketSmart,
+  saveDevicePaperSizeOverride,
+  getConnectedPrinters,
   saveTicketPdfToFolder,
   deleteTicketPdfFromFolder,
   getLocalTicketTrack,
   type PrintableTicketData,
+  type TicketPaperSize,
 } from '@/lib/ticket-printer';
 
 interface MenuOrderItem {
@@ -133,11 +136,39 @@ export default function MonitorPedidosPage() {
   const pathname = usePathname();
   const { subscription, tenant, user } = useAuth();
   const isGastro = tenant?.businessProfile === 'GASTRONOMY';
-  const deliveryEnabled = Array.isArray(tenant?.deliveryModes) && tenant!.deliveryModes.includes('DELIVERY');
+  const delCfg = tenant?.deliveryConfig as { deliveryEnabled?: boolean; pickupEnabled?: boolean } | null | undefined;
+  const deliveryEnabled = typeof delCfg?.deliveryEnabled === 'boolean'
+    ? delCfg.deliveryEnabled
+    : (Array.isArray(tenant?.deliveryModes) && tenant!.deliveryModes.includes('DELIVERY'));
+  const pickupEnabled = typeof delCfg?.pickupEnabled === 'boolean'
+    ? delCfg.pickupEnabled
+    : (Array.isArray(tenant?.deliveryModes) && tenant!.deliveryModes.includes('TAKEAWAY'));
+  const showModeFilter = deliveryEnabled && pickupEnabled;
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const MonitorIcon = getOrderMonitorIcon(tenant?.orderMonitorIcon, tenant?.businessProfile);
   const monitorTitle = getOrderMonitorLabel(tenant?.orderMonitorIcon, tenant?.businessProfile);
   const posEnabled = Boolean(subscription?.hasPOS && !(tenant?.disabledModules ?? []).includes('hasPOS'));
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const [paperMenuOpen, setPaperMenuOpen] = useState(false);
+  const [ticketPaperSize, setTicketPaperSize] = useState<TicketPaperSize>('80mm');
+  const [thermalPrinterName, setThermalPrinterName] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTicketPaperSize(resolveTicketSettings(tenant).paperSize);
+  }, [tenant]);
+
+  useEffect(() => {
+    getConnectedPrinters()
+      .then((list) => setThermalPrinterName(list[0]?.name ?? null))
+      .catch(() => setThermalPrinterName(null));
+  }, []);
+
+  const handleSelectPaperSize = (size: TicketPaperSize) => {
+    saveDevicePaperSizeOverride(size);
+    setTicketPaperSize(size);
+    setPaperMenuOpen(false);
+    toast.success(`Tamaño de ticket guardado: ${size}`);
+  };
   const [orderActionMenu, setOrderActionMenu] = useState<{ order: MenuOrder; top: number; left: number } | null>(null);
   const [editingOrder, setEditingOrder] = useState<MenuOrder | null>(null);
   const [editItemsDraft, setEditItemsDraft] = useState<Array<{
@@ -518,10 +549,15 @@ export default function MonitorPedidosPage() {
 
   const executePrintOrder = async (order: MenuOrder, isReprint: boolean) => {
     const cfg = resolveTicketSettings(tenant);
-    const ok = openBrowserPrintTicket(buildOrderTicket(order, { isReprint }), cfg);
-    if (!ok) {
+    const res = await printTicketSmart(buildOrderTicket(order, { isReprint }), cfg);
+    if (!res.ok) {
       toast.error('Habilitá las ventanas emergentes para imprimir el ticket');
       return;
+    }
+    if (res.mode === 'thermal') {
+      toast.success(
+        `Ticket #${String(order.orderNumber).padStart(3, '0')} enviado a impresora térmica (${cfg.paperSize}${cfg.copies === 2 ? ' · 2 copias' : ''})`,
+      );
     }
     setOrders((prev) =>
       prev.map((o) => (o.id === order.id ? { ...o, ticketPrintCount: (o.ticketPrintCount ?? 0) + 1 } : o)),
@@ -981,6 +1017,68 @@ export default function MonitorPedidosPage() {
                 </div>
               )}
 
+              {/* Selector chiquito de tamaño de hoja para tickets (guarda el último elegido en este dispositivo) */}
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => { setPaperMenuOpen((v) => !v); setHeaderMenuOpen(false); }}
+                  title={
+                    thermalPrinterName
+                      ? `Tamaño de ticket (${ticketPaperSize}) · Térmica conectada: ${thermalPrinterName} · ${resolveTicketSettings(tenant).copies === 2 ? '2 copias' : '1 copia'}`
+                      : `Tamaño de ticket (${ticketPaperSize}) · ${resolveTicketSettings(tenant).copies === 2 ? '2 copias' : '1 copia'}`
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory/85 hover:text-gold transition-colors"
+                >
+                  <Printer className="w-3.5 h-3.5 text-gold shrink-0" />
+                  <span>{ticketPaperSize}</span>
+                  {resolveTicketSettings(tenant).copies === 2 && (
+                    <span className="px-1 py-0.2 rounded bg-gold/15 text-gold text-[10px] font-extrabold leading-tight">2×</span>
+                  )}
+                  {thermalPrinterName && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" title={`Térmica USB: ${thermalPrinterName}`} />
+                  )}
+                  <ChevronDown className={`w-3 h-3 text-ivory/50 transition-transform ${paperMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {paperMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setPaperMenuOpen(false)} />
+                    <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-navy-light border border-ivory/15 shadow-2xl p-1.5 z-40 space-y-0.5">
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-ivory/45">
+                        Tamaño de hoja (ticket)
+                      </div>
+                      {([
+                        { id: '58mm' as const, label: '58mm — Térmica chica' },
+                        { id: '80mm' as const, label: '80mm — Térmica estándar' },
+                        { id: 'A4' as const, label: 'A4 — Impresora común' },
+                      ]).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSelectPaperSize(opt.id)}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left text-xs font-semibold transition-colors ${
+                            ticketPaperSize === opt.id
+                              ? 'bg-gold/15 text-gold'
+                              : 'text-ivory/80 hover:bg-white/10'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {ticketPaperSize === opt.id && <CheckCircle2 className="w-3.5 h-3.5 text-gold shrink-0" />}
+                        </button>
+                      ))}
+                      <div className="mt-1 pt-1.5 px-2.5 pb-1 border-t border-ivory/10 text-[10px] text-ivory/50 space-y-0.5">
+                        <p>Copias: <strong className="text-ivory/80">{resolveTicketSettings(tenant).copies === 2 ? '2 (Cliente + Comercio)' : '1 (Estándar)'}</strong></p>
+                        <p>
+                          Térmica USB:{' '}
+                          <strong className={thermalPrinterName ? 'text-emerald-400' : 'text-ivory/65'}>
+                            {thermalPrinterName ? thermalPrinterName : 'Vía Chrome'}
+                          </strong>
+                        </p>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => loadOrders()}
@@ -992,115 +1090,151 @@ export default function MonitorPedidosPage() {
             </div>
           </div>
 
-          {/* Barra unificada: Tabs de estado + Buscador + Filtros Desde/Hasta + Ruta */}
-          <div className="rounded-2xl bg-navy-light border border-ivory/10 p-3 space-y-2.5">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-              {(
-                [
-                  { id: 'ACTIVE',    label: 'Activos',           count: activeStoreOrdersCount },
-                  { id: 'PENDING',   label: 'Nuevos',            count: pendingOrders.length },
-                  { id: 'PREPARING', label: 'Armando',           count: preparingOrders.length },
-                  { id: 'READY',     label: 'Listos',            count: readyOrders.length },
-                  { id: 'DELIVERED', label: 'Entregados',        count: deliveredOrders.length },
-                  { id: 'CANCELLED', label: 'Cancelados',        count: cancelledOrders.length },
-                  { id: 'ALL',       label: 'Todos',             count: orders.length },
-                ] as const
-              ).map((tab) => {
-                const active = storeStatusFilter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setStoreStatusFilter(tab.id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors ${
-                      active
-                        ? 'bg-gold text-navy border-gold'
-                        : 'bg-white/[0.03] border-ivory/10 text-ivory/70 hover:text-ivory hover:border-ivory/25'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
-                        active ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/75'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <MarqueeInput
-                wrapperClassName="flex-1 min-w-0"
-                leftIcon={<Search className="w-3.5 h-3.5 text-ivory/40" />}
-                value={storeSearch}
-                onChange={(e) => setStoreSearch(e.target.value)}
-                placeholder="Buscar por #pedido, cliente, WhatsApp, dirección o producto..."
-                className="py-2 bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl text-xs text-ivory outline-none"
-              />
-              {deliveryEnabled && (
-                <div className="inline-flex items-center gap-1 bg-navy border border-ivory/15 rounded-xl p-1 shrink-0 self-start sm:self-auto">
+          {/* Barra simplificada: Tabs de estado + Buscador + botón Filtros colapsable */}
+          {(() => {
+            const activeFiltersCount =
+              (dateFrom ? 1 : 0) +
+              (dateTo ? 1 : 0) +
+              (routeFilter ? 1 : 0) +
+              (showModeFilter && storeModeFilter !== 'ALL' ? 1 : 0);
+            return (
+              <div className="rounded-2xl bg-navy-light border border-ivory/10 p-3 space-y-2.5">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                   {(
                     [
-                      { id: 'ALL',      label: 'Todos' },
-                      { id: 'DELIVERY', label: 'Envío' },
-                      { id: 'TAKEAWAY', label: 'Retiro' },
+                      { id: 'ACTIVE',    label: 'Activos',    count: activeStoreOrdersCount },
+                      { id: 'PENDING',   label: 'Nuevos',     count: pendingOrders.length },
+                      { id: 'PREPARING', label: 'Armando',    count: preparingOrders.length },
+                      { id: 'READY',     label: 'Listos',     count: readyOrders.length },
+                      { id: 'DELIVERED', label: 'Entregados', count: deliveredOrders.length },
+                      { id: 'CANCELLED', label: 'Cancelados', count: cancelledOrders.length },
+                      { id: 'ALL',       label: 'Todos',      count: orders.length },
                     ] as const
-                  ).map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setStoreModeFilter(m.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
-                        storeModeFilter === m.id
-                          ? 'bg-gold text-navy'
-                          : 'text-ivory/60 hover:text-ivory'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
+                  ).map((tab) => {
+                    const active = storeStatusFilter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setStoreStatusFilter(tab.id)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors ${
+                          active
+                            ? 'bg-gold text-navy border-gold'
+                            : 'bg-white/[0.03] border-ivory/10 text-ivory/70 hover:text-ivory hover:border-ivory/25'
+                        }`}
+                      >
+                        <span>{tab.label}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
+                            active ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/75'
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-            </div>
 
-            {/* Filtros temporales (Desde / Hasta como en Compras) + Filtro por Zona / Ruta */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex-1 min-w-[130px] sm:flex-none sm:w-36">
-                <CustomDatePicker
-                  value={dateFrom}
-                  onChange={setDateFrom}
-                  allowClear
-                  placeholder="Desde"
-                  buttonClassName="!py-1.5 !px-2.5 !rounded-xl !bg-navy"
-                />
-              </div>
-              <div className="flex-1 min-w-[130px] sm:flex-none sm:w-36">
-                <CustomDatePicker
-                  value={dateTo}
-                  onChange={setDateTo}
-                  allowClear
-                  placeholder="Hasta"
-                  buttonClassName="!py-1.5 !px-2.5 !rounded-xl !bg-navy"
-                />
-              </div>
-              {subscription?.hasRoutes && availableRoutes.length > 0 && (
-                <div className="min-w-[190px]">
-                  <CustomSelect
-                    value={routeFilter}
-                    onChange={setRouteFilter}
-                    options={[
-                      { value: '', label: 'Todas las rutas / zonas' },
-                      ...availableRoutes.map((r) => ({ value: r.id, label: r.name })),
-                    ]}
-                    buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                <div className="flex items-center gap-2">
+                  <MarqueeInput
+                    wrapperClassName="flex-1 min-w-0"
+                    leftIcon={<Search className="w-3.5 h-3.5 text-ivory/40" />}
+                    value={storeSearch}
+                    onChange={(e) => setStoreSearch(e.target.value)}
+                    placeholder="Buscar por #pedido, cliente, WhatsApp o producto..."
+                    className="py-2 bg-navy border border-ivory/15 focus:border-gold/50 rounded-xl text-xs text-ivory outline-none"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setFiltersOpen((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold shrink-0 transition-colors ${
+                      filtersOpen || activeFiltersCount > 0
+                        ? 'bg-gold/15 border-gold/40 text-gold'
+                        : 'bg-white/5 hover:bg-white/10 border-ivory/15 text-ivory/80'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>Filtros{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}</span>
+                  </button>
                 </div>
-              )}
-            </div>
-          </div>
+
+                {filtersOpen && (
+                  <div className="pt-2 border-t border-ivory/10 flex flex-wrap items-center gap-2">
+                    <div className="flex-1 min-w-[130px] sm:flex-none sm:w-36">
+                      <CustomDatePicker
+                        value={dateFrom}
+                        onChange={setDateFrom}
+                        allowClear
+                        placeholder="Desde"
+                        buttonClassName="!py-1.5 !px-2.5 !rounded-xl !bg-navy"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-[130px] sm:flex-none sm:w-36">
+                      <CustomDatePicker
+                        value={dateTo}
+                        onChange={setDateTo}
+                        allowClear
+                        placeholder="Hasta"
+                        buttonClassName="!py-1.5 !px-2.5 !rounded-xl !bg-navy"
+                      />
+                    </div>
+                    {subscription?.hasRoutes && availableRoutes.length > 0 && (
+                      <div className="w-full sm:w-48">
+                        <CustomSelect
+                          value={routeFilter}
+                          onChange={setRouteFilter}
+                          options={[
+                            { value: '', label: 'Todas las rutas / zonas' },
+                            ...availableRoutes.map((r) => ({ value: r.id, label: r.name })),
+                          ]}
+                          buttonClassName="!py-1.5 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                        />
+                      </div>
+                    )}
+                    {showModeFilter && (
+                      <div className="inline-flex items-center gap-1 bg-navy border border-ivory/15 rounded-xl p-1 shrink-0">
+                        {(
+                          [
+                            { id: 'ALL',      label: 'Todos' },
+                            { id: 'DELIVERY', label: 'Envío' },
+                            { id: 'TAKEAWAY', label: 'Retiro' },
+                          ] as const
+                        ).map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => setStoreModeFilter(m.id)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                              storeModeFilter === m.id
+                                ? 'bg-gold text-navy'
+                                : 'text-ivory/60 hover:text-ivory'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {activeFiltersCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDateFrom('');
+                          setDateTo('');
+                          setRouteFilter('');
+                          setStoreModeFilter('ALL');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75"
+                      >
+                        <X className="w-3.5 h-3.5" /> Limpiar
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Listado limpio de pedidos */}
           {loading ? (
@@ -1144,16 +1278,18 @@ export default function MonitorPedidosPage() {
                           <span className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold ${stMeta.cls}`}>
                             {stMeta.label}
                           </span>
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-bold ${
-                              isDelivery
-                                ? 'bg-sky-500/15 border-sky-500/30 text-sky-300'
-                                : 'bg-white/5 border-ivory/15 text-ivory/75'
-                            }`}
-                          >
-                            {isDelivery ? <Truck className="w-3 h-3" /> : <Store className="w-3 h-3" />}
-                            {isDelivery ? 'Envío a domicilio' : 'Retiro en local'}
-                          </span>
+                          {((isDelivery && deliveryEnabled) || (!isDelivery && pickupEnabled)) && (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-bold ${
+                                isDelivery
+                                  ? 'bg-sky-500/15 border-sky-500/30 text-sky-300'
+                                  : 'bg-white/5 border-ivory/15 text-ivory/75'
+                              }`}
+                            >
+                              {isDelivery ? <Truck className="w-3 h-3" /> : <Store className="w-3 h-3" />}
+                              {isDelivery ? 'Envío a domicilio' : 'Retiro en local'}
+                            </span>
+                          )}
                           {order.saleId ? (
                             <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-bold text-emerald-300">
                               ✓ Cobrado
@@ -1857,7 +1993,7 @@ export default function MonitorPedidosPage() {
               <FileDown className="w-3.5 h-3.5 text-gold shrink-0" />
               {isOrderPdfSaved(orderActionMenu.order) ? 'Actualizar PDF en carpeta' : 'Guardar PDF en carpeta'}
             </button>
-            {orderActionMenu.order.orderType === 'DELIVERY' && orderActionMenu.order.status !== 'CANCELLED' && (
+            {deliveryEnabled && orderActionMenu.order.orderType === 'DELIVERY' && orderActionMenu.order.status !== 'CANCELLED' && (
               <>
                 {shippingProvider !== 'NONE' && !orderActionMenu.order.shippingExternalId && (
                   <button
@@ -2005,6 +2141,8 @@ export default function MonitorPedidosPage() {
           routeName={logisticsRoute.name}
           availableRoutes={availableRoutes}
           onChangeRoute={(next) => setLogisticsRoute(next)}
+          initialDateFrom={dateFrom}
+          initialDateTo={dateTo}
           storeName={tenant?.name ?? 'Comercio'}
           isAdmin={user?.role === 'ADMIN'}
           initialTab="weigh"

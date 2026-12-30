@@ -91,6 +91,7 @@ export interface PrintableTicketData {
 }
 
 const SETTINGS_KEY = 'sm_ticket_print_settings_v1';
+const PAPER_OVERRIDE_KEY = 'sm_ticket_paper_override_v1';
 const HISTORY_KEY = 'sm_ticket_history_v1';
 const IDB_NAME = 'sm_ticket_fs_db';
 const IDB_STORE = 'handles';
@@ -220,9 +221,27 @@ export function getTicketSettings(): TicketPrintSettings {
   }
 }
 
+export function getDevicePaperSizeOverride(): TicketPaperSize | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(PAPER_OVERRIDE_KEY);
+    return raw === '58mm' || raw === '80mm' || raw === 'A4' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDevicePaperSizeOverride(paperSize: TicketPaperSize): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(PAPER_OVERRIDE_KEY, paperSize);
+    saveTicketSettings({ paperSize });
+  } catch {}
+}
+
 /**
- * Combina la configuración compartida del comercio (BD: tamaño de hoja, pie, auto-PDF)
- * con la configuración local de esta PC (nombre de puesto y carpeta de PDFs).
+ * Combina la configuración compartida del comercio (BD: tamaño de hoja, pie, copias, auto-PDF)
+ * con la configuración local de esta PC (último tamaño elegido, nombre de puesto y carpeta de PDFs).
  */
 export function resolveTicketSettings(tenant?: {
   ticketPaperSize?: '58mm' | '80mm' | 'A4' | string | null;
@@ -231,10 +250,14 @@ export function resolveTicketSettings(tenant?: {
   ticketCopies?: number | null;
 } | null): TicketPrintSettings {
   const local = getTicketSettings();
+  const devicePaper = getDevicePaperSizeOverride();
   const dbPaper = tenant?.ticketPaperSize;
+  const resolvedPaper: TicketPaperSize =
+    devicePaper
+      ?? (dbPaper === '58mm' || dbPaper === 'A4' || dbPaper === '80mm' ? dbPaper : local.paperSize);
   return {
     ...local,
-    paperSize: dbPaper === '58mm' || dbPaper === 'A4' || dbPaper === '80mm' ? dbPaper : local.paperSize,
+    paperSize: resolvedPaper,
     footerText: tenant?.ticketFooterText !== undefined && tenant.ticketFooterText !== null ? tenant.ticketFooterText : local.footerText,
     copies: tenant?.ticketCopies === 2 ? 2 : tenant?.ticketCopies === 1 ? 1 : local.copies,
     autoSavePdf: typeof tenant?.ticketAutoSavePdf === 'boolean' ? tenant.ticketAutoSavePdf : local.autoSavePdf,
@@ -1671,4 +1694,154 @@ export async function openCashDrawerWebUsb(): Promise<{ ok: boolean; message: st
   } catch (err: any) {
     return { ok: false, message: err?.message || 'No se pudo enviar el pulso al cajón de dinero.' };
   }
+}
+
+function toAsciiEscPos(str: string): string {
+  return String(str ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7e\n]/g, ' ');
+}
+
+function padTwoCol(left: string, right: string, cols: number): string {
+  const l = toAsciiEscPos(left);
+  const r = toAsciiEscPos(right);
+  const maxLeft = Math.max(4, cols - r.length - 1);
+  const trimmedLeft = l.length > maxLeft ? l.slice(0, maxLeft) : l;
+  const spaces = Math.max(1, cols - trimmedLeft.length - r.length);
+  return `${trimmedLeft}${' '.repeat(spaces)}${r}`;
+}
+
+function buildEscPosTicketBytes(ticket: PrintableTicketData, settings: TicketPrintSettings): Uint8Array {
+  const cols = settings.paperSize === '58mm' ? 32 : 42;
+  const sep = '-'.repeat(cols);
+  const copyLabels = settings.copies === 2 && !ticket.isCancelled
+    ? ['ORIGINAL - CLIENTE', 'DUPLICADO - COMERCIO']
+    : [null];
+
+  const enc = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  const pushBytes = (...bytes: number[]) => chunks.push(new Uint8Array(bytes));
+  const pushLine = (text = '') => chunks.push(enc.encode(`${toAsciiEscPos(text)}\n`));
+
+  for (const copyLabel of copyLabels) {
+    pushBytes(0x1b, 0x40); // ESC @ init
+    pushBytes(0x1b, 0x61, 0x01); // center
+    if (ticket.isCancelled) {
+      pushBytes(0x1b, 0x45, 0x01);
+      pushLine('*** CANCELADO ***');
+      pushBytes(0x1b, 0x45, 0x00);
+    } else if (ticket.isReprint) {
+      pushLine('*** COPIA / REIMPRESION ***');
+    }
+    if (copyLabel) {
+      pushBytes(0x1b, 0x45, 0x01);
+      pushLine(copyLabel);
+      pushBytes(0x1b, 0x45, 0x00);
+    }
+    pushBytes(0x1b, 0x45, 0x01);
+    pushLine(ticket.storeName);
+    pushBytes(0x1b, 0x45, 0x00);
+    if (ticket.storeAddress) pushLine(ticket.storeAddress);
+    if (ticket.storePhone) pushLine(`Tel: ${ticket.storePhone}`);
+
+    pushBytes(0x1b, 0x61, 0x00); // left
+    pushLine(sep);
+    pushLine(`Ticket: #${ticket.ticketNumber}`);
+    pushLine(`Fecha: ${ticket.dateLabel}`);
+    if (settings.stationName.trim()) pushLine(`Puesto: ${settings.stationName.trim()}`);
+    if (ticket.orderNumber != null) {
+      pushBytes(0x1b, 0x45, 0x01);
+      pushLine(`Pedido: #${String(ticket.orderNumber).padStart(3, '0')}`);
+      pushBytes(0x1b, 0x45, 0x00);
+    }
+    if (ticket.customerName?.trim()) pushLine(`Cliente: ${ticket.customerName.trim()}`);
+    if (ticket.isCancelled) {
+      pushLine(sep);
+      if (ticket.cancelledByName) pushLine(`Cancelado por: ${ticket.cancelledByName}`);
+      if (ticket.cancelledAtLabel) pushLine(`Hora: ${ticket.cancelledAtLabel}`);
+      if (ticket.cancelReason) pushLine(`Motivo: ${ticket.cancelReason}`);
+    }
+
+    pushLine(sep);
+    for (const it of ticket.items) {
+      pushLine(padTwoCol(`${it.qty}x ${it.name}`, fmtARS(it.subtotal), cols));
+    }
+    pushLine(sep);
+    pushBytes(0x1b, 0x45, 0x01);
+    pushLine(padTwoCol(ticket.isCancelled ? 'TOTAL ANULADO' : 'TOTAL', fmtARS(ticket.total), cols));
+    pushBytes(0x1b, 0x45, 0x00);
+    pushLine(`Pago: ${ticket.paymentMethodLabel}`);
+    pushLine(sep);
+
+    pushBytes(0x1b, 0x61, 0x01); // center
+    if (ticket.isCancelled) {
+      pushLine('COMPROBANTE DE ANULACION');
+    } else {
+      pushLine('DOCUMENTO NO VALIDO COMO FACTURA');
+      pushLine(settings.footerText || 'Gracias por tu compra!');
+    }
+    pushLine('');
+    pushLine('');
+    pushLine('');
+    pushBytes(0x1d, 0x56, 0x42, 0x00); // GS V 66 0 partial cut
+  }
+
+  const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+  const out = new Uint8Array(totalLen);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return out;
+}
+
+/**
+ * Envía el ticket directamente por WebUSB (ESC/POS) a la impresora térmica vinculada.
+ * Respeta el tamaño (58mm/80mm), copias (1 o 2) y pie de ticket.
+ */
+export async function printTicketWebUsb(
+  ticket: PrintableTicketData,
+  settings = getTicketSettings(),
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isWebUsbSupported() || settings.paperSize === 'A4') {
+    return { ok: false, error: 'WebUSB no aplica' };
+  }
+  try {
+    const usb = (navigator as any).usb;
+    const devices: any[] = await usb.getDevices();
+    if (!devices || devices.length === 0) return { ok: false, error: 'Sin impresora USB vinculada' };
+    const device = devices[0];
+    if (!device.opened) await device.open();
+    if (device.configuration === null) await device.selectConfiguration(1);
+    const iface = device.configuration?.interfaces?.[0];
+    if (!iface) return { ok: false, error: 'Sin interfaz USB' };
+    await device.claimInterface(iface.interfaceNumber);
+    const alt = iface.alternates?.[0];
+    const outEp = alt?.endpoints?.find((ep: any) => ep.direction === 'out');
+    if (!outEp) return { ok: false, error: 'Sin endpoint de salida USB' };
+    const bytes = buildEscPosTicketBytes(ticket, settings);
+    await device.transferOut(outEp.endpointNumber, bytes);
+    try { await device.releaseInterface(iface.interfaceNumber); } catch {}
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Error WebUSB' };
+  }
+}
+
+/**
+ * Imprime respetando configuración: intenta térmica WebUSB directa para 58mm/80mm si hay
+ * impresora vinculada, y si no (o en A4) abre automáticamente la impresión de Chrome.
+ */
+export async function printTicketSmart(
+  ticket: PrintableTicketData,
+  settings = getTicketSettings(),
+): Promise<{ ok: boolean; mode: 'thermal' | 'browser' }> {
+  if (settings.paperSize !== 'A4') {
+    const usbRes = await printTicketWebUsb(ticket, settings);
+    if (usbRes.ok) return { ok: true, mode: 'thermal' };
+  }
+  const ok = openBrowserPrintTicket(ticket, settings);
+  return { ok, mode: 'browser' };
 }

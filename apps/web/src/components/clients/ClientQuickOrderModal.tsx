@@ -75,8 +75,9 @@ export default function ClientQuickOrderModal({ client, onClose, onSuccess }: Pr
   const [priceListId, setPriceListId] = useState(client?.defaultPriceListId ?? '');
   const [routeId, setRouteId] = useState('');
   const deliveryModes = Array.isArray(tenant?.deliveryModes) ? tenant!.deliveryModes : [];
-  const deliveryEnabled = deliveryModes.includes('DELIVERY');
-  const takeawayEnabled = deliveryModes.includes('TAKEAWAY') || !deliveryEnabled;
+  const delCfg = tenant?.deliveryConfig as { deliveryEnabled?: boolean; pickupEnabled?: boolean } | null | undefined;
+  const deliveryEnabled = typeof delCfg?.deliveryEnabled === 'boolean' ? delCfg.deliveryEnabled : deliveryModes.includes('DELIVERY');
+  const takeawayEnabled = typeof delCfg?.pickupEnabled === 'boolean' ? delCfg.pickupEnabled : deliveryModes.includes('TAKEAWAY');
   const [orderType, setOrderType] = useState<'DELIVERY' | 'TAKEAWAY'>(deliveryEnabled ? 'DELIVERY' : 'TAKEAWAY');
   const [notes, setNotes] = useState('');
   const [cart, setCart] = useState<CartRow[]>([]);
