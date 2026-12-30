@@ -514,48 +514,35 @@ export default function RutasPage() {
   }
 
   return (
-    <div className="space-y-4 min-w-0 max-w-full overflow-x-hidden">
-      {/* ── Header Principal ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-2xl bg-gold/15 border border-gold/30 flex items-center justify-center shrink-0">
-            <RouteIcon className="w-5 h-5 text-gold" />
+    <div className="space-y-3.5 min-w-0 max-w-full overflow-x-hidden">
+      {/* ── Header compacto (un solo botón Nueva ruta) ── */}
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-navy-light border border-ivory/15 flex items-center justify-center shrink-0">
+            <RouteIcon className="w-4 h-4 text-gold" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-ivory truncate">
-                Rutas de Reparto
-              </h1>
-              {!loading && routes.length > 0 && (
-                <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-ivory/15 text-[11px] font-bold text-ivory/70 tabular-nums shrink-0">
-                  {routes.length} {routes.length === 1 ? 'ruta' : 'rutas'}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-ivory/55 mt-0.5">
-              Organizá tus zonas de entrega, seguí cada pedido y cobrá en reparto.
-            </p>
-          </div>
+          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-ivory truncate">
+            Rutas de Reparto
+          </h1>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {isAdmin && (
             <button
               type="button"
               onClick={openCreateRoute}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors shadow-sm"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
             >
-              <Plus className="w-4 h-4 shrink-0" /> Nueva ruta
+              <Plus className="w-3.5 h-3.5 shrink-0" /> Nueva ruta
             </button>
           )}
           <button
             type="button"
             onClick={() => loadRoutes(true)}
             title="Actualizar rutas"
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-gold transition-colors shrink-0"
+            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/75 hover:text-ivory transition-colors shrink-0"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">Actualizar</span>
           </button>
         </div>
       </div>
@@ -566,18 +553,16 @@ export default function RutasPage() {
         </div>
       ) : routes.length === 0 ? (
         <div className="rounded-2xl bg-navy-light border border-ivory/15 py-14 px-4 text-center space-y-3">
-          <div className="w-14 h-14 rounded-2xl bg-gold/10 border border-gold/25 flex items-center justify-center mx-auto">
-            <RouteIcon className="w-7 h-7 text-gold/70" />
-          </div>
-          <p className="text-base font-extrabold text-ivory">Todavía no creaste rutas fijas</p>
+          <RouteIcon className="w-9 h-9 text-ivory/30 mx-auto" />
+          <p className="text-sm font-bold text-ivory">Todavía no creaste rutas</p>
           <p className="text-xs text-ivory/55 max-w-md mx-auto">
-            Creá tus zonas habituales (ej. <strong>Zona Norte</strong>, <strong>Centro</strong>, <strong>Martes y Jueves</strong>) para ver los pedidos agrupados por cliente.
+            Creá tus zonas habituales (ej. <strong>Posadas</strong>, <strong>Oberá</strong>, <strong>Zona Norte</strong>) para ver los pedidos agrupados por ruta.
           </p>
           {isAdmin && (
             <button
               type="button"
               onClick={openCreateRoute}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
             >
               <Plus className="w-4 h-4" /> Crear primera ruta
             </button>
@@ -585,275 +570,192 @@ export default function RutasPage() {
         </div>
       ) : (
         <>
-          {/* ── Barra de Pestañas: una pestaña por cada ruta agregada ── */}
-          <div className="rounded-2xl bg-navy-light border border-ivory/15 p-1.5 min-w-0">
-            <div
-              role="tablist"
-              aria-label="Rutas de reparto"
-              className="flex items-stretch gap-1.5 overflow-x-auto no-scrollbar"
-            >
-              {routes.map((r) => {
-                const active = selectedRoute?.id === r.id;
-                const nonCancelledStops = r.stops.filter((s) => s.orderMeta?.status !== 'CANCELLED');
-                const pendingCount = nonCancelledStops.filter((s) => s.status !== 'COMPLETED').length;
-                const hasStops = nonCancelledStops.length > 0;
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => {
-                      setSelectedId(r.id);
-                      setRouteViewTab('pending');
-                    }}
-                    className={`group relative inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-all shrink-0 max-w-[230px] sm:max-w-[260px] ${
-                      active
-                        ? 'bg-gold text-navy border-gold shadow-sm'
-                        : 'bg-navy/40 border-ivory/10 text-ivory/80 hover:bg-white/5 hover:border-gold/35 hover:text-ivory'
+          {/* ── Pestañas de Rutas Agregadas ── */}
+          <div
+            role="tablist"
+            aria-label="Rutas de reparto"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+          >
+            {routes.map((r) => {
+              const active = selectedRoute?.id === r.id;
+              const pendingCount = r.stops.filter(
+                (s) => s.orderMeta?.status !== 'CANCELLED' && s.status !== 'COMPLETED',
+              ).length;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setSelectedId(r.id);
+                    setRouteViewTab('pending');
+                  }}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors shrink-0 max-w-[220px] ${
+                    active
+                      ? 'bg-gold text-navy border-gold'
+                      : 'bg-navy-light border-ivory/15 text-ivory/80 hover:border-ivory/30 hover:text-ivory'
+                  }`}
+                >
+                  <MarqueeText text={r.name} className="max-w-[145px] text-left" />
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums shrink-0 ${
+                      active ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/70'
                     }`}
                   >
-                    <RouteIcon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-navy' : 'text-gold/80'}`} />
-                    <MarqueeText
-                      text={r.name}
-                      className="max-w-[130px] sm:max-w-[165px] text-left"
-                    />
-                    <span
-                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums shrink-0 ${
-                        active
-                          ? 'bg-navy/20 text-navy'
-                          : pendingCount > 0
-                            ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                            : hasStops
-                              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-white/10 text-ivory/65'
-                      }`}
-                    >
-                      {pendingCount}
-                    </span>
-                  </button>
-                );
-              })}
-
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={openCreateRoute}
-                  title="Agregar nueva ruta"
-                  className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-dashed border-ivory/20 hover:border-gold/50 bg-transparent hover:bg-gold/10 text-xs font-bold text-ivory/65 hover:text-gold whitespace-nowrap transition-colors shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5 shrink-0" />
-                  <span>Agregar ruta</span>
+                    {pendingCount}
+                  </span>
                 </button>
-              )}
-            </div>
+              );
+            })}
           </div>
 
           {selectedRoute && (
-            <div role="tabpanel" className="space-y-4 min-w-0">
-              {/* ── Panel de Resumen y Control de la Ruta Seleccionada ── */}
-              <div className="rounded-2xl bg-navy-light border border-ivory/15 overflow-hidden">
-                {/* Franja superior: Identidad de la ruta + Acciones */}
-                <div className="p-4 sm:p-5 bg-gold/10 border-b border-ivory/15 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-lg sm:text-xl font-extrabold text-ivory leading-tight break-words">
-                        {selectedRoute.name}
-                      </h2>
-                      {selectedRoute.assignedName && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/30 text-[11px] font-semibold text-sky-300">
-                          <Users className="w-3 h-3 shrink-0" /> {selectedRoute.assignedName}
-                        </span>
-                      )}
-                      {selectedRoute.priceListName && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-[11px] font-semibold text-indigo-300">
-                          Lista: {selectedRoute.priceListName}
-                        </span>
-                      )}
-                    </div>
-                    {selectedRoute.notes && (
-                      <p className="text-xs text-ivory/65 flex items-center gap-1.5">
-                        <FileText className="w-3.5 h-3.5 text-gold/75 shrink-0" />
-                        <span className="break-words">{selectedRoute.notes}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Acciones operativas de la ruta */}
-                  <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setLogisticsOpen(true)}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-bold text-amber-300 transition-colors"
-                    >
-                      <Scale className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">Hojas de Depósito</span>
-                    </button>
-                    {isAdmin && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={openAddStopModal}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors"
-                        >
-                          <Plus className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">Sumar pedido</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditRoute(selectedRoute)}
-                          title="Editar nombre, repartidor o notas de esta ruta"
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/85 hover:text-gold transition-colors"
-                        >
-                          <Pencil className="w-3.5 h-3.5 text-gold shrink-0" /> Editar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRoute(selectedRoute)}
-                          title="Eliminar ruta"
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/15 border border-red-500/25 text-xs font-semibold text-red-400 transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                          <span className="sm:hidden">Eliminar</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
+            <div role="tabpanel" className="rounded-2xl bg-navy-light border border-ivory/15 overflow-hidden min-w-0">
+              {/* ── Cabecera simple de la Ruta Activa ── */}
+              <div className="px-4 py-3 border-b border-ivory/10 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                  <h2 className="text-base sm:text-lg font-extrabold text-ivory truncate">
+                    {selectedRoute.name}
+                  </h2>
+                  {selectedRoute.assignedName && (
+                    <span className="text-xs text-ivory/55 truncate">
+                      · {selectedRoute.assignedName}
+                    </span>
+                  )}
+                  {pendingTotalAmount > 0 && (
+                    <span className="text-xs font-bold text-gold tabular-nums">
+                      · {fmtARS(pendingTotalAmount)}
+                    </span>
+                  )}
                 </div>
 
-                {/* Tira de KPIs operativos (peso visual alto y escaneo instantáneo) */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 p-3.5 sm:p-4 bg-navy/40 border-b border-ivory/10">
-                  <div className="rounded-xl bg-navy-light border border-ivory/15 px-3.5 py-2.5 min-w-0">
-                    <p className="text-[11px] font-semibold text-ivory/55 uppercase tracking-wide">A cobrar</p>
-                    <p className="text-lg sm:text-xl font-extrabold text-gold tabular-nums mt-0.5 truncate">
-                      {fmtARS(pendingTotalAmount)}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-navy-light border border-ivory/15 px-3.5 py-2.5 min-w-0">
-                    <p className="text-[11px] font-semibold text-ivory/55 uppercase tracking-wide">Pendientes</p>
-                    <p className="text-lg sm:text-xl font-extrabold text-ivory tabular-nums mt-0.5">
-                      {pendingTotalCount}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-navy-light border border-ivory/15 px-3.5 py-2.5 min-w-0">
-                    <p className="text-[11px] font-semibold text-ivory/55 uppercase tracking-wide">Clientes</p>
-                    <p className="text-lg sm:text-xl font-extrabold text-ivory tabular-nums mt-0.5">
-                      {pendingClientsCount}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-navy-light border border-ivory/15 px-3.5 py-2.5 min-w-0">
-                    <p className="text-[11px] font-semibold text-ivory/55 uppercase tracking-wide">Entregadas</p>
-                    <p className="text-lg sm:text-xl font-extrabold text-emerald-400 tabular-nums mt-0.5">
-                      {historyTotalCount}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Sub-pestañas (Pendientes / Historial) + Buscador */}
-                <div className="p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center gap-2.5">
-                  <div className="grid grid-cols-2 sm:inline-flex gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setRouteViewTab('pending')}
-                      className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors ${
-                        routeViewTab === 'pending'
-                          ? 'bg-gold text-navy border-gold'
-                          : 'bg-navy/50 border-ivory/15 text-ivory/80 hover:border-gold/35'
-                      }`}
-                    >
-                      <Clock className="w-3.5 h-3.5 shrink-0" />
-                      <span>Pendientes</span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${
-                          routeViewTab === 'pending' ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/75'
-                        }`}
-                      >
-                        {pendingTotalCount}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRouteViewTab('history')}
-                      className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors ${
-                        routeViewTab === 'history'
-                          ? 'bg-gold text-navy border-gold'
-                          : 'bg-navy/50 border-ivory/15 text-ivory/80 hover:border-gold/35'
-                      }`}
-                    >
-                      <History className="w-3.5 h-3.5 shrink-0" />
-                      <span>Historial</span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${
-                          routeViewTab === 'history' ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/75'
-                        }`}
-                      >
-                        {historyTotalCount}
-                      </span>
-                    </button>
-                  </div>
-
-                  <MarqueeInput
-                    wrapperClassName="flex-1 min-w-0"
-                    leftIcon={<Search className="w-3.5 h-3.5 text-ivory/40" />}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Buscar cliente, teléfono, #pedido o producto..."
-                    className="py-2 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* ── Pestaña 1: Entregas Pendientes agrupadas por Cliente ── */}
-              {routeViewTab === 'pending' ? (
-                groupedPendingClients.length === 0 ? (
-                  <div className="rounded-2xl bg-navy-light border border-ivory/15 py-12 px-4 text-center space-y-2.5">
-                    <CheckCircle2 className="w-9 h-9 text-emerald-400/70 mx-auto" />
-                    <p className="text-sm font-bold text-ivory/90">
-                      {search ? 'No hay entregas pendientes para esa búsqueda' : 'No hay entregas pendientes en esta ruta'}
-                    </p>
-                    <p className="text-xs text-ivory/55 max-w-sm mx-auto">
-                      Cuando cargues pedidos para clientes de esta zona van a aparecer agrupados acá.
-                    </p>
-                    {isAdmin && !search && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setLogisticsOpen(true)}
+                    title="Hojas de Depósito"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-ivory transition-colors"
+                  >
+                    <Scale className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Depósito</span>
+                  </button>
+                  {isAdmin && (
+                    <>
                       <button
                         type="button"
                         onClick={openAddStopModal}
-                        className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors"
+                        title="Sumar pedido o cliente"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/85 hover:text-ivory transition-colors"
                       >
-                        <Plus className="w-3.5 h-3.5" /> Sumar pedido o cliente
+                        <Plus className="w-3.5 h-3.5 text-gold shrink-0" />
+                        <span>Sumar</span>
                       </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {groupedPendingClients.map((group, groupIdx) => {
-                      const waHref = buildWhatsappHref(group.phone);
-                      const cliMatch = group.clientId ? clients.find((c) => c.id === group.clientId) : null;
-                      return (
-                        <div
-                          key={group.key}
-                          className="rounded-2xl bg-navy-light border border-ivory/15 overflow-hidden"
-                        >
-                          {/* Cabecera del cliente con fuerte jerarquía visual y layout 100% responsive */}
-                          <div className="px-4 py-3.5 bg-navy/55 border-b border-ivory/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="flex items-start gap-3 min-w-0">
-                              <span className="w-8 h-8 rounded-xl bg-gold/15 border border-gold/30 text-gold text-xs font-extrabold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
-                                {groupIdx + 1}
-                              </span>
-                              <div className="min-w-0 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditRoute(selectedRoute)}
+                        title="Editar ruta"
+                        className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 hover:text-ivory transition-colors"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRoute(selectedRoute)}
+                        title="Eliminar ruta"
+                        className="p-1.5 rounded-lg bg-white/5 hover:bg-red-500/15 border border-ivory/15 hover:border-red-500/30 text-ivory/65 hover:text-red-400 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* ── Sub-pestañas limpias: Pedidos vs Historial ── */}
+              <div className="px-4 border-b border-ivory/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="grid grid-cols-2 sm:flex sm:items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setRouteViewTab('pending')}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold border-b-2 transition-colors ${
+                      routeViewTab === 'pending'
+                        ? 'border-gold text-gold'
+                        : 'border-transparent text-ivory/55 hover:text-ivory'
+                    }`}
+                  >
+                    <Package className="w-3.5 h-3.5 shrink-0" />
+                    <span>Pedidos</span>
+                    <span className="text-[11px] font-bold tabular-nums opacity-75">
+                      ({pendingTotalCount})
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRouteViewTab('history')}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold border-b-2 transition-colors ${
+                      routeViewTab === 'history'
+                        ? 'border-gold text-gold'
+                        : 'border-transparent text-ivory/55 hover:text-ivory'
+                    }`}
+                  >
+                    <History className="w-3.5 h-3.5 shrink-0" />
+                    <span>Historial</span>
+                    <span className="text-[11px] font-bold tabular-nums opacity-75">
+                      ({historyTotalCount})
+                    </span>
+                  </button>
+                </div>
+
+                <MarqueeInput
+                  wrapperClassName="w-full sm:w-64 pb-2.5 sm:pb-0 sm:py-1.5 min-w-0"
+                  leftIcon={<Search className="w-3.5 h-3.5 text-ivory/40" />}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Buscar cliente, #pedido o producto..."
+                  className="py-1.5 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
+                />
+              </div>
+
+              {/* ── Contenido de la pestaña activa ── */}
+              <div className="p-3 sm:p-4">
+                {routeViewTab === 'pending' ? (
+                  groupedPendingClients.length === 0 ? (
+                    <div className="py-10 px-4 text-center space-y-2">
+                      <CheckCircle2 className="w-8 h-8 text-ivory/30 mx-auto" />
+                      <p className="text-sm font-semibold text-ivory/85">
+                        {search ? 'No hay pedidos para esa búsqueda' : 'No hay pedidos pendientes en esta ruta'}
+                      </p>
+                      <p className="text-xs text-ivory/50">
+                        Los pedidos de clientes de esta zona van a aparecer acá.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {groupedPendingClients.map((group) => {
+                        const waHref = buildWhatsappHref(group.phone);
+                        const cliMatch = group.clientId ? clients.find((c) => c.id === group.clientId) : null;
+                        return (
+                          <div
+                            key={group.key}
+                            className="rounded-xl bg-navy/35 border border-ivory/15 overflow-hidden"
+                          >
+                            {/* Cabecera limpia del cliente */}
+                            <div className="px-3.5 py-2.5 border-b border-ivory/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <div className="min-w-0 space-y-0.5">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <h3 className="text-sm sm:text-base font-extrabold text-ivory break-words">
+                                  <h3 className="text-sm font-bold text-ivory break-words">
                                     {group.name}
                                   </h3>
-                                  <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/25 text-gold text-[10px] font-extrabold shrink-0">
+                                  <span className="text-[11px] font-medium text-ivory/55">
                                     {group.stops.length} {group.stops.length === 1 ? 'pedido' : 'pedidos'}
                                   </span>
                                 </div>
                                 {((group.address && group.address !== 'Sin dirección') || group.phone) && (
-                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ivory/60">
+                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-ivory/60">
                                     {group.address && group.address !== 'Sin dirección' && (
                                       <span className="inline-flex items-center gap-1 break-words">
-                                        <MapPin className="w-3.5 h-3.5 text-gold/75 shrink-0" />
+                                        <MapPin className="w-3 h-3 text-ivory/45 shrink-0" />
                                         <span>{group.address}</span>
                                       </span>
                                     )}
@@ -863,9 +765,9 @@ export default function RutasPage() {
                                           href={waHref}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="inline-flex items-center gap-1 text-emerald-400 hover:underline font-semibold"
+                                          className="inline-flex items-center gap-1 text-emerald-500 hover:underline font-medium"
                                         >
-                                          <MessageCircle className="w-3.5 h-3.5 shrink-0" /> {group.phone}
+                                          <MessageCircle className="w-3 h-3 shrink-0" /> {group.phone}
                                         </a>
                                       ) : (
                                         <span>{group.phone}</span>
@@ -874,252 +776,240 @@ export default function RutasPage() {
                                   </div>
                                 )}
                               </div>
+
+                              <div className="flex items-center justify-between sm:justify-end gap-2 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-ivory/10 shrink-0">
+                                <span className="text-sm font-extrabold text-ivory tabular-nums">
+                                  {fmtARS(group.totalAmount)}
+                                </span>
+                                {cliMatch && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setQuickOrderClient(cliMatch)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/80 hover:text-ivory transition-colors"
+                                  >
+                                    <Plus className="w-3 h-3" /> Pedido
+                                  </button>
+                                )}
+                              </div>
                             </div>
 
-                            <div className="flex items-center justify-between sm:justify-end gap-2.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-ivory/10 shrink-0">
-                              <div className="sm:text-right">
-                                <p className="text-[10px] font-semibold text-ivory/50 uppercase tracking-wide">Total cliente</p>
-                                <p className="text-base sm:text-lg font-extrabold text-gold tabular-nums leading-tight">
-                                  {fmtARS(group.totalAmount)}
-                                </p>
+                            {/* Pedidos pendientes de este cliente */}
+                            <div className="divide-y divide-ivory/10">
+                              {group.stops.map((stop) => {
+                                const isPaid = Boolean(stop.orderMeta?.saleId);
+                                const amount = Number(stop.orderMeta?.total ?? stop.amountToCollect ?? 0);
+                                const stopIndex = selectedRoute.stops.findIndex((s) => s.id === stop.id);
+                                const canCollect = !isPaid && amount > 0;
+
+                                return (
+                                  <div key={stop.id} className="p-3.5 space-y-2.5 bg-navy-light">
+                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                      <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                        <span className="text-xs font-bold text-ivory">
+                                          {stop.orderMeta?.orderNumber != null
+                                            ? `Pedido #${String(stop.orderMeta.orderNumber).padStart(3, '0')}`
+                                            : 'Visita / Entrega'}
+                                        </span>
+                                        {isPaid && (
+                                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 text-[10px] font-bold">
+                                            Cobrado
+                                          </span>
+                                        )}
+                                      </div>
+                                      <span className="text-sm font-extrabold text-ivory tabular-nums">
+                                        {fmtARS(amount)}
+                                      </span>
+                                    </div>
+
+                                    {stop.orderMeta && stop.orderMeta.items.length > 0 && (
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {stop.orderMeta.items.map((it, idx) => (
+                                          <span
+                                            key={idx}
+                                            className="inline-flex items-center flex-wrap gap-x-1.5 gap-y-0.5 max-w-full px-2 py-1 rounded-lg bg-navy/50 border border-ivory/15 text-xs text-ivory/85"
+                                          >
+                                            <span className="font-bold text-ivory tabular-nums">{it.quantity}×</span>
+                                            <span className="break-words">{it.name}</span>
+                                            {it.actualWeightKg != null && it.actualWeightKg > 0 && (
+                                              <span className="text-[11px] font-semibold text-ivory/65 tabular-nums">
+                                                ({it.actualWeightKg} kg)
+                                              </span>
+                                            )}
+                                            <span className="text-ivory/50 tabular-nums">{fmtARS(it.subtotal)}</span>
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    {stop.notes && (
+                                      <p className="text-xs text-ivory/60 flex items-start gap-1.5">
+                                        <FileText className="w-3.5 h-3.5 shrink-0 mt-0.5 text-ivory/45" />
+                                        <span className="break-words">{stop.notes}</span>
+                                      </p>
+                                    )}
+
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <button
+                                          type="button"
+                                          disabled={busyStopId === stop.id}
+                                          onClick={() => handleToggleStopDelivered(stop)}
+                                          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border bg-white/5 hover:bg-white/10 border-ivory/15 text-ivory text-xs font-bold transition-colors disabled:opacity-50"
+                                        >
+                                          {busyStopId === stop.id ? (
+                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                          ) : (
+                                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                                          )}
+                                          Entregado
+                                        </button>
+
+                                        {canCollect && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setCollectStop(stop)}
+                                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+                                          >
+                                            <Banknote className="w-3.5 h-3.5" /> Cobrar
+                                          </button>
+                                        )}
+                                      </div>
+
+                                      <div className="flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          disabled={stopIndex <= 0}
+                                          onClick={() => handleMoveStop(stop.id, -1)}
+                                          title="Subir orden"
+                                          className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/65 disabled:opacity-30"
+                                        >
+                                          <ArrowUp className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={stopIndex >= selectedRoute.stops.length - 1}
+                                          onClick={() => handleMoveStop(stop.id, 1)}
+                                          title="Bajar orden"
+                                          className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/65 disabled:opacity-30"
+                                        >
+                                          <ArrowDown className="w-3.5 h-3.5" />
+                                        </button>
+                                        {isAdmin && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleRemoveStop(stop)}
+                                            title="Quitar de la ruta"
+                                            className="p-1.5 rounded-lg bg-white/5 hover:bg-red-500/15 border border-ivory/15 hover:border-red-500/30 text-ivory/60 hover:text-red-400"
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )
+                ) : (
+                  /* ── Pestaña 2: Historial de entregas completadas ── */
+                  historyStops.length === 0 ? (
+                    <div className="py-10 px-4 text-center space-y-2">
+                      <History className="w-8 h-8 text-ivory/25 mx-auto" />
+                      <p className="text-sm font-semibold text-ivory/80">
+                        {search ? 'No hay entregas en el historial para esa búsqueda' : 'Todavía no hay entregas completadas'}
+                      </p>
+                      <p className="text-xs text-ivory/50">
+                        Los pedidos que marques como <strong>Entregado</strong> van a quedar registrados acá.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {historyStops.map((stop) => {
+                        const amount = Number(stop.orderMeta?.total ?? stop.amountToCollect ?? 0);
+                        const isPaid = Boolean(stop.orderMeta?.saleId);
+                        return (
+                          <div
+                            key={stop.id}
+                            className="rounded-xl bg-navy/35 border border-ivory/15 p-3.5 space-y-2"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                <span className="text-sm font-bold text-ivory break-words">{stop.label}</span>
+                                {stop.orderMeta?.orderNumber != null && (
+                                  <span className="text-xs font-bold text-ivory/60">
+                                    #{String(stop.orderMeta.orderNumber).padStart(3, '0')}
+                                  </span>
+                                )}
+                                {isPaid && (
+                                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 text-[10px] font-bold">
+                                    Cobrado
+                                  </span>
+                                )}
                               </div>
-                              {cliMatch && (
+                              <span className="text-sm font-extrabold text-ivory tabular-nums">{fmtARS(amount)}</span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ivory/55">
+                              {stop.completedAt && (
+                                <span>
+                                  Entregado: {new Date(stop.completedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}
+                                </span>
+                              )}
+                              {stop.address && stop.address !== 'Sin dirección' && (
+                                <span className="inline-flex items-center gap-1 break-words">
+                                  <MapPin className="w-3 h-3 shrink-0" /> {stop.address}
+                                </span>
+                              )}
+                            </div>
+
+                            {stop.orderMeta && stop.orderMeta.items.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {stop.orderMeta.items.map((it, idx) => (
+                                  <span
+                                    key={idx}
+                                    className="inline-flex items-center flex-wrap gap-1 max-w-full px-2 py-0.5 rounded-lg bg-navy-light border border-ivory/15 text-xs text-ivory/80"
+                                  >
+                                    <span className="font-bold text-ivory tabular-nums">{it.quantity}×</span>
+                                    <span className="break-words">{it.name}</span>
+                                    {it.actualWeightKg != null && it.actualWeightKg > 0 && (
+                                      <span className="text-ivory/60 tabular-nums">({it.actualWeightKg} kg)</span>
+                                    )}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                              {!isPaid && amount > 0 && (
                                 <button
                                   type="button"
-                                  onClick={() => setQuickOrderClient(cliMatch)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory hover:text-gold transition-colors shrink-0"
+                                  onClick={() => setCollectStop(stop)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
                                 >
-                                  <Plus className="w-3.5 h-3.5 text-gold" /> Pedido
+                                  <Banknote className="w-3.5 h-3.5" /> Cobrar
                                 </button>
                               )}
-                            </div>
-                          </div>
-
-                          {/* Pedidos pendientes de este cliente */}
-                          <div className="divide-y divide-ivory/10">
-                            {group.stops.map((stop) => {
-                              const isPaid = Boolean(stop.orderMeta?.saleId);
-                              const amount = Number(stop.orderMeta?.total ?? stop.amountToCollect ?? 0);
-                              const stopIndex = selectedRoute.stops.findIndex((s) => s.id === stop.id);
-                              const canCollect = !isPaid && amount > 0;
-
-                              return (
-                                <div key={stop.id} className="p-3.5 sm:px-4 space-y-3">
-                                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                                    <div className="flex items-center gap-2 flex-wrap min-w-0">
-                                      {stop.orderMeta?.orderNumber != null ? (
-                                        <span className="inline-flex items-center gap-1 text-xs font-extrabold text-gold">
-                                          <Package className="w-3.5 h-3.5 shrink-0" />
-                                          Pedido #{String(stop.orderMeta.orderNumber).padStart(3, '0')}
-                                        </span>
-                                      ) : (
-                                        <span className="text-xs font-bold text-ivory/80">Visita / Entrega</span>
-                                      )}
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border bg-amber-500/15 border-amber-500/30 text-amber-300 text-[10px] font-bold">
-                                        <Clock className="w-3 h-3" /> Pendiente
-                                      </span>
-                                      {isPaid && (
-                                        <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] font-bold">
-                                          Cobrado
-                                        </span>
-                                      )}
-                                    </div>
-                                    <span className="text-sm sm:text-base font-extrabold text-ivory tabular-nums">
-                                      {fmtARS(amount)}
-                                    </span>
-                                  </div>
-
-                                  {stop.orderMeta && stop.orderMeta.items.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {stop.orderMeta.items.map((it, idx) => (
-                                        <span
-                                          key={idx}
-                                          className="inline-flex items-center flex-wrap gap-x-1.5 gap-y-0.5 max-w-full px-2.5 py-1 rounded-lg bg-navy/60 border border-ivory/15 text-xs text-ivory/85"
-                                        >
-                                          <span className="font-extrabold text-gold tabular-nums">{it.quantity}×</span>
-                                          <span className="break-words">{it.name}</span>
-                                          {it.actualWeightKg != null && it.actualWeightKg > 0 && (
-                                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-[10px] font-bold tabular-nums">
-                                              {it.actualWeightKg} kg
-                                            </span>
-                                          )}
-                                          <span className="text-ivory/50 tabular-nums">{fmtARS(it.subtotal)}</span>
-                                        </span>
-                                      ))}
-                                    </div>
-                                  )}
-
-                                  {stop.notes && (
-                                    <p className="text-xs text-ivory/60 italic flex items-start gap-1.5 bg-navy/40 border border-ivory/10 rounded-xl px-3 py-2">
-                                      <FileText className="w-3.5 h-3.5 shrink-0 mt-0.5 text-ivory/45" />
-                                      <span className="break-words">{stop.notes}</span>
-                                    </p>
-                                  )}
-
-                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-ivory/10">
-                                    <div className={`grid gap-2 ${canCollect ? 'grid-cols-2' : 'grid-cols-1'} sm:flex sm:items-center`}>
-                                      <button
-                                        type="button"
-                                        disabled={busyStopId === stop.id}
-                                        onClick={() => handleToggleStopDelivered(stop)}
-                                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300 text-xs font-bold transition-colors disabled:opacity-50"
-                                      >
-                                        {busyStopId === stop.id ? (
-                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                        ) : (
-                                          <CheckCircle2 className="w-3.5 h-3.5" />
-                                        )}
-                                        Entregado
-                                      </button>
-
-                                      {canCollect && (
-                                        <button
-                                          type="button"
-                                          onClick={() => setCollectStop(stop)}
-                                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
-                                        >
-                                          <Banknote className="w-3.5 h-3.5" /> Cobrar
-                                        </button>
-                                      )}
-                                    </div>
-
-                                    <div className="flex items-center justify-end gap-1.5">
-                                      <button
-                                        type="button"
-                                        disabled={stopIndex <= 0}
-                                        onClick={() => handleMoveStop(stop.id, -1)}
-                                        title="Subir orden"
-                                        className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 disabled:opacity-30"
-                                      >
-                                        <ArrowUp className="w-3.5 h-3.5" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={stopIndex >= selectedRoute.stops.length - 1}
-                                        onClick={() => handleMoveStop(stop.id, 1)}
-                                        title="Bajar orden"
-                                        className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 disabled:opacity-30"
-                                      >
-                                        <ArrowDown className="w-3.5 h-3.5" />
-                                      </button>
-                                      {isAdmin && (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleRemoveStop(stop)}
-                                          title="Quitar de la ruta"
-                                          className="p-2 rounded-lg bg-red-500/10 hover:bg-red-500/15 border border-red-500/25 text-red-400"
-                                        >
-                                          <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )
-              ) : (
-                /* ── Pestaña 2: Historial de entregas completadas ── */
-                historyStops.length === 0 ? (
-                  <div className="rounded-2xl bg-navy-light border border-ivory/15 py-12 px-4 text-center space-y-2">
-                    <History className="w-9 h-9 text-ivory/25 mx-auto" />
-                    <p className="text-sm font-bold text-ivory/85">
-                      {search ? 'No hay entregas en el historial para esa búsqueda' : 'Todavía no hay entregas completadas en esta ruta'}
-                    </p>
-                    <p className="text-xs text-ivory/55 max-w-sm mx-auto">
-                      A medida que marques pedidos como <strong>Entregado</strong> van a quedar registrados acá.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {historyStops.map((stop) => {
-                      const amount = Number(stop.orderMeta?.total ?? stop.amountToCollect ?? 0);
-                      const isPaid = Boolean(stop.orderMeta?.saleId);
-                      return (
-                        <div
-                          key={stop.id}
-                          className="rounded-2xl bg-navy-light border border-ivory/15 p-4 space-y-2.5"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 flex-wrap min-w-0">
-                              <span className="text-sm font-extrabold text-ivory break-words">{stop.label}</span>
-                              {stop.orderMeta?.orderNumber != null && (
-                                <span className="text-xs font-extrabold text-gold">
-                                  #{String(stop.orderMeta.orderNumber).padStart(3, '0')}
-                                </span>
-                              )}
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold">
-                                <CheckCircle2 className="w-3 h-3" /> Entregado
-                              </span>
-                              {isPaid && (
-                                <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] font-bold">
-                                  Cobrado
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-sm sm:text-base font-extrabold text-ivory tabular-nums">{fmtARS(amount)}</span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ivory/55">
-                            {stop.completedAt && (
-                              <span>
-                                Entregado: {new Date(stop.completedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}
-                              </span>
-                            )}
-                            {stop.address && stop.address !== 'Sin dirección' && (
-                              <span className="inline-flex items-center gap-1 break-words">
-                                <MapPin className="w-3 h-3 shrink-0 text-gold/70" /> {stop.address}
-                              </span>
-                            )}
-                          </div>
-
-                          {stop.orderMeta && stop.orderMeta.items.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5">
-                              {stop.orderMeta.items.map((it, idx) => (
-                                <span
-                                  key={idx}
-                                  className="inline-flex items-center flex-wrap gap-1 max-w-full px-2.5 py-1 rounded-lg bg-navy/60 border border-ivory/15 text-xs text-ivory/80"
-                                >
-                                  <span className="font-bold text-gold tabular-nums">{it.quantity}×</span>
-                                  <span className="break-words">{it.name}</span>
-                                  {it.actualWeightKg != null && it.actualWeightKg > 0 && (
-                                    <span className="text-emerald-400 font-semibold tabular-nums">({it.actualWeightKg} kg)</span>
-                                  )}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-
-                          <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-ivory/10">
-                            {!isPaid && amount > 0 && (
                               <button
                                 type="button"
-                                onClick={() => setCollectStop(stop)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
+                                disabled={busyStopId === stop.id}
+                                onClick={() => handleToggleStopDelivered(stop)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
                               >
-                                <Banknote className="w-3.5 h-3.5" /> Cobrar
+                                Volver a pendiente
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              disabled={busyStopId === stop.id}
-                              onClick={() => handleToggleStopDelivered(stop)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
-                            >
-                              Volver a pendiente
-                            </button>
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )
-              )}
+                        );
+                      })}
+                    </div>
+                  )
+                )}
+              </div>
             </div>
           )}
         </>

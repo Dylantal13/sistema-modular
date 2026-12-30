@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `fix(routes-minimal-light-mode-ui)` (23:38) — Simplificación de Rutas de Reparto (un solo botón Nueva ruta, vista compacta y paleta sobria en Modo Claro)
+- **Eliminación de botón duplicado y ruido visual (`apps/web/src/app/(dashboard)/rutas/page.tsx`):**
+  - Se dejó un único botón **`+ Nueva ruta`** en el header (se quitó el duplicado `+ Agregar ruta` de la barra de pestañas).
+  - Se simplificó el panel de la ruta activa: cabecera limpia con el nombre de la ruta (ej. `Posadas`) y acciones discretas, seguida directamente por las pestañas **`Pedidos (N)`** e **`Historial (N)`** con estilo minimalista de borde inferior y buscador compacto.
+  - Se eliminaron las 4 tarjetas KPI grandes y los fondos/botones pastel de múltiples colores que recargaban el Modo Claro, manteniendo una paleta neutra y sobria coherente en ambos temas.
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/app/(dashboard)/rutas/page.tsx`.
+
 ### `fix(routes-users-endpoint-and-responsive-tabs)` (23:23) — Corrección 404 `/employees` → `/users` y rediseño responsive de Rutas con pestañas por ruta y KPIs
 - **Corrección de error 404 en producción (`apps/web/src/app/(dashboard)/rutas/page.tsx`):**
   - Reemplazada la llamada `GET /employees` (inexistente en la API) por `GET /users` al cargar el catálogo de repartidores para administradores, eliminando el `404 (Not Found)` en consola al abrir Rutas de Reparto.
