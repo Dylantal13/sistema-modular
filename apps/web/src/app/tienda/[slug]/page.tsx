@@ -740,7 +740,7 @@ export default function OnlineStorePage() {
               </div>
             )}
 
-            {!(data.canOrderOnline === false || data.catalogOnly || data.tenant.deliveryConfig?.catalogOnly) ? (
+            {!(data.canOrderOnline === false || data.catalogOnly || data.tenant.deliveryConfig?.catalogOnly) && (
               <>
                 <button
                   type="button"
@@ -772,14 +772,6 @@ export default function OnlineStorePage() {
                   )}
                 </button>
               </>
-            ) : (
-              <span
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-bold ${
-                  isLight ? 'bg-slate-100 border-slate-200 text-slate-600' : 'bg-white/5 border-white/15 text-white/75'
-                }`}
-              >
-                Catálogo informativo
-              </span>
             )}
           </div>
         </div>

@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `fix(tienda): quitar badge "Catálogo informativo" del header en modo solo lectura` (18:13) — Header más limpio en Tienda Online
+- **Tienda pública (`apps/web/src/app/tienda/[slug]/page.tsx`):** eliminado el chip `"Catálogo informativo"` del encabezado superior cuando la tienda está en modo solo lectura para mantener una cabecera limpia.
+- **Archivos:** `apps/web/src/app/tienda/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(tienda): ocultar switch Tienda/Turnos si el plan no tiene Turnos activo` (18:12) — Verificación de `subscription.hasAppointments` en Tienda pública
 - **API Tienda pública (`apps/api/src/routes/menu.routes.ts`):** `hasBooking` ahora exige también `tenant.subscription?.hasAppointments === true` (además de no estar en `disabledModules`), evitando que aparezca el switch `Tienda | Turnos` cuando el comercio no tiene habilitado el módulo de Turnos en su plan.
 - **Archivos:** `apps/api/src/routes/menu.routes.ts`, `CHANGELOG.md`.
