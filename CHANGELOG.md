@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `fix(inventory,tours): carga fresca con reintento en Listas de Precios y actualización integral de tutoriales` (18:36) — Planilla confiable en Listas de Precios y guías `?` al día
+- **Listas de Precios (`apps/web/src/components/inventory/PriceListsSheetView.tsx`):** la planilla ahora solicita datos frescos con `x-no-cache: 1` (evitando ver productos faltantes por caché RAM de 30 s tras crearlos), agrega 1 reintento automático silencioso ante microcortes y muestra una tarjeta de error con botón **"Reintentar"** en vez del mensaje engañoso *"Todavía no hay productos en Inventario"*.
+- **Tutoriales del sitio (`apps/web/src/context/TourContext.tsx`):** actualizados el tour de bienvenida y todas las guías por módulo (`?`), sumando las guías nuevas de **Rutas y Hojas de Depósito** (`/rutas`) y **Tienda Online** (`/ecommerce`), y reflejando todas las funciones vigentes (piezas pesables `/kg`, planilla de listas de precios, confirmación de hojas solo Admin, historial por pedido, Prefactura/ARCA, impresión en lote, carpetas locales PC vs celular, decimales en iPhone y filtro de clientes por ruta).
+- **Archivos:** `apps/web/src/components/inventory/PriceListsSheetView.tsx`, `apps/web/src/context/TourContext.tsx`, `CHANGELOG.md`.
+
 ### `feat(tienda,ecommerce): botón único destacado de guardado global y rediseño del modal de detalle de producto` (18:29) — UX unificada en configuración de Tienda Online y ficha pública
 - **Configuración de Tienda Online (`apps/web/src/app/(dashboard)/ecommerce/page.tsx`):** unificados todos los cambios (Modo solo lectura, Lista de precios del sitio web, Envíos/Retiro y Diseño) bajo un único botón prominente **"Guardar configuración"** fijo al pie (`sticky bottom-3`), responsive a ancho completo en mobile, eliminando los botones separados por pestaña.
 - **Ficha de producto en Tienda Online (`apps/web/src/app/tienda/[slug]/page.tsx`):** rediseñado el modal al hacer clic en un producto con imagen en contenedor limpio con respiro (`object-contain`, sin recortes), botón de cierre flotante consistente en mobile/desktop, jerarquía tipográfica clara (categoría pill, precio protagonista con `/kg` si es pesable, badge de disponibilidad y descripción solo si fue cargada).

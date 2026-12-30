@@ -194,14 +194,17 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
     exists: boolean;
   }>>([]);
   const [importing, setImporting] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (attempt = 0) => {
     setLoading(true);
+    setLoadError(false);
     try {
+      const noCacheCfg = { headers: { 'x-no-cache': '1' } };
       const [plRes, prodRes, supRes] = await Promise.all([
-        api.get<PriceListDTO[]>('/price-lists'),
-        api.get<SheetProduct[]>('/products?lite=true&forSale=true&onlyOwn=true'),
-        api.get<Array<{ id: string; name: string }>>('/suppliers').catch(() => ({ data: [] })),
+        api.get<PriceListDTO[]>('/price-lists', noCacheCfg),
+        api.get<SheetProduct[]>('/products?lite=true&forSale=true&onlyOwn=true', noCacheCfg),
+        api.get<Array<{ id: string; name: string }>>('/suppliers', noCacheCfg).catch(() => ({ data: [] })),
       ]);
       const arr = Array.isArray(plRes.data) ? plRes.data : [];
       setLists(arr);
@@ -209,6 +212,11 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
       setSuppliers(Array.isArray(supRes.data) ? supRes.data : []);
       setImportTargetListId((prev) => (prev && arr.some((l) => l.id === prev) ? prev : arr[0]?.id ?? ''));
     } catch {
+      if (attempt < 1) {
+        setTimeout(() => { void loadAll(attempt + 1); }, 700);
+        return;
+      }
+      setLoadError(true);
       toast.error('No se pudieron cargar las listas de precios');
     } finally {
       setLoading(false);
@@ -808,7 +816,22 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
 
       {/* Planilla estilo Excel: adaptada al contenido y siempre centrada */}
       <div className="w-full md:w-fit md:max-w-full md:mx-auto rounded-2xl bg-navy-light border border-ivory/10 overflow-hidden">
-        {filteredProducts.length === 0 ? (
+        {loadError && products.length === 0 ? (
+          <div className="py-14 px-4 text-center space-y-3">
+            <Layers className="w-8 h-8 text-amber-400/70 mx-auto" />
+            <p className="text-sm font-bold text-ivory">No se pudieron cargar las listas de precios</p>
+            <p className="text-xs text-ivory/55 max-w-md mx-auto">
+              Hubo un problema momentáneo de conexión con el servidor. Tocá el botón para volver a intentarlo.
+            </p>
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+            >
+              Reintentar
+            </button>
+          </div>
+        ) : filteredProducts.length === 0 ? (
           <div className="py-14 px-4 text-center space-y-2">
             <Layers className="w-8 h-8 text-gold/40 mx-auto" />
             <p className="text-sm font-bold text-ivory">Todavía no hay productos en Inventario</p>
