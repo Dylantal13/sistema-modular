@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `fix(tests): convertir Decimal a Number en aserciones de stock E2E` (01:22) — Corrección de suite CI (`test:integration`)
+- **Tests E2E (`apps/api/src/__tests__/integration.e2e.test.ts`):** convertidas a `Number(...)` las 3 aserciones de `Product.stock` en `FLUJO-02` y `FLUJO-04`, ya que tras migrar `Product.stock` de `Float` a `Decimal(12,3)` Prisma devuelve instancias `Decimal` que fallaban contra `assert.equal(..., 3)` / `assert.equal(..., 2)`.
+- **Archivos:** `apps/api/src/__tests__/integration.e2e.test.ts`, `CHANGELOG.md`.
+
 ### `fix(deploy): tablas reales en migración decimal stock y optimización Dockerfile.api` (01:18) — Corrección de fallo de arranque en Dokploy (`api` unhealthy)
 - **Migración Prisma (`packages/database/prisma/migrations/20261230004000_stock_quantity_decimal/migration.sql`):** corregidos los nombres de tabla de `"Product"` / `"PurchaseItem"` a los nombres reales en PostgreSQL (`"products"` y `"purchase_items"`, definidos por `@@map`), que hacían fallar `prisma migrate deploy` con `relation "Product" does not exist` y dejaban el contenedor `api` en estado `unhealthy`.
 - **Recuperación automática + build rápido (`Dockerfile.api`):**

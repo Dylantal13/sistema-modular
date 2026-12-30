@@ -513,7 +513,7 @@ test('FLUJO-02: Apertura de Caja + Venta POS + Stock atómico + Idempotencia + P
 
   // Verificar stock en DB: 5 - 2 = 3
   const prodAfter = await prisma.product.findUnique({ where: { id: ctx.productAId } });
-  assert.equal(prodAfter?.stock, 3);
+  assert.equal(Number(prodAfter?.stock), 3);
 
   // Reintento con misma idempotencyKey -> 200 con misma venta y stock intacto (3)
   const replay = await req('POST', '/api/sales', {
@@ -527,7 +527,7 @@ test('FLUJO-02: Apertura de Caja + Venta POS + Stock atómico + Idempotencia + P
   });
   assert.equal(replay.status, 200);
   assert.equal(replay.data.id, ctx.invoicedSaleId);
-  assert.equal((await prisma.product.findUnique({ where: { id: ctx.productAId } }))?.stock, 3);
+  assert.equal(Number((await prisma.product.findUnique({ where: { id: ctx.productAId } }))?.stock), 3);
 
   // Intento de sobreventa (pedir 10 cuando quedan 3) -> 422
   const overStock = await req('POST', '/api/sales', {
@@ -605,7 +605,7 @@ test('FLUJO-04: Devoluciones + Egreso en Caja + Anulación sin CAE + KPIs/P&L ex
   assert.equal(Number(ret1.data.refundAmount), 1000);
 
   // Stock debe volver a 2 (1 + 1 devuelta)
-  assert.equal((await prisma.product.findUnique({ where: { id: ctx.productAId } }))?.stock, 2);
+  assert.equal(Number((await prisma.product.findUnique({ where: { id: ctx.productAId } }))?.stock), 2);
 
   // Intentar devolver 2 unidades más (excede el saldo devolvible de 1) -> 400
   const retOver = await req('POST', '/api/returns', {
