@@ -54,7 +54,6 @@ export default function EcommercePage() {
 
   // Envíos y pagos (100% configurable)
   const [catalogOnly, setCatalogOnly] = useState(false);
-  const [savingCatalogOnly, setSavingCatalogOnly] = useState(false);
   const [pickupEnabled, setPickupEnabled] = useState(true);
   const [pickupInstructions, setPickupInstructions] = useState('');
   const [deliveryEnabled, setDeliveryEnabled] = useState(true);
@@ -67,7 +66,6 @@ export default function EcommercePage() {
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [allowMpOnline, setAllowMpOnline] = useState(true);
   const [zones, setZones] = useState<DeliveryZoneItem[]>([]);
-  const [savingDelivery, setSavingDelivery] = useState(false);
 
   // Diseño personalizado de la tienda
   const [storeLogoUrl, setStoreLogoUrl] = useState('');
@@ -75,7 +73,6 @@ export default function EcommercePage() {
   const [storeSubtitle, setStoreSubtitle] = useState('');
   const [storePromoTitle, setStorePromoTitle] = useState('');
   const [storeAccentColor, setStoreAccentColor] = useState('');
-  const [savingBrand, setSavingBrand] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
 
@@ -164,7 +161,7 @@ export default function EcommercePage() {
   // Lista de precios asociada al sitio web (/tienda/[slug])
   const [webPriceLists, setWebPriceLists] = useState<Array<{ id: string; name: string; adjustmentPct: string | number; baseSource?: 'PRICE' | 'COST'; publicVisibility?: string }>>([]);
   const [selectedWebPriceListId, setSelectedWebPriceListId] = useState<string>('');
-  const [savingWebPriceList, setSavingWebPriceList] = useState(false);
+  const [savingAll, setSavingAll] = useState(false);
 
   useEffect(() => {
     api.get<Array<{ id: string; name: string; adjustmentPct: string | number; baseSource?: 'PRICE' | 'COST'; publicVisibility?: string }>>('/price-lists')
@@ -176,23 +173,6 @@ export default function EcommercePage() {
       })
       .catch(() => {});
   }, []);
-
-  const handleChangeWebPriceList = async (nextId: string) => {
-    setSelectedWebPriceListId(nextId);
-    setSavingWebPriceList(true);
-    try {
-      await api.patch('/price-lists/web-default', { priceListId: nextId || null });
-      toast.success(
-        nextId
-          ? 'Lista de precios asociada a tu Tienda Online'
-          : 'Tu Tienda Online ahora usa el precio base de cada producto',
-      );
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'No se pudo actualizar la lista de precios del sitio web');
-    } finally {
-      setSavingWebPriceList(false);
-    }
-  };
 
   const handleConnectOAuth = async (platform: 'tiendanube' | 'mercadolibre') => {
     setConnectingChannel(platform);
@@ -260,8 +240,8 @@ export default function EcommercePage() {
     }
   };
 
-  const handleSaveDelivery = async () => {
-    setSavingDelivery(true);
+  const handleSaveAll = async () => {
+    setSavingAll(true);
     try {
       const cleanZones = zones
         .map((z) => ({
@@ -276,30 +256,39 @@ export default function EcommercePage() {
       if (pickupEnabled) nextModes.push('TAKEAWAY');
       if (deliveryEnabled) nextModes.push('DELIVERY');
 
-      await api.patch('/auth/tenant', {
-        deliveryModes: nextModes,
-        deliveryConfig: {
-          catalogOnly,
-          pickupEnabled,
-          pickupInstructions: pickupInstructions.trim(),
-          deliveryEnabled,
-          coverageArea: coverageArea.trim(),
-          feeMode,
-          fixedFee: feeMode === 'FIXED' ? Math.max(0, Number(fixedFee) || 0) : 0,
-          freeAbove: freeAbove.trim() ? Math.max(0, Number(freeAbove) || 0) : null,
-          minOrder: minOrder.trim() ? Math.max(0, Number(minOrder) || 0) : null,
-          estimatedTime: estimatedTime.trim(),
-          whatsappNumber: whatsappNumber.trim(),
-          allowMpOnline,
-          zones: cleanZones,
-        },
-      });
+      await Promise.all([
+        api.patch('/auth/tenant', {
+          deliveryModes: nextModes,
+          deliveryConfig: {
+            catalogOnly,
+            pickupEnabled,
+            pickupInstructions: pickupInstructions.trim(),
+            deliveryEnabled,
+            coverageArea: coverageArea.trim(),
+            feeMode,
+            fixedFee: feeMode === 'FIXED' ? Math.max(0, Number(fixedFee) || 0) : 0,
+            freeAbove: freeAbove.trim() ? Math.max(0, Number(freeAbove) || 0) : null,
+            minOrder: minOrder.trim() ? Math.max(0, Number(minOrder) || 0) : null,
+            estimatedTime: estimatedTime.trim(),
+            whatsappNumber: whatsappNumber.trim(),
+            allowMpOnline,
+            zones: cleanZones,
+          },
+          menuBannerUrl: storeBannerUrl.trim() || null,
+          menuSubtitle: storeSubtitle.trim() || null,
+          menuPromoTitle: storePromoTitle.trim() || null,
+          menuAccentColor: storeAccentColor.trim() || null,
+        }),
+        ...(webPriceLists.length > 0
+          ? [api.patch('/price-lists/web-default', { priceListId: selectedWebPriceListId || null })]
+          : []),
+      ]);
       await refreshSession();
-      toast.success('Configuración de envíos y pagos guardada');
+      toast.success('Configuración de Tienda Online guardada');
     } catch {
       toast.error('No se pudo guardar la configuración');
     } finally {
-      setSavingDelivery(false);
+      setSavingAll(false);
     }
   };
 
@@ -310,27 +299,9 @@ export default function EcommercePage() {
     try {
       const dataUrl = await compressImageFile(file, { maxWidth: 1280, maxHeight: 560, quality: 0.84 });
       setStoreBannerUrl(dataUrl);
-      toast.success('Banner cargado. Guardá el diseño para aplicarlo.');
+      toast.success('Banner cargado. Tocá "Guardar configuración" abajo para aplicarlo.');
     } catch (err: any) {
       toast.error(err?.message || 'No se pudo cargar el banner');
-    }
-  };
-
-  const handleSaveDesign = async () => {
-    setSavingBrand(true);
-    try {
-      await api.patch('/auth/tenant', {
-        menuBannerUrl: storeBannerUrl.trim() || null,
-        menuSubtitle: storeSubtitle.trim() || null,
-        menuPromoTitle: storePromoTitle.trim() || null,
-        menuAccentColor: storeAccentColor.trim() || null,
-      });
-      await refreshSession();
-      toast.success('Diseño de la tienda guardado');
-    } catch {
-      toast.error('No se pudo guardar el diseño');
-    } finally {
-      setSavingBrand(false);
     }
   };
 
@@ -377,30 +348,6 @@ export default function EcommercePage() {
       toast.success('Link copiado');
       setTimeout(() => setCopied(false), 2000);
     }).catch(() => {});
-  };
-
-  const handleToggleCatalogOnly = async () => {
-    const next = !catalogOnly;
-    setCatalogOnly(next);
-    setSavingCatalogOnly(true);
-    try {
-      await api.patch('/auth/tenant', {
-        deliveryConfig: {
-          catalogOnly: next,
-        },
-      });
-      await refreshSession();
-      toast.success(
-        next
-          ? 'Modo solo lectura activado · Tu tienda ahora es solo catálogo (sin carrito)'
-          : 'Modo solo lectura desactivado · Tus clientes ya pueden agregar al carrito y pedir',
-      );
-    } catch {
-      setCatalogOnly(!next);
-      toast.error('No se pudo actualizar el modo solo lectura');
-    } finally {
-      setSavingCatalogOnly(false);
-    }
   };
 
   const previewAccent = storeAccentColor || tenant?.themeAccentColor || '#4f46e5';
@@ -466,8 +413,8 @@ export default function EcommercePage() {
           type="button"
           role="switch"
           aria-checked={catalogOnly}
-          disabled={savingCatalogOnly}
-          onClick={handleToggleCatalogOnly}
+          disabled={savingAll}
+          onClick={() => setCatalogOnly((v) => !v)}
           className={`relative w-10 h-5 rounded-full border transition-colors shrink-0 disabled:opacity-50 ${
             catalogOnly ? 'bg-gold border-gold' : 'bg-ivory/20 border-ivory/25'
           }`}
@@ -491,8 +438,8 @@ export default function EcommercePage() {
         <div className="flex items-center gap-2 flex-wrap">
           <CustomSelect
             value={selectedWebPriceListId}
-            disabled={savingWebPriceList}
-            onChange={handleChangeWebPriceList}
+            disabled={savingAll}
+            onChange={setSelectedWebPriceListId}
             options={[
               { value: '', label: 'Precio base del producto' },
               ...webPriceLists.map((pl) => {
@@ -505,7 +452,6 @@ export default function EcommercePage() {
             className="min-w-[220px]"
             buttonClassName="!py-1.5 !px-3 !text-xs !font-semibold !bg-navy"
           />
-          {savingWebPriceList && <Loader2 className="w-3.5 h-3.5 animate-spin text-gold" />}
         </div>
       </div>
 
@@ -995,23 +941,11 @@ export default function EcommercePage() {
                 )}
               </div>
 
-              {/* Pie de guardado alineado limpiamente (nunca flotando en una columna vacía) */}
-              <div className={`flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-ivory/10 ${showShippingCarriersCol ? '' : 'max-w-3xl'}`}>
-                <p className="text-[11px] text-ivory/55">
-                  {!pickupEnabled && !deliveryEnabled
-                    ? 'Retiro y envío desactivados: los pedidos se gestionan con tu propia logística / Rutas.'
-                    : 'Los cambios se aplican inmediatamente en tu Tienda Online y Pedidos.'}
+              {!pickupEnabled && !deliveryEnabled && (
+                <p className="text-[11px] text-ivory/55 pt-2 border-t border-ivory/10">
+                  Retiro y envío desactivados: los pedidos se gestionan con tu propia logística / Rutas.
                 </p>
-                <button
-                  type="button"
-                  onClick={handleSaveDelivery}
-                  disabled={savingDelivery}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-xs font-bold transition-colors shrink-0"
-                >
-                  {savingDelivery ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                  Guardar configuración
-                </button>
-              </div>
+              )}
             </div>
             );
           })()}
@@ -1204,16 +1138,6 @@ export default function EcommercePage() {
                     </span>
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleSaveDesign}
-                  disabled={savingBrand}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-xs font-bold transition-colors"
-                >
-                  {savingBrand ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                  Guardar diseño
-                </button>
               </div>
             </div>
           )}
@@ -1333,6 +1257,25 @@ export default function EcommercePage() {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Botón único y prominente para guardar toda la configuración de Tienda Online */}
+      <div className="sticky bottom-3 z-20 rounded-2xl bg-navy-light/95 backdrop-blur-md border border-gold/30 shadow-xl px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-ivory">Guardar cambios de Tienda Online</p>
+          <p className="text-[11px] text-ivory/55">
+            Aplica modo solo lectura, lista de precios web, envíos/retiro y diseño en un solo paso.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleSaveAll()}
+          disabled={savingAll}
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gold hover:bg-gold-light disabled:opacity-50 text-navy text-sm font-extrabold shadow-lg shadow-gold/25 transition-all active:scale-[0.99] shrink-0"
+        >
+          {savingAll ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+          Guardar configuración
+        </button>
       </div>
     </motion.div>
   );

@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `feat(tienda,ecommerce): botón único destacado de guardado global y rediseño del modal de detalle de producto` (18:29) — UX unificada en configuración de Tienda Online y ficha pública
+- **Configuración de Tienda Online (`apps/web/src/app/(dashboard)/ecommerce/page.tsx`):** unificados todos los cambios (Modo solo lectura, Lista de precios del sitio web, Envíos/Retiro y Diseño) bajo un único botón prominente **"Guardar configuración"** fijo al pie (`sticky bottom-3`), responsive a ancho completo en mobile, eliminando los botones separados por pestaña.
+- **Ficha de producto en Tienda Online (`apps/web/src/app/tienda/[slug]/page.tsx`):** rediseñado el modal al hacer clic en un producto con imagen en contenedor limpio con respiro (`object-contain`, sin recortes), botón de cierre flotante consistente en mobile/desktop, jerarquía tipográfica clara (categoría pill, precio protagonista con `/kg` si es pesable, badge de disponibilidad y descripción solo si fue cargada).
+- **Archivos:** `apps/web/src/app/(dashboard)/ecommerce/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(deposito,tienda): quitar filtro temporal en Hojas de Depósito, quitar "~1 kg/pieza" por defecto y priorizar precio /kg de lista` (18:23) — Limpieza en Hojas de Depósito y precios pesables en Tienda
 - **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):** eliminado el filtro temporal (`Desde`, `Hasta`, `Hoy`, `Todo`) para mostrar directamente las hojas activas e historial por pedido de la ruta.
 - **Productos pesables y Tienda Online (`apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/api/src/routes/menu.routes.ts`):**

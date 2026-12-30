@@ -1173,86 +1173,156 @@ export default function OnlineStorePage() {
         </div>
       </footer>
 
-      {/* ═══ MODAL FICHA DE PRODUCTO (2 COLUMNAS EN 1 VIEWPORT) ═══ */}
+      {/* ═══ MODAL FICHA DE PRODUCTO (LIMPIO Y RESPONSIVE) ═══ */}
       {detailProduct && (() => {
         const promo = getPromo(detailProduct, promotions);
         const soldOut = detailProduct.stock <= 0 || detailProduct.isAvailable === false;
         const unitPrice = promo?.finalPrice ?? Number(detailProduct.price);
+        const isWeighable = Boolean(detailProduct.sellByWeight || detailProduct.sellByPieceVariableWeight);
+        const marginG = Number(detailProduct.maxWeightMarginGrams) > 0 ? Number(detailProduct.maxWeightMarginGrams) : 0;
+        const maxPrice = isWeighable && marginG > 0 ? Math.round(unitPrice * (1 + marginG / 1000)) : null;
         return (
           <div
             onClick={() => setDetailProduct(null)}
-            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className={`w-full max-w-2xl rounded-3xl overflow-hidden border shadow-2xl grid grid-cols-1 md:grid-cols-2 ${
+              className={`relative w-full max-w-3xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border shadow-2xl grid grid-cols-1 md:grid-cols-2 ${
                 isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#101624] border-white/15 text-white'
               }`}
             >
-              <div className="relative bg-slate-100 dark:bg-black/20 flex items-center justify-center">
-                <MediaThumbnail
-                  src={detailProduct.imageUrl}
-                  alt={detailProduct.name}
-                  kind="product"
-                  aspect="4/3"
-                  className="w-full h-full min-h-[220px] rounded-none"
-                  iconClassName="w-12 h-12"
-                />
-                <button
-                  type="button"
-                  onClick={() => setDetailProduct(null)}
-                  className="md:hidden absolute top-3 right-3 p-2 rounded-full bg-black/60 text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+              {/* Botón cerrar flotante consistente en mobile y desktop */}
+              <button
+                type="button"
+                onClick={() => setDetailProduct(null)}
+                aria-label="Cerrar detalle"
+                className={`absolute top-3.5 right-3.5 z-10 w-9 h-9 rounded-full flex items-center justify-center border shadow-sm transition-colors ${
+                  isLight
+                    ? 'bg-white/90 hover:bg-slate-100 border-slate-200 text-slate-600'
+                    : 'bg-black/50 hover:bg-black/75 border-white/15 text-white/80'
+                }`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              {/* Imagen con respiro y sin recortes raros */}
+              <div
+                className={`p-6 sm:p-8 flex items-center justify-center ${
+                  isLight ? 'bg-slate-50 border-b md:border-b-0 md:border-r border-slate-100' : 'bg-white/[0.03] border-b md:border-b-0 md:border-r border-white/10'
+                }`}
+              >
+                {detailProduct.imageUrl ? (
+                  <img
+                    src={detailProduct.imageUrl}
+                    alt={detailProduct.name}
+                    className="w-full max-h-[260px] sm:max-h-[340px] object-contain rounded-2xl"
+                  />
+                ) : (
+                  <MediaThumbnail
+                    src={null}
+                    alt={detailProduct.name}
+                    kind="product"
+                    aspect="square"
+                    className="w-48 h-48 rounded-2xl"
+                    iconClassName="w-12 h-12"
+                  />
+                )}
               </div>
-              <div className="p-6 flex flex-col justify-between gap-4">
-                <div className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      {detailProduct.category && (
-                        <p className="text-[11px] font-bold uppercase tracking-wider opacity-50">
-                          {detailProduct.category.name}
-                        </p>
-                      )}
-                      <h2 className="text-lg font-extrabold leading-tight mt-0.5">{detailProduct.name}</h2>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setDetailProduct(null)}
-                      className="hidden md:block p-1.5 rounded-xl opacity-50 hover:opacity-100"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
+
+              {/* Info y acciones */}
+              <div className="p-5 sm:p-7 flex flex-col justify-between gap-5">
+                <div className="space-y-3.5">
+                  <div className="space-y-1.5 pr-8">
+                    {detailProduct.category && (
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                          isLight ? 'bg-slate-100 text-slate-600' : 'bg-white/10 text-white/70'
+                        }`}
+                      >
+                        {detailProduct.category.name}
+                      </span>
+                    )}
+                    <h2 className="text-xl sm:text-2xl font-extrabold leading-tight tracking-tight">
+                      {detailProduct.name}
+                    </h2>
                   </div>
 
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-extrabold tabular-nums">{fmtARS(unitPrice)}</span>
+                  {/* Precio protagonista */}
+                  <div className="flex items-baseline gap-2 flex-wrap pt-1">
+                    <span className="text-2xl sm:text-3xl font-black tabular-nums tracking-tight">
+                      {fmtARS(unitPrice)}
+                    </span>
+                    {isWeighable && (
+                      <span className={`text-xs font-semibold ${isLight ? 'text-slate-500' : 'text-white/55'}`}>
+                        / {detailProduct.unit || 'kg'}
+                      </span>
+                    )}
                     {promo && (
                       <>
                         <span className="text-sm line-through opacity-45 tabular-nums">{fmtARS(promo.basePrice)}</span>
-                        <span className="text-xs font-extrabold text-emerald-600">-{promo.pct}%</span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 text-xs font-extrabold">
+                          -{promo.pct}%
+                        </span>
                       </>
                     )}
                   </div>
 
-                  <p className="text-xs opacity-70 leading-relaxed">
-                    {detailProduct.description || 'Producto disponible en tienda con stock verificado.'}
-                  </p>
+                  {/* Aclaración de peso variable si corresponde */}
+                  {isWeighable && (
+                    <div
+                      className={`rounded-xl px-3 py-2 text-xs leading-snug border ${
+                        isLight ? 'bg-slate-100 border-slate-200 text-black' : 'bg-white/5 border-white/15 text-white/90'
+                      }`}
+                    >
+                      <span className="font-semibold">Precio aprox.</span> según peso real
+                      {marginG > 0 && (
+                        <span className="block mt-0.5">
+                          Variación de peso: <span className="font-bold">±{marginG}g</span>
+                        </span>
+                      )}
+                      {maxPrice !== null && (
+                        <span className="block font-bold">
+                          Máximo a pagar: {fmtARS(maxPrice)}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
-                  <p className="text-xs font-semibold text-emerald-600">
-                    {soldOut ? 'Sin stock por el momento' : `Stock disponible: ${detailProduct.stock} u.`}
-                  </p>
+                  {/* Descripción real del producto (solo si existe) */}
+                  {detailProduct.description && (
+                    <p className={`text-xs sm:text-sm leading-relaxed ${isLight ? 'text-slate-600' : 'text-white/70'}`}>
+                      {detailProduct.description}
+                    </p>
+                  )}
+
+                  {/* Disponibilidad limpia */}
+                  <div className="pt-1">
+                    <span
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold border ${
+                        soldOut
+                          ? isLight
+                            ? 'bg-rose-50 border-rose-200 text-rose-700'
+                            : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+                          : isLight
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                            : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                      }`}
+                    >
+                      <span className={`w-2 h-2 rounded-full ${soldOut ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+                      {soldOut ? 'Sin stock por el momento' : `Disponible · ${detailProduct.stock} u.`}
+                    </span>
+                  </div>
                 </div>
 
                 {!soldOut && !(data.canOrderOnline === false || data.catalogOnly || data.tenant.deliveryConfig?.catalogOnly) && (
-                  <div className="flex items-center gap-2.5 pt-3 border-t border-current/10">
+                  <div className="flex items-center gap-2.5 pt-4 border-t border-current/10">
                     <div className={`flex items-center rounded-xl border p-1 ${isLight ? 'border-slate-200 bg-slate-50' : 'border-white/15 bg-white/5'}`}>
-                      <button type="button" onClick={() => setDetailQty((q) => Math.max(1, q - 1))} className="w-8 h-8 flex items-center justify-center">
+                      <button type="button" onClick={() => setDetailQty((q) => Math.max(1, q - 1))} className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-black/5">
                         <Minus className="w-3.5 h-3.5" />
                       </button>
-                      <span className="w-8 text-center text-sm font-bold tabular-nums">{detailQty}</span>
-                      <button type="button" onClick={() => setDetailQty((q) => Math.min(detailProduct.stock, q + 1))} className="w-8 h-8 flex items-center justify-center">
+                      <span className="w-9 text-center text-sm font-extrabold tabular-nums">{detailQty}</span>
+                      <button type="button" onClick={() => setDetailQty((q) => Math.min(detailProduct.stock, q + 1))} className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-black/5">
                         <Plus className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -1264,7 +1334,7 @@ export default function OnlineStorePage() {
                         setCartOpen(true);
                       }}
                       style={primaryBtnStyle}
-                      className="flex-1 py-3 rounded-xl font-extrabold text-xs sm:text-sm shadow-sm transition-opacity hover:opacity-95"
+                      className="flex-1 py-3 rounded-xl font-extrabold text-xs sm:text-sm shadow-md transition-all hover:opacity-95 active:scale-[0.99]"
                     >
                       Agregar · {fmtARS(unitPrice * detailQty)}
                     </button>
