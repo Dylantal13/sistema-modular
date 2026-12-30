@@ -373,6 +373,8 @@ export default function TenantDetailPage() {
     }
   };
 
+  const liveCustomTotal = useMemo(() => computeCustomPriceForMap(modules), [computeCustomPriceForMap, modules]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -390,7 +392,6 @@ export default function TenantDetailPage() {
   }
 
   const activeModulesCount = bankModules.filter((m) => modules[m.key]).length;
-  const liveCustomTotal = useMemo(() => computeCustomPriceForMap(modules), [computeCustomPriceForMap, modules]);
 
   return (
     <motion.div

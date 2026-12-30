@@ -43,6 +43,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2026-12-30
+
+### `fix(platform-tenant-hooks-order)` (00:14) — Fix `react-hooks/rules-of-hooks` en ficha de cliente SuperAdmin (`CI lint`)
+- **SuperAdmin → Ficha de cliente (`apps/web/src/app/platform/tenants/[id]/page.tsx`):**
+  - Movido `useMemo` de `liveCustomTotal` antes de los `return` tempranos (`if (loading)` / `if (error || !tenant)`) para cumplir `react-hooks/rules-of-hooks` y dejar `eslint src --quiet` y `tsc --noEmit` en 0 errores.
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/app/platform/tenants/[id]/page.tsx`.
+
 ## 2026-12-29
 
 ### `fix(route-sheet-responsive-and-order-hierarchy)` (23:54) — Hoja de Ruta responsive, acciones centradas y mayor peso visual en los pedidos
