@@ -45,6 +45,15 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `fix(routes-users-endpoint-and-responsive-tabs)` (23:23) — Corrección 404 `/employees` → `/users` y rediseño responsive de Rutas con pestañas por ruta y KPIs
+- **Corrección de error 404 en producción (`apps/web/src/app/(dashboard)/rutas/page.tsx`):**
+  - Reemplazada la llamada `GET /employees` (inexistente en la API) por `GET /users` al cargar el catálogo de repartidores para administradores, eliminando el `404 (Not Found)` en consola al abrir Rutas de Reparto.
+- **Rutas de Reparto: pestañas por cada ruta, mejor peso visual y 100% responsive (`apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/components/routes/CreateRouteModal.tsx`):**
+  - Barra de pestañas dedicada (`role="tablist"`) con una pestaña por cada ruta agregada, `MarqueeText` para nombres largos sin cortes, badge de pendientes con color de estado y acceso rápido `+ Agregar ruta`.
+  - Nueva jerarquía visual con cabecera de ruta diferenciada, tira de 4 KPIs operativos con `tabular-nums` (**A cobrar**, **Pendientes**, **Clientes**, **Entregadas**), tarjetas de cliente numeradas con total destacado y acciones adaptativas en mobile/desktop sin desbordes horizontales.
+  - Ajustada opacidad `bg-gold/12` → `bg-gold/15` en `CreateRouteModal.tsx` para compatibilidad con Modo Claro.
+- **Archivos:** `CHANGELOG.md`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/components/routes/CreateRouteModal.tsx`.
+
 ### `feat(unified-module-bank-and-routes-history)` (22:47) — Banco único de módulos en todo SuperAdmin (con suma automática en Plan Pers.) y Rutas con edición, jerarquía visual e Historial de entregas
 - **Banco único de módulos en todo SuperAdmin (`pricing-config.ts`, `plan-catalog.ts`, `platform/tenants/[id]/page.tsx`, `platform/tenants/page.tsx`, `platform/plans/page.tsx`):**
   - Eliminados los arrays hardcodeados duplicados (`ALL_MODULES`, `DYNAMIC_MODULE_FLAGS`, `BASE_MODULE_EXTRAS`); todas las pantallas (Landing, `/precios`, Configuración → Plan, `/platform/pricing`, `/platform/plans`, alta y ficha de cliente) consumen el **mismo banco dinámico único** (`DEFAULT_MODULE_CATALOG` → `getDynamicCustomModules(livePricing)`).

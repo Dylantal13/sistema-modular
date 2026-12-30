@@ -12,7 +12,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { MarqueeInput } from '@/components/ui/MarqueeText';
+import { MarqueeInput, MarqueeText } from '@/components/ui/MarqueeText';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 const RouteLogisticsModal = dynamic(() => import('@/components/routes/RouteLogisticsModal'), { ssr: false });
@@ -189,7 +189,7 @@ export default function RutasPage() {
 
   const loadAuxData = useCallback(async () => {
     const [empRes, plRes, cliRes] = await Promise.all([
-      isAdmin ? api.get('/employees').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+      isAdmin ? api.get('/users').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
       api.get('/price-lists').catch(() => ({ data: [] })),
       api.get('/clients', { params: { limit: 500 } }).catch(() => ({ data: [] })),
     ]);
@@ -229,12 +229,20 @@ export default function RutasPage() {
   );
 
   // Separar entregas pendientes (agrupadas por cliente) e historial de entregas completadas
-  const { groupedPendingClients, historyStops, pendingTotalCount, pendingTotalAmount, historyTotalCount } = useMemo(() => {
+  const {
+    groupedPendingClients,
+    historyStops,
+    pendingTotalCount,
+    pendingClientsCount,
+    pendingTotalAmount,
+    historyTotalCount,
+  } = useMemo(() => {
     if (!selectedRoute) {
       return {
         groupedPendingClients: [] as GroupedClient[],
         historyStops: [] as RouteStop[],
         pendingTotalCount: 0,
+        pendingClientsCount: 0,
         pendingTotalAmount: 0,
         historyTotalCount: 0,
       };
@@ -262,6 +270,13 @@ export default function RutasPage() {
         const tb = b.completedAt ? new Date(b.completedAt).getTime() : 0;
         return tb - ta;
       });
+
+    const allPendingClientKeys = new Set<string>();
+    for (const stop of allPending) {
+      allPendingClientKeys.add(
+        stop.clientId ? `cli:${stop.clientId}` : `lbl:${stop.label.trim().toLowerCase()}`,
+      );
+    }
 
     const map = new Map<string, GroupedClient>();
     for (const stop of pendingFiltered) {
@@ -297,6 +312,7 @@ export default function RutasPage() {
       groupedPendingClients: groups,
       historyStops: historyFiltered,
       pendingTotalCount: allPending.length,
+      pendingClientsCount: allPendingClientKeys.size,
       pendingTotalAmount: pendingAmt,
       historyTotalCount: allCompleted.length,
     };
@@ -498,59 +514,62 @@ export default function RutasPage() {
   }
 
   return (
-    <div className="space-y-4">
-      {/* ── Header ── */}
+    <div className="space-y-4 min-w-0 max-w-full overflow-x-hidden">
+      {/* ── Header Principal ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-2xl bg-gold/15 border border-gold/30 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-gold/15 border border-gold/30 flex items-center justify-center shrink-0">
             <RouteIcon className="w-5 h-5 text-gold" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-lg font-bold text-ivory truncate">Rutas de Reparto</h1>
-            <p className="text-xs text-ivory/55">
-              Zonas fijas con sus clientes y pedidos agrupados.
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-ivory truncate">
+                Rutas de Reparto
+              </h1>
+              {!loading && routes.length > 0 && (
+                <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-ivory/15 text-[11px] font-bold text-ivory/70 tabular-nums shrink-0">
+                  {routes.length} {routes.length === 1 ? 'ruta' : 'rutas'}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-ivory/55 mt-0.5">
+              Organizá tus zonas de entrega, seguí cada pedido y cobrá en reparto.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {selectedRoute && (
-            <button
-              type="button"
-              onClick={() => setLogisticsOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-bold text-amber-300 transition-colors"
-            >
-              <Scale className="w-3.5 h-3.5 shrink-0" /> Hojas de Depósito
-            </button>
-          )}
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
           {isAdmin && (
             <button
               type="button"
               onClick={openCreateRoute}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors shadow-sm"
             >
-              <Plus className="w-3.5 h-3.5 shrink-0" /> Nueva ruta
+              <Plus className="w-4 h-4 shrink-0" /> Nueva ruta
             </button>
           )}
           <button
             type="button"
             onClick={() => loadRoutes(true)}
             title="Actualizar rutas"
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/75 hover:text-gold transition-colors shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-gold transition-colors shrink-0"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">Actualizar</span>
           </button>
         </div>
       </div>
 
       {loading ? (
-        <div className="py-16 flex items-center justify-center gap-2 text-xs text-ivory/55">
+        <div className="rounded-2xl bg-navy-light border border-ivory/15 py-16 flex items-center justify-center gap-2 text-xs text-ivory/55">
           <Loader2 className="w-5 h-5 animate-spin text-gold" /> Cargando rutas...
         </div>
       ) : routes.length === 0 ? (
         <div className="rounded-2xl bg-navy-light border border-ivory/15 py-14 px-4 text-center space-y-3">
-          <RouteIcon className="w-10 h-10 text-gold/40 mx-auto" />
-          <p className="text-sm font-bold text-ivory">Todavía no creaste rutas fijas</p>
+          <div className="w-14 h-14 rounded-2xl bg-gold/10 border border-gold/25 flex items-center justify-center mx-auto">
+            <RouteIcon className="w-7 h-7 text-gold/70" />
+          </div>
+          <p className="text-base font-extrabold text-ivory">Todavía no creaste rutas fijas</p>
           <p className="text-xs text-ivory/55 max-w-md mx-auto">
             Creá tus zonas habituales (ej. <strong>Zona Norte</strong>, <strong>Centro</strong>, <strong>Martes y Jueves</strong>) para ver los pedidos agrupados por cliente.
           </p>
@@ -558,7 +577,7 @@ export default function RutasPage() {
             <button
               type="button"
               onClick={openCreateRoute}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
             >
               <Plus className="w-4 h-4" /> Crear primera ruta
             </button>
@@ -566,120 +585,208 @@ export default function RutasPage() {
         </div>
       ) : (
         <>
-          {/* ── Selector de Rutas Fijas ── */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {routes.map((r) => {
-              const active = selectedRoute?.id === r.id;
-              const pendingCount = r.stops.filter((s) => s.orderMeta?.status !== 'CANCELLED' && s.status !== 'COMPLETED').length;
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedId(r.id);
-                    setRouteViewTab('pending');
-                  }}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold whitespace-nowrap transition-colors shrink-0 ${
-                    active
-                      ? 'bg-gold text-navy border-gold shadow-sm'
-                      : 'bg-navy-light border-ivory/15 text-ivory/80 hover:border-gold/40 hover:text-ivory'
-                  }`}
-                >
-                  <span>{r.name}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
-                      active ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/75'
+          {/* ── Barra de Pestañas: una pestaña por cada ruta agregada ── */}
+          <div className="rounded-2xl bg-navy-light border border-ivory/15 p-1.5 min-w-0">
+            <div
+              role="tablist"
+              aria-label="Rutas de reparto"
+              className="flex items-stretch gap-1.5 overflow-x-auto no-scrollbar"
+            >
+              {routes.map((r) => {
+                const active = selectedRoute?.id === r.id;
+                const nonCancelledStops = r.stops.filter((s) => s.orderMeta?.status !== 'CANCELLED');
+                const pendingCount = nonCancelledStops.filter((s) => s.status !== 'COMPLETED').length;
+                const hasStops = nonCancelledStops.length > 0;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setSelectedId(r.id);
+                      setRouteViewTab('pending');
+                    }}
+                    className={`group relative inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-all shrink-0 max-w-[230px] sm:max-w-[260px] ${
+                      active
+                        ? 'bg-gold text-navy border-gold shadow-sm'
+                        : 'bg-navy/40 border-ivory/10 text-ivory/80 hover:bg-white/5 hover:border-gold/35 hover:text-ivory'
                     }`}
                   >
-                    {pendingCount}
-                  </span>
+                    <RouteIcon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-navy' : 'text-gold/80'}`} />
+                    <MarqueeText
+                      text={r.name}
+                      className="max-w-[130px] sm:max-w-[165px] text-left"
+                    />
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums shrink-0 ${
+                        active
+                          ? 'bg-navy/20 text-navy'
+                          : pendingCount > 0
+                            ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                            : hasStops
+                              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                              : 'bg-white/10 text-ivory/65'
+                      }`}
+                    >
+                      {pendingCount}
+                    </span>
+                  </button>
+                );
+              })}
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={openCreateRoute}
+                  title="Agregar nueva ruta"
+                  className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-dashed border-ivory/20 hover:border-gold/50 bg-transparent hover:bg-gold/10 text-xs font-bold text-ivory/65 hover:text-gold whitespace-nowrap transition-colors shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>Agregar ruta</span>
                 </button>
-              );
-            })}
+              )}
+            </div>
           </div>
 
           {selectedRoute && (
-            <div className="space-y-3.5">
-              {/* ── Cabecera destacada de la Ruta Activa (jerarquía visual clara sobre los clientes) ── */}
-              <div className="rounded-2xl bg-gold/10 border border-gold/25 p-4 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="min-w-0">
+            <div role="tabpanel" className="space-y-4 min-w-0">
+              {/* ── Panel de Resumen y Control de la Ruta Seleccionada ── */}
+              <div className="rounded-2xl bg-navy-light border border-ivory/15 overflow-hidden">
+                {/* Franja superior: Identidad de la ruta + Acciones */}
+                <div className="p-4 sm:p-5 bg-gold/10 border-b border-ivory/15 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+                  <div className="min-w-0 space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-base sm:text-lg font-extrabold text-ivory truncate">{selectedRoute.name}</h2>
+                      <h2 className="text-lg sm:text-xl font-extrabold text-ivory leading-tight break-words">
+                        {selectedRoute.name}
+                      </h2>
                       {selectedRoute.assignedName && (
-                        <span className="px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/30 text-[11px] font-semibold text-sky-300">
-                          Repartidor: {selectedRoute.assignedName}
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/30 text-[11px] font-semibold text-sky-300">
+                          <Users className="w-3 h-3 shrink-0" /> {selectedRoute.assignedName}
+                        </span>
+                      )}
+                      {selectedRoute.priceListName && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-[11px] font-semibold text-indigo-300">
+                          Lista: {selectedRoute.priceListName}
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-ivory/65 mt-0.5">
-                      <strong>{pendingTotalCount}</strong> pendiente{pendingTotalCount !== 1 ? 's' : ''}
-                      {' · '}
-                      <strong>{historyTotalCount}</strong> entregada{historyTotalCount !== 1 ? 's' : ''}
-                      {' · '}
-                      A cobrar: <strong className="text-gold">{fmtARS(pendingTotalAmount)}</strong>
-                    </p>
+                    {selectedRoute.notes && (
+                      <p className="text-xs text-ivory/65 flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5 text-gold/75 shrink-0" />
+                        <span className="break-words">{selectedRoute.notes}</span>
+                      </p>
+                    )}
                   </div>
 
-                  {isAdmin && (
-                    <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-                      <button
-                        type="button"
-                        onClick={openAddStopModal}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory transition-colors"
-                      >
-                        <Plus className="w-3.5 h-3.5 text-gold" /> Sumar pedido / cliente
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditRoute(selectedRoute)}
-                        title="Editar nombre, repartidor o notas de esta ruta"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-navy-light hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/85 hover:text-gold transition-colors"
-                      >
-                        <Pencil className="w-3.5 h-3.5 text-gold" /> Editar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteRoute(selectedRoute)}
-                        title="Eliminar ruta"
-                        className="p-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/15 border border-red-500/25 text-red-400 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
+                  {/* Acciones operativas de la ruta */}
+                  <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setLogisticsOpen(true)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-bold text-amber-300 transition-colors"
+                    >
+                      <Scale className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Hojas de Depósito</span>
+                    </button>
+                    {isAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={openAddStopModal}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">Sumar pedido</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditRoute(selectedRoute)}
+                          title="Editar nombre, repartidor o notas de esta ruta"
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/85 hover:text-gold transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5 text-gold shrink-0" /> Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRoute(selectedRoute)}
+                          title="Eliminar ruta"
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/15 border border-red-500/25 text-xs font-semibold text-red-400 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <span className="sm:hidden">Eliminar</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
-                {/* Pestañas Pendientes vs Historial de entregas + Buscador */}
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2.5 border-t border-gold/20">
+                {/* Tira de KPIs operativos (peso visual alto y escaneo instantáneo) */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 p-3.5 sm:p-4 bg-navy/40 border-b border-ivory/10">
+                  <div className="rounded-xl bg-navy-light border border-ivory/15 px-3.5 py-2.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-ivory/55 uppercase tracking-wide">A cobrar</p>
+                    <p className="text-lg sm:text-xl font-extrabold text-gold tabular-nums mt-0.5 truncate">
+                      {fmtARS(pendingTotalAmount)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-navy-light border border-ivory/15 px-3.5 py-2.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-ivory/55 uppercase tracking-wide">Pendientes</p>
+                    <p className="text-lg sm:text-xl font-extrabold text-ivory tabular-nums mt-0.5">
+                      {pendingTotalCount}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-navy-light border border-ivory/15 px-3.5 py-2.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-ivory/55 uppercase tracking-wide">Clientes</p>
+                    <p className="text-lg sm:text-xl font-extrabold text-ivory tabular-nums mt-0.5">
+                      {pendingClientsCount}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-navy-light border border-ivory/15 px-3.5 py-2.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-ivory/55 uppercase tracking-wide">Entregadas</p>
+                    <p className="text-lg sm:text-xl font-extrabold text-emerald-400 tabular-nums mt-0.5">
+                      {historyTotalCount}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Sub-pestañas (Pendientes / Historial) + Buscador */}
+                <div className="p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center gap-2.5">
                   <div className="grid grid-cols-2 sm:inline-flex gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => setRouteViewTab('pending')}
-                      className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${
+                      className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors ${
                         routeViewTab === 'pending'
                           ? 'bg-gold text-navy border-gold'
-                          : 'bg-navy-light border-ivory/15 text-ivory/80 hover:border-gold/35'
+                          : 'bg-navy/50 border-ivory/15 text-ivory/80 hover:border-gold/35'
                       }`}
                     >
                       <Clock className="w-3.5 h-3.5 shrink-0" />
                       <span>Pendientes</span>
-                      <span className={`px-1.5 py-0.2 rounded text-[10px] font-extrabold ${routeViewTab === 'pending' ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/75'}`}>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${
+                          routeViewTab === 'pending' ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/75'
+                        }`}
+                      >
                         {pendingTotalCount}
                       </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setRouteViewTab('history')}
-                      className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${
+                      className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors ${
                         routeViewTab === 'history'
                           ? 'bg-gold text-navy border-gold'
-                          : 'bg-navy-light border-ivory/15 text-ivory/80 hover:border-gold/35'
+                          : 'bg-navy/50 border-ivory/15 text-ivory/80 hover:border-gold/35'
                       }`}
                     >
                       <History className="w-3.5 h-3.5 shrink-0" />
                       <span>Historial</span>
-                      <span className={`px-1.5 py-0.2 rounded text-[10px] font-extrabold ${routeViewTab === 'history' ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/75'}`}>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${
+                          routeViewTab === 'history' ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/75'
+                        }`}
+                      >
                         {historyTotalCount}
                       </span>
                     </button>
@@ -691,7 +798,7 @@ export default function RutasPage() {
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Buscar cliente, teléfono, #pedido o producto..."
-                    className="py-2 bg-navy-light border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
+                    className="py-2 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
                   />
                 </div>
               </div>
@@ -699,18 +806,27 @@ export default function RutasPage() {
               {/* ── Pestaña 1: Entregas Pendientes agrupadas por Cliente ── */}
               {routeViewTab === 'pending' ? (
                 groupedPendingClients.length === 0 ? (
-                  <div className="rounded-2xl bg-navy-light border border-ivory/15 py-12 px-4 text-center space-y-2">
-                    <CheckCircle2 className="w-8 h-8 text-emerald-400/60 mx-auto" />
-                    <p className="text-sm font-semibold text-ivory/85">
+                  <div className="rounded-2xl bg-navy-light border border-ivory/15 py-12 px-4 text-center space-y-2.5">
+                    <CheckCircle2 className="w-9 h-9 text-emerald-400/70 mx-auto" />
+                    <p className="text-sm font-bold text-ivory/90">
                       {search ? 'No hay entregas pendientes para esa búsqueda' : 'No hay entregas pendientes en esta ruta'}
                     </p>
-                    <p className="text-xs text-ivory/50">
+                    <p className="text-xs text-ivory/55 max-w-sm mx-auto">
                       Cuando cargues pedidos para clientes de esta zona van a aparecer agrupados acá.
                     </p>
+                    {isAdmin && !search && (
+                      <button
+                        type="button"
+                        onClick={openAddStopModal}
+                        className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Sumar pedido o cliente
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {groupedPendingClients.map((group) => {
+                    {groupedPendingClients.map((group, groupIdx) => {
                       const waHref = buildWhatsappHref(group.phone);
                       const cliMatch = group.clientId ? clients.find((c) => c.id === group.clientId) : null;
                       return (
@@ -718,54 +834,65 @@ export default function RutasPage() {
                           key={group.key}
                           className="rounded-2xl bg-navy-light border border-ivory/15 overflow-hidden"
                         >
-                          {/* Cabecera compacta del cliente (Nombre a la izq, Total a la der en la misma fila) */}
-                          <div className="px-4 py-3 bg-navy/40 border-b border-ivory/10 space-y-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 flex-wrap min-w-0">
-                                <h3 className="text-sm font-bold text-ivory truncate">{group.name}</h3>
-                                <span className="px-2 py-0.5 rounded-md bg-gold/15 text-gold text-[10px] font-extrabold shrink-0">
-                                  {group.stops.length} pedido{group.stops.length !== 1 ? 's' : ''}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="text-sm sm:text-base font-extrabold text-gold tabular-nums">
-                                  {fmtARS(group.totalAmount)}
-                                </span>
-                                {cliMatch && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setQuickOrderClient(cliMatch)}
-                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory hover:text-gold transition-colors"
-                                  >
-                                    <Plus className="w-3 h-3 text-gold" /> Pedido
-                                  </button>
+                          {/* Cabecera del cliente con fuerte jerarquía visual y layout 100% responsive */}
+                          <div className="px-4 py-3.5 bg-navy/55 border-b border-ivory/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex items-start gap-3 min-w-0">
+                              <span className="w-8 h-8 rounded-xl bg-gold/15 border border-gold/30 text-gold text-xs font-extrabold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
+                                {groupIdx + 1}
+                              </span>
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <h3 className="text-sm sm:text-base font-extrabold text-ivory break-words">
+                                    {group.name}
+                                  </h3>
+                                  <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/25 text-gold text-[10px] font-extrabold shrink-0">
+                                    {group.stops.length} {group.stops.length === 1 ? 'pedido' : 'pedidos'}
+                                  </span>
+                                </div>
+                                {((group.address && group.address !== 'Sin dirección') || group.phone) && (
+                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ivory/60">
+                                    {group.address && group.address !== 'Sin dirección' && (
+                                      <span className="inline-flex items-center gap-1 break-words">
+                                        <MapPin className="w-3.5 h-3.5 text-gold/75 shrink-0" />
+                                        <span>{group.address}</span>
+                                      </span>
+                                    )}
+                                    {group.phone && (
+                                      waHref ? (
+                                        <a
+                                          href={waHref}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 text-emerald-400 hover:underline font-semibold"
+                                        >
+                                          <MessageCircle className="w-3.5 h-3.5 shrink-0" /> {group.phone}
+                                        </a>
+                                      ) : (
+                                        <span>{group.phone}</span>
+                                      )
+                                    )}
+                                  </div>
                                 )}
                               </div>
                             </div>
-                            {(group.address && group.address !== 'Sin dirección') || group.phone ? (
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ivory/55">
-                                {group.address && group.address !== 'Sin dirección' && (
-                                  <span className="inline-flex items-center gap-1">
-                                    <MapPin className="w-3 h-3 text-gold/70 shrink-0" />
-                                    {group.address}
-                                  </span>
-                                )}
-                                {group.phone && (
-                                  waHref ? (
-                                    <a
-                                      href={waHref}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 text-emerald-400 hover:underline font-medium"
-                                    >
-                                      <MessageCircle className="w-3 h-3 shrink-0" /> {group.phone}
-                                    </a>
-                                  ) : (
-                                    <span>{group.phone}</span>
-                                  )
-                                )}
+
+                            <div className="flex items-center justify-between sm:justify-end gap-2.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-ivory/10 shrink-0">
+                              <div className="sm:text-right">
+                                <p className="text-[10px] font-semibold text-ivory/50 uppercase tracking-wide">Total cliente</p>
+                                <p className="text-base sm:text-lg font-extrabold text-gold tabular-nums leading-tight">
+                                  {fmtARS(group.totalAmount)}
+                                </p>
                               </div>
-                            ) : null}
+                              {cliMatch && (
+                                <button
+                                  type="button"
+                                  onClick={() => setQuickOrderClient(cliMatch)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory hover:text-gold transition-colors shrink-0"
+                                >
+                                  <Plus className="w-3.5 h-3.5 text-gold" /> Pedido
+                                </button>
+                              )}
+                            </div>
                           </div>
 
                           {/* Pedidos pendientes de este cliente */}
@@ -774,17 +901,19 @@ export default function RutasPage() {
                               const isPaid = Boolean(stop.orderMeta?.saleId);
                               const amount = Number(stop.orderMeta?.total ?? stop.amountToCollect ?? 0);
                               const stopIndex = selectedRoute.stops.findIndex((s) => s.id === stop.id);
+                              const canCollect = !isPaid && amount > 0;
 
                               return (
-                                <div key={stop.id} className="p-3.5 sm:px-4 space-y-2.5">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div key={stop.id} className="p-3.5 sm:px-4 space-y-3">
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
                                     <div className="flex items-center gap-2 flex-wrap min-w-0">
                                       {stop.orderMeta?.orderNumber != null ? (
-                                        <span className="text-xs font-extrabold text-gold">
+                                        <span className="inline-flex items-center gap-1 text-xs font-extrabold text-gold">
+                                          <Package className="w-3.5 h-3.5 shrink-0" />
                                           Pedido #{String(stop.orderMeta.orderNumber).padStart(3, '0')}
                                         </span>
                                       ) : (
-                                        <span className="text-xs font-bold text-ivory/75">Visita / Entrega</span>
+                                        <span className="text-xs font-bold text-ivory/80">Visita / Entrega</span>
                                       )}
                                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border bg-amber-500/15 border-amber-500/30 text-amber-300 text-[10px] font-bold">
                                         <Clock className="w-3 h-3" /> Pendiente
@@ -795,7 +924,9 @@ export default function RutasPage() {
                                         </span>
                                       )}
                                     </div>
-                                    <span className="text-sm font-extrabold text-ivory tabular-nums">{fmtARS(amount)}</span>
+                                    <span className="text-sm sm:text-base font-extrabold text-ivory tabular-nums">
+                                      {fmtARS(amount)}
+                                    </span>
                                   </div>
 
                                   {stop.orderMeta && stop.orderMeta.items.length > 0 && (
@@ -803,12 +934,12 @@ export default function RutasPage() {
                                       {stop.orderMeta.items.map((it, idx) => (
                                         <span
                                           key={idx}
-                                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-navy/60 border border-ivory/15 text-xs text-ivory/85"
+                                          className="inline-flex items-center flex-wrap gap-x-1.5 gap-y-0.5 max-w-full px-2.5 py-1 rounded-lg bg-navy/60 border border-ivory/15 text-xs text-ivory/85"
                                         >
-                                          <span className="font-bold text-gold">{it.quantity}×</span>
-                                          <span>{it.name}</span>
+                                          <span className="font-extrabold text-gold tabular-nums">{it.quantity}×</span>
+                                          <span className="break-words">{it.name}</span>
                                           {it.actualWeightKg != null && it.actualWeightKg > 0 && (
-                                            <span className="px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">
+                                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-[10px] font-bold tabular-nums">
                                               {it.actualWeightKg} kg
                                             </span>
                                           )}
@@ -819,18 +950,19 @@ export default function RutasPage() {
                                   )}
 
                                   {stop.notes && (
-                                    <p className="text-[11px] text-ivory/55 italic flex items-center gap-1">
-                                      <FileText className="w-3 h-3 shrink-0" /> {stop.notes}
+                                    <p className="text-xs text-ivory/60 italic flex items-start gap-1.5 bg-navy/40 border border-ivory/10 rounded-xl px-3 py-2">
+                                      <FileText className="w-3.5 h-3.5 shrink-0 mt-0.5 text-ivory/45" />
+                                      <span className="break-words">{stop.notes}</span>
                                     </p>
                                   )}
 
-                                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-ivory/10">
+                                    <div className={`grid gap-2 ${canCollect ? 'grid-cols-2' : 'grid-cols-1'} sm:flex sm:items-center`}>
                                       <button
                                         type="button"
                                         disabled={busyStopId === stop.id}
                                         onClick={() => handleToggleStopDelivered(stop)}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300 text-xs font-bold transition-colors disabled:opacity-50"
+                                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300 text-xs font-bold transition-colors disabled:opacity-50"
                                       >
                                         {busyStopId === stop.id ? (
                                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -840,24 +972,24 @@ export default function RutasPage() {
                                         Entregado
                                       </button>
 
-                                      {!isPaid && amount > 0 && (
+                                      {canCollect && (
                                         <button
                                           type="button"
                                           onClick={() => setCollectStop(stop)}
-                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+                                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
                                         >
                                           <Banknote className="w-3.5 h-3.5" /> Cobrar
                                         </button>
                                       )}
                                     </div>
 
-                                    <div className="flex items-center gap-1">
+                                    <div className="flex items-center justify-end gap-1.5">
                                       <button
                                         type="button"
                                         disabled={stopIndex <= 0}
                                         onClick={() => handleMoveStop(stop.id, -1)}
                                         title="Subir orden"
-                                        className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/65 disabled:opacity-30"
+                                        className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 disabled:opacity-30"
                                       >
                                         <ArrowUp className="w-3.5 h-3.5" />
                                       </button>
@@ -866,7 +998,7 @@ export default function RutasPage() {
                                         disabled={stopIndex >= selectedRoute.stops.length - 1}
                                         onClick={() => handleMoveStop(stop.id, 1)}
                                         title="Bajar orden"
-                                        className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/65 disabled:opacity-30"
+                                        className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 disabled:opacity-30"
                                       >
                                         <ArrowDown className="w-3.5 h-3.5" />
                                       </button>
@@ -875,7 +1007,7 @@ export default function RutasPage() {
                                           type="button"
                                           onClick={() => handleRemoveStop(stop)}
                                           title="Quitar de la ruta"
-                                          className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/15 border border-red-500/25 text-red-400"
+                                          className="p-2 rounded-lg bg-red-500/10 hover:bg-red-500/15 border border-red-500/25 text-red-400"
                                         >
                                           <Trash2 className="w-3.5 h-3.5" />
                                         </button>
@@ -895,11 +1027,11 @@ export default function RutasPage() {
                 /* ── Pestaña 2: Historial de entregas completadas ── */
                 historyStops.length === 0 ? (
                   <div className="rounded-2xl bg-navy-light border border-ivory/15 py-12 px-4 text-center space-y-2">
-                    <History className="w-8 h-8 text-ivory/25 mx-auto" />
-                    <p className="text-sm font-semibold text-ivory/80">
+                    <History className="w-9 h-9 text-ivory/25 mx-auto" />
+                    <p className="text-sm font-bold text-ivory/85">
                       {search ? 'No hay entregas en el historial para esa búsqueda' : 'Todavía no hay entregas completadas en esta ruta'}
                     </p>
-                    <p className="text-xs text-ivory/50">
+                    <p className="text-xs text-ivory/55 max-w-sm mx-auto">
                       A medida que marques pedidos como <strong>Entregado</strong> van a quedar registrados acá.
                     </p>
                   </div>
@@ -911,11 +1043,11 @@ export default function RutasPage() {
                       return (
                         <div
                           key={stop.id}
-                          className="rounded-2xl bg-navy-light border border-ivory/15 p-3.5 sm:px-4 space-y-2"
+                          className="rounded-2xl bg-navy-light border border-ivory/15 p-4 space-y-2.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 flex-wrap min-w-0">
-                              <span className="text-sm font-bold text-ivory truncate">{stop.label}</span>
+                              <span className="text-sm font-extrabold text-ivory break-words">{stop.label}</span>
                               {stop.orderMeta?.orderNumber != null && (
                                 <span className="text-xs font-extrabold text-gold">
                                   #{String(stop.orderMeta.orderNumber).padStart(3, '0')}
@@ -930,18 +1062,18 @@ export default function RutasPage() {
                                 </span>
                               )}
                             </div>
-                            <span className="text-sm font-extrabold text-ivory tabular-nums">{fmtARS(amount)}</span>
+                            <span className="text-sm sm:text-base font-extrabold text-ivory tabular-nums">{fmtARS(amount)}</span>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ivory/50">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ivory/55">
                             {stop.completedAt && (
                               <span>
                                 Entregado: {new Date(stop.completedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}
                               </span>
                             )}
                             {stop.address && stop.address !== 'Sin dirección' && (
-                              <span className="inline-flex items-center gap-1">
-                                <MapPin className="w-3 h-3 shrink-0" /> {stop.address}
+                              <span className="inline-flex items-center gap-1 break-words">
+                                <MapPin className="w-3 h-3 shrink-0 text-gold/70" /> {stop.address}
                               </span>
                             )}
                           </div>
@@ -951,24 +1083,24 @@ export default function RutasPage() {
                               {stop.orderMeta.items.map((it, idx) => (
                                 <span
                                   key={idx}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-navy/60 border border-ivory/15 text-[11px] text-ivory/80"
+                                  className="inline-flex items-center flex-wrap gap-1 max-w-full px-2.5 py-1 rounded-lg bg-navy/60 border border-ivory/15 text-xs text-ivory/80"
                                 >
-                                  <span className="font-bold text-gold">{it.quantity}×</span>
-                                  <span>{it.name}</span>
+                                  <span className="font-bold text-gold tabular-nums">{it.quantity}×</span>
+                                  <span className="break-words">{it.name}</span>
                                   {it.actualWeightKg != null && it.actualWeightKg > 0 && (
-                                    <span className="text-emerald-400 font-semibold">({it.actualWeightKg} kg)</span>
+                                    <span className="text-emerald-400 font-semibold tabular-nums">({it.actualWeightKg} kg)</span>
                                   )}
                                 </span>
                               ))}
                             </div>
                           )}
 
-                          <div className="flex items-center justify-end gap-1.5 pt-1">
+                          <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-ivory/10">
                             {!isPaid && amount > 0 && (
                               <button
                                 type="button"
                                 onClick={() => setCollectStop(stop)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
                               >
                                 <Banknote className="w-3.5 h-3.5" /> Cobrar
                               </button>
@@ -977,7 +1109,7 @@ export default function RutasPage() {
                               type="button"
                               disabled={busyStopId === stop.id}
                               onClick={() => handleToggleStopDelivered(stop)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
                             >
                               Volver a pendiente
                             </button>
@@ -995,19 +1127,19 @@ export default function RutasPage() {
 
       {/* ── Modal: Crear o Editar Ruta Fija ── */}
       {routeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm">
           <form
             onSubmit={handleSaveRoute}
-            className="w-full max-w-md rounded-2xl bg-navy border border-ivory/15 shadow-2xl p-5 space-y-4"
+            className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl bg-navy border border-ivory/15 shadow-2xl p-4 sm:p-5 space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-ivory">
+              <h3 className="text-base font-bold text-ivory truncate">
                 {editingRoute ? `Editar ruta — ${editingRoute.name}` : 'Nueva ruta / zona fija'}
               </h3>
               <button
                 type="button"
                 onClick={() => { setRouteModalOpen(false); setEditingRoute(null); }}
-                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/5"
+                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/5 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1019,6 +1151,7 @@ export default function RutasPage() {
                 <input
                   required
                   autoFocus
+                  autoComplete="off"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Ej: Zona Norte, Centro, Martes y Jueves..."
@@ -1059,6 +1192,7 @@ export default function RutasPage() {
               <div>
                 <label className="block text-xs font-semibold text-ivory/75 mb-1">Notas (opcional)</label>
                 <input
+                  autoComplete="off"
                   value={newNotes}
                   onChange={(e) => setNewNotes(e.target.value)}
                   placeholder="Ej: Sale a las 08:30 hs..."
@@ -1090,9 +1224,9 @@ export default function RutasPage() {
 
       {/* ── Modal: Sumar Pedido o Cliente a la Ruta ── */}
       {addStopOpen && selectedRoute && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-          <div className="w-full max-w-lg h-[82dvh] sm:h-[580px] max-h-[90dvh] flex flex-col rounded-2xl bg-navy border border-ivory/15 shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-ivory/10 flex items-center justify-between gap-2 shrink-0">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm">
+          <div className="w-full max-w-lg h-[86dvh] sm:h-[580px] max-h-[92dvh] flex flex-col rounded-2xl bg-navy border border-ivory/15 shadow-2xl overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-ivory/10 flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
                 <h3 className="text-base font-bold text-ivory truncate">Sumar a “{selectedRoute.name}”</h3>
                 <p className="text-[11px] text-ivory/55">Elegí pedidos pendientes o clientes para agrupar en esta ruta.</p>
@@ -1100,34 +1234,36 @@ export default function RutasPage() {
               <button
                 type="button"
                 onClick={() => setAddStopOpen(false)}
-                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/5"
+                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/5 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="px-5 pt-3 flex items-center gap-2 border-b border-ivory/10 shrink-0">
+            <div className="px-4 sm:px-5 pt-2.5 grid grid-cols-2 gap-1.5 border-b border-ivory/10 shrink-0">
               <button
                 type="button"
                 onClick={() => setAddStopTab('orders')}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold border-b-2 transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-bold border-b-2 transition-colors min-w-0 ${
                   addStopTab === 'orders' ? 'border-gold text-gold' : 'border-transparent text-ivory/55 hover:text-ivory'
                 }`}
               >
-                <ShoppingBag className="w-3.5 h-3.5" /> Pedidos pendientes ({pendingOrders.length})
+                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Pedidos ({pendingOrders.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setAddStopTab('clients')}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold border-b-2 transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-bold border-b-2 transition-colors min-w-0 ${
                   addStopTab === 'clients' ? 'border-gold text-gold' : 'border-transparent text-ivory/55 hover:text-ivory'
                 }`}
               >
-                <Users className="w-3.5 h-3.5" /> Clientes ({clients.length})
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Clientes ({clients.length})</span>
               </button>
             </div>
 
-            <div className="px-5 pt-3 shrink-0">
+            <div className="px-4 sm:px-5 pt-3 shrink-0">
               <MarqueeInput
                 leftIcon={<Search className="w-3.5 h-3.5 text-ivory/40" />}
                 value={addSearch}

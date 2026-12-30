@@ -113,7 +113,7 @@ export default function CreateRouteModal({ onClose, onCreated }: Props) {
               {employees.length === 0 ? (
                 <Link
                   href="/employees"
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/12 hover:bg-gold/20 border border-gold/40 text-gold text-xs font-bold transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-gold text-xs font-bold transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" /> Cargar empleado
                 </Link>
