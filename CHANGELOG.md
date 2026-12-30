@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `fix(ui/mobile): pedidos header compacto y pestañas simétricas en Nueva Orden de Compra` (07:25) — Pulido visual mobile en Pedidos y Compras
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** el botón **Hojas de Depósito** ahora muestra solo el ícono `Scale` (`w-9 h-9`, `title`/`aria-label="Hojas de Depósito"`) y se removió el botón manual de actualizar (`RefreshCw`) de la cabecera para evitar el desfasaje horizontal en mobile.
+- **Nueva Orden de Compra (`apps/web/src/app/(dashboard)/compras/page.tsx`):** barra de pestañas convertida a `grid grid-cols-3 gap-2 sm:flex sm:items-center sm:gap-6` con etiquetas cortas en mobile (`1. Datos`, `2. Productos (N)`, `3. Costos`) para lograr márgenes izquierdo y derecho idénticos sin recortar `3. Costos`.
+- **Archivos:** `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(tests): convertir Decimal a Number en aserciones de stock E2E` (01:22) — Corrección de suite CI (`test:integration`)
 - **Tests E2E (`apps/api/src/__tests__/integration.e2e.test.ts`):** convertidas a `Number(...)` las 3 aserciones de `Product.stock` en `FLUJO-02` y `FLUJO-04`, ya que tras migrar `Product.stock` de `Float` a `Decimal(12,3)` Prisma devuelve instancias `Decimal` que fallaban contra `assert.equal(..., 3)` / `assert.equal(..., 2)`.
 - **Archivos:** `apps/api/src/__tests__/integration.e2e.test.ts`, `CHANGELOG.md`.

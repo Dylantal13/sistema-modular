@@ -1397,23 +1397,24 @@ export default function ComprasPage() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="flex items-center gap-5 border-b border-transparent">
+              <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center sm:gap-6">
                 {([
-                  { id: 'info' as const,   label: '1. Datos y Comprobante' },
-                  { id: 'items' as const,  label: `2. Productos (${items.length})` },
-                  { id: 'extras' as const, label: extraCostsNum > 0 ? `3. Costos extra (${fmt(extraCostsNum)})` : '3. Costos extra' },
+                  { id: 'info' as const,   label: '1. Datos y Comprobante', shortLabel: '1. Datos' },
+                  { id: 'items' as const,  label: `2. Productos (${items.length})`, shortLabel: `2. Productos (${items.length})` },
+                  { id: 'extras' as const, label: extraCostsNum > 0 ? `3. Costos extra (${fmt(extraCostsNum)})` : '3. Costos extra', shortLabel: extraCostsNum > 0 ? `3. Costos (${fmt(extraCostsNum)})` : '3. Costos' },
                 ]).map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setPurchaseTab(t.id)}
-                    className={`pb-1 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap ${
+                    className={`pb-1.5 text-xs font-semibold border-b-2 transition-colors text-center sm:text-left whitespace-nowrap ${
                       purchaseTab === t.id
                         ? 'border-gold text-ivory'
                         : 'border-transparent text-ivory/45 hover:text-ivory/80'
                     }`}
                   >
-                    {t.label}
+                    <span className="sm:hidden">{t.shortLabel}</span>
+                    <span className="hidden sm:inline">{t.label}</span>
                   </button>
                 ))}
               </div>

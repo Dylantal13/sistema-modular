@@ -954,7 +954,7 @@ export default function MonitorPedidosPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               {availableRoutes.length > 0 && (
                 <button
                   type="button"
@@ -962,9 +962,11 @@ export default function MonitorPedidosPage() {
                     const target = availableRoutes.find((r) => r.id === routeFilter) ?? availableRoutes[0];
                     if (target) setLogisticsRoute(target);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors"
+                  title="Hojas de Depósito"
+                  aria-label="Hojas de Depósito"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 transition-colors shrink-0"
                 >
-                  <Scale className="w-3.5 h-3.5" /> Hojas de Depósito
+                  <Scale className="w-4 h-4" />
                 </button>
               )}
 
@@ -1078,15 +1080,6 @@ export default function MonitorPedidosPage() {
                   </>
                 )}
               </div>
-
-              <button
-                type="button"
-                onClick={() => loadOrders()}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/70 hover:text-gold transition-colors shrink-0"
-                title="Actualizar pedidos"
-              >
-                <RefreshCw className="w-4 h-4" />
-              </button>
             </div>
           </div>
 
