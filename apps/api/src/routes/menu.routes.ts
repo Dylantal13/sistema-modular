@@ -87,7 +87,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         mpPointEnabled: true, mpAccessTokenEnc: true,
         orderNotifyWhatsappEnabled: true, orderNotifyWhatsappPhones: true, whatsappEverConnected: true,
         businessHours: true,
-        subscription: { select: { plan: true, hasOnlineOrders: true, hasEcommerce: true } },
+        subscription: { select: { plan: true, hasOnlineOrders: true, hasEcommerce: true, hasAppointments: true } },
       },
     });
     if (!tenant || !tenant.isActive) {
@@ -297,6 +297,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     } = tenant;
     const hasBooking = Boolean(
       tenant.businessProfile !== 'GASTRONOMY' &&
+      tenant.subscription?.hasAppointments &&
       !(_disabledMods ?? []).includes('hasAppointments'),
     );
     const allowPublicWholesale = tenant.businessProfile !== 'GASTRONOMY' && Boolean(tenant.showWholesaleInStore);
@@ -490,7 +491,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
         businessHours: true,
         businessProfile: true,
         showWholesaleInStore: true,
-        subscription: { select: { plan: true, hasOnlineOrders: true, hasEcommerce: true } },
+        subscription: { select: { plan: true, hasOnlineOrders: true, hasEcommerce: true, hasAppointments: true } },
       },
     });
     if (!tenant || !tenant.isActive) {

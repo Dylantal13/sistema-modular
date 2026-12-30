@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `fix(tienda): ocultar switch Tienda/Turnos si el plan no tiene Turnos activo` (18:12) — Verificación de `subscription.hasAppointments` en Tienda pública
+- **API Tienda pública (`apps/api/src/routes/menu.routes.ts`):** `hasBooking` ahora exige también `tenant.subscription?.hasAppointments === true` (además de no estar en `disabledModules`), evitando que aparezca el switch `Tienda | Turnos` cuando el comercio no tiene habilitado el módulo de Turnos en su plan.
+- **Archivos:** `apps/api/src/routes/menu.routes.ts`, `CHANGELOG.md`.
+
 ### `feat(tienda,rutas,pedidos,ui): decimales iOS, solo lectura, hojas de depósito con confirmación Admin, Prefactura/ARCA y sync local PC` (17:50) — Mejoras operativas integrales en Tienda Online, Clientes, Rutas y Pedidos
 - **Tienda Online (`apps/web/src/app/tienda/[slug]/page.tsx`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/web/src/app/(dashboard)/ecommerce/page.tsx`):**
   - Corregido el cartelito de peso variable en tarjetas (formato `±{marginG}g`, `Máximo a pagar` consistente sin doble aplicación de la lista web principal y texto negro legible en Modo Claro).
