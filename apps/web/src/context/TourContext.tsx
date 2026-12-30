@@ -137,8 +137,8 @@ const MODULE_TOURS: Record<string, TourStep[]> = {
   ],
   '/pedidos': [
     {
-      title: 'Flujo automático vinculado a Rutas y Depósito',
-      description: 'Los pedidos avanzan solos: nacen en Nuevo, pasan a Armando apenas depósito pesa o tilda el primer producto, pasan a Listo al confirmarse las hojas y a Entregado al entregarse o cobrarse en Rutas.',
+      title: 'Dos estados claros: Pendientes y Finalizados',
+      description: 'Sin pasos intermedios innecesarios: todos los pedidos en curso aparecen en Pendientes. Una vez emitida la Hoja de Ruta que los incluye, el Administrador puede marcarlos como Finalizados.',
     },
     {
       title: 'Prefactura, Factura ARCA e Impresión masiva',

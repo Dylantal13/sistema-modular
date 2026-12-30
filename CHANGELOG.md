@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `feat(pedidos): simplificar estados a Pendientes y Finalizados con botón Finalizar habilitado tras Hoja de Ruta` (19:35) — Vista de Pedidos sin pasos intermedios
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** simplificada la vista de comercio a solo **2 pestañas** (`Pendientes` y `Finalizados`), eliminando estados intermedios (`Armando`, `Listos`, `Nuevos`, etc.) y botones manuales intermedios. El **Administrador** cuenta con el botón **"Finalizar"**, que se habilita automáticamente una vez emitida/confirmada la Hoja de Ruta que incluye ese pedido (mostrando también el badge `Hoja de Ruta emitida`).
+- **Tutoriales (`apps/web/src/context/TourContext.tsx`):** actualizado el tutorial de `/pedidos` para reflejar los dos estados (`Pendientes` y `Finalizados`).
+- **Archivos:** `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/context/TourContext.tsx`, `CHANGELOG.md`.
+
 ### `fix(inventory,tours): carga fresca con reintento en Listas de Precios y actualización integral de tutoriales` (18:36) — Planilla confiable en Listas de Precios y guías `?` al día
 - **Listas de Precios (`apps/web/src/components/inventory/PriceListsSheetView.tsx`):** la planilla ahora solicita datos frescos con `x-no-cache: 1` (evitando ver productos faltantes por caché RAM de 30 s tras crearlos), agrega 1 reintento automático silencioso ante microcortes y muestra una tarjeta de error con botón **"Reintentar"** en vez del mensaje engañoso *"Todavía no hay productos en Inventario"*.
 - **Tutoriales del sitio (`apps/web/src/context/TourContext.tsx`):** actualizados el tour de bienvenida y todas las guías por módulo (`?`), sumando las guías nuevas de **Rutas y Hojas de Depósito** (`/rutas`) y **Tienda Online** (`/ecommerce`), y reflejando todas las funciones vigentes (piezas pesables `/kg`, planilla de listas de precios, confirmación de hojas solo Admin, historial por pedido, Prefactura/ARCA, impresión en lote, carpetas locales PC vs celular, decimales en iPhone y filtro de clientes por ruta).

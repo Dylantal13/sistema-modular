@@ -64,6 +64,7 @@ interface MenuOrder {
   routeId?: string | null;
   routeName?: string | null;
   weighingStatus?: string | null;
+  confirmedAt?: string | null;
   deliveryNotes?: string | null;
   shippingCarrier?: string | null;
   shippingServiceName?: string | null;
@@ -199,7 +200,7 @@ export default function MonitorPedidosPage() {
   const [loading, setLoading] = useState(true);
   const [chargingId, setChargingId] = useState<string | null>(null);
   // Filtros para vista de administración de Pedidos de Tienda (Comercio / Servicios)
-  const [storeStatusFilter, setStoreStatusFilter] = useState<'ACTIVE' | 'PENDING' | 'PREPARING' | 'READY' | 'DELIVERED' | 'CANCELLED' | 'ALL'>('ACTIVE');
+  const [storeStatusFilter, setStoreStatusFilter] = useState<'PENDING' | 'FINISHED'>('PENDING');
   const [storeModeFilter, setStoreModeFilter] = useState<'ALL' | 'DELIVERY' | 'TAKEAWAY'>('ALL');
   const [storeSearch, setStoreSearch] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(
@@ -820,10 +821,10 @@ export default function MonitorPedidosPage() {
   const filteredStoreOrders = useMemo(() => {
     const q = storeSearch.trim().toLowerCase();
     return orders.filter((o) => {
-      if (storeStatusFilter === 'ACTIVE') {
+      if (storeStatusFilter === 'PENDING') {
         if (o.status !== 'PENDING' && o.status !== 'PREPARING' && o.status !== 'READY') return false;
-      } else if (storeStatusFilter !== 'ALL' && o.status !== storeStatusFilter) {
-        return false;
+      } else {
+        if (o.status !== 'DELIVERED') return false;
       }
       if (storeModeFilter === 'DELIVERY' && o.orderType !== 'DELIVERY') return false;
       if (storeModeFilter === 'TAKEAWAY' && o.orderType === 'DELIVERY') return false;
@@ -846,11 +847,11 @@ export default function MonitorPedidosPage() {
   }, [orders, storeStatusFilter, storeModeFilter, storeSearch]);
 
   const STORE_STATUS_BADGE: Record<MenuOrder['status'], { label: string; cls: string }> = {
-    PENDING:   { label: 'Nuevo',              cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
-    PREPARING: { label: 'Armando',            cls: 'bg-blue-500/15 text-blue-300 border-blue-500/35' },
-    READY:     { label: 'Listo / En camino',  cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' },
-    DELIVERED: { label: 'Entregado',          cls: 'bg-white/10 text-ivory/75 border-ivory/20' },
-    CANCELLED: { label: 'Cancelado',          cls: 'bg-red-500/15 text-red-300 border-red-500/30' },
+    PENDING:   { label: 'Pendiente',  cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
+    PREPARING: { label: 'Pendiente',  cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
+    READY:     { label: 'Pendiente',  cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
+    DELIVERED: { label: 'Finalizado', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' },
+    CANCELLED: { label: 'Cancelado',  cls: 'bg-red-500/15 text-red-300 border-red-500/30' },
   };
 
   const renderOrderCard = (order: MenuOrder) => (
@@ -1246,16 +1247,11 @@ export default function MonitorPedidosPage() {
               (showModeFilter && storeModeFilter !== 'ALL' ? 1 : 0);
             return (
               <div className="rounded-2xl bg-navy-light border border-ivory/10 p-3 space-y-2.5">
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5">
                   {(
                     [
-                      { id: 'ACTIVE',    label: 'Activos',    count: activeStoreOrdersCount },
-                      { id: 'PENDING',   label: 'Nuevos',     count: pendingOrders.length },
-                      { id: 'PREPARING', label: 'Armando',    count: preparingOrders.length },
-                      { id: 'READY',     label: 'Listos',     count: readyOrders.length },
-                      { id: 'DELIVERED', label: 'Entregados', count: deliveredOrders.length },
-                      { id: 'CANCELLED', label: 'Cancelados', count: cancelledOrders.length },
-                      { id: 'ALL',       label: 'Todos',      count: orders.length },
+                      { id: 'PENDING',  label: 'Pendientes',  count: activeStoreOrdersCount },
+                      { id: 'FINISHED', label: 'Finalizados', count: deliveredOrders.length },
                     ] as const
                   ).map((tab) => {
                     const active = storeStatusFilter === tab.id;
@@ -1396,9 +1392,9 @@ export default function MonitorPedidosPage() {
               <p className="text-sm font-bold text-ivory/80">
                 {storeSearch.trim()
                   ? 'No encontramos pedidos con ese filtro'
-                  : storeStatusFilter === 'ACTIVE'
-                    ? 'No hay pedidos activos en este momento'
-                    : 'No hay pedidos en esta categoría'}
+                  : storeStatusFilter === 'PENDING'
+                    ? 'No hay pedidos pendientes en este momento'
+                    : 'No hay pedidos finalizados todavía'}
               </p>
               <p className="text-xs text-ivory/45 max-w-md mx-auto">
                 Cuando un cliente compre desde tu Tienda Online o cargues un pedido, aparecerá acá en tiempo real para armarlo, despacharlo y cobrarlo.
@@ -1481,6 +1477,11 @@ export default function MonitorPedidosPage() {
                           <span className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold ${stMeta.cls}`}>
                             {stMeta.label}
                           </span>
+                          {order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && Boolean(order.confirmedAt || order.weighingStatus === 'CONFIRMED') && (
+                            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-bold text-emerald-300">
+                              Hoja de Ruta emitida
+                            </span>
+                          )}
                           {((isDelivery && deliveryEnabled) || (!isDelivery && pickupEnabled)) && (
                             <span
                               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-bold ${
@@ -1658,46 +1659,27 @@ export default function MonitorPedidosPage() {
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-1.5">
-                            {order.status === 'PENDING' && (
-                              <button
-                                type="button"
-                                onClick={() => updateStatus(order.id, 'PREPARING')}
-                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 text-xs font-bold transition-colors"
-                              >
-                                <Package className="w-3.5 h-3.5" /> Armar
-                              </button>
-                            )}
-                            {order.status === 'PREPARING' && (
-                              <button
-                                type="button"
-                                onClick={() => updateStatus(order.id, 'READY')}
-                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold transition-colors"
-                              >
-                                <CheckCircle2 className="w-3.5 h-3.5" /> {isDelivery ? 'Despachar' : 'Listo'}
-                              </button>
-                            )}
-                            {order.status === 'READY' && (
-                              posEnabled && !order.saleId ? (
+                          <div className="flex items-center flex-wrap gap-1.5">
+                            {isAdminUser && order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (() => {
+                              const routeSheetIssued = Boolean(order.confirmedAt || order.weighingStatus === 'CONFIRMED');
+                              const canFinalize = !order.routeId || routeSheetIssued;
+                              return (
                                 <button
                                   type="button"
-                                  disabled={chargingId === order.id}
-                                  onClick={() => convertToSale(order, 'CASH')}
-                                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors disabled:opacity-50"
-                                >
-                                  {chargingId === order.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <DollarSign className="w-3.5 h-3.5" />}
-                                  Cobrar y Entregar
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
+                                  disabled={!canFinalize}
                                   onClick={() => updateStatus(order.id, 'DELIVERED')}
-                                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold transition-colors"
+                                  title={
+                                    canFinalize
+                                      ? 'Marcar pedido como Finalizado'
+                                      : 'Se habilita una vez emitida la Hoja de Ruta que incluye este pedido'
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-400 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
-                                  <CheckCircle2 className="w-3.5 h-3.5" /> Entregado
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Finalizar</span>
                                 </button>
-                              )
-                            )}
+                              );
+                            })()}
 
                             {isAdminUser && order.status !== 'CANCELLED' && (
                               <button
